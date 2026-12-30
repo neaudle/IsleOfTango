@@ -22,7 +22,6 @@ use crate::gesture::Gesture;
 use crate::island::{SLIP_EAST, SLIP_WEST};
 use crate::people::{self, heading_to};
 use crate::rover::{Controls, GRAVITY, Rover, STEP};
-use crate::winch::Hook;
 use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
@@ -343,7 +342,6 @@ pub struct Saved {
     pub since: f64,
     pub met: bool,
     pub rope: Option<Rope>,
-    pub hooked: Option<[f32; 3]>,
     /// Who is in it, by name, and in which seat.
     pub riders: Vec<(String, usize)>,
 }
@@ -392,8 +390,6 @@ pub struct Truck {
     pub flashing: f32,
     pub rope: Option<Rope>,
     braked: f32,
-    /// Where the rover's winch hook has hold of it, in its own frame.
-    pub hooked: Option<Vec3>,
     pub met: bool,
     /// Who is in each seat.
     pub seats: [Option<usize>; SEATS.len()],
@@ -441,7 +437,6 @@ impl Truck {
             flashing: 0.0,
             rope: None,
             braked: 0.0,
-            hooked: None,
             met: false,
             seats: [None; SEATS.len()],
             names: [""; SEATS.len()],
@@ -471,7 +466,6 @@ impl Truck {
         self.drift = 0.0;
         self.pause = None;
         self.rope = None;
-        self.hooked = None;
         self.held_up = 0.0;
         self.want = (self.aside, CRUISE);
         self.stand(world);
@@ -485,7 +479,7 @@ impl Truck {
     pub fn save(&self) -> Saved {
         let mut riders: Vec<(String, usize)> = (0..SEATS.len()).filter(|&s| self.seats[s].is_some()).map(|s| (self.names[s].to_string(), s)).collect();
         riders.extend(self.waiting.iter().cloned());
-        Saved { from: self.from, along: self.along, aside: self.aside, since: self.since, met: self.met, rope: self.rope, hooked: self.hooked.map(|p| p.to_array()), riders }
+        Saved { from: self.from, along: self.along, aside: self.aside, since: self.since, met: self.met, rope: self.rope, riders }
     }
 
     pub fn restore(&mut self, world: &World, clock: f64, s: Saved) {
@@ -498,7 +492,6 @@ impl Truck {
         self.since = s.since;
         self.met = s.met;
         self.rope = s.rope;
-        self.hooked = s.hooked.map(Vec3::from).filter(|p| p.is_finite());
         self.waiting = s.riders.into_iter().filter(|(_, seat)| *seat < SEATS.len()).collect();
         self.speed = 0.0;
         self.clock = clock;
@@ -698,8 +691,7 @@ impl Truck {
 
     /// The far end of the rope, on the rover.
     pub fn eye(rover: &Rover, nose: bool) -> Vec3 {
-        let end = if nose { crate::kit::End::Nose } else { crate::kit::End::Tail };
-        rover.pos + rover.rot * Vec3::new(0.0, rover.spec.wheels[0].attach.y, rover.spec.end(end))
+        rover.pos + rover.rot * Vec3::new(0.0, rover.spec.wheels[0].attach.y, if nose { -rover.spec.body_half.z } else { rover.spec.body_half.z })
     }
 
     /// Which end of the rover is nearer the hitch.
@@ -992,19 +984,6 @@ impl Game {
                 truck.hail = false;
                 self.events.push(Event::Truck(TruckEvent::LetGo));
             }
-        }
-        // A hook round some part of it goes where it goes.
-        match (truck.hooked, self.winch.hook) {
-            (Some(local), Hook::Set { fast: true, hold, .. }) => {
-                self.winch.hook = Hook::Set { pos: truck.to_world(local), hold, fast: true };
-            }
-            (Some(_), _) => truck.hooked = None,
-            (None, Hook::Flying { pos, .. } | Hook::Lying { pos, .. }) if !self.winch.let_go() && truck.covers(pos + Vec3::Y * 0.05, 0.07) => {
-                truck.hooked = Some(truck.local(pos));
-                self.winch.catch(pos);
-                self.events.push(Event::Winch(crate::game::events::WinchEvent::Bit { fast: true }));
-            }
-            _ => {}
         }
     }
 }

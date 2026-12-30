@@ -8,8 +8,7 @@ use std::sync::OnceLock;
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
-use tango_core::island::{self, MARO};
-use tango_core::kit::{Fitting, Spot};
+use tango_core::island::MARO;
 use tango_core::people::{self, Doing};
 use tango_core::rover::Controls;
 use tango_core::world::halls::{DOOR, SILL};
@@ -77,7 +76,7 @@ fn the_floor_is_level_and_flush_with_the_yard() {
 }
 
 #[test]
-fn it_drives_in_works_at_the_bench_and_backs_out() {
+fn it_drives_in_charges_and_backs_out() {
     let mut game = at(0.0, 9.5, true);
     let hall = game.world.plots.halls[0];
     run(&mut game, Controls { throttle: 0.45, ..IDLE }, 4.0);
@@ -85,12 +84,8 @@ fn it_drives_in_works_at_the_bench_and_backs_out() {
     let q = hall.local(game.rover.pos.xz());
     assert!(hall.covers(game.rover.pos.xz()), "it stopped at {q}");
     assert!((game.rover.pos.y - hall.floor).abs() < 0.5 && !game.rover.tipped());
-    // The stores can be drawn on from there, and the lead is live.
+    // The lead is live in there.
     assert!(game.at_post());
-    let part = island::tagged(&game.items, "kit-gauge").unwrap();
-    game.stores.credit = game.owing(part).unwrap();
-    game.bench_put(part, Spot::On).unwrap();
-    assert!(game.kit.has(Fitting::Gauge));
     for _ in 0..600 {
         game.tick(&Controls { throttle: -0.45, ..IDLE }, 1.0 / 60.0);
         if hall.local(game.rover.pos.xz()).y > hall.half.y + 1.5 {

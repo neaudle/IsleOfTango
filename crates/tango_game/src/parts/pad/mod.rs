@@ -8,8 +8,7 @@
 //! the system already has. From there a button is a key: `press` says which
 //! one it stands for where the player is right now, and `input::hands`
 //! reads the two boards as one. A new key works from a pad as soon as some
-//! button, or a line of the operating menu (`osd.rs`), is given to it. Sticks
-//! and triggers keep their travel and are added to the keys' all or nothing.
+//! button is given to it. Sticks and triggers keep their travel and are added to the keys' all or nothing.
 //!
 //! A button keeps the meaning it had when it went down until it is let go,
 //! so opening the map never turns a held brake into something else.
@@ -40,7 +39,7 @@ mod macos_reader;
 
 pub use raw::{Btn, Family, Raw};
 
-use crate::{CamMode, Panel, Play, harness, osd};
+use crate::{CamMode, Panel, Play, harness};
 use bevy::prelude::*;
 use raw::{pulled, shaped};
 
@@ -53,7 +52,6 @@ pub enum Act {
     Mouse(MouseButton),
     /// Something that is done again and again while the button is held.
     Again,
-    RepeatOsd,
 }
 
 /// Moving about a panel of buttons.
@@ -78,7 +76,6 @@ pub struct Pad {
     pub walk: Vec2,
     pub look: Vec2,
     pub zoom: f32,
-    workshop_triggers: bool,
     /// The triggers have been let go since the map was opened: until then
     /// they are still a foot on the pedals.
     map_triggers: bool,
@@ -96,10 +93,6 @@ pub struct Pad {
     again: f32,
     keys: ButtonInput<KeyCode>,
     mouse: ButtonInput<MouseButton>,
-    /// What the operating menu has pressed for the player, to be let go next frame.
-    tapped: (Vec<KeyCode>, Vec<MouseButton>),
-    upset: bool,
-    drowned: bool,
 }
 
 pub fn plugin(app: &mut App) {
@@ -122,7 +115,6 @@ enum Place {
     Paused,
     Cinema,
     Free,
-    Bench,
     Wheel,
 }
 
@@ -134,7 +126,6 @@ fn place(play: &Play) -> Place {
         Panel::None => match play.cam {
             CamMode::Cinema => Place::Cinema,
             CamMode::Free => Place::Free,
-            _ if play.bench.is_some() => Place::Bench,
             _ => Place::Wheel,
         },
     }
@@ -149,7 +140,6 @@ fn press(play: &mut Play, b: Btn) -> Act {
         if here == Place::Paused {
             return Act::Key(KeyP);
         }
-        play.hang_up();
         play.look = None;
         return Act::Key(Escape);
     }
@@ -210,33 +200,22 @@ fn press(play: &mut Play, b: Btn) -> Act {
             Btn::View => Act::Key(KeyM),
             _ => Act::None,
         },
-        Place::Bench => match b {
-            Btn::Up => Act::Key(ArrowUp),
-            Btn::Down => Act::Key(ArrowDown),
-            Btn::Left => Act::Key(ArrowLeft),
-            Btn::Right => Act::Key(ArrowRight),
-            Btn::A => Act::Key(Enter),
-            Btn::B => Act::Key(Escape),
-            Btn::Y => Act::Key(KeyV),
-            Btn::Lb => Act::Key(KeyZ),
-            Btn::Rb => Act::Key(KeyX),
-            _ => Act::None,
-        },
         Place::Wheel => at_the_wheel(play, b),
     }
 }
 
 fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
     use KeyCode::*;
-    if let Some(act) = osd::press(play, b) {
-        return act;
+    // It stopped a wait, and that was all it was pressed for.
+    if play.wait.passing && matches!(b, Btn::A | Btn::X | Btn::Y) {
+        return Act::None;
     }
     let arm = &play.game.arm;
     let holding = arm.held.is_some();
     let (gripping, bite) = (arm.held.is_some() || arm.bite.is_some() || arm.closed, arm.bite.is_some());
     let chomping = play.chomping();
-    // The shoulders work whatever is in hand: the hold, the claw, the boom
-    // or the speed.
+    // The shoulders work whatever is in hand: the hold, the claw or the
+    // boom. With nothing there the left one, held, calls for a tow.
     match b {
         Btn::A => Act::Mouse(if gripping && !chomping { MouseButton::Right } else { MouseButton::Left }),
         Btn::B if play.look.is_some() && play.game.rover.vel.length() < 0.3 => Act::Key(Escape),
@@ -249,17 +228,18 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
         Btn::Rb if chomping && holding => Act::Key(KeyX),
         Btn::Lb if play.mouse_arm => Act::Key(KeyF),
         Btn::Rb if play.mouse_arm => Act::Key(KeyR),
-        // A gear lever comes before a held speed, which is still in the menu.
-        Btn::Lb if play.shifts() => Act::Key(KeyZ),
-        Btn::Rb if play.shifts() => Act::Key(KeyX),
-        Btn::Lb if play.cruise.is_some() => Act::Key(Minus),
-        Btn::Rb if play.cruise.is_some() => Act::Key(Equal),
-        Btn::Rb => Act::Key(ShiftLeft),
+        Btn::Lb => Act::Key(Backspace),
+        Btn::Rb if play.cam == CamMode::Mount => Act::Key(KeyK),
         Btn::View => Act::Key(KeyM),
         Btn::L3 => Act::Key(KeyV),
         Btn::R3 => Act::Mouse(MouseButton::Middle),
         Btn::Left if play.mouse_arm => Act::Key(KeyZ),
         Btn::Right if play.mouse_arm => Act::Key(KeyX),
+        Btn::Up => Act::Key(KeyH),
+        Btn::Down if play.game.rover.tipped() || play.game.rover.flooded => Act::Key(Backspace),
+        Btn::Down => Act::Key(Enter),
+        Btn::Left => Act::Key(KeyY),
+        Btn::Right => Act::Key(Tab),
         _ => Act::None,
     }
 }
@@ -273,8 +253,6 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
     pad.keys.clear();
     pad.mouse.clear();
     pad.nav.clear();
-    pad.tapped.0.drain(..).for_each(|key| pad.keys.release(key));
-    pad.tapped.1.drain(..).for_each(|button| pad.mouse.release(button));
     pad.zoom = 0.0;
     pad.family = now.family;
     pad.gas = pulled(now.rt);
@@ -285,14 +263,7 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
     if pad.gas > 0.1 || pad.brake > 0.1 || pad.walk.length() > 0.2 || pad.look.length() > 0.1 {
         pad.active = true;
     }
-    // Upside down or under water there is one line of the menu anybody wants.
-    let (tipped, drowned) = (play.game.rover.tipped(), play.game.rover.flooded);
-    if (tipped && !play.pad.upset) || (drowned && !play.pad.drowned) {
-        osd::focus(play, osd::Tool::Tow);
-    }
-    (play.pad.upset, play.pad.drowned) = (tipped, drowned);
-    osd::tidy(play);
-    play.osd.passing = play.wait.set();
+    play.wait.passing = play.wait.set();
     // Any hand on the controls stops the clock running on.
     if pad_stirred(&play.pad, &was, &now) {
         let clock = play.game.clock;
@@ -312,7 +283,7 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
                     _ => {}
                 }
             }
-            (true, true) if matches!(play.pad.held[k], Act::Again | Act::RepeatOsd) => {
+            (true, true) if play.pad.held[k] == Act::Again => {
                 play.pad.again -= dt;
                 if play.pad.again <= 0.0 {
                     play.pad.again += 0.13;
@@ -326,15 +297,6 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
             },
             _ => {}
         }
-    }
-    // Finish a zoom gesture before handing the triggers back to the motors.
-    let pad = &mut play.pad;
-    pad.workshop_triggers = (play.bench.is_some() || pad.workshop_triggers) && (pad.gas > 0.0 || pad.brake > 0.0);
-    if pad.workshop_triggers {
-        if play.bench.is_some() {
-            pad.zoom = pad.gas - pad.brake;
-        }
-        (pad.gas, pad.brake) = (0.0, 0.0);
     }
     if play.panel == Panel::Map {
         play.pad.map_triggers |= play.pad.gas == 0.0 && play.pad.brake == 0.0;
@@ -372,7 +334,7 @@ impl Pad {
         self.taps.retain(|(_, left)| *left > 0.0);
         raw.set(Btn::Lt, raw.lt > if self.was.down(Btn::Lt) { 0.3 } else { 0.5 });
         raw.set(Btn::Rt, raw.rt > if self.was.down(Btn::Rt) { 0.3 } else { 0.5 });
-        if matches!(here, Place::Sheet | Place::Bench | Place::Cinema) {
+        if matches!(here, Place::Sheet | Place::Cinema) {
             let tilt = raw.left;
             let across = tilt.x.abs() > tilt.y.abs();
             for (b, push) in [
@@ -389,17 +351,6 @@ impl Pad {
         Some(raw)
     }
 
-    /// Press a control for a frame, whichever hand asked for it.
-    pub fn tap(&mut self, key: KeyCode) {
-        self.keys.press(key);
-        self.tapped.0.push(key);
-    }
-
-    pub fn click(&mut self, button: MouseButton) {
-        self.mouse.press(button);
-        self.tapped.1.push(button);
-    }
-
     /// The two boards as one.
     pub fn with_keys(&self, keys: &ButtonInput<KeyCode>) -> ButtonInput<KeyCode> {
         merge(keys, &self.keys)
@@ -407,15 +358,6 @@ impl Pad {
 
     pub fn with_mouse(&self, mouse: &ButtonInput<MouseButton>) -> ButtonInput<MouseButton> {
         merge(mouse, &self.mouse)
-    }
-
-    /// A direction held over a page change must not work the new control.
-    pub fn stop_osd_repeat(&mut self) {
-        for act in &mut self.held {
-            if *act == Act::RepeatOsd {
-                *act = Act::None;
-            }
-        }
     }
 
     /// The words for whichever the player has in their hands. In the pad's,

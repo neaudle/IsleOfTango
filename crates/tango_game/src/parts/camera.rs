@@ -65,7 +65,7 @@ impl Handoff {
         use tango_core::people::Doing::*;
         let game = &play.game;
         let rover = &game.rover;
-        self.manual = play.chase.close || play.bench.is_some() || play.chase.held || (self.manual && !moving);
+        self.manual = play.chase.close || play.chase.held || (self.manual && !moving);
         self.linger = (self.linger - dt).max(0.0);
         let forward = Vec3::new(heading.sin(), 0.0, -heading.cos());
         let right = forward.cross(Vec3::Y);
@@ -150,8 +150,6 @@ pub(crate) fn place(
     mut play: ResMut<Play>,
     mut rig: ResMut<Rig>,
     mut focus: ResMut<Focus>,
-    window: Option<Single<&Window, With<bevy::window::PrimaryWindow>>>,
-    target: Res<harness::Target>,
     mut cam: Single<(&mut Transform, &mut Projection), With<MainCam>>,
 ) {
     let play = &mut *play;
@@ -202,33 +200,6 @@ pub(crate) fn place(
     let (mut to, look) = if let Some(shot) = play.shot {
         fov = shot.fov;
         (toward(shot.eye, shot.target), shot.target)
-    } else if play.bench.is_some() {
-        fov = crate::workbench::FOV;
-        near = 0.015;
-        let loose = play.bench_loose();
-        let camera = &mut play.hand.camera;
-        let yaw = nose.x.atan2(-nose.z) + camera.orbit.x;
-        let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
-        // Leave the right side for the setup card, even when looking straight down.
-        let centre = at + facing * rover.spec.body_offset + Vec3::Y * 0.08;
-        let right = Vec3::Y.cross(back);
-        let size = window.map_or_else(|| UVec2::from(target.size).as_vec2(), |w| w.size());
-        let height = size.y.max(1.0);
-        let card = 420.0_f32.min(size.x * 0.66);
-        let distance = camera.distance * (0.92 * height / (size.x - card).max(1.0)).clamp(1.0, 2.5);
-        let pivot = centre + right * distance * (fov * 0.5).tan() * card / height;
-        // Go over to a part that lies out of the picture.
-        let sight = back * camera.orbit.y.cos() + Vec3::Y * camera.orbit.y.sin();
-        let edge = Vec2::new(size.x / height * 0.5, 0.5) - 0.08;
-        let away = loose.filter(|p| {
-            crate::workbench::project((pivot + sight * distance, -sight), *p).is_none_or(|(q, _)| q.abs().cmpgt(edge).any())
-        });
-        let lean = &mut play.hand.lean;
-        *lean = lean.lerp(away.map_or(Vec3::ZERO, |p| p - centre), 1.0 - (-9.0 * dt).exp());
-        let pivot = pivot + *lean;
-        let mut eye = camera.eye(world, pivot, back, camera.orbit.y, distance, dt);
-        eye.y = eye.y.max(world.height(eye.x, eye.z) + 0.12);
-        (toward(eye, pivot), pivot)
     } else {
         match play.cam {
             CamMode::Chase => {
@@ -244,7 +215,7 @@ pub(crate) fn place(
                 let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
                 let dist = distance * (1.0 + 0.16 * rig.handoff.weight + 0.5 * trail);
                 // Keep the work area still while the jaws move between ground and lid.
-                let work = facing * play.game.arm.foot.unwrap_or_default().turn.out();
+                let work = nose;
                 let pivot = rig.focus + (work * 0.32 - Vec3::Y * 0.16) * close;
                 let mut eye = play.chase.eye(world, pivot, back, pitch, dist, dt);
                 // Never inside somebody: look over their head instead.
@@ -259,9 +230,6 @@ pub(crate) fn place(
                 let room = ((eye.xz().distance(pivot.xz()) - 0.8) / 1.4).clamp(0.0, 1.0);
                 let road = pivot + (-back * 0.9 + Vec3::Y * 0.1) * room * (1.0 - close);
                 let look = road + rig.handoff.pan * room * (1.0 - close);
-                // Past the lowest it goes, it tips up from where it is.
-                let ahead = look - eye;
-                let look = eye + Quat::from_axis_angle(ahead.cross(Vec3::Y).normalize_or(Vec3::X), crate::chase::Chase::tip(orbit)) * ahead;
                 (toward(eye, look), look)
             }
             CamMode::Mount => {

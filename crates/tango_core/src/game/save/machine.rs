@@ -2,12 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The player's rover: where it stands, how it is set up and what its
+//! The player's rover: where it stands and what its
 //! body shows of where it has been.
 
 use crate::game::Game;
 use crate::rover::RoverSave;
-use crate::setup::Setup;
 use crate::wear::Wear;
 use crate::world::STRAND;
 use glam::{Quat, Vec2, Vec3};
@@ -22,8 +21,6 @@ pub(super) struct Saved {
     pub(super) rover: RoverSave,
     #[serde(default)]
     wear: Wear,
-    #[serde(default)]
-    setup: Setup,
 }
 
 impl Game {
@@ -33,17 +30,12 @@ impl Game {
             landing: self.landing.map(|p| p.to_array()),
             rover: self.rover.save(),
             wear: self.wear.clone(),
-            setup: self.setup,
         }
     }
 
     pub(super) fn load_machine(&mut self, saved: Saved) {
         self.safe = (Vec2::from(saved.safe.0), saved.safe.1);
         self.landing = saved.landing.map(Vec2::from);
-        self.setup = saved.setup.fitted();
-        self.rover.spec = self.setup.spec();
-        self.fitting = false;
-        self.bench_from = None;
         self.rover.restore(&saved.rover);
         self.wear = saved.wear;
         self.wear.mud = if self.wear.mud.is_finite() { self.wear.mud.clamp(0.0, 1.0) } else { 0.0 };

@@ -159,15 +159,6 @@ pub fn at_fire(p: &crate::people::Resident, fire: Vec2) -> bool {
     matches!(p.doing, Doing::At(_)) && p.at().distance(fire) < 2.2
 }
 
-/// What the driver has put by.
-fn stores_line(game: &Game) -> String {
-    match (0..game.items.len()).filter(|&i| game.in_store(i) && game.owing(i).is_none()).count() {
-        0 => "Nothing of yours in the stores.".into(),
-        1 => "One part of yours in the stores.".into(),
-        n => format!("{n} parts of yours in the stores."),
-    }
-}
-
 fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
@@ -233,8 +224,7 @@ fn entry(origin: Vec3, dir: Vec3, half: Vec3) -> Option<f32> {
 pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
     let mut all = vec![Subject::Rover, Subject::Ferry, Subject::Truck];
     all.extend((0..game.people.len()).map(Subject::Person));
-    // A fitting on the rover is part of the rover.
-    all.extend((0..game.items.len()).filter(|&i| !game.kit.wears(game.items[i].tag)).map(Subject::Item));
+    all.extend((0..game.items.len()).map(Subject::Item));
     all.extend((0..game.flock.as_ref().map_or(0, |f| f.sheep.len())).map(Subject::Sheep));
     all.extend((0..game.otters.as_ref().map_or(0, |o| o.all.len())).map(Subject::Otter));
     all.extend(game.world.obstacles.iter().enumerate().filter(|(_, o)| worth_a_look(o.look) && if o.look == Look::Skiff { game.skiff_at().unwrap_or(o.centre) } else { o.centre }.distance(eye) < range + 8.0).map(|(k, _)| Subject::Fixture(k)));
@@ -485,8 +475,6 @@ fn sailing(game: &Game) -> String {
     }
 }
 
-const BOLTS_ON: &str = "Haul it to a charging post, and the spanners there bolt it anywhere on the lid, facing any side.";
-
 /// Everything there is to say about a subject, as things stand.
 pub fn card(game: &Game, s: Subject) -> Card {
     let mut card = Card::default();
@@ -495,42 +483,23 @@ pub fn card(game: &Game, s: Subject) -> Card {
         Subject::Rover => {
             let r = &game.rover;
             card.title = "Your rover".into();
-            card.kind = match game.kit.layout.crane.map(|m| m.z) {
-                Some(..=-8) => "A cooler on four wheels with a small arm",
-                Some(..=7) => "A cooler on four wheels with a small arm in the middle of its back",
-                Some(_) => "A cooler on four wheels with a small arm on its tail",
-                None => "A cooler on four wheels, its arm left off",
-            }
-            .replace("four", if r.spec.axle { "six" } else { "four" });
+            card.kind = "A cooler on four wheels with a small arm".into();
             card.now.push(format!("{:.1} km on the clock. Battery {:.0}%{}.", r.odometer / 1000.0, r.charge() * 100.0, if game.charging { ", charging" } else { "" }));
-            if r.spec.gauge {
-                card.now.push(format!("Tyres {:.0} kPa.", r.tyres.pressure()));
-            }
             card.now.push(format!("Drive {:.0}\u{00b0}C. {:.1} V.", r.drive.temperature(), r.volts));
             if r.volts < crate::power::WEAK {
                 card.now.push("It is asking more of the battery than there is: the voltage has fallen and the motors are weak. Ease off, or switch something off.".into());
             }
             if r.drive.limited() {
                 card.now.push(format!("Boost is off until the drive cools below {}°C. Ease off or park.", crate::rover::Drive::RESET));
-                if !r.spec.blower {
-                    card.now.push("A blower from Halfway Hut helps on long climbs.".into());
-                }
-                // What it is made of may be the whole of the trouble.
-                if r.spec.controller == crate::gearing::Controller::Race {
-                    card.now.push(if r.spec.motors { "The racing controller is far too small for a haul motor. One of them has to go." } else { "The racing controller has no fins to speak of. It wants short bursts." }.into());
-                } else if r.spec.gearbox == crate::gearing::Gearbox::Manual && r.gears.gear > 0 && r.gears.revs < 0.3 {
-                    card.now.push("It is labouring in too high a gear. Shift down.".into());
-                }
             } else if r.drive.temperature() > crate::rover::Drive::HAZE {
                 card.now.push("The air over the vent on the tail is wavering: the drive is working hard.".into());
             }
             let belly = (r.spec.ride_height() + r.spec.body_offset.y - r.spec.body_half.y) * 100.0;
-            card.now.push(format!("Set up {}: {belly:.0} cm under the belly.", game.setup.line()));
+            card.now.push(format!("{belly:.0} cm under the belly."));
             if r.flooded && r.damp < 1.0 {
                 card.now.push("Water is running out of the vent on the tail: the drive will wake when it has drained.".into());
             } else if r.flooded {
-                let arm = if game.kit.layout.crane.is_some() { "; the arm still works" } else { "" };
-                card.now.push(format!("Water in the drive. The wheels are dead until it stands clear and drains{arm}."));
+                card.now.push("Water in the drive. The wheels are dead until it stands clear and drains; the arm still works.".into());
             } else if r.drying() {
                 card.now.push("The drive is damp and missing beats. It runs clean again once it has dried.".into());
             }
@@ -539,49 +508,18 @@ pub fn card(game: &Game, s: Subject) -> Card {
             }
             if let Some(i) = r.worst_wheel() {
                 let at = r.spec.wheels[i].attach;
-                let end = if at.z < -0.1 { "front" } else if i >= 4 { "back" } else { "rear" };
+                let end = if at.z < -0.1 { "front" } else { "rear" };
                 let side = if at.x < 0.0 { "left" } else { "right" };
                 let pulls = if r.wheels[i].bent > 0.0 { "right" } else { "left" };
-                card.now.push(format!("The {end} {side} wheel is bent and pulls to the {pulls}. Spanners at a charging post will true it, and so will a hammer, anywhere."));
+                card.now.push(format!("The {end} {side} wheel is bent and pulls to the {pulls}. Park at a charging post and it is put right."));
             }
             let load: Vec<String> = (0..game.items.len()).filter(|&i| game.aboard(i)).map(|i| format!("{} ({:.1} kg)", thing(game, i), game.items[i].mass)).collect();
             card.now.push(if load.is_empty() { "Nothing aboard.".into() } else { format!("Aboard: {}.", load.join(", ")) });
             if !r.glass.spots.is_empty() {
                 card.now.push("The lens wants a wipe.".into());
             }
-            let wanting: Vec<&str> = game.kit.wanting().into_iter().map(|f| f.name()).collect();
-            if !wanting.is_empty() {
-                card.now.push(format!("It cannot be driven without its {}.", wanting.join(", ")));
-            }
-            let missing: Vec<&str> = crate::kit::FITTINGS.iter().filter(|f| !game.kit.has(**f)).map(|f| f.name()).collect();
-            if !missing.is_empty() {
-                card.now.push(format!("Not fitted: {}.", missing.join(", ")));
-            }
-            if let Some(colour) = game.kit.pennant() {
-                card.now.push(format!("It flies the {colour} pennant."));
-            }
-            if game.kit.has(crate::kit::Fitting::Blower) {
-                card.now.push(if r.drive.fan() > 0.05 { "The blower on the lid is running to cool the drive.".into() } else if r.blower_switch == Some(false) { "A drive blower on the lid, switched off.".into() } else { format!("A drive blower on the lid, still until the drive passes {:.0}\u{00b0}C.", crate::kit::blower::ON) });
-            }
-            if r.spec.generator {
-                let (e, tank) = (&r.engine, r.engine.fuel() * 100.0);
-                card.now.push(match e.fault() {
-                    Some(fault) => fault.why().into(),
-                    None if e.running() => format!("The generator on the lid is giving {:.0} W, with {tank:.0}% of a tank left. It can be heard {:.0} m off.", e.gives_w, crate::hearing::drones(&game.world, r)),
-                    None => format!("A generator on the lid, with {tank:.0}% of a tank."),
-                });
-            }
-            if r.spec.washer {
-                card.now.push(format!("A pressure washer on the lid, with {:.0} of its {:.0} litres.", game.washer.water, crate::game::washer::TANK));
-            }
-            if r.spec.bin {
-                card.now.push(format!("A tool bin on the lid. {}", crate::game::bin::contents(game)));
-            }
             if game.stores.credit > 0 {
                 card.now.push(format!("{} to its name in the depot's stores book.", game.stores.credit));
-            }
-            if r.spec.pack {
-                card.now.push("The old jetty pack on the lid shares the load.".into());
             }
             let wear = &game.wear;
             if let Some(grime) = wear.grime() {
@@ -633,7 +571,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 card.about.push("Come up slowly and stop where they can see you.".into());
             } else {
                 if p.sour() {
-                    card.now.push(if p.lost_sleep() { "Has not forgiven you for that engine in the night." } else { "Has not forgiven your driving." }.into());
+                    card.now.push("Has not forgiven your driving.".into());
                     card.about.push(if p.open_to_a_word() { "They might still take a sorry." } else { "It will take more than a sorry. They would think better of you for bringing something they need, or for a good turn to somebody they talk to." }.into());
                 }
                 for e in game.errands.iter().filter(|e| e.who == i && (!e.find || e.stage == Stage::Done) && (e.known || e.stage != Stage::Waiting)) {
@@ -749,52 +687,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         "Back your tail up to its nose and the bar drops on the hook. With the bar up, its brakes are on.".into()
                     });
                 }
-                kind => {
-                    if let Some(fitting) = crate::kit::Fitting::of(kind) {
-                        if kind == ItemKind::Pennant {
-                            card.title = format!("{} pennant", cap(crate::kit::pennant_colour(it.tag)));
-                        }
-                        if fitting == crate::kit::Fitting::Blower {
-                            card.about.push(format!("Pulled off a dead generator and left at the Halfway Hut for whoever the climb is cooking. {}", fitting.does()));
-                            card.about.push(format!("It is {:.1} kg on the lid, takes up rack floor and draws up to {:.0} W while it turns. The drive is in the tail: the nearer it stands to that, the better it cools.", it.mass, crate::kit::blower::DRAW_W));
-                            card.about.push(BOLTS_ON.into());
-                        } else if fitting == crate::kit::Fitting::Winch {
-                            card.about.push(format!("Rescue gear, kept at the Halfway Hut for whoever needs it. {}", fitting.does()));
-                            card.about.push(format!("It is {:.1} kg with {:.0} m of cord, which runs out the way it faces from a bumper or the lid. The hook holds fast round a fixed boulder, a post or a fence. Dug into turf it holds about what a cooler weighs, and a steady pull beds it deeper. It holds less in gravel, little in sand or bog, and it skates on bare rock and tar.", it.mass, crate::winch::LINE));
-                            card.about.push(BOLTS_ON.into());
-                        } else if fitting == crate::kit::Fitting::Pack {
-                            card.now.push(if game.kit.has(fitting) { "It is wired in with the rover's own.".into() } else { format!("{:.0} Wh in it.", game.kit.pack_wh) });
-                            card.about.push(format!("It ran the jetty charger until it was too tired for the job. It will still do for a rover. {}", fitting.does()));
-                            card.about.push(format!("It is {:.1} kg, more than anything else that goes on the lid, so mind where it stands. A post fills it while it is on, and it keeps what it has when it comes off.", it.mass));
-                            card.about.push(BOLTS_ON.into());
-                        } else if fitting == crate::kit::Fitting::Axle {
-                            card.about.push(format!("Off somebody's six-wheeled cooler that did not make it down the Goat Track. {}", fitting.does()));
-                            card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Get it to a charging post, on the lid or in a wagon, and take the spanners down.", it.mass));
-                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Generator | crate::kit::Fitting::Washer | crate::kit::Fitting::Bin | crate::kit::Fitting::Rear | crate::kit::Fitting::Gearbox | crate::kit::Fitting::Controller) {
-                            if let Some(price) = game.owing(i) {
-                                card.now.push(format!("For sale: {price} from the stores book. You have {}.", game.stores.credit));
-                            }
-                            card.about.push(format!("Off the mainland freighter. {}", crate::kit::Fitting::does_with(kind).unwrap_or_default()));
-                            card.about.push("The spanners put it on, and that is when it is paid for. Jobs off the boards pay into the book.".into());
-                        } else if fitting == crate::kit::Fitting::Tracks {
-                            card.about.push(format!("Off the snow tractor that looked after the old telephone line over Gannet Neck. The tractor went for scrap. Nobody could think what to do with its shoes. {}", fitting.does()));
-                            card.about.push(format!("They are {:.1} kg with the gear that steers them. The nearest spanners are on the charging post at the Long Sound.", it.mass));
-                        } else if fitting == crate::kit::Fitting::Locks {
-                            card.about.push(format!("Off the field buggy Ramsfold ran until the sheep could outpace it. Nobody there minds who has them. {}", fitting.does()));
-                            card.about.push(BOLTS_ON.into());
-                        } else if fitting == crate::kit::Fitting::Crane {
-                            card.about.push(format!("Off your rover. {}", fitting.does()));
-                            card.about.push("It cannot lift itself. Park beside it at a charging post and take the spanners down: it bolts down anywhere on the lid.".into());
-                        } else {
-                            card.about.push(format!("Off your rover. {}", fitting.does()));
-                            card.about.push(if fitting == crate::kit::Fitting::Pennant && game.kit.has(fitting) {
-                                "The spanners on a charging post put it up in place of the one flying now.".into()
-                            } else {
-                                "The spanners on a charging post put it on.".into()
-                            });
-                        }
-                    }
-                }
+                _ => {}
             }
             if let Some(e) = errand {
                 if e.stage == Stage::Waiting && e.delivered.is_none() && !e.find {
@@ -1051,8 +944,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         Look::Depot if ob.tint == 2 => {
             card.title = island::WORKS.into();
             card.kind = "A tractor shed, and the bigger of the two workshops".into();
-            card.now.push(stores_line(game));
-            card.about.push("The welding bed takes a frame of any size, and the haul motor and the controller that goes with it are for sale. Anything put by at the depot can be had here too: the workshops share their stores.".into());
+            card.about.push("Tractors stood in it once. There is a charging lead inside and room to turn round.".into());
         }
         Look::Depot if east => {
             card.title = "Ramsfold wool shed".into();
@@ -1068,14 +960,13 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                 1 => "One parcel waiting in the yard.".into(),
                 n => format!("{n} parcels waiting in the yard."),
             });
-            card.now.push(stores_line(game));
-            card.about.push(format!("{} keeps the yard. Parcels wait on the asphalt until somebody is going their way. The hut came off the old airfield; drive in and the spanners, the charging lead and the parts for sale are all in reach.", cap(&who(game, island::MARO))));
+            card.about.push(format!("{} keeps the yard. Parcels wait on the asphalt until somebody is going their way. The hut came off the old airfield; drive in and the charging lead reaches wherever you stop.", cap(&who(game, island::MARO))));
         }
         Look::Charger => {
             card.title = "Charging post".into();
             card.kind = "Mains, from the settlement's own supply".into();
             card.now.push(if game.charging_from(at) { "Charging you now.".into() } else { "Live. Park close and it tops you up.".into() });
-            card.about.push("A roll of spanners hangs on the post. Parked beside it, take them down to change the rover's setup: ride height, springs, wheelbase, gearing.".into());
+            card.about.push("Somebody looks a rover over while it is parked here: a bent wheel does not stay bent.".into());
         }
         Look::JettyCharger => {
             card.title = "Saltgrass Jetty charger".into();
@@ -1087,9 +978,6 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                 if let Some(b) = game.item_of(ItemKind::Battery) {
                     card.now.push(format!("The battery: {}", uncap(&item_now(game, b))));
                 }
-            }
-            if game.items.iter().any(|it| it.kind == ItemKind::SparePack && !it.carried && it.pos.xz().distance(at) < 3.0) {
-                card.about.push("The worn-out pack it used to run on still stands beside it.".into());
             }
             card.about.push("It has no line to the village. It runs off whatever pack lies in the cradle, for as long as it lies there.".into());
         }

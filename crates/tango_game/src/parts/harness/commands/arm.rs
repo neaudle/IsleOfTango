@@ -16,7 +16,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         }
         "chomp" => chomp(play, cmd),
         // By hand, or Chompy would have it back.
-        "arm" | "wrist" | "boom" if !play.mouse_arm && play.game.arm.foot.is_some() => {
+        "arm" | "wrist" | "boom" if !play.mouse_arm => {
             play.mouse_arm = true;
             return command(play, cmd);
         }
@@ -49,7 +49,7 @@ fn chomp(play: &mut Play, cmd: &Cmd) -> Reply {
     let kind = *ItemKind::ALL.iter().find(|k| k.name().to_lowercase() == word).ok_or("chomp takes a kind of cargo")?;
     let r = &play.game.rover;
     let at = r.pos + r.rot * Vec3::new(0.35, 0.0, -r.spec.body_half.z - 0.3);
-    let i = play.game.items.iter().position(|it| it.kind == kind && !play.game.kit.wears(it.tag)).ok_or("there is none on the island")?;
+    let i = play.game.items.iter().position(|it| it.kind == kind).ok_or("there is none on the island")?;
     let Item { pos, rot, .. } = Item::on_ground(kind, &play.game.world, at.x, at.z, r.heading() + 0.5);
     // Off the stall, if that is where it was, and not to be put back.
     if let Some(c) = play.game.shopping.all.iter_mut().find(|c| c.item == Some(i)) {

@@ -7,7 +7,7 @@
 //! Nobody has eyes in the back of their head. A rover is news to somebody
 //! once it has come where they are looking, with nothing solid in between,
 //! or once they can hear it: the motor when it is working, the tyres when it
-//! is moving, or a generator from a long way off (`hearing.rs`). One that rolls up behind them with the throttle shut may get
+//! is moving (`hearing.rs`). One that rolls up behind them with the throttle shut may get
 //! as far as their ankles. Whoever has been knocked about lately keeps
 //! looking over their shoulder.
 //!
@@ -67,7 +67,7 @@ pub(super) fn senses(p: &Resident, world: &World, rover: &Rover) -> bool {
     let far = to.length();
     // A child is never still long enough to have a back to creep up on.
     let facing = || p.young || p.sour() || dir(p.heading).dot(to) > EDGE * far;
-    hearing::outside(world, rover, p.face_at()) || p.level_with(rover) && far < SIGHT && (far < hearing::rolls(rover) || (facing() && !hearing::hidden(world, p.face_at(), rover.pos + Vec3::Y * 0.3)))
+    p.level_with(rover) && far < SIGHT && (far < hearing::rolls(rover) || (facing() && !hearing::hidden(world, p.face_at(), rover.pos + Vec3::Y * 0.3)))
 }
 
 /// Keep up with whether they know the player's rover is there.
@@ -79,7 +79,7 @@ pub(super) fn listen(p: &mut Resident, a: &Around, dt: f32) {
     let kept = with_it || (knew && far < KEPT);
     // A look costs a line of sight over the ground. One that is not going
     // anywhere will still be there, or still be hidden, a moment from now.
-    let standing = a.rover.vel.length() < 0.05 && !a.rover.engine.running();
+    let standing = a.rover.vel.length() < 0.05;
     p.noticed.again = if standing { p.noticed.again - dt } else { 0.0 };
     let sensed = kept || p.noticed.again <= 0.0 && {
         p.noticed.again = GLANCES;

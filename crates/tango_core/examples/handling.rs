@@ -11,7 +11,6 @@
 use std::sync::Arc;
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
-use tango_core::kit::{BASICS, Fitting};
 use tango_core::rover::{Controls, DriveMode};
 use tango_core::world::{Surface, World};
 
@@ -89,7 +88,7 @@ fn corner() {
                 scope.spawn(move || {
                     let after = tenths as f32 / 10.0;
                     let cells = [-0.25, -0.5, -0.75, -1.0].map(|steer| {
-                        let mut game = outside(world, true, DriveMode::Normal);
+                        let mut game = outside(world, DriveMode::Normal);
                         let mut seen = Seen::default();
                         watch(&mut game, &mut seen, go(1.0, 0.0), after);
                         watch(&mut game, &mut seen, go(1.0, steer), 3.0);
@@ -136,7 +135,7 @@ fn rash() {
 }
 
 fn rash_drive(world: &Arc<World>, k: u32, trace: bool) -> (u32, Option<String>, f32, f32) {
-    let mut game = outside(world, true, if k % 2 == 0 { DriveMode::Normal } else { DriveMode::Boost });
+    let mut game = outside(world, if k % 2 == 0 { DriveMode::Normal } else { DriveMode::Boost });
     let mut dice = k.wrapping_mul(0x9e37_79b9) ^ 0x5bd1_e995;
     let mut roll = || {
         dice ^= dice << 13;
@@ -209,35 +208,31 @@ fn open_ground() {
                 let after = fifths as f32 / 5.0;
                 let world = &world;
                 scope.spawn(move || {
-                    let cells = [(false, DriveMode::Normal), (true, DriveMode::Normal), (true, DriveMode::Boost)].map(|(crane, mode)| leave(world, crane, mode, after));
+                    let cells = [DriveMode::Normal, DriveMode::Boost].map(|mode| leave(world, mode, after));
                     format!("  {after:.1} s{}", cells.concat())
                 })
             })
             .collect();
-        println!("{:<7}{:>42}{:>42}{:>42}", "", "bare", "with the crane", "crane, boost");
+        println!("{:<7}{:>42}{:>42}", "", "normal", "boost");
         for row in rows {
             println!("{}", row.join().unwrap());
         }
     });
 }
 
-/// As a new player has it, built and standing in the depot workshop.
-fn outside(world: &Arc<World>, crane: bool, mode: DriveMode) -> Game {
+/// Standing in the depot, nose to the door.
+fn outside(world: &Arc<World>, mode: DriveMode) -> Game {
     let mut game = Game::in_world(world.clone(), Vec2::ZERO, 0.0);
-    game.begin_in_workshop();
-    for f in BASICS {
-        game.fit(f);
-    }
-    if crane {
-        game.fit(Fitting::Crane);
-    }
+    let hall = world.plots.halls[0];
+    let way = hall.door() - hall.centre;
+    game.place_rover(hall.centre, way.x.atan2(-way.y));
     game.rover.drive.mode = mode;
     watch(&mut game, &mut Seen::default(), go(0.0, 0.0), 1.0);
     game
 }
 
-fn leave(world: &Arc<World>, crane: bool, mode: DriveMode, after: f32) -> String {
-    let mut game = outside(world, crane, mode);
+fn leave(world: &Arc<World>, mode: DriveMode, after: f32) -> String {
+    let mut game = outside(world, mode);
     let mut seen = Seen::default();
     watch(&mut game, &mut seen, go(1.0, 0.0), after);
     let (at, kmh) = (game.rover.pos.xz(), game.rover.vel.length() * 3.6);

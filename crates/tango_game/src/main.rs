@@ -22,7 +22,6 @@ mod focus;
 mod help;
 mod mount;
 mod notice_view;
-mod osd;
 mod pictures;
 mod rest;
 mod roadside;
@@ -31,7 +30,6 @@ mod sight;
 mod storage;
 mod trial;
 mod waiting;
-mod workbench;
 
 use bevy::prelude::*;
 use bevy_egui::EguiPlugin;
@@ -103,10 +101,8 @@ fn main() {
     let world = game.world.clone();
     let ordinary = matches!(launch, harness::Launch::Play);
     // Asked for a place, an hour or a new game: straight to the wheel in one.
-    let workshop = args.iter().any(|a| a == "--workshop");
-    let fresh = workshop || args.iter().any(|a| matches!(a.as_str(), "--new" | "--minute" | "--at"));
+    let fresh = args.iter().any(|a| matches!(a.as_str(), "--new" | "--minute" | "--at"));
     let slot = match &launch {
-        harness::Launch::Play if workshop => storage::Slot::player().map(|s| storage::Slot::new(s.root().join("workshop"))),
         harness::Launch::Play => storage::Slot::player(),
         harness::Launch::Mailbox { root, .. } => Some(storage::Slot::new(root.join("session"))),
         harness::Launch::Capture { .. } => None,
@@ -114,14 +110,14 @@ fn main() {
     if let Some(m) = arg_after(&args, "--minute").and_then(|r| r.first()?.parse::<f64>().ok()) {
         game.clock = m * 60.0;
     }
-    if !workshop && let Some(rest) = arg_after(&args, "--at")
+    if let Some(rest) = arg_after(&args, "--at")
         && let (Some(x), Some(z)) = (rest.first().and_then(|v| v.parse().ok()), rest.get(1).and_then(|v| v.parse().ok()))
     {
         let heading = rest.get(2).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0).to_radians();
         game.place_rover(Vec2::new(x, z), heading);
     }
     let still = matches!(launch, harness::Launch::Capture { .. });
-    if still && !workshop {
+    if still {
         // A still is one paused moment: stand everybody where that minute has
         // them, let the rover settle on its springs, then hold the island
         // there for every view.
@@ -148,15 +144,6 @@ fn main() {
         } else {
             play.open_title();
         }
-    }
-    if workshop {
-        play.game.strip_kit();
-        workbench::test_yard(&mut play);
-    } else if ordinary && args.iter().any(|a| a == "--at") {
-        // Set down somewhere else, it has to have something to drive.
-        play.game.strip_kit();
-    } else if ordinary && fresh {
-        workbench::opening(&mut play);
     }
     println!("Isle of Tango seed {seed}, minute {:.0}", play.game.clock / 60.0);
 

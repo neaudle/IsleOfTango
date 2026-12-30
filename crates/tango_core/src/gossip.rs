@@ -108,7 +108,7 @@ enum Take {
 fn take(deed: &Deed) -> Option<Take> {
     Some(match deed {
         Deed::Tipped | Deed::Floored(_) | Deed::Broke(..) | Deed::Dislodged(_) => Take::Funny,
-        Deed::BroughtWrack(..) | Deed::WhaleWhole(_) | Deed::BroughtWood(_) | Deed::Washed(_) | Deed::BroughtTimber(_) | Deed::BuiltBridge(..) => Take::Good,
+        Deed::BroughtWrack(..) | Deed::WhaleWhole(_) | Deed::BroughtWood(_) | Deed::BroughtTimber(_) | Deed::BuiltBridge(..) => Take::Good,
         Deed::Fell(_, v) if *v > 4.0 => Take::Funny,
         Deed::Knock(v) if *v > 14.0 => Take::Bad,
         Deed::Flooded | Deed::Bumped(_) | Deed::StoneFell(_) | Deed::SpringStopped => Take::Bad,
@@ -120,7 +120,7 @@ fn take(deed: &Deed) -> Option<Take> {
 /// Whoever a thing happened to, or who did it.
 fn party(game: &Game, deed: &Deed) -> Option<usize> {
     match *deed {
-        Deed::Floored(p) | Deed::Bumped(p) | Deed::Righted(p) | Deed::Pushed(p) | Deed::Charged(p) | Deed::Launched(p) | Deed::Supplied(p, _) | Deed::BroughtWrack(p, _) | Deed::WhaleWhole(p) | Deed::BroughtWood(p) | Deed::Washed(p) | Deed::BroughtTimber(p) | Deed::BuiltBridge(p, _) => Some(p),
+        Deed::Floored(p) | Deed::Bumped(p) | Deed::Righted(p) | Deed::Pushed(p) | Deed::Charged(p) | Deed::Launched(p) | Deed::Supplied(p, _) | Deed::BroughtWrack(p, _) | Deed::WhaleWhole(p) | Deed::BroughtWood(p) | Deed::BroughtTimber(p) | Deed::BuiltBridge(p, _) => Some(p),
         Deed::Finished(e) => game.errands.get(e).map(|e| e.who),
         _ => None,
     }
@@ -128,7 +128,7 @@ fn party(game: &Game, deed: &Deed) -> Option<usize> {
 
 /// Whether it was the rover's doing, and does it credit.
 fn credit(deed: &Deed) -> bool {
-    matches!(deed, Deed::Supplied(..) | Deed::BroughtWood(_) | Deed::Washed(_) | Deed::BroughtTimber(_) | Deed::BroughtWrack(..) | Deed::Finished(_) | Deed::Herded(_) | Deed::StoneCleared(_) | Deed::SpringFreed | Deed::Cradle(true))
+    matches!(deed, Deed::Supplied(..) | Deed::BroughtWood(_) | Deed::BroughtTimber(_) | Deed::BroughtWrack(..) | Deed::Finished(_) | Deed::Herded(_) | Deed::StoneCleared(_) | Deed::SpringFreed | Deed::Cradle(true))
 }
 
 /// Whether the rover is what it is about, so that one standing by gets a look.

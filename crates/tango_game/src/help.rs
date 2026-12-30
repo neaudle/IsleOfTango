@@ -11,30 +11,11 @@ usage: tango_game [SEED] [FLAGS...]
 Keys are given as they are to begin with. Controls, in the menu, moves them.
 
 Driving:
-  Tap Shift              hold throttle / release, braking cancels
-  - / + or mouse sides   down sets speed, up resumes if faster, then adjust (also S/W)
   W / S                  throttle forward / brake and reverse
-  A / D                  steer
+  A / D                  steer (the arrows drive too)
   Space                  handbrake
   Y                      crawl / drive / boost, one up at a time
-  Z / X                  with a manual gearbox on and the crane not in hand: gear down / up.
-                         It changes by itself while you work the crane
-  Arrows                 open the rover's menu on its display and go through it while W A S D
-                         still drive. Move in any direction to choose. In details, up / down
-                         select a row and left / right adjust it
-  Enter  \\  /  Backspace  in that menu: work the tool, show its details and settings, put
-                         it on a key of your own, go back or close
-  H                      switch headlights until dawn or dusk. With the dusk relay off, in
-                         the lamps' details in the menu, they only light by hand
-  B                      tyre pump if fitted (road / soft ground)
-  U                      at a charging post: take the spanners down to change the setup and
-                         move the rover's parts (W / S next part, A / D off / on, Enter picks
-                         up a crane, winch, blower or pack: W A S D slide it over the lid,
-                         or push the winch off either end onto the bumper,
-                         Z / X turn it, Enter bolts it down, Escape puts it back; or do it
-                         by pointing and clicking; V cycles lid, settings
-                         and overview, Alt + mouse looks round, wheel zooms; U when
-                         done)
+  H                      switch headlights until dawn or dusk.
   A D A / W S W / H H    body language, parked beside somebody: quick taps swing the
                          wheels (hello), lurch the rover on the spot (a nod), or blink the
                          lamps at whoever is up the road. Say hello when you are running
@@ -43,33 +24,21 @@ Driving:
   I                      look closely at whatever is in the middle of the view:
                          what it is, how it stands, what has happened to it. Hold and point with the mouse to choose. Tap again to close
   Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
-  2                      line winch (kept at the Halfway Hut): throw the hook the way
-                         you are looking; with the hook out, wind in / stop
-  3                      line winch: pay out / stop. Standing still, that drops the hook
-  4                      pressure washer (the depot sells one): Chompy takes the wand and
-                         holds it on the middle of the view, or puts it away. Hold left
-                         click to spray. Stop in water or at a post to fill the tank
-  5                      tool bin (the depot sells one, with a hammer in it): Chompy puts
-                         away what it is holding, or takes out the thing picked. Pick with
-                         left / right on TOOL BIN in the rover's menu
   Enter                  let the wagon on the tail hook go, or take it again (back up to a
                          wagon's nose and its bar drops on the hook by itself)
-  Tab                    parked or riding the ferry: wait until a time. It opens at what
-                         there is to wait for; left / right on the arrows choose another,
-                         and Tab or Enter starts it. Any control stops it. Hold Tab
-                         instead to let time go by until you let go
+  Tab                    parked or riding the ferry: wait for whatever is next (the ferry,
+                         a full charge, first light). Any control stops it. Hold Tab to
+                         let time go by until you let go
 
 The arm (Chompy):
   Left click             fetch whatever is marked near the middle of the view. Loaded, set it
                          down where the view points, or on the rack; off the rack, on the
                          ground. Click while it is moving to let go at once
   Left click (hold)      loaded, swing it the way you look; let go of the button to throw.
-                         With the hammer, hammer at what you look at: a hole in a wall with
-                         boards laid at its foot, a bent wheel, or a loose thing
   Z / X                  turn what it is holding
 
-The arm by hand (Q, or 1):
-  Q / 1                  take the crane in hand, or give it back to Chompy
+The arm by hand (Q):
+  Q                      take the crane in hand, or give it back to Chompy
   Mouse                  swing and lift the arm. Hold Alt to look around instead
   Middle click           toggle claw view in chase camera
   R / F                  run the boom out / draw it in
@@ -97,15 +66,11 @@ Looking:
 Controller (alone, or along with the keys and mouse):
   RT / LT, left stick    go / brake and reverse, steer
   Right stick            look, or aim the arm; click it for the claw view
-  RB                     hold throttle, LB set speed / RB resume, then LB slower / RB faster
-                         With a manual gearbox: LB gear down, RB gear up, and the speed
-                         is held from the rover's menu
   A / B / X / Y          Chompy or claw / handbrake / inspect (hold + right stick to point) / arm mode
-  D-pad                  open the rover's menu and go through it while you drive. In it, A
-                         works a tool, X shows its details and settings, Y puts it on a
-                         button of your own, B goes back or closes. In details use up / down
-                         to choose a row and left / right to adjust it
-  View / Menu            map / pause; Controls there lists every button
+  LB / RB                turn what Chompy holds, or run the boom by hand
+  LB (hold)              with nothing in the claw: call for recovery
+  D-pad                  up headlights, down hitch, left crawl / drive / boost, right wait
+  View / Menu            map / pause, with Cinema Tango; Controls there lists every button
 
 Flags:
   -h, --help                 print this help and exit
@@ -122,9 +87,6 @@ Capture (render one or more PNGs under target/ without a window, then exit):
                              camera at E looking at T (target/pose.png)
   --capture-views JSON       several of the above: [[x,z,span], null, ...] where null is
                              the harbor view (target/view-N.png)
-
-Playtest:
-  --workshop                 fresh Tern Holm workshop with all parts and separate saves
 
 Playtest (drive the real game from files in a mailbox folder):
   --isolated-playtester-v1 MAILBOX SHA [--windowless]

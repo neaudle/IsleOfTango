@@ -34,7 +34,7 @@ impl Game {
         // Up against something solid it is not stuck, it is being stopped:
         // nobody helps a machine through a wall, a ewe or a neighbour.
         let way = r.throttle.signum();
-        let lead = r.pos + r.rot * (r.spec.body_offset + Vec3::Z * (r.spec.end(if way > 0.0 { crate::kit::End::Nose } else { crate::kit::End::Tail }) - way * 0.3));
+        let lead = r.pos + r.rot * (r.spec.body_offset + Vec3::Z * (-way.signum() * r.spec.body_half.z - way * 0.3));
         let wall = self.world.obstacles_near(lead.x, lead.z).any(|ob| {
             let q = ob.to_local(lead).abs();
             q.x < ob.half.x + 0.3 && q.z < ob.half.z + 0.3 && q.y < ob.half.y + 0.4

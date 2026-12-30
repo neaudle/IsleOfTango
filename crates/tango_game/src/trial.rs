@@ -29,9 +29,8 @@ pub struct Shelf {
 }
 
 pub const SHELVES: &[Shelf] = &[
-    Shelf { name: "WORKSHOPS", stays: false, things: &[
-        ("TEST YARD, EVERY PART", "yard"),
-        ("DEPOT", "at 2582 2365 276; setup"),
+    Shelf { name: "WORKSHOP", stays: false, things: &[
+        ("DEPOT", "at 2582 2365 276"),
     ] },
     Shelf { name: "HOUR", stays: true, things: &[
         ("06:00", "clock 6"), ("09:00", "clock 9"), ("12:00", "clock 12"), ("15:00", "clock 15"),
@@ -42,7 +41,7 @@ pub const SHELVES: &[Shelf] = &[
         ("RAIN", "weather rain"), ("FOG", "weather fog"), ("ITS OWN", "weather auto"),
     ] },
     Shelf { name: "ROVER", stays: true, things: &[
-        ("BATTERY 12%", "battery 12"), ("BATTERY FULL", "battery 100"), ("GENERATOR, LOW BATTERY", "kit generator; fuel 100; battery 12"), ("DRIVE AT 90 C", "heat 90"),
+        ("BATTERY 12%", "battery 12"), ("BATTERY FULL", "battery 100"), ("DRIVE AT 90 C", "heat 90"),
         ("CAKED IN MUD", "mud 1"), ("WASHED", "mud 0"), ("100 CREDIT", "credit 100"), ("KEEPSAKES", "keepsakes"),
     ] },
     Shelf { name: "MOTOR STRENGTH", stays: true, things: &[
@@ -53,21 +52,14 @@ pub const SHELVES: &[Shelf] = &[
         ("NECK TRACK", "climb Neck Track"), ("GOAT TRACK", "climb Goat Track"),
     ] },
     Shelf { name: "LOADS", stays: false, things: &[
-        ("CABBAGE FOR CHOMPY", "at 2596 2372 149; chomp cabbage"), ("PARCEL FOR CHOMPY", "at 2596 2372 149; chomp parcel"), ("RUBBER TRACKS, BY THE SOUND", "at 1080 1985.6 290; kit tracks"), ("WAGON, HITCHED", "wagon; wagon here"), ("WAGON TO BACK UP TO", "wagon"), ("FISH ABOARD", "run fish aboard"),
+        ("CABBAGE FOR CHOMPY", "at 2596 2372 149; chomp cabbage"), ("PARCEL FOR CHOMPY", "at 2596 2372 149; chomp parcel"), ("WAGON, HITCHED", "wagon; wagon here"), ("WAGON TO BACK UP TO", "wagon"), ("FISH ABOARD", "run fish aboard"),
         ("FISH AT THE DOOR", "run fish aboard; run fish there"), ("JOB BOARD", "board"), ("EAST JOB BOARD", "board east"), ("STAVEWICK JOB BOARD", "board stavewick"), ("FIREWOOD FOR A COLD HOUSE", "wood runa 0; wood aboard"), ("PLANKS FOR THE DEPOT","run planks aboard; run planks there"),
-    ] },
-    Shelf { name: "PRESSURE WASHER", stays: false, things: &[
-        ("A FILTHY HOUSE", "clock 12; wash"), ("THE OLD BUNKER", "clock 12; wash bunker"),
-    ] },
-    Shelf { name: "TOOL BIN", stays: false, things: &[
-        ("THE BIN, AND A BOTTLE FOR IT", "at 2596 2372 149; bin"), ("A HOLE TO NAIL UP", "clock 12; hammer wall"), ("A BENT WHEEL", "at 2596 2372 149; hammer wheel"),
     ] },
     Shelf { name: "PEOPLE", stays: false, things: &[
         ("FOOTBALL", "clock 15.2; football"), ("FULL PUB", "clock 21; pub"),
-        ("LOST UMBRELLA", "umbrella Greta gone"), ("RUNAWAY CABBAGE", "cabbage Marit drop"),
+        ("LOST UMBRELLA", "clock 10; umbrella Greta gone"), ("RUNAWAY CABBAGE", "cabbage Marit drop"),
         ("HAD ENOUGH OF YOU", "clock 12.5; provoke anybody"), ("BATHERS", "clock 18.6; spring warm"),
         ("TANGO TV, THE PART ABOARD", "telly dish"), ("TANGO TV, JUST BACK ON", "clock 11; telly on"),
-        ("ENGINE UNDER A WINDOW", "clock 2; at 5425.8 2426.6 262; kit generator; engine full"),
     ] },
     Shelf { name: "ON THE MOVE", stays: false, things: &[
         ("FERRY DECK", "ferry"), ("FERRY SLIP", "ferry slip"), ("ISLAND TRUCK", "clock 12.2; truck"),
@@ -185,11 +177,7 @@ impl Play {
     fn put_aside(&mut self) -> Result<(), String> {
         self.finish_save(true);
         let text = self.game.save();
-        let mut copy = if self.title { Game::in_world(self.game.world.clone(), START, START_HEADING) } else { self.read_back(&text)? };
-        // A bare frame cannot be driven round anything.
-        if !copy.kit.wanting().is_empty() {
-            copy.strip_kit();
-        }
+        let copy = if self.title { Game::in_world(self.game.world.clone(), START, START_HEADING) } else { self.read_back(&text)? };
         let journey = (!self.title).then_some(Journey { text, saved: self.saved, pin: self.pin, minimap: self.minimap });
         let slot = self.slot.take();
         let before = copy.save();
@@ -229,10 +217,8 @@ impl Play {
 
     /// Nothing open or held over from whatever was being done before.
     fn clear_view(&mut self) {
-        self.hang_up();
         self.cam = crate::CamMode::Chase;
-        self.last_speed = None;
-        (self.look, self.shot, self.cruise, self.driver, self.acting) = (None, None, None, None, None);
+        (self.look, self.shot, self.driver, self.acting) = (None, None, None, None);
         self.pin = None;
         self.mouse_arm = false;
         self.held = Default::default();
@@ -259,7 +245,6 @@ mod tests {
     use super::*;
     use crate::play::{Exit, Page};
     use crate::{CamMode, Panel};
-    use tango_core::kit::Fitting;
 
     #[test]
     fn everything_on_the_page_can_be_tried_and_none_of_it_reaches_the_journey() {
@@ -291,11 +276,8 @@ mod tests {
     }
 
     #[test]
-    fn a_situation_starts_over_with_the_build_the_hour_and_the_sky_it_had() {
+    fn a_situation_starts_over_with_the_hour_and_the_sky_it_had() {
         let mut play = Play::fresh(42);
-        play.try_out("YARD", "yard", false);
-        assert!(play.bench.is_some());
-        play.game.fit(Fitting::Axle);
         play.try_out("FOG", "weather fog", true);
         play.try_out("NECK TRACK", "climb Neck Track", false);
         let start = play.game.rover.pos;
@@ -308,7 +290,7 @@ mod tests {
         play.load();
         assert!(play.game.rover.pos.distance(start) < 0.05);
         assert_eq!((play.game.minute_of_day() / 60.0).round(), 21.0);
-        assert!(play.game.kit.has(Fitting::Axle) && play.game.weather.forced.is_some());
+        assert!(play.game.weather.forced.is_some());
         assert!(play.game.rover.battery_wh > 1.0);
         assert_eq!(play.trial.as_ref().unwrap().name(), Some("NECK TRACK"));
         assert!(play.panel == Panel::None && !play.paused);

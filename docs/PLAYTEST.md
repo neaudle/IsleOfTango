@@ -42,10 +42,8 @@ moving their code: equal output means those scenes played out the same. It
 counts the activities that came up, so check that yours is among them. `cost`
 times making the island, asking about the ground and a minute of play in
 several places. Run it before and after adding anything to the simulation.
-`power` tables the rover's draw, voltage and speed by charge, with and without
-the second pack. `grades` tables the steepest bank each drive climbs. `roads`
-tries front drive, back drive and the second drive on one road or on all of
-them. Run both after changing traction, tyres or a road's line.
+`roads` tries front drive and all four wheels on one road or on all of
+them. Run it after changing traction, tyres or a road's line.
 `handling` leans the rover flat out on every surface and slope, `corner` clips
 the depot's door, and `rash` makes 320 careless departures and lists the ones
 that went over, with what was near. `rash 27` tells one of them step by step.
@@ -86,15 +84,8 @@ See [startup](../crates/tango_game/src/main.rs) and the [capture and mailbox par
 
 ## Mailbox
 
-The typed command `opening` does what New Game does: a bare frame on blocks in the
-depot workshop. `bench front on`, `bench back on`, `bench drive front` (or `back`)
-and `bench battery on` make it run, then `setup` puts the spanners away to drive.
-
-The typed command `workshop` starts a fresh game at Tern Holm with every fitting in reach
-and the spanners out. Both replace the current unsaved mailbox session.
-Try `bench axle steer`, then `setup` to drive. Pass `--workshop` at
-launch for the same start. `yard` goes to the same place within the current
-game, giving it every part and keeping the clock and everything else.
+The typed command `opening` does what New Game does, replacing the current unsaved
+mailbox session.
 
 Create an empty directory and pass its **absolute path** as `MAILBOX`.
 Use a fresh folder for each session. Omit the final flag for a visible window.
@@ -160,8 +151,7 @@ testing whether a player can actually reach or perform it.
 - `throttle V`, `steer V` hold values from −1 to 1. `brake` applies the
   handbrake. `stop` releases controls and cancels the driver.
   `recover` requests recovery.
-- `lights`, `gear`, `tyres` switch equipment. Fit the pump with
-  `bench pump on` for `tyres`, and `bench gauge on` for live kPa.
+- `lights` and `gear` work the lamps and the drive mode.
   `nod`, `wiggle`, `flash` perform gestures. Check `face.gesture` in the rover report.
 - `arm SWING LIFT` uses degrees. `boom V` and `wrist V` use −1 to 1.
   These take the arm in hand, away from
@@ -170,17 +160,6 @@ testing whether a player can actually reach or perform it.
   Work it with the player's button: `pad tap a` fetches and sets down, `pad hold a`
   then `pad let a` swings and throws. `arm.chompy` reports the task, what it
   would go for and what stops it, where the load would go and the bend.
-- `wash` fits the pressure washer full, parks at the nearest filthy wall and takes the wand out.
-  `wash bunker` does it at the old bunker with the sign, `wash wand` takes the wand out or puts it away,
-  `wash water PERCENT` sets the tank. Spray with `pad hold a` and aim with `pad rs X Y`.
-  Inspect `washer` for the tank, what the water is hitting and how much dirt each started wall has left.
-- `bin` fits the tool bin and lays a bottle ahead of the rover to put in it. `hammer wall` stops at a hole in a
-  lean-to with boards at its foot, and `hammer wheel` bends a front wheel; both have Chompy take the hammer out.
-  Hammer with `pad hold a`, aim with `pad rs X Y`. TOOL BIN in the rover's panel puts away and takes out.
-  Inspect `bin` for what is in it, what the hammer is over, what the job wants and how far on it is.
-- `winch` fits the device; `winch front`, `winch rear` and `winch lid` say
-  where. `winch throw [BEARING]` casts the hook (degrees
-  clockwise from north). Use `winch in`, `winch out` or `winch hold`.
 - `pad` accepts a sequence of `ls X Y`, `rs X Y`, `lt V`, `rt V`,
   `hold BUTTON`, `let BUTTON`, one `tap BUTTON`, `sony`, `idle` or `off`.
   Right and down are positive. Try `pad rt 0.7 ls 0.3 0`. Inputs persist
@@ -188,48 +167,15 @@ testing whether a player can actually reach or perform it.
   While a pad is connected it has the throttle: `forward` and `throttle` do
   nothing, so drive with `pad rt 1`.
   Buttons are `a b x y lb rb view menu l3 r3 up down left right`.
-  At the wheel, `pad tap down` opens the rover's panel. Move in four directions
-  to choose a fitted control. Use `a` to operate it, `x` for details, `y` to rebind
-  and `b` to back out. In details use up and down to select a row, then
-  left and right to adjust it. Inspect
-  `osd` for the page, the tool chosen and each tool's state and button.
+  At the wheel `up` works the lamps, `down` the hitch, `left` the drive mode and `right` waits.
+  With nothing in the claw, `pad hold lb` calls for recovery.
 
 ### Equipment and test conditions
 
-- Mailbox play starts fitted. Use `kit bare` to leave only the crane and what it
-  runs on, with the rest in the depot workshop, `kit full` to refit, `kit blower` for the blower, `kit axle`
-  for six wheels, `kit pack` for the second battery, `kit generator`, `kit rear` and `kit motors`
-  for the parts that cost credit, `kit manual` or `kit auto` for a gearbox, `kit field` or `kit race` for a motor controller, `kit locks` for the diff locks, `kit tracks` for the rubber tracks (loose at `at 1080 1985.6 290`) and `load KIND` for loose cargo on the rack. Check `wear.fitted`, and `gears` for the gear (from 0), the motor's speed and the change under way. With a
-  manual box, `pad tap lb` and `pad tap rb` shift, and `crane` leaves the box to itself until the crane is let go of.
-- `credit N` sets what is in the stores book. Inspect `stores` for what has been
-  bought and what is for sale. To see a job paid, bring one with `run`.
-- At a charging post, in the depot workshop (`at 2590.5 2365.7 276` faces its
-  door, `at 2582 2365 276` parks inside) or in Ramsfold Works (`at 5280.9 2435.5 155` parks inside, facing out), `setup` toggles the spanners. `setup SETTING N` moves
-  `ride`, `springs`, `wheelbase`, `gearing` (final drive), `range` (three-speed boxes), `width` or `diameter` by N holes (negative for back).
-  In a workshop `setup frame LONG WIDE` cuts the frame to that many notches from stock (-1 to 5,
-  paid from the stores book: try `credit 60` first) and `setup mark LONG WIDE` only marks it out.
-  The depot takes up to 3 notches, the works any size.
-  Inspect `setup.frame_cm`, `mass_kg` and `at_welder`.
-  `bench` opens setup. `bench PART POSITION` takes `front`, `back`, `drive`, `battery`, `tracks`, `axle`, `crane`, `rack`,
-  `winch`, `blower`, `pack`, `generator`, `rear` (the second drive), `locks`, `motors`, `survey` or `lamps`. Use `ground` to remove and `on` to fit.
-  In a workshop a removed part goes into the stores: inspect `stores.stored`. `bench pick PART` selects a part and looks at it.
-  The drive takes `front` or `back` for the axle it turns.
-  The crane, winch, blower, pack and generator instead take `nose`, `tail` or
-  `at X Z [ahead|right|astern|left]`, in 2 cm holes right and back from the
-  middle of the lid (`bench winch at 4 3 right`), and the winch `bumper front` or
-  `bumper rear`. `bench point X Y`
-  and `bench click` use screen heights from the center, right and down positive. Inspect `setup` for
-  layout, rack bounds and reachable parts. `bench view` cycles through the
-  lid, wheels and overview.
-- Inspect `rail` for how well the converter is feeding the camera, lamps, blower and pump, and
-  `counted_kmh` for the speed the wheels count. For power draw and nose angle on the
-  display, try `workshop`, `bench survey on`, `setup`.
-- `engine off|low|full` sets the generator's lever anywhere and `fuel PERCENT` its tank.
-  Inspect `engine` for its watts, any fault, how far off it is heard and `kept_up`, whom
-  it has got out of bed. To wake somebody: `clock 2`, `kit generator`,
-  `at 5425.8 2426.6 262`, `engine full`, then observe 8 s at MAX. `at` stops the engine.
-- Inspect `panel` for what the blower, diff locks and dusk relay have been told in the
-  rover's menu. Null is left to itself.
+- `load KIND` puts loose cargo on the rack.
+- `credit N` sets what is in the stores book. To see a job paid, bring one with `run`.
+- Inspect `rail` for how well the converter is feeding the camera and lamps, and
+  `counted_kmh` for the speed the wheels count.
 - `motors N` makes the motors N times as strong (0.25 to 4) until `motors 1` or
   the next load. It is never saved.
 - `battery PERCENT`, `heat C`, `tip`, `mud V` (0–1) and `keepsakes`
@@ -239,9 +185,9 @@ testing whether a player can actually reach or perform it.
   compare `volts`, `rail` (the share the lamps and camera get) and `budget_w`
   (the draw at which the motors weaken).
 - `clock HOUR [MINUTE]` jumps forward and settles residents at that time.
-  `wait HOURS` lets time go by while parked, `wait` alone until what the dial comes up at,
+  `wait HOURS` lets time go by while parked, `wait` alone until `wait.usual`, as Tab does,
   and `wait MOMENT` until one of `wait.moments`, such as `wait first light` or, after `ferry`,
-  `wait ferry lands`. `wait dial` opens the WAIT tool: `pad tap a` then starts it, and a look
+  `wait ferry lands`. `pad tap right` starts it as a player would, and a look
   soon after is in the middle of it. Somebody coming over with something stops it; the same
   again waits on regardless. `wait.last` has the real seconds it took. `weather SKY` accepts
   `fair`, `overcast`, `drizzle`, `rain`, `wet`, `fog` or `auto`.

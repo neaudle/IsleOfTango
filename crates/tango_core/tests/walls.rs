@@ -60,7 +60,7 @@ fn lean_to(game: &Game, who: usize) -> (usize, u8) {
 }
 
 fn probe(ob: usize, face: u8) -> Hole {
-    Hole { ob, face, along: 0.0, t: 0.0, kmh: 0.0, keeper: None, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: 1, nailed: 0.0, struck: None }
+    Hole { ob, face, along: 0.0, t: 0.0, kmh: 0.0, keeper: None, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: 1 }
 }
 
 /// A game with the rover set down `back` metres out from a wall, facing it.

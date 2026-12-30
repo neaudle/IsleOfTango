@@ -9,7 +9,6 @@
 //! is a `Look::Vault`, which has an underneath (`World::solids_near`).
 //!
 //! To put up another, give `island::halls` a doorway and which way it looks.
-//! Every one draws on the same stores (`game/stores.rs`).
 
 use super::{Look, Obstacle, World};
 use crate::noise::{mix, smoothstep};
@@ -36,8 +35,6 @@ pub struct Hall {
     /// The door is on local +z.
     pub yaw: f32,
     pub floor: f32,
-    /// The most notches either way the welder's bed takes a frame to.
-    pub most: i8,
     /// What its `Look::Depot` is tinted, which tells one from another.
     pub tint: u8,
     /// How high the ground is at either end of the foot of the sill.
@@ -48,7 +45,7 @@ impl Hall {
     /// Stand one with the middle of its doorway here, looking along `yaw`.
     pub fn new(world: &World, door: Vec2, yaw: f32, half: Vec2) -> Hall {
         let (s, c) = yaw.sin_cos();
-        let mut hall = Hall { centre: door - Vec2::new(s, c) * half.y, half, yaw, floor: 0.0, most: 3, tint: 0, foot: [0.0; 2] };
+        let mut hall = Hall { centre: door - Vec2::new(s, c) * half.y, half, yaw, floor: 0.0, tint: 0, foot: [0.0; 2] };
         let ground = |x: f32, z: f32| {
             let p = hall.out(Vec2::new(x, half.y + z));
             world.untrodden(p.x, p.y)
@@ -59,9 +56,9 @@ impl Hall {
         hall
     }
 
-    /// The same for heavy work: its bed takes a frame of any size.
-    pub fn heavy(self, tint: u8) -> Hall {
-        Hall { most: crate::frame::Cut::MOST, tint, ..self }
+    /// Told from the others by this.
+    pub fn tinted(self, tint: u8) -> Hall {
+        Hall { tint, ..self }
     }
 
     /// From the hall's own frame to the world.

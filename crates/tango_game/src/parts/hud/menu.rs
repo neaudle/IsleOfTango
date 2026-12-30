@@ -165,6 +165,12 @@ fn top(ui: &mut egui::Ui, play: &Play, act: &mut Act) {
     if (play.settings.playtest || trying) && strip(ui, if trying { "TRY SOMETHING ELSE" } else { "PLAYTEST" }) {
         turn_to(act, || Page::Playtest);
     }
+    if !play.title && play.cam != crate::CamMode::Cinema && strip(ui, "CINEMA TANGO") {
+        *act = Some(Box::new(|play| {
+            play.back();
+            play.toggle_cinema();
+        }));
+    }
     if strip(ui, "SETTINGS") {
         turn_to(act, || Page::Settings);
     }
@@ -280,29 +286,19 @@ fn back(ui: &mut egui::Ui, act: &mut Act) {
 
 /// What every key does. `<Q>` is a control that can be put on another key.
 const KEYS: &[(&str, &str)] = &[
-    ("<W> <S>", "drive / adjust held speed"),
-    ("<A> <D>", "steer"),
-    ("<UP> <DOWN>", "the rover's menu, while you drive: open, choose"),
-    ("<LEFT> <RIGHT>", "change what is chosen"),
-    ("<\\> </>", "in the menu: about it / put it on a key"),
-    ("SHIFT", "hold throttle / release"),
-    ("<-> <+> / mouse sides", "set / resume, then adjust speed"),
+    ("<W> <S>", "drive / brake and reverse"),
+    ("<A> <D>", "steer    the arrows drive too"),
     ("<SPACE>", "handbrake"),
     ("<Y>", "crawl / drive / boost"),
-    ("<B>", "tyre pump (if fitted) · road / soft"),
     ("<H>", "headlamps until dawn or dusk"),
-    ("<Q> or <1>", "Chompy / crane by hand, on the mouse"),
+    ("<Q>", "Chompy / crane by hand, on the mouse"),
     ("middle click", "claw view in chase camera"),
     ("<R> <F>", "boom out / in"),
-    ("<Z> <X>", "turn claw    manual gearbox: down / up    at the bench: your parts / for sale"),
+    ("<Z> <X>", "turn what Chompy is holding, or the claw"),
     ("click / right click", "close / open the claw"),
-    ("<2> <3>", "line winch: throw, wind in / pay out"),
-    ("<4>", "pressure washer: wand out / away, then hold click"),
-    ("<5>", "tool bin: put away / take out    hammer: hold click"),
     ("steer, rock or flash", "parked: wiggle hello, nod, blink lamps"),
-    ("<BACKSPACE>", "hold to call for recovery    in the menu: back"),
-    ("<ENTER>", "in the menu: work it    hitch, or move a part"),
-    ("<U>", "spanners, at a charging post or in a workshop"),
+    ("<BACKSPACE>", "hold to call for recovery"),
+    ("<ENTER>", "let the wagon go, or hitch it"),
     ("<V> <C>", "mounted / free camera"),
     ("<J> <K>", "mounted camera: damping / wipe"),
     ("ALT + mouse", "hold view"),
@@ -311,33 +307,28 @@ const KEYS: &[(&str, &str)] = &[
     ("<N>", "Cinema Tango: watch the island"),
     ("<M>", "map    Shift + map key: mini map"),
     ("drag, scroll, click", "on the map: move, zoom, pin"),
-    ("<TAB>", "parked: tap to wait until a time, hold to let time go by"),
+    ("<TAB>", "parked: tap to wait for what is next, hold to let time go by"),
     ("<P>", "pause"),
     ("<F6> <F9>", "save / load"),
 ];
-
-/// The same, for one control by itself.
-pub(crate) fn what_key_does(control: KeyCode) -> Option<&'static str> {
-    KEYS.iter().find(|(keys, _)| split(keys).contains(&Bit::Control(control))).map(|(_, what)| *what)
-}
 
 fn controls_list(ui: &mut egui::Ui, play: &Play, waiting: Option<KeyCode>, act: &mut Act) {
     let pad = [
         ("{RT} / {LT}", "go / brake and reverse"),
         ("LEFT STICK", "steer"),
         ("RIGHT STICK", "look, or aim the arm"),
-        ("{RB}", "hold throttle, {LB} set / {RB} resume, then trim"),
-        ("{A}", "claw: close / let go"),
+        ("{A}", "Chompy: fetch / set down, hold to throw"),
         ("{B}", "handbrake, put away"),
         ("{X}", "inspect / close, hold + RS to point"),
         ("{Y}", "Chompy / crane by hand"),
-        ("{LB} / {RB} with gears", "down / up. The menu holds a speed"),
         ("{LB} / {RB} with arm", "turn the claw, or run the boom"),
         ("{LB} / {RB} with a hold", "haul in / push off"),
         ("CLICK LEFT STICK", "chase / nose camera"),
         ("CLICK RIGHT STICK", "claw view"),
-        ("D-PAD", "the rover's menu, while you drive"),
-        ("in the menu", "{A} work, {X} about, {Y} button, {B} back"),
+        ("D-PAD UP / DOWN", "headlamps / hitch"),
+        ("D-PAD LEFT / RIGHT", "crawl, drive, boost / wait"),
+        ("{LB} held, arm at rest", "call for recovery"),
+        ("{RB} on the nose camera", "wipe the lens"),
         ("{VIEW}", "map, then {LT} {RT} zoom, {A} pin"),
         ("{MENU}", "pause"),
     ];
@@ -350,13 +341,6 @@ fn controls_list(ui: &mut egui::Ui, play: &Play, waiting: Option<KeyCode>, act: 
     let column = ui.painter().layout_no_wrap("0".repeat(25), mono(14.0), PAPER).size().x;
     egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
-        note(ui, "Tyre bars show load. Empty means airborne, amber means slip.");
-        // The player's own come before anything below.
-        for tool in crate::osd::ALL {
-            if let Some(slot) = play.settings.binds.slot(tool, by_pad) {
-                ui.label(RichText::new(format!("{}  {}, put there from the rover's menu", slot.cap(play), tool.name())).font(mono(14.0)).color(AMBER));
-            }
-        }
         for (keys, what) in if by_pad { &pad[..] } else { KEYS } {
             ui.horizontal(|ui| {
                 let left = ui.cursor().left();

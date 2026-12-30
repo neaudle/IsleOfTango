@@ -9,7 +9,6 @@
 //! Each one draws itself from a file of its own.
 
 mod banner;
-mod bench;
 mod card;
 mod chomp;
 mod glass;
@@ -23,10 +22,8 @@ mod speech;
 mod cinema;
 mod waiting;
 
-pub(crate) use menu::what_key_does;
 pub use signal::Supply;
 
-use bench::bench;
 use card::closer;
 use glass::glass;
 use instrument::{instrument, paused};
@@ -93,7 +90,6 @@ pub fn plugin(app: &mut App) {
 #[cfg(test)]
 pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
     osd(ctx, play);
-    osd::menu::menu(ctx, play);
     instrument(ctx, play);
 }
 
@@ -116,8 +112,6 @@ fn draw(
     if play.hide_hud {
         return Ok(());
     }
-    let screen = ctx.content_rect();
-    play.hand.aspect = screen.width() / screen.height().max(1.0);
     let inspecting = play.aim.is_some();
     if let Some(cursor) = play.aim {
         card::sight(ctx, cursor, play.preview.is_some());
@@ -138,7 +132,7 @@ fn draw(
         signal::signal(ctx, rover.fed(), play.supply.time());
         glass(ctx, &play.game.rover, &play.pad);
     }
-    if (play.title || play.panel == Panel::None) && play.bench.is_none() {
+    if play.title || play.panel == Panel::None {
         let (camera, pose) = *cam;
         let scale = camera.logical_viewport_size().map_or(1.0, |v| ctx.content_rect().width() / v.x);
         let look = |at: Vec3| camera.world_to_viewport(pose, at).ok().map(|p| Pos2::new(p.x, p.y) * scale);
@@ -157,16 +151,10 @@ fn draw(
         *cinema_start = None;
     }
     if !cinema && play.panel != Panel::Menu {
-        if play.bench.is_none() {
-            osd(ctx, &play);
-            osd::menu::menu(ctx, &play);
-            instrument(ctx, &play);
-        }
-        if play.panel == Panel::None {
-            bench(ctx, &play);
-        }
+        osd(ctx, &play);
+        instrument(ctx, &play);
     }
-    let mini = play.bench.is_none() && !inspecting && play.minimap && play.look.is_none()
+    let mini = !inspecting && play.minimap && play.look.is_none()
         && matches!(play.cam, crate::CamMode::Mount | crate::CamMode::Chase);
     if let Some((text, left)) = play.storage_error.as_ref().map(|e| (e, 1.0))
         .or_else(|| play.banner.as_ref().map(|(text, left)| (text, *left))) {

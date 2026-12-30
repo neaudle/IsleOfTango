@@ -14,7 +14,7 @@
 //! holding it.
 
 use crate::arm::{APEX, Arm, ELEV_MAX, FLEX};
-use crate::cargo::{self, Item, ItemKind, RAIL_H, Solid};
+use crate::cargo::{self, Item, RAIL_H, Solid};
 use crate::rover::Rover;
 use crate::world::World;
 use glam::{Quat, Vec3, Vec3Swizzles};
@@ -44,41 +44,7 @@ pub enum Task {
     Swing(f32),
     /// Reaching for what it cannot have, and snapping at the air.
     Miss(Vec3),
-    /// Holding the washer's wand, pointed at this in the world (`game/washer.rs`).
-    Wield(Vec3),
-    /// Going down to take something out of the tool bin (`game/bin.rs`).
-    Reach(Vec3),
-    /// Bringing that straight up, clear of the bin's sides.
-    Lift(Vec3),
-    /// Going to put what it has in the bin.
-    Stow(Vec3),
-    /// Hammering at this point, which faces that way (`game/hammer.rs`).
-    Strike(Vec3, Vec3),
 }
-
-/// How a tool is held for a blow: where the beak goes, which way it faces
-/// (clockwise from the rover's nose), and how far the handle is cocked forward
-/// from hanging straight down, drawn back and as the head lands.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Stance {
-    /// From what is being hit to the beak.
-    pub grip: Vec3,
-    pub yaw: f32,
-    pub back: f32,
-    pub lands: f32,
-}
-
-/// Where a tool is held, from its middle: near the end of the handle.
-pub const HANDLE: Vec3 = Vec3::new(0.0, 0.13, 0.0);
-/// From there down to the middle of the head, and from that to its face, m.
-const SHAFT: f32 = 0.265;
-const FACE: f32 = 0.05;
-/// One blow and the drawing back for the next, s.
-const BEAT: f32 = 0.52;
-/// What share of that is drawing back.
-const DRAWN: f32 = 0.6;
-/// The head has landed if it is this close, m.
-const LANDS: f32 = 0.085;
 
 #[derive(Clone, Debug, Default)]
 pub struct Chompy {
@@ -93,23 +59,16 @@ pub struct Chompy {
     pub balked: bool,
     /// The driver has turned the load by hand: leave it as they have it.
     pub turned: bool,
-    /// How it is standing to its hammering, and at what.
-    stance: Option<(Vec3, Stance)>,
-    /// How long it has been at this blow, s, once it is in place for it, and
-    /// whether the head has landed.
-    beat: Option<f32>,
-    landed: bool,
 }
 
 impl Chompy {
     pub fn start(&mut self, task: Task) {
         (self.task, self.since, self.balked) = (task, 0.0, false);
-        (self.stance, self.beat, self.landed) = (None, None, false);
     }
 
     /// On its way somewhere with a load.
     pub fn moving(&self) -> bool {
-        matches!(self.task, Task::Draw | Task::Lay(_) | Task::Swing(_) | Task::Lift(_) | Task::Stow(_))
+        matches!(self.task, Task::Draw | Task::Lay(_) | Task::Swing(_))
     }
 }
 
@@ -119,14 +78,6 @@ pub enum Does {
     Nothing,
     Close,
     Open,
-    /// Take hold of what is wanted out of the bin.
-    Take,
-    /// What came out of the bin is clear of it.
-    Clear,
-    /// Let go into the bin.
-    Drop,
-    /// The hammer has landed.
-    Blow,
 }
 
 /// Why it cannot fetch something.
@@ -319,45 +270,9 @@ fn head_for(arm: &mut Arm, rover: &Rover, target: Vec3, wrist: Option<f32>, clea
     Some(arm.at(rover, target, 0.03) && twist.abs() < 0.15)
 }
 
-/// How it would hold a hammer to hit this point, on something that faces
-/// `out`. `None` if it cannot get there. A wall is knocked at with the handle
-/// hanging, anything else from above.
-pub fn stance(arm: &Arm, world: &World, rover: &Rover, items: &[Item], at: Vec3, out: Vec3) -> Option<Stance> {
-    let held = arm.held.map(|h| h.item);
-    let back = rover.rot.inverse();
-    let bearing = |v: Vec3| {
-        let d = back * v;
-        d.x.atan2(-d.z)
-    };
-    // Clear of its own hull, with room for the beak under the grip.
-    let clear = |p: Vec3| {
-        let (o, h) = (rover.spec.body_offset, rover.spec.body_half);
-        let d = back * (p - rover.pos) - o;
-        d.x.abs() > h.x + 0.05 || d.z.abs() > h.z + 0.05 || d.y > h.y + 0.06
-    };
-    let fits = |s: &Stance| clear(at + s.grip) && cannot_reach(arm, world, rover, items, held, at + s.grip).is_none();
-    if out.y.abs() < 0.6 {
-        let out = out.with_y(0.0).normalize_or(Vec3::Z);
-        let hung = Stance { grip: Vec3::Y * SHAFT + out * FACE, yaw: bearing(-out), back: -1.25, lands: 0.0 };
-        if fits(&hung) {
-            return Some(hung);
-        }
-    }
-    // Straight on past the end of the boom if it will go, else more and more
-    // to one side of it.
-    let shoulder = rover.pos + rover.rot * arm.spec.base;
-    let ahead = bearing(at - shoulder);
-    [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.1, -2.1].into_iter().find_map(|turn| {
-        let yaw = ahead + turn;
-        let way = rover.rot * Vec3::new(yaw.sin(), 0.0, -yaw.cos());
-        let over = Stance { grip: rover.up() * FACE - way * SHAFT, yaw, back: 2.5, lands: PI * 0.5 };
-        fits(&over).then_some(over)
-    })
-}
-
 /// One step of whatever it is doing. The joints move after this.
 pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32) -> Does {
-    if !arm.chompy.on || arm.foot.is_none() || arm.bite.is_some() || rover.tipped() || rover.flooded {
+    if !arm.chompy.on || arm.bite.is_some() || rover.tipped() || rover.flooded {
         if arm.quick {
             arm.hand_over();
         }
@@ -367,8 +282,8 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
     arm.chompy.since += dt;
     // The load may be gone, or have come from somewhere else.
     let task = match (arm.chompy.task, arm.held) {
-        (Task::Draw | Task::Carry | Task::Lay(_) | Task::Swing(_) | Task::Lift(_) | Task::Stow(_) | Task::Strike(..), None) => Task::Rest,
-        (Task::Rest | Task::Fetch(_) | Task::Miss(_) | Task::Wield(_) | Task::Reach(_), Some(_)) => Task::Draw,
+        (Task::Draw | Task::Carry | Task::Lay(_) | Task::Swing(_), None) => Task::Rest,
+        (Task::Rest | Task::Fetch(_) | Task::Miss(_), Some(_)) => Task::Draw,
         (task, _) => task,
     };
     if task != arm.chompy.task {
@@ -377,23 +292,12 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
     let since = arm.chompy.since;
     let held = arm.held.map(|h| h.item);
     arm.wary = match task {
-        Task::Rest | Task::Carry | Task::Wield(_) | Task::Lift(_) => Vec::new(),
+        Task::Rest | Task::Carry => Vec::new(),
         Task::Fetch(i) => in_the_way(world, rover, items, Some(i)),
         _ => in_the_way(world, rover, items, held),
     };
     let load = held.and_then(|i| items.get(i));
-    let tool = load.filter(|it| it.kind == ItemKind::Hammer);
-    let half = match task {
-        // Over whatever stands in the bin, or with a handle hanging down.
-        Task::Reach(_) | Task::Lift(_) => 0.3,
-        Task::Stow(_) | Task::Strike(..) if tool.is_some() => 0.3,
-        // Carried level.
-        _ if tool.is_some() => 0.06,
-        _ => load.map_or(0.0, |it| it.half.y),
-    };
-    // How far a tool is cocked forward, and how fast it is brought there.
-    let mut cock = (PI * 0.5, 7.0);
-    let level = |arm: &Arm, swing: f32| if tool.is_some() { Some(arm.wrist - wrap(arm.wrist)) } else { square(arm, items, swing) };
+    let half = load.map_or(0.0, |it| it.half.y);
     // Over the rails, and whatever else is on the rack.
     let lid = rover.spec.body_offset.y + rover.spec.body_half.y;
     let stacked = items
@@ -416,13 +320,12 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             eyes = arm.chompy.notice;
             // It leans a little towards what it has seen, and keeps still on
             // the move, when a boom swinging at passers-by would upset things.
-            let ahead = arm.foot.unwrap_or_default().turn.angle();
             let still = rover.vel.length_squared() < 0.36;
             let lean = eyes.filter(|_| still).map_or(0.0, |at| {
                 let d = rover.rot.inverse() * (at - shoulder);
-                wrap(d.x.atan2(-d.z) - ahead).clamp(-0.9, 0.9)
+                wrap(d.x.atan2(-d.z)).clamp(-0.9, 0.9)
             });
-            arm.aim(ahead + lean, 0.62);
+            arm.aim(lean, 0.62);
             arm.want_len = Some(arm.spec.min_len + 0.05);
             arm.want_wrist = Some(arm.wrist - wrap(arm.wrist));
             arm.want_bow = [0.0; 2];
@@ -450,7 +353,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
         }
         Task::Draw | Task::Carry => {
             let over = cargo::rack_centre(rover) + rover.up() * (half + stacked + 0.08);
-            let wrist = arm.solve(rover, over).and_then(|(swing, ..)| level(arm, swing));
+            let wrist = arm.solve(rover, over).and_then(|(swing, ..)| square(arm, items, swing));
             let there = head_for(arm, rover, over, wrist, clear, 0.02).unwrap_or_else(|| {
                 // Bolted down close to the middle, it holds the load up instead.
                 (arm.want_elev, arm.want_len) = (1.0, Some(arm.spec.min_len));
@@ -465,7 +368,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             }
         }
         Task::Lay(at) => match arm.solve(rover, at).and_then(|(swing, ..)| {
-            let wrist = level(arm, swing);
+            let wrist = square(arm, items, swing);
             head_for(arm, rover, at, wrist, clear, 0.08)
         }) {
             Some(true) => does = Does::Open,
@@ -502,98 +405,6 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
                 arm.chompy.task = Task::Rest;
             }
         }
-        Task::Wield(at) => {
-            // Up over the load, so the hose hangs clear, and round to face it.
-            let d = rover.rot.inverse() * (at - shoulder);
-            if d.xz().length() > 0.25 {
-                arm.aim(d.x.atan2(-d.z), 0.8);
-            } else {
-                arm.want_elev = 0.8;
-            }
-            (arm.want_len, arm.want_bow) = (Some(0.42), [0.0; 2]);
-            arm.want_wrist = Some(arm.wrist - wrap(arm.wrist));
-            // The beak is what points the wand, so it looks from there.
-            let beak = rover.pos + rover.rot * arm.along((arm.swing, arm.elev, arm.len), arm.bow, 1.0);
-            eyes = Some(at + shoulder - beak);
-            arm.mouth = 0.03;
-        }
-        Task::Reach(at) => {
-            eyes = Some(at);
-            grasping = arm.at(rover, at, 0.3);
-            arm.mouth = 0.14;
-            arm.chompy.turned = false;
-            match head_for(arm, rover, at, None, clear, 0.05) {
-                Some(true) => does = Does::Take,
-                Some(false) if since < PATIENCE => {}
-                _ => {
-                    arm.chompy.start(Task::Rest);
-                    arm.chompy.balked = true;
-                }
-            }
-        }
-        Task::Lift(at) => match head_for(arm, rover, at, None, 0.0, 0.02) {
-            Some(false) if since < PATIENCE => {}
-            Some(true) => does = Does::Clear,
-            // Back in with it.
-            _ => does = Does::Open,
-        },
-        Task::Stow(at) => {
-            let turn = arm.solve(rover, at).map_or(PI, |(swing, ..)| wrap(swing - arm.swing).abs());
-            if turn < 0.5 {
-                // Head down into its place.
-                cock.0 = 0.0;
-            }
-            let wrist = level(arm, arm.swing);
-            match head_for(arm, rover, at, wrist, clear, 0.04) {
-                Some(true) if tool.is_none() || arm.cocked().abs() < 0.15 => does = Does::Drop,
-                Some(_) if since < PATIENCE * 1.5 => {}
-                _ => {
-                    arm.chompy.start(Task::Draw);
-                    arm.chompy.balked = true;
-                }
-            }
-        }
-        Task::Strike(at, out) => {
-            eyes = Some(at);
-            if arm.chompy.stance.is_none_or(|(was, _)| was.distance(at) > 0.03) {
-                let found = stance(arm, world, rover, items, at, out);
-                (arm.chompy.stance, arm.chompy.beat, arm.chompy.landed, arm.chompy.since) = (found.map(|s| (at, s)), None, false, 0.0);
-            }
-            let there = arm.chompy.stance.and_then(|(at, s)| {
-                let (swing, ..) = arm.solve(rover, at + s.grip)?;
-                let wrist = arm.wrist + wrap(s.yaw - swing - arm.wrist);
-                Some((s, head_for(arm, rover, at + s.grip, Some(wrist), clear, 0.03)?))
-            });
-            match there.zip(tool) {
-                Some(((s, there), tool)) if there || arm.chompy.beat.is_some() || arm.chompy.since < PATIENCE => {
-                    if there {
-                        arm.chompy.beat.get_or_insert(0.0);
-                    }
-                    cock = (s.back, 9.0);
-                    if let Some(t) = arm.chompy.beat {
-                        let drawing = t < BEAT * DRAWN;
-                        if !drawing {
-                            cock = (s.lands, 17.0);
-                            let head = tool.pos - tool.rot * Vec3::Y * (SHAFT - HANDLE.y);
-                            if !arm.chompy.landed && head.distance(at) < LANDS {
-                                arm.chompy.landed = true;
-                                does = Does::Blow;
-                            }
-                        }
-                        let over = t + dt >= BEAT;
-                        arm.chompy.beat = Some(if over { 0.0 } else { t + dt });
-                        arm.chompy.landed &= !over;
-                    }
-                }
-                _ => {
-                    arm.chompy.start(Task::Draw);
-                    arm.chompy.balked = true;
-                }
-            }
-        }
-    }
-    if tool.is_some() && !matches!(task, Task::Lift(_)) {
-        arm.hold_tool(cock.0, cock.1, dt);
     }
     // Head up to look at it, and hanging again to take hold.
     let look = eyes.map_or(rover.rot.inverse() * rover.forward(), |at| rover.rot.inverse() * (at - shoulder));

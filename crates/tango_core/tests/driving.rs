@@ -238,50 +238,6 @@ fn the_saddle_road_carries_a_stock_rover_up_the_mountain_and_costs_battery() {
 }
 
 #[test]
-fn tyre_pressure_trades_mud_climbing_for_road_range() {
-    let drive = |surface, grade: f32, soft| {
-        let mut game = crate::all_wheels(bench(surface, 0.0, -grade));
-        if soft {
-            game.rover.tyres.service(true);
-        }
-        run(&mut game, IDLE, 3.2);
-        let start = game.rover.pos;
-        let charge = game.rover.battery_wh;
-        run(&mut game, GO, 12.0);
-        let distance = start.z - game.rover.pos.z;
-        (distance, (charge - game.rover.battery_wh) / distance)
-    };
-    let firm = drive(Surface::Mud, 0.19, false);
-    let soft = drive(Surface::Mud, 0.19, true);
-    let road = drive(Surface::Asphalt, 0.0, false);
-    let aired_down = drive(Surface::Asphalt, 0.0, true);
-    assert!(soft.0 > 5.0 && soft.0 > firm.0 + 4.0);
-    assert!(road.0 > 10.0 && aired_down.0 > 10.0 && aired_down.1 > road.1 * 1.1);
-}
-
-#[test]
-fn tyre_pump_resumes_after_save_and_recovery() {
-    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
-    game.fit(tango_core::kit::Fitting::Pump);
-    game.rover.tyres.toggle();
-    run(&mut game, IDLE, 3.2);
-    let low = game.rover.tyres.pressure();
-    game.rover.tyres.toggle();
-    run(&mut game, IDLE, 2.0);
-    let midway = game.rover.tyres.pressure();
-    assert!(midway > low && midway < game.rover.tyres.target());
-    let saved = game.save();
-    game.rover.tyres.toggle();
-    run(&mut game, IDLE, 1.5);
-    game.load(&saved).unwrap();
-    game.recover();
-    assert_eq!(game.rover.tyres.pressure(), midway);
-    run(&mut game, IDLE, 5.0);
-    assert!(game.rover.tyres.pressure() > midway);
-    assert_eq!(game.rover.tyres.pressure(), game.rover.tyres.target());
-}
-
-#[test]
 fn lamps_follow_dusk_and_actual_direction_and_draw_power() {
     use tango_core::game::sun_height;
     let mut game = bench(Surface::Asphalt, 0.0, 0.0);

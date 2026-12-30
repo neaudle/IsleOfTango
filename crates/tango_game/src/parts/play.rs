@@ -84,12 +84,8 @@ pub struct Play {
     pub supply: hud::Supply,
     /// The controller, if the player has one in their hands.
     pub pad: crate::pad::Pad,
-    /// The operating menu on the rover's display.
-    pub osd: crate::osd::Osd,
     /// What the player's hands (or a harness) are holding.
     pub held: Controls,
-    pub cruise: Option<crate::input::Cruise>,
-    pub last_speed: Option<f32>,
     /// A stand-in driver working the controls, for playtests.
     pub driver: Option<Driver>,
     /// A playtest's hands part-way through a gesture, and how many seconds in.
@@ -137,10 +133,6 @@ pub struct Play {
     pub chomp: crate::chomp::Chomp,
     /// Cinema Tango's director. It keeps its subject while the set is off.
     pub cinema: Option<tango_core::cinema::Director>,
-    /// The spanners are out at a charging post: which row of the list they
-    /// are on, the settings first and then the parts (`workbench.rs`).
-    pub bench: Option<usize>,
-    pub hand: crate::workbench::Hand,
     /// Whoever or whatever is being looked at closely.
     pub look: Option<tango_core::inspect::Subject>,
     /// While Inspect is held, offset from centre in viewport heights
@@ -169,10 +161,7 @@ impl Play {
             mouse_arm: false,
             supply: Default::default(),
             pad: Default::default(),
-            osd: Default::default(),
             held: Controls::default(),
-            cruise: None,
-            last_speed: None,
             driver: None,
             acting: None,
             rate: 1,
@@ -202,8 +191,6 @@ impl Play {
             age: 0.0,
             chomp: Default::default(),
             cinema: None,
-            bench: None,
-            hand: Default::default(),
             look: None,
             aim: None,
             preview: None,
@@ -216,6 +203,11 @@ impl Play {
     /// Parked, there is nothing to miss and life goes on.
     pub fn unseen(&self) -> bool {
         self.panel == Panel::Map && !self.game.parked()
+    }
+
+    /// The driver has the rover's controls in hand, and can see where it goes.
+    pub fn at_the_wheel(&self) -> bool {
+        self.panel == Panel::None && !self.paused && !self.title && matches!(self.cam, CamMode::Chase | CamMode::Mount)
     }
 
     pub fn toggle_minimap(&mut self) {
@@ -233,10 +225,7 @@ impl Play {
     /// Take the crane in hand, or give it back to Chompy.
     pub fn toggle_arm(&mut self) {
         self.held.reach = 0.0;
-        self.mouse_arm = !self.mouse_arm && self.game.arm.foot.is_some();
-        if self.game.arm.foot.is_none() {
-            self.say("NO CRANE ON  bolt it back on at a charging post");
-        }
+        self.mouse_arm = !self.mouse_arm;
     }
 
     pub fn claw(&mut self, close: bool) -> Option<usize> {
@@ -405,8 +394,6 @@ impl Play {
         if let Some(n) = number {
             self.saved = Some(self.game.clock);
             self.say(format!("GAME {n}  ·  WELCOME BACK"));
-        } else {
-            crate::workbench::opening(self);
         }
     }
 
@@ -537,8 +524,6 @@ impl Play {
             Ok(true) => {
                 self.saved = Some(self.game.clock);
                 self.storage_error = None;
-                self.cruise = None;
-                self.last_speed = None;
                 self.say("LOADED");
             }
             Ok(false) => self.say("NO SAVE YET"),
@@ -564,13 +549,6 @@ fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     }
     if play.paused || play.waiting || play.unseen() {
         return;
-    }
-    // The spanners stay on the post.
-    if play.bench.is_some() && !play.game.at_post() {
-        play.hang_up();
-    }
-    if play.bench.is_some() {
-        play.game.true_wheels(dt);
     }
     if crate::waiting::pass(&mut play, dt) {
         let rot = play.game.rover.rot;

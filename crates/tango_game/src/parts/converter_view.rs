@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The converter that feeds the camera, the lamps, the blower and the tyre
-//! pump (`tango_core::power`), on the tail with its pilot lamp. That is green
+//! The converter that feeds the camera, and the lamps
+//! (`tango_core::power`), on the tail with its pilot lamp. That is green
 //! while it copes, amber when it runs short, and out with the power.
 
 use crate::rover_view::{RoverBody, set_glow};

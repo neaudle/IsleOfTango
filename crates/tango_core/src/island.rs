@@ -121,9 +121,6 @@ pub const PEN: Vec2 = Vec2::new(5395.8, 2391.6);
 pub const PEN_HALF: Vec2 = Vec2::new(6.0, 4.5);
 /// Where the greens were left for collection, outside the Lamp Rooms.
 pub const GREENS_AT: Vec2 = Vec2::new(6366.2, 1667.4);
-/// On the level verge of the Neck Track, below the last climb to Gannet Neck,
-/// where the old line's snow tractor gave out.
-pub const TRACKS_AT: Vec2 = Vec2::new(1074.0, 1987.3);
 
 /// A point on a slip: `back` metres inland of its seaward end and `side`
 /// metres to the south of its centreline.
@@ -866,7 +863,7 @@ fn places() -> Vec<Place> {
             kind: PlaceKind::Depot,
             pos: Vec2::new(5287.1, 2448.6),
             radius: 8.0,
-            note: "The big red shed below Ramsfold, where the airfield kept its tractors. It has the long welding bed, the heavy parts, and a rack like the one at the depot. The two workshops look after each other's parts, so what you leave at one is waiting at the other.",
+            note: "The big red shed below Ramsfold, where the airfield kept its tractors. It is dry, it is lit, and there is a charging lead long enough to reach wherever you stop.",
             charger: true,
         },
         place(
@@ -889,7 +886,7 @@ fn places() -> Vec<Place> {
 pub fn halls(world: &World) -> Vec<Hall> {
     vec![
         Hall::new(world, Vec2::new(2586.9, 2366.2), 1.706, Vec2::new(4.6, 5.8)),
-        Hall::new(world, Vec2::new(5284.5, 2443.2), 0.434, Vec2::new(5.4, 7.0)).heavy(2),
+        Hall::new(world, Vec2::new(5284.5, 2443.2), 0.434, Vec2::new(5.4, 7.0)).tinted(2),
     ]
 }
 
@@ -904,20 +901,6 @@ fn at_bench(world: &World, hall: usize, along: f32) -> Option<Spot> {
     let bench = bench_in(hall);
     let at = hall.out(bench + Vec2::new(0.85, along));
     Some(Spot { at, face: heading_to(hall.out(bench + Vec2::new(0.0, along)) - at), act: Act::Sort })
-}
-
-/// A part lying on the depot's floor, in its own frame, turned this much
-/// from square to the door.
-fn on_floor(world: &World, kind: ItemKind, at: Vec2, turn: f32) -> Item {
-    let (at, yaw) = world.plots.halls.first().map_or((START + at, turn), |h| (h.out(at), h.yaw + turn));
-    on(world, kind, at.x, at.y, yaw)
-}
-
-/// A part in the workshops' stores (`game/stores.rs`), and nowhere in the world.
-fn in_stores(kind: ItemKind) -> Item {
-    let mut it = Item::at(kind, crate::drift::AWAY, glam::Quat::IDENTITY);
-    it.carried = true;
-    it
 }
 
 /// Houses, sheds and other solid things, stood on the finished ground.

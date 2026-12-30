@@ -48,8 +48,6 @@ impl Game {
             let over_rack = !it.carried && self.rover.spec.over_lid(local);
             let now = if self.arm.held.is_some_and(|held| held.item == i) {
                 Whereabouts::Held
-            } else if self.binned(i) && self.rover.spec.bin {
-                Whereabouts::Rack
             } else if it.carried {
                 Whereabouts::Kept
             } else if self.aboard(i) || (was == Whereabouts::Rack && over_rack) {

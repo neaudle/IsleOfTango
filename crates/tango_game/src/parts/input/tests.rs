@@ -84,7 +84,7 @@ fn hold_tab_to_pass_time_on_land_and_aboard() {
         // Let go, it is over, and nothing opens.
         tap(&mut app, &[]);
         tap(&mut app, &[]);
-        assert!(play(&app).wait.going.is_none() && !play(&app).osd.open);
+        assert!(play(&app).wait.going.is_none());
         let start = play(&app).game.clock;
         for _ in 0..30 { app.update(); }
         assert!((play(&app).game.clock - start - 15.0).abs() < 1.0);
@@ -94,33 +94,19 @@ fn hold_tab_to_pass_time_on_land_and_aboard() {
 }
 
 #[test]
-fn a_tap_of_tab_chooses_a_time_and_another_goes_to_it() {
+fn a_tap_of_tab_waits_for_what_is_next() {
     for aboard in [false, true] {
         let mut app = standing(aboard);
         let at = play(&app).game.rover.pos;
-        tap(&mut app, &[KeyCode::Tab]);
-        tap(&mut app, &[]);
-        assert!(play(&app).osd.open && play(&app).osd.at == crate::osd::Tool::Time);
-        let until = if aboard {
-            // It comes up at the landing by itself.
+        let until = crate::waiting::usual(play(&app));
+        if aboard {
             let (at, lands) = play(&app).game.ferry_due().unwrap();
-            assert!(lands && (crate::waiting::target(play(&app)) - at).abs() < 1.0);
-            at
-        } else {
-            // From one thing that happens to the next, and by half hours.
-            let first = crate::waiting::target(play(&app));
-            tap(&mut app, &[KeyCode::ArrowRight]);
-            assert!(crate::waiting::target(play(&app)) > first);
-            tap(&mut app, &[KeyCode::ArrowUp]);
-            tap(&mut app, &[KeyCode::ArrowRight]);
-            let until = crate::waiting::target(play(&app));
-            assert_eq!(until % 1800.0, 0.0);
-            until
-        };
+            assert!(lands && (until - at).abs() < 1.0);
+        }
         let start = play(&app).game.clock;
         tap(&mut app, &[KeyCode::Tab]);
         tap(&mut app, &[]);
-        assert!(play(&app).wait.set() && !play(&app).osd.open);
+        assert!(play(&app).wait.set());
         let (mut frames, mut calls) = (0, 0);
         while play(&app).game.clock < until {
             if play(&app).wait.going.is_none() {
@@ -154,14 +140,12 @@ fn any_control_stops_a_set_wait_and_does_nothing_else() {
     for stop in [KeyCode::Tab, KeyCode::Enter] {
         tap(&mut app, &[KeyCode::Tab]);
         tap(&mut app, &[]);
-        tap(&mut app, &[KeyCode::Tab]);
-        tap(&mut app, &[]);
         for _ in 0..20 { app.update(); }
         assert!(play(&app).wait.set(), "{stop:?}");
         for _ in 0..3 { hold(&mut app, &[stop]); }
         tap(&mut app, &[]);
         tap(&mut app, &[]);
-        assert!(play(&app).wait.going.is_none() && !play(&app).osd.open, "{stop:?}");
+        assert!(play(&app).wait.going.is_none(), "{stop:?}");
     }
 }
 
@@ -441,27 +425,9 @@ pub(crate) fn readouts() -> impl Fn(&App) -> Vec<(String, bevy_egui::egui::Pos2,
 }
 
 #[test]
-fn minimap_chord_does_not_change_speed_hold() {
-    use KeyCode::*;
-    let mut app = driving_desk();
-    for _ in 0..60 { hold(&mut app, &[KeyW]); }
-    tap(&mut app, &[ControlLeft]);
-    assert!(play(&app).cruise.is_none());
-    hold(&mut app, &[ShiftLeft]);
-    tap(&mut app, &[ShiftLeft, KeyM]);
-    assert!(play(&app).minimap);
-    assert!(play(&app).cruise.is_none());
-    tap(&mut app, &[ShiftRight]);
-    assert!(play(&app).cruise.is_some());
-    tap(&mut app, &[ShiftRight, KeyM]);
-    assert!(!play(&app).minimap);
-    assert!(play(&app).cruise.is_some());
-}
-
-#[test]
 fn manual_crane_follows_a_correction_during_a_fast_sweep() {
     let mut app = driving_desk();
-    tap(&mut app, &[KeyCode::Digit1]);
+    tap(&mut app, &[KeyCode::KeyQ]);
     let stroke = |app: &mut App, x, y, frames| {
         app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::new(x, y);
         for _ in 0..frames {
@@ -498,307 +464,6 @@ fn crane_key_goes_between_chompy_and_by_hand_while_driving() {
 }
 
 #[test]
-fn hold_speed_from_the_dash_then_steer_and_brake() {
-    use KeyCode::*;
-    let mut app = driving_desk();
-    let frame = readouts();
-    frame(&app);
-    for _ in 0..180 {
-        hold(&mut app, &[KeyW]);
-        if play(&app).game.rover.speed() > 2.5 { break; }
-    }
-    assert!(frame(&app).iter().any(|(s, ..)| s == "[SHIFT] hold throttle"));
-    tap(&mut app, &[ShiftLeft]);
-    let target = play(&app).game.rover.speed();
-    tap(&mut app, &[Minus]);
-    for i in 0..240 {
-        tap(&mut app, if i < 12 { &[KeyA] } else { &[] });
-        let rover = &play(&app).game.rover;
-        assert!((rover.speed() - target).abs() < 0.3, "{:.2} m/s for {target:.2} after {i} frames, at {}", rover.speed(), rover.pos);
-    }
-    assert!(frame(&app).iter().any(|(s, ..)| s.contains("W/S")));
-    tap(&mut app, &[KeyV]);
-    assert!(play(&app).cruise.is_some());
-    tap(&mut app, &[Space]);
-    assert!(play(&app).cruise.is_none());
-    assert!(play(&app).held.handbrake);
-}
-
-#[test]
-fn throttle_hold_keeps_driving_until_a_deliberate_speed_capture_or_resume() {
-    use KeyCode::*;
-    let mut app = driving_desk();
-    let frame = readouts();
-    frame(&app);
-    for _ in 0..42 { hold(&mut app, &[KeyW]); }
-    tap(&mut app, &[ShiftLeft]);
-    // It holds what its own wheel sensor says, slip and all.
-    let speed = |app: &App| super::cruise_reads(&play(app).game.rover);
-    let start = speed(&app);
-    let clock = play(&app).game.clock;
-    let window = app.world_mut().spawn((Window::default(), PrimaryWindow)).id();
-    hold(&mut app, &[KeyA]);
-    app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
-    for _ in 0..30 { tap(&mut app, &[]); }
-    assert_eq!(play(&app).held.steer, 0.0);
-    assert_eq!(play(&app).held.throttle, 1.0);
-    assert!(play(&app).game.clock > clock && speed(&app) > start);
-    app.world_mut().get_mut::<Window>(window).unwrap().focused = true;
-    assert!(frame(&app).iter().any(|(s, ..)| s == "100%"));
-    tap(&mut app, &[KeyP]);
-    let paused = play(&app).game.clock;
-    for _ in 0..10 { tap(&mut app, &[]); }
-    assert_eq!(play(&app).game.clock, paused);
-    tap(&mut app, &[KeyP]);
-    let captured = speed(&app);
-    for _ in 0..40 { hold(&mut app, &[KeyS]); }
-    assert_eq!(play(&app).last_speed, Some(captured));
-    assert!(frame(&app).iter().any(|(s, ..)| s == "SET"));
-    tap(&mut app, &[]);
-    for _ in 0..4 { tap(&mut app, &[Equal]); }
-    let high = play(&app).last_speed.unwrap();
-    tap(&mut app, &[ShiftLeft]);
-    assert!(play(&app).cruise.is_none());
-    tap(&mut app, &[ShiftLeft]);
-    assert_eq!(play(&app).held.throttle, 0.0);
-    assert!(frame(&app).iter().any(|(s, ..)| s.contains("resume") && s.contains("km/h")));
-    tap(&mut app, &[KeyW]);
-    assert_eq!(play(&app).cruise.as_ref().unwrap().target, Some(high));
-    tap(&mut app, &[Space]);
-    tap(&mut app, &[ShiftLeft]);
-    let lower = speed(&app);
-    assert!(lower < high);
-    tap(&mut app, &[Minus]);
-    assert_eq!(play(&app).last_speed, Some(lower));
-    tap(&mut app, &[ShiftLeft]);
-    for _ in 0..20 { hold(&mut app, &[KeyW]); }
-    tap(&mut app, &[ShiftLeft]);
-    let faster = speed(&app);
-    assert!(faster > lower);
-    tap(&mut app, &[Equal]);
-    assert_eq!(play(&app).last_speed, Some(faster));
-}
-
-#[test]
-fn hold_then_reduce_speed_on_a_descent_too_steep_to_coast() {
-    use KeyCode::*;
-    use tango_core::{game::Game, world::{Surface, World}};
-
-    let mut app = driving_desk();
-    app.world_mut().resource_mut::<Play>().game = Game::in_world(
-        std::sync::Arc::new(World::bench(Surface::Asphalt, 0.0, 0.36)),
-        tango_core::glam::Vec2::splat(1000.0), 0.0,
-    );
-    for _ in 0..120 {
-        hold(&mut app, &[KeyW]);
-        if play(&app).game.rover.speed() > 1.4 { break; }
-    }
-    tap(&mut app, &[ShiftLeft]);
-    tap(&mut app, &[Minus]);
-    let initial = play(&app).cruise.as_ref().unwrap().kmh().unwrap();
-    for target in [initial, initial.round() - 1.0] {
-        if target < initial { tap(&mut app, &[KeyS]); }
-        for _ in 0..150 { tap(&mut app, &[]); }
-        let rover = &play(&app).game.rover;
-        assert!((rover.speed() * 3.6 - target).abs() < 0.2, "{} at {target} km/h", rover.speed() * 3.6);
-        assert!(rover.brake_lights());
-    }
-}
-
-#[test]
-fn hold_speed_setting_through_a_climb_in_crawl() {
-    use KeyCode::*;
-    use tango_core::{game::Game, world::{Surface, World}};
-
-    let mut app = driving_desk();
-    app.world_mut().resource_mut::<Play>().game = Game::in_world(
-        std::sync::Arc::new(World::bench(Surface::Asphalt, 0.0, -0.12)),
-        tango_core::glam::Vec2::splat(1000.0), 0.0,
-    );
-    for _ in 0..180 {
-        hold(&mut app, &[KeyW]);
-        if play(&app).game.rover.speed() > 2.5 { break; }
-    }
-    tap(&mut app, &[ShiftLeft]);
-    tap(&mut app, &[Minus]);
-    let road = play(&app).cruise.as_ref().unwrap().kmh().unwrap();
-    assert!(road > 7.0);
-    // One up from the road gear is Boost.
-    tap(&mut app, &[KeyY]);
-    let boost = play(&app).cruise.as_ref().unwrap().kmh().unwrap();
-    assert_eq!(boost, road);
-    for _ in 0..150 { tap(&mut app, &[]); }
-    let speed = |app: &App| play(app).game.rover.speed() * 3.6;
-    assert!((speed(&app) - boost).abs() < 0.25, "{} from {boost}", speed(&app));
-    // And round to the bottom.
-    tap(&mut app, &[KeyY, Minus]);
-    let setting = play(&app).cruise.as_ref().unwrap().kmh().unwrap();
-    assert!((boost - setting - 0.1).abs() < 0.051);
-    for _ in 0..150 { tap(&mut app, &[]); }
-    assert!((1.2..2.2).contains(&speed(&app)), "{}", speed(&app));
-    assert_eq!(play(&app).cruise.as_ref().unwrap().kmh().unwrap(), setting);
-    tap(&mut app, &[Equal]);
-    tap(&mut app, &[KeyY]);
-    for _ in 0..150 { tap(&mut app, &[]); }
-    assert!((speed(&app) - road).abs() < 0.25, "{}", speed(&app));
-    tap(&mut app, &[Space]);
-    assert!(play(&app).cruise.is_none());
-}
-
-#[test]
-fn adjust_speed_by_mouse_in_crawl() {
-    use KeyCode::*;
-    let mut app = driving_desk();
-    tap(&mut app, &[KeyY]);
-    tap(&mut app, &[KeyY]);
-    for _ in 0..90 { hold(&mut app, &[KeyW]); }
-    tap(&mut app, &[ShiftLeft]);
-    tap(&mut app, &[Minus]);
-    let target = |app: &App| play(app).cruise.as_ref().unwrap().kmh().unwrap();
-    let initial = target(&app);
-    let frame = readouts();
-    frame(&app);
-    assert!(frame(&app).iter().any(|(s, ..)| s.contains("W/S")));
-    app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Back);
-    tap(&mut app, &[]);
-    app.world_mut().resource_mut::<ButtonInput<MouseButton>>().clear();
-    assert_eq!(play(&app).cruise.as_ref().unwrap().display(), format!("{:.1}", initial - 0.1));
-    for _ in 0..100 { tap(&mut app, &[]); }
-    let dash = frame(&app);
-    assert!(dash.iter().any(|(s, ..)| s == "1.2"));
-    assert!((play(&app).game.rover.speed() * 3.6 - 1.2).abs() < 0.15);
-}
-
-#[test]
-fn adjust_speed_while_steering() {
-    use KeyCode::*;
-    let mut app = driving_desk();
-    let frame = readouts();
-    frame(&app);
-    for _ in 0..180 {
-        hold(&mut app, &[KeyW]);
-        if play(&app).game.rover.speed() > 2.5 { break; }
-    }
-    tap(&mut app, &[ShiftLeft]);
-    tap(&mut app, &[Minus]);
-    let initial = (play(&app).cruise.as_ref().unwrap().kmh().unwrap()).round() as i32;
-    tap(&mut app, &[Minus, KeyA]);
-    assert!(frame(&app).iter().any(|(s, ..)| s == &(initial - 1).to_string()));
-    assert_eq!(play(&app).game.hints.adjusted_speed, [true, false]);
-    for _ in 0..38 { hold(&mut app, &[Minus, KeyD]); }
-    tap(&mut app, &[]);
-    let low = initial - 4;
-    assert_eq!(play(&app).cruise.as_ref().unwrap().display(), low.to_string());
-    for _ in 0..150 { tap(&mut app, &[]); }
-    assert!((play(&app).game.rover.speed() * 3.6 - low as f32).abs() < 0.5);
-    tap(&mut app, &[ShiftLeft, Equal]);
-    tap(&mut app, &[NumpadAdd]);
-    for _ in 0..150 { tap(&mut app, &[]); }
-    assert!((play(&app).game.rover.speed() * 3.6 - (low + 2) as f32).abs() < 0.5);
-    tap(&mut app, &[ShiftLeft]);
-    assert!(play(&app).cruise.is_none());
-    assert!(!frame(&app).iter().any(|(s, ..)| s.contains("hold throttle")));
-    tap(&mut app, &[ShiftLeft]);
-    assert!(play(&app).cruise.is_some());
-    assert!(!frame(&app).iter().any(|(s, ..)| s.contains("W/S")));
-}
-
-#[test]
-fn hold_speed_through_a_map_check_and_pause_then_trim_with_drive_keys() {
-    use KeyCode::*;
-    let mut app = driving_desk();
-    for _ in 0..60 { hold(&mut app, &[KeyW]); }
-    hold(&mut app, &[ShiftLeft]);
-    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(ShiftLeft);
-    app.update();
-    hold(&mut app, &[Minus]);
-    let setting = |app: &App| play(app).cruise.as_ref().unwrap().kmh().unwrap();
-    let start = setting(&app);
-    for _ in 0..45 { hold(&mut app, &[KeyW]); }
-    assert_eq!(setting(&app), start);
-    tap(&mut app, &[]);
-    for key in [KeyM, Escape, KeyP] {
-        tap(&mut app, &[key]);
-        let position = play(&app).game.rover.pos;
-        for _ in 0..60 { hold(&mut app, &[KeyS]); }
-        assert_eq!(play(&app).game.rover.pos, position);
-        tap(&mut app, &[key]);
-        assert_eq!(setting(&app), start);
-        assert!((play(&app).game.rover.speed() * 3.6 - start).abs() < 0.6);
-    }
-    let window = app.world_mut().spawn((Window::default(), PrimaryWindow)).id();
-    app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
-    let before = play(&app).game.rover.pos;
-    let clock = play(&app).game.clock;
-    for _ in 0..60 { tap(&mut app, &[]); }
-    assert!(play(&app).game.clock > clock);
-    assert!(play(&app).game.rover.pos.distance(before) > 1.0);
-    assert_eq!(setting(&app), start);
-    assert!((play(&app).game.rover.speed() * 3.6 - start).abs() < 0.6);
-    app.world_mut().get_mut::<Window>(window).unwrap().focused = true;
-    for _ in 0..120 { tap(&mut app, &[]); }
-    assert_eq!(setting(&app), start);
-    assert!((play(&app).game.rover.speed() * 3.6 - start).abs() < 0.6);
-    tap(&mut app, &[KeyS]);
-    assert_eq!(setting(&app).round(), start.round() - 1.0);
-    assert_eq!(play(&app).game.hints.adjusted_speed, [true, false]);
-    tap(&mut app, &[Equal]);
-    tap(&mut app, &[KeyW]);
-    assert_eq!(setting(&app).round(), start.round() + 1.0);
-    for _ in 0..38 { hold(&mut app, &[KeyS]); }
-    assert_eq!(setting(&app).round(), start.round() - 2.0);
-    tap(&mut app, &[]);
-    // Watch it settle on the clear stretch before the first obstacle.
-    for _ in 0..60 { tap(&mut app, &[]); }
-    assert!((play(&app).game.rover.speed() * 3.6 - setting(&app)).abs() < 0.5);
-}
-
-#[test]
-fn hold_speed_releases_when_leaving_the_controls() {
-    use KeyCode::*;
-    let mut app = driving_desk();
-    tap(&mut app, &[ShiftRight]);
-    assert!(play(&app).cruise.is_none());
-    for _ in 0..60 {
-        hold(&mut app, &[KeyW]);
-    }
-    for key in [ShiftRight, KeyC, KeyN, Space] {
-        tap(&mut app, &[ShiftLeft]);
-        assert!(play(&app).cruise.is_some());
-        tap(&mut app, &[key]);
-        assert!(play(&app).cruise.is_none());
-        if matches!(key, KeyC | KeyN) {
-            tap(&mut app, &[key]);
-            assert_eq!(play(&app).held.throttle, 0.0);
-        }
-    }
-}
-
-#[test]
-fn glance_aside_with_speed_held_and_hands_off_the_pedal() {
-    use KeyCode::*;
-    let mut app = driving_desk();
-    for _ in 0..180 {
-        hold(&mut app, &[KeyW]);
-        if play(&app).game.rover.speed() > 2.5 { break; }
-    }
-    let target = play(&app).game.rover.speed();
-    let arm = play(&app).game.arm.want_swing;
-    tap(&mut app, &[ShiftLeft]);
-    tap(&mut app, &[Minus]);
-    app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::X * 200.0;
-    tap(&mut app, &[]);
-    app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ZERO;
-    assert!(play(&app).chase.held);
-    for _ in 0..150 { tap(&mut app, &[]); }
-    // The view has gone back to the road and the rover is still rolling.
-    assert!(!play(&app).chase.held);
-    assert!(play(&app).cruise.is_some());
-    assert!((play(&app).game.rover.speed() - target).abs() < 0.3);
-    assert_eq!(play(&app).game.arm.want_swing, arm);
-}
-
-#[test]
 fn look_out_while_driving_then_work_the_arm() {
     use KeyCode::*;
     let mut app = driving_desk();
@@ -817,13 +482,13 @@ fn look_out_while_driving_then_work_the_arm() {
     for _ in 0..90 { hold(&mut app, &[KeyW]); }
     assert!(!play(&app).chase.held);
     move_by(&mut app, -40.0);
-    tap(&mut app, &[Digit1]);
+    tap(&mut app, &[KeyQ]);
     let swung = play(&app).game.arm.want_swing;
     assert!((swung - arm + 0.16).abs() < 0.01);
     move_by(&mut app, -100.0);
     tap(&mut app, &[AltLeft]);
     assert_eq!(play(&app).game.arm.want_swing, swung);
-    tap(&mut app, &[Digit1]);
+    tap(&mut app, &[KeyQ]);
     tap(&mut app, &[KeyV]);
     tap(&mut app, &[]);
     // Let go of, the arm is Chompy's again, and the mouse only looks.
@@ -909,27 +574,6 @@ fn middle_click_frames_the_claw_without_moving_it_and_driving_restores_the_view(
     chase.close = true;
     chase.follow(false, 0.5);
     assert_eq!(chase.framing(), work);
-}
-
-#[test]
-fn the_winch_throws_on_2_and_its_lever_stays_where_a_tap_puts_it() {
-    use tango_core::winch::Lever;
-    use KeyCode::*;
-    let mut app = driving_desk();
-    tap(&mut app, &[Digit2]);
-    assert!(play(&app).game.winch.stowed(), "no winch fitted, nothing to throw");
-    app.world_mut().resource_mut::<Play>().game.fit(tango_core::kit::Fitting::Winch);
-    tap(&mut app, &[Digit2]);
-    assert!(!play(&app).game.winch.stowed(), "2 did not throw the hook");
-    // Nothing is held down: each tap moves the lever and it stays.
-    tap(&mut app, &[Digit2]);
-    assert_eq!(play(&app).game.winch.lever, Lever::In);
-    app.update();
-    assert_eq!(play(&app).game.winch.lever, Lever::In);
-    tap(&mut app, &[Digit3]);
-    assert_eq!(play(&app).game.winch.lever, Lever::Out);
-    tap(&mut app, &[Digit3]);
-    assert_eq!(play(&app).game.winch.lever, Lever::Hold);
 }
 
 #[test]
@@ -1048,90 +692,6 @@ fn escape_leaves_a_control_where_it_was() {
 }
 
 #[test]
-fn work_the_menu_with_the_arrows_while_driving_with_the_other_hand() {
-    use KeyCode::*;
-    use crate::osd::{Leaf, Tool};
-    let mut app = driving_desk();
-    let frame = readouts();
-    let lit = |app: &App| play(app).game.lights_asked();
-    let arrow = |app: &mut App, key| {
-        hold(app, &[KeyW]);
-        hold(app, &[KeyW, key]);
-        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(key);
-    };
-    arrow(&mut app, ArrowDown);
-    frame(&app);
-    let cells = frame(&app);
-    let pos = |tool: Tool| cells.iter().find(|(s, ..)| *s == tool.name()).unwrap().1;
-    let (drive, speed, tow) = (pos(Tool::Drive), pos(Tool::Speed), pos(Tool::Tow));
-    arrow(&mut app, ArrowRight);
-    assert_eq!(play(&app).osd.at, Tool::Speed);
-    assert!(speed.x > drive.x);
-    arrow(&mut app, ArrowDown);
-    assert_eq!(play(&app).osd.at, Tool::Tow);
-    assert!(tow.y > speed.y);
-    for key in [ArrowUp, ArrowRight] { arrow(&mut app, key); }
-    assert_eq!(play(&app).osd.at, Tool::Lamps);
-    arrow(&mut app, Backslash);
-    arrow(&mut app, ArrowRight);
-    assert!(play(&app).game.panel.no_dusk);
-    arrow(&mut app, Backspace);
-    assert_eq!((play(&app).osd.leaf, play(&app).osd.at), (Leaf::Grid, Tool::Lamps));
-    assert_eq!(play(&app).held.throttle, 1.0, "the arrows are the menu's, and W still drives");
-    frame(&app);
-    assert!(frame(&app).iter().any(|(s, ..)| s == "LAMPS"));
-    let was = lit(&app);
-    tap(&mut app, &[Enter]);
-    app.update();
-    assert_ne!(lit(&app), was);
-    // Confirm a conflict, try the reassigned key and move the shortcut again.
-    tap(&mut app, &[Slash]);
-    app.update();
-    tap(&mut app, &[KeyV]);
-    app.update();
-    assert_eq!((play(&app).cam, lit(&app)), (CamMode::Chase, !was));
-    assert!(matches!(play(&app).osd.leaf, Leaf::Bind(Some(_))));
-    assert!(frame(&app).iter().any(|(s, ..)| s.contains("CAMERA")), "it says what V is for");
-    arrow(&mut app, KeyV);
-    assert_eq!((play(&app).osd.leaf, lit(&app)), (Leaf::Grid, !was));
-    arrow(&mut app, KeyV);
-    assert_eq!((play(&app).cam, lit(&app)), (CamMode::Chase, was));
-    arrow(&mut app, Enter);
-    arrow(&mut app, Slash);
-    arrow(&mut app, KeyL);
-    assert_eq!((play(&app).osd.leaf, lit(&app)), (Leaf::Grid, !was));
-    tap(&mut app, &[KeyL]);
-    app.update();
-    assert_eq!(lit(&app), was);
-    // Backspace shuts it, and goes on being held without calling for a tow.
-    for _ in 0..30 { hold(&mut app, &[Backspace]); }
-    assert!(!play(&app).osd.open && play(&app).recover_hold == 0.0);
-    tap(&mut app, &[]);
-    app.update();
-    for _ in 0..5 { hold(&mut app, &[Backspace]); }
-    assert!(play(&app).recover_hold > 0.0, "shut, it is the tow's again");
-    tap(&mut app, &[]);
-    app.update();
-    // From the menu the tow is held too, and let go with the key.
-    arrow(&mut app, ArrowDown);
-    assert_eq!(play(&app).osd.at, Tool::Lamps);
-    arrow(&mut app, ArrowDown);
-    assert_eq!(play(&app).osd.at, Tool::Tow);
-    for _ in 0..5 { hold(&mut app, &[Enter]); }
-    assert!(play(&app).recover_hold > 0.0);
-    tap(&mut app, &[]);
-    app.update();
-    assert_eq!(play(&app).recover_hold, 0.0);
-    // Another control put on the key takes it back from the lamps.
-    ask_for_a_key(&mut app, KeyQ);
-    tap(&mut app, &[KeyL]);
-    tap(&mut app, &[Escape]);
-    tap(&mut app, &[Escape]);
-    tap(&mut app, &[KeyL]);
-    assert!(play(&app).mouse_arm && lit(&app) == was);
-}
-
-#[test]
 fn cameras_stay_put_behind_an_open_map() {
     let mut app = driving_desk();
     tap(&mut app, &[KeyCode::KeyM]);
@@ -1142,114 +702,11 @@ fn cameras_stay_put_behind_an_open_map() {
 }
 
 #[test]
-fn workshop_views_keep_the_crane_in_hand_and_return_to_the_mounted_camera() {
-    use KeyCode::*;
-    let mut app = driving_desk();
-    app.init_resource::<crate::focus::Focus>()
-        .configure_sets(Update, crate::Stage::Simulate.before(crate::Stage::Camera));
-    crate::camera::plugin(&mut app);
-    for _ in 0..90 {
-        app.update();
-    }
-    tap(&mut app, &[KeyV]);
-    assert_eq!(play(&app).cam, CamMode::Mount);
-    tap(&mut app, &[KeyU]);
-    assert!(play(&app).bench.is_some());
-    while !play(&app).bench_on("kit-crane") {
-        tap(&mut app, &[KeyS]);
-    }
-    tap(&mut app, &[Enter]);
-    let home = play(&app).game.arm.foot.unwrap();
-    tap(&mut app, &[KeyV]);
-    assert!(play(&app).view.1.y < -0.99);
-    tap(&mut app, &[KeyD]);
-    assert_eq!(play(&app).hand.over.x, home.x + 1);
-    tap(&mut app, &[KeyV]);
-    assert!(play(&app).view.1.y.abs() < 0.4);
-    tap(&mut app, &[Enter]);
-    assert_eq!(play(&app).game.arm.foot.unwrap().x, home.x + 1);
-    tap(&mut app, &[KeyU]);
-    assert_eq!(play(&app).cam, CamMode::Mount);
-}
-
-#[test]
-fn the_workshop_camera_goes_to_every_part_and_back_to_the_rover_for_a_view() {
-    use KeyCode::*;
-    let mut app = driving_desk();
-    app.init_resource::<crate::focus::Focus>()
-        .configure_sets(Update, crate::Stage::Simulate.before(crate::Stage::Camera));
-    crate::camera::plugin(&mut app);
-    app.world_mut().resource_mut::<Play>().go(crate::play::Exit::Game(None));
-    let offset = |app: &App, at: Vec3| crate::workbench::project(play(app).view, at).map_or(9.0, |(p, _)| p.y.abs());
-    for _ in 0..play(&app).bench_rows() {
-        tap(&mut app, &[KeyS]);
-        for _ in 0..60 {
-            app.update();
-        }
-        let part = play(&app).bench_part().unwrap();
-        let it = &play(&app).game.items[part];
-        // One in the stores is in the list, and the rover stays in view.
-        let stored = play(&app).game.in_store(part);
-        assert_eq!(stored, play(&app).bench_list().iter().any(|(i, _)| *i == part), "{}", it.tag);
-        let at = if stored { play(&app).game.rover.pos } else { it.pos };
-        assert!(offset(&app, at) < 0.5, "{} is out of the picture", it.tag);
-    }
-    while !play(&app).bench_on("pennant-yellow") {
-        tap(&mut app, &[KeyS]);
-    }
-    tap(&mut app, &[KeyV]);
-    for _ in 0..60 {
-        app.update();
-    }
-    assert!(offset(&app, play(&app).game.rover.pos) < 0.2);
-}
-
-#[test]
-fn a_new_game_is_put_together_with_the_keys_and_driven_out_of_the_workshop() {
-    use KeyCode::*;
-    let mut app = driving_desk();
-    app.world_mut().resource_mut::<Play>().go(crate::play::Exit::Game(None));
-    assert!(play(&app).bench.is_some() && play(&app).game.kit.wanting().len() == 4);
-    // Put away too soon, the spanners leave it going nowhere.
-    let from = play(&app).game.rover.pos;
-    tap(&mut app, &[KeyU]);
-    for _ in 0..90 {
-        hold(&mut app, &[KeyW]);
-    }
-    assert!(play(&app).game.rover.pos.distance(from) < 0.05);
-    tap(&mut app, &[KeyU]);
-    // Down the list, each onto the first place it goes.
-    for part in ["kit-front", "kit-back", "kit-drive", "kit-battery"] {
-        while !play(&app).bench_on(part) {
-            tap(&mut app, &[KeyS]);
-        }
-        tap(&mut app, &[KeyD]);
-    }
-    assert!(play(&app).game.kit.wanting().is_empty());
-    tap(&mut app, &[KeyU]);
-    let hall = play(&app).game.world.plots.halls[0];
-    for _ in 0..60 * 8 {
-        hold(&mut app, &[KeyW]);
-    }
-    let rover = &play(&app).game.rover;
-    assert!(!hall.covers(tango_core::glam::Vec2::new(rover.pos.x, rover.pos.z)) && !rover.tipped());
-    assert!(rover.spec.wheels[0].driven && !rover.spec.wheels[2].driven, "front-wheel drive to begin with");
-}
-
-#[test]
 fn escape_puts_things_away_before_it_opens_the_menu() {
     let mut app = desk();
-    // The game opens beside the depot's charging post; let the rover settle there.
-    for _ in 0..120 {
-        app.world_mut().resource_mut::<Play>().game.tick(&Controls::default(), 1.0 / 60.0);
-    }
-    tap(&mut app, &[KeyCode::KeyU]);
-    assert_eq!(play(&app).bench, Some(0));
-    tap(&mut app, &[KeyCode::KeyS]);
-    assert_eq!(play(&app).bench, Some(1));
-    assert_eq!(play(&app).held.throttle, 0.0);
+    app.world_mut().resource_mut::<Play>().look = Some(tango_core::inspect::Subject::Rover);
     tap(&mut app, &[KeyCode::Escape]);
-    assert_eq!((play(&app).bench, play(&app).panel, play(&app).paused), (None, Panel::None, false));
+    assert_eq!((play(&app).look, play(&app).panel, play(&app).paused), (None, Panel::None, false));
     tap(&mut app, &[KeyCode::Escape]);
     assert_eq!((play(&app).panel, play(&app).paused), (Panel::Menu, true));
     tap(&mut app, &[KeyCode::Escape]);

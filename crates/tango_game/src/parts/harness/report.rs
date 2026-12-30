@@ -23,10 +23,8 @@ type Section = fn(&Play) -> Value;
 
 const SECTIONS: &[(&str, Section)] = &[
     ("arm", arm),
-    ("bin", bin),
     ("cargo", cargo),
     ("drift", drift),
-    ("engine", engine),
     ("errands", errands),
     ("face", face),
     ("ferry", ferry),
@@ -35,55 +33,25 @@ const SECTIONS: &[(&str, Section)] = &[
     ("holes", holes),
     ("logged", logged),
     ("look", look),
-    ("osd", osd),
     ("wait", wait),
     ("pad", pad),
     ("map", map),
-    ("panel", panel),
     ("people", people),
     ("runs", runs),
-    ("setup", setup),
     ("signposted", signposted),
     ("sky", sky),
     ("stores", stores),
     ("truck", truck),
     ("cinema", cinema),
     ("wagon", wagon),
-    ("washer", washer),
     ("wear", wear),
-    ("winch", winch),
 ];
-
-/// The tool bin, what comes out of it next, and what the hammer is over.
-fn bin(play: &Play) -> Value {
-    let game = &play.game;
-    let name = |i: usize| game.items[i].tag;
-    let (long, kg) = game.bin.load(&game.items);
-    json!({
-        "fitted": game.rover.spec.bin, "inside": game.bin.things().map(name).collect::<Vec<_>>(), "next": game.bin.next().map(name), "long_m": long, "kg": kg,
-        "hammer": play.chomp.mark.map(|m| json!({"on": format!("{:?}", m.on), "at": m.at.to_array(), "reach": m.reach, "wants": m.wants})),
-        "task": format!("{:?}", game.arm.chompy.task),
-        "bent": game.rover.wheels.iter().map(|w| w.bent).collect::<Vec<_>>(),
-        "holes": game.holes.iter().map(|h| json!({"progress": h.progress, "nailed": h.nailed, "open": h.open()})).collect::<Vec<_>>(),
-    })
-}
-
-/// The operating menu on the display: where it is open, and every tool with
-/// how it stands and the button or key it is on.
-fn osd(play: &Play) -> Value {
-    json!({
-        "open": play.osd.open,
-        "leaf": format!("{:?}", play.osd.leaf),
-        "at": play.osd.at.name(),
-        "tools": crate::osd::list(play).into_iter().map(|t| json!([t.name(),t.state(play).0, t.cap(play)])).collect::<Vec<_>>(),
-    })
-}
 
 /// The wait that is on, and how long the last one took to go by.
 fn wait(play: &Play) -> Value {
     json!({
         "going": play.wait.going.map(|g| json!({"until": g.until.map(crate::waiting::hhmm)})),
-        "dial": crate::waiting::hhmm(crate::waiting::target(play)),
+        "usual": crate::waiting::hhmm(crate::waiting::usual(play)),
         "last": play.wait.last.map(|(real, island)| json!({"real_s": real, "island_min": island / 60.0})),
         "moments": crate::waiting::moments(play).into_iter().map(|(at, what)| json!([crate::waiting::hhmm(at), what])).collect::<Vec<_>>(),
     })
@@ -95,8 +63,6 @@ fn pad(play: &Play) -> Value {
         "in_hand": play.pad.active,
         "chart": play.pad.chart.map(|p| p.to_array()),
         "manual_arm": play.mouse_arm,
-        "holding_kmh": play.cruise.as_ref().filter(|c| c.kmh().is_some()).map(|c| c.display()),
-        "holding_throttle": play.cruise.as_ref().filter(|c| c.kmh().is_none()).map(|c| c.display()),
     })
 }
 
@@ -105,44 +71,9 @@ fn map(play: &Play) -> Value {
     json!({"centre": play.chart.centre.to_array(), "across_m": play.chart.across, "owed": play.chart.owed, "pin": play.pin.map(|p| p.to_array())})
 }
 
-/// What the driver has told the blower, the locks and the dusk relay. Null
-/// is left to itself.
-fn panel(play: &Play) -> Value {
-    json!(play.game.panel)
-}
-
-/// The pressure washer, what its jet is on, and every wall it has been at
-/// with the share of its dirt that is left.
-fn washer(play: &Play) -> Value {
-    use tango_core::grime::Coat;
-    let (game, w) = (&play.game, &play.game.washer);
-    let walls = game.grime.walls().filter_map(|(wall, washed)| Some(json!({
-        "house": wall.ob, "side": wall.side, "left": game.grime.share(&Coat::of(&game.world, wall)?, wall, false), "settled": washed.settled,
-    })));
-    json!({
-        "fitted": game.rover.spec.washer, "litres": w.water, "filling": w.filling, "wand": w.out, "jet": w.jet,
-        "hit": w.hit.map(|h| json!({"on": format!("{:?}", h.on), "far": h.far})), "own": w.own, "shifted_m2": w.shifted,
-        "walls": walls.collect::<Vec<_>>(),
-    })
-}
-
-/// The generator, how far off it is heard, and whom it has got out of bed.
-fn engine(play: &Play) -> Value {
-    let (game, e) = (&play.game, &play.game.rover.engine);
-    json!({
-        "fitted": game.rover.spec.generator, "lever": e.lever().name(), "running": e.running(), "watts": e.gives_w,
-        "fuel": game.kit.fuel_ml / tango_core::engine::TANK_ML, "filling": game.filling(), "fault": e.fault().filter(|_| e.on).map(|f| f.name()),
-        "heard_m": tango_core::hearing::drones(&game.world, &game.rover),
-        "kept_up": game.people.iter().filter(|p| p.kept_up()).map(|p| p.name).collect::<Vec<_>>(),
-    })
-}
-
-/// The stores book, what is still for sale, and the driver's own in the stores.
+/// The stores book.
 fn stores(play: &Play) -> Value {
-    let game = &play.game;
-    let stored: Vec<_> = (0..game.items.len()).filter(|&i| game.in_store(i) && game.owing(i).is_none()).map(|i| game.items[i].tag).collect();
-    let unpaid = (0..game.items.len()).filter_map(|i| Some((game.items[i].tag.to_string(), json!(game.owing(i)?))));
-    json!({"credit": game.stores.credit, "bought": game.stores.bought, "stored": stored, "for_sale": unpaid.collect::<serde_json::Map<_, _>>()})
+    json!({"credit": play.game.stores.credit})
 }
 
 pub fn state(play: &Play) -> Value {
@@ -205,12 +136,9 @@ fn rover(play: &Play) -> Value {
         "bogged": play.game.bogged,
         "battery": r.charge(),
         "power_w": r.power_w, "budget_w": r.budget(), "volts": r.volts, "rail": r.rail,
-        "counted_kmh": r.counted_kmh(), "pitch_deg": r.pitch(),
-        "tyre_kpa": r.tyres.pressure(),
-        "target_kpa": r.tyres.target(),
+        "counted_kmh": r.counted_kmh(),
         "odometer_m": r.odometer,
         "drive": r.drive,
-        "gears": r.gears,
         "charging": play.game.charging,
         "jetty_powered": play.game.jetty_powered(),
         "held": {"throttle": play.held.throttle, "steer": play.held.steer, "handbrake": play.held.handbrake},
@@ -231,27 +159,6 @@ fn arm(play: &Play) -> Value {
             "means": play.chomp.item.map(|(i, balk)| json!([game.items[i].kind.name(), balk.map(|b| format!("{b:?}"))])),
             "would_put": play.chomp.spot.map(|s| s.point.to_array()),
         })),
-    })
-}
-
-fn winch(play: &Play) -> Value {
-    let game = &play.game;
-    let Some(fairlead) = game.fairlead() else { return Value::Null };
-    let w = &game.winch;
-    json!({
-        "hook": match w.hook {
-            tango_core::winch::Hook::Stowed => "Stowed",
-            tango_core::winch::Hook::Flying { .. } => "Flying",
-            tango_core::winch::Hook::Lying { .. } => "Lying",
-            tango_core::winch::Hook::Set { fast: true, .. } => "Fast",
-            tango_core::winch::Hook::Set { .. } => "Dug in",
-        },
-        "hook_at": w.hook_at().map(|p| p.to_array()),
-        "hook_m": w.hook_at().map(|p| p.distance(fairlead)),
-        "line_out_m": w.out,
-        "lever": format!("{:?}", w.lever),
-        "tension_n": w.tension,
-        "draw_w": w.draw_w,
     })
 }
 
@@ -341,7 +248,7 @@ fn truck(play: &Play) -> Value {
     json!(game.truck.as_ref().map(|t| json!({
         "line": tango_core::truck::line(game), "position": t.pos.to_array(), "speed_kmh": t.speed * 3.6, "aside": t.aside,
         "wants": t.wants(), "pause": t.pause.map(|p| format!("{p:?}")), "due_min": t.due(game.clock), "met": t.met,
-        "rope": t.rope.map(|r| json!({"nose": r.nose, "newtons": r.tension})), "hooked": t.hooked.is_some(),
+        "rope": t.rope.map(|r| json!({"nose": r.nose, "newtons": r.tension})),
         "seats": t.seats.iter().map(|s| s.map(|i| game.people[i].name)).collect::<Vec<_>>(), "metres_away": t.pos.distance(game.rover.pos),
     })))
 }
@@ -434,27 +341,12 @@ fn logged(play: &Play) -> Value {
     game.found.iter().enumerate().filter(|(_, t)| t.is_some()).map(|(i, _)| game.world.places[i].name).collect()
 }
 
-fn setup(play: &Play) -> Value {
-    let (game, r) = (&play.game, &play.game.rover);
-    json!({
-        "holes": game.setup, "line": game.setup.line(), "at_post": game.at_post(), "spanners_out": play.bench.is_some(), "fitting": game.fitting,
-        "layout": game.kit.layout, "rack_m": r.spec.rack(),
-        "parts": game.bench_parts().into_iter().map(|i| json!([game.items[i].tag, game.spot_of(i).name()])).collect::<Vec<_>>(),
-        "strut_m": r.spec.strut, "belly_cm": (r.spec.ride_height() + r.spec.body_offset.y - r.spec.body_half.y) * 100.0,
-        "wheels": r.wheels.len(), "loads_n": r.wheels.iter().map(|w| w.load.round()).collect::<Vec<_>>(),
-        "frame_cm": [r.spec.body_half.z * 200.0, r.spec.body_half.x * 200.0], "mass_kg": r.spec.mass, "at_welder": game.at_welder(),
-        "wheelbase_cm": (r.spec.wheels[2].attach.z - r.spec.wheels[0].attach.z) * 100.0,
-        "diameter_mm": r.spec.wheel_radius * 2000.0,
-    })
-}
-
 /// What the rover's body shows: dirt, scrapes and keepsakes.
 fn wear(play: &Play) -> Value {
     let game: &Game = &play.game;
     let wear = &game.wear;
     json!({
         "mud": wear.mud,
-        "fitted": game.kit.fitted,
         "scuffs": wear.scuffs.iter().map(|s| json!({"on": tango_core::wear::Wear::side(&game.rover.spec, s), "kmh": s.kmh})).collect::<Vec<_>>(),
         "keepsakes": wear.gifts.iter().map(|g| json!({"from": game.people[g.what.who()].name, "what": g.what.name()})).collect::<Vec<_>>(),
     })

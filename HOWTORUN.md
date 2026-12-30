@@ -17,44 +17,30 @@ optimized build. With dependencies already cached or vendored, use
 `cargo build --locked --offline -p tango_game`.
 
 **Controls** · [Keyboard, mouse, controller and launch flags](crates/tango_game/src/help.rs)
-are also printed by `--help`. Drive with WASD. The arrow keys, or a
-controller's D-pad, open the rover's own menu while you drive. Escape closes
+are also printed by `--help`. Drive with WASD or the arrow keys. Escape closes
 a panel or opens the game menu. On a controller, Menu does the same, and its
 Controls page lists the buttons.
 
 To move a control, open the menu's Controls page with the keyboard or mouse,
 click its key and press another. Whatever was there changes places with it, and
 hints follow. Shift, Ctrl, Alt and Escape stay put. Keys are named
-as on a US keyboard, by where they sit. To give a tool a button or key of its
-own, choose it in the rover's menu and press Y, or / on the keyboard.
+as on a US keyboard, by where they sit.
 
 For controllers, Windows uses XInput and Linux needs read access to `/dev/input/js*`.
 
-A new game begins in the depot workshop with a bare frame on blocks. Bolt on
-both axles, the drive and the battery, press U to put the spanners away, and
-drive out.
-
-## Workshop playtest
-
-Run `cargo run --locked -p tango_game -- --workshop` to start at Tern Holm
-with the spanners out. All loose fittings are laid out beside the rover.
-Go from part to part with W/S and fit or remove with D/A, or click a part.
-V changes the view; the low one has the settings. Press U to drive out between
-the rows. On a controller use the D-pad, Y for the view and B.
-Relaunch for a fresh supply. Saves and settings for this mode live under
-`workshop/` in the save folder. Use Load there to revisit a build.
+A new game begins in the depot yard at the wheel of a complete rover, with Chompy
+aboard. There are no parts to fit and nothing to set up.
 
 ## Playtest page
 
 Turn on **Playtest Page** in Settings and the menu, there and on the title
 screen, gains a **Playtest** page. It goes straight to the test yard at Tern
-Holm with every part, to any place, below a steep climb, or into a staged
+Holm, to any place, below a steep climb, or into a staged
 situation, whatever the journey has reached. The hour, weather and rover
 buttons change the scene you are in and leave the page open.
 
 Your journey is put aside first and nothing done in a playtest is saved.
-**Start Over** in the menu (or F9) replays the scene, keeping the build you
-arrived with. **Back To My Journey** returns to where you left it.
+**Start Over** in the menu (or F9) replays the scene. **Back To My Journey** returns to where you left it.
 
 ## Saves
 

@@ -11,15 +11,10 @@
 use crate::scene::srgb;
 use crate::rest::Settle;
 use bevy::prelude::*;
-use tango_core::frame::Frame;
-use tango_core::kit::Fitting;
 use tango_core::rover::RoverSpec;
 
 #[derive(Component)]
 pub struct RoverBody;
-/// The size of frame the rover was last put together on.
-#[derive(Component)]
-struct BuiltOn(Frame);
 /// The antenna whip: it lags behind every shove the chassis gets.
 #[derive(Component, Default)]
 pub struct Whip {
@@ -27,45 +22,6 @@ pub struct Whip {
     rate: Vec2,
     last_vel: Vec3,
 }
-/// What the haul motor's maker painted it, and the buggy its diff locks.
-pub const OCHRE: u32 = 0xc98a2e;
-
-/// A part of the rover that is only there while its fitting is on (`kit.rs`).
-#[derive(Component)]
-pub struct Fitted(pub Fitting);
-/// The cloth on the aerial: whichever pennant was chosen.
-#[derive(Component)]
-pub struct PennantCloth(Option<&'static str>);
-
-/// What is left of the paint on the trailing axle.
-pub const AXLE_RED: u32 = 0x93452f;
-
-/// What a pennant of this colour is dyed.
-pub fn pennant_hex(colour: &str) -> u32 {
-    match colour {
-        "blue" => 0x2f6fd0,
-        "yellow" => 0xf2c21a,
-        _ => 0xf0732a,
-    }
-}
-
-/// Only what is fitted shows on the rover, and the cloth is the one chosen.
-pub fn kit(play: Res<crate::Play>, mut parts: Query<(&Fitted, &mut Visibility)>, mut cloth: Query<(&mut PennantCloth, &MeshMaterial3d<StandardMaterial>)>, mut materials: ResMut<Assets<StandardMaterial>>) {
-    let kit = &play.game.kit;
-    for (part, mut visibility) in &mut parts {
-        visibility.set_if_neq(if kit.has(part.0) { Visibility::Inherited } else { Visibility::Hidden });
-    }
-    for (mut cloth, material) in &mut cloth {
-        let colour = kit.pennant();
-        if cloth.0 != colour {
-            cloth.0 = colour;
-            if let (Some(colour), Some(m)) = (colour, materials.get_mut(&material.0)) {
-                m.base_color = srgb(pennant_hex(colour));
-            }
-        }
-    }
-}
-
 fn paint(materials: &mut Assets<StandardMaterial>, hex: u32, rough: f32, metal: f32) -> Handle<StandardMaterial> {
     materials.add(StandardMaterial { base_color: srgb(hex), perceptual_roughness: rough, metallic: metal, ..default() })
 }
@@ -80,45 +36,7 @@ fn part(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, mesh: 
 pub(crate) mod crane;
 
 pub fn plugin(app: &mut App) {
-    // Cut to another size, or loaded from a game where it was, it is put
-    // together again from the start before anything on it is moved.
-    app.add_systems(Startup, setup).add_systems(Update, (scrap, setup).chain().run_if(recut).after(crate::Stage::Simulate).before(crate::Stage::Show)).add_systems(Update, (sync, lights, kit, layout).in_set(crate::Stage::Show));
-}
-
-fn recut(play: Res<crate::Play>, built: Query<&BuiltOn>) -> bool {
-    built.iter().any(|b| b.0 != play.game.rover.spec.frame)
-}
-
-fn scrap(mut commands: Commands, body: Single<Entity, With<BuiltOn>>) {
-    commands.entity(*body).despawn();
-}
-
-/// The lid rack, and the stretch of lid it was built to cover.
-#[derive(Component)]
-struct Rails(f32, f32);
-/// Where the crane is bolted down: its housing and everything it swings.
-#[derive(Component)]
-struct CraneFoot;
-
-/// The crane stands where it is bolted, and the rails close up or open out
-/// to whatever lid is left (`RoverSpec::rack`).
-fn layout(
-    play: Res<crate::Play>,
-    mut rails: Query<(&Rails, &mut Transform), Without<CraneFoot>>,
-    mut feet: Query<&mut Transform, With<CraneFoot>>,
-) {
-    let game = &play.game;
-    let spec = &game.rover.spec;
-    let (front, back) = spec.rack();
-    for (built, mut at) in &mut rails {
-        let stretch = (back - front) / (built.1 - built.0);
-        at.settle(Transform::from_xyz(0.0, 0.0, front - built.0 * stretch).with_scale(Vec3::new(1.0, 1.0, stretch)));
-    }
-    if game.arm.foot.is_some() {
-        for mut at in &mut feet {
-            at.settle(Transform::from_translation(game.arm.spec.base));
-        }
-    }
+    app.add_systems(Startup, setup).add_systems(Update, (sync, lights).in_set(crate::Stage::Show));
 }
 
 fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
@@ -133,7 +51,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let sticker = paint(&mut materials, 0xe2b23a, 0.6, 0.0);
     let glass = paint(&mut materials, 0x0d1412, 0.2, 0.0);
 
-    let root = commands.spawn((RoverBody, BuiltOn(spec.frame), Transform::IDENTITY, Visibility::Visible)).id();
+    let root = commands.spawn((RoverBody, Transform::IDENTITY, Visibility::Visible)).id();
     let h = spec.body_half;
     let o = spec.body_offset;
     let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
@@ -144,7 +62,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let mid = crate::chassis_view::BAY * 0.5;
     let deck = crate::chassis_view::DECK;
     let gear = crate::chassis_view::Look::new(&mut materials, 0x4b5340, 0xd9a520, 0xc9622f);
-    let pairs = crate::chassis_view::install(&mut commands, &mut meshes, &mut materials, root, &play.game.rover, &gear);
+    crate::chassis_view::install(&mut commands, &mut meshes, root, &play.game.rover, &gear);
     crate::chassis_view::bay(&mut commands, &mut meshes, root, &spec, &gear);
     crate::chassis_view::tub(&mut commands, &mut meshes, root, &spec, &gear, &teal, &cream);
     // Lid hinges down the left side, a latch on the right, a drain bung on the tail.
@@ -162,13 +80,10 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     // The lid rack: a low welded rail that keeps a load from sliding off.
     {
         use tango_core::cargo::{RACK_FRONT, RAIL_H, RAIL_T};
-        let bare = root;
-        let root = commands.spawn((Fitted(Fitting::Rack), Rails(-h.z + RACK_FRONT, h.z), Transform::IDENTITY, Visibility::Inherited)).id();
-        commands.entity(bare).add_child(root);
-        // Under the mat the lid keeps four worn lugs the rails drop onto.
+        // The lugs the rails were dropped onto.
         for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
             let z = if sz < 0.0 { -h.z + RACK_FRONT + 0.012 } else { h.z - 0.012 };
-            part(&mut commands, &mut meshes, bare, block(0.022, 0.006, 0.022), &olive, at(sx * (h.x - 0.012), h.y + 0.003, z));
+            part(&mut commands, &mut meshes, root, block(0.022, 0.006, 0.022), &olive, at(sx * (h.x - 0.012), h.y + 0.003, z));
         }
         let front = -h.z + RACK_FRONT;
         let (mid, len) = ((front + h.z) * 0.5, h.z - front);
@@ -189,7 +104,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     // The arm: a removable pedestal, a telescoping boom and a claw.
     {
         let arm = &play.game.arm.spec;
-        let foot = commands.spawn((Fitted(Fitting::Crane), CraneFoot, Transform::from_translation(arm.base), Visibility::Inherited)).id();
+        let foot = commands.spawn((Transform::from_translation(arm.base), Visibility::Inherited)).id();
         commands.entity(root).add_child(foot);
         crane::build(&mut commands, &mut meshes, &mut materials, foot, Some(arm));
     }
@@ -208,23 +123,14 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     // A pair of low driving lights and split red/clear rear lenses.
     let warm = paint(&mut materials, 0xffefc4, 0.25, 0.1);
     let rear = RearLenses::install(&mut commands, &mut meshes, &mut materials, root, &rubber, h, o);
-    // The trailing axle, in its own faded red, with lamps of its own.
-    let axle = commands.spawn((Fitted(Fitting::Axle), Transform::IDENTITY, Visibility::Inherited)).id();
-    commands.entity(root).add_child(axle);
-    let red = crate::chassis_view::Look::new(&mut materials, AXLE_RED, 0x8f9a96, 0xc9622f);
-    let boards = [paint(&mut materials, 0x9a8a6c, 0.95, 0.0), paint(&mut materials, 0x7f7058, 0.95, 0.0)];
-    crate::chassis_view::axle(&mut commands, &mut meshes, axle, &spec, &red, &boards);
-    rear.mount(&mut commands, &mut meshes, axle, &rubber, Vec3::new(h.x, h.y, h.z + tango_core::kit::axle::DECK), o);
     commands.insert_resource(Lenses { warm: warm.clone(), rear });
-    let lamp_bar = commands.spawn((Fitted(Fitting::Lamps), Transform::IDENTITY, Visibility::Inherited)).id();
-    commands.entity(root).add_child(lamp_bar);
-    part(&mut commands, &mut meshes, lamp_bar, block(h.x * 1.4 + 0.086, 0.012, 0.012), &steel, at(0.0, belly + 0.02, -(h.z + 0.05)));
+    part(&mut commands, &mut meshes, root, block(h.x * 1.4 + 0.086, 0.012, 0.012), &steel, at(0.0, belly + 0.02, -(h.z + 0.05)));
     for sx in [-1.0, 1.0] {
         let x = sx * h.x * 0.7;
         let y = belly + 0.02;
         let z = h.z + 0.058;
-        part(&mut commands, &mut meshes, lamp_bar, block(0.086, 0.046, 0.018), &rubber, at(x, y, -(z - 0.005)));
-        part(&mut commands, &mut meshes, lamp_bar, block(0.072, 0.034, 0.012), &warm, at(x, y, -z));
+        part(&mut commands, &mut meshes, root, block(0.086, 0.046, 0.018), &rubber, at(x, y, -(z - 0.005)));
+        part(&mut commands, &mut meshes, root, block(0.072, 0.034, 0.012), &warm, at(x, y, -z));
         // The bare bracket the bar bolts to.
         part(&mut commands, &mut meshes, root, block(0.03, 0.03, 0.008), &steel, at(x, y, -(h.z + 0.054)));
         for rear in [false, true] {
@@ -267,36 +173,23 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         .id();
     let pennant = commands
         .spawn((
-            PennantCloth(None),
-            Fitted(Fitting::Pennant),
             Mesh3d(meshes.add(block(0.004, 0.05, 0.1))),
             MeshMaterial3d(paint(&mut materials, 0xf0732a, 0.7, 0.0)),
             Transform::from_xyz(0.0, 0.46, 0.055),
-            Visibility::Inherited,
         ))
         .id();
     commands.entity(whip).add_children(&[rod, pennant]);
-    // The haul motor takes the old one's place on the end of the drive's
-    // case, and stands out behind it.
-    let (at_motor, _) = Fitting::Motors.room(&spec);
-    let motor = commands.spawn((Fitted(Fitting::Motors), Transform::from_translation(at_motor), Visibility::Hidden)).id();
-    commands.entity(root).add_child(motor);
-    crate::things::motor_can(&mut commands, &mut meshes, &mut materials, motor);
     let (tyre_paint, hub_paint) = crate::wear_view::wheel_paint(&mut materials);
     crate::wear_view::install(&mut commands, &mut meshes, &mut materials, &mut images, root, whip, &spec, tyre_paint.clone(), hub_paint.clone());
-    crate::belt_view::install(&mut commands, &mut meshes, root, &tyre_paint, &gear.frame, &gear.steel);
 
     // Wheels: cream hubs, on the carriers the wishbones hold.
-    // Model at stock size even when starting from a modified save.
-    let r = RoverSpec::cooler().wheel_radius;
+    let r = spec.wheel_radius;
     let tyres = crate::tyre_view::Tyres::new(&mut meshes, r);
     let cap = meshes.add(Cylinder::new(r * 0.5, 0.076));
     let bolt = meshes.add(block(0.012, 0.03, 0.03));
-    let trailing = tango_core::kit::axle::wheels(spec.trailing(), true);
-    for (i, w) in spec.wheels.iter().take(4).chain(&trailing).enumerate() {
-        let (from, gear) = if i < 4 { (pairs[i / 2], &gear) } else { (axle, &red) };
-        let (wheel, hub) = tyres.install(&mut commands, from, i, &tyre_paint);
-        crate::chassis_view::carrier(&mut commands, &mut meshes, wheel, w.attach.x.signum(), w.steers, gear);
+    for (i, w) in spec.wheels.iter().enumerate() {
+        let (wheel, hub) = tyres.install(&mut commands, root, i, &tyre_paint);
+        crate::chassis_view::carrier(&mut commands, &mut meshes, wheel, w.attach.x.signum(), w.steers, &gear);
         let side = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
         let mut kids = vec![
             commands.spawn((Mesh3d(cap.clone()), MeshMaterial3d(hub_paint.clone()), Transform::from_rotation(side))).id(),

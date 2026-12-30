@@ -10,81 +10,29 @@ the session, input, cameras, interface, rendering and playtest harness.
 Test physical and world rules in the core. Check input paths and visible
 results in the game.
 
-The rover has four wheels, or six with the trailing axle on, so go by
-`wheels.len()`. Ask `RoverSpec` where the tail is: `end`, `hull` and `over_lid`
-take in the deck behind it, `body_half` is only the tub.
+There is one rover, `RoverSpec::cooler`, complete from the first minute. The parts,
+workshop, frame cutting, gearboxes, tracks, generator, winch, washer, tool bin and the
+rover's own menu were removed in turn 165 to be thought out again. Nothing can be fitted
+or bought, so nothing may ask for a part. Take sizes from `RoverSpec` (`hull`, `over_lid`,
+`body_half`), not from numbers of your own: a frame that takes parts is meant to come back.
 
-The frame has no fixed size. A workshop cuts and stretches it
-([`frame.rs`](../crates/tango_core/src/frame.rs), `game/weld.rs`), from 56 by 36 cm
-to 104 by 60, and `RoverSpec::framed` moves the hull, axles, weight and inertia with
-it. `frame::STOCK` is only the depot's size: take dimensions from `body_half` and
-`trailing`, and in the view from `waist`, `flank` and `cowl` in `chassis_view.rs`.
-The chassis view is rebuilt when `spec.frame` changes. Anything the rover has to
-get through or onto should suit the stock one, and may well stop the largest.
-Check with `cargo test -p tango_core frame::`.
+One motor turns the front pair through an open differential, so the wheel with least
+grip limits both. Do not assume the rover can climb what four driven wheels can: every
+made road must suit it. Going up, Spring Track and Neck Track are the exceptions, and are
+out of reach until something drives the back pair.
 
-A new game begins in the depot workshop (`Game::begin_in_workshop`) with a bare
-frame. The axles, drive and battery are fittings like the rest (`kit::BASICS`),
-so check `RoverSpec::rolls` or `Kit::wanting` before assuming it can be driven.
-What it is built from is laid out in `island/stock/fittings.rs`.
+[`power.rs`](../crates/tango_core/src/power.rs) says what the supplies can give. The motor
+draws on the battery. The camera and lamps share the converter, and run short together when
+it does. A new thing that draws current adds its watts to `power_w` or `converter_w` in
+`Rover::step`, works only while `rover.powered()`, and scales what it does by `rover.fed()`
+(on the converter) or `rover.vigour()` (on the battery).
 
-One motor turns the front pair, or the back pair if the driver bolts it there
-(`Layout::drive`), until the second drive has it turn all four. Each pair
-shares its torque through an open differential, so the wheel with least grip
-limits both. The diff locks tie each pair. Do not assume a rover can climb what
-four driven wheels can: every made road must suit the standard one, with its
-drive at either end.
-
-[`belts.rs`](../crates/tango_core/src/belts.rs) is the rubber tracks. With them on
-(`RoverSpec::belted`) both wheels of a side turn as one, the front pair does not
-steer and `Rover::run_belts` turns the rover by driving the sides apart. Ask
-`RoverSpec::reduction` before working out a speed from the motor's. Anything that
-reads a wheel's steering, pressure or diff has to allow for them. No made road may need them.
-Check with `cargo test -p tango_core belts::` and `cargo run --example grades`.
-
-[`gearing.rs`](../crates/tango_core/src/gearing.rs) is what stands between the battery
-and the wheels: the fixed gear or one of two gearboxes, and the motor's own
-controller or one of two from the depot. `RoverSpec::gearbox` and `controller`
-come from the kit, and `Rover::gears` is where the lever stands. Roads must suit the
-fixed gear and its own controller. A manual box changes by itself while
-`Gears::hands_full` is set, which `tango_game` does from `Play::craning`, and the lever has Z/X or LB/RB
-only while `Play::shifts`. Two kinds of thing can share one `Fitting`, as
-these and the pennants do: ask `Kit::tag` which it is.
-Check with `cargo test -p tango_core gearing::`.
-
-The blower, the diff locks and the dusk relay see to themselves until the driver says
-otherwise in the rover's menu. `Game::panel` (`game/save/sections/panel.rs`) keeps what was
-said, and `None` is left to itself. Check with `cargo test -p tango_core --test all panel::`.
-
-A fitted part is fed without any wiring by the driver, and
-[`power.rs`](../crates/tango_core/src/power.rs) says what the supplies can give. Motors,
-the winch and the washer draw on the battery. The camera, lamps, blower and tyre pump share
-the converter, and all run short together when it does. A new part that draws current adds
-its watts to `power_w` or `converter_w` in `Rover::step`, works only while `rover.powered()`,
-and scales what it does by `rover.fed()` (on the converter) or `rover.vigour()` (on the
-battery). Connections the player makes are still to be designed, and should belong to the parts.
-
-`Rover::speed` is for physics and rules. The display and the cruise control show and hold
-`rover.counted_kmh()`, which is what the wheels count, slip and all.
-
-The generator ([`engine.rs`](../crates/tango_core/src/engine.rs)) feeds the battery:
-`rover.rs` takes what it gives off the battery's load. `Kit::fuel_ml` is its tank and
-outlives the rover body.
+`Rover::speed` is for physics and rules. The display shows `rover.counted_kmh()`, which is
+what the wheels count, slip and all.
 
 How far the rover is heard is in [`hearing.rs`](../crates/tango_core/src/hearing.rs), and
-everything with ears asks there: `rolls` for its own motor and tyres, `outside` and
-`within` for an engine, past walls and hills. Add another loud thing to `drones`. What
-it does to people in bed is in `people/racket.rs`. The game has no sound yet, so a noise
-has to be seen: heads turn, lamps go on, sheep move off.
-Check with `cargo test -p tango_core generator::`.
-
-The crane, winch, blower, second pack, generator, pressure washer and tool bin bolt over any hole in the lid, facing any side: a
-[`Mount`](../crates/tango_core/src/kit.rs) is the hole and the quarter turn. Derive
-what depends on it (`Fitting::room`, `RoverSpec::rack`, `floor`) and do not assume
-an end. The winch alone also goes on either bumper (`Mount::bumper`, `low`), clear of the
-lid. `Fitting::clash` says what is in the way. For another part that goes
-anywhere, add it to `MOVABLE` and `Layout`, and give it a size in `Fitting::body`.
-Parts go on and off only through `Game::bench_put`. To the crane a loose one is cargo.
+everything with ears asks there. The game has no sound yet, so a noise has to be seen: heads
+turn, sheep move off.
 
 Chompy ([`chompy.rs`](../crates/tango_core/src/chompy.rs)) is a hand on the same crane, not
 another one: a `Task` aims the joints each step, so load, reach, strain and
@@ -92,21 +40,6 @@ collisions stay the crane's. `would_balk` says beforehand what would stop it, an
 to go to clear an edge. Chompy's button, choice of
 target and choice of landing are in `tango_game/src/chomp.rs`. Check with
 `cargo test -p tango_core --test all chompy::`.
-
-Dirt is in [`grime.rs`](../crates/tango_core/src/grime.rs): which walls are filthy, how thick
-the dirt is at each spot, and where a line meets one. Only what has been washed is saved.
-[`game/washer.rs`](../crates/tango_core/src/game/washer.rs) is the pressure washer on the lid, its tank, and the wand
-Chompy holds (`Task::Wield`). Water goes through `grime::cast`, so another thing to wash off, or another
-way to wash, belongs in `grime.rs` and not in the washer. A clean wall pays through its own
-event, and people caught in the jet are in `people/drench.rs`. Check with
-`cargo test -p tango_core --test all washer::`.
-
-[`game/bin.rs`](../crates/tango_core/src/game/bin.rs) is the tool bin on the lid. Things in it stay things in
-`Game::items`, with `binned` true; `stands` says from its size whether one goes in, so a new small thing needs
-nothing extra. The [`hammer`](../crates/tango_core/src/game/hammer.rs) is the first hand tool: `hammer_mark` says what the driver means it
-for (`Work`), `Task::Strike` swings it, and `land_blow` does the work when the head arrives. Another job
-for it is another `Work`. Another tool is a thing that lives in the bin with its own mark and its own task;
-`Arm::hold_tool` holds it by the handle. Check with `cargo test -p tango_core --test all bin::`.
 
 [`wagon.rs`](../crates/tango_core/src/wagon.rs) is the wagon and the hitch. A wagon
 is an `ItemKind` with wheels and boards: `cargo.rs` asks it for both. `Game::aboard`
@@ -220,13 +153,11 @@ before editing generated registrations.
   two: the depot and Ramsfold Works. To add another, list it in `island::halls`, furnish it in
   `island::furnish` from `Hall::boxes`, and draw it in
   `tango_game/src/parts/village/hall.rs`. Walls are `Look::Wall`; the roof is
-  `Look::Vault`, which has an underside. Indoors no rain falls, the charging
-  lead reaches, and the spanners reach every part in the building.
+  `Look::Vault`, which has an underside. Indoors no rain falls and the charging
+  lead reaches.
   Ask `World::solids_near` for anything that can touch a roof (rover, cargo,
   arm, cameras) and `obstacles_near` for what stands on the ground.
   Check with `cargo test -p tango_core halls::`.
-  A new hall gets a bench from `island::bench_in`, and shares the stores without
-  more work. `Hall::most` is the biggest frame its welding bed takes.
 - People fetching something walk by `way::path`, so there may be a wall
   between them and it. Don't walk anybody straight at a thing they noticed.
 - Use `slip` for a ferry stop. [Passage planning](../crates/tango_core/src/people/passage.rs)
@@ -250,12 +181,7 @@ before editing generated registrations.
   `tango_game/src/notice_view.rs` paints them, 9 letters to a destination.
 - `game/stores.rs` is the stores book. `pay` works out what a posted job is
   worth from how far, how high and how awkward it is, and the card shows the
-  same figure. To sell a part, list it in `island/stock/sales.rs` and give
-  its tag a `price`. `bench_put` takes the credit the first time it is bolted on.
-  Stored and unsold parts don't stand anywhere: `Game::in_store` says a part is
-  put away, and every hall has the same stores. `Game::bench_parts` lists owned
-  parts first and parts for sale last, and the bench paints the stored ones as
-  a list (`Play::bench_list`).
+  same figure. There is nothing to spend it on at present.
   Check with `cargo test -p tango_core stores::`.
 - The sea rises and falls (`tide.rs`). `World::water_level` is where it stands
   now. Anything built, planted or walked to must use `high_water` or `dry`,
@@ -364,14 +290,11 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   `CONTROLS` there and in `KEYS` in `hud/menu.rs`.
 - Share actions on `Play` between `input/` and the harness. Controller
   buttons use `press` in `pad/mod.rs`, hints use `play.pad.say`, and panel
-  buttons use `mark` in `hud/hand.rs`. Put anything the driver can work in the
-  rover's menu too: add a `Tool` and list it in `ALL` in
-  [osd.rs](../crates/tango_game/src/osd.rs), with when it is fitted, its state
-  and what working it does. It can then be bound to a button or key.
+  buttons use `mark` in `hud/hand.rs`.
   Keep [printed help](../crates/tango_game/src/help.rs) current.
 - `hud/mod.rs` selects visible panels. `hud/osd.rs` letters the few
   readings that are always there. There are no other gauges or switches on
-  the screen: a control goes in the rover's menu. The map is
+  the screen. The map is
   in `hud/map/`: `sheet.rs` draws the ground from `World::survey` on threads of
   its own, at five scales, and `view.rs` rules and letters over it. New roads,
   burns and houses appear by themselves. A new kind of building needs a colour

@@ -25,11 +25,4 @@
             Subject::Fixture(_) => format!("{} boarded the hole over", name(p)),
             _ => format!("{} boarded over the hole in {}", name(p), hole_name(game, h)),
         };
-    /// The rover boarded a hole over itself: which.
-    Nailed(h: usize => holes)
-        => return about == Subject::Rover || game.holes.get(h).is_some_and(|hole| about == Subject::Fixture(hole.ob)),
-        match about {
-            Subject::Fixture(_) => "you boarded the hole over".to_string(),
-            _ => format!("you boarded over the hole in {}", hole_name(game, h)),
-        };
 }

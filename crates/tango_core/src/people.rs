@@ -28,7 +28,6 @@ mod build;
 mod carry;
 mod company;
 pub mod crowd;
-pub(crate) mod drench;
 pub mod enough;
 mod feet;
 mod help;
@@ -37,7 +36,6 @@ mod lead;
 pub mod lift;
 mod notice;
 pub(crate) mod pace;
-mod racket;
 mod passage;
 pub mod rooms;
 pub mod shopping;
@@ -295,8 +293,6 @@ pub struct Resident {
     pub strikes: f32,
     /// Seconds more of being after it for running them down (see `enough`).
     pub livid: f32,
-    /// What the rover's engine has done for their sleep (see `racket`).
-    racket: racket::Racket,
     /// Seconds more of seeing the funny side of somebody else doing so.
     amused: f32,
     /// Seconds more of looking anywhere but at the rover.
@@ -487,9 +483,6 @@ pub struct PersonSave {
     pub strikes: f32,
     #[serde(default)]
     pub livid: f32,
-    /// And that it is over a night's sleep.
-    #[serde(default)]
-    woken: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -551,7 +544,6 @@ impl Resident {
             grudge: 0.0,
             strikes: 0.0,
             livid: 0.0,
-            racket: Default::default(),
             amused: 0.0,
             snub: 0.0,
             stung: 0.0,
@@ -861,7 +853,6 @@ impl Resident {
             grudge: self.grudge,
             strikes: self.strikes,
             livid: self.livid,
-            woken: self.racket.minds,
         }
     }
 }
@@ -918,7 +909,6 @@ impl Resident {
         let sane = |v: f32| if v.is_finite() { v.clamp(0.0, 10.0) } else { 0.0 };
         (self.grudge, self.strikes) = (sane(s.grudge), sane(s.strikes));
         self.livid = if s.livid.is_finite() { s.livid.clamp(0.0, 60.0) } else { 0.0 };
-        self.racket.minds = s.woken;
         let at = Vec2::from(s.pos);
         // Somebody left on the far side of the water is out there still.
         let over = self.station.is_none() && (passage::east(at) != passage::east(self.door) || world.deck.as_ref().is_some_and(|deck| deck.covers(at)));
@@ -1004,7 +994,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     let played: Vec<Vec3> = people.iter().filter(|p| kickabout::on_it(p)).filter_map(|p| p.gaze).collect();
     // And there is nothing like somebody else's cabbage.
     let runaways = shopping::runaways(people, a.items);
-    racket::listen(people, &a, dt, events);
     taproom::seat(people);
     let at_home = rooms::plans(people, a.clock);
     passage::step(people, a.world, a.clock);
@@ -1059,9 +1048,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             if rooms::notice(p, a.rover, a.world, a.clock) {
                 events.push(Event::People(Met(i)));
             }
-            if p.kept_up() && p.room.as_ref().is_some_and(|r| r.act.is_some()) {
-                p.gaze = Some(a.rover.pos);
-            }
             if p.heed.is_some() {
                 p.gaze = p.heed;
             }
@@ -1111,9 +1097,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         let ball = played.iter().copied().find(|b| spill.is_none() && p.job.is_none() && b.distance(p.pos) < 18.0);
         let runaway = runaways.iter().copied().find(|c| c.distance(p.pos) < 22.0);
         let flown = flown.filter(|at| at.distance(p.pos) < 45.0);
-        // An engine starting up turns every head that can hear it.
-        let bark = (a.rover.engine.barks() && level && crate::hearing::outside(a.world, a.rover, p.face_at())).then_some(face);
-        for at in [p.hail, ball, spill, runaway, bark, flown].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
+        for at in [p.hail, ball, spill, runaway, flown].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
             p.gaze = Some(at);
             if p.doing == Doing::At(Act::Stand) {
                 p.turn(heading_to(at.xz() - p.at()), dt * 1.2);

@@ -4,21 +4,18 @@
 
 use crate::game::Game;
 use crate::ledger::Deed;
-use glam::{Vec2, Vec3Swizzles};
+use glam::Vec2;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StoresEvent {
     /// Somebody put credit in the stores book for the rover: who, how much.
     Paid(usize, u32),
-    /// A part the depot sells was paid for: which thing, how much.
-    Bought(usize, u32),
 }
 
 impl StoresEvent {
     pub(in crate::game) fn history(self, game: &Game) -> Option<(Deed, Vec2)> {
         Some(match self {
             Self::Paid(who, pay) => (Deed::Paid(who, pay), game.people[who].at()),
-            Self::Bought(i, price) => (Deed::Bought(i, price), game.rover.pos.xz()),
         })
     }
 }

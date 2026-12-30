@@ -2,21 +2,17 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The rover's electrics: what the batteries can give, not only how much is
-//! in them. The harder they are drawn on, and the emptier they are, the lower
-//! the voltage falls. The motors weaken first of all. Then the little
-//! converter that feeds the lamps, the camera, the blower and the tyre pump
-//! runs short, and everything on it suffers until something is switched off.
+//! The rover's electrics: what the battery can give, not only how much is in
+//! it. The harder it is drawn on, and the emptier it is, the lower the voltage
+//! falls. The motor weakens first of all. Then the little converter that feeds
+//! the lamps and the camera runs short, and both suffer until something is
+//! switched off.
 //!
-//! A stock cooler on a decent charge never gets there. Boost up a hill on
-//! half a battery does, and so do six wheels or a winch on top. A second
-//! pack (`kit.rs`) shares the load, so both sag far less.
+//! A cooler on a decent charge never gets there. Boost up a hill on a low
+//! battery does.
 
-/// What the cooler's own battery holds, and the second pack, Wh.
+/// What the battery holds, Wh.
 pub const OWN_WH: f32 = 120.0;
-pub const PACK_WH: f32 = 150.0;
-/// What is left in the second pack when it is found, Wh.
-pub const FOUND_WH: f32 = 90.0;
 
 /// Below this the motors get less than they ask for, V.
 pub const WEAK: f32 = 19.0;
@@ -38,22 +34,20 @@ pub fn rested(charge: f32) -> f32 {
     18.0 + 3.2 * (1.0 - (-12.0 * charge).exp()) + 4.0 * charge
 }
 
-/// Resistance of the batteries, ohm. Two side by side share the current.
-fn resistance(pack: bool) -> f32 {
-    if pack { 0.07 } else { 0.16 }
-}
+/// Resistance of the battery, ohm.
+const RESISTANCE: f32 = 0.16;
 
 /// What they stand at while giving this many watts, V.
-pub fn under(charge: f32, pack: bool, watts: f32) -> f32 {
+pub fn under(charge: f32, watts: f32) -> f32 {
     let open = rested(charge);
-    let spare = open * open - 4.0 * resistance(pack) * watts.max(0.0);
+    let spare = open * open - 4.0 * RESISTANCE * watts.max(0.0);
     // Past half the voltage they can give no more, whatever is asked.
     0.5 * (open + spare.max(0.0).sqrt())
 }
 
 /// The most they can give before the motors go weak, W.
-pub fn budget(charge: f32, pack: bool) -> f32 {
-    (WEAK * (rested(charge) - WEAK) / resistance(pack)).max(0.0)
+pub fn budget(charge: f32) -> f32 {
+    (WEAK * (rested(charge) - WEAK) / RESISTANCE).max(0.0)
 }
 
 /// The share of their torque the motors can still make.

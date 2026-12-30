@@ -12,16 +12,18 @@ use std::sync::Arc;
 
 const STEPS: usize = 14;
 const LUGS: usize = 14;
+/// Pressure in the tyres, kPa.
+const PRESSURE: f32 = 90.0;
 
 // A millimetre per step. Leave rubber between the ground and the rim
 // even at full bump. At rest each corner carries roughly 64 N.
-fn squash(load: f32, kpa: f32) -> usize {
-    ((load * 5.0 / kpa).round() as usize).min(STEPS)
+fn squash(load: f32) -> usize {
+    ((load * 5.0 / PRESSURE).round() as usize).min(STEPS)
 }
 
 /// How far this tyre is squashed at the road, in metres.
 pub fn sag(rover: &tango_core::rover::Rover, index: usize) -> f32 {
-    squash(rover.wheels[index].load / rover.spec.tyre_scale, rover.tyres.pressure()) as f32 * 0.001
+    squash(rover.wheels[index].load) as f32 * 0.001
 }
 
 #[derive(Component)]
@@ -126,8 +128,7 @@ fn sync(
         let Some(w) = rover.wheels.get(wheel.index) else { continue };
         // Mesh and lugs share the original wheel's local coordinates.
         // Convert the contact deflection back to those units before scaling.
-        let let_down = if spec.belted() && wheel.index < 4 { crate::belt_view::LET_DOWN } else { 1.0 };
-        let radial = spec.wheel_radius / wheel.radius * let_down;
+        let radial = spec.wheel_radius / wheel.radius;
         let step = ((sag(rover, wheel.index) * 1000.0 / radial).round() as usize).min(STEPS);
         let sag = step as f32 * 0.001;
         if mesh.0 != wheel.shapes[step] {
@@ -137,7 +138,7 @@ fn sync(
         let hub = crate::chassis_view::hub(rover, wheel.index);
         // Knocked out of true it leans, and wobbles as it goes round.
         let lean = w.bent * (1.0 + 0.7 * w.angle.cos());
-        at.settle(Transform::from_translation(hub).with_rotation(Quat::from_rotation_y(-w.steer - 0.5 * w.bent * w.angle.sin()) * Quat::from_rotation_z(lean)).with_scale(Vec3::new(spec.tyre_scale, radial, radial)));
+        at.settle(Transform::from_translation(hub).with_rotation(Quat::from_rotation_y(-w.steer - 0.5 * w.bent * w.angle.sin()) * Quat::from_rotation_z(lean)).with_scale(Vec3::new(1.0, radial, radial)));
         let mut parts = rolling.iter_many_mut(children);
         while let Some((part, mut t)) = parts.fetch_next() {
             t.settle(match part {

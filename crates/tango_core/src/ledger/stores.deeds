@@ -7,8 +7,4 @@
     Paid(p: usize => people, pay: u32)
         => about == Subject::Person(p) || about == Subject::Rover,
         format!("{} put {pay} in the stores book for you", name(p));
-    /// A part was paid for out of it: what, how much.
-    Bought(i: usize => items, price: u32)
-        => about == Subject::Item(i) || about == Subject::Rover,
-        format!("you paid {price} from the stores book for {}", it(i));
 }

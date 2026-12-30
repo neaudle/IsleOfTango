@@ -10,13 +10,7 @@ use std::sync::{Arc, OnceLock};
 use tango_core::game::Game;
 use tango_core::world::World;
 
-mod anchor;
-mod axle;
 mod balance;
-mod belts;
-mod bench;
-mod bin;
-mod blower;
 mod bump;
 mod burns;
 mod cargo;
@@ -29,22 +23,16 @@ mod enough;
 mod ferry;
 mod flock;
 mod football;
-mod frame;
-mod gearing;
-mod generator;
 mod gesture;
 mod gossip;
 mod halls;
 mod hearths;
 mod inspect;
 mod island;
-mod kit;
 mod land;
-mod mounts;
 mod neighbours;
 mod notice;
 mod pacing;
-mod panel;
 mod passage;
 mod paving;
 mod people;
@@ -55,7 +43,6 @@ mod roster;
 mod runs;
 mod saves;
 mod scree;
-mod setup;
 mod shopping;
 mod sights;
 mod skiff;
@@ -72,11 +59,9 @@ mod umbrellas;
 mod wagon;
 mod waiting;
 mod walls;
-mod washer;
 mod wear;
 mod weather;
 mod wild;
-mod winch;
 mod works;
 mod young;
 
@@ -115,7 +100,9 @@ fn wiggle(game: &mut Game, seconds: f32) -> Vec<tango_core::game::Event> {
 /// The same rover with its back wheels driven as well, for checks of what
 /// four pulling wheels can do and not of the drive itself (`drivetrain.rs`).
 fn all_wheels(mut game: Game) -> Game {
-    game.kit.fitted.push("kit-rear".into());
+    for wheel in &mut game.rover.spec.wheels {
+        wheel.driven = true;
+    }
     game
 }
 

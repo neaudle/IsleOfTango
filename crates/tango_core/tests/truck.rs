@@ -5,16 +5,13 @@
 //! The island truck: its hours, its passengers, and what it does about a
 //! rover at the roadside.
 
-use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::events::{Event, TruckEvent};
 use tango_core::game::Game;
-use tango_core::kit::Fitting;
-use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
+use tango_core::glam::{Quat, Vec2, Vec3Swizzles};
 use tango_core::people::{self, Doing};
 use tango_core::rover::Controls;
 use tango_core::truck::{self, SLIP, Truck, WHEEL, YARD};
 use tango_core::weather::Sky;
-use tango_core::winch::Hook;
 
 const DT: f32 = 1.0 / 20.0;
 
@@ -205,20 +202,6 @@ fn a_rover_on_its_side_by_the_road_is_stood_up_by_whoever_gets_down() {
     assert!(run(&mut game, &Controls::default(), 60.0, |g| !g.rover.tipped()), "and up it comes");
     let bente = named(&game, "Bente");
     assert!(run(&mut game, &Controls::default(), 120.0, |g| truck(g).pause.is_none() && truck(g).speed > 1.0), "and on they go: {:?}", game.people[bente].doing);
-}
-
-#[test]
-fn the_winch_hook_takes_hold_of_the_truck_and_goes_with_it() {
-    let mut game = on_the_road(3.4);
-    game.items.push(Item::at(ItemKind::Winch, game.rover.pos + Vec3::X * 3.0, game.rover.rot).tagged("kit-winch"));
-    game.fit(Fitting::Winch);
-    assert!(run(&mut game, &Controls::default(), 30.0, |g| truck(g).pos.distance(g.rover.pos) < 6.0));
-    let from = game.rover.pos;
-    game.winch.hook = Hook::Flying { pos: truck(&game).to_world(Vec3::new(0.86, 0.6, 0.0)), vel: Vec3::ZERO };
-    game.winch.out = 8.0;
-    game.tick(&Controls::default(), 1.0 / 120.0);
-    assert!(truck(&game).hooked.is_some() && game.winch.set() == Some(true), "{:?}", game.winch.hook);
-    assert!(run(&mut game, &Controls::default(), 12.0, |g| g.rover.pos.distance(from) > 8.0), "the rover only went {} m", game.rover.pos.distance(from));
 }
 
 #[test]

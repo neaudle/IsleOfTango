@@ -112,9 +112,9 @@ fn todays_save_comes_back_exactly_as_it_was_written() {
     let wh = was.pointer_mut("/rover/battery_wh").unwrap();
     let expected = wh.as_f64().unwrap() as f32 / 240.0 * tango_core::power::OWN_WH;
     *wh = json(&serde_json::to_string(&expected).unwrap());
-    let mut again = json(&loaded(&island(), V5).save());
-    // All four wheels were driven then without anything being fitted for it.
-    again["kit"]["fitted"].as_array_mut().unwrap().retain(|t| t != "kit-rear");
+    // The tyres are what they are now, and nobody lets air out of them.
+    was["rover"].as_object_mut().unwrap().remove("tyres");
+    let again = json(&loaded(&island(), V5).save());
     lost(&was, &as_counted_by(&was, &again), "", &mut changed);
     assert!(changed.is_empty(), "loading and saving again changed the story:\n{}", changed.join("\n"));
 }

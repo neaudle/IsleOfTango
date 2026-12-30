@@ -87,21 +87,6 @@ fn a_worn_line_over_turf_is_quick_when_dry_and_grease_in_the_rain() {
 }
 
 #[test]
-fn soft_tyres_go_easier_on_the_ground() {
-    let pressed = |soft: bool| {
-        let mut game = bench(Surface::Grass, 0.0);
-        if soft {
-            game.rover.tyres.service(true);
-            drive(&mut game, 0.0, 4.0);
-        }
-        drive(&mut game, 0.6, 3.0);
-        game.world.marks.near(Vec2::new(1000.25, game.rover.pos.z + 1.5), 0.2).unwrap().1
-    };
-    let (soft, firm) = (pressed(true), pressed(false));
-    assert!(soft < firm * 0.8, "soft {soft}, firm {firm}");
-}
-
-#[test]
 fn spinning_in_a_bog_digs_a_hole_but_not_a_grave() {
     let mut game = bench(Surface::Mud, 0.35);
     drive(&mut game, 1.0, 8.0);

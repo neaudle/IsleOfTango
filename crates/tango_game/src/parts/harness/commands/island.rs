@@ -14,26 +14,13 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "clock" => clock(play, cmd),
         "skiff" => skiff(play),
         "crowd" => crowd(play, cmd),
-        // The same yard in the game that is up, round whatever it is driving.
-        "yard" => {
-            crate::workbench::test_yard(play);
-            Ok(("Every part is in the stores at Tern Holm.".into(), 0.6))
-        }
-        "workshop" => {
-            play.go(crate::play::Exit::Game(None));
-            if let Some(error) = &play.storage_error {
-                return Some(Err(error.clone()));
-            }
-            crate::workbench::test_yard(play);
-            Ok(("Fresh workshop at Tern Holm.".into(), 0.6))
-        }
         // What New Game on the menu does.
         "opening" => {
             play.go(crate::play::Exit::Game(None));
             if let Some(error) = &play.storage_error {
                 return Some(Err(error.clone()));
             }
-            Ok(("A new game, in the depot workshop.".into(), 0.6))
+            Ok(("A new game, in the depot yard.".into(), 0.6))
         }
         _ => return None,
     })
@@ -85,17 +72,13 @@ fn weather(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((format!("The sky is {word}."), 1.5))
 }
 
-/// What the WAIT tool does: the island runs on until a time by itself.
+/// What a tap of the wait control does: the island runs on until a time by itself.
 fn wait(play: &mut Play, cmd: &Cmd) -> Reply {
     if !play.game.parked() {
         return Err("the rover has to be parked to wait".into());
     }
-    if cmd.rest == "dial" {
-        crate::waiting::show_dial(play);
-        return Ok(("The dial is up.".into(), 0.3));
-    }
     let until = if cmd.rest.is_empty() {
-        crate::waiting::target(play)
+        crate::waiting::usual(play)
     } else if let Some(hours) = cmd.number(1) {
         play.game.clock + hours.clamp(0.05, 24.0) as f64 * 3600.0
     } else {

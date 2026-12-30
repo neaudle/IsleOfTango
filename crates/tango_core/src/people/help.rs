@@ -52,7 +52,7 @@ pub fn socket(spec: &crate::rover::RoverSpec) -> Vec3 {
 /// and the level direction the push goes.
 fn push_panel(rover: &Rover, way: f32) -> (Vec3, Vec2) {
     let spec = &rover.spec;
-    let panel = rover.pos + rover.rot * (spec.body_offset + Vec3::new(0.0, 0.2 * spec.body_half.y, spec.end(if way > 0.0 { crate::kit::End::Tail } else { crate::kit::End::Nose })));
+    let panel = rover.pos + rover.rot * (spec.body_offset + Vec3::new(0.0, 0.2 * spec.body_half.y, way.signum() * spec.body_half.z));
     (panel, (rover.forward().xz() * way).normalize_or_zero())
 }
 

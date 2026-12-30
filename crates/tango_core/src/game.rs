@@ -6,26 +6,18 @@
 //! rover has found. The window feeds it controls and draws it. Tests and
 //! tools feed it the same controls with no window at all.
 
-mod bench;
-pub use bench::NO_SPANNERS;
-pub mod bin;
 mod community;
 pub mod events;
 pub use events::Event;
 mod exploration;
-pub mod hammer;
 mod hitch;
 mod history;
-mod kit;
 mod motion;
 mod save;
 mod service;
 pub mod stores;
 mod tracks;
 pub mod waiting;
-pub mod washer;
-mod weld;
-mod winch;
 
 use crate::game::events::CargoEvent::{PickedUp, Released, Took};
 use crate::game::events::MotionEvent::Recovered;
@@ -36,7 +28,6 @@ use crate::island;
 use crate::people::{self, Chore, Errand, Resident, Spot, Stage};
 use crate::walls::Hole;
 use crate::rover::{Controls, Rover, RoverSpec, STEP};
-use crate::setup::Setup;
 use crate::wear::{Keepsake, Wear};
 use crate::weather::{self, Sky, Weather};
 use crate::world::World;
@@ -105,12 +96,6 @@ macro_rules! sections {
             pub sore: Vec<Option<Vec3>>,
             /// What the rover's body shows of where it has been.
             pub wear: Wear,
-            /// How the driver has the rover set up.
-            pub setup: Setup,
-            /// A strut or an axle is still creeping to where the spanner put it.
-            pub fitting: bool,
-            /// How it was set up when the spanners last came off the post.
-            bench_from: Option<Setup>,
             /// Everything anybody has to show, and what of it they would show
             /// the rover right now.
             pub sights: Vec<people::Sight>,
@@ -168,9 +153,6 @@ macro_rules! sections {
                     tasks: Vec::new(),
                     sore: Vec::new(),
                     wear: Wear::worn(&rover.spec),
-                    setup: Setup::default(),
-                    fitting: false,
-                    bench_from: None,
                     sights: island::sights(&world),
                     open_sights: Vec::new(),
                     owed: Vec::new(),
@@ -206,9 +188,6 @@ macro_rules! sections {
                     game.weather.forced = Some(Sky::FAIR);
                 }
                 game.step_drift();
-                game.bin.restore(&game.items);
-                game.keep_kit();
-                game.keep_bin();
                 game.look_up();
                 game.take_stock(true);
                 game
@@ -231,7 +210,6 @@ impl Game {
         let it = &self.items[item];
         let local = self.rover.rot.inverse() * (it.pos - self.rover.pos);
         self.arm.held.is_some_and(|held| held.item == item)
-            || (self.rover.spec.bin && self.binned(item))
             || (!it.carried && self.rover.spec.over_lid(local) && it.vel.distance(self.rover.vel) < 1.0)
             || self.in_tow(item)
     }
@@ -344,9 +322,6 @@ impl Game {
     }
 
     pub fn toggle_lights(&mut self) {
-        if !self.rover.spec.headlamps {
-            return;
-        }
         let automatic = self.rover.dusk(self.light());
         let next = !self.rover.head_override.unwrap_or(automatic);
         self.rover.head_override = (next != automatic).then_some(next);
@@ -375,7 +350,6 @@ impl Game {
         let minute = self.minute_of_day();
         let (was_flooded, was_damp) = (self.rover.flooded, self.rover.damp > 0.0);
         let start = self.events.len();
-        (self.rover.blower_switch, self.rover.lock_switch, self.rover.no_dusk) = (self.panel.fan, self.panel.locks, self.panel.no_dusk);
         self.move_ferry();
         if !long {
             self.drive_arm(input);
@@ -431,9 +405,6 @@ impl Game {
             self.mend_ground();
         }
         self.service_rover();
-        self.step_washer();
-        self.keep_kit();
-        self.step_bin();
         self.note_since(start);
     }
 
@@ -453,12 +424,10 @@ impl Game {
         let battery = self.rover.battery_wh;
         let odometer = self.rover.odometer;
         let drive = self.rover.drive;
-        let tyres = self.rover.tyres;
         let glass = std::mem::take(&mut self.rover.glass);
         let head_override = self.rover.head_override;
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
         self.rover.drive.mode = drive.mode; // Cooled during the tow.
-        self.rover.tyres = tyres;
         self.rover.glass = glass;
         self.rover.head_override = head_override;
         self.rover.battery_wh = if battery.is_finite() { battery } else { 0.0 };
@@ -474,12 +443,10 @@ impl Game {
         self.hitch.let_go();
         let battery = self.rover.battery_wh;
         let drive = self.rover.drive;
-        let tyres = self.rover.tyres;
         let glass = std::mem::take(&mut self.rover.glass);
         let head_override = self.rover.head_override;
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
         self.rover.drive = drive;
-        self.rover.tyres = tyres;
         self.rover.glass = glass;
         self.rover.head_override = head_override;
         self.rover.battery_wh = battery;

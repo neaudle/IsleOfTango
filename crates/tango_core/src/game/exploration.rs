@@ -26,7 +26,6 @@ impl Game {
                 return false;
             }
             let mut trial = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
-            trial.tyres = self.rover.tyres;
             trial.battery_wh = self.rover.battery_wh;
             let start = trial.pos;
             let sky = self.sky_at(at);

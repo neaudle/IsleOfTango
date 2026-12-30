@@ -159,13 +159,10 @@ pub(crate) fn roll(it: &Item, grip: &mut [Vec3; 4], world: &World, dt: f32, mut 
     }
 }
 
-/// The hook under the rover's tail, in its own frame. A winch on the back
-/// bumper carries it out behind itself.
+/// The hook under the rover's tail, in its own frame.
 pub fn hook_local(rover: &Rover) -> Vec3 {
-    use crate::kit::End;
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
-    let out = if rover.spec.bumper_winch() == Some(End::Tail) { 0.19 } else { 0.05 };
-    o + Vec3::new(0.0, -h.y + 0.025, rover.spec.end(End::Tail) + out)
+    o + Vec3::new(0.0, -h.y + 0.025, h.z + 0.05)
 }
 
 pub fn hook(rover: &Rover) -> Vec3 {

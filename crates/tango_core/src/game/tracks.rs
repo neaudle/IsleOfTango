@@ -26,12 +26,12 @@ const EMPTY: f32 = 64.0;
 /// Where each thing that marks the ground last did.
 pub struct Tracks {
     pub(super) marks: Arc<Marks>,
-    /// The rover's wheels. Those it has not got stay empty.
-    rolling: [Option<Vec2>; 6],
+    /// The rover's wheels.
+    rolling: [Option<Vec2>; 4],
     /// The fixed pair of a wagon's wheels.
     wagon: [Option<Vec2>; 2],
     /// How much digging each wheel has done that does not show yet.
-    digging: [f32; 6],
+    digging: [f32; 4],
     /// Last print, and whether it was the right foot.
     feet: Vec<(Vec2, bool)>,
     hooves: Vec<(Vec2, bool)>,
@@ -39,7 +39,7 @@ pub struct Tracks {
 
 impl Tracks {
     pub(super) fn new(world: &World) -> Tracks {
-        Tracks { marks: world.marks.clone(), rolling: [None; 6], wagon: [None; 2], digging: [0.0; 6], feet: Vec::new(), hooves: Vec::new() }
+        Tracks { marks: world.marks.clone(), rolling: [None; 4], wagon: [None; 2], digging: [0.0; 4], feet: Vec::new(), hooves: Vec::new() }
     }
 }
 
@@ -88,11 +88,8 @@ fn wheels(marks: &Marks, rover: &Rover, last: &mut [Option<Vec2>], digging: &mut
             *last = None;
             continue;
         };
-        // Soft tyres spread the weight: wider and shallower.
-        let soft = 1.0 - (rover.tyres.pressure() / 90.0).clamp(0.0, 1.0);
-        let half = rover.spec.tyre_half() * (1.0 + 0.45 * soft);
-        let belt = if rover.spec.belted() { 0.5 } else { 1.0 };
-        let weight = (w.load / EMPTY).clamp(0.3, 2.5) * (1.0 - 0.6 * soft) / rover.spec.tyre_scale * belt;
+        let half = rover.spec.tyre_half();
+        let weight = (w.load / EMPTY).clamp(0.3, 2.5);
         // A wheel that spins or slides digs, however little it gets anywhere.
         if w.slip > 0.4 {
             *digging += w.slip.min(5.0) * 0.16 * weight * dt;

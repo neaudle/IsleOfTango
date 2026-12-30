@@ -5,16 +5,12 @@
 //! The player's hands. `keys` says which key does what, and a controller's
 //! buttons arrive as keys too (`pad`), so all of it works at once. `hands`
 //! gathers a frame of that into a [`Desk`] and gives it to whatever is up:
-//! the menu, Cinema Tango, the free camera, the spanners or the rover.
+//! the menu, Cinema Tango, the free camera or the rover.
 
-mod cruise;
 mod driving;
 pub mod keys;
 #[cfg(test)]
 pub(crate) mod tests;
-
-pub use cruise::Cruise;
-pub(crate) use driving::cruise_reads;
 
 use crate::camera::Rig;
 use crate::play::Page;
@@ -60,8 +56,6 @@ fn capture_mouse(
 pub struct Habit {
     /// Seconds a glance aside has left before the view follows the road again.
     glance: f32,
-    /// Shift has gone down on its own, and may yet turn out to be a tap.
-    shift: Option<f32>,
 }
 
 /// One frame of the keyboard, the mouse and the controller together.
@@ -74,11 +68,6 @@ struct Desk {
     /// The picture in pixels.
     size: Vec2,
     dt: f32,
-    /// Pedal position when Shift went down, before the driver lifted off.
-    shift: Option<f32>,
-    /// The keyboard or mouse, not the controller, worked the held speed.
-    toggled: bool,
-    adjusted: bool,
 }
 
 impl Desk {
@@ -102,9 +91,6 @@ impl Desk {
     /// The same as taps, for stepping through a list.
     fn step_across(&self) -> i32 {
         i32::from(self.tapped(KeyCode::KeyD) || self.tapped(KeyCode::ArrowRight)) - i32::from(self.tapped(KeyCode::KeyA) || self.tapped(KeyCode::ArrowLeft))
-    }
-    fn step_down(&self) -> i32 {
-        i32::from(self.tapped(KeyCode::KeyS) || self.tapped(KeyCode::ArrowDown)) - i32::from(self.tapped(KeyCode::KeyW) || self.tapped(KeyCode::ArrowUp))
     }
     fn alt(&self) -> bool {
         self.either(KeyCode::AltLeft, KeyCode::AltRight)
@@ -146,9 +132,6 @@ pub fn hands(
         MouseScrollUnit::Line => event.y,
         MouseScrollUnit::Pixel => event.y / (40.0 * scale),
     }).sum::<f32>() + pinch * 10.0;
-    // Only a Shift tap in the driving context counts. Early returns
-    // (free camera, Cinema Tango, workbench) discard a pending tap.
-    let shift = std::mem::take(&mut habit.shift);
     let dt = play.fixed_dt.filter(|_| target.windowless).unwrap_or(play.frame_dt);
     let focused = window.as_ref().is_none_or(|w| w.focused);
     if focused && (keys.get_just_pressed().len() + mouse.get_just_pressed().len() > 0 || motion.delta.length() > 8.0) {
@@ -162,21 +145,13 @@ pub fn hands(
     }
     if !focused {
         habit.glance = 0.0;
-        return let_go(play, dt);
+        return let_go(play);
     }
     if name_a_key(play, &keys) {
         return;
     }
-    let table = &keys;
-    let mut keys = play.settings.keys.read(table);
-    crate::osd::keyboard(play, table, &mut keys, dt);
-    // Steering on a stick can keep pad hints active during a keyboard tap.
-    // Credit the hand that actually worked the speed control.
-    let toggled = keys.just_released(KeyCode::ShiftLeft) || keys.just_released(KeyCode::ShiftRight);
-    let adjusted = keys.any_pressed(driving::FASTER) || keys.any_pressed(driving::SLOWER)
-        || mouse.pressed(MouseButton::Forward) || mouse.pressed(MouseButton::Back);
     // From here on the keyboard, the mouse and the controller are one pair of hands.
-    let keys = play.pad.with_keys(&keys);
+    let keys = play.pad.with_keys(&play.settings.keys.read(&keys));
     // The title screen is all menu: nothing to drive, fly or open yet.
     if play.title {
         if keys.just_pressed(KeyCode::Escape) {
@@ -198,12 +173,13 @@ pub fn hands(
     let mut desk = Desk {
         mouse: mouse.clone(),
         motion: motion.delta + play.pad.look * dt * sweep,
-        scroll: scroll + play.pad.zoom * dt * 9.0 + std::mem::take(&mut play.osd.scroll),
-        keys, size, dt, shift, toggled, adjusted,
+        scroll: scroll + play.pad.zoom * dt * 9.0,
+        keys, size, dt,
     };
-    // Nor does the click that stopped a wait send Chompy for anything.
-    if play.osd.passing && desk.mouse.just_pressed(MouseButton::Left) {
+    // Nor does what stopped a wait send Chompy for anything, or work the hitch.
+    if play.wait.passing {
         desk.mouse.reset(MouseButton::Left);
+        desk.keys.reset(KeyCode::Enter);
     }
     turn_pages(play, &desk);
     crate::chomp::look(play);
@@ -219,7 +195,6 @@ pub fn hands(
         return watch(play, &desk);
     }
     if play.panel == Panel::None && desk.tapped(KeyCode::KeyC) {
-        play.hang_up();
         play.cam = if play.cam == CamMode::Free { CamMode::Chase } else { CamMode::Free };
         if play.cam == CamMode::Free {
             let back = Quat::from_rotation_y(-rig.yaw) * Vec3::new(0.0, 1.2, 3.5);
@@ -246,19 +221,13 @@ pub fn hands(
 /// The window is behind another one: everything is let go. Releases are
 /// drained without turning a lost key-up into a tap, or letting desktop
 /// mouse motion steer the camera or crane.
-fn let_go(play: &mut Play, dt: f32) {
+fn let_go(play: &mut Play) {
     play.chase.held = false;
     play.aim = None;
     play.preview = None;
     play.mount.release();
     play.held = Controls::default();
     crate::chomp::let_go(play);
-    if let Some(cruise) = &mut play.cruise {
-        cruise.stop_repeating();
-    }
-    if !play.paused && play.panel != Panel::Map {
-        driving::apply_cruise(play, dt);
-    }
     play.recover_hold = 0.0;
     play.rate = 1;
 }
@@ -275,13 +244,8 @@ fn name_a_key(play: &mut Play, desk: &ButtonInput<KeyCode>) -> bool {
     if put.is_some() || play.pad.with_keys(desk).just_pressed(KeyCode::Escape) {
         play.page = Page::Controls(None);
     }
-    // A shortcut there from the operating menu would hide it.
-    let mut binds = play.settings.binds;
-    if let Some(key) = put {
-        binds.free(crate::osd::Slot::Key(*key));
-    }
-    if (keys, binds) != (play.settings.keys, play.settings.binds) {
-        play.set(crate::settings::Settings { keys, binds, ..play.settings });
+    if keys != play.settings.keys {
+        play.set(crate::settings::Settings { keys, ..play.settings });
     }
     play.held = Controls::default();
     play.rate = 1;
@@ -293,11 +257,6 @@ fn turn_pages(play: &mut Play, desk: &Desk) {
     if desk.tapped(KeyCode::Escape) {
         if play.aim.take().is_some() {
             play.preview = None;
-        } else if play.bench.is_some() && play.panel == Panel::None {
-            // Put back what is in hand first.
-            if play.hand.part.take().is_none() &&play.hand.marked.take().is_none() {
-                play.hang_up();
-            }
         } else if play.look.is_some() && play.panel == Panel::None {
             // Put the card away first.
             play.look = None;
@@ -322,14 +281,9 @@ fn turn_pages(play: &mut Play, desk: &Desk) {
     // Nobody changes cameras behind an open map.
     if play.panel == Panel::None {
         if desk.tapped(KeyCode::KeyV) {
-            if play.bench.is_some() {
-                play.hand.change_view();
-            } else {
-                play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
-            }
+            play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
         }
         if desk.tapped(KeyCode::KeyN) {
-            play.hang_up();
             play.toggle_cinema();
         }
     }
@@ -365,7 +319,6 @@ fn inspect(play: &mut Play, desk: &mut Desk) {
 
 /// Cinema Tango: the driving keys choose who to watch.
 fn watch(play: &mut Play, desk: &Desk) {
-    play.cruise = None;
     play.held = Controls::default();
     play.recover_hold = 0.0;
     play.rate = 1;
@@ -394,7 +347,6 @@ fn watch(play: &mut Play, desk: &Desk) {
 /// The free camera.
 fn fly(play: &mut Play, rig: &mut Rig, desk: &Desk) {
     play.mount.release();
-    play.cruise = None;
     play.held = Controls::default();
     crate::waiting::hands(play, play.panel == Panel::None && !play.paused && desk.keys.pressed(KeyCode::Tab));
     if desk.mouse.pressed(MouseButton::Right) || (play.panel == Panel::None && !play.paused) {

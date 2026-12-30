@@ -267,18 +267,6 @@ pub fn through(ob: &Obstacle, eye: Vec3, at: Vec3) -> Option<Vec2> {
     })
 }
 
-/// Where to stand for a look at something outside: at the window on that side
-/// of the house, or a front one if the furniture is in the way.
-pub(super) fn lookout(ob: &Obstacle, at: Vec3) -> Place {
-    let off = within(ob, at).xz() / ob.half.xz();
-    match off.x.abs() > off.y.abs() {
-        _ if taproom::is(ob) => Place::Window,
-        true if off.x < 0.0 => Place::Side,
-        false if off.y < 0.0 => Place::Counter,
-        _ => Place::Window,
-    }
-}
-
 /// Which house has its front step here, if it is a house and not a bunker
 /// or a boat.
 pub fn house_at(world: &World, door: Vec2) -> Option<usize> {
@@ -364,7 +352,7 @@ pub(super) fn plans(people: &[Resident], clock: f64) -> Vec<Option<(Place, Act)>
             homes.entry(house).or_insert((0, 0)).0 += 1;
         }
     }
-    let mut plans: Vec<_> = people
+    let plans: Vec<_> = people
         .iter()
         .map(|p| {
             let house = p.under().filter(|_| p.doing == Doing::Indoors)?;
@@ -387,7 +375,6 @@ pub(super) fn plans(people: &[Resident], clock: f64) -> Vec<Option<(Place, Act)>
             })
         })
         .collect();
-    racket::rouse(people, &mut plans);
     plans
 }
 
@@ -542,7 +529,6 @@ impl Resident {
             return Some(line);
         }
         Some(match (room.place, room.act) {
-            _ if self.kept_up() => "up in the middle of the night, wanting to know what that racket is",
             (_, None) => "pottering about at home",
             (Place::Counter | Place::Bar(_) | Place::Tap(_), _) => "getting something to eat together",
             (Place::Table(_), _) => "sat at the kitchen table",

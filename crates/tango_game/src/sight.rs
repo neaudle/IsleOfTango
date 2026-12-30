@@ -6,10 +6,7 @@
 //! the rack, in a wagon, on another load or on the ground. Chompy looks for
 //! a place with this (`chomp.rs`).
 use bevy::prelude::*;
-use tango_core::{arm::Held, cargo, game::Game, island, kit::{Fitting, MOVABLE}, wagon};
-
-/// The narrowest gap beside equipment on the lid worth fitting a load into, m.
-const PASS: f32 = 0.1;
+use tango_core::{arm::Held, cargo, game::Game, island, wagon};
 
 #[derive(Clone, Copy)]
 pub struct Landing {
@@ -51,38 +48,11 @@ struct Deck {
 /// boom, and the fingers need not have caught the centre of the box.
 fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim {
     let r = &game.rover;
-    let Deck { centre, rot: frame, floor, rim, name: lid, wagon } = deck;
+    let Deck { centre, rot: frame, floor, rim, name: lid, .. } = deck;
     let half = game.items[held.item].half;
     let inside = floor - Vec2::splat(rim.x);
     let cursor = (frame.inverse() * (hit - centre)).xz();
-    // Equipment standing on this deck. Use the same boxes the load will
-    // land against.
-    let parts: Vec<_> = MOVABLE
-        .into_iter()
-        .filter(|f| wagon.is_none() && r.spec.stands(*f))
-        .map(|f| {
-            let (mount, size) = f.room(&r.spec);
-            (f, mount - r.rot.inverse() * (centre - r.pos), size)
-        })
-        .filter(|(_, p, size)| p.z + size.z > -inside.y && p.z - size.z < inside.y)
-        .collect();
-    // Some of it leaves no room to pass on either side, and shares the
-    // floor out. Keep to the deck that is looked at, but fit the load into
-    // the stretch nearest to it.
-    let (mut low, mut high, mut off) = (-inside.y, inside.y, f32::INFINITY);
-    let mut walls: Vec<_> = parts.iter().filter(|(_, p, size)| inside.x + p.x.abs() - size.x < PASS).map(|(_, p, size)| (p.z - size.z, p.z + size.z)).collect();
-    walls.sort_by(|a, b| a.0.total_cmp(&b.0));
-    walls.push((inside.y, inside.y));
-    let mut from = -inside.y;
-    for (near, far) in walls {
-        let away = (from - cursor.y).max(cursor.y - near).max(0.0);
-        if near - from > PASS && away < off {
-            (low, high, off) = (from, near, away);
-        }
-        from = from.max(far);
-    }
-    let middle = Vec2::new(0.0, (low + high) * 0.5);
-    let available = Vec2::new(inside.x, (high - low) * 0.5);
+    let available = inside;
     let margin = Vec2::splat(0.006);
     // A little play at centre makes a balanced load easy to pick.
     let wanted = cursor.map(|v| v.signum() * (v.abs() - 0.02).max(0.0));
@@ -104,7 +74,7 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim 
     for _ in 0..10 {
         let (_, span, offset) = pose(grip);
         let room = (available - span.xz() - margin).max(Vec2::ZERO);
-        let mut at = wanted.clamp(middle - room, middle + room);
+        let mut at = wanted.clamp(-room, room);
         // Even if the case is in the way, stay between the rails.
         let limit = (inside.y - span.z).max(0.0);
         at.y = at.y.clamp(-limit, limit);
@@ -119,21 +89,6 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim 
         (true, true) => "OVER RAIL",
         (true, false) => "OVER EDGE",
     };
-    for &(f, p, size) in &parts {
-        if p.y + size.y > height && overlap(p.xz() - at, rot, half, Quat::IDENTITY, size) {
-            height = p.y + size.y;
-            name = match f {
-                Fitting::Crane => "OVER CRANE",
-                Fitting::Winch => "OVER WINCH",
-                Fitting::Pack => "OVER PACK",
-                Fitting::Generator => "OVER GENERATOR",
-                Fitting::Washer => "OVER WASHER",
-                Fitting::Bin => "OVER TOOL BIN",
-                Fitting::Motors => "OVER MOTOR",
-                _ => "OVER BLOWER",
-            };
-        }
-    }
     for &i in load {
         let other = &game.items[i];
         let p = frame.inverse() * (other.pos - centre);
@@ -176,11 +131,8 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Aim> {
     };
     let mut best = 5.0;
     let mut deck = None;
-    // The lid, or the deck behind it that carries it on.
-    let solids = cargo::rover_solids(r);
-    let body = solids[0];
-    let floors = cargo::FLOORS.map(|k| solids[k]).into_iter().filter(|s| s.half != Vec3::ZERO);
-    if let Some(t) = floors.filter_map(|s| hit(s.centre, s.rot, s.half)).min_by(f32::total_cmp) {
+    let body = cargo::rover_solids(r)[0];
+    if let Some(t) = hit(body.centre, body.rot, body.half) {
         best = t;
         let local = body.rot.inverse() * (eye + dir * t - body.centre);
         let (front, back) = r.spec.rack();
@@ -189,8 +141,8 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Aim> {
             deck = Some(Deck {
                 centre: body.centre + r.rot * middle, rot: r.rot,
                 floor: Vec2::new(r.spec.body_half.x, (back - front) * 0.5),
-                rim: if r.spec.rails { Vec2::new(cargo::RAIL_T, cargo::RAIL_H) } else { Vec2::ZERO },
-                name: if r.spec.rails { "RACK" } else { "LID" }, wagon: None,
+                rim: Vec2::new(cargo::RAIL_T, cargo::RAIL_H),
+                name: "RACK", wagon: None,
             });
         }
     }
@@ -215,8 +167,7 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Aim> {
     };
     let mut aim = deck.map(|d| place(game, held, d, eye + dir * best, &load));
     for (i, item) in game.items.iter().enumerate() {
-        // What is bolted on is part of the deck.
-        if item.carried && game.kit.wears(item.tag) || held.item == i || wagon == Some(i) || load.contains(&i) {
+        if held.item == i || wagon == Some(i) || load.contains(&i) {
             continue;
         }
         if let Some(t) = hit(item.pos, item.rot, item.half) && t < best {
@@ -247,13 +198,7 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Aim> {
         point = Vec3::new(c.x, game.world.height(c.x, c.y), c.y);
     }
     let it = &game.items[held.item];
-    point.y += 0.035 + if it.kind == cargo::ItemKind::Hammer {
-        // Held level, by the end of its handle.
-        let hangs = Quat::from_array(held.rel);
-        (Mat3::from_quat(hangs).abs() * it.half).y + (hangs * Vec3::from(held.anchor)).y
-    } else {
-        it.half.y
-    };
+    point.y += 0.035 + it.half.y;
     Some(Aim { landing: None, point, name: if cradle { "CRADLE" } else { "GROUND" } })
 }
 
@@ -267,7 +212,7 @@ mod tests {
     /// right and down of the middle.
     fn above(game: &Game, x: f32, y: f32) -> Option<Aim> {
         let r = &game.rover;
-        let turn = Quat::from_rotation_y(-r.heading()) * game.arm.foot.unwrap().turn.rot() * Quat::from_rotation_x(-1.18);
+        let turn = Quat::from_rotation_y(-r.heading()) * Quat::from_rotation_x(-1.18);
         let eye = r.pos + r.rot * game.arm.spec.base - Vec3::Y * 0.12 + turn * Vec3::Z * 2.25;
         let lens = 2.0 * 0.47_f32.tan();
         sight(game, (eye, turn * Vec3::new(x * lens, -y * lens, -1.0)))
@@ -302,77 +247,6 @@ mod tests {
         let across = (rot * Vec3::X).xz();
         assert!(!overlap(across * 0.19, rot, half, rot, half));
         assert!(overlap(across * 0.17, rot, half, rot, half));
-    }
-
-    #[test]
-    fn a_bare_lid_does_not_lift_a_long_load_over_invisible_rails() {
-        let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2590.4, 2375.65), 0.0);
-        game.strip_kit();
-        let i = game.item_of(ItemKind::Paddle).unwrap();
-        game.items[i].pos = game.arm.grip(&game.rover);
-        game.items[i].rot = game.rover.rot;
-        assert_eq!(game.claw_close(), Some(i));
-        let bare = above(&game, 0.0, 0.13).unwrap();
-        assert_eq!(bare.name, "OVER EDGE");
-        assert!(bare.landing.unwrap().caution);
-        game.fit(tango_core::kit::Fitting::Rack);
-        let rails = above(&game, 0.0, 0.13).unwrap();
-        assert_eq!(rails.name, "OVER RAIL");
-        assert!(rails.landing.unwrap().caution);
-        assert!(((rails.point - bare.point).dot(game.rover.up()) - cargo::RAIL_H).abs() < 0.001);
-    }
-
-    #[test]
-    fn aim_past_the_blower_and_land_on_the_remaining_floor() {
-        let mut game = Game::new(42);
-        idle(&mut game, 1);
-        game.fit(Fitting::Blower);
-        game.fit(Fitting::Winch);
-        let blower = game.item_of(ItemKind::Blower).unwrap();
-        let winch = game.item_of(ItemKind::Winch).unwrap();
-        use tango_core::kit::{End, Spot};
-        let crane = game.item_of(ItemKind::Crane).unwrap();
-        let start = game.save();
-        for (arm, fan_end) in [(End::Nose, End::Tail), (End::Tail, End::Nose)] {
-            game.load(&start).unwrap();
-            idle(&mut game, 1);
-            for part in [crane, blower, winch] {
-                game.bench_put(part, Spot::Ground).unwrap();
-            }
-            for (i, f, end) in [(crane, Fitting::Crane, arm), (winch, Fitting::Winch, fan_end), (blower, Fitting::Blower, fan_end)] {
-                game.bench_put(i, Spot::At(f.at_end(end, &game.rover.spec))).unwrap();
-            }
-            // Opposite ends leave just 4 mm to spare along the parcel.
-            let saved = game.save();
-            game.load(&saved).unwrap();
-            let i = game.item_of(ItemKind::Parcel).unwrap();
-            game.items[i].pos = game.arm.grip(&game.rover);
-            game.items[i].rot = game.rover.rot;
-            assert_eq!(game.claw_close(), Some(i));
-            let tight = above(&game, 0.0, 0.15).unwrap();
-            assert_eq!(tight.name, "TIGHT FIT");
-            assert!(tight.landing.unwrap().caution);
-            let mut blocked = false;
-            for _ in 0..180 {
-                if game.arm.wrist >= std::f32::consts::FRAC_PI_2 { break; }
-                work(&mut game, 1, 1.0, |_| None);
-                let turning = above(&game, 0.0, 0.15).unwrap();
-                blocked |= turning.name == "OVER BLOWER" && turning.landing.unwrap().caution;
-            }
-            assert!(blocked);
-            let aim = above(&game, 0.0, 0.15).unwrap();
-            assert!(!aim.landing.unwrap().caution, "{}", aim.name);
-            let fan = &game.items[blower];
-            let clear = |p| game.rover.rot.inverse() * (fan.pos - p);
-            assert_eq!(aim.name, "RACK");
-            assert!(aim.landing.unwrap().corners.iter().all(|&p| clear(p).z.abs() > fan.half.z));
-            carry(&mut game, 0.0, 0.15, 4);
-            assert_eq!(game.claw_open(), Some(i));
-            idle(&mut game, 2);
-            let local = game.rover.rot.inverse() * (game.items[i].pos - cargo::rack_centre(&game.rover));
-            assert!((local.y - game.items[i].half.y).abs() < 0.005, "{local:?}");
-            assert!(game.bench_put(winch, Spot::At(Fitting::Winch.at_end(arm, &game.rover.spec))).is_err());
-        }
     }
 
     #[test]

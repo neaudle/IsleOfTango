@@ -485,7 +485,6 @@ impl Game {
     /// Loose on a beach, on a rack, in the water or in somebody's arms.
     fn mind_wrack(&mut self, world: &World, yard: Yard, k: usize, i: usize) {
         let (aboard, holder) = (self.aboard(i), self.people.iter().position(|p| p.carrying == Some(i)));
-        let binned = self.binned(i);
         let bit = &mut self.drift.bits[k];
         let it = &mut self.items[i];
         if it.pos.distance(AWAY) < 1.0 {
@@ -494,7 +493,7 @@ impl Game {
             (it.pos, it.rot, it.carried, it.asleep) = (lies.pos, lies.rot, false, true);
         }
         bit.rode |= aboard;
-        if holder.is_some() || binned {
+        if holder.is_some() {
             return;
         }
         let (at, rot, _) = yard.slot(world, PIECES[k].part, it.half);

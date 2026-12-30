@@ -2,17 +2,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use crate::game::events::ServiceEvent::{ChargerOff, ChargerOn, JettyPower, Refitted, Tuned};
+use crate::game::events::ServiceEvent::{ChargerOff, ChargerOn, JettyPower};
 use super::{Event, Game};
 use crate::cargo::ItemKind;
 use crate::island;
-use crate::setup::{self, Dial};
 use glam::{Vec2, Vec3Swizzles};
 
 /// Yard charger power, W.
 const CHARGER_W: f32 = 3600.0;
-/// How fast the drum on a workshop's wall fills a generator, ml/s.
-const POURS: f32 = 45.0;
+/// How quickly a bent wheel is trued at a post, rad/s.
+const TRUES: f32 = 0.07;
 
 impl Game {
     /// When the battery will be full, if it is on a charger now.
@@ -22,7 +21,7 @@ impl Game {
         self.charging.then(|| self.clock + (wants / CHARGER_W * 3600.0) as f64 * super::TIME_RATE)
     }
 
-    /// Parked at a live charging post, where the spanners hang.
+    /// Parked at a live charging post, where a bent wheel is put right.
     pub fn at_post(&self) -> bool {
         !self.rover.tipped() && self.parked_at_charger()
     }
@@ -33,39 +32,10 @@ impl Game {
         self.charging && post.distance(self.rover.pos.xz()) < 35.0
     }
 
-    /// A workshop's drum is filling the generator's tank.
-    pub fn filling(&self) -> bool {
-        let r = &self.rover;
-        r.spec.generator && !r.engine.on && r.engine.revs == 0.0 && self.kit.fuel_ml < crate::engine::TANK_ML && self.parked() && self.world.hall_at(r.pos.xz()).is_some()
-    }
-
     fn parked_at_charger(&self) -> bool {
         let here = self.rover.pos.xz();
-        // A hall has a lead and the spanners wherever in it you stop.
+        // A hall has a lead wherever in it you stop.
         self.parked() && (self.world.hall_at(here).is_some() || self.world.places.iter().any(|p| (p.charger || (p.name == island::JETTY && self.jetty_power)) && p.pos.distance(here) < p.radius))
-    }
-
-    /// Put a spanner on one of the rover's settings and move it a hole.
-    /// Only at a post, and only as far as the holes go.
-    pub fn turn_dial(&mut self, dial: Dial, by: i8) -> bool {
-        if !self.at_post() || (dial == Dial::Range && self.rover.spec.gearbox == crate::gearing::Gearbox::Fixed) {
-            return false;
-        }
-        let before = self.setup;
-        if !self.setup.turn(dial, by) {
-            return false;
-        }
-        self.bench_from.get_or_insert(before);
-        self.fitting = true;
-        self.events.push(Event::Service(Tuned(dial)));
-        true
-    }
-
-    /// With the spanners out at a post, bent wheels are trued one at a time.
-    pub fn true_wheels(&mut self, dt: f32) {
-        if self.at_post() {
-            self.rover.true_wheel(0.07 * dt);
-        }
     }
 
     /// The jetty charger works while a battery lies in its cradle.
@@ -105,23 +75,8 @@ impl Game {
             let (cap, gives) = (self.rover.spec.battery_wh, CHARGER_W * self.beat / 3600.0);
             self.rover.battery_wh = (self.rover.battery_wh + gives).min(cap);
         }
-        // The hose off the drum reaches the bay. Nobody pours petrol into one that is running.
-        if self.filling() {
-            self.kit.fuel_ml = (self.kit.fuel_ml + POURS * self.beat).min(crate::engine::TANK_ML);
-        }
-        // Struts and axles creep to where the spanner left them.
-        if self.fitting {
-            self.fitting = setup::ease(&mut self.rover.spec, &self.setup.spec(), self.beat);
-        }
-        // Driving off is what makes a setup one to live with: write it down then.
-        if let Some(from) = self.bench_from
-            && !self.parked()
-            && self.rover.speed().abs() > 0.5
-        {
-            self.bench_from = None;
-            if from != self.setup {
-                self.events.push(Event::Service(Refitted));
-            }
+        if self.at_post() {
+            self.rover.true_wheel(TRUES * self.beat);
         }
     }
 }

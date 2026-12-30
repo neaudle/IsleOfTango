@@ -6,28 +6,22 @@
 //! renderer. The windowed game draws this; tests and tools drive it directly.
 
 pub mod arm;
-pub mod belts;
 pub mod board;
 pub mod cargo;
 pub mod chompy;
 pub mod drift;
-pub mod engine;
 pub mod ferry;
 pub mod flock;
-pub mod frame;
 pub mod game;
-pub mod gearing;
 pub mod gesture;
 pub mod glass;
 pub mod gossip;
-pub mod grime;
 pub mod hearing;
 pub mod hearth;
 pub mod homes;
 pub mod icon;
 pub mod inspect;
 pub mod island;
-pub mod kit;
 pub mod ledger;
 pub mod light;
 pub mod marks;
@@ -40,7 +34,6 @@ pub mod roster;
 pub mod rover;
 pub mod runs;
 pub mod scree;
-pub mod setup;
 pub mod skiff;
 pub mod spring;
 pub mod telly;
@@ -52,7 +45,6 @@ pub mod wagon;
 pub mod walls;
 pub mod wear;
 pub mod weather;
-pub mod winch;
 pub mod works;
 pub mod world;
 

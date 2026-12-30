@@ -9,19 +9,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct State {
-    /// Keyboard/mouse and controller have different speed controls, in that order.
-    pub held_speed: [bool; 2],
-    pub adjusted_speed: [bool; 2],
-    pub shifted: [bool; 2],
-    /// They have had the display's operating menu open.
-    pub menu: [bool; 2],
-    /// They have had Chompy fetch something, and put it down again.
+    /// They have had Chompy fetch something, and put it down again: with the
+    /// keyboard and mouse, and with a controller.
     pub chomped: [bool; 2],
     pub laid: [bool; 2],
-    /// They have squeezed the washer's trigger.
-    pub sprayed: [bool; 2],
-    /// They have had Chompy hit something with the hammer.
-    pub hammered: [bool; 2],
 }
 
 pub(super) type Saved = Option<State>;

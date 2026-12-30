@@ -10,13 +10,9 @@ use crate::shared_island as island;
 use std::sync::Arc;
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
-use tango_core::frame::Frame;
-use tango_core::setup::Setup;
 use tango_core::weather::{Sky, Weather};
 use tango_core::world::{BURN_LOW, BURN_RISE, Surface, World};
 
-const STOCK: Setup = Setup { ride: 0, springs: 0, wheelbase: 0, gearing: 0, range: 0, width: 0, diameter: 0, frame: Frame::STOCK };
-const TALL: Setup = Setup { ride: 2, ..STOCK };
 const DOWNPOUR: Sky = Sky { cover: 1.0, rain: 1.0, fog: 0.2, wet: 1.0, ..Sky::FAIR };
 
 fn ford(world: &World, name: &str) -> (usize, Vec2, Vec2, Vec2) {
@@ -32,23 +28,17 @@ fn ford(world: &World, name: &str) -> (usize, Vec2, Vec2, Vec2) {
 
 /// Drive through a ford from 9 m short of it to 9 m beyond. Says whether
 /// the rover got there, and how far downstream the water carried it.
-fn cross(world: &Arc<World>, name: &str, setup: Setup, sky: Sky) -> (bool, f32) {
-    cross_from(world, name, setup, sky, false)
+fn cross(world: &Arc<World>, name: &str, sky: Sky) -> (bool, f32) {
+    cross_from(world, name, sky, false)
 }
 
 /// The same, coming back the other way if `back`.
-fn cross_from(world: &Arc<World>, name: &str, setup: Setup, sky: Sky, back: bool) -> (bool, f32) {
+fn cross_from(world: &Arc<World>, name: &str, sky: Sky, back: bool) -> (bool, f32) {
     let (_, at, along, down) = ford(world, name);
     let along = if back { -along } else { along };
     let from = at - along * 9.0;
     let mut game = Game::in_world(world.clone(), from, along.x.atan2(-along.y));
-    if setup == TALL {
-        // Whoever jacks it up for deep water drives all four as well.
-        game = crate::all_wheels(game);
-    }
     game.force_sky(Some(sky));
-    game.setup = setup;
-    game.rover.spec = setup.spec();
     game.place_rover(from, along.x.atan2(-along.y));
     let mut driver = Driver::along(vec![at - along * 4.0, at, at + along * 4.0, at + along * 9.0], 1.6);
     // Off the line of the road, on the side the water is going.
@@ -72,9 +62,8 @@ fn cross_from(world: &Arc<World>, name: &str, setup: Setup, sky: Sky, back: bool
     let over = (game.rover.pos.xz() - at).dot(along) > 6.0 && !game.rover.tipped() && !game.rover.flooded;
     // Shown with `--nocapture`, for tuning a ford.
     println!(
-        "{name}{}, ride {}, rain {}: over {over}, carried {carried:.2} m, ends {:.1} m along, tipped {}, flooded {}; water up to {deepest:.2} m deep and {fastest:.1} m/s, in it {wet_for:.1} s",
+        "{name}{}, rain {}: over {over}, carried {carried:.2} m, ends {:.1} m along, tipped {}, flooded {}; water up to {deepest:.2} m deep and {fastest:.1} m/s, in it {wet_for:.1} s",
         if back { " coming back" } else { "" },
-        setup.ride,
         sky.rain,
         (game.rover.pos.xz() - at).dot(along),
         game.rover.tipped(),
@@ -198,31 +187,25 @@ fn a_dry_spell_ford_is_a_splash_for_the_stock_cooler() {
     let world = island();
     for name in ["Kelp Burn", "Fold Water"] {
         for back in [false, true] {
-            let (over, carried) = cross_from(&world, name, STOCK, Sky::FAIR, back);
+            let (over, carried) = cross_from(&world, name, Sky::FAIR, back);
             assert!(over, "{name} in a dry spell: carried {carried} m");
         }
     }
 }
 
 #[test]
-fn a_spate_carries_a_stock_cooler_off_the_ford_and_a_tall_one_gets_through_the_lesser_water() {
+fn a_spate_carries_a_cooler_off_the_ford() {
     let world = island();
-    // The big one, full: it takes anybody's cooler off the road and down
-    // towards the bay, whichever way it was going.
-    for (setup, back) in [(STOCK, false), (STOCK, true), (TALL, true)] {
-        let (over, carried) = cross_from(&world, "Kelp Burn", setup, DOWNPOUR, back);
+    // It takes anybody's cooler off the road and down towards the bay,
+    // whichever way it was going.
+    for back in [false, true] {
+        let (over, carried) = cross_from(&world, "Kelp Burn", DOWNPOUR, back);
         // (The staff that shows the depth stands three metres down, and may
         // be what stops it.)
-        assert!(!over && carried > 2.5, "Kelp Burn in spate let a cooler by, ride {}: over {over}, carried {carried} m", setup.ride);
+        assert!(!over && carried > 2.5, "Kelp Burn in spate let a cooler by: over {over}, carried {carried} m");
     }
-    // The lesser water on the Fold Road is where the ride height earns its keep.
-    let (stock, stock_carried) = cross(&world, "Fold Water", STOCK, DOWNPOUR);
-    let (tall, tall_carried) = cross(&world, "Fold Water", TALL, DOWNPOUR);
-    println!("Fold Water in spate: stock over {stock} carried {stock_carried:.2} m, tall over {tall} carried {tall_carried:.2} m");
-    assert!(tall, "jacked right up, it should get through: carried {tall_carried} m");
-    assert!(stock_carried > tall_carried + 0.5, "stock {stock_carried} m, tall {tall_carried} m");
     // Half full, the big one lets a stock cooler through, a little sideways.
     let showers = Sky { cover: 0.9, rain: 0.5, wet: 0.8, ..Sky::FAIR };
-    let (over, carried) = cross(&world, "Kelp Burn", STOCK, showers);
+    let (over, carried) = cross(&world, "Kelp Burn", showers);
     assert!(over, "Kelp Burn half full: carried {carried} m");
 }

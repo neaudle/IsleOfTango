@@ -13,6 +13,7 @@ use crate::ferry::{self, Ferry};
 use crate::ledger::Deed;
 use crate::people::{Bearing, Resident};
 use crate::rover::{Air, Controls, STEP};
+use crate::wear::Keepsake;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
 impl Game {
@@ -142,10 +143,6 @@ impl Game {
                 }
             }
             chompy::Does::Open => _ = self.claw_open(),
-            chompy::Does::Take => self.draw_from_bin(),
-            chompy::Does::Clear => self.clear_of_bin(),
-            chompy::Does::Drop => self.drop_in_bin(),
-            chompy::Does::Blow => self.land_blow(),
             chompy::Does::Nothing => {}
         }
         let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, |it| it.mass);
@@ -165,40 +162,33 @@ impl Game {
 
     pub(super) fn move_rover_and_cargo(&mut self, input: &Controls) {
         let indoors = self.world.hall_at(self.rover.pos.xz()).is_some();
-        // The tank is the kit's: a rover put down somewhere afresh has nothing in its own.
-        self.rover.engine.fuel_ml = self.kit.fuel_ml;
         if self.beat > STEP {
             self.rest_rover_and_cargo(self.air());
         } else {
             self.push_rover_and_cargo(input);
         }
-        self.kit.fuel_ml = self.rover.engine.fuel_ml;
+        // Milla's mat is under whatever is on the lid, once it is given.
+        self.rover.spec.matting = self.wear.has(Keepsake::DeckMat);
         self.wear.step(&self.rover, if indoors { 0.0 } else { self.sky.rain }, self.sky.wet, self.beat);
     }
 
     fn push_rover_and_cargo(&mut self, input: &Controls) {
         cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP);
         self.pull_wagon();
-        self.pull_winch();
         match self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
             Some(ClawEvent::Slipped(i)) => self.events.push(Event::Cargo(Slipped(i))),
             Some(ClawEvent::Took(_) | ClawEvent::Tore) | None => {}
         }
-        self.weigh_bin();
         let air = self.air();
         self.rover.hauling = self.arm.bite.filter(|_| input.reach != 0.0).map(|b| {
             let ahead = (Vec3::from(b.at) - self.rover.pos).dot(self.rover.forward());
             (-ahead * input.reach).signum()
         });
-        if self.rover.hauling.is_none() {
-            self.rover.hauling = self.winch_haul();
-        }
         // Behind the truck on its rope, the wheels go round with it.
         if self.rover.hauling.is_none() {
             self.rover.hauling = self.truck.as_ref().and_then(crate::truck::Truck::hauls);
         }
         self.rover.step(&self.world, input, STEP, air);
-        self.rover.also_draw(self.winch.draw_w);
         self.strike();
         cargo::integrate(&mut self.items, STEP);
         self.hitch.trundle(&self.items, &self.world);

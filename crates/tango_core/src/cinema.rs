@@ -100,7 +100,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 // An ordinary evening in is their own: less of a picture than any landscape.
                 _ => PRIVATE,
             };
-            if p.kept_up() { 0.55 } else { pull }
+            pull
         }
         Doing::Indoors => {
             scene = Scene::Home;
@@ -1105,19 +1105,6 @@ mod tests {
             let top = &stories(&game)[0];
             assert!(matches!(top.subject, Subject::Place(_) | Subject::Ferry | Subject::Flock), "with everybody asleep the island itself is the picture: {top:?}");
         }
-        // An engine under the window is a reason.
-        let mut game = island_at(2.0, 0.0);
-        assert!(game.fit_tagged("kit-generator"));
-        game.place_rover(Vec2::new(5425.8, 2426.6), 262.0_f32.to_radians());
-        game.rover.engine.set(crate::engine::Lever::Full);
-        for _ in 0..(60 * 30) {
-            game.tick(&Controls::default(), 1.0 / 60.0);
-        }
-        assert!(game.people.iter().any(|p| p.kept_up() && p.in_sight()), "somebody has come down to see");
-        // It sets the sheep going as well, and either is a better picture than the scenery.
-        let all = stories(&game);
-        let top = all.iter().find(|s| s.subject != Subject::Flock).unwrap();
-        assert_eq!(top.scene, Scene::Room, "somebody is up, and that is the picture: {top:?}");
     }
 
     #[test]

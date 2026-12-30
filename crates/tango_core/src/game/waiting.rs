@@ -16,7 +16,6 @@ use super::{Game, TIME_RATE};
 use crate::cargo;
 use crate::people;
 use crate::rover::{Air, Controls, STEP};
-use crate::winch::Lever;
 use glam::Vec3Swizzles;
 
 /// Fine steps in a long turn.
@@ -64,10 +63,7 @@ impl Game {
         self.stood > STOOD
             && self.parked()
             && r.throttle == 0.0
-            && !self.fitting
             && !self.arm.busy()
-            && !self.washer.out
-            && (self.winch.stowed() || self.winch.lever == Lever::Hold)
             && self.world.ground(r.pos.x, r.pos.z).water.is_none()
             && self.truck.as_ref().is_none_or(|t| t.rope.is_none() && !near(t.pos, TRUCK))
             && !self.people.iter().any(|p| p.outdoors() && near(p.pos, HANDS) && people::pace::hands_on(p))

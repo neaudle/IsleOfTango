@@ -370,8 +370,8 @@ fn a_wheel_landed_on_hard_is_bent_until_somebody_trues_it() {
     game.rover.wheels[bent].bent = 0.0;
     game.rover.restore(&save);
     assert_eq!(game.rover.wheels[bent].bent, was, "it is still bent after a reload");
-    game.true_wheels(60.0);
-    assert!(game.rover.worst_wheel().is_some(), "there are no spanners out here");
+    watch(&mut game, IDLE, 5.0);
+    assert!(game.rover.worst_wheel().is_some(), "nobody puts it right out here");
     for _ in 0..200 {
         game.rover.true_wheel(0.01);
     }
@@ -394,7 +394,7 @@ fn a_bent_front_wheel_pulls_to_one_side() {
 }
 
 #[test]
-fn spanners_at_a_post_true_it() {
+fn a_post_trues_it() {
     let world = crate::shared_island();
     let post = world.places.iter().find(|p| p.charger).unwrap().pos;
     let mut game = Game::in_world(world, post, 0.0);
@@ -403,7 +403,9 @@ fn spanners_at_a_post_true_it() {
     }
     game.rover.wheels[2].bent = 0.1;
     assert!(game.at_post());
-    game.true_wheels(2.0);
+    for _ in 0..120 {
+        game.tick(&IDLE, 1.0 / 60.0);
+    }
     assert_eq!(game.rover.worst_wheel(), None);
 }
 

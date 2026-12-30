@@ -3,12 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Letting the time go by. Held, the control runs the island on until it is
-//! let go. Tapped, it opens the dial in the rover's menu (`osd.rs`), set to
-//! whatever there is most likely to be to wait for, and the wait then ends by
-//! itself. Any control stops it. What goes by in the meantime is the
+//! let go. Tapped, it waits for whatever there is most likely to be to wait
+//! for, and ends by itself. Any control stops it. What goes by in the meantime is the
 //! island's own business (`tango_core::game::waiting`).
 
-use crate::osd::{self, Leaf, Tool};
 use crate::{CamMode, Play};
 use std::time::{Duration, Instant};
 use tango_core::game::waiting::TURN;
@@ -34,14 +32,15 @@ const SLOWEST: f64 = 240.0;
 const SHARE: Duration = Duration::from_millis(22);
 /// A visitor this close is worth stopping for, m.
 const NEAR: f32 = 12.0;
-/// What the dial moves by, island seconds.
+/// With nothing in particular to wait for, a wait ends on one of these, island seconds.
 const NOTCH: f64 = 1800.0;
 
 #[derive(Default)]
 pub struct Waiting {
     pub going: Option<Going>,
-    /// Where the dial stands, once it has been touched.
-    dial: Option<f64>,
+    /// Time was passing by itself when this frame began. Whatever is pressed
+    /// stops it, and does nothing else.
+    pub passing: bool,
     /// The control is down this frame.
     held: bool,
     /// It was pressed to stop a wait, and does nothing more until it is let go.
@@ -87,8 +86,8 @@ pub fn moments(play: &Play) -> Vec<(f64, &'static str)> {
     all
 }
 
-/// What the dial comes up at: the thing most likely to be being waited for.
-fn usual(play: &Play) -> f64 {
+/// What a tap waits for: the thing most likely to be being waited for.
+pub fn usual(play: &Play) -> f64 {
     let all = moments(play);
     let of = |names: &[&str]| all.iter().find(|(_, name)| names.contains(name)).map(|m| m.0);
     let night = (play.game.light() < DUSK).then(|| of(&["FIRST LIGHT"])).flatten();
@@ -98,12 +97,8 @@ fn usual(play: &Play) -> f64 {
         .unwrap_or(((play.game.clock + 3600.0) / NOTCH).ceil() * NOTCH)
 }
 
-pub fn target(play: &Play) -> f64 {
-    play.wait.dial.filter(|at| *at > play.game.clock + 60.0).unwrap_or_else(|| usual(play))
-}
-
-/// What happens at the time on the dial, if it is any of the moments.
-pub fn named(play: &Play, at: f64) -> Option<&'static str> {
+/// What happens at this time, if it is any of the moments.
+fn named(play: &Play, at: f64) -> Option<&'static str> {
     moments(play).into_iter().find(|m| (m.0 - at).abs() < 60.0).map(|m| m.1)
 }
 
@@ -122,41 +117,6 @@ pub fn span(seconds: f64) -> String {
     }
 }
 
-/// The dial, half an hour one way or the other.
-pub fn turn_dial(play: &mut Play, way: i32) {
-    let (at, now) = (target(play) / NOTCH, play.game.clock);
-    let to = if way > 0 { at.floor() + 1.0 } else { at.ceil() - 1.0 } * NOTCH;
-    play.wait.dial = Some(if to < now + 60.0 { to + NOTCH } else { to.min(now + DAY) });
-}
-
-/// Or on to the next thing that happens, or back to the one before.
-pub fn turn_moment(play: &mut Play, way: i32) {
-    let (at, all) = (target(play), moments(play));
-    let to = if way > 0 { all.iter().find(|m| m.0 > at + 60.0).or(all.first()) } else { all.iter().rev().find(|m| m.0 < at - 60.0).or(all.last()) };
-    play.wait.dial = to.map(|m| m.0);
-}
-
-/// Bring the dial up, afresh.
-pub fn show_dial(play: &mut Play) {
-    play.wait.dial = None;
-    osd::show(play, Tool::Time);
-}
-
-fn dialled(play: &Play) -> bool {
-    play.osd.open && play.osd.at == Tool::Time && play.osd.leaf == Leaf::About
-}
-
-/// Work the tool: the dial first, and with that up, the wait it is set for.
-pub fn work(play: &mut Play) {
-    if dialled(play) {
-        let until = target(play);
-        osd::shut(play);
-        begin(play, Some(until));
-    } else {
-        show_dial(play);
-    }
-}
-
 /// Somebody close by who is coming over with something for the rover.
 fn caller(play: &Play) -> Option<usize> {
     let at = play.game.rover.pos;
@@ -164,7 +124,6 @@ fn caller(play: &Play) -> Option<usize> {
 }
 
 pub fn begin(play: &mut Play, until: Option<f64>) {
-    play.cruise = None;
     play.wait.going = Some(Going { from: play.game.clock, until, why: until.and_then(|at| named(play, at)), known: caller(play), t: 0.0, over: 0.0 });
 }
 
@@ -202,8 +161,9 @@ pub fn hands(play: &mut Play, down: bool) {
         begin(play, None);
     } else if !down && let Some(g) = play.wait.going.filter(|g| g.until.is_none()) {
         play.wait.end(play.game.clock);
-        if g.t < TAP && osd::at_the_wheel(play) {
-            work(play);
+        if g.t < TAP && play.at_the_wheel() {
+            let until = usual(play);
+            begin(play, Some(until));
         }
     }
 }

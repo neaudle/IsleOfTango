@@ -238,7 +238,7 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle)
         let y = 0.3 + k as f32 * 0.3;
         bag.block(&wood, v(0.35, 0.04, 0.05), v(1.425, y, inner + 0.22 + (1.35 - y) * 0.09));
     }
-    // Petrol for a generator: a drum on brackets, and the hose off it on a hook.
+    // Petrol: a drum on brackets, and the hose off it on a hook.
     let red = kit.flat(materials, 0xa8412f);
     let (x, y, z) = (2.45, 2.05, inner + 0.33);
     let lying = Quat::from_rotation_z(FRAC_PI_2);

@@ -86,14 +86,6 @@ fn a_stranger_only_watches_a_nod_but_waves_back_at_a_wiggle() {
 }
 
 #[test]
-fn a_stripped_rover_can_still_say_hello() {
-    let (mut game, tove) = beside("Tove", Vec2::new(4.0, 0.0), 0.0);
-    game.strip_kit();
-    let seen = make(&mut game, Gesture::Wiggle);
-    assert!(seen.contains(&Event::People(Answered(tove, Answer::Wave))), "{seen:?}");
-}
-
-#[test]
 fn blinked_lamps_carry_down_the_road_but_only_ahead() {
     let (mut game, tove) = beside("Tove", Vec2::new(30.0, 0.0), 0.0);
     let seen = flash(&mut game);
@@ -108,14 +100,6 @@ fn blinked_lamps_carry_down_the_road_but_only_ahead() {
     let seen = flash(&mut game);
     assert_eq!(game.body.last().map(|(g, _)| g), Some(Gesture::Flash));
     assert!(!seen.iter().any(|e| matches!(e, Event::People(Answered(..)))), "{seen:?}");
-}
-
-#[test]
-fn no_lamp_bar_no_flash() {
-    let (mut game, _) = beside("Tove", Vec2::new(30.0, 0.0), 0.0);
-    game.strip_kit();
-    flash(&mut game);
-    assert_eq!(game.body.last(), None);
 }
 
 #[test]

@@ -172,34 +172,11 @@ impl Game {
         let surveyed = !save.sections.ledger.last.is_empty();
         save.sections.load(self, &now);
         self.hitch.restore(&self.items);
-        self.bin.restore(&self.items);
-        self.own_what_is_fitted();
-        self.restock();
         self.owe();
-        // The saved charge already counts what is in a fitted pack, so it
-        // must not be added again as if the pack had just gone on.
-        self.rover.fit_kit(&self.kit);
-        // A pair shares a state of charge. Only the starter changed capacity.
+        // Only the state of charge carries over from a bigger starter.
         let old = save.starter_capacity_wh.unwrap_or(240.0);
-        let restore = |wh: f32, spare: f32| {
-            let cap = OWN_WH + spare;
-            if old == OWN_WH {
-                wh.clamp(0.0, cap)
-            } else {
-                (wh / (old.max(1.0) + spare)).clamp(0.0, 1.0) * cap
-            }
-        };
-        if self.rover.spec.own_pack {
-            self.rover.battery_wh = restore(self.rover.battery_wh, self.rover.spec.packs()[1]);
-        }
-        self.kit.own_wh = restore(self.kit.own_wh, 0.0);
-        if self.rover.spec.pack {
-            // Saved when a fitted pack could be wired apart, with its own charge.
-            let kept = std::mem::take(&mut self.kit.pack_wh);
-            self.rover.battery_wh = (self.rover.battery_wh + kept).min(self.rover.spec.battery_wh);
-        }
-        self.keep_kit();
-        self.keep_bin();
+        let share = if old == OWN_WH { self.rover.battery_wh / OWN_WH } else { self.rover.battery_wh / old.max(1.0) };
+        self.rover.battery_wh = share.clamp(0.0, 1.0) * OWN_WH;
         // Keep the last observation until the next survey. Taking a new
         // one here silently discards distance and changes of custody since
         // that observation. Saves without a survey need a baseline.

@@ -143,7 +143,6 @@ impl Resident {
             return Some(Answer::Snub);
         }
         self.grudge = 0.0;
-        self.racket.minds = false;
         if sour {
             // Heard. Their face takes a moment to follow.
             self.cross = self.cross.min(EASES);

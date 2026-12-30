@@ -44,10 +44,6 @@ fn block(x: f32, y: f32, z: f32) -> Mesh {
     Mesh::from(Cuboid::new(x, y, z))
 }
 
-pub use haul_motors::motor as motor_can;
-pub use air_gauge::sender as air_gauge;
-pub use survey_osd::survey_board;
-
 /// A kind nobody has drawn yet: bare board the size of the real thing.
 fn plain(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, thing: &Thing) {
     let h = thing.half;
@@ -91,9 +87,8 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
 }
 
 /// Each thing is drawn where the game has it this frame.
-/// A fitting that is on the rover is drawn as part of the rover instead.
-fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform, &mut Visibility)>) {
-    for (view, mut t, mut visibility) in &mut views {
+fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform)>) {
+    for (view, mut t) in &mut views {
         if let Some(item) = play.game.items.get(view.0) {
             // Something held or lying still only moves if the ferry under it does.
             let (translation, rotation) = if item.carried || item.asleep {
@@ -103,9 +98,6 @@ fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform, &
             };
             let scale = t.scale;
             t.settle(Transform { translation, rotation, scale });
-            // These look the same on it as off it.
-            let itself = matches!(item.kind, ItemKind::Winch | ItemKind::SparePack | ItemKind::ManualBox | ItemKind::AutoBox | ItemKind::FieldControl | ItemKind::RaceControl | ItemKind::Washer | ItemKind::ToolBin);
-            visibility.set_if_neq(if !itself && play.game.kit.wears(item.tag) { Visibility::Hidden } else { Visibility::Visible });
         }
     }
 }

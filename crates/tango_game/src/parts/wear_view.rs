@@ -7,7 +7,7 @@
 //! things people have fixed to it. All of it is drawn from the game's own
 //! record, so it is the same machine after a save and in every view.
 
-use crate::chassis_view::{BAY, DECK, LID, cowl, flank, tub_front, waist};
+use crate::chassis_view::{BAY, WAIST, DECK, LID, cowl, flank, tub_front};
 use crate::scene::srgb;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
@@ -110,7 +110,7 @@ pub fn install(
         (h.z - front, Vec3::new(-h.x - off, y, BAY * 0.5), -FRAC_PI_2),
         (h.x * 2.0, Vec3::new(0.0, y, h.z + off), 0.0),
     ];
-    let (wide, [fore, aft], side) = (cowl(spec), waist(spec), flank(spec));
+    let (wide, [fore, aft], side) = (cowl(spec), WAIST, flank(spec));
     let cowl = h.y * 2.0 - DECK - 0.006;
     let up = o.y - h.y + DECK + cowl * 0.5;
     let (nose, middle) = (front + h.z - 0.016, (fore + aft) * 0.5);
@@ -293,7 +293,6 @@ fn sync(
         seen.set_if_neq(if wear.has(token.0) { Visibility::Inherited } else { Visibility::Hidden });
     }
     // Mud: only touch the materials when there is a visible step to take.
-    // A rebuilt rover has its sheets and scrapes to be put on again.
     let rebuilt = look.is_changed();
     if rebuilt || (wear.mud - last.0).abs() > 0.004 || (wear.mud == 0.0) != (last.0 == 0.0) {
         last.0 = wear.mud;

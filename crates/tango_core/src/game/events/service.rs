@@ -5,8 +5,7 @@
 use crate::game::Game;
 use crate::ledger::Deed;
 use crate::island;
-use crate::setup::Dial;
-use glam::{Vec2, Vec3Swizzles};
+use glam::Vec2;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ServiceEvent {
@@ -14,19 +13,13 @@ pub enum ServiceEvent {
     ChargerOff,
     /// The jetty charger gained or lost its battery.
     JettyPower(bool),
-    /// A spanner moved one of the rover's settings a hole.
-    Tuned(Dial),
-    /// The rover drove away from a post set up differently from how it came.
-    Refitted,
 }
 
 impl ServiceEvent {
-    pub(in crate::game) fn history(self, game: &Game) -> Option<(Deed, Vec2)> {
-        let here = game.rover.pos.xz();
+    pub(in crate::game) fn history(self, _: &Game) -> Option<(Deed, Vec2)> {
         Some(match self {
             Self::JettyPower(on) => (Deed::Cradle(on), island::JETTY_CRADLE),
-            Self::Refitted => (Deed::Tuned(game.setup), here),
-            Self::ChargerOn | Self::ChargerOff | Self::Tuned(_) => return None,
+            Self::ChargerOn | Self::ChargerOff => return None,
         })
     }
 }

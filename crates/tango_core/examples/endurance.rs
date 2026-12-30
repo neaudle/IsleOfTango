@@ -6,31 +6,22 @@
 //! Run with cargo run --example endurance.
 
 use std::sync::Arc;
-use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::Game;
-use tango_core::glam::{Vec2, Vec3};
-use tango_core::kit::Fitting;
+use tango_core::glam::Vec2;
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
 fn main() {
     std::thread::scope(|scope| {
         for surface in [Surface::Asphalt, Surface::Grass] {
-            for spare in [false, true] {
-                scope.spawn(move || drive(surface, spare));
-            }
+            scope.spawn(move || drive(surface));
         }
     });
 }
 
-fn drive(surface: Surface, spare: bool) {
+fn drive(surface: Surface) {
     let go = Controls { throttle: 1.0, ..Default::default() };
     let mut game = Game::in_world(Arc::new(World::bench(surface, 0.0, 0.0)), Vec2::splat(1000.0), 0.0);
-    if spare {
-        game.items.push(Item::at(ItemKind::SparePack, game.rover.pos + Vec3::X * 3.0, game.rover.rot).tagged("kit-pack"));
-        game.fit(Fitting::Pack);
-        assert!(game.kit.has(Fitting::Pack));
-    }
     let wh = game.rover.spec.battery_wh;
     game.rover.battery_wh = wh;
     let mut ticks = 0;

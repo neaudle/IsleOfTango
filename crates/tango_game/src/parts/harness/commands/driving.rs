@@ -2,13 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The rover's own controls, its setup, and a stand-in driver.
+//! The rover's own controls, and a stand-in driver.
 
 use super::{Cmd, Reply, hands_off};
 use crate::Play;
-use crate::osd::Tool;
 use bevy::prelude::*;
-use tango_core::engine::Lever;
 use tango_core::game::Driver;
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
@@ -29,7 +27,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             Ok(("Called for recovery.".into(), 1.0))
         }
         "lights" => {
-            Tool::Lamps.work(play);
+            play.game.toggle_lights();
             Ok(("Lamp switch pressed.".into(), 0.2))
         }
         "gear" => {
@@ -37,27 +35,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             drive.cycle();
             Ok((format!("Drive set to {:?}.", drive.mode), 0.2))
         }
-        "tyres" if !play.game.rover.spec.pump => Err("fit the tyre pump first".into()),
-        "tyres" => {
-            Tool::Tyres.work(play);
-            let tyres = &play.game.rover.tyres;
-            Ok((format!("Tyres set to {} kPa.", tyres.target()), 0.2))
-        }
-        "setup" => setup(play, cmd),
-        "bench" => bench(play, cmd),
-        // Its lever, wherever the rover is, and what is in its tank.
-        "engine" if !play.game.rover.spec.generator => Err("there is no generator on the rover: try kit generator".into()),
-        "engine" => match Lever::ALL.into_iter().find(|l| l.name().eq_ignore_ascii_case(&cmd.rest)) {
-            Some(lever) => {
-                play.game.rover.engine.set(lever);
-                Ok((format!("Generator set to {}.", lever.name()), 0.2))
-            }
-            None => Err("engine off, low or full".into()),
-        },
-        "fuel" => cmd.number(1).ok_or("fuel needs a percentage".into()).map(|n| {
-            play.game.kit.fuel_ml = n.clamp(0.0, 100.0) * 0.01 * tango_core::engine::TANK_ML;
-            (format!("Generator tank at {n:.0}%."), 0.1)
-        }),
         "battery" => {
             // A tool: the pack run down (or up) to this many percent.
             let percent = match cmd.number(1) {
@@ -122,138 +99,6 @@ fn steer(play: &mut Play, cmd: &Cmd) -> Reply {
     play.driver = None;
     play.held.steer = cmd.number(1).ok_or("steer needs a number from -1 (left) to 1 (right)")?.clamp(-1.0, 1.0);
     Ok((format!("Steering held at {}.", play.held.steer), 0.2))
-}
-
-/// `setup` is the U key. `setup ride|springs|wheelbase|gearing|width|diameter N` turns one N holes.
-/// `setup frame LONG WIDE` marks the frame out that many notches from stock and cuts it.
-fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
-    use crate::workbench::Angle;
-    use tango_core::setup::Dial;
-    let dial = match cmd.word(1) {
-        None => {
-            play.toggle_bench();
-            return Ok((if play.bench.is_some() { "The spanners are out.".into() } else { "No spanners in hand.".into() }, 0.2));
-        }
-        Some(word @ ("frame" | "mark")) => return frame(play, cmd, word == "frame"),
-        Some("ride") => Dial::Ride,
-        Some("springs") => Dial::Springs,
-        Some("wheelbase") => Dial::Wheelbase,
-        Some("gearing") => Dial::Gearing,
-        Some("range") => Dial::Range,
-        Some("width") => Dial::Width,
-        Some("diameter") => Dial::Diameter,
-        Some(other) => return Err(format!("no setting called {other}")),
-    };
-    if play.bench.is_none() {
-        play.toggle_bench();
-    }
-    if play.bench.is_none() {
-        return Err("the spanners hang on charging posts and in the depot workshop: stop by them first".into());
-    }
-    play.hand.setting = play.bench_dials().iter().position(|d| *d == dial).ok_or("fit both axles and a three-speed box for gear range, or both axles for other settings")?;
-    play.hand.look(Angle::Wheels);
-    let holes = cmd.number(2).ok_or("setup needs a number of holes, negative for back")? as i32;
-    let moved = (0..holes.abs().min(4)).filter(|_| play.bench_turn(holes.signum() as i8)).count();
-    Ok((format!("{} moved {moved} holes: {}.", dial.name(), play.game.setup.word(dial)), 0.2))
-}
-
-/// `setup frame LONG WIDE` has the frame cut to that many notches from stock,
-/// paid for like any other. `setup mark LONG WIDE` only marks it out.
-fn frame(play: &mut Play, cmd: &Cmd, cut: bool) -> Reply {
-    use crate::workbench::Angle;
-    use tango_core::frame::{Cut, Frame};
-    let (long, wide) = cmd.number(2).zip(cmd.number(3)).ok_or("the frame needs LONG WIDE, in notches from stock")?;
-    if play.bench.is_none() {
-        play.toggle_bench();
-    }
-    let to = Frame { long: long as i8, wide: wide as i8 }.sound();
-    if play.bench.is_none() || to == play.game.setup.frame {
-        return Err("it is that size already, or there are no spanners here".into());
-    }
-    let Some(row) = play.bench_cuts().iter().position(|c| *c == Cut::Length) else {
-        return Err("only a workshop has a welder".into());
-    };
-    play.hand.setting = play.bench_dials().len() + row;
-    play.hand.look(Angle::Wheels);
-    play.hand.marked = Some(to);
-    let (price, size) = (play.game.weld_price(to), |c| to.size(c) * 100.0);
-    let size = format!("{:.0} by {:.0} cm", size(Cut::Length), size(Cut::Width));
-    if !cut {
-        return Ok((format!("Marked out {size} for {price}."), 0.4));
-    }
-    if play.bench_weld() { Ok((format!("Cut to {size} for {price}."), 0.4)) } else { Err("it would not be cut: see the line across the top".into()) }
-}
-
-/// The spanners on a part. `bench PART ground|on|steer|front|back|nose|tail` puts one there,
-/// `bench PART at X Z [ahead|right|astern|left]` over that hole in the lid,
-/// `bench winch bumper front|rear` on that bumper;
-/// `bench point X Y` moves the pointer (screen heights from the centre) and
-/// `bench click` clicks it. `bench pick PART` goes to a part as the keys would.
-fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::kit::{End, Fitting, Mount, Spot, Turn};
-    if play.bench.is_none() {
-        play.toggle_bench();
-    }
-    if play.bench.is_none() {
-        return Err("the spanners hang on charging posts and in the depot workshop: stop by them first".into());
-    }
-    let named = |play: &Play, i: usize| play.game.items[i].tag.trim_start_matches("kit-").to_owned();
-    match cmd.word(1) {
-        None => Ok(("The spanners are out.".into(), 0.8)),
-        Some("view") => {
-            play.hand.change_view();
-            Ok(("Changed workshop view.".into(), 0.2))
-        }
-        Some("point") => {
-            let (x, y) = (cmd.number(2).ok_or("bench point needs X Y")?, cmd.number(3).ok_or("bench point needs X Y")?);
-            play.bench_point(Vec2::new(x, y));
-            let over = play.bench_over().map_or("nothing".into(), |m| format!("{} ({})", named(play, m.item), m.spot.name()));
-            Ok((format!("Pointing at {over}."), 0.2))
-        }
-        Some("pick") => {
-            let part = cmd.word(2).ok_or("bench pick needs a PART")?;
-            let i = play.game.bench_parts().into_iter().find(|i| named(play, *i) == part).ok_or(format!("no {part} within reach"))?;
-            play.bench_choose(i);
-            Ok((format!("Went to {part}."), 1.0))
-        }
-        Some("click") => {
-            play.bench_click();
-            Ok((play.hand.part.map_or("Nothing in hand.".into(), |i| format!("Holding {}.", named(play, i))), 0.4))
-        }
-        Some(part) => {
-            let parts = play.game.bench_parts();
-            let i = *parts.iter().find(|&&i| named(play, i) == part).ok_or_else(|| {
-                format!("no {part} within reach; there are {}", parts.iter().map(|&i| named(play, i)).collect::<Vec<_>>().join(", "))
-            })?;
-            let movable = Fitting::of(play.game.items[i].kind).filter(|f| f.movable());
-            let end = |end| movable.map(|f| Spot::At(f.at_end(end, &play.game.rover.spec))).ok_or(format!("the {part} goes in only one place"));
-            let spot = match cmd.word(2) {
-                Some("ground") => Spot::Ground,
-                Some("on" | "fixed") => Spot::On,
-                Some("steer") => Spot::Steer,
-                Some("front") => Spot::Front,
-                Some("back") => Spot::Back,
-                Some("nose") => end(End::Nose)?,
-                Some("tail") => end(End::Tail)?,
-                Some("bumper") => Spot::At(Mount::bumper(match cmd.word(3) {
-                    Some("front") => End::Nose,
-                    Some("rear") => End::Tail,
-                    _ => return Err("bench winch bumper needs front or rear".into()),
-                })),
-                Some("at") => {
-                    let (x, z) = cmd.number(3).zip(cmd.number(4)).ok_or("bench PART at needs X Z, in holes right and back from the middle")?;
-                    let turn = Turn::ALL.into_iter().find(|t| Some(t.name()) == cmd.word(5)).unwrap_or_default();
-                    Spot::At(Mount::new(x as i8, z as i8, turn))
-                }
-                _ => return Err("bench PART needs ground, on, steer, front, back, nose, tail, bumper front, bumper rear or at X Z [ahead|right|astern|left]".into()),
-            };
-            if play.bench_put(i, spot) {
-                Ok((format!("{part}: {}.", spot.name()), 0.4))
-            } else {
-                Err(format!("the {part} would not go to {}: see the line across the top", spot.name()))
-            }
-        }
-    }
 }
 
 fn at(play: &mut Play, cmd: &Cmd) -> Reply {

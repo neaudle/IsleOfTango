@@ -12,7 +12,6 @@
 use std::sync::Arc;
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
-use tango_core::kit::{End, Fitting};
 use tango_core::weather::Sky;
 use tango_core::world::World;
 
@@ -46,7 +45,7 @@ fn main() {
                 }
             }
             for back in [false, true] {
-                for turns in ["front", "back", "all four"] {
+                for turns in ["front", "all four"] {
                     let world = world.clone();
                     let mut path = cut.clone();
                     if back {
@@ -67,13 +66,8 @@ fn drive(world: Arc<World>, name: &str, path: Vec<Vec2>, back: bool, turns: &str
     let mut game = Game::in_world(world, path[1], d.x.atan2(-d.y));
     game.force_sky(Some(Sky::FAIR));
     game.truck = None;
-    match turns {
-        "back" => game.kit.layout.drive = End::Tail,
-        "all four" => {
-            game.own_all();
-            game.fit(Fitting::Rear);
-        }
-        _ => {}
+    if turns == "all four" {
+        game.rover.spec.wheels.iter_mut().for_each(|w| w.driven = true);
     }
     let long: f32 = path.windows(2).map(|p| p[0].distance(p[1])).sum();
     let mut driver = Driver::along(path, 3.0);
