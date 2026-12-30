@@ -32,6 +32,12 @@ Islands are in `~/.local/share/isle-of-tango/islands` (or under `XDG_DATA_HOME`)
 `--save my-island.save` uses that file instead, whether or not it exists yet.
 Starting with a seed, `--at` or `--minute` and no `--save` gives a passing visit that is not kept.
 Those three are for new islands only.
+Menu islands keep the last distinct checkpoint beside the current one as
+`NAME.save.previous`. If the current save is empty or fails a checksum,
+the game tries that checkpoint and tells you when it opens an earlier save.
+Progress since that checkpoint is lost. Deleting an island removes both files.
+Explicit `--save` paths still keep just one checkpoint.
+
 Only one running game can write each island. Leave its empty `.lock` file
 beside it. The system releases the lock when the game exits or crashes.
 

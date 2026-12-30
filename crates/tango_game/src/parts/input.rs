@@ -391,25 +391,27 @@ mod tests {
     fn recover_a_drive_without_closing() {
         use std::time::{Duration, Instant};
 
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/checkpoint-{}.save", std::process::id()));
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/checkpoint-{}", std::process::id()));
+        let shelf = crate::shelf::Shelf::at(folder.clone()).unwrap();
+        let slot = shelf.open(None, true).unwrap().slot;
+        let path = std::path::PathBuf::from(&slot.path);
         let mut app = desk();
-        crate::save::checkpoints(&mut app, path.to_str().unwrap().to_owned(), 3.0);
-        let recover = || {
+        crate::save::checkpoints(&mut app, slot.path.clone(), 3.0, true);
+        let recover = |before: Option<&[u8]>| {
             let deadline = Instant::now() + Duration::from_secs(5);
-            while !path.exists() {
+            while std::fs::read(&path).ok().as_deref() == before {
                 assert!(Instant::now() < deadline, "no checkpoint");
                 std::thread::sleep(Duration::from_millis(5));
             }
-            let saved = crate::save::open(&path).unwrap().unwrap();
-            std::fs::remove_file(&path).unwrap();
-            saved
+            crate::save::open(&path).unwrap().unwrap()
         };
 
         hold(&mut app, "W", 0.8);
         assert!(!path.exists());
         hold(&mut app, "ESC", 0.1);
         assert!(play(&app).paused);
-        let (paused, session) = recover();
+        let (paused, session) = recover(None);
+        let first = std::fs::read(&path).unwrap();
         assert_eq!(session.mode, CamMode::Chase);
         assert_eq!(paused.clock, play(&app).game.clock);
         assert_eq!(paused.rover.pos, play(&app).game.rover.pos);
@@ -419,11 +421,49 @@ mod tests {
         hold(&mut app, "C", 0.1);
         assert!(!play(&app).paused);
         hold(&mut app, "SPACE", 3.0);
-        let (later, session) = recover();
+        let (later, session) = recover(Some(&first));
         assert_eq!(session.mode, CamMode::Mount);
         let elapsed = (later.clock - paused.clock) / tango_core::game::TIME_RATE;
         assert!((3.0..3.02).contains(&elapsed));
         assert!(later.rover.vel.length() < 0.2);
+        drop((app, slot));
+
+        // Damage the island body while leaving the menu preview intact.
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes.pop();
+        std::fs::write(&path, bytes).unwrap();
+        let restored = shelf.open(None, false).unwrap();
+        assert!(restored.trouble.is_some());
+        let (game, session) = restored.island.unwrap();
+        assert_eq!(game.clock, paused.clock);
+        assert_eq!(game.rover.pos, paused.rover.pos);
+        assert_eq!(session.mode, CamMode::Chase);
+
+        // Continue playing. The next save repairs the primary without
+        // rotating the broken file over the only working checkpoint.
+        let (driver, rig) = session.load(game, true);
+        let mut next = desk_with(driver);
+        next.insert_resource(rig);
+        crate::save::install(&mut next, restored.slot.path.clone(), true);
+        hold(&mut next, "ESC", 0.1);
+        hold(&mut next, "W D", 0.5);
+        next.world_mut().write_message(AppExit::Success);
+        frames(&mut next, 1);
+        let (continued, _) = crate::save::open(&path).unwrap().unwrap();
+        assert_ne!(continued.rover.pos, paused.rover.pos);
+        assert_eq!(continued.rover.pos, play(&next).game.rover.pos);
+        drop((next, restored.slot));
+
+        // A truncated header must still be discoverable on the shelf.
+        std::fs::write(&path, b"").unwrap();
+        assert_eq!(shelf.kept()[0].clock, Some(paused.clock));
+        let previous = crate::save::previous(&path);
+        assert_eq!(std::fs::read(&previous).unwrap(), first);
+        std::fs::write(&path, b"drive\nTango island 1\n").unwrap();
+        assert!(shelf.open(None, false).unwrap().island.is_none());
+        shelf.delete(&shelf.kept()[0].name).unwrap();
+        assert!(!path.exists() && !previous.exists());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
@@ -454,7 +494,7 @@ mod tests {
             (CamMode::Free, "V E W LOOK300x100"),
             (CamMode::Cinema, "N D"),
         ] {
-            crate::save::install(&mut app, path.to_str().unwrap().to_owned());
+            crate::save::install(&mut app, path.to_str().unwrap().to_owned(), false);
             hold(&mut app, keys, 0.7);
             app.world_mut().write_message(AppExit::Success);
             frames(&mut app, 1);
@@ -496,7 +536,7 @@ mod tests {
         assert!(start(&detour, false).is_err()); // Nothing saved yet.
 
         let mut app = desk();
-        crate::save::install(&mut app, owner.as_ref().unwrap().path.clone());
+        crate::save::install(&mut app, owner.as_ref().unwrap().path.clone(), false);
         hold(&mut app, "C", 0.1);
         hold(&mut app, "W", 1.0);
         app.world_mut().write_message(AppExit::Success);
@@ -514,7 +554,7 @@ mod tests {
         assert_eq!(driver.game.rover.vel, play(&app).game.rover.vel);
         let mut next = desk_with(driver);
         next.insert_resource(rig);
-        crate::save::install(&mut next, branch.as_ref().unwrap().path.clone());
+        crate::save::install(&mut next, branch.as_ref().unwrap().path.clone(), false);
         hold(&mut next, "ESC", 0.1);
         hold(&mut next, "W D", 1.0);
         next.world_mut().write_message(AppExit::Success);
@@ -533,7 +573,7 @@ mod tests {
     fn close_and_resume_a_drive() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/drive-{}.save", std::process::id()));
         let mut app = desk();
-        crate::save::install(&mut app, path.to_str().unwrap().to_owned());
+        crate::save::install(&mut app, path.to_str().unwrap().to_owned(), false);
         hold(&mut app, "C", 0.1);
         hold(&mut app, "F", 0.1);
         hold(&mut app, "W", 1.0);

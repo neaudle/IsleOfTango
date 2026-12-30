@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! One file to an island. `slots` and `shelf` say which.
+//! Island checkpoints. `slots` and `shelf` say which.
 use crate::{CamMode, Game, Play, camera::Rig, chase::Chase, mount::Mount};
 use bevy::prelude::*;
 use std::fs::{self, File};
@@ -77,12 +77,16 @@ pub fn open(path: &Path) -> Result<Option<(Game, Session)>, String> {
     Ok(Some((game, session)))
 }
 
-fn view(header: &str) -> Result<Session, String> {
+fn checked_view(header: &str) -> Result<&str, String> {
     let (check, view) = header.strip_prefix("View 1 ").and_then(|v| v.split_once(' ')).ok_or("unrecognized session")?;
     if check != format!("{:08x}", crc32fast::hash(view.as_bytes())) {
         return Err("damaged session view".into());
     }
-    ron::from_str(view).map_err(|e| e.to_string())
+    Ok(view)
+}
+
+fn view(header: &str) -> Result<Session, String> {
+    ron::from_str(checked_view(header)?).map_err(|e| e.to_string())
 }
 
 /// The island time of a save, from its first two lines, if this build opens it.
@@ -92,7 +96,7 @@ pub fn peek(header: &str, island: &str) -> Option<f64> {
 
 #[cfg(test)]
 pub fn now(play: &Play, rig: &Rig, path: &str) -> Result<(), String> {
-    Save::capture(play, rig)?.write(path)
+    Save::capture(play, rig)?.write(path, false)
 }
 
 struct Save {
@@ -115,14 +119,54 @@ impl Save {
         Ok(Self { island: Checkpoint::capture(&play.game)?, session })
     }
 
-    fn write(self, path: &str) -> Result<(), String> {
+    fn write(self, path: &str, managed: bool) -> Result<(), String> {
         let view = ron::to_string(&self.session).map_err(|e| e.to_string())?;
         let data = format!("View 1 {:08x} {view}\n{}", crc32fast::hash(view.as_bytes()), self.island.encode()?);
-        store(Path::new(path), &data)
+        let path = Path::new(path);
+        if managed {
+            // Never rotate a damaged primary over the copy we just resumed.
+            // Pausing and immediately quitting can save the very same frame.
+            match fs::read(path) {
+                Ok(old) if old == data.as_bytes() => return Ok(()),
+                Ok(old) if !damaged(&old) => store(&previous(path), &old)?,
+                Ok(_) => {}
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        store(path, data.as_bytes())
     }
 }
 
-fn store(path: &Path, data: &str) -> Result<(), String> {
+pub fn previous(path: &Path) -> std::path::PathBuf {
+    path.with_added_extension("previous")
+}
+
+// Check the two envelopes without rebuilding terrain on every autosave.
+// Only definite damage qualifies. Another version or an intact snapshot
+// whose content no longer binds must be left alone.
+pub fn damaged(bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return true;
+    }
+    let mut lines = bytes.splitn(4, |&b| b == b'\n');
+    let header = lines.next().unwrap();
+    let Some(version) = lines.next() else {
+        return header.starts_with(b"View 1 ");
+    };
+    if !std::str::from_utf8(version).is_ok_and(opens) || !header.starts_with(b"View 1 ") {
+        return false;
+    }
+    if !std::str::from_utf8(header).is_ok_and(|line| checked_view(line).is_ok()) {
+        return true;
+    }
+    match (lines.next(), lines.next()) {
+        (Some(check), Some(body)) => check != format!("{:08x}", crc32fast::hash(body)).as_bytes(),
+        _ => true,
+    }
+}
+
+fn store(path: &Path, data: &[u8]) -> Result<(), String> {
     // Finish writing beside the destination before replacing a good save.
     let mut temp = path.as_os_str().to_owned();
     // A crash can leave the previous temporary file behind, even with
@@ -130,7 +174,7 @@ fn store(path: &Path, data: &str) -> Result<(), String> {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     temp.push(format!(".{}.{}.tmp", std::process::id(), stamp.as_nanos()));
     let mut file = File::create_new(&temp).map_err(|e| e.to_string())?;
-    let written = file.write_all(data.as_bytes()).and_then(|_| file.sync_all());
+    let written = file.write_all(data).and_then(|_| file.sync_all());
     drop(file);
     written.and_then(|_| fs::rename(&temp, path)).map_err(|e| {
         let _ = fs::remove_file(temp);
@@ -148,11 +192,11 @@ fn finish(task: WriteTask, path: &str) {
     }
 }
 
-pub fn install(app: &mut App, path: String) {
-    checkpoints(app, path, 60.0);
+pub fn install(app: &mut App, path: String, managed: bool) {
+    checkpoints(app, path, 60.0, managed);
 }
 
-pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64) {
+pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64, managed: bool) {
     // Count time actually spent on the island, including time watching it.
     let mut last = app.world().resource::<Play>().game.clock;
     let mut pending: Option<WriteTask> = None;
@@ -170,7 +214,7 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64) {
             // Nobody has begun to play, or it is being thrown away.
             (last, pause_requested) = (now, false);
         } else if closing {
-            match Save::capture(&play, &rig).and_then(|save| save.write(&path)) {
+            match Save::capture(&play, &rig).and_then(|save| save.write(&path, managed)) {
                 Ok(()) => println!("Saved island to {path}"),
                 Err(e) => eprintln!("Could not save island to {path}: {e}"),
             }
@@ -182,7 +226,7 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64) {
             let target = path.clone();
             match Save::capture(&play, &rig).and_then(|save| {
                 std::thread::Builder::new()
-                    .spawn(move || save.write(&target))
+                    .spawn(move || save.write(&target, managed))
                     .map_err(|e| e.to_string())
             }) {
                 Ok(task) => pending = Some(task),

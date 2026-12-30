@@ -93,7 +93,7 @@ impl Shelf {
     pub fn delete(&self, name: &str) -> Result<(), String> {
         // Held while it goes, so nobody is in the middle of playing it.
         let _slot = self.claim(name)?;
-        std::fs::remove_file(self.path(name)).map_err(|e| e.to_string())
+        remove(&self.path(name)).map_err(|e| e.to_string())
     }
 
     /// A new island under a name nobody is using.
@@ -102,7 +102,7 @@ impl Shelf {
         for round in 1..100 {
             for name in NAMES {
                 let name = if round == 1 { name.to_owned() } else { format!("{name} {round}") };
-                if self.path(&name).exists() {
+                if self.path(&name).exists() || save::previous(&self.path(&name)).exists() {
                     continue;
                 }
                 match self.claim(&name) {
@@ -121,7 +121,21 @@ impl Shelf {
         if !new {
             let good = self.kept().into_iter().filter(|k| k.clock.is_some() && Some(k.name.as_str()) != wanted).map(|k| k.name);
             for name in wanted.map(str::to_owned).into_iter().chain(good) {
-                let read = self.claim(&name).and_then(|slot| Ok((save::open(&self.path(&name))?.ok_or("it is gone")?, slot)));
+                let read = self.claim(&name).and_then(|slot| {
+                    let path = self.path(&name);
+                    let island = match save::open(&path) {
+                        Ok(value) => value.ok_or("it is gone")?,
+                        Err(why) => {
+                            let Some(copy) = fallback(&path).and_then(|p| save::open(&p).ok().flatten()) else {
+                                return Err(why);
+                            };
+                            eprintln!("{name}: {why}. Opened previous save.");
+                            trouble = Some(format!("{name} restored from previous save"));
+                            copy
+                        }
+                    };
+                    Ok((island, slot))
+                });
                 match read {
                     Ok((island, slot)) => return Ok(Opened { slot, island: Some(island), trouble }),
                     Err(why) => {
@@ -135,6 +149,26 @@ impl Shelf {
     }
 }
 
+/// Called under the island lock, including when discarding the current one.
+pub fn remove(path: &Path) -> std::io::Result<()> {
+    if let Err(e) = std::fs::remove_file(save::previous(path))
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(e);
+    }
+    std::fs::remove_file(path)
+}
+
+fn fallback(path: &Path) -> Option<PathBuf> {
+    let copy = save::previous(path);
+    (copy.is_file() && !copy.is_symlink() && save::damaged(&std::fs::read(path).ok()?)).then_some(copy)
+}
+
+fn clock(file: std::fs::File) -> Option<f64> {
+    let mut lines = BufReader::new(file).lines().map_while(Result::ok);
+    save::peek(&lines.next()?, &lines.next()?)
+}
+
 fn kept(path: &Path) -> Option<Kept> {
     if path.extension()? != "save" {
         return None;
@@ -142,8 +176,7 @@ fn kept(path: &Path) -> Option<Kept> {
     let name = path.file_stem()?.to_str()?.to_owned();
     let file = std::fs::File::open(path).ok()?;
     let when = file.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
-    let mut lines = BufReader::new(file).lines().map_while(Result::ok);
-    let clock = lines.next().zip(lines.next()).and_then(|(view, island)| save::peek(&view, &island));
+    let clock = clock(file).or_else(|| clock(std::fs::File::open(fallback(path)?).ok()?));
     Some(Kept { name, clock, when })
 }
 

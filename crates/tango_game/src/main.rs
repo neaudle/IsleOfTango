@@ -107,6 +107,7 @@ fn main() {
         unkept = true;
         None
     });
+    let managed = shelf.is_some();
     let asked_new = args.iter().any(|a| a == "--new");
     let wanted = arg_after(&args, "--open").and_then(|rest| rest.first()).map(String::as_str);
     let mut trouble = None;
@@ -210,7 +211,7 @@ fn main() {
         harness::install(&mut app, size);
     }
     if let Some(destination) = &slot {
-        save::install(&mut app, destination.path.clone());
+        save::install(&mut app, destination.path.clone(), managed);
     }
     if let AppExit::Error(code) = app.run()
         && windowless
@@ -221,13 +222,14 @@ fn main() {
     if next == shelf::Next::Quit {
         return;
     }
-    let open = slot.map(|slot| slot.path.clone());
+    let open = slot.as_ref().map(|slot| slot.path.as_str());
     if let (shelf::Next::Discard, Some(path)) = (&next, open)
-        && let Err(why) = std::fs::remove_file(&path)
+        && let Err(why) = shelf::remove(std::path::Path::new(path))
         && why.kind() != std::io::ErrorKind::NotFound
     {
         eprintln!("Cannot delete {path}: {why}");
     }
+    drop(slot);
     if let Err(why) = shelf::go(&args, &next) {
         give_up(format!("Cannot open another island: {why}"));
     }
