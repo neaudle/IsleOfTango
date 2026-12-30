@@ -8,7 +8,7 @@ use crate::focus::{Focus, Spot};
 use crate::{CamMode, MainCam, Play, harness, mount, scene};
 use bevy::prelude::*;
 
-#[derive(Resource)]
+#[derive(Resource, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Rig {
     pub yaw: f32,
     pub focus: Vec3,
@@ -96,13 +96,9 @@ pub(crate) fn place(
 ) {
     let play = &mut *play;
     let frame_dt = play.fixed_dt.unwrap_or(play.frame_dt).min(0.1);
-    // Settle the first view of a loaded island immediately. During a
-    // pause lens and orbit stop, but scenery can still finish loading.
-    let dt = if play.paused && !play.still {
-        if focus.now().fov == 0.0 { 1.0 } else { 0.0 }
-    } else {
-        frame_dt
-    };
+    // A restored rig is already in position. Keep even its first frame
+    // frozen while the surrounding scenery loads.
+    let dt = if play.paused && !play.still { 0.0 } else { frame_dt };
     let rover = &play.game.rover;
     // The rover as drawn this frame: the camera follows what the player sees.
     let (at, facing) = play.game.shown_rover();
