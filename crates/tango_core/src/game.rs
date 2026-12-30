@@ -11,7 +11,6 @@ pub use events::Event;
 mod fitting;
 mod motion;
 mod tracks;
-pub mod waiting;
 
 use crate::game::events::CargoEvent::{Released, Took};
 use crate::game::events::MotionEvent::Recovered;
@@ -66,11 +65,6 @@ pub struct Game {
     pub weather: Weather,
     pub sky: Sky,
     carry: f32,
-    /// Seconds in the turn being taken: a `STEP`, or a long one while
-    /// the driver waits (`waiting.rs`).
-    pub(crate) beat: f32,
-    /// Seconds the rover has stood still.
-    stood: f32,
     survey_timer: f32,
     knock_quiet: f32,
     /// Seconds the rover has been lying over.
@@ -119,8 +113,6 @@ impl Game {
             events: Vec::new(),
             body: Default::default(),
             carry: 0.0,
-            beat: STEP,
-            stood: 0.0,
             survey_timer: 0.0,
             knock_quiet: 0.0,
         };
@@ -248,28 +240,21 @@ impl Game {
         self.carry += dt.min(0.25);
         while self.carry >= STEP {
             self.carry -= STEP;
-            self.turn(input, STEP);
+            self.turn(input);
             after_step(&self.rover);
         }
     }
 
-    // One order for driving, watching and waiting. A turn is a `STEP` long,
-    // or a beat if the rover is at rest and its driver is letting time go by.
-    fn turn(&mut self, input: &Controls, dt: f32) {
-        self.beat = dt;
-        let long = dt > STEP;
-        if !long {
-            self.drive_arm(input);
-        }
+    fn turn(&mut self, input: &Controls) {
+        self.drive_arm(input);
         self.chores.clear();
         self.move_rover_and_cargo(input);
 
         // Residents see the result of the move.
-        self.clock += dt as f64 * TIME_RATE;
+        self.clock += STEP as f64 * TIME_RATE;
         self.world.set_tide(crate::tide::level(self.clock));
         self.track_tip();
         self.mind_the_hat();
-        self.track_rest();
         self.step_community();
         self.step_skiff();
         self.step_otters();
@@ -283,7 +268,7 @@ impl Game {
         self.recover_lost_items();
 
         // Sample the island once per real second.
-        self.survey_timer += dt;
+        self.survey_timer += STEP;
         let survey = self.survey_timer > 1.0;
         if survey {
             self.survey_timer = 0.0;

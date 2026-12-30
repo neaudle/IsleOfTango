@@ -16,7 +16,7 @@ use super::*;
 use crate::rover::STEP;
 
 /// Steps from one turn to the next, for somebody nothing is touching.
-pub const EVERY: u32 = 8;
+const EVERY: u32 = 8;
 const BEAT: f32 = EVERY as f32 * STEP;
 /// A rover this near could be against them before their next turn, m, over
 /// and above how far it goes in the time.
@@ -74,7 +74,7 @@ impl Resident {
 
 /// Moving something other than themselves, or not in charge of themselves:
 /// the thing they have hold of goes by the physics, and so must they.
-pub(crate) fn hands_on(p: &Resident) -> bool {
+fn hands_on(p: &Resident) -> bool {
     balance::loose(p)
         || p.carrying.is_some()
         || matches!(p.doing, Doing::Kicking(_) | Doing::Lifting(_) | Doing::Setting(_) | Doing::Choosing(_) | Doing::Fumbling(_) | Doing::Scooping(_) | Doing::Righting(_) | Doing::Pushing(_))

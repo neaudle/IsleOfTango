@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use super::Game;
+use super::{Game, STEP};
 use crate::people;
 use glam::Vec3;
 
@@ -15,7 +15,7 @@ impl Game {
     fn step_residents(&mut self) {
         // What it is saying with its body, to anybody placed to see it.
         let lit = self.rover.lamps(self.light()).0;
-        self.body.step(&self.rover, lit, self.lights_asked(), self.beat);
+        self.body.step(&self.rover, lit, self.lights_asked(), STEP);
         let gesture = self.body.showing();
         // Throttle on, wheels going round, and the machine going nowhere. It
         // lingers a while after the driver lets up, and is over once it rolls.
@@ -33,7 +33,7 @@ impl Game {
         let flat = |p: Vec3| glam::Vec2::new(p.x - lead.x, p.z - lead.z).length();
         let body = self.people.iter().any(|p| p.outdoors() && !matches!(p.doing, people::Doing::Pushing(_)) && flat(p.pos) < 0.75);
         let trying = r.throttle.abs() > 0.4 && spinning && r.vel.length() < 0.35 && !r.tipped() && !r.swimming() && !wall && !body;
-        self.bogged = if trying { self.bogged + self.beat } else if r.vel.length() > 1.5 { 0.0 } else { (self.bogged - 0.25 * self.beat).max(0.0) };
+        self.bogged = if trying { self.bogged + STEP } else if r.vel.length() > 1.5 { 0.0 } else { (self.bogged - 0.25 * STEP).max(0.0) };
         let around = people::Around {
             chores: &self.chores,
             gesture,
@@ -45,7 +45,7 @@ impl Game {
             over: self.over,
             bogged: self.bogged,
         };
-        people::step(&mut self.people, around, self.beat, &mut self.events);
+        people::step(&mut self.people, around, STEP, &mut self.events);
     }
 
     fn step_kickabouts(&mut self) {
@@ -55,14 +55,14 @@ impl Game {
             let q = r.rot.inverse() * (items[i].pos - r.pos);
             held == Some(i) || r.spec.over_lid(q) && items[i].vel.distance(r.vel) < 1.0
         };
-        self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, self.beat, &mut self.events);
-        self.umbrellas.step(&self.world, &self.weather, &mut self.people, &mut self.items, r, aboard, self.clock, self.beat, &mut self.events);
-        self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, self.beat, &mut self.events);
+        self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
+        self.umbrellas.step(&self.world, &self.weather, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
+        self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
     }
 
     pub(super) fn step_otters(&mut self) {
         let Some(otters) = &mut self.otters else { return };
         let night = super::sun_height((self.clock.rem_euclid(super::DAY) / 60.0) as f32) < super::DUSK;
-        otters.step(&self.world, &self.rover, self.body.showing(), night, self.beat, &mut self.events);
+        otters.step(&self.world, &self.rover, self.body.showing(), night, STEP, &mut self.events);
     }
 }
