@@ -23,6 +23,7 @@ mod residents;
 mod saltgrass;
 pub mod spill;
 mod stock;
+mod west;
 mod whaleback;
 pub use growth::{cover_in, wild};
 pub use residents::*;
@@ -123,7 +124,7 @@ pub fn layout() -> Layout {
         // The bay on the far side, open to the north.
         dome(2990.0, 700.0, 330.0, -34.0),
     ];
-    Layout {
+    let mut layout = Layout {
         hills: [saltgrass::hill()].into_iter().chain(nab::hills()).chain(whaleback::hills()).collect(),
         craters: vec![kettle()],
         vales: vec![far_vale()],
@@ -139,7 +140,9 @@ pub fn layout() -> Layout {
         roads: roads().into_iter().chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).chain(whaleback::roads()).collect(),
         places: places().into_iter().chain(lamp::places()).chain(spill::places()).chain(nab::places()).chain(whaleback::places()).collect(),
         kept: vec![(VILLAGE, 190.0), (FAR_HOUSE, 30.0), lamp::KEPT],
-    }
+    };
+    west::connect(&mut layout);
+    layout
 }
 
 /// The highest ground there is, on the far side of the crater from the notch.
@@ -644,6 +647,10 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2432.0, 2440.0, &[lamp::LAMP, lamp::STRAND_END, spill::SPILL_POOL, "Saltgrass Depot"]),
         // Where the Spill Track leaves the Bay Road.
         (2146.0, 2770.0, &[spill::SPILL_POOL, "Saltgrass Depot", lamp::LAMP]),
+        // Where the Hook Road leaves for the west, and both ends of the Brow Track.
+        (2047.0, 2997.0, &[west::HOOK, lamp::LAMP, "Saltgrass Depot"]),
+        (2102.0, 2636.0, &[west::BROW, spill::SPILL_POOL, "Saltgrass Depot"]),
+        (1408.0, 2821.0, &[west::HOOK, lamp::LAMP, west::BROW]),
     ];
     let mut signs = Vec::new();
     let mut posts = Vec::new();
