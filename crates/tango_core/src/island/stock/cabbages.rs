@@ -3,17 +3,18 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Every cabbage there is: the first few in the ground, where the garden sets
-//! them at whatever size they have got to, and the rest on the stall.
+//! them at whatever size they have got to, and the rest
+//! still seed.
 
 use super::*;
-use crate::garden::{PLANTS, Site};
+use crate::garden::{NOWHERE, PLANTS, Site};
 
 const TAGS: [&str; 12] = ["cabbage-a", "cabbage-b", "cabbage-c", "cabbage-d", "cabbage-e", "cabbage-f", "cabbage-g", "cabbage-h", "cabbage-i", "cabbage-j", "cabbage-k", "cabbage-l"];
 
 pub(super) fn things(world: &World) -> Vec<Item> {
     let Some(site) = Site::of(world) else { return Vec::new() };
     let up = glam::Vec3::Y * ItemKind::Cabbage.build().0.y;
-    let places = site.places.iter().chain(&site.shelf);
+    let places = site.places.iter().chain(std::iter::repeat(&NOWHERE));
     TAGS.iter()
         .zip(places)
         .enumerate()

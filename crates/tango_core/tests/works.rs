@@ -21,6 +21,15 @@ fn wait(game: &mut Game, seconds: f32) {
     }
 }
 
+/// With people sat at the fire.
+fn evening() -> Game {
+    let mut game = new_game();
+    game.force_sky(Some(Sky::FAIR));
+    game.clock = 5.0 * 86_400.0 + 18.0 * 3600.0;
+    game.gather();
+    game
+}
+
 fn up(game: &Game) -> usize {
     game.works[0].up(&game.items)
 }
@@ -50,8 +59,8 @@ fn finish(game: &mut Game) {
 
 #[test]
 fn a_board_brought_on_the_rover_goes_up_and_it_is_the_same_one() {
-    let mut game = new_game();
-    // What was lying by it the neighbours see to, and then they are out of boards.
+    let mut game = evening();
+    // What was lying by it whoever is at the fire sees to, and then they are out of boards.
     assert_eq!(up(&game), 3);
     until_up(&mut game, 5, 180.0);
     wait(&mut game, 20.0);
@@ -127,7 +136,7 @@ fn a_finished_roof_keeps_the_fire_in_company_in_the_rain() {
 
 #[test]
 fn one_dropped_half_way_comes_down_and_goes_up_after_all() {
-    let mut game = new_game();
+    let mut game = evening();
     let board = tagged(&game.items, "board-d").unwrap();
     game.items[board].stand((game.works[0].places[4].stand.extend(0.0).xzy()) + tango_core::glam::Vec3::Y * 26.0, Quat::IDENTITY);
     game.items[board].carried = true;

@@ -55,7 +55,7 @@ pub enum Act {
     Warm,
     /// On a pitch, for a game: standing about until there is one (see `kickabout`).
     Football,
-    /// At a stall, for something to take home (see `shopping`).
+    /// At the cabbage patch, for one to take home (see `shopping`).
     Shop,
     /// On a neighbour's step, and then in by their fire (see `woodpiles`).
     Visit,

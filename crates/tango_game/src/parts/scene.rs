@@ -93,45 +93,6 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
             }
             part(commands, meshes, root, Mesh::from(Sphere::new(0.085)), paint(materials, 0xf07a24, 0.55), Transform::from_translation(lean * Vec3::Y * (h.y + 0.04)));
         }
-        Look::Stall => {
-            // Fish-box boards on driftwood legs, a sheet of tin to keep the
-            // rain off, and a coffee tin with a slot in the lid for the money.
-            let wood = [paint(materials, 0xa89878, 0.95), paint(materials, 0x968667, 0.95), paint(materials, 0xb5a688, 0.95)];
-            let leg = paint(materials, 0x6b5d4c, 0.95);
-            let top = h.y;
-            for k in 0..4 {
-                part(commands, meshes, root, block(h.x * 2.0 + 0.04, 0.035, 0.155), wood[k % 3].clone(), Transform::from_xyz(0.01 * (k % 2) as f32, top - 0.018, -0.235 + 0.157 * k as f32));
-            }
-            // A lip along the front. It has been learned from.
-            part(commands, meshes, root, block(h.x * 2.0 + 0.04, 0.085, 0.022), wood[1].clone(), Transform::from_xyz(0.0, top + 0.012, h.z + 0.02));
-            for sx in [-1.0, 1.0] {
-                for (z, up) in [(-h.z + 0.03, 1.18), (h.z - 0.03, 0.98)] {
-                    let foot = -h.y;
-                    part(commands, meshes, root, block(0.055, top + up - foot, 0.055), leg.clone(), Transform::from_xyz(sx * (h.x - 0.02), (top + up + foot) * 0.5, z));
-                }
-                part(commands, meshes, root, block(0.03, 0.05, h.z * 2.0), leg.clone(), Transform::from_xyz(sx * (h.x - 0.02), top - 0.42, 0.0));
-            }
-            part(commands, meshes, root, block(h.x * 2.0 - 0.04, 0.025, h.z * 1.7), wood[0].clone(), Transform::from_xyz(0.0, top - 0.4, 0.0));
-            // The roof falls to the front, and its ribs run with the rain.
-            let slope = Quat::from_rotation_x((0.2f32 / (h.z * 2.0 - 0.06)).atan());
-            let roof = Transform::from_xyz(0.0, top + 1.1, 0.02).with_rotation(slope);
-            part(commands, meshes, root, block(h.x * 2.0 + 0.34, 0.012, 1.0), paint(materials, 0xb5523a, 0.7), roof);
-            let rib = paint(materials, 0xc9674c, 0.7);
-            for k in -6..=6 {
-                part(commands, meshes, root, block(0.045, 0.018, 1.004), rib.clone(), roof * Transform::from_xyz(k as f32 * 0.135, 0.01, 0.0));
-            }
-            // What is left of the leaves, in a fish box underneath.
-            part(commands, meshes, root, block(0.5, 0.17, 0.36), paint(materials, 0x3f7f86, 0.8), Transform::from_xyz(-0.25, top - 0.3, 0.02));
-            let leaf = [paint(materials, 0x7fa65a, 0.85), paint(materials, 0x9dbb6c, 0.85)];
-            for k in 0..6 {
-                let at = Vec3::new(-0.41 + 0.16 * (k % 3) as f32, top - 0.215, -0.06 + 0.16 * (k / 3) as f32);
-                part(commands, meshes, root, Mesh::from(Sphere::new(0.085)), leaf[k % 2].clone(), Transform::from_translation(at).with_scale(Vec3::new(1.0, 0.45, 0.9)));
-            }
-            let tin = Vec3::new(h.x - 0.09, top + 0.06, h.z - 0.09);
-            part(commands, meshes, root, Mesh::from(Cylinder::new(0.045, 0.12)), paint(materials, 0xd9a520, 0.45), Transform::from_translation(tin));
-            part(commands, meshes, root, Mesh::from(Cylinder::new(0.048, 0.012)), paint(materials, 0xd8d4c8, 0.35), Transform::from_translation(tin + Vec3::Y * 0.063));
-            part(commands, meshes, root, block(0.045, 0.002, 0.008), paint(materials, 0x22201d, 0.9), Transform::from_translation(tin + Vec3::Y * 0.07));
-        }
         Look::House | Look::Porch | Look::Depot | Look::Leanto | Look::Tank | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Brazier | Look::Wall | Look::Vault | Look::Workbench => {}
         Look::Woodpile => {} // hearth_view
         Look::Bed | Look::Drystone => {} // garden_view

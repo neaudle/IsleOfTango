@@ -2,11 +2,10 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Cabbages, and getting them home. There is a stall by the road above the
-//! steep end of the village, and what is on it is what has come up in the patch
-//! behind (`garden.rs`). Every household wants one, and somebody from whichever
-//! has gone longest without goes up for it (`Act::Shop`), takes the one they like the look of, carries it home in both
-//! arms and puts it on the kitchen table. An empty stall brings nobody out.
+//! Cabbages, and getting them home. They come up in the patch by the road above the
+//! steep end of the village (`garden.rs`). Every household wants one, and somebody from whichever
+//! has gone longest without goes up for it (`Act::Shop`), pulls a ripe one, carries it home in both
+//! arms and puts it on the kitchen table. With nothing ripe nobody comes out.
 //!
 //! A cabbage is round (`cargo/round.rs`). A knock shakes it out of somebody's
 //! arms. Where it goes then is up to the hill. Its owner runs after it.
@@ -18,6 +17,7 @@
 
 use super::*;
 use crate::cargo::ItemKind;
+use crate::garden::{RIPE, Site};
 
 /// How far anybody walks for one, m from their door as the gull flies.
 const WALK: f32 = 180.0;
@@ -76,13 +76,13 @@ pub struct Larder {
 #[derive(Clone, Debug, Default)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Shopping {
-    /// Every house with somebody in it, the nearest to the stall first.
+    /// Every house with somebody in it, the nearest to the patch first.
     pub all: Vec<Larder>,
     /// Eaten, and nothing left but the seed: for the garden to put in.
     pub eaten: Vec<usize>,
-    /// The boards of the stall under each place for one.
+    /// Where each one comes up, and where to stand to pull it.
     #[serde(skip)]
-    shelf: Vec<Vec3>,
+    patch: Vec<(Vec3, Spot)>,
 }
 
 /// What somebody has on their mind while one is theirs to get home.
@@ -104,7 +104,7 @@ impl Basket {
 
 impl Shopping {
     pub fn new(world: &World, people: &[Resident]) -> Shopping {
-        let site = crate::garden::Site::of(world);
+        let site = Site::of(world);
         let homes: std::collections::BTreeSet<usize> = people.iter().filter_map(|p| p.house).collect();
         let fresh = |house| Larder { house, who: None, item: None, at: Whereabouts::Wanted, day: 0 };
         let mut all: Vec<Larder> = homes.into_iter().map(fresh).collect();
@@ -112,12 +112,12 @@ impl Shopping {
             let walk = |c: &Larder| homes::doorstep(&world.obstacles[c.house]).distance(site.middle);
             all.sort_by(|a, b| walk(a).total_cmp(&walk(b)));
         }
-        Shopping { all, eaten: Vec::new(), shelf: site.map(|s| s.shelf).unwrap_or_default() }
+        Shopping { all, eaten: Vec::new(), patch: site.as_ref().map(rows).unwrap_or_default() }
     }
 
-    /// The same stall, for one that has been read back in.
-    pub(crate) fn stand_at(&mut self, shelf: Vec<Vec3>) {
-        self.shelf = shelf;
+    /// The same patch, for one that has been read back in.
+    pub(crate) fn stand_at(&mut self, site: &Site) {
+        self.patch = rows(site);
     }
 
     /// The one that is this thing.
@@ -130,13 +130,13 @@ impl Shopping {
         self.of(item).is_some()
     }
 
-    /// What there is on the stall that nobody has a hand on: which, and in which place.
-    fn on_sale(&self, people: &[Resident], items: &[Item]) -> Vec<(usize, usize)> {
-        let place = |it: &Item| self.shelf.iter().position(|s| s.distance(it.pos - Vec3::Y * it.half.y) < 0.06);
+    /// What there is to be pulled that nobody has a hand on: which, and in which place.
+    fn ripe(&self, items: &[Item]) -> Vec<(usize, usize)> {
+        let place = |it: &Item| self.patch.iter().position(|(s, _)| s.distance(it.pos - Vec3::Y * it.half.y) < 0.09);
         items
             .iter()
             .enumerate()
-            .filter(|(i, it)| it.kind == ItemKind::Cabbage && it.carried && !self.minds(*i) && !people.iter().any(|p| p.carrying == Some(*i)))
+            .filter(|(i, it)| it.kind == ItemKind::Cabbage && !it.carried && it.half.y >= RIPE && !self.minds(*i))
             .filter_map(|(i, it)| Some((i, place(it)?)))
             .collect()
     }
@@ -158,8 +158,8 @@ impl Shopping {
             let Some(n) = self.all.iter().position(|c| people[i].house == Some(c.house) && c.item.is_none()) else { continue };
             // The one they are stood at, if nobody has been quicker.
             let gap = |k: usize| items[k].pos.xz().distance(people[i].at());
-            let sale = self.on_sale(people, items);
-            if let Some(k) = sale.iter().map(|s| s.0).filter(|&k| gap(k) < 2.0).min_by(|&a, &b| gap(a).total_cmp(&gap(b))) {
+            let ripe = self.ripe(items);
+            if let Some(k) = ripe.iter().map(|s| s.0).filter(|&k| gap(k) < 2.0).min_by(|&a, &b| gap(a).total_cmp(&gap(b))) {
                 (self.all[n].item, self.all[n].who) = (Some(k), Some(i));
                 people[i].basket = Some(Basket::of(k));
                 people[i].doing = Doing::Choosing(0.0);
@@ -169,7 +169,7 @@ impl Shopping {
             let c = &mut self.all[n];
             (c.item, c.who, c.at, c.day) = (Some(k), Some(i), Whereabouts::Loose, (clock / 86_400.0) as u32);
         }
-        self.call(world, people, items, clock);
+        self.call(people, items, clock);
     }
 
     /// One that is nobody's, brought to the door of a household with none in:
@@ -191,24 +191,24 @@ impl Shopping {
 
     /// Send somebody out for one from whichever household has gone longest
     /// without, if there is one to be had and nobody before them.
-    pub fn call(&mut self, world: &World, people: &mut [Resident], items: &[Item], clock: f64) {
+    pub fn call(&mut self, people: &mut [Resident], items: &[Item], clock: f64) {
         let open = OPEN.contains(&(clock.rem_euclid(86_400.0) / 3600.0));
         let going = |p: &Resident| p.drawn.is_some_and(|s| s.act == Act::Shop);
-        let sale = if open { self.on_sale(people, items) } else { Vec::new() };
+        let ripe = if open { self.ripe(items) } else { Vec::new() };
         for p in people.iter_mut().filter(|p| going(p)) {
             let c = self.all.iter().find(|c| p.house == Some(c.house));
-            if !open || c.is_none_or(|c| sale.is_empty() && c.item.is_none() || c.at != Whereabouts::Wanted) {
+            if !open || c.is_none_or(|c| ripe.is_empty() && c.item.is_none() || c.at != Whereabouts::Wanted) {
                 p.drawn = None;
             }
         }
         let out = people.iter().filter(|p| going(p) || p.basket.is_some_and(|b| self.minds(b.item))).count();
-        if sale.is_empty() || out >= if sale.len() >= PLENTY { 2 } else { 1 } {
+        if ripe.is_empty() || out >= if ripe.len() >= PLENTY { 2 } else { 1 } {
             return;
         }
         let today = (clock / 86_400.0) as u32;
         // Not the one somebody else is on the way to.
-        let taken = |slot: usize| crate::island::stall_front(world, slot).is_some_and(|s| people.iter().any(|p| p.drawn == Some(s)));
-        let Some(spot) = sale.iter().map(|s| s.1).find(|&slot| !taken(slot)).and_then(|slot| crate::island::stall_front(world, slot)) else { return };
+        let taken = |spot: &Spot| people.iter().any(|p| p.drawn == Some(*spot));
+        let Some(spot) = ripe.iter().map(|r| self.patch[r.1].1).find(|s| !taken(s)) else { return };
         let mut without: Vec<&Larder> = self.all.iter().filter(|c| c.at == Whereabouts::Wanted && c.item.is_none() && c.day != today).collect();
         without.sort_by_key(|c| c.day);
         for c in without {
@@ -222,6 +222,10 @@ impl Shopping {
             }
         }
     }
+}
+
+fn rows(site: &Site) -> Vec<(Vec3, Spot)> {
+    site.places.iter().copied().zip(site.beside.iter().copied()).collect()
 }
 
 /// Somebody of this household who is in, and could come to the door.
@@ -387,12 +391,23 @@ pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
     let off = at.xz() - p.at();
     match p.doing {
         Doing::Choosing(t) => {
+            // A claw can be quicker.
+            if a.items[b.item].carried || off.length() > 2.2 || a.arm.held.is_some_and(|h| h.item == b.item) {
+                (p.basket, p.target) = (None, None);
+                p.doing = Doing::Walking;
+                return 0.0;
+            }
             p.speed = 0.0;
             p.turn(heading_to(off), dt);
             p.gaze = Some(at);
-            p.reach = (t > 0.5 * CHOOSING).then_some(at);
+            if t > 0.4 * CHOOSING {
+                p.reach = Some(at);
+                crouch = p.stoop(at.y);
+            }
             p.doing = Doing::Choosing(t + dt);
             if t > CHOOSING {
+                let it = &mut a.items[b.item];
+                stand(it, at, it.rot);
                 p.carrying = Some(b.item);
                 resume(p);
             }

@@ -34,8 +34,8 @@ leave the fingerprint as it was.
 `wood DAYS` runs the island on with the rover parked and prints how much firewood is by the
 houses, on the shore and at sea. A few houses run out of an evening and nearly all are stocked
 again by the next afternoon. Run it after changing how much is burnt or washed in.
-`larder DAYS` does the same for cabbages and umbrellas: how many are on the stall and on tables, how
-many households have had one, and who saw to the patch.
+`larder DAYS` does the same for cabbages and umbrellas: how many are ripe and on tables, how
+many households have had one.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
 surface, and finds the steepest slope it climbs there. Run it before and after touching
 the rover. `feel road NAME [CRUISE]` drives one road both ways and says how fast it

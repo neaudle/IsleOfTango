@@ -97,7 +97,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
         play.pitch.ball = original.pitch.ball;
     }
     if let Some(site) = crate::garden::Site::of(&game.world) {
-        game.shopping.stand_at(site.shelf.clone());
+        game.shopping.stand_at(&site);
         game.garden.site = Some(Arc::new(site));
     }
     game.see_what_is_laid();

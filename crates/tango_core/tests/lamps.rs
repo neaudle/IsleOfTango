@@ -191,32 +191,6 @@ fn chompy_puts_a_cell_in_a_dark_lamp_and_can_spare_the_rovers_own() {
 }
 
 #[test]
-fn one_left_by_a_lamp_is_put_in_and_one_on_the_rack_is_let_alone() {
-    let mut game = new_game();
-    at(&mut game, 12.0);
-    let cell = tagged(&game.items, "cell-a").unwrap();
-    // The one by the green, with houses about.
-    let green = pitches(&game.world)[0].centre;
-    let lamp = dark(&game).into_iter().min_by(|a, b| game.works[*a].centre.distance(green).total_cmp(&game.works[*b].centre.distance(green))).unwrap();
-    let put = game.works[lamp].places[0];
-    let near = put.stand + (put.stand - put.at.xz()).normalize() * 2.0;
-    game.place_rover(near, 0.0);
-    run(&mut game, IDLE, 0.5);
-    let rack = tango_core::cargo::on_rack(&game.rover, game.items[cell].half);
-    game.items[cell].stand(rack, game.rover.rot);
-    run(&mut game, IDLE, 25.0);
-    let chore = game.chores.iter().find(|c| c.item == cell);
-    assert!(game.aboard(cell) && chore.is_none(), "{chore:?}: it is at {}, the rover at {}, the lamp at {}", game.items[cell].pos, game.rover.pos, put.at);
-    let down = Item::on_ground(ItemKind::Cell, &game.world, near.x + 1.2, near.y, 0.0);
-    game.items[cell].stand(down.pos, down.rot);
-    let up = (0..150).any(|_| {
-        run(&mut game, IDLE, 1.0);
-        game.works[lamp].board(0, &game.items) == Some(cell) && game.people.iter().all(|p| p.carrying != Some(cell))
-    });
-    assert!(up, "it is still at {}", game.items[cell].pos);
-}
-
-#[test]
 fn a_lamp_by_the_green_keeps_the_football_going_after_dark() {
     let playing = |lit: bool, hour: f64| {
         let mut game = new_game();

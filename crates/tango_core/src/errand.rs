@@ -3,14 +3,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Somebody seeing to one thing: going for it, picking it up and putting it
-//! where it goes. A place that wants things brought to it (`hearth`, `garden`,
-//! `woodpiles`) keeps its own [`Errands`], decides who goes for what, and hands
+//! where it goes. A place that wants things brought to it (`hearth`, `woodpiles`,
+//! `works`) keeps its own [`Errands`], decides who goes for what, and hands
 //! them out as chores. What makes anybody give one up is the same for all.
 
 use crate::cargo::Item;
 use crate::game::Game;
-use crate::people::{Act, Chore, Doing, Put, Resident};
-use glam::{Vec2, Vec3, Vec3Swizzles};
+use crate::people::{Chore, Doing, Put, Resident};
+use glam::{Vec3, Vec3Swizzles};
 
 /// Somebody who has not got on with it for this long has let it go, s.
 const PATIENCE: f32 = 40.0;
@@ -93,22 +93,6 @@ impl Errands {
 impl Game {
     /// Whether somebody has something to see to already.
     pub(crate) fn engaged(&self, who: usize) -> bool {
-        self.chores.iter().any(|c| c.who == who) || [&self.building, &self.hearth.errands, &self.woodpiles.errands, &self.garden.errands].iter().any(|e| e.busy(who))
-    }
-
-    /// The nearest grown-up with nothing better to do, for a job anybody can
-    /// do. `at_home` is whether it is worth calling them out of the house for.
-    pub(crate) fn nearest_hands(&self, to: Vec2, within: f32, at_home: bool) -> Option<usize> {
-        let gap = |i: &usize| self.people[*i].at().distance(to);
-        let fit = |i: &usize| {
-            let p = &self.people[*i];
-            let spare = match p.doing {
-                Doing::Indoors => at_home && p.drawn.is_none() && p.guest.is_none(),
-                Doing::Walking | Doing::At(_) => p.talk.is_none() && p.drawn.is_none_or(|s| matches!(s.act, Act::Stand | Act::Sit | Act::Warm)),
-                _ => false,
-            };
-            spare && !p.young && !p.sheltering && p.carrying.is_none() && p.basket.is_none() && p.body.is_none() && p.after().is_none() && !self.engaged(*i)
-        };
-        (0..self.people.len()).filter(|i| gap(i) < within).filter(fit).min_by(|a, b| gap(a).total_cmp(&gap(b)))
+        self.chores.iter().any(|c| c.who == who) || [&self.building, &self.hearth.errands, &self.woodpiles.errands].iter().any(|e| e.busy(who))
     }
 }

@@ -29,6 +29,7 @@ use bevy::prelude::*;
 use tango_core::cargo::ItemKind;
 use tango_core::chompy::{self, Balk, Task};
 use tango_core::game::Game;
+use tango_core::people::Put;
 
 /// How far from the middle of the view something can be and still be meant, radians.
 const CONE: f32 = 0.5;
@@ -95,9 +96,14 @@ fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Vec3> {
     let held = game.arm.held?.item;
     let reachable = |p: Vec3| chompy::cannot_reach(&game.arm, &game.world, &game.rover, &game.items, Some(held), p).is_none();
     // Nobody holding a board over a hole in a bridge means anything else, or a
-    // cell beside a lamp without one.
+    // cell beside a lamp without one, or kelp with a bed in front of them.
     let shoulder = game.rover.pos + game.rover.rot * game.arm.spec.base;
-    if let Some(put) = game.place_near(game.items[held].kind) {
+    let off = |put: &Put| (put.at - view.0).angle_between(view.1);
+    let bed = || {
+        let site = game.garden.site.as_ref().filter(|_| game.items[held].kind == ItemKind::Kelp)?;
+        site.feeds.iter().filter(|put| put.at.distance(shoulder) < NOTICE && off(put) < CONE).min_by(|a, b| off(a).total_cmp(&off(b))).copied()
+    };
+    if let Some(put) = game.place_near(game.items[held].kind).or_else(bed) {
         let steps = if game.items[held].spans_rack() { 24 } else { 6 };
         // Or as near as it can get to it: the board slides the rest of the way.
         let (grip, back) = (put.at + Vec3::Y * if steps == 6 { 0.12 } else { 0.05 }, (shoulder - put.at).with_y(0.0).normalize_or_zero());
@@ -321,6 +327,32 @@ mod tests {
             game.arm.chompy.start(Task::Lay(spot));
             wait(&mut game, 4.0, 0.0);
             assert_eq!(game.works[gap].board(0, &game.items), Some(i), "{short} short, put at {spot}: it is at {}", game.items[i].pos);
+        }
+    }
+
+    #[test]
+    fn kelp_goes_on_the_bed_the_driver_is_looking_at() {
+        for (row, along) in [(0, 0.0), (1, 0.0), (0, 0.4), (1, 0.4)] {
+            let mut game = Game::new(42);
+            let site = game.garden.site.clone().unwrap();
+            // Parked in the lane, with a hank on the rack.
+            let way = (site.places[1] - site.places[0]).xz().normalize();
+            game.place_rover(site.middle + way * along, way.x.atan2(-way.y));
+            wait(&mut game, 0.5, 0.0);
+            let i = tagged(&game.items, "kelp-a").unwrap();
+            let at = tango_core::cargo::on_rack(&game.rover, game.items[i].half);
+            game.items[i].stand(at, game.rover.rot);
+            wait(&mut game, 0.4, 0.0);
+            game.arm.chompy.start(Task::Fetch(i));
+            wait(&mut game, 2.5, 0.0);
+            assert_eq!(game.arm.chompy.task, Task::Carry);
+            let eye = game.rover.pos + Vec3::Y * 2.0;
+            let bed = site.beds[row].centre;
+            let spot = place(&game, (eye, (bed - eye).normalize()), true).expect("nowhere to put it");
+            game.arm.chompy.start(Task::Lay(spot));
+            wait(&mut game, 3.0, 0.0);
+            let fed: Vec<usize> = (0..game.garden.plants.len()).filter(|&k| game.garden.plants[k].feed > 0.0).map(|k| k / 4).collect();
+            assert_eq!(fed, [row; 2], "{along} m along, put at {spot}: it is at {}", game.items[i].pos);
         }
     }
 

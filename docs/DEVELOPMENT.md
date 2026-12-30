@@ -121,8 +121,8 @@ before editing generated registrations.
   Three boards carry a rover across flat out, six at a brisk pace, and eight at any. Check with `nab::`.
 - `island/households/` says who lives in each house. Nobody has a timetable. Everybody is at
   home until something draws them out: `Resident::drawn` is a `Spot` they would sooner be at, and
-  it is the only reason to be outside besides a chore. The ball on the green, a cabbage on the
-  stall and wood on the fire each set it, and clear it when the reason has gone. The first lines of
+  it is the only reason to be outside besides a chore. The ball on the green, a ripe cabbage in
+  the patch and wood on the fire each set it, and clear it when the reason has gone. The first lines of
   each file say what that person cares about. Still to do, and most of the island is waiting for
   it: wants for grown-ups. Walks along the tideline, the bench at the
   Lamp and evenings in the pub all used to happen because of the hour and were taken out. Bring
@@ -145,8 +145,8 @@ before editing generated registrations.
   telling: with nothing the other has not heard there is a nod or silence, never small talk by dice.
   The last they heard of the rover decides whether it gets a wave or a wide berth
   (`Known::rover`). A new activity needs a `Deed` and an arm in `of` to be talked about.
-  Still to do: people act on little of what they hear. Chores still know by magic where
-  wood, kelp and a full stall are, and should go by `Known` instead.
+  Still to do: people act on little of what they hear. People still know by magic where
+  driftwood and a ripe cabbage are, and should go by `Known` instead.
   Check with `cargo test -p tango_core news::`, and see who talks to whom with the `day` example.
 - `cinema.rs` picks what Cinema Tango shows by each story's `pull`. Homes are
   private: when a resident the viewer follows goes in, it waits outside. Dances, stirring an empty pan and pub stories came round on a timer and were taken out.
@@ -159,15 +159,15 @@ before editing generated registrations.
   `Item` with a `round()` radius rolls and bounces instead of sliding.
   Check with `cargo test -p tango_core football::`.
 - `people/shopping.rs` is dinner fetched on foot. Every household (`Larder`) wants a
-  cabbage a day, and somebody grown up from whichever has gone longest without goes for one. With
-  an empty stall nobody goes, and most go without. One brought to any door with none in will do as
+  cabbage a day, and somebody grown up from whichever has gone longest without goes to the patch
+  and pulls the biggest. With nothing ripe nobody goes, and most go without. A claw can be quicker. One brought to any door with none in will do as
   well. A knock can send it rolling, and they run after it. Check with
   `cargo test -p tango_core shopping::` and the `larder` example.
-- `garden.rs` is where those cabbages come from: eight plants in two beds behind the stall.
+- `garden.rs` is where those cabbages come from: eight plants in two beds by the road.
   They grow slowly unless there is kelp on the bed, and an eaten one is a seedling again
-  next morning. The tide leaves the kelp, more in a gale. Whoever is nearest with nothing better
-  to do fetches it one hank at a time and carries ripe cabbages round to the stall, which feeds
-  about five households a day. The rover can do any of it, and kelp left near the beds or on its rack gets used.
+  next morning. The tide leaves the kelp, more in a gale. Nobody but the rover brings any: people used
+  to, and had the job done before a driver knew there was one. Chompy lays it on the bed the driver looks at.
+  Without kelp the patch feeds about four households a day.
   Nothing here restocks by itself, so keep it that way when adding a crop. Still to do:
   other crops and gardens, somebody else's cabbage to beat, and cooking what is brought home.
   Check with `cargo test -p tango_core garden::`.
@@ -178,7 +178,10 @@ before editing generated registrations.
   the running after. A neighbour being talked to gets half of one. A stray is anybody's who is
   getting wet, or whose step it is on. Check with `cargo test -p tango_core umbrellas::`.
 - Never list who does a thing by name. Say what they need to have, be near or be free of, and let
-  whoever fits do it. `Game::nearest_hands` (`errand.rs`) finds somebody for a job anybody can do.
+  whoever fits do it. Nobody is called out of a house or across the village because a job exists:
+  that made everybody spare hands for the nearest chore, and was taken out. Somebody comes for what they want
+  themselves, or helps with what is in front of them. Still to do: the evening fire's wood
+  (`see_to_wood` in `hearth.rs`) is still handed out that way.
 - `people/thanks.rs` is thanking the rover. `Item::favour` remembers that it carried or stopped a
   thing, and whoever gets their hands on it next waves. Call `Game::good_turn` where a thing is used
   up without being picked up. A new use for things needs no wave of its own.
@@ -259,14 +262,14 @@ before editing generated registrations.
   where that can be seen by, and `StreetLight` in `village/mod.rs` draws it. Loose cells lie by the
   wrecks in `island/hulks.rs`: one for each dark lamp and two over, for the rover. Keep that sum if
   you add either, and keep a wreck on level ground or its cell rolls away. On the rover a cell is a
-  part (`Slot::Cells`, `Slot::room`) and `Rover::run_cells` spends it. Neighbours put up a cell left
-  by a lamp, never one on the rover. Anything that loops over `works` must ask `Work::wants`.
+  part (`Slot::Cells`, `Slot::room`) and `Rover::run_cells` spends it. Only Chompy puts
+  one up. Anything that loops over `works` must ask `Work::wants`.
   Ask `lamplit` where light should matter to people. Football does, and so does work after dark.
   Check with `cargo test -p tango_core lamps::`.
   Still to do: more that people do by lamplight, thanks for a lamp lit, and cells for
   anything else that wants power.
 - [`errand.rs`](../crates/tango_core/src/errand.rs) is one person seeing to one thing, for anywhere
-  that wants things brought to it (`hearth`, `garden`, `woodpiles`): when they give up, and
+  that wants things brought to it (`hearth`, `woodpiles`): when they give up, and
   what is not worth trying again. A new place like that keeps an `Errands` and picks who goes for what.
 - `cargo/kinds/plank.rs` defines `ItemKind::Plank`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
@@ -275,7 +278,7 @@ before editing generated registrations.
   look it up with `island::tagged`.
 - [`works.rs`](../crates/tango_core/src/works.rs) is what the village is building: a list of
   places for boards and posts to hold them. A board within 30 m goes up in the next place, nailed
-  by whoever is nearest, and `Put.fix` is how long that takes. The board
+  by a grown-up who is already outdoors, near and free, and `Put.fix` is how long that takes. The board
   that is up is the item that was brought (`carried`, at its place), so there is no other state
   to keep. The first work is a roof by the evening fire: `Game::roofed` keeps rain off whoever
   is under a board, and they stay out for it. Loose boards are in `island/stock/planks.rs`.

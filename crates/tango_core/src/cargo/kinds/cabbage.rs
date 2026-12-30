@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A cabbage, off the stall. Round (`cargo/round.rs`), which is the trouble with it.
+//! A cabbage. Round (`cargo/round.rs`), which is the trouble with it.
 
 use super::Kind;
 use glam::Vec3;

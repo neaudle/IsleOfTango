@@ -142,6 +142,7 @@ impl Game {
         if !lived_in {
             game.weather.forced = Some(Sky::FAIR);
         }
+        game.shopping.eaten = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Cabbage && !game.garden.growing(i)).collect();
         game.look_up();
         game.gather();
         game.atlas.look(&game.world, &game.rover);
@@ -153,7 +154,7 @@ impl Game {
     pub fn gather(&mut self) {
         self.see_lamps();
         self.kickabouts.call(&self.world, &mut self.people, &self.lamplight, self.clock);
-        self.shopping.call(&self.world, &mut self.people, &self.items, self.clock);
+        self.shopping.call(&mut self.people, &self.items, self.clock);
         people::settle(&mut self.people, &self.world);
     }
 }

@@ -6,7 +6,7 @@
 //! becomes of it by whoever's hands or claw.
 
 use crate::new_game;
-use tango_core::cargo::{ItemKind, on_rack};
+use tango_core::cargo::ItemKind;
 use tango_core::chompy::{Task, would_balk};
 use tango_core::game::Game;
 use tango_core::game::save::{resume, snapshot};
@@ -96,7 +96,7 @@ fn chompy_can_pull_a_ripe_one_the_biggest_there_is_but_not_a_seedling() {
     game.arm.chompy.start(Task::Fetch(i));
     until(&mut game, 3.0, "in the claw", |g| g.arm.held.is_some_and(|h| h.item == i));
     wait(&mut game, 1.0);
-    assert!(game.garden.plants[k].item.is_none() && !game.garden.growing(i));
+    assert!(!game.garden.growing(i) && game.garden.plants[k].size < 0.03, "nothing was sown after it");
     assert!(game.rover.up().y > 0.9, "it pulled the rover over");
     let size = game.items[i].half.y;
     wait(&mut game, 2.0);
@@ -104,37 +104,15 @@ fn chompy_can_pull_a_ripe_one_the_biggest_there_is_but_not_a_seedling() {
 }
 
 #[test]
-fn a_neighbour_takes_kelp_off_a_rover_that_brings_it_and_says_so() {
-    // Before anybody has set off for the shore.
-    let mut game = at_hour(5.0);
-    let k = between_the_beds(&mut game);
-    game.clock += 5.0 * 3600.0;
-    let hank = all(&game, ItemKind::Kelp)[2];
-    let (at, lie) = (on_rack(&game.rover, game.items[hank].half), game.rover.rot);
-    game.items[hank].stand(at, lie);
-    until(&mut game, 240.0, "in somebody's hands", |g| g.people.iter().any(|p| p.carrying == Some(hank)));
-    until(&mut game, 1.0, "said so", |g| g.people.iter().any(|p| p.carrying == Some(hank) && p.wave > 0.0));
-    until(&mut game, 240.0, "dug in", |g| g.garden.plants.iter().any(|p| p.feed > 0.0));
-    assert!(game.items[hank].pos.y < -20.0);
-    assert!(game.garden.plants[k].item.is_some());
-}
-
-#[test]
-fn a_gap_on_the_stall_is_filled_from_the_ground_and_one_found_goes_first() {
-    let mut game = at_hour(7.0);
-    let site = site(&game);
-    let gone = all(&game, ItemKind::Cabbage).into_iter().find(|&i| site.on_stall(&game.items[i]) == Some(1)).unwrap();
-    // Off the stall, and left on the ground behind it.
-    let at = site.found(&game.world, 9);
-    game.items[gone].carried = false;
-    game.items[gone].stand(at, Quat::IDENTITY);
-    until(&mut game, 200.0, "back on the stall", |g| site.on_stall(&g.items[gone]).is_some() && !g.people.iter().any(|p| p.carrying == Some(gone)));
-    // This time there is only what is in the ground.
-    let ripe = game.garden.plants[0].item.unwrap();
-    game.items[gone].carried = false;
-    game.items[gone].stand(Vec3::new(2400.0, game.world.height(2400.0, 2500.0) + 0.12, 2500.0), Quat::IDENTITY);
-    until(&mut game, 200.0, "on the stall", |g| site.on_stall(&g.items[ripe]).is_some());
-    assert!(!game.garden.growing(ripe) && game.items[ripe].half.y >= RIPE);
+fn nobody_sees_to_the_patch_but_a_rover() {
+    // A bright morning, kelp on the shore and nobody at it.
+    let mut game = at_hour(9.0);
+    let kelp = all(&game, ItemKind::Kelp);
+    for _ in 0..120 {
+        wait(&mut game, 1.0);
+        assert!(game.people.iter().all(|p| p.carrying.is_none_or(|i| !kelp.contains(&i))));
+    }
+    assert!(game.garden.plants.iter().all(|p| p.feed == 0.0));
 }
 
 #[test]
@@ -149,12 +127,10 @@ fn what_is_eaten_or_lost_comes_up_again() {
     assert!(!game.garden.growing(pulled[0]));
     game.clock += 21.0 * 3600.0;
     wait(&mut game, 1.0);
-    let plant = game.garden.plants.iter().find(|p| p.item == Some(pulled[0])).expect("sown again");
-    assert!(plant.size < 0.03);
+    assert!(game.shopping.eaten.contains(&pulled[0]) || game.garden.plants.iter().any(|p| p.item == Some(pulled[0]) && p.size < 0.03), "not seed again");
     // Every cabbage is somewhere, once.
-    let site = site(&game);
     let cabbages = all(&game, ItemKind::Cabbage);
-    let kept = cabbages.iter().filter(|&&i| game.garden.growing(i) || site.on_stall(&game.items[i]).is_some() || game.shopping.minds(i) || game.items[i].pos.y > 0.0).count();
+    let kept = cabbages.iter().filter(|&&i| game.garden.growing(i) || game.shopping.eaten.contains(&i) || game.shopping.minds(i) || game.items[i].pos.y > 0.0).count();
     assert_eq!(kept, cabbages.len());
 }
 

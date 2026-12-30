@@ -2,15 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Cabbages: off the stall, home in somebody's arms, and away down the hill.
+//! Cabbages: out of the ground, home in somebody's arms, and away down the hill.
 
-use tango_core::cargo::ItemKind;
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
+use tango_core::garden::RIPE;
 use tango_core::people::shopping::Whereabouts;
 use tango_core::people::{self, Doing};
 use tango_core::rover::Controls;
-use tango_core::island;
 
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, surge: false };
 
@@ -21,6 +20,11 @@ fn day(hour: f64) -> Game {
     let mut game = crate::new_game();
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = 5.0 * 86_400.0 + hour * 3600.0;
+    // Four are ready, all but a moment.
+    for plant in &mut game.garden.plants[..4] {
+        plant.size = RIPE - 5e-7;
+    }
+    game.tick(&IDLE, 0.2);
     people::settle(&mut game.people, &game.world);
     game
 }
@@ -35,7 +39,7 @@ fn send(game: &mut Game, name: &str) -> usize {
         p.drawn = None;
     }
     let p = who(game, name);
-    game.people[p].drawn = island::stall_front(&game.world, 1);
+    game.people[p].drawn = Some(game.garden.site.as_ref().unwrap().beside[0]);
     p
 }
 
@@ -55,14 +59,14 @@ fn at(game: &Game, name: &str) -> Whereabouts {
     game.shopping.all.iter().find(|c| c.house == house).unwrap().at
 }
 
-/// Runa on her way home, some way from the stall.
+/// Runa on her way home, some way from the patch.
 fn on_the_way(name: &str, hour: f64) -> (Game, usize, usize) {
     let mut game = day(hour);
     let p = send(&mut game, name);
     people::settle(&mut game.people, &game.world);
     until(&mut game, 20.0, "carrying it", |g| g.people[p].doing == Doing::Lugging);
     let (from, c) = (game.people[p].at(), game.people[p].carrying.unwrap());
-    until(&mut game, 20.0, "on the way", |g| g.people[p].at().distance(from) > 4.0 || g.people[p].carrying.is_none());
+    until(&mut game, 20.0, "on the way", |g| g.people[p].at().distance(from) > 9.0 || g.people[p].carrying.is_none());
     (game, p, c)
 }
 
@@ -75,9 +79,8 @@ fn knock(game: &mut Game, p: usize) {
 }
 
 #[test]
-fn an_empty_stall_brings_nobody_out_and_a_full_one_does() {
+fn a_patch_with_nothing_ripe_brings_nobody_out_and_a_full_one_does() {
     let mut game = day(10.0);
-    let site = game.garden.site.clone().unwrap();
     let going = |game: &Game| game.people.iter().filter(|p| p.basket.is_none() && p.drawn.is_some_and(|s| s.act == people::Act::Shop)).count();
     for p in &mut game.people {
         (p.drawn, p.basket) = (None, None);
@@ -86,16 +89,26 @@ fn an_empty_stall_brings_nobody_out_and_a_full_one_does() {
     game.tick(&IDLE, 1.0 / 60.0);
     game.tick(&IDLE, 1.0 / 60.0);
     assert_eq!(going(&game), 2, "with plenty there are two of them out at once");
-    let sold: Vec<usize> = (0..game.items.len()).filter(|&i| site.on_stall(&game.items[i]).is_some()).collect();
-    assert_eq!(sold.len(), 4);
-    for (k, i) in sold.into_iter().enumerate() {
-        assert_eq!(game.items[i].kind, ItemKind::Cabbage);
-        let at = Vec2::new(2400.0 + k as f32, 2500.0);
-        game.items[i].carried = false;
-        game.items[i].stand(Vec3::new(at.x, game.world.height(at.x, at.y) + 0.12, at.y), Default::default());
+    for plant in &mut game.garden.plants {
+        plant.size = plant.size.min(RIPE * 0.8);
+        let it = &mut game.items[plant.item.unwrap()];
+        it.half = Vec3::splat(plant.size);
     }
-    game.tick(&IDLE, 1.0 / 60.0);
+    game.tick(&IDLE, 0.2);
     assert_eq!(going(&game), 0);
+}
+
+#[test]
+fn a_claw_can_be_quicker_than_whoever_is_choosing() {
+    let mut game = day(10.0);
+    let p = send(&mut game, "Runa");
+    people::settle(&mut game.people, &game.world);
+    until(&mut game, 5.0, "choosing", |g| matches!(g.people[p].doing, Doing::Choosing(_)));
+    let c = game.people[p].basket.unwrap().item;
+    let far = Vec2::new(2400.0, 2500.0);
+    game.items[c].stand(Vec3::new(far.x, game.world.height(far.x, far.y) + 0.12, far.y), Default::default());
+    until(&mut game, 1.0, "given up on it", |g| g.people[p].basket.is_none());
+    assert!(game.people[p].carrying.is_none() && !game.shopping.minds(c));
 }
 
 #[test]
@@ -138,7 +151,7 @@ fn trip(name: &str, hour: f64) -> (usize, Whereabouts) {
 #[test]
 fn one_knocked_loose_rolls_and_is_run_after() {
     let (mut game, p, c) = on_the_way("Runa", 10.2);
-    // She is put on the hill below the stall, with it in her arms.
+    // She is put on the hill below the patch, with it in her arms.
     let hill = HILL;
     game.people[p].pos = Vec3::new(hill.x, game.world.height(hill.x, hill.y), hill.y);
     knock(&mut game, p);

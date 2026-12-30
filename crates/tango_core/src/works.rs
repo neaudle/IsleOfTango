@@ -4,7 +4,7 @@
 
 //! Things the village is building. A work is a list of places for boards, in
 //! the order they go up. Whatever board comes near enough is nailed up by
-//! whoever is nearest with nothing better to do, in the next free place, however it got there, and it
+//! somebody who is out and about there anyway, in the next free place, however it got there, and it
 //! is the very same board from then on: what is built is made of what was
 //! brought, so there is nothing else to remember about it.
 //!
@@ -22,7 +22,7 @@
 use crate::cargo::{Item, ItemKind};
 use crate::errand::Errand;
 use crate::game::Game;
-use crate::people::Put;
+use crate::people::{Doing, Put};
 use crate::rover::STEP;
 use crate::world::{Look, Obstacle, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -40,10 +40,9 @@ const BEHIND: f32 = -1.05;
 /// Half the thickness of a post or a beam, and how far out the posts are, m.
 const TIMBER: f32 = 0.05;
 const POSTS: f32 = 1.12;
-/// How near a board has to be before anybody goes for it, and how far off
-/// somebody at home is who would, m.
+/// How near a board has to be to the work, and somebody to the board, before
+/// they see to it, m.
 const NEARBY: f32 = 30.0;
-const NEIGHBOURS: f32 = 90.0;
 /// How far off its place a loose one still slides home from: along the deck,
 /// upwards and across, m, and how fast it goes, m/s and share of a turn.
 const SLIDES_IN: Vec3 = Vec3::new(1.9, 0.55, 0.6);
@@ -127,7 +126,7 @@ impl Work {
 
     /// Whether Chompy can put one of these in by himself.
     fn takes(&self, kind: ItemKind) -> bool {
-        self.wants == kind && (kind == ItemKind::Cell || !self.nailed())
+        self.wants == kind && !self.nailed()
     }
 
     /// The board, or whatever it wants, that is up in this place.
@@ -250,11 +249,9 @@ impl Game {
         let mut errands = std::mem::take(&mut self.building);
         let held = |i: usize| self.people.iter().any(|p| p.carrying == Some(i));
         let still = self.rover.vel.length() < 0.35;
-        errands.keep(&self.people, &self.items, crate::hearth::BEAT, |e| self.aboard(e.item) && (!still || self.items[e.item].kind == ItemKind::Cell));
+        errands.keep(&self.people, &self.items, crate::hearth::BEAT, |e| self.aboard(e.item) && !still);
         self.building = errands;
-        // By day somebody comes out of the house for a board that has turned up.
-        let day = self.light() > crate::game::DUSK;
-        if !day {
+        if self.light() <= crate::game::DUSK {
             self.building.try_again();
         }
         let mut found = Vec::new();
@@ -262,18 +259,21 @@ impl Game {
             let spoken = |put: &Put| self.building.all.iter().any(|e| e.to == *put);
             // One being nailed is not up until it has been let go of.
             let Some(k) = (0..work.places.len()).find(|&k| work.board(k, &self.items).is_none_or(held) && !spoken(&work.places[k])) else { continue };
-            // A cell has to be left there. On the rover it is the driver's.
-            let cell = work.wants == ItemKind::Cell;
-            let within = if cell { crate::lamps::LEFT_BY } else { NEARBY };
             let gap = |i: &usize| self.items[*i].pos.xz().distance(work.centre);
             let lies = |i: &usize| {
                 let it = &self.items[*i];
-                it.kind == work.wants && !it.carried && it.vel.length() < 0.35 && gap(i) < within && (still && !cell || !self.aboard(*i)) && !self.building.spoken(*i)
+                it.kind == work.wants && !it.carried && it.vel.length() < 0.35 && gap(i) < NEARBY && (still || !self.aboard(*i)) && !self.building.spoken(*i)
             };
             let Some(item) = (0..self.items.len()).filter(lies).min_by(|a, b| gap(a).total_cmp(&gap(b))) else { continue };
-            // After dark they come out as long as they can see to do it, or that is the point.
-            let lit = day || self.lamplit(self.items[item].pos.xz()) || cell && crate::homes::LAMPS.contains(&self.minute_of_day());
-            if let Some(who) = self.nearest_hands(self.items[item].pos.xz(), NEIGHBOURS, lit) {
+            // Nobody is called out of the house for it.
+            let at = self.items[item].pos.xz();
+            let off = |i: &usize| self.people[*i].at().distance(at);
+            let spare = |i: &usize| {
+                let p = &self.people[*i];
+                let free = matches!(p.doing, Doing::Walking | Doing::At(_)) && p.talk.is_none() && p.carrying.is_none() && p.basket.is_none();
+                free && !p.young && !p.sheltering && off(i) < NEARBY && !self.engaged(*i)
+            };
+            if let Some(who) = (0..self.people.len()).filter(spare).min_by(|a, b| off(a).total_cmp(&off(b))) {
                 found.push(Errand::new(who, item, work.places[k], true));
             }
         }

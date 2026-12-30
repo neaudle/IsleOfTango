@@ -4,8 +4,7 @@
 
 //! Street lamps, and the cells they burn on. Each has a cradle on its pole for
 //! one, and with nothing in that it stays dark. Every lamp is a `Work` with one
-//! place in it (`works.rs`), so Chompy can put a cell in, and one left on the
-//! ground near by is put in by whoever is nearest.
+//! place in it (`works.rs`), and nobody but Chompy puts a cell in.
 //!
 //! What a light is good for is not decided here. Ask `Game::lamplit` whether
 //! there is one to see by, wherever the dark would put a stop to something.
@@ -21,12 +20,6 @@ use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 /// arm, and up from the ground, m. That is the side the road is, where it is seen
 /// and there is somewhere level to stop.
 pub const CRADLE: Vec2 = Vec2::new(0.17, 0.42);
-/// Where somebody stands to put one in, m in front of the pole.
-const STAND: f32 = 0.85;
-/// How long it takes them to do up the clamps, s.
-const CLAMPS: f32 = 1.4;
-/// How near a cell has to be left before anybody takes it to be for the lamp, m.
-pub(crate) const LEFT_BY: f32 = 12.0;
 /// How far a lamp is light enough to do anything by, m.
 const LIGHTS: f32 = 18.0;
 
@@ -36,7 +29,7 @@ pub(crate) fn all(world: &World) -> impl Iterator<Item = Work> {
         let (x, z) = (pole.centre.x, pole.centre.z);
         let before = |far: f32| Vec2::new(x, z) + pole.dir_to_world(Vec3::Z).xz() * far;
         let (at, foot) = (before(CRADLE.x), world.height(x, z));
-        let put = Put { at: Vec3::new(at.x, foot + CRADLE.y, at.y), stand: before(STAND), lie: Quat::from_rotation_y(pole.yaw), fix: CLAMPS };
+        let put = Put { at: Vec3::new(at.x, foot + CRADLE.y, at.y), stand: at, lie: Quat::from_rotation_y(pole.yaw), fix: 0.0 };
         Work { centre: Vec2::new(x, z), wants: ItemKind::Cell, places: vec![put] }
     })
 }

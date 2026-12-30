@@ -32,7 +32,7 @@ pub enum Deed {
     /// Carried something to where it was wanted.
     Brought,
     /// On the way home with dinner.
-    Bought,
+    Picked,
     /// Got the rover out of trouble with their own hands.
     Rescued,
     /// The rover did them a good turn.
@@ -47,7 +47,7 @@ impl Deed {
 
     /// Only worth hearing from whoever did it.
     fn small(self) -> bool {
-        matches!(self, Deed::Brought | Deed::Bought | Deed::Celebrated)
+        matches!(self, Deed::Brought | Deed::Picked | Deed::Celebrated)
     }
 
     /// What it says of the rover, if anything: for it, or against.
@@ -169,7 +169,7 @@ fn of(p: &Resident) -> Option<Deed> {
         Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) => Some(Deed::Chased),
         Doing::Cheering(_) => Some(Deed::Celebrated),
         Doing::Setting(_) => Some(Deed::Brought),
-        Doing::Lugging => Some(Deed::Bought),
+        Doing::Lugging => Some(Deed::Picked),
         Doing::Righting(_) | Doing::Pushing(_) => Some(Deed::Rescued),
         _ => None,
     }

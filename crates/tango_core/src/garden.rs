@@ -2,26 +2,22 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The cabbage patch behind the stall. Every cabbage on the island comes up
-//! here, and is the same thing from a seedling to somebody's kitchen table
+//! The cabbage patch. Every cabbage on the island comes up here, and is the
+//! same thing from a seedling to somebody's kitchen table
 //! (`people/shopping.rs`). Eaten, it is a seedling again: that is all the seed
 //! there is, so what the village has for dinner is what has been grown.
 //!
-//! Left to itself the ground is poor. Kelp off the tide line is what does it
-//! good: what it is laid by comes on several times as fast and goes on growing
-//! after it is ripe. Whoever is nearest with nothing better to do fetches it a hank
-//! at a time and takes what is ripe down to the stall, so it is mostly the same
-//! few neighbours. Nobody minds who does either, so a hank dropped on a
-//! bed by a claw is as good as one laid there by hand, and a cabbage off the
-//! hill put down by the stall is as good as one that never left.
+//! Left to itself the ground is poor, and gives a few dinners a day. Kelp off the
+//! tide line is what does it good: what it is laid by comes on several times as
+//! fast and goes on growing after it is ripe. Nobody sees to that. Whether
+//! there is any depends on whether a rover brings it.
 //!
 //! [`Site`] is where everything goes, worked out from the island. [`Garden`]
 //! is what changes. `tango_game/src/parts/garden_view.rs` draws both.
 
 use crate::cargo::{Item, ItemKind};
-use crate::errand::{Errand, Errands};
 use crate::game::Game;
-use crate::people::{Chore, Put};
+use crate::people::{Act, Put, Spot, heading_to};
 use crate::tide;
 use crate::world::{Look, Obstacle, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -36,7 +32,7 @@ const APART: f32 = 0.62;
 /// Half a bed along the row, how far it stands above the ground (half of
 /// that), and half of it across, m.
 const BED: Vec3 = Vec3::new(1.27, 0.07, 0.34);
-/// How far behind the stall each row is, m. A rover fits between them.
+/// How far back from the road side of the plot each row is, m. A rover fits between them.
 const BACK: [f32; BEDS] = [2.2, 3.9];
 /// How many plants one hank of kelp does for.
 pub const SHARE: usize = 2;
@@ -57,22 +53,13 @@ const MOST: f32 = 40.0;
 /// What was in the ground when the island was found, by size, m.
 const SOWN: [f32; PLANTS] = [0.112, 0.045, 0.092, 0.07, 0.03, 0.082, 0.056, 0.102];
 
-/// Hours of the day anybody is at it, and those for going down to the shore.
-const AWAKE: std::ops::Range<f32> = 6.5..20.0;
-const SHORE: std::ops::Range<f32> = 8.0..17.0;
-/// Things this near the patch have arrived, m.
-const HERE: f32 = 13.0;
-/// How far off somebody lives who would see to it, m.
-const NEIGHBOURS: f32 = 90.0;
-/// How far down the shore is worth it for one hank, m from the patch.
-const AFIELD: f32 = 230.0;
 /// How many hanks a tide brings in, and what a gale adds.
 const FLOTSAM: usize = 3;
 const GALE: f32 = 8.0;
 /// One that nobody has wanted for this long is slugs by now, island s.
 const ROTS: f64 = 20.0 * 3600.0;
 /// Where things are while they are nowhere: under all of it.
-const NOWHERE: Vec3 = Vec3::new(24.0, -60.0, 20.0);
+pub(crate) const NOWHERE: Vec3 = Vec3::new(24.0, -60.0, 20.0);
 
 /// Along the shore, x and about how far down. By the jetty first, then a good
 /// deal more of it out on Wrack Sands, which is too far to go on foot.
@@ -94,26 +81,25 @@ const STRAND: [(f32, f32); 12] = [
 /// Where the patch is and where things go in it.
 #[derive(Clone, Debug)]
 pub struct Site {
-    /// The beds, the one nearest the stall first.
+    /// The beds, the one nearest the road first.
     pub beds: Vec<Obstacle>,
     /// The soil under each plant.
     pub places: Vec<Vec3>,
     /// Where a hank goes for each share of a bed.
     pub feeds: Vec<Put>,
-    /// The boards of the stall under each cabbage, and where to stand to put one there.
-    pub shelf: Vec<Vec3>,
-    stall: Vec<Vec2>,
+    /// Where to stand to pull each one.
+    pub beside: Vec<Spot>,
     pub middle: Vec2,
     /// Where the sea leaves kelp, and how it lies there.
     pub strand: Vec<(Vec3, Quat)>,
 }
 
-/// The beds and the wall round them for a stall standing here and facing this
+/// The beds and the wall round them for a plot that starts here and faces this
 /// way: what, where, half size, facing and tint, for `island::furnish` to
 /// stand on the ground.
-pub(crate) fn beds(stall: Vec2, yaw: f32) -> Vec<(Look, Vec2, Vec3, f32, u8)> {
+pub(crate) fn beds(front: Vec2, yaw: f32) -> Vec<(Look, Vec2, Vec3, f32, u8)> {
     let (s, c) = yaw.sin_cos();
-    let out = |x: f32, z: f32| stall + Vec2::new(c * x + s * z, c * z - s * x);
+    let out = |x: f32, z: f32| front + Vec2::new(c * x + s * z, c * z - s * x);
     let mut all: Vec<_> = BACK.iter().enumerate().map(|(k, back)| (Look::Bed, out(0.0, -back), BED, yaw, k as u8)).collect();
     // Dry stone, along the top and down the weather side, in lengths that
     // step with the hill.
@@ -128,7 +114,6 @@ pub(crate) fn beds(stall: Vec2, yaw: f32) -> Vec<(Look, Vec2, Vec3, f32, u8)> {
 
 impl Site {
     pub fn of(world: &World) -> Option<Site> {
-        let stall = world.obstacles.iter().find(|o| o.look == Look::Stall)?;
         let beds: Vec<Obstacle> = world.obstacles.iter().filter(|o| o.look == Look::Bed).cloned().collect();
         if beds.is_empty() {
             return None;
@@ -140,6 +125,7 @@ impl Site {
             let x = (along(s * SHARE) + along(s * SHARE + SHARE - 1)) * 0.5;
             Put { at: top(b, x, 0.0) + Vec3::Y * kelp.y, stand: top(b, x, BED.z + 0.42).xz(), lie: Quat::from_rotation_y(b.yaw), fix: 0.0 }
         };
+        let beside = |b: &Obstacle, k: usize| Spot { at: top(b, along(k), BED.z + 0.42).xz(), face: heading_to(b.dir_to_world(Vec3::NEG_Z).xz()), act: Act::Shop };
         let ashore = |k: usize, x: f32, z: f32| {
             let down = (-24..24).map(|n| z + n as f32 * 0.5).find(|&z| world.height(x, z) < 0.34).unwrap_or(z);
             let it = Item::on_ground(ItemKind::Kelp, world, x, down, k as f32 * 2.3);
@@ -148,9 +134,8 @@ impl Site {
         Some(Site {
             places: beds.iter().flat_map(|b| (0..ROW).map(move |k| top(b, along(k), 0.0))).collect(),
             feeds: beds.iter().flat_map(|b| (0..ROW / SHARE).map(move |s| feed(b, s))).collect(),
-            shelf: (0..4).map(|k| top(stall, -0.45 + 0.3 * k as f32, 0.06)).collect(),
-            stall: (0..4).map(|k| top(stall, -0.45 + 0.3 * k as f32, stall.half.z + 0.5).xz()).collect(),
-            middle: stall.centre.xz() + stall.dir_to_world(Vec3::Z * -2.0).xz(),
+            beside: beds.iter().flat_map(|b| (0..ROW).map(move |k| beside(b, k))).collect(),
+            middle: beds.iter().map(|b| b.centre.xz()).sum::<Vec2>() / beds.len() as f32,
             strand: STRAND.iter().enumerate().map(|(k, &(x, z))| ashore(k, x, z)).collect(),
             beds,
         })
@@ -161,12 +146,6 @@ impl Site {
         let b = &self.beds[0];
         let at = b.centre + b.dir_to_world(Vec3::new((k as f32 - 5.5) * 0.31, 0.0, 0.85));
         Vec3::new(at.x, world.height(at.x, at.z) + RIPE, at.z)
-    }
-
-    /// Which place on the stall this cabbage is in.
-    pub fn on_stall(&self, it: &Item) -> Option<usize> {
-        let under = it.pos - Vec3::Y * it.half.y;
-        self.shelf.iter().position(|s| it.carried && s.distance(under) < 0.06)
     }
 }
 
@@ -188,8 +167,6 @@ pub struct Garden {
     /// Which hanks are out at sea, and the last high water that brought any in.
     adrift: Vec<usize>,
     tide: i64,
-    /// What somebody is seeing to: one thing at a time.
-    pub(crate) errands: Errands,
     /// Cabbages nobody is minding, and since when.
     strays: Vec<(usize, f64)>,
     #[serde(skip)]
@@ -256,10 +233,8 @@ impl Game {
         }
         self.kelp_ashore(&site);
         self.come_up(&site, dt);
-        self.let_lie(&site);
         self.lay_kelp(&site);
-        self.rot(&site);
-        self.tend(&site, dt);
+        self.rot();
     }
 
     /// High water leaves some of what is out there, where nobody is stood to
@@ -316,27 +291,12 @@ impl Game {
         }
     }
 
-    /// Anything of the garden's that somebody let go of half way there is
-    /// only lying about.
-    fn let_lie(&mut self, site: &Site) {
-        for i in 0..self.items.len() {
-            let it = &self.items[i];
-            let ours = matches!(it.kind, ItemKind::Kelp | ItemKind::Cabbage);
-            if !ours || !it.carried || buried(it) || self.people.iter().any(|p| p.carrying == Some(i)) || self.garden.errands.all.iter().any(|e| e.item == i && it.pos.distance(e.to.at) < 0.02) {
-                continue;
-            }
-            if it.kind == ItemKind::Kelp || self.stray(site, i) {
-                self.items[i].carried = false;
-                self.items[i].wake();
-            }
-        }
-    }
-
-    /// A hank that has come to rest on a bed is as good as dug in.
+    /// A hank let go of on a bed is as good as dug in, before it slides off the leaves.
     fn lay_kelp(&mut self, site: &Site) {
-        for i in 0..self.items.len() {
+        let held = self.arm.held.map(|h| h.item);
+        for i in (0..self.items.len()).filter(|&i| held != Some(i)) {
             let it = &self.items[i];
-            if it.kind != ItemKind::Kelp || it.carried || it.vel.length() > 0.4 || it.pos.xz().distance(site.middle) > 8.0 || self.aboard(i) {
+            if it.kind != ItemKind::Kelp || it.carried || it.vel.length() > 2.5 || it.pos.xz().distance(site.middle) > 8.0 || self.aboard(i) {
                 continue;
             }
             let at = it.pos;
@@ -364,11 +324,11 @@ impl Game {
 
     /// Lost on the hill and nobody the wiser: sooner or later it is only good
     /// for seed.
-    fn rot(&mut self, site: &Site) {
+    fn rot(&mut self) {
         let mut strays = std::mem::take(&mut self.garden.strays);
-        strays.retain(|&(i, _)| self.stray(site, i));
+        strays.retain(|&(i, _)| self.stray(i));
         for i in 0..self.items.len() {
-            if self.items[i].kind == ItemKind::Cabbage && !strays.iter().any(|s| s.0 == i) && self.stray(site, i) {
+            if self.items[i].kind == ItemKind::Cabbage && !strays.iter().any(|s| s.0 == i) && self.stray(i) {
                 strays.push((i, self.clock));
             }
         }
@@ -384,73 +344,8 @@ impl Game {
     }
 
     /// Whether this cabbage is out in the world and nobody's.
-    fn stray(&self, site: &Site, i: usize) -> bool {
+    fn stray(&self, i: usize) -> bool {
         let it = &self.items[i];
-        !buried(it) && !self.garden.growing(i) && !self.shopping.minds(i) && site.on_stall(it).is_none()
-    }
-
-    /// What wants doing next, or what somebody is in the middle of.
-    fn tend(&mut self, site: &Site, dt: f32) {
-        let hour = self.minute_of_day() / 60.0;
-        let night = !AWAKE.contains(&hour);
-        if night {
-            self.garden.errands.try_again();
-        }
-        // Where it goes: a hank is dug in, and a cabbage stays on the stall.
-        let there = |e: &Errand| self.items[e.item].carried && self.people[e.who].carrying != Some(e.item) && self.items[e.item].pos.distance(e.to.at) < 0.02;
-        if let Some(e) = self.garden.errands.all.iter().copied().find(there) {
-            self.garden.errands.all.clear();
-            if self.items[e.item].kind == ItemKind::Kelp {
-                self.feed(site, e.item, e.to.at);
-            }
-        }
-        // Or the rover is off with it.
-        let mut errands = std::mem::take(&mut self.garden.errands);
-        errands.keep(&self.people, &self.items, dt, |e| self.aboard(e.item) && (e.far || self.rover.vel.length() > 0.5));
-        self.garden.errands = errands;
-        if self.garden.errands.all.is_empty()
-            && !night
-            && let Some((item, to, far)) = self.next_job(site, hour)
-            && let Some(who) = self.nearest_hands(site.middle, NEIGHBOURS, true)
-        {
-            self.garden.errands.all.push(Errand::new(who, item, to, far));
-        }
-        self.chores.extend(self.garden.errands.all.iter().map(|e| Chore { far: true, ..e.chore() }));
-    }
-
-    /// What wants doing most: what, where it goes, and whether it is a walk.
-    fn next_job(&self, site: &Site, hour: f32) -> Option<(usize, Put, bool)> {
-        let still = self.rover.vel.length() < 0.3;
-        let held = self.arm.held.map(|h| h.item);
-        let to_hand = |i: &usize| {
-            let it = &self.items[*i];
-            !it.carried && it.vel.length() < 0.3 && held != Some(*i) && (still || !self.aboard(*i)) && !self.garden.errands.spoken(*i)
-        };
-        let of = |kind: ItemKind| (0..self.items.len()).filter(move |&i| self.items[i].kind == kind).filter(to_hand);
-        let away = |i: &usize| self.items[*i].pos.xz().distance(site.middle);
-        // A gap on the stall: what has turned up near by first, then the best
-        // there is in the ground.
-        let full = |k: &usize| self.items.iter().any(|it| it.kind == ItemKind::Cabbage && site.on_stall(it) == Some(*k));
-        if let Some(k) = (0..site.shelf.len()).find(|k| !full(k)) {
-            let found = of(ItemKind::Cabbage).filter(|&i| self.stray(site, i) && away(&i) < HERE).min_by(|a, b| away(a).total_cmp(&away(b)));
-            let size = |i: &usize| self.items[*i].half.y;
-            let best = || of(ItemKind::Cabbage).filter(|&i| self.garden.growing(i)).max_by(|a, b| size(a).total_cmp(&size(b)));
-            if let Some(i) = found.or_else(best) {
-                return Some((i, Put { at: site.shelf[k] + Vec3::Y * size(&i), stand: site.stall[k], lie: self.items[i].rot, fix: 0.0 }, false));
-            }
-        }
-        // The hungriest share of a bed with anything in it to feed.
-        let share = |s: usize| &self.garden.plants[s * SHARE..(s + 1) * SHARE];
-        let left = |s: usize| share(s).iter().map(|p| p.feed).fold(0.0, f32::max);
-        let wants = |s: &usize| left(*s) < 1.0 && share(*s).iter().any(|p| p.item.is_some() && p.size < RIPE);
-        let s = (0..site.feeds.len()).filter(wants).min_by(|&a, &b| left(a).total_cmp(&left(b)))?;
-        let nearest = of(ItemKind::Kelp).min_by(|a, b| away(a).total_cmp(&away(b)))?;
-        if away(&nearest) < HERE {
-            return Some((nearest, site.feeds[s], false));
-        }
-        let it = &self.items[nearest];
-        let going = SHORE.contains(&hour) && self.sky.rain < 0.1 && away(&nearest) < AFIELD;
-        let lying = !self.aboard(nearest) && self.world.tide() < it.pos.y && it.pos.distance(self.rover.pos) > 5.0;
-        (going && lying).then(|| (nearest, site.feeds[s], true))
+        !buried(it) && !self.garden.growing(i) && !self.shopping.minds(i)
     }
 }

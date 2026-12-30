@@ -563,18 +563,16 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         }
     }
     // Cabbages, by the road above the steep end of the village: on the
-    // nearest bit of verge to that with room for a table and a customer.
+    // nearest bit of verge to that with room for the beds.
     if !streets(world).is_empty() {
-        let level = (0..40 * 16).map(|k| STALL + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0) * (k / 16) as f32 * 0.5).find(|&c| {
+        let level = (0..40 * 16).map(|k| PATCH + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0) * (k / 16) as f32 * 0.5).find(|&c| {
             clear_of_roads(c, 0.9)
                 && world.slope_at(c.x, c.y) < 0.16
                 && world.ground(c.x, c.y).water.is_none()
                 && plots.iter().all(|(p, r)| p.distance(c) > r + 1.7)
         });
-        let c = level.expect("level ground for a stall");
+        let c = level.expect("level ground for the patch");
         let road = world.roads.iter().flat_map(|r| &r.pts).map(|p| p.xz()).min_by(|a, b| a.distance(c).total_cmp(&b.distance(c))).unwrap_or(c + Vec2::Y);
-        stand(Look::Stall, c.x, c.y, Vec3::new(0.72, 0.4, 0.3), facing(road - c), 0);
-        // And the patch they come out of, up the hill behind it.
         for (look, at, half, yaw, tint) in crate::garden::beds(c, facing(road - c)) {
             stand(look, at.x, at.y, half, yaw, tint);
         }
@@ -586,21 +584,8 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     out
 }
 
-/// About where the vegetable stall goes.
-const STALL: Vec2 = Vec2::new(2557.0, 2396.0);
-
-fn stall(world: &World) -> Option<&Obstacle> {
-    world.obstacles.iter().find(|o| o.look == Look::Stall)
-}
-
-/// In front of a stall by the cabbage in this place, with elbow room for
-/// whoever is there already.
-pub fn stall_front(world: &World, slot: usize) -> Option<Spot> {
-    let ob = stall(world)?;
-    let out = ob.dir_to_world(Vec3::Z).xz();
-    let along = ob.dir_to_world(Vec3::X).xz() * 0.55 * (slot as f32 - 1.5);
-    Some(Spot { at: ob.centre.xz() + along + out * (ob.half.z + 0.6),face: heading_to(-out), act: Act::Shop })
-}
+/// About where the cabbage patch goes.
+const PATCH: Vec2 = Vec2::new(2557.0, 2396.0);
 
 /// The village: what it is called and where the middle of it is.
 pub fn village() -> (&'static str, Vec2) {
