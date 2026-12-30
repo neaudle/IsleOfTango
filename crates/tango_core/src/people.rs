@@ -31,6 +31,7 @@ mod notice;
 mod pace;
 pub mod rooms;
 pub mod shopping;
+pub(crate) mod thanks;
 mod way;
 use way::path;
 pub use build::{Build, Cut, Extra, Features, Hair, Kind, Marking};
@@ -590,6 +591,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         if balance::loose(p) {
             continue;
         }
+        thanks::receive(p, a.items, a.rover);
         p.crouch += (crouch - p.crouch).clamp(-1.6 * dt, 1.6 * dt);
         if let (Doing::Carrying | Doing::Lugging | Doing::Puffing(_), Some(item)) = (p.doing, p.carrying) {
             let it = &mut a.items[item];

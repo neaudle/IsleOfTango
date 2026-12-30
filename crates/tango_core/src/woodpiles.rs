@@ -120,7 +120,7 @@ pub struct Pile {
 pub struct Woodpiles {
     /// One to a yard, in the same order.
     pub piles: Vec<Pile>,
-    errands: Errands,
+    pub(crate) errands: Errands,
     ask: f32,
     #[serde(skip)]
     pub yards: std::sync::Arc<Vec<Yard>>,
@@ -195,6 +195,7 @@ impl Game {
             if self.woodpiles.piles[k].wood > FULL - 0.5 || self.aboard(i) {
                 continue;
             }
+            self.good_turn(i);
             self.woodpiles.piles[k].wood = (self.woodpiles.piles[k].wood + 1.0).min(FULL);
             self.woodpiles.errands.all.retain(|e| e.item != i);
             self.hearth.spend(&mut self.items, i);
@@ -241,8 +242,7 @@ impl Game {
                 && p.body.is_none()
                 && matches!(p.doing, Doing::Indoors | Doing::Walking | Doing::At(_))
                 && !errands.busy(i)
-                && !self.hearth.errands.busy(i)
-                && !self.chores.iter().any(|c| c.who == i)
+                && !self.engaged(i)
                 && fit(p)
         })
     }

@@ -4,7 +4,7 @@
 
 //! Boards for what there is to build (`works.rs`), the roof over the evening
 //! fire first. Three are up, and
-//! two are lying near it for Maro. The rest are wherever timber fetches up:
+//! two are lying near it. The rest are wherever timber fetches up:
 //! by the jetty, on the sands, and beside the yard on the Shoulder. Nine more
 //! are off the bridge at the Gut and along the road to it, enough to mend it.
 
@@ -25,7 +25,7 @@ const LYING: [(Vec2, f32, &[&str]); 7] = [
 
 pub(super) fn things(world: &World) -> Vec<Item> {
     let mut all = Vec::new();
-    for work in crate::works::all(world).iter().filter(|w| !w.by.is_empty()) {
+    for work in crate::works::all(world).iter().filter(|w| w.nailed()) {
         for (tag, put) in UP.iter().zip(&work.places) {
             let mut it = Item::at(ItemKind::Plank, put.at, put.lie).tagged(tag);
             it.carried = true;

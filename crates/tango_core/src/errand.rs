@@ -8,8 +8,9 @@
 //! them out as chores. What makes anybody give one up is the same for all.
 
 use crate::cargo::Item;
-use crate::people::{Chore, Put, Resident};
-use glam::{Vec3, Vec3Swizzles};
+use crate::game::Game;
+use crate::people::{Act, Chore, Doing, Put, Resident};
+use glam::{Vec2, Vec3, Vec3Swizzles};
 
 /// Somebody who has not got on with it for this long has let it go, s.
 const PATIENCE: f32 = 40.0;
@@ -59,13 +60,15 @@ impl Errands {
         wedged.retain(|&(i, at)| items[i].pos.distance(at) < 0.3);
         self.all.retain_mut(|e| {
             let (p, it) = (&people[e.who], &items[e.item]);
-            e.idle = if p.after() == Some(e.item) { 0.0 } else { e.idle + dt };
+            // Out of reach, and they have gone home: that is not seeing to it.
+            let at_it = p.after() == Some(e.item) && matches!(p.doing, Doing::Fetching | Doing::Lifting(_) | Doing::Carrying | Doing::Setting(_));
+            e.idle = if at_it { 0.0 } else { e.idle + dt };
             if p.carrying == Some(e.item) {
                 return e.idle < PATIENCE;
             }
             e.after += dt;
             let beaten = e.after > if e.far { LOST } else { FIDDLY + METRE * p.at().distance(it.pos.xz()) };
-            if beaten {
+            if beaten || e.idle >= PATIENCE && p.after() == Some(e.item) {
                 wedged.push((e.item, it.pos));
             }
             e.idle < PATIENCE && !beaten && !it.carried && !gone(e)
@@ -84,5 +87,28 @@ impl Errands {
     /// Everything is worth another try, by the light of a new day.
     pub fn try_again(&mut self) {
         self.wedged.clear();
+    }
+}
+
+impl Game {
+    /// Whether somebody has something to see to already.
+    pub(crate) fn engaged(&self, who: usize) -> bool {
+        self.chores.iter().any(|c| c.who == who) || [&self.building, &self.hearth.errands, &self.woodpiles.errands, &self.garden.errands].iter().any(|e| e.busy(who))
+    }
+
+    /// The nearest grown-up with nothing better to do, for a job anybody can
+    /// do. `at_home` is whether it is worth calling them out of the house for.
+    pub(crate) fn nearest_hands(&self, to: Vec2, within: f32, at_home: bool) -> Option<usize> {
+        let gap = |i: &usize| self.people[*i].at().distance(to);
+        let fit = |i: &usize| {
+            let p = &self.people[*i];
+            let spare = match p.doing {
+                Doing::Indoors => at_home && p.drawn.is_none() && p.guest.is_none(),
+                Doing::Walking | Doing::At(_) => p.talk.is_none() && p.drawn.is_none_or(|s| matches!(s.act, Act::Stand | Act::Sit | Act::Warm)),
+                _ => false,
+            };
+            spare && !p.young && !p.sheltering && p.carrying.is_none() && p.basket.is_none() && p.body.is_none() && p.after().is_none() && !self.engaged(*i)
+        };
+        (0..self.people.len()).filter(|i| gap(i) < within).filter(fit).min_by(|a, b| gap(a).total_cmp(&gap(b)))
     }
 }

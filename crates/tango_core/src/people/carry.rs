@@ -168,8 +168,6 @@ fn lift(p: &mut Resident, a: &mut Around, t: f32, dt: f32) -> f32 {
         give_up(p);
         return 0.0;
     };
-    // Off the player's rack: worth telling.
-    let told = riding(item, a);
     let it = &mut a.items[item];
     p.speed = 0.0;
     p.turn(heading_to(it.pos.xz() - p.at()), dt);
@@ -187,9 +185,6 @@ fn lift(p: &mut Resident, a: &mut Around, t: f32, dt: f32) -> f32 {
         p.carrying = Some(item);
         p.doing = Doing::Carrying;
         p.path.clear();
-        if told {
-            p.wave = 1.6;
-        }
     }
     crouch
 }
@@ -243,9 +238,7 @@ fn set_down(p: &mut Resident, a: &mut Around, t: f32, dt: f32) -> f32 {
         it.rot = lie;
         p.carrying = None;
         p.job = None;
-        // Whoever stood by while it went up gets a wave.
-        let stayed = fix > 0.0 && a.rover.pos.distance(p.pos) < 15.0;
-        p.doing = if stayed { Doing::Thanking(0.0) } else { Doing::Pause(0.9) };
+        p.doing = Doing::Pause(0.9);
     }
     crouch
 }

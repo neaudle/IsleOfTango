@@ -58,7 +58,7 @@ fn a_mended_bridge_is_a_way_across() {
     let there = place(&game, nab::NAB);
     let bridge = |game: &Game| Journey::through(&game.world, &[island::START, there]).snags().into_iter().map(|s| s.1).find(|s| matches!(s, Snag::Bridge(_)));
     assert_eq!(bridge(&game), Some(Snag::Bridge(9)));
-    let places = game.works.iter().find(|w| w.by.is_empty()).unwrap().places.clone();
+    let places = game.works.iter().find(|w| !w.nailed()).unwrap().places.clone();
     let boards: Vec<usize> = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Plank && !game.items[i].carried).collect();
     for (n, (put, i)) in places.iter().zip(boards).enumerate() {
         game.items[i].stand(put.at, put.lie);

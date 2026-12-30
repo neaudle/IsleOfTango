@@ -244,7 +244,7 @@ mod tests {
     fn boards_off_the_rack_mend_the_bridge_one_after_another() {
         let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(3102.0, 2938.0), 180.0f32.to_radians());
         wait(&mut game, 0.5, 0.0);
-        let gap = game.works.iter().position(|w| w.by.is_empty()).unwrap();
+        let gap = game.works.iter().position(|w| !w.nailed()).unwrap();
         let places = game.works[gap].places.clone();
         let boards: Vec<usize> = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Plank && !game.items[i].carried).take(places.len()).collect();
         let out = (places[1].at - places[0].at).normalize();
@@ -283,7 +283,7 @@ mod tests {
         for short in [1.2, 1.7, 2.2] {
             let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(3102.0, 2938.0), 180.0f32.to_radians());
             wait(&mut game, 0.5, 0.0);
-            let gap = game.works.iter().position(|w| w.by.is_empty()).unwrap();
+            let gap = game.works.iter().position(|w| !w.nailed()).unwrap();
             let places = game.works[gap].places.clone();
             let out = (places[1].at - places[0].at).normalize();
             let r = &mut game.rover;

@@ -4,13 +4,16 @@
 
 //! Umbrellas, and the wind.
 //!
-//! Some people keep one by the front door. If it is raining as they come
-//! out they take it, and stay out in weather that sends everybody else in.
+//! Some houses have one by the front door. Whoever comes out of there into the
+//! rain takes it, and stays out in weather that sends everybody else in. Where they
+//! go in next, it stands by that door, so one left at a neighbour's is
+//! the neighbour's until it rains.
 //! It is a real thing with a real wind on it: they lean it into the gusts,
 //! a hard one turns it inside out, and a harder one has it out of their
 //! hands and away across the island, where it bowls along until something
 //! stops it. They run after it (`shopping` has the running). A rover in the
-//! way stops it as well as anything does.
+//! way stops it as well as anything does. A stray belongs to whoever picks it
+//! up: somebody getting wet, or anybody whose step it has turned up on.
 //!
 //! What is under one is dry, whoever holds it. That goes for a neighbour
 //! talking to them.
@@ -22,16 +25,10 @@ use super::*;
 use crate::game::TIME_RATE;
 use crate::weather::Weather;
 
-/// Who keeps one, and the tag on it.
-pub const OWNERS: [(&str, &str); 8] = [
-    ("Dagny", "dagny-umbrella"),
-    ("Fen", "fen-umbrella"),
-    ("Haru", "haru-umbrella"),
-    ("Hesper", "hesper-umbrella"),
-    ("Iver", "iver-umbrella"),
-    ("Mirren", "mirren-umbrella"),
-    ("Pell", "pell-umbrella"),
-    ("Toma", "toma-umbrella"),
+/// Every umbrella on the island.
+pub const TAGS: [&str; 20] = [
+    "umbrella-a", "umbrella-b", "umbrella-c", "umbrella-d", "umbrella-e", "umbrella-f", "umbrella-g", "umbrella-h", "umbrella-i", "umbrella-j",
+    "umbrella-k", "umbrella-l", "umbrella-m", "umbrella-n", "umbrella-o", "umbrella-p", "umbrella-q", "umbrella-r", "umbrella-s", "umbrella-t",
 ];
 
 /// Along the shaft from the middle of the ball it rolls as, m: down to the
@@ -59,16 +56,18 @@ const CALM: f32 = 80.0;
 /// Umbrellas that were never seen again are replaced at this hour, seconds
 /// into the day.
 const DAWN: f64 = 5.0 * 3600.0;
-/// How near one has to turn up for whoever lost it to go and get it, m.
+/// How near one has to turn up for somebody to go and get it, and how near a
+/// front door for somebody to come out to it, m.
 const SPOTTED: f32 = 16.0;
-/// The rover had to do with it this lately, s.
-const LATELY: f32 = 12.0;
+const DOORSTEP: f32 = 5.0;
+/// Seconds before a stray is fair game.
+const LOST: f32 = 60.0;
 
 /// Where an umbrella has got to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum Keeping {
-    /// Shut, beside its owner's door.
+    /// Shut, beside a door.
     #[default]
     Door,
     Hand,
@@ -81,8 +80,9 @@ pub enum Keeping {
 pub struct Umbrella {
     #[serde(skip_deserializing)]
     pub tag: &'static str,
-    #[serde(skip_deserializing)]
-    pub(crate) name: &'static str,
+    /// The house it stands by, or stood by last.
+    pub house: usize,
+    /// Whoever has it, or had it last.
     pub who: Option<usize>,
     pub item: Option<usize>,
     pub at: Keeping,
@@ -91,10 +91,6 @@ pub struct Umbrella {
     pub flip: f32,
     /// The day it was last looked for.
     day: u32,
-    /// The rover has had it aboard since it got away, and seconds since it
-    /// last touched it.
-    rode: bool,
-    touched: f32,
     /// Seconds it has been on its own.
     astray: f32,
     /// Not looked at yet: still furled by the door.
@@ -152,9 +148,17 @@ struct Blowing<'a> {
 }
 
 impl Umbrellas {
-    pub fn new() -> Umbrellas {
-        let fresh = |&(name, tag): &(&'static str, &'static str)| Umbrella { tag, name, who: None, item: None, at: Keeping::Door, up: 0.0, flip: 0.0, day: 0, rode: false, touched: f32::MAX, astray: 60.0, fresh: true };
-        Umbrellas { all: OWNERS.iter().map(fresh).collect() }
+    /// One each for as many houses as there are umbrellas, picked by the island.
+    pub fn new(world: &World, people: &[Resident]) -> Umbrellas {
+        let homes: std::collections::BTreeSet<usize> = people.iter().filter_map(|p| p.house).collect();
+        let mut homes: Vec<usize> = homes.into_iter().collect();
+        let luck = |h: &usize| {
+            let at = world.obstacles[*h].centre;
+            world.scatter(at.x as i32, at.z as i32, 1501)
+        };
+        homes.sort_by(|a, b| luck(a).total_cmp(&luck(b)));
+        let fresh = |(house, tag)| Umbrella { tag, house, who: None, item: None, at: Keeping::Door, up: 0.0, flip: 0.0, day: 0, astray: 60.0, fresh: true };
+        Umbrellas { all: homes.into_iter().zip(TAGS).map(fresh).collect() }
     }
 
     /// The one that is this thing.
@@ -179,19 +183,25 @@ impl Umbrellas {
     #[allow(clippy::too_many_arguments)]
     pub fn step(&mut self, world: &World, weather: &Weather, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, clock: f64, dt: f32) {
         let air = Blowing { weather, wind: weather.wind(clock), clock, dt };
-        for u in &mut self.all {
+        // Coming out into the rain with nothing over them.
+        let wet: Vec<usize> = (0..people.len())
+            .filter(|&i| {
+                let p = &people[i];
+                p.rain > DRIZZLE && p.outdoors() && p.free() && p.brolly.is_none() && p.basket.is_none() && p.target != Some(Target::Home)
+            })
+            .collect();
+        for n in 0..self.all.len() {
+            let along = self.all[..n].iter().filter(|u| u.at == Keeping::Door && u.house == self.all[n].house).count();
+            let u = &mut self.all[n];
             if u.item.is_none_or(|k| items.get(k).is_none_or(|it| it.tag != u.tag)) {
                 u.item = items.iter().position(|it| it.tag == u.tag);
             }
-            if u.who.is_none_or(|i| people.get(i).is_none_or(|p| p.name != u.name)) {
-                u.who = people.iter().position(|p| p.name == u.name);
-            }
-            let (Some(k), Some(i)) = (u.item, u.who) else { continue };
-            let had = aboard(items, k);
-            // Whoever they are standing talking to gets half of it.
-            let friend = people[i].talk.filter(|t| !t.passing).and_then(|t| people.get(t.with)).filter(|q| q.brolly.is_none() && q.outdoors()).map(|q| q.at());
-            u.follow(k, world, &mut people[i], friend, &mut items[k], rover, had, &air);
-            people[i].keeps_brolly = u.at == Keeping::Door;
+            let Some(k) = u.item else { continue };
+            let had = u.at == Keeping::Loose && aboard(items, k);
+            u.follow(k, world, people, &wet, 0.78 + 0.17 * along as f32, &mut items[k], rover, had, &air);
+        }
+        for p in people.iter_mut() {
+            p.keeps_brolly = p.under().is_some_and(|h| self.all.iter().any(|u| u.house == h && u.at == Keeping::Door));
         }
     }
 }
@@ -217,8 +227,8 @@ fn toward(from: f32, to: f32, by: f32) -> f32 {
 
 impl Umbrella {
     #[allow(clippy::too_many_arguments)]
-    fn follow(&mut self, k: usize, world: &World, p: &mut Resident, friend: Option<Vec2>, it: &mut Item, rover: &Rover, had: bool, air: &Blowing) {
-        if let Some(home) = p.under().and_then(|h| by_the_door(world, h, 0.78)) {
+    fn follow(&mut self, k: usize, world: &World, people: &mut [Resident], wet: &[usize], along: f32, it: &mut Item, rover: &Rover, had: bool, air: &Blowing) {
+        if let Some(home) = by_the_door(world, self.house, along) {
             it.home = home;
         }
         if std::mem::take(&mut self.fresh) {
@@ -228,7 +238,8 @@ impl Umbrella {
         let today = (air.clock / 86_400.0) as u32;
         if self.day != today && air.clock.rem_euclid(86_400.0) > DAWN {
             self.day = today;
-            if self.at == Keeping::Loose && !had && p.basket.is_none() && it.pos.distance(rover.pos) > 40.0 {
+            let after = people.iter().any(|p| p.basket.is_some_and(|b| b.item == k));
+            if self.at == Keeping::Loose && !had && !after && it.pos.distance(rover.pos) > 40.0 {
                 self.at = Keeping::Door;
             }
         }
@@ -237,21 +248,30 @@ impl Umbrella {
                 (self.up, self.flip) = (0.0, 0.0);
                 let home = it.home;
                 set(it, home);
-                if p.outdoors() && p.free() && p.rain > DRIZZLE && p.at().distance(p.door) < 1.5 {
-                    self.at = Keeping::Hand;
-                    p.brolly = Some(Brolly::of(k));
+                let step = rooms::doorstep(&world.obstacles[self.house]);
+                if let Some(&i) = wet.iter().find(|&&i| people[i].brolly.is_none() && people[i].at().distance(step) < 1.5) {
+                    (self.at, self.who) = (Keeping::Hand, Some(i));
+                    people[i].brolly = Some(Brolly::of(k));
                 }
             }
-            Keeping::Hand => self.in_hand(k, p, friend, it, air),
+            Keeping::Hand => {
+                let Some(i) = self.who else {
+                    self.at = Keeping::Door;
+                    return;
+                };
+                // Whoever they are standing talking to gets half of it.
+                let friend = people[i].talk.filter(|t| !t.passing).and_then(|t| people.get(t.with)).filter(|q| q.brolly.is_none() && q.outdoors()).map(|q| q.at());
+                self.in_hand(k, &mut people[i], friend, it, air);
+            }
             Keeping::Loose => {
                 self.up = 1.0;
-                self.astray(k, world, p, it, rover, had, air);
+                self.astray(k, world, people, wet, it, rover, had, air);
                 if self.at == Keeping::Loose && !it.carried {
                     // Along the ground there is less of it, except in a gust.
                     // The one that took it goes some of the way with it.
                     let took = ((7.0 - self.astray) / 3.0).clamp(0.0, 1.0);
                     let blow = air.wind * (0.2 + 0.55 * air.weather.gust(air.clock, it.pos.xz()).max(took)) * if had { 0.3 } else { 1.0 };
-                    if !had && self.touched < 0.3 {
+                    if !had && shopping::against(rover, it) {
                         // Its ribs are hooked on the rover, and it is out of the wind there.
                         it.vel *= (-3.5 * air.dt).exp();
                         it.ang *= (-3.5 * air.dt).exp();
@@ -270,9 +290,9 @@ impl Umbrella {
             // It has gone out of their hands, or the clock has been put on.
             if !it.carried {
                 self.at = Keeping::Loose;
-                (self.rode, self.touched, self.astray) = (false, f32::MAX, 0.0);
+                self.astray = 0.0;
             } else if !p.outdoors() {
-                self.at = Keeping::Door;
+                self.stand_by(p);
             } else if p.free() {
                 p.brolly = Some(Brolly::of(k));
             }
@@ -288,7 +308,7 @@ impl Umbrella {
         if !p.outdoors() {
             (self.up, self.flip) = (0.0, 0.0);
             p.brolly = None;
-            self.at = Keeping::Door;
+            self.stand_by(p);
             return;
         }
         b.blow = air.wind * (0.62 + 0.78 * air.weather.gust(air.clock, p.at()));
@@ -319,37 +339,51 @@ impl Umbrella {
         }
     }
 
+    /// Shut, by the door of whichever house they have gone into.
+    fn stand_by(&mut self, p: &Resident) {
+        self.at = Keeping::Door;
+        self.house = p.under().unwrap_or(self.house);
+    }
+
     /// Out in the world by itself.
     #[allow(clippy::too_many_arguments)]
-    fn astray(&mut self, k: usize, world: &World, p: &mut Resident, it: &mut Item, rover: &Rover, had: bool, air: &Blowing) {
-        self.touched += air.dt;
+    fn astray(&mut self, k: usize, world: &World, people: &mut [Resident], wet: &[usize], it: &mut Item, rover: &Rover, had: bool, air: &Blowing) {
         self.astray += air.dt;
-        if had || shopping::against(rover, it) {
-            self.touched = 0.0;
-        }
-        self.rode |= had;
-        if p.brolly.is_some_and(|b| b.item == k) {
-            // Whose doing was it that they have it back?
-            if self.rode || self.touched < LATELY && it.pos.distance(rover.pos) < 9.0 {
-                p.wave = 2.2;
-            }
-            self.at = Keeping::Hand;
-            return;
-        }
         // Fished out of the sea and stood back where it lives.
         if it.pos.distance(it.home.0) < 0.1 {
             self.at = Keeping::Door;
             return;
         }
-        if p.basket.is_some() || p.body.is_some() || it.carried || !p.free() || p.put_off > 0.0 || p.brolly.is_some() {
+        // Somebody is after it, or has it.
+        if let Some(i) = people.iter().position(|p| p.basket.is_some_and(|b| b.item == k) || p.brolly.is_some_and(|b| b.item == k)) {
+            self.who = Some(i);
+            if people[i].brolly.is_some() {
+                self.at = Keeping::Hand;
+            }
             return;
         }
-        // They had given it up, and there it is.
-        let there = it.vel.length() < 0.6 && (it.pos.y - p.pos.y).abs() < 2.5 && !shopping::afloat(world, it) && (!had || rover.vel.length() < 0.35);
         let awake = (6.0 * 3600.0..22.0 * 3600.0).contains(&air.clock.rem_euclid(86_400.0));
-        if there && awake && it.pos.xz().distance(p.at()) < SPOTTED {
-            p.basket = Some(shopping::Basket::of(k));
-            p.doing = Doing::Chasing;
+        if !awake || it.carried || it.vel.length() > 0.6 || shopping::afloat(world, it) || had && rover.vel.length() > 0.35 {
+            return;
+        }
+        // Whoever lost it, if they come across it again. Later on, anybody getting wet.
+        let could = |&i: &usize| {
+            let p = &people[i];
+            p.free() && p.basket.is_none() && p.body.is_none() && p.brolly.is_none() && p.after().is_none() && p.put_off <= 0.0 && (it.pos.y - p.pos.y).abs() < 2.5 && it.pos.xz().distance(p.at()) < SPOTTED
+        };
+        let others = wet.iter().copied().filter(|_| self.astray > LOST);
+        if let Some(i) = self.who.into_iter().chain(others).find(could) {
+            people[i].basket = Some(shopping::Basket::of(k));
+            people[i].doing = Doing::Chasing;
+            self.who = Some(i);
+            return;
+        }
+        // Or it is on somebody's step.
+        let gap = |i: &usize| people[*i].under().map_or(f32::MAX, |h| rooms::doorstep(&world.obstacles[h]).distance(it.pos.xz()));
+        let home = |i: &usize| !people[*i].outdoors() && people[*i].guest.is_none() && people[*i].basket.is_none() && gap(i) < DOORSTEP;
+        if let Some(i) = (0..people.len()).filter(home).min_by(|a, b| gap(a).total_cmp(&gap(b))) {
+            people[i].fetch_in(world, k);
+            self.who = Some(i);
         }
     }
 }

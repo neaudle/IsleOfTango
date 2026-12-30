@@ -14,6 +14,7 @@ cargo run -p tango_core --example airtime -- 3
 cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example lapse -- 8
 cargo run --release -p tango_core --example wood -- 3
+cargo run --release -p tango_core --example larder -- 2
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example ledges
@@ -31,6 +32,8 @@ leave the fingerprint as it was.
 `wood DAYS` runs the island on with the rover parked and prints how much firewood is by the
 houses, on the shore and at sea. A few houses run out of an evening and nearly all are stocked
 again by the next afternoon. Run it after changing how much is burnt or washed in.
+`larder DAYS` does the same for cabbages and umbrellas: how many are on the stall and on tables, how
+many households have had one, and who saw to the patch.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
 surface, and finds the steepest slope it climbs there. Run it before and after touching
 the rover. `feel road NAME [CRUISE]` drives one road both ways and says how fast it

@@ -309,7 +309,7 @@ impl Game {
             let gap = |i: &usize| self.people[*i].at().distance(at);
             let fit = |i: &usize| {
                 let p = &self.people[*i];
-                p.outdoors() && !p.young && !p.sheltering && p.basket.is_none() && matches!(p.doing, Doing::Walking | Doing::At(_)) && p.talk.is_none() && !errands.busy(*i) && !self.chores.iter().any(|c| c.who == *i)
+                p.outdoors() && !p.young && !p.sheltering && p.basket.is_none() && matches!(p.doing, Doing::Walking | Doing::At(_)) && p.talk.is_none() && !errands.busy(*i) && !self.engaged(*i)
             };
             (0..self.people.len()).filter(fit).filter(|i| gap(i) < far).min_by(|a, b| gap(a).total_cmp(&gap(b)))
         };
@@ -344,7 +344,7 @@ impl Game {
             let taken: Vec<Put> = errands.all.iter().map(|e| e.to).collect();
             let free = |i: &usize| {
                 let p = &self.people[*i];
-                !p.outdoors() && !p.young && idle(p) && !self.hearth.been.contains(i) && !errands.busy(*i) && !self.chores.iter().any(|c| c.who == *i)
+                !p.outdoors() && !p.young && idle(p) && !self.hearth.been.contains(i) && !errands.busy(*i) && !self.engaged(*i)
             };
             let walk = |i: &usize| self.people[*i].door.distance(fire);
             if let Some(&item) = wood.iter().filter(lies).min_by(|a, b| nearest(a).total_cmp(&nearest(b)))
@@ -388,7 +388,7 @@ impl Game {
         let fit = |i: &usize| {
             let p = &self.people[*i];
             // Worth it only with the walk there and an hour by it still to come.
-            idle(p) && !late(p, fire, minute + 60.0 + p.at().distance(fire) * AMBLE) && !p.young && gap(i) < DRAWS && !self.chores.iter().any(|c| c.who == *i)
+            idle(p) && !late(p, fire, minute + 60.0 + p.at().distance(fire) * AMBLE) && !p.young && gap(i) < DRAWS && !self.engaged(*i)
         };
         if let Some(i) = (0..self.people.len()).filter(fit).min_by(|a, b| gap(a).total_cmp(&gap(b))) {
             self.people[i].drawn = Some(seat);

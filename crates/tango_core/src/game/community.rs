@@ -55,9 +55,10 @@ impl Game {
             let q = r.rot.inverse() * (items[i].pos - r.pos);
             held == Some(i) || r.spec.over_lid(q) && items[i].vel.distance(r.vel) < 1.0
         };
+        people::thanks::credit(&mut self.items, r, aboard, STEP);
         self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP);
         self.umbrellas.step(&self.world, &self.weather, &mut self.people, &mut self.items, r, aboard, self.clock, STEP);
-        self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP);
+        self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock);
     }
 
     pub(super) fn step_otters(&mut self) {

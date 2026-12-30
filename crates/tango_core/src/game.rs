@@ -67,6 +67,8 @@ pub struct Game {
     #[serde(skip)]
     pub works: Vec<crate::works::Work>,
     pub(crate) works_timer: f32,
+    /// Who is putting up which board.
+    pub(crate) building: crate::errand::Errands,
     /// The evening fire, and the wood for it.
     pub hearth: crate::hearth::Hearth,
     /// The firewood by the houses.
@@ -103,16 +105,17 @@ impl Game {
         let mut game = Game {
             kickabouts: crate::people::kickabout::Kickabouts::new(&world),
             otters: crate::otters::Otters::new(&world),
-            shopping: crate::people::shopping::Shopping::new(&world),
+            shopping: crate::people::shopping::Shopping::new(&world, &people),
             garden: crate::garden::Garden::new(&world, &mut items, clock),
             tracks: tracks::Tracks::new(),
-            umbrellas: crate::people::brolly::Umbrellas::new(),
+            umbrellas: crate::people::brolly::Umbrellas::new(&world, &people),
             lit: Default::default(),
             weather: Weather::new(world.seed),
             sky: Sky::FAIR,
             chores: Vec::new(),
             works: crate::works::all(&world),
             works_timer: 0.0,
+            building: Default::default(),
             hearth: crate::hearth::Hearth::new(&world, &items, clock),
             woodpiles: crate::woodpiles::Woodpiles::new(&world, &people),
             people,

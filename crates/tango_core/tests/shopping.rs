@@ -7,7 +7,7 @@
 use tango_core::cargo::ItemKind;
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
-use tango_core::people::shopping::{SHOPPERS, Whereabouts};
+use tango_core::people::shopping::Whereabouts;
 use tango_core::people::{self, Doing};
 use tango_core::rover::Controls;
 use tango_core::island;
@@ -51,7 +51,8 @@ fn until(game: &mut Game, most: f32, what: &str, so: impl Fn(&Game) -> bool) -> 
 }
 
 fn at(game: &Game, name: &str) -> Whereabouts {
-    game.shopping.all.iter().find(|c| c.name == name).unwrap().at
+    let house = game.people[who(game, name)].house.unwrap();
+    game.shopping.all.iter().find(|c| c.house == house).unwrap().at
 }
 
 /// Runa on her way home, some way from the stall.
@@ -101,7 +102,6 @@ fn an_empty_stall_brings_nobody_out_and_a_full_one_does() {
 fn left_alone_everybody_gets_their_cabbage_home() {
     // Everybody's trip by itself, side by side, with the clock at the start of it.
     let trips = [("Gorm", 13.95), ("Marit", 15.3), ("Runa", 10.1), ("Torvi", 16.3), ("Alma", 11.2), ("Birger", 12.4), ("Sten", 9.6), ("Vigdis", 14.7)];
-    assert_eq!(trips.len(), SHOPPERS.len());
     let ends: Vec<(usize, Whereabouts)> = std::thread::scope(|s| trips.map(|(name, hour)| s.spawn(move || trip(name, hour))).map(|t| t.join().unwrap()).to_vec());
     // Nothing knocked into anybody, so nobody dropped one.
     assert!(ends.iter().all(|end| *end == (0, Whereabouts::Home)), "{ends:?}");
@@ -189,19 +189,45 @@ fn one_brought_back_to_the_door_is_fetched_in() {
     }
     game.items[c].pos = tango_core::cargo::rack_centre(&game.rover) + Vec3::Y * 0.12;
     game.items[c].kick(Vec3::ZERO);
-    until(&mut game, 60.0, "took it", |g| g.people[p].carrying == Some(c));
-    until(&mut game, 1.0, "told", |g| g.people[p].wave > 0.0);
+    // Whoever of them is in will do.
+    until(&mut game, 60.0, "took it", |g| g.people.iter().any(|q| q.house == g.people[p].house && q.carrying == Some(c)));
+    until(&mut game, 1.0, "told", |g| g.people.iter().any(|q| q.carrying == Some(c) && q.wave > 0.0));
 }
 
 #[test]
-fn a_cabbage_from_anywhere_is_welcome_where_there_is_none() {
+fn a_cabbage_from_anywhere_is_welcome_at_any_door_with_none_in() {
+    std::thread::scope(|s| {
+        for name in ["Sten", "Hedda", "Bram", "Corin"] {
+            s.spawn(move || bring_one(name));
+        }
+    });
+}
+
+fn bring_one(name: &str) {
     let mut game = day(7.0);
-    let p = who(&game, "Sten");
+    let p = who(&game, name);
     let door = game.people[p].door;
     let c = game.garden.plants[0].item.unwrap();
     let open = |s: &Vec2| (-2..=2).all(|x| (-2..=2).all(|z| game.people[p].can_stand(&game.world, *s + Vec2::new(x as f32, z as f32) * 0.35)));
     let spot = (0..64).map(|k| door + Vec2::from_angle(k as f32 * 0.2) * (2.8 + (k / 32) as f32 * 1.5)).filter(open).min_by(|a, b| game.world.slope_at(a.x, a.y).total_cmp(&game.world.slope_at(b.x, b.y))).unwrap();
     game.place_rover(spot, 0.0);
     game.items[c].stand(tango_core::cargo::rack_centre(&game.rover) + Vec3::Y * 0.12, Default::default());
-    until(&mut game, 90.0, "taken it in", |g| at(g, "Sten") == Whereabouts::Home);
+    until(&mut game, 90.0, "taken it in", |g| at(g, name) == Whereabouts::Home);
+}
+
+#[test]
+fn dinner_goes_round_the_whole_village() {
+    // Whoever had one yesterday lets somebody else go first.
+    let mut game = day(10.0);
+    let today = game.day();
+    let (lucky, rest) = game.shopping.all.split_at_mut(20);
+    lucky.iter_mut().for_each(|c| c.day = today - 1);
+    let waiting: Vec<usize> = rest.iter().map(|c| c.house).collect();
+    for p in &mut game.people {
+        (p.drawn, p.basket) = (None, None);
+    }
+    people::settle(&mut game.people, &game.world, game.clock);
+    game.tick(&IDLE, 1.0 / 30.0);
+    let going: Vec<usize> = game.people.iter().filter(|p| p.drawn.is_some_and(|s| s.act == people::Act::Shop)).filter_map(|p| p.house).collect();
+    assert!(going.len() == 2 && going.iter().all(|h| waiting.contains(h)), "{going:?}");
 }

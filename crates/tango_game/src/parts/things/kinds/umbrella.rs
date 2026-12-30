@@ -29,16 +29,20 @@ struct Canopy {
 
 /// Each one's two colours, and that of its patch.
 fn cloth(tag: &str) -> [u32; 3] {
-    match tag {
-        "dagny-umbrella" => [0xd09a3a, 0xe6c77d, 0x8a4b3a],
-        "fen-umbrella" => [0x5d7d4c, 0x86a066, 0xd9c79a],
-        "haru-umbrella" => [0xdb6f4a, 0xf0dfc0, 0x3d6a70],
-        "hesper-umbrella" => [0x4a4568, 0x6f6893, 0xd4b45c],
-        "iver-umbrella" => [0x3a4650, 0x4b5a64, 0xb65a3c],
-        "mirren-umbrella" => [0x2f7a78, 0xd9e0c8, 0xd98a4a],
-        "pell-umbrella" => [0xc05a72, 0xe9b9a8, 0x587a5a],
-        _ => [0xc9562e, 0xd98a45, 0x5b7550],
-    }
+    const CLOTHS: [[u32; 3]; 8] = [
+        [0xd09a3a, 0xe6c77d, 0x8a4b3a],
+        [0x5d7d4c, 0x86a066, 0xd9c79a],
+        [0xdb6f4a, 0xf0dfc0, 0x3d6a70],
+        [0x4a4568, 0x6f6893, 0xd4b45c],
+        [0x3a4650, 0x4b5a64, 0xb65a3c],
+        [0x2f7a78, 0xd9e0c8, 0xd98a4a],
+        [0xc05a72, 0xe9b9a8, 0x587a5a],
+        [0xc9562e, 0xd98a45, 0x5b7550],
+    ];
+    // The same cloth comes round again with a different patch.
+    let k = tag.bytes().last().map_or(0, |b| (b - b'a') as usize);
+    let [a, b, _] = CLOTHS[k % CLOTHS.len()];
+    [a, b, CLOTHS[(k + k / CLOTHS.len() * 3) % CLOTHS.len()][2]]
 }
 
 /// How far down the cloth is, `r` of the way out to the rim.

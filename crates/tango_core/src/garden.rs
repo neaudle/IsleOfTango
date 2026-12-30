@@ -9,8 +9,9 @@
 //!
 //! Left to itself the ground is poor. Kelp off the tide line is what does it
 //! good: what it is laid by comes on several times as fast and goes on growing
-//! after it is ripe. The gardener fetches it a hank at a time and takes what is
-//! ripe down to the stall. Nobody minds who does either, so a hank dropped on a
+//! after it is ripe. Whoever is nearest with nothing better to do fetches it a hank
+//! at a time and takes what is ripe down to the stall, so it is mostly the same
+//! few neighbours. Nobody minds who does either, so a hank dropped on a
 //! bed by a claw is as good as one laid there by hand, and a cabbage off the
 //! hill put down by the stall is as good as one that never left.
 //!
@@ -20,14 +21,12 @@
 use crate::cargo::{Item, ItemKind};
 use crate::errand::{Errand, Errands};
 use crate::game::Game;
-use crate::people::{Chore, Doing, Put};
+use crate::people::{Chore, Put};
 use crate::tide;
 use crate::world::{Look, Obstacle, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use std::sync::Arc;
 
-/// Whose patch it is.
-pub const GARDENER: &str = "Kaede";
 const BEDS: usize = 2;
 const ROW: usize = 4;
 /// How many it has room for.
@@ -58,11 +57,13 @@ const MOST: f32 = 40.0;
 /// What was in the ground when the island was found, by size, m.
 const SOWN: [f32; PLANTS] = [0.112, 0.045, 0.092, 0.07, 0.03, 0.082, 0.056, 0.102];
 
-/// Hours of the day the gardener is at it, and those for going down to the shore.
+/// Hours of the day anybody is at it, and those for going down to the shore.
 const AWAKE: std::ops::Range<f32> = 6.5..20.0;
 const SHORE: std::ops::Range<f32> = 8.0..17.0;
 /// Things this near the patch have arrived, m.
 const HERE: f32 = 13.0;
+/// How far off somebody lives who would see to it, m.
+const NEIGHBOURS: f32 = 90.0;
 /// How far down the shore is worth it for one hank, m from the patch.
 const AFIELD: f32 = 230.0;
 /// How many hanks a tide brings in, and what a gale adds.
@@ -187,8 +188,8 @@ pub struct Garden {
     /// Which hanks are out at sea, and the last high water that brought any in.
     adrift: Vec<usize>,
     tide: i64,
-    /// What the gardener is seeing to: one thing at a time.
-    errands: Errands,
+    /// What somebody is seeing to: one thing at a time.
+    pub(crate) errands: Errands,
     /// Cabbages nobody is minding, and since when.
     strays: Vec<(usize, f64)>,
     #[serde(skip)]
@@ -356,14 +357,9 @@ impl Game {
         for plant in &mut self.garden.plants[s * SHARE..(s + 1) * SHARE] {
             plant.feed = (plant.feed + LASTS).min(MOST);
         }
+        self.good_turn(item);
         bury(&mut self.items[item]);
         self.garden.adrift.push(item);
-        // The rover's doing, if it is stood there, and that gets a wave.
-        if self.rover.pos.xz().distance(site.middle) < 6.0
-            && let Some(p) = self.people.iter_mut().find(|p| p.name == GARDENER && p.outdoors() && p.at().distance(at.xz()) < 20.0 && p.carrying.is_none())
-        {
-            p.wave = 1.8;
-        }
     }
 
     /// Lost on the hill and nobody the wiser: sooner or later it is only good
@@ -393,16 +389,15 @@ impl Game {
         !buried(it) && !self.garden.growing(i) && !self.shopping.minds(i) && site.on_stall(it).is_none()
     }
 
-    /// What the gardener does next, or is in the middle of.
+    /// What wants doing next, or what somebody is in the middle of.
     fn tend(&mut self, site: &Site, dt: f32) {
-        let Some(who) = self.people.iter().position(|p| p.name == GARDENER) else { return };
         let hour = self.minute_of_day() / 60.0;
         let night = !AWAKE.contains(&hour);
         if night {
             self.garden.errands.try_again();
         }
         // Where it goes: a hank is dug in, and a cabbage stays on the stall.
-        let there = |e: &Errand| self.items[e.item].carried && self.people[who].carrying != Some(e.item) && self.items[e.item].pos.distance(e.to.at) < 0.02;
+        let there = |e: &Errand| self.items[e.item].carried && self.people[e.who].carrying != Some(e.item) && self.items[e.item].pos.distance(e.to.at) < 0.02;
         if let Some(e) = self.garden.errands.all.iter().copied().find(there) {
             self.garden.errands.all.clear();
             if self.items[e.item].kind == ItemKind::Kelp {
@@ -413,14 +408,10 @@ impl Game {
         let mut errands = std::mem::take(&mut self.garden.errands);
         errands.keep(&self.people, &self.items, dt, |e| self.aboard(e.item) && (e.far || self.rover.vel.length() > 0.5));
         self.garden.errands = errands;
-        let p = &self.people[who];
         if self.garden.errands.all.is_empty()
             && !night
-            && !p.sheltering
-            && p.carrying.is_none()
-            && p.basket.is_none()
-            && matches!(p.doing, Doing::Indoors | Doing::Walking | Doing::At(_))
             && let Some((item, to, far)) = self.next_job(site, hour)
+            && let Some(who) = self.nearest_hands(site.middle, NEIGHBOURS, true)
         {
             self.garden.errands.all.push(Errand::new(who, item, to, far));
         }

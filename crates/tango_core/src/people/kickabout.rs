@@ -263,7 +263,7 @@ impl Match {
         if reach {
             if was_lost && self.robbed && at.distance(rover.pos) < 6.0 {
                 for p in people.iter_mut().filter(|p| playing_at(p, &self.pitch)) {
-                    p.wave = 2.4;
+                    thanks::say(p);
                 }
             }
             (self.missing, self.since, self.robbed) = (0.0, None, false);
@@ -318,7 +318,7 @@ impl Match {
                 let mine = self.sides.iter().any(|(j, s)| *j == i && *s == side);
                 let p = &mut people[i];
                 if ours {
-                    p.wave = 2.0;
+                    thanks::say(p);
                 }
                 if mine || ours {
                     p.doing = Doing::Cheering(0.0);

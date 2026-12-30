@@ -3,23 +3,24 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Things the village is building. A work is a list of places for boards, in
-//! the order they go up, and somebody whose job it is. Whatever board comes
-//! near enough goes up in the next free place, however it got there, and it
+//! the order they go up. Whatever board comes near enough is nailed up by
+//! whoever is nearest with nothing better to do, in the next free place, however it got there, and it
 //! is the very same board from then on: what is built is made of what was
 //! brought, so there is nothing else to remember about it.
 //!
 //! The first is a roof over the benches at the evening fire. Each board keeps
 //! the rain off what is under it, and people stay out for that.
 //!
-//! The second is the bridge at the Gut (`island/nab.rs`). It is nobody's job, so
-//! Chompy lays those boards. Let go of on the deck near a free place, one slides
+//! The second is the bridge at the Gut (`island/nab.rs`). Its boards want no
+//! nails (`Put::fix`), so Chompy can lay them. Let go of on the deck near a free place, one slides
 //! along into it.
 //!
 //! For another one add it to `all`, with its posts and beams in `frame`.
 
 use crate::cargo::{Item, ItemKind};
+use crate::errand::Errand;
 use crate::game::Game;
-use crate::people::{Chore, Put};
+use crate::people::Put;
 use crate::rover::STEP;
 use crate::world::{Look, Obstacle, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -37,8 +38,10 @@ const BEHIND: f32 = -1.05;
 /// Half the thickness of a post or a beam, and how far out the posts are, m.
 const TIMBER: f32 = 0.05;
 const POSTS: f32 = 1.12;
-/// How near a board has to be before anybody goes for it, m.
+/// How near a board has to be before anybody goes for it, and how far off
+/// somebody at home is who would, m.
 const NEARBY: f32 = 30.0;
+const NEIGHBOURS: f32 = 90.0;
 /// How far off its place a loose one still slides home from: along the deck,
 /// upwards and across, m, and how fast it goes, m/s and share of a turn.
 const SLIDES_IN: Vec3 = Vec3::new(1.9, 0.55, 0.6);
@@ -47,8 +50,6 @@ const SLIDES: f32 = 2.4;
 const NAILS: f32 = 2.6;
 
 pub struct Work {
-    /// Whose job it is. Nobody's, if it is empty: then it is up to the rover.
-    pub by: &'static str,
     pub centre: Vec2,
     pub places: Vec<Put>,
 }
@@ -89,7 +90,7 @@ pub fn frame(fire: &Obstacle) -> Vec<Obstacle> {
 /// Everything there is to build on this island.
 pub fn all(world: &World) -> Vec<Work> {
     let gap = crate::island::nab::gap(world);
-    let bridge = gap.get(gap.len() / 2).map(|middle| Work { by: "", centre: middle.at.xz(), places: gap.clone() });
+    let bridge = gap.get(gap.len() / 2).map(|middle| Work { centre: middle.at.xz(), places: gap.clone() });
     let Some(fire) = world.obstacles.iter().find(|o| o.look == Look::Brazier) else { return bridge.into_iter().collect() };
     let thick = ItemKind::Plank.build().0.y;
     let fall = ((FRONT.y - BACK.y) / (FRONT.x - BACK.x)).atan();
@@ -106,10 +107,16 @@ pub fn all(world: &World) -> Vec<Work> {
             }
         })
     });
-    [Work { by: "Maro", centre: fire.centre.xz(), places: places.collect() }].into_iter().chain(bridge).collect()
+    [Work { centre: fire.centre.xz(), places: places.collect() }].into_iter().chain(bridge).collect()
 }
 
 impl Work {
+    /// Whether its boards need nailing, and so somebody's hands. Otherwise they
+    /// only have to be laid.
+    pub fn nailed(&self) -> bool {
+        self.places.first().is_some_and(|put| put.fix > 0.0)
+    }
+
     /// The board that is up in this place.
     pub fn board(&self, place: usize, items: &[Item]) -> Option<usize> {
         let put = &self.places[place];
@@ -139,10 +146,10 @@ impl Game {
         self.works.iter().any(|w| w.covers(at, &self.items))
     }
 
-    /// Where a board would go from here in something that is nobody's job: the
+    /// Where a board would go from here where it only has to be laid: the
     /// nearest free place to a point.
     pub fn free_place(&self, near: Vec3) -> Option<Put> {
-        let open = self.works.iter().filter(|w| w.by.is_empty() && w.centre.distance(near.xz()) < NEARBY);
+        let open = self.works.iter().filter(|w| !w.nailed() && w.centre.distance(near.xz()) < NEARBY);
         open.flat_map(|w| (0..w.places.len()).filter(|&k| w.board(k, &self.items).is_none()).map(|k| w.places[k]))
             .min_by(|a, b| a.at.distance(near).total_cmp(&b.at.distance(near)))
     }
@@ -171,6 +178,7 @@ impl Game {
             }
             let step = SLIDES * STEP;
             if left <= step {
+                self.good_turn(i);
                 self.items[i].stand(put.at, put.lie);
                 self.items[i].carried = true;
             } else {
@@ -184,7 +192,7 @@ impl Game {
 
     /// Tell the ground which planks of the bridge there are.
     pub(crate) fn see_what_is_laid(&self) {
-        let Some(bridge) = self.works.iter().find(|w| w.by.is_empty()) else { return };
+        let Some(bridge) = self.works.iter().find(|w| !w.nailed()) else { return };
         let places = (0..bridge.places.len()).filter(|&k| bridge.board(k, &self.items).is_some());
         self.world.set_laid(places.fold(0, |all, k| all | 1 << k));
     }
@@ -199,8 +207,6 @@ impl Game {
         self.works_timer = crate::hearth::BEAT;
         self.chores.clear();
         self.see_what_is_laid();
-        // By day the builder comes out for a board that has turned up.
-        let day = self.light() > crate::game::DUSK;
         // One that is up nowhere was let go of half way there.
         for i in 0..self.items.len() {
             let it = &self.items[i];
@@ -210,23 +216,39 @@ impl Game {
                 self.items[i].wake();
             }
         }
-        for work in &self.works {
-            // One being nailed is not up until it has been let go of.
-            let held = |i: usize| self.people.iter().any(|p| p.carrying == Some(i));
-            let next = (0..work.places.len()).find(|&k| work.board(k, &self.items).is_none_or(held));
-            let who = self.people.iter().position(|p| p.name == work.by);
-            for i in 0..self.items.len() {
-                let it = &self.items[i];
-                if it.kind != ItemKind::Plank || it.carried && !self.people.iter().any(|p| p.carrying == Some(i)) {
-                    continue;
-                }
-                let (Some(who), Some(k)) = (who, next) else { continue };
-                if it.pos.xz().distance(work.centre) < NEARBY {
-                    self.chores.push(Chore { who, item: i, to: work.places[k], far: day });
-                }
-            }
-        }
+        self.nail_up();
         self.step_hearth(crate::hearth::BEAT);
         self.step_garden(crate::hearth::BEAT);
+    }
+
+    /// Who puts up which board, and where.
+    fn nail_up(&mut self) {
+        let mut errands = std::mem::take(&mut self.building);
+        let held = |i: usize| self.people.iter().any(|p| p.carrying == Some(i));
+        let still = self.rover.vel.length() < 0.35;
+        errands.keep(&self.people, &self.items, crate::hearth::BEAT, |e| self.aboard(e.item) && !still);
+        self.building = errands;
+        // By day somebody comes out of the house for a board that has turned up.
+        let day = self.light() > crate::game::DUSK;
+        if !day {
+            self.building.try_again();
+        }
+        let mut found = Vec::new();
+        for work in self.works.iter().filter(|w| w.nailed()) {
+            let spoken = |put: &Put| self.building.all.iter().any(|e| e.to == *put);
+            // One being nailed is not up until it has been let go of.
+            let Some(k) = (0..work.places.len()).find(|&k| work.board(k, &self.items).is_none_or(held) && !spoken(&work.places[k])) else { continue };
+            let gap = |i: &usize| self.items[*i].pos.xz().distance(work.centre);
+            let lies = |i: &usize| {
+                let it = &self.items[*i];
+                it.kind == ItemKind::Plank && !it.carried && it.vel.length() < 0.35 && gap(i) < NEARBY && (still || !self.aboard(*i)) && !self.building.spoken(*i)
+            };
+            let Some(item) = (0..self.items.len()).filter(lies).min_by(|a, b| gap(a).total_cmp(&gap(b))) else { continue };
+            if let Some(who) = self.nearest_hands(self.items[item].pos.xz(), NEIGHBOURS, day) {
+                found.push(Errand::new(who, item, work.places[k], true));
+            }
+        }
+        self.building.all.extend(found);
+        self.chores.extend(self.building.all.iter().map(Errand::chore));
     }
 }

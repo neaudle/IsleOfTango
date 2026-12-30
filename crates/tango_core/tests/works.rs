@@ -33,8 +33,8 @@ fn until_up(game: &mut Game, boards: usize, most: f32) {
         }
         wait(game, 1.0);
     }
-    let maro = game.people.iter().find(|p| p.name == "Maro").unwrap();
-    panic!("{} up after {most} s, not {boards}: Maro is {:?} at {}", up(game), maro.doing, maro.at());
+    let busy: Vec<_> = game.people.iter().filter(|p| p.after().is_some()).map(|p| (p.name, p.doing, p.at())).collect();
+    panic!("{} up after {most} s, not {boards}: {busy:?}", up(game));
 }
 
 /// Put every board up, by magic.
@@ -51,7 +51,7 @@ fn finish(game: &mut Game) {
 #[test]
 fn a_board_brought_on_the_rover_goes_up_and_it_is_the_same_one() {
     let mut game = new_game();
-    // What was lying by it he sees to himself, and then he is out of boards.
+    // What was lying by it the neighbours see to, and then they are out of boards.
     assert_eq!(up(&game), 3);
     until_up(&mut game, 5, 180.0);
     wait(&mut game, 20.0);
@@ -64,7 +64,7 @@ fn a_board_brought_on_the_rover_goes_up_and_it_is_the_same_one() {
     game.items[board].stand(at, rot);
     until_up(&mut game, 6, 180.0);
     assert_eq!(game.works[0].board(5, &game.items), Some(board));
-    // It stays there, and there is nothing in his hands.
+    // It stays there, and there is nothing in anybody's hands.
     wait(&mut game, 30.0);
     assert_eq!(game.works[0].board(5, &game.items), Some(board));
     assert!(game.people.iter().all(|p| p.carrying != Some(board)));

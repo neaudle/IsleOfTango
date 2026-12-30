@@ -12,8 +12,12 @@ use std::collections::BinaryHeap;
 
 /// The size of a step on the ground plan, m.
 const CELL: f32 = 0.5;
+/// And one for getting out from between two things that are nearly touching, m.
+const FINE: f32 = 0.15;
 /// How wide of the straight line it will look for a way round, m.
 const MARGIN: f32 = 14.0;
+/// Nearer than this it looks again in smaller steps, if there seemed no way, m.
+const NEAR: f32 = 6.0;
 /// No leg longer than this is worth looking round: the roads do those.
 const FAR: f32 = 140.0;
 /// How much ground it will look over before giving a way up as not there.
@@ -71,24 +75,33 @@ pub(super) fn round(world: &World, from: Vec2, to: Vec2, girth: f32) -> Option<V
     if from.distance(to) > FAR {
         return None;
     }
-    let low = from.min(to) - MARGIN;
-    let size = ((from.max(to) + MARGIN - low) / CELL).ceil();
+    // Between a bench and a post it takes a closer look.
+    let fine = || (from.distance(to) < NEAR).then(|| search(world, from, to, girth, FINE, NEAR)).flatten();
+    search(world, from, to, girth, CELL, MARGIN).or_else(fine)
+}
+
+/// `round`, in steps of `cell` and this far to either side.
+fn search(world: &World, from: Vec2, to: Vec2, girth: f32, cell: f32, margin: f32) -> Option<Vec<Vec2>> {
+    let low = from.min(to) - margin;
+    let size = ((from.max(to) + margin - low) / cell).ceil();
     let (w, d) = (size.x as i32 + 1, size.y as i32 + 1);
-    let at = |i: i32| low + Vec2::new((i % w) as f32, (i / w) as f32) * CELL;
+    let at = |i: i32| low + Vec2::new((i % w) as f32, (i / w) as f32) * cell;
     let near = |p: Vec2| {
-        let c = ((p - low) / CELL).round();
+        let c = ((p - low) / cell).round();
         c.y as i32 * w + c.x as i32
     };
     let (start, goal) = (near(from), near(to));
     // The first square and the last stand for where the two ends really are.
     let spot = |i: i32| if i == start { from } else if i == goal { to } else { at(i) };
-    // Both ends are MARGIN inside the grid. Before searching the whole
+    // Both ends are `margin` inside the grid. Before searching the whole
     // neighbourhood for a way into a blocked yard, check the last step.
     // Use the same clearance as the forward search at both ends.
     let open = |j| {
         let p = at(j);
         let ends = p.distance(from).min(p.distance(to)) < 0.9;
-        fits(world, p, if ends { close(girth) } else { girth + ROOM })
+        // Wedged in somewhere, they can squeeze out again the way they got in.
+        let squeeze = p.distance(from) < 0.45;
+        fits(world, p, if squeeze { close(girth) - 0.05 } else if ends { close(girth) } else { girth + ROOM })
     };
     if start != goal && ![-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1].into_iter().any(|offset| {
         let j = goal + offset;
@@ -145,7 +158,7 @@ pub(super) fn round(world: &World, from: Vec2, to: Vec2, girth: f32) -> Option<V
             if seen[j as usize] != 1 || world.rail_between(spot(i), spot(j)) {
                 continue;
             }
-            let on = here + CELL * if dx != 0 && dz != 0 { std::f32::consts::SQRT_2 } else { 1.0 };
+            let on = here + cell * if dx != 0 && dz != 0 { std::f32::consts::SQRT_2 } else { 1.0 };
             if on < cost[j as usize] {
                 cost[j as usize] = on;
                 came[j as usize] = i;

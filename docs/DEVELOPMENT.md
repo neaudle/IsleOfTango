@@ -147,25 +147,30 @@ before editing generated registrations.
   Two are enough for a game. `cargo/round.rs` moves the ball. Any
   `Item` with a `round()` radius rolls and bounces instead of sliding.
   Check with `cargo test -p tango_core football::`.
-- `people/shopping.rs` is dinner fetched on foot. Everybody in `SHOPPERS` wants a
-  cabbage a day and takes whichever is on the stall. Whoever has gone longest without
-  goes first. With an empty stall nobody goes, and some go without. One brought to
-  their door will do as well. A knock can send it rolling, and
-  they run after it. Check with `cargo test -p tango_core shopping::`.
+- `people/shopping.rs` is dinner fetched on foot. Every household (`Larder`) wants a
+  cabbage a day, and somebody grown up from whichever has gone longest without goes for one. With
+  an empty stall nobody goes, and most go without. One brought to any door with none in will do as
+  well. A knock can send it rolling, and they run after it. Check with
+  `cargo test -p tango_core shopping::` and the `larder` example.
 - `garden.rs` is where those cabbages come from: eight plants in two beds behind the stall.
   They grow slowly unless there is kelp on the bed, and an eaten one is a seedling again
-  next morning. The tide leaves the kelp, more in a gale. The `GARDENER` fetches it one hank
-  at a time and carries ripe cabbages round to the stall, which does not feed all eight
-  households. The rover can do any of it, and kelp left near the beds or on its rack gets used.
+  next morning. The tide leaves the kelp, more in a gale. Whoever is nearest with nothing better
+  to do fetches it one hank at a time and carries ripe cabbages round to the stall, which feeds
+  about five households a day. The rover can do any of it, and kelp left near the beds or on its rack gets used.
   Nothing here restocks by itself, so keep it that way when adding a crop. Still to do:
   other crops and gardens, somebody else's cabbage to beat, and cooking what is brought home.
   Check with `cargo test -p tango_core garden::`.
 - An item has its own size (`Item::half`), so ask `Item::round()`, not its kind, how it rolls.
-- `people/brolly.rs` is umbrellas. Each name in `OWNERS` keeps one by the front
-  door, takes it out in the rain and stays out in showers that send others in.
-  `Weather::gust` turns them inside out or carries them off, and `shopping` has
-  the running after. A neighbour being talked to gets half of one.
-  Still to do: umbrellas for anybody, not a list of names. Check with `cargo test -p tango_core umbrellas::`.
+- `people/brolly.rs` is umbrellas. There are fewer than there are houses (`TAGS`). One stands by a
+  door, whoever comes out of there into the rain takes it, and it stays at whichever house they go
+  into. `Weather::gust` turns them inside out or carries them off, and `shopping` has
+  the running after. A neighbour being talked to gets half of one. A stray is anybody's who is
+  getting wet, or whose step it is on. Check with `cargo test -p tango_core umbrellas::`.
+- Never list who does a thing by name. Say what they need to have, be near or be free of, and let
+  whoever fits do it. `Game::nearest_hands` (`errand.rs`) finds somebody for a job anybody can do.
+- `people/thanks.rs` is thanking the rover. `Item::favour` remembers that it carried or stopped a
+  thing, and whoever gets their hands on it next waves. Call `Game::good_turn` where a thing is used
+  up without being picked up. A new use for things needs no wave of its own.
 - `island/lots.rs` chooses where houses stand. [World plots](../crates/tango_core/src/world/plots.rs)
   set each floor height, dig the hill out round it and lay the landing, steps
   and worn path. `homes.rs` picks a roof, walls and footing for each house.
@@ -225,16 +230,15 @@ before editing generated registrations.
   `island/stock/`. Give each a unique tag and
   look it up with `island::tagged`.
 - [`works.rs`](../crates/tango_core/src/works.rs) is what the village is building: a list of
-  places for boards, posts to hold them and somebody whose job it is. A board within 30 m
-  goes up in the next place as a `Chore`, and `Put.fix` is how long it takes to nail. The board
+  places for boards and posts to hold them. A board within 30 m goes up in the next place, nailed
+  by whoever is nearest, and `Put.fix` is how long that takes. The board
   that is up is the item that was brought (`carried`, at its place), so there is no other state
   to keep. The first work is a roof by the evening fire: `Game::roofed` keeps rain off whoever
   is under a board, and they stay out for it. Loose boards are in `island/stock/planks.rs`.
-  The second work is the bridge at the Gut, and is nobody's job (`by` is empty): a board let go
+  The second work is the bridge at the Gut. Its boards want no nails (`Work::nailed`): one let go
   of on the deck slides along into the nearest gap (`SLIDES_IN`), and `tango_game/src/chomp.rs` has
   Chompy put it down as near to one as he can reach.
-  Another work goes in `works::all`. Still to do: more than one builder, boards that a gale
-  loosens, and rain that is not drawn under a roof.
+  Another work goes in `works::all`. Still to do: boards that a gale loosens, and rain that is not drawn under a roof.
 - [`hearth.rs`](../crates/tango_core/src/hearth.rs) is the evening fire and its wood. Every length
   of driftwood is an item: burnt ones go out to sea (`adrift`) and high water puts a few back on
   `STRAND`. `see_to_wood` hands out the walking and stacking as chores, and a load off the rover

@@ -32,7 +32,7 @@ struct Out<'a>(#[serde(with = "Game")] &'a Game);
 #[derive(Deserialize)]
 struct In(#[serde(with = "Game")] Game);
 
-const HEADER: &str = "Tango island 12\n";
+const HEADER: &str = "Tango island 13\n";
 
 pub fn snapshot(game: &Game) -> Result<String, String> {
     let body = ron::to_string(&Out(game)).map_err(|e| e.to_string())?;
@@ -55,8 +55,8 @@ pub fn resume(data: &str) -> Result<Game, String> {
     let people = island::people(world);
     let items = island::stock(world);
     game.woodpiles.yards = crate::woodpiles::Yard::all(world, &people).into();
-    let shopping = Shopping::new(world);
-    let umbrellas = Umbrellas::new();
+    let shopping = Shopping::new(world, &people);
+    let umbrellas = Umbrellas::new(world, &people);
     let matches = Kickabouts::new(world);
     if people.len() != game.people.len()
         || items.len() != game.items.len()
@@ -73,11 +73,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
     for (item, original) in game.items.iter_mut().zip(items) {
         item.tag = original.tag;
     }
-    for (purchase, original) in game.shopping.all.iter_mut().zip(shopping.all) {
-        purchase.name = original.name;
-    }
     for (umbrella, original) in game.umbrellas.all.iter_mut().zip(umbrellas.all) {
-        umbrella.name = original.name;
         umbrella.tag = original.tag;
     }
     for (play, original) in game.kickabouts.all.iter_mut().zip(matches.all) {

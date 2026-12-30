@@ -10,7 +10,7 @@ use tango_core::cargo::{ItemKind, on_rack};
 use tango_core::chompy::{Task, would_balk};
 use tango_core::game::Game;
 use tango_core::game::save::{resume, snapshot};
-use tango_core::garden::{GARDENER, PLANTS, PRIZE, RIPE, Site};
+use tango_core::garden::{PLANTS, PRIZE, RIPE, Site};
 use tango_core::glam::{Quat, Vec3, Vec3Swizzles};
 use tango_core::people::heading_to;
 use tango_core::rover::Controls;
@@ -47,8 +47,8 @@ fn until(game: &mut Game, most: f32, what: &str, so: impl Fn(&Game) -> bool) {
         }
         wait(game, 0.25);
     }
-    let p = game.people.iter().find(|p| p.name == GARDENER).unwrap();
-    panic!("not {what} after {most} s: {} is {:?} at {}", p.name, p.doing, p.at());
+    let busy: Vec<_> = game.people.iter().filter(|p| p.after().is_some()).map(|p| (p.name, p.doing, p.at())).collect();
+    panic!("not {what} after {most} s: {busy:?}");
 }
 
 /// In the lane between the beds, side on to the second plant of the back row.
@@ -104,7 +104,7 @@ fn chompy_can_pull_a_ripe_one_the_biggest_there_is_but_not_a_seedling() {
 }
 
 #[test]
-fn the_gardener_takes_kelp_off_a_rover_that_brings_it() {
+fn a_neighbour_takes_kelp_off_a_rover_that_brings_it_and_says_so() {
     // Before anybody has set off for the shore.
     let mut game = at_hour(5.0);
     let k = between_the_beds(&mut game);
@@ -112,6 +112,8 @@ fn the_gardener_takes_kelp_off_a_rover_that_brings_it() {
     let hank = all(&game, ItemKind::Kelp)[2];
     let (at, lie) = (on_rack(&game.rover, game.items[hank].half), game.rover.rot);
     game.items[hank].stand(at, lie);
+    until(&mut game, 240.0, "in somebody's hands", |g| g.people.iter().any(|p| p.carrying == Some(hank)));
+    until(&mut game, 1.0, "said so", |g| g.people.iter().any(|p| p.carrying == Some(hank) && p.wave > 0.0));
     until(&mut game, 240.0, "dug in", |g| g.garden.plants.iter().any(|p| p.feed > 0.0));
     assert!(game.items[hank].pos.y < -20.0);
     assert!(game.garden.plants[k].item.is_some());
