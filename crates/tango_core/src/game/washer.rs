@@ -19,7 +19,6 @@ use crate::grime::{self, Hit, On};
 use crate::inspect;
 use crate::loom::Wire;
 use crate::people;
-use crate::rover::STEP;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
 /// What the tank holds, litres.
@@ -171,7 +170,7 @@ impl Game {
             0.0
         };
         self.washer.filling = fills >= DIPS && self.washer.water < TANK;
-        self.washer.water = (self.washer.water + fills * STEP).min(TANK);
+        self.washer.water = (self.washer.water + fills * self.beat).min(TANK);
         if !self.washer.out {
             return;
         }
@@ -185,7 +184,7 @@ impl Game {
         let strong = self.rover.vigour(Wire::Washer).clamp(0.0, 1.0);
         let going = self.washer.trigger && self.arm.chompy.since > 0.35 && self.washer.water > 0.0 && self.rover.powered(Wire::Washer);
         let want = if going { strong } else { 0.0 };
-        self.washer.jet += (want - self.washer.jet) * (STEP / 0.07).min(1.0);
+        self.washer.jet += (want - self.washer.jet) * (self.beat / 0.07).min(1.0);
         if !going && self.washer.jet < 0.02 || self.washer.water <= 0.0 {
             self.washer.jet = 0.0;
         }
@@ -194,7 +193,7 @@ impl Game {
             self.rover.washing = DRAW_W;
         }
         if self.washer.jet > 0.0 {
-            self.washer.water = (self.washer.water - USES * self.washer.jet * STEP).max(0.0);
+            self.washer.water = (self.washer.water - USES * self.washer.jet * self.beat).max(0.0);
             self.play_jet();
         }
     }
@@ -209,7 +208,7 @@ impl Game {
         if let Some((far, normal)) = self.hull(from, dir).filter(|(far, _)| hit.is_none_or(|h| *far < h.far)) {
             hit = Some(Hit { at: from + dir * far, normal, far, on: On::Solid });
             self.washer.own = true;
-            self.wear.mud = (self.wear.mud - 0.3 * jet * STEP).max(0.0);
+            self.wear.mud = (self.wear.mud - 0.3 * jet * self.beat).max(0.0);
         }
         let reach = hit.map_or(RANGE, |h| h.far);
         // Anybody in the way gets it first.
@@ -227,7 +226,7 @@ impl Game {
             }
         }
         if let Some((far, i)) = wet {
-            people::drench::drench(&mut self.people[i], from, jet * keeps(far) * STEP);
+            people::drench::drench(&mut self.people[i], from, jet * keeps(far) * self.beat);
             self.washer.own = false;
             self.washer.hit = Some(Hit { at: from + dir * far, normal: -dir, far, on: On::Solid });
             return;
@@ -240,7 +239,7 @@ impl Game {
         }
         self.washer.hit = hit;
         let Some(Hit { on: On::Wall(wall, at), far, .. }) = hit else { return };
-        let scour = STEP / SCOURS * jet * keeps(far);
+        let scour = self.beat / SCOURS * jet * keeps(far);
         let rinsed = self.grime.rinse(&self.world, wall, at, spread(far), scour);
         self.washer.shifted += rinsed.came_off;
         if rinsed.done {

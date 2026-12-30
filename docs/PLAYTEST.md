@@ -243,7 +243,11 @@ testing whether a player can actually reach or perform it.
   compare `volts`, `rail` (the share the lamps and camera get) and `budget_w`
   (the draw at which the motors weaken).
 - `clock HOUR [MINUTE]` jumps forward and settles residents at that time.
-  `wait SECONDS` advances time while parked (1–10). `weather SKY` accepts
+  `wait HOURS` lets time go by while parked, `wait` alone until what the dial comes up at,
+  and `wait MOMENT` until one of `wait.moments`, such as `wait first light` or, after `ferry`,
+  `wait ferry lands`. `wait dial` opens the WAIT tool: `pad tap a` then starts it, and a look
+  soon after is in the middle of it. Somebody coming over with something stops it; the same
+  again waits on regardless. `wait.last` has the real seconds it took. `weather SKY` accepts
   `fair`, `overcast`, `drizzle`, `rain`, `wet`, `fog` or `auto`.
 
 ### Cameras, inspection and panels

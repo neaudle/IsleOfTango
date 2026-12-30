@@ -69,7 +69,7 @@ pub(super) fn hands(play: &mut Play, mut desk: Desk, habit: &mut Habit) {
         }
     }
     // Parked with nothing to do but wait: let the island get on with it.
-    play.rate = if working && desk.keys.pressed(KeyCode::Tab) && play.game.parked() && play.driver.is_none() { 10 } else { 1 };
+    crate::waiting::hands(play, working && desk.keys.pressed(KeyCode::Tab));
     call_for_recovery(play, &desk);
 }
 

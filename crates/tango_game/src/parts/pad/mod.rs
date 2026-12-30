@@ -82,8 +82,6 @@ pub struct Pad {
     /// The triggers have been let go since the map was opened: until then
     /// they are still a foot on the pedals.
     map_triggers: bool,
-    /// Letting the island's time go by.
-    pub passing: bool,
     /// Where the crosshair stands on the open map, in world metres.
     pub chart: Option<Vec2>,
     /// Waiting for the open panel to act on.
@@ -294,10 +292,12 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
     }
     (play.pad.upset, play.pad.drowned) = (tipped, drowned);
     osd::tidy(play);
-    play.osd.passing = play.pad.passing;
+    play.osd.passing = play.wait.set();
     // Any hand on the controls stops the clock running on.
-    let stirred = pad_stirred(&play.pad, &was, &now) || !play.game.parked();
-    play.pad.passing &= !stirred;
+    if pad_stirred(&play.pad, &was, &now) {
+        let clock = play.game.clock;
+        play.wait.stop(clock);
+    }
 
     for (k, b) in Btn::ALL.into_iter().enumerate() {
         match (was.down(b), now.down(b)) {
@@ -343,11 +343,6 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
         }
     } else {
         play.pad.map_triggers = false;
-    }
-    if play.pad.passing {
-        play.pad.keys.press(KeyCode::Tab);
-    } else if !now.down(Btn::Rt) {
-        play.pad.keys.release(KeyCode::Tab);
     }
 
     // The crosshair starts from the pin, or wherever the chart is about.

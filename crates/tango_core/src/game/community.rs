@@ -8,7 +8,6 @@ use super::{Event, Game};
 use crate::cargo::ItemKind;
 use crate::island;
 use crate::people::{self, Answer, Plight};
-use crate::rover::STEP;
 use crate::wear::{self, Gift};
 use glam::Vec3;
 
@@ -24,7 +23,7 @@ impl Game {
     fn step_residents(&mut self) {
         // What it is saying with its body, to anybody placed to see it.
         let lit = self.rover.lamps(self.light()).0;
-        self.body.step(&self.rover, lit, self.lights_asked(), STEP);
+        self.body.step(&self.rover, lit, self.lights_asked(), self.beat);
         let gesture = self.body.showing();
         let plight = gesture.map(|_| self.plight());
         // Throttle on, wheels going round, and the machine going nowhere. It
@@ -44,7 +43,7 @@ impl Game {
         let body = self.people.iter().any(|p| p.outdoors() && !matches!(p.doing, people::Doing::Pushing(_)) && flat(p.pos) < 0.75)
             || self.flock.as_ref().is_some_and(|f| f.sheep.iter().any(|s| flat(s.pos) < 0.8));
         let trying = r.throttle.abs() > 0.4 && spinning && r.vel.length() < 0.35 && !r.tipped() && !r.flooded && !wall && !body && !self.people.iter().any(|p| p.holding_rover());
-        self.bogged = if trying { self.bogged + STEP } else if r.vel.length() > 1.5 { 0.0 } else { (self.bogged - 0.25 * STEP).max(0.0) };
+        self.bogged = if trying { self.bogged + self.beat } else if r.vel.length() > 1.5 { 0.0 } else { (self.bogged - 0.25 * self.beat).max(0.0) };
         let around = people::Around {
             chores: &self.chores,
             tasks: &self.tasks,
@@ -61,8 +60,8 @@ impl Game {
             bogged: self.bogged,
             sights: &self.open_sights,
         };
-        people::step(&mut self.people, &mut self.errands, around, STEP, &mut self.events);
-        self.work_walls(STEP);
+        people::step(&mut self.people, &mut self.errands, around, self.beat, &mut self.events);
+        self.work_walls(self.beat);
     }
 
     /// What anybody beside the rover can tell about it by looking.
@@ -107,9 +106,9 @@ impl Game {
             let q = r.rot.inverse() * (items[i].pos - r.pos);
             held == Some(i) || r.spec.over_lid(q) && items[i].vel.distance(r.vel) < 1.0
         };
-        self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
-        self.umbrellas.step(&self.world, &self.weather, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
-        self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
+        self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, self.beat, &mut self.events);
+        self.umbrellas.step(&self.world, &self.weather, &mut self.people, &mut self.items, r, aboard, self.clock, self.beat, &mut self.events);
+        self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, self.beat, &mut self.events);
     }
 
     fn receive_replies(&mut self, start: usize) {
@@ -134,7 +133,7 @@ impl Game {
     fn step_flock(&mut self, minute: f32) {
         let start = self.events.len();
         if let Some(flock) = &mut self.flock {
-            flock.step(&self.world, &mut [&mut self.rover], &self.people, minute, STEP, &mut self.events);
+            flock.step(&self.world, &mut [&mut self.rover], &self.people, minute, self.beat, &mut self.events);
             // Sorrel sees one of hers brought back.
             if self.events[start..].iter().any(|e| matches!(e, Event::Flock(Herded(_))))
                 && let Some(p) = self.people.get_mut(island::SORREL).filter(|p| p.outdoors() && p.pos.distance(self.rover.pos) < 70.0)
@@ -166,7 +165,7 @@ impl Game {
     pub(super) fn step_otters(&mut self) {
         let Some(otters) = &mut self.otters else { return };
         let night = super::sun_height((self.clock.rem_euclid(super::DAY) / 60.0) as f32) < super::DUSK;
-        otters.step(&self.world, &self.rover, self.body.showing(), night, STEP, &mut self.events);
+        otters.step(&self.world, &self.rover, self.body.showing(), night, self.beat, &mut self.events);
     }
 
     /// Work out who has a keepsake for the rover that it does not wear yet.

@@ -22,6 +22,7 @@ mod osd;
 mod signal;
 mod speech;
 mod cinema;
+mod waiting;
 
 pub(crate) use menu::what_key_does;
 pub use signal::Supply;
@@ -36,6 +37,7 @@ use map::{Sheets, map_panel, mini_map};
 use menu::menu_panel;
 use osd::osd;
 use cinema::show_cinema;
+use waiting::passing;
 
 use crate::{Panel, Play};
 use bevy::prelude::*;
@@ -185,6 +187,7 @@ fn draw(
     } else {
         *placement = Default::default();
     }
+    passing(ctx, &play);
     sheets.start(&play.game.world);
     match play.panel {
         Panel::Menu => panels(ctx, &mut play),

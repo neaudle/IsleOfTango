@@ -121,6 +121,14 @@ can be less frequent than physics. Use the supplied `dt` for rates in
 `people`. Use `settle` in `tango_game/src/rest.rs` to avoid moving stationary
 objects every frame.
 
+While the player waits, [`Game::wait_turn`](../crates/tango_core/src/game/waiting.rs) moves
+the island on a thirtieth of a second at once, as long as the rover is truly at rest.
+Anything stepped from `Game::turn` must go by `self.beat`, not `STEP`, and stay stable
+at eight times the step or take short steps of its own as `balance` does. What a wait costs:
+`cargo run --release -p tango_core --example wait [HOURS [PEOPLE]]`.
+[`waiting.rs`](../crates/tango_game/src/waiting.rs) in the game has the controls, how fast
+it goes and what stops it. For something else worth waiting for, add it to `moments`.
+
 The files in `tango_core/tests/` are one program that runs them side by side.
 List a new one in [all.rs](../crates/tango_core/tests/all.rs). Start from its
 `new_game()` or `shared_island()`, never `World::new`. Every `Game` gets its

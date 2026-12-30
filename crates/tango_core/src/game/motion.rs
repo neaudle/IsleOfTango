@@ -148,7 +148,35 @@ impl Game {
         self.arm.drive(&self.world, &self.rover, input, load, STEP);
     }
 
+    /// What the weather is to the rover where it stands.
+    fn air(&self) -> Air {
+        let sun = sun_height(self.minute_of_day());
+        let mut air = Air { light: sun - self.sky.gloom(), wet: self.sky.wet, rain: self.sky.rain };
+        // Under a roof, or an umbrella and whoever has hold of it.
+        if self.umbrellas.over_lens || self.world.hall_at(self.rover.pos.xz()).is_some() {
+            air.rain = 0.0;
+        }
+        air
+    }
+
     pub(super) fn move_rover_and_cargo(&mut self, input: &Controls) {
+        let indoors = self.world.hall_at(self.rover.pos.xz()).is_some();
+        // The tank is the kit's: a rover put down somewhere afresh has nothing in its own.
+        self.rover.engine.fuel_ml = self.kit.fuel_ml;
+        if self.beat > STEP {
+            self.rest_rover_and_cargo(self.air());
+        } else {
+            self.push_rover_and_cargo(input);
+        }
+        // A second pack wired apart is the kit's to keep count of.
+        if self.rover.spec.pack_apart() {
+            self.kit.pack_wh = self.rover.apart_wh;
+        }
+        self.kit.fuel_ml = self.rover.engine.fuel_ml;
+        self.wear.step(&self.rover, if indoors { 0.0 } else { self.sky.rain }, self.sky.wet, self.beat);
+    }
+
+    fn push_rover_and_cargo(&mut self, input: &Controls) {
         cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP);
         self.pull_wagon();
         self.pull_winch();
@@ -156,13 +184,7 @@ impl Game {
             Some(ClawEvent::Slipped(i)) => self.events.push(Event::Cargo(Slipped(i))),
             Some(ClawEvent::Took(_) | ClawEvent::Tore) | None => {}
         }
-        let sun = sun_height(self.minute_of_day());
-        let mut air = Air { light: sun - self.sky.gloom(), wet: self.sky.wet, rain: self.sky.rain };
-        // Under an umbrella, whoever has hold of it.
-        let indoors = self.world.hall_at(self.rover.pos.xz()).is_some();
-        if self.umbrellas.over_lens || indoors {
-            air.rain = 0.0;
-        }
+        let air = self.air();
         self.rover.hauling = self.arm.bite.filter(|_| input.reach != 0.0).map(|b| {
             let ahead = (Vec3::from(b.at) - self.rover.pos).dot(self.rover.forward());
             (-ahead * input.reach).signum()
@@ -174,23 +196,15 @@ impl Game {
         if self.rover.hauling.is_none() {
             self.rover.hauling = self.truck.as_ref().and_then(crate::truck::Truck::hauls);
         }
-        // The tank is the kit's: a rover put down somewhere afresh has nothing in its own.
-        self.rover.engine.fuel_ml = self.kit.fuel_ml;
         self.rover.step(&self.world, input, STEP, air);
-        // A second pack wired apart is the kit's to keep count of.
-        if self.rover.spec.pack_apart() {
-            self.kit.pack_wh = self.rover.apart_wh;
-        }
-        self.kit.fuel_ml = self.rover.engine.fuel_ml;
         self.rover.also_draw(self.winch.draw_w);
         self.strike();
-        self.wear.step(&self.rover, if indoors { 0.0 } else { self.sky.rain }, self.sky.wet, STEP);
         cargo::integrate(&mut self.items, STEP);
         self.hitch.trundle(&self.items, &self.world);
     }
 
     pub(super) fn track_tip(&mut self) {
-        self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + STEP } else { 0.0 };
+        self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + self.beat } else { 0.0 };
         let over = self.over > 1.0;
         if over && !self.was_over {
             self.write_down(self.rover.pos.xz(), Deed::Tipped);
@@ -199,6 +213,7 @@ impl Game {
     }
 
     pub(super) fn recover_lost_items(&mut self) {
+        let dt = self.beat;
         for i in 0..self.items.len() {
             let it = &mut self.items[i];
             if it.carried {
@@ -206,7 +221,7 @@ impl Game {
             }
             let lost = !it.pos.is_finite() || !it.vel.is_finite() || !it.rot.is_finite();
             let deep = self.world.water_level(it.pos.x, it.pos.z) > it.pos.y + 0.3;
-            it.sunk = if deep { it.sunk + STEP } else { 0.0 };
+            it.sunk = if deep { it.sunk + dt } else { 0.0 };
             // Somebody with a boat hook brings it back, eventually, unless
             // it was the sea's to begin with.
             if lost || it.sunk > 8.0 {
@@ -224,7 +239,7 @@ impl Game {
 
     pub(super) fn record_damage(&mut self, was_flooded: bool, was_damp: bool) {
         let r = &self.rover;
-        self.knock_quiet -= STEP;
+        self.knock_quiet -= self.beat;
         if r.knock > 1.8 && self.knock_quiet <= 0.0 {
             self.events.push(Event::Motion(Knock(r.knock)));
             self.knock_quiet = 0.4;

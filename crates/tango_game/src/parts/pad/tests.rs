@@ -502,15 +502,22 @@ fn time_passes_without_a_button_held_until_a_hand_goes_back_on() {
         app.update();
     }
     choose(&mut app, Tool::Time);
+    // The dial first, then the wait it is set for.
+    press(&mut app, Btn::A);
+    assert!(play(&app).osd.open && play(&app).wait.going.is_none());
     press(&mut app, Btn::A);
     with(&mut app, 30, |_| {});
-    assert_eq!(play(&app).rate, 10);
+    assert!(play(&app).wait.set());
     press(&mut app, Btn::A);
-    assert_eq!(play(&app).rate, 1);
+    with(&mut app, 5, |_| {});
+    assert!(play(&app).wait.going.is_none(), "the press that stops it does not start another");
+    assert!(!play(&app).osd.open && play(&app).game.arm.held.is_none() && !play(&app).game.arm.busy());
+    choose(&mut app, Tool::Time);
     press(&mut app, Btn::A);
-    assert_eq!(play(&app).rate, 10);
+    press(&mut app, Btn::A);
+    assert!(play(&app).wait.set());
     with(&mut app, 5, |raw| raw.rt = 0.6);
-    assert_eq!(play(&app).rate, 1);
+    assert!(play(&app).wait.going.is_none());
 }
 
 #[test]

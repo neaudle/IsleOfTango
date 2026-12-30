@@ -31,6 +31,7 @@ mod sight;
 mod storage;
 mod switchbox;
 mod trial;
+mod waiting;
 mod workbench;
 
 use bevy::prelude::*;

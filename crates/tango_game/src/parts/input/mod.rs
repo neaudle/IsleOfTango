@@ -155,8 +155,10 @@ pub fn hands(
         play.pad.active = false;
     }
     crate::pad::step(play, focused, dt);
-    if !focused || keys.get_just_pressed().len() > 0 || mouse.get_just_pressed().len() > 0 {
-        play.pad.passing = false;
+    // A wait set for a time goes on behind another window.
+    if focused && keys.get_just_pressed().len() + mouse.get_just_pressed().len() > 0 {
+        let clock = play.game.clock;
+        play.wait.stop(clock);
     }
     if !focused {
         habit.glance = 0.0;
@@ -199,6 +201,10 @@ pub fn hands(
         scroll: scroll + play.pad.zoom * dt * 9.0 + std::mem::take(&mut play.osd.scroll),
         keys, size, dt, shift, toggled, adjusted,
     };
+    // Nor does the click that stopped a wait send Chompy for anything.
+    if play.osd.passing && desk.mouse.just_pressed(MouseButton::Left) {
+        desk.mouse.reset(MouseButton::Left);
+    }
     turn_pages(play, &desk);
     crate::chomp::look(play);
     inspect(play, &mut desk);
@@ -382,9 +388,7 @@ fn watch(play: &mut Play, desk: &Desk) {
         }
     }
     // Nobody is driving: the island can be let run on.
-    if desk.keys.pressed(KeyCode::Tab) && play.game.parked() && play.driver.is_none() {
-        play.rate = 10;
-    }
+    crate::waiting::hands(play, desk.keys.pressed(KeyCode::Tab));
 }
 
 /// The free camera.
@@ -392,6 +396,7 @@ fn fly(play: &mut Play, rig: &mut Rig, desk: &Desk) {
     play.mount.release();
     play.cruise = None;
     play.held = Controls::default();
+    crate::waiting::hands(play, play.panel == Panel::None && !play.paused && desk.keys.pressed(KeyCode::Tab));
     if desk.mouse.pressed(MouseButton::Right) || (play.panel == Panel::None && !play.paused) {
         let turn = play.settings.look(desk.motion);
         rig.free_yaw += turn.x * 0.004;

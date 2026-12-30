@@ -60,8 +60,8 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
         let (key, row) = if indoors { ("[<U>] spanners on the bench", "D-PAD, SPANNERS on the bench") } else { ("[<U>] spanners on the post", "D-PAD, SPANNERS on the post") };
         lines.push((pad.say(key, row), DIM));
     }
-    if game.on_ferry() && game.parked() && play.rate <= 1 {
-        lines.push((pad.say("[<TAB>] hold to pass the time", "D-PAD, WAIT to pass the time"), DIM));
+    if game.on_ferry() && game.parked() && play.wait.going.is_none() && !play.osd.open {
+        lines.push((pad.say("[<TAB>] wait for the ferry", "D-PAD, WAIT for the ferry"), DIM));
     }
     // The shoulders belong to the arm even if cruise is already engaged.
     let busy = pad.active && (play.mouse_arm || game.arm.bite.is_some() || (play.chomping() && game.arm.held.is_some()));

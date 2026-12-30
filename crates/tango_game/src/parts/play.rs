@@ -96,6 +96,7 @@ pub struct Play {
     pub acting: Option<(tango_core::gesture::Gesture, f32)>,
     /// Simulation steps per frame: 1 normally.
     pub rate: u32,
+    pub wait: crate::waiting::Waiting,
     pub banner: Option<(String, f32)>,
     /// A pin dropped on the map to steer by.
     pub pin: Option<Vec2>,
@@ -175,6 +176,7 @@ impl Play {
             driver: None,
             acting: None,
             rate: 1,
+            wait: Default::default(),
             banner: None,
             pin: None,
             chart: Default::default(),
@@ -570,7 +572,15 @@ fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     if play.bench.is_some() {
         play.game.true_wheels(dt);
     }
-    drive(&mut play, &mut spray, dt);
+    if crate::waiting::pass(&mut play, dt) {
+        let rot = play.game.rover.rot;
+        for _ in 0..(dt / tango_core::rover::STEP) as usize {
+            spray.step(&play.game.rover);
+            play.mount.step(rot);
+        }
+    } else {
+        drive(&mut play, &mut spray, dt);
+    }
     {
         let play = &mut *play;
         play.supply.step(&play.game, dt);

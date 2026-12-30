@@ -20,7 +20,6 @@ use crate::game::{Event, Game};
 use crate::island;
 use crate::people::{Act, Doing, heading_to};
 use crate::noise::smoothstep;
-use crate::rover::STEP;
 use crate::tide::RANGE;
 use crate::world::{Look, World};
 use glam::{Mat3, Quat, Vec2, Vec3, Vec3Swizzles};
@@ -291,7 +290,7 @@ impl Game {
         if self.skiff.waters.is_none() || self.people.len() <= island::TOVE {
             return;
         }
-        let minute = self.minute_of_day();
+        let (minute, dt) = (self.minute_of_day(), self.beat);
         let day = self.day();
         let rover_at = self.rover.pos.xz();
         if self.skiff.launched.is_none()
@@ -302,7 +301,7 @@ impl Game {
             // rover simply will not leave.
             let berth = self.skiff.waters.as_ref().map_or(Vec2::ZERO, |w| w.berth);
             let watched = rover_at.distance(island::SKIFF) < UNSEEN || rover_at.distance(berth) < UNSEEN;
-            self.skiff.held_up = if watched { self.skiff.held_up + (STEP as f64) * crate::game::TIME_RATE } else { 0.0 };
+            self.skiff.held_up = if watched { self.skiff.held_up + (dt as f64) * crate::game::TIME_RATE } else { 0.0 };
             let tove = &self.people[island::TOVE];
             let free = matches!(tove.doing, Doing::At(_) | Doing::Walking | Doing::Indoors) && !tove.sheltering;
             if (LAUNCH_HOURS.0..LAUNCH_HOURS.1).contains(&minute) && free && (!watched || self.skiff.held_up > 2.0 * 3600.0) {
@@ -325,7 +324,7 @@ impl Game {
         let skiff = &mut self.skiff;
         let w = skiff.waters.as_ref().expect("checked above");
         let tove = &mut self.people[island::TOVE];
-        skiff.clock += STEP;
+        skiff.clock += dt;
         // Back from a save with her out on the water: she is still in the boat.
         if skiff.crewed && tove.doing != Doing::Rowing {
             tove.board();
@@ -354,7 +353,7 @@ impl Game {
                 }
             }
             Leg::Boarding(t) => {
-                let t = t + STEP / STEP_OVER;
+                let t = t + dt / STEP_OVER;
                 skiff.leg = if t >= 1.0 { Leg::UnderWay } else { Leg::Boarding(t) };
             }
             Leg::UnderWay => {
@@ -371,7 +370,7 @@ impl Game {
                 }
             }
             Leg::Landing(t) => {
-                let t = t + STEP / STEP_OVER;
+                let t = t + dt / STEP_OVER;
                 if t >= 1.0 + walk {
                     skiff.leg = Leg::Lying;
                     skiff.crewed = false;
@@ -388,24 +387,24 @@ impl Game {
             skiff.resting = 2.6;
             tove.wave = 2.4;
         }
-        skiff.resting = (skiff.resting - STEP).max(0.0);
+        skiff.resting = (skiff.resting - dt).max(0.0);
         // The stroke drives the boat: it surges while the blade is in the water.
         let paddling = skiff.leg == Leg::UnderWay && skiff.resting == 0.0;
         if paddling {
-            skiff.stroke = (skiff.stroke + STEP / STROKE).fract();
+            skiff.stroke = (skiff.stroke + dt / STROKE).fract();
         } else if skiff.stroke < 0.75 || skiff.stroke > 0.8 {
             // Lift the blade clear and hold it there.
-            skiff.stroke = (skiff.stroke + STEP / STROKE).fract();
+            skiff.stroke = (skiff.stroke + dt / STROKE).fract();
         }
         let power = if paddling && skiff.stroke < 0.6 { (skiff.stroke / 0.6 * PI).sin() } else { 0.0 };
         let want = if paddling { target_speed * (0.8 + 0.4 * power) } else { 0.0 };
-        skiff.speed += ((want - skiff.speed) * 1.6 * STEP).clamp(-0.8 * STEP, 0.8 * STEP);
-        skiff.along = (skiff.along + if skiff.homeward { -skiff.speed } else { skiff.speed } * STEP).clamp(0.0, w.length());
+        skiff.speed += ((want - skiff.speed) * 1.6 * dt).clamp(-0.8 * dt, 0.8 * dt);
+        skiff.along = (skiff.along + if skiff.homeward { -skiff.speed } else { skiff.speed } * dt).clamp(0.0, w.length());
         let (at, line) = if skiff.leg == Leg::UnderWay { w.afloat(skiff.along, sea) } else { (w.berth + ebb, w.berth_heading) };
         let heading = if skiff.homeward { line + PI } else { line };
         let off = (heading - skiff.heading + PI).rem_euclid(TAU) - PI;
-        skiff.heading += off.clamp(-0.5 * STEP, 0.5 * STEP);
-        skiff.roll += ((0.035 * power + 0.012 * (skiff.clock * 1.1).sin()) - skiff.roll) * 4.0 * STEP;
+        skiff.heading += off.clamp(-0.5 * dt, 0.5 * dt);
+        skiff.roll += ((0.035 * power + 0.012 * (skiff.clock * 1.1).sin()) - skiff.roll) * 4.0 * dt;
         skiff.pos = Vec3::new(at.x, sea +0.012 * (skiff.clock * 1.7).sin(), at.y);
         // She goes where the boat goes, and the paddle where her hands are.
         let seat = skiff.to_world(SEAT);

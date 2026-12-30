@@ -22,7 +22,7 @@ pub const CROSSING: f32 = 70.0;
 /// The lamp on the wheelhouse flashes for this long before it sails.
 pub const WARNING: f32 = 8.0;
 /// Minutes the ramp takes to come up before sailing and go down on arrival.
-const RAMP: f32 = 2.5;
+pub(crate) const RAMP: f32 = 2.5;
 
 /// Where the ferry is and what it is doing at one moment.
 #[derive(Clone, Copy, Debug, PartialEq)]

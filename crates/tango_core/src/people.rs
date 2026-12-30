@@ -36,7 +36,7 @@ pub mod kickabout;
 mod lead;
 pub mod lift;
 mod notice;
-mod pace;
+pub(crate) mod pace;
 mod racket;
 mod passage;
 pub mod rooms;
@@ -1040,6 +1040,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     // Somebody has worked out a way to somewhere this step. It is the one
     // slow thing anybody does, so the next of them waits a step to do it.
     let mut planned = false;
+    let (wagons, reach) = (notice::wagons(a.items), notice::reach(a.rover));
+    let flying = a.items.iter().any(|it| !it.carried && !it.asleep);
     let chill = !a.world.spring.as_ref().is_some_and(|s| s.warm());
     for i in 0..people.len() {
         let dt = people[i].turn.lives;
@@ -1102,7 +1104,13 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         }
         if balance::loose(p) {
             p.reach = None;
-            balance::step(p, i, a.world, &mut [&mut *a.rover], a.items, dt, events);
+            // A long turn is too coarse to fall over in.
+            let fine = (dt / crate::rover::STEP).round().max(1.0);
+            for _ in 0..fine as u32 {
+                if balance::loose(p) {
+                    balance::step(p, i, a.world, &mut [&mut *a.rover], a.items, dt / fine, events);
+                }
+            }
             continue;
         }
         notice::listen(p, &a, dt);
@@ -1251,12 +1259,14 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         if p.bathing() || p.holding_rover() || help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) || matches!(p.doing, Doing::SeeingOff(t) if t < 1.0) {
             continue;
         }
-        if level && !balance::strike(p, i, a.world, a.rover, balance::Culprit::Player, events) {
+        if level && near < reach + p.speed && !balance::strike(p, i, a.world, a.rover, balance::Culprit::Player, events) {
             notice::mind(p, a.world, a.rover, notice::ready(p), dt);
         }
-        balance::pelted(p, a.world, a.items);
+        if flying {
+            balance::pelted(p, a.world, a.items);
+        }
         if !balance::loose(p) {
-            notice::skirt(p, a.world, a.items);
+            notice::skirt(p, a.world, a.items, &wagons);
         }
     }
     let thrower = events[start..].iter().find_map(|e| match e {

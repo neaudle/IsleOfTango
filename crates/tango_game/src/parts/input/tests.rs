@@ -58,27 +58,141 @@ pub(crate) fn driving_desk() -> App {
     app
 }
 
+/// Parked on land, or on the deck of the ferry as it sails.
+fn standing(aboard: bool) -> App {
+    let mut app = driving_desk();
+    if aboard {
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        game.clock = 5.0 * 86_400.0 + 6.5 * 3600.0;
+        game.sail();
+        game.place_rover(game.world.deck.as_ref().unwrap().centre(), std::f32::consts::FRAC_PI_2);
+    }
+    for _ in 0..90 { app.update(); }
+    app
+}
+
 #[test]
 fn hold_tab_to_pass_time_on_land_and_aboard() {
-    let mut app = driving_desk();
     for aboard in [false, true] {
-        if aboard {
-            let game = &mut app.world_mut().resource_mut::<Play>().game;
-            game.clock = 5.0 * 86_400.0 + 6.5 * 3600.0;
-            game.sail();
-            game.place_rover(game.world.deck.as_ref().unwrap().centre(), std::f32::consts::FRAC_PI_2);
-        }
-        for _ in 0..90 { app.update(); }
+        let mut app = standing(aboard);
         let start = play(&app).game.clock;
-        for _ in 0..12 { hold(&mut app, &[KeyCode::Tab]); }
+        for _ in 0..120 { hold(&mut app, &[KeyCode::Tab]); }
         let game = &play(&app).game;
-        assert!((game.clock - start - 60.0).abs() < 0.2, "aboard={aboard}, elapsed={}", game.clock - start);
+        assert!(game.clock - start > 1800.0, "aboard={aboard}, elapsed={}", game.clock - start);
         assert_eq!(game.on_ferry(), aboard);
         assert!(game.parked());
+        // Let go, it is over, and nothing opens.
         tap(&mut app, &[]);
+        tap(&mut app, &[]);
+        assert!(play(&app).wait.going.is_none() && !play(&app).osd.open);
+        let start = play(&app).game.clock;
+        for _ in 0..30 { app.update(); }
+        assert!((play(&app).game.clock - start - 15.0).abs() < 1.0);
         tap(&mut app, &[KeyCode::KeyW]);
-        assert_eq!(play(&app).rate, 1);
         assert!(play(&app).held.throttle > 0.5);
+    }
+}
+
+#[test]
+fn a_tap_of_tab_chooses_a_time_and_another_goes_to_it() {
+    for aboard in [false, true] {
+        let mut app = standing(aboard);
+        let at = play(&app).game.rover.pos;
+        tap(&mut app, &[KeyCode::Tab]);
+        tap(&mut app, &[]);
+        assert!(play(&app).osd.open && play(&app).osd.at == crate::osd::Tool::Time);
+        let until = if aboard {
+            // It comes up at the landing by itself.
+            let (at, lands) = play(&app).game.ferry_due().unwrap();
+            assert!(lands && (crate::waiting::target(play(&app)) - at).abs() < 1.0);
+            at
+        } else {
+            // From one thing that happens to the next, and by half hours.
+            let first = crate::waiting::target(play(&app));
+            tap(&mut app, &[KeyCode::ArrowRight]);
+            assert!(crate::waiting::target(play(&app)) > first);
+            tap(&mut app, &[KeyCode::ArrowUp]);
+            tap(&mut app, &[KeyCode::ArrowRight]);
+            let until = crate::waiting::target(play(&app));
+            assert_eq!(until % 1800.0, 0.0);
+            until
+        };
+        let start = play(&app).game.clock;
+        tap(&mut app, &[KeyCode::Tab]);
+        tap(&mut app, &[]);
+        assert!(play(&app).wait.set() && !play(&app).osd.open);
+        let (mut frames, mut calls) = (0, 0);
+        while play(&app).game.clock < until {
+            if play(&app).wait.going.is_none() {
+                // Somebody came over. The same again waits on regardless.
+                calls += 1;
+                let (text, _) = play(&app).banner.clone().unwrap();
+                assert!(text.ends_with("WANTS YOU") && calls < 4, "{text}");
+                crate::waiting::begin(&mut app.world_mut().resource_mut::<Play>(), Some(until));
+            }
+            app.update();
+            frames += 1;
+            assert!(frames < 1200);
+        }
+        let game = &play(&app).game;
+        assert!((game.clock - until).abs() < 2.0, "aboard={aboard}: {} from {until}, {:?}", game.clock - until, play(&app).banner);
+        assert!(frames as f64 / 60.0 < 4.0 + 2.0 * calls as f64 + (until - start) / 3600.0, "aboard={aboard}: {frames} frames for {} s", until - start);
+        assert_eq!(game.on_ferry(), aboard);
+        // The banner and the clock agree.
+        assert!(game.clock >= until);
+        if aboard {
+            assert!(play(&app).banner.as_ref().unwrap().0.ends_with("FERRY LANDS"));
+        } else {
+            assert!(game.rover.pos.distance(at) < 0.05);
+        }
+    }
+}
+
+#[test]
+fn any_control_stops_a_set_wait_and_does_nothing_else() {
+    let mut app = standing(false);
+    for stop in [KeyCode::Tab, KeyCode::Enter] {
+        tap(&mut app, &[KeyCode::Tab]);
+        tap(&mut app, &[]);
+        tap(&mut app, &[KeyCode::Tab]);
+        tap(&mut app, &[]);
+        for _ in 0..20 { app.update(); }
+        assert!(play(&app).wait.set(), "{stop:?}");
+        for _ in 0..3 { hold(&mut app, &[stop]); }
+        tap(&mut app, &[]);
+        tap(&mut app, &[]);
+        assert!(play(&app).wait.going.is_none() && !play(&app).osd.open, "{stop:?}");
+    }
+}
+
+#[test]
+fn the_camera_keeps_its_place_on_the_deck_while_time_goes_by() {
+    let mut app = standing(true);
+    app.init_resource::<crate::focus::Focus>();
+    app.world_mut().spawn((Transform::default(), Projection::default(), crate::MainCam));
+    app.add_systems(Update, crate::camera::place.in_set(crate::Stage::Camera));
+    app.configure_sets(Update, crate::Stage::Simulate.before(crate::Stage::Camera));
+    // Of the lens itself, against the rover as it is drawn.
+    let place = |app: &mut App| {
+        let (rover, turn) = play(app).game.shown_rover();
+        let lens = *app.world_mut().query_filtered::<&Transform, With<crate::MainCam>>().single(app.world()).unwrap();
+        turn.inverse() * (lens.translation - rover)
+    };
+    for _ in 0..60 { app.update(); }
+    let (was, sailed) = (place(&mut app), play(&app).game.rover.pos);
+    for _ in 0..120 {
+        hold(&mut app, &[KeyCode::Tab]);
+        let now = place(&mut app);
+        assert!(now.distance(was) < 0.1, "the view slid {} m along the deck", now.distance(was));
+    }
+    assert!(play(&app).game.rover.pos.distance(sailed) > 50.0);
+    // Looked at from somewhere else, that view does not go with the ferry.
+    tap(&mut app, &[]);
+    app.world_mut().resource_mut::<Play>().cam = CamMode::Free;
+    for _ in 0..120 { app.update(); }
+    for _ in 0..60 {
+        hold(&mut app, &[KeyCode::Tab]);
+        assert!(!app.world().resource::<crate::focus::Focus>().waiting());
     }
 }
 

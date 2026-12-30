@@ -310,7 +310,7 @@ const KEYS: &[(&str, &str)] = &[
     ("<N>", "Cinema Tango: watch the island"),
     ("<M>", "map    Shift + map key: mini map"),
     ("drag, scroll, click", "on the map: move, zoom, pin"),
-    ("<TAB>", "hold while parked to let time go by"),
+    ("<TAB>", "parked: tap to wait until a time, hold to let time go by"),
     ("<P>", "pause"),
     ("<F6> <F9>", "save / load"),
 ];

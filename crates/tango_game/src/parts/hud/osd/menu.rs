@@ -65,8 +65,8 @@ fn page(play: &Play) -> (Vec<Line>, String) {
             for (text, bad) in tool.about(play) {
                 wrapped(&text, if bad { AMBER } else { GLOW }, &mut out);
             }
-            if let Some((name, value)) = setting {
-                out.push(Line { state: format!("< {value} >"), chosen: play.osd.setting == 1, ..line(name, GLOW) });
+            if let Some((name, value)) = &setting {
+                out.push(Line { state: format!("< {value} >"), chosen: play.osd.setting == 1, ..line(*name, GLOW) });
             }
             if let Some(part) = tool.switch() {
                 let input = part.input(&play.game);

@@ -71,6 +71,7 @@ mod truck;
 mod turns;
 mod umbrellas;
 mod wagon;
+mod waiting;
 mod walls;
 mod washer;
 mod wear;

@@ -85,14 +85,29 @@ fn weather(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((format!("The sky is {word}."), 1.5))
 }
 
-/// What holding TAB does: the island runs on while the rover stands.
+/// What the WAIT tool does: the island runs on until a time by itself.
 fn wait(play: &mut Play, cmd: &Cmd) -> Reply {
     if !play.game.parked() {
         return Err("the rover has to be parked to wait".into());
     }
-    play.rate = 10;
-    let seconds = cmd.number(1).unwrap_or(5.0).clamp(1.0, 10.0);
-    Ok((format!("Let the time go by for {seconds} s at 10x."), seconds))
+    if cmd.rest == "dial" {
+        crate::waiting::show_dial(play);
+        return Ok(("The dial is up.".into(), 0.3));
+    }
+    let until = if cmd.rest.is_empty() {
+        crate::waiting::target(play)
+    } else if let Some(hours) = cmd.number(1) {
+        play.game.clock + hours.clamp(0.05, 24.0) as f64 * 3600.0
+    } else {
+        let asked = cmd.rest.to_uppercase();
+        let all = crate::waiting::moments(play);
+        let names = || all.iter().map(|m| m.1.to_lowercase()).collect::<Vec<_>>().join(", ");
+        all.iter().find(|m| m.1 == asked).ok_or_else(|| format!("wait HOURS, or for one of: {}", names()))?.0
+    };
+    let hours = (until - play.game.clock) / 3600.0;
+    crate::waiting::begin(play, Some(until));
+    // Gathering way and easing off again take about three seconds between them.
+    Ok((format!("Waiting {} until {}.", crate::waiting::span(hours * 3600.0), crate::waiting::hhmm(until)), 3.5 + hours as f32 * 0.65))
 }
 
 /// A tool for reaching an hour of the day: everybody is stood where their day has them.

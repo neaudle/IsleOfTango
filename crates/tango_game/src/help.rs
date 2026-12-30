@@ -57,7 +57,10 @@ Driving:
                          click to spray. Stop in water or at a post to fill the tank
   Enter                  let the wagon on the tail hook go, or take it again (back up to a
                          wagon's nose and its bar drops on the hook by itself)
-  Tab (hold)             let time pass while parked or riding the ferry
+  Tab                    parked or riding the ferry: wait until a time. It opens at what
+                         there is to wait for; left / right on the arrows choose another,
+                         and Tab or Enter starts it. Any control stops it. Hold Tab
+                         instead to let time go by until you let go
 
 The arm (Chompy):
   Left click             fetch whatever is marked near the middle of the view. Loaded, set it

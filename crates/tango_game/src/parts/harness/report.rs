@@ -35,6 +35,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("logged", logged),
     ("look", look),
     ("osd", osd),
+    ("wait", wait),
     ("pad", pad),
     ("map", map),
     ("panel", panel),
@@ -60,6 +61,16 @@ fn osd(play: &Play) -> Value {
         "leaf": format!("{:?}", play.osd.leaf),
         "at": play.osd.at.name(),
         "tools": crate::osd::list(play).into_iter().map(|t| json!([t.name(),t.state(play).0, t.cap(play)])).collect::<Vec<_>>(),
+    })
+}
+
+/// The wait that is on, and how long the last one took to go by.
+fn wait(play: &Play) -> Value {
+    json!({
+        "going": play.wait.going.map(|g| json!({"until": g.until.map(crate::waiting::hhmm)})),
+        "dial": crate::waiting::hhmm(crate::waiting::target(play)),
+        "last": play.wait.last.map(|(real, island)| json!({"real_s": real, "island_min": island / 60.0})),
+        "moments": crate::waiting::moments(play).into_iter().map(|(at, what)| json!([crate::waiting::hhmm(at), what])).collect::<Vec<_>>(),
     })
 }
 

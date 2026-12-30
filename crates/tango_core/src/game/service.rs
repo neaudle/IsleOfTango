@@ -6,7 +6,6 @@ use crate::game::events::ServiceEvent::{ChargerOff, ChargerOn, JettyPower, Refit
 use super::{Event, Game};
 use crate::cargo::ItemKind;
 use crate::island;
-use crate::rover::STEP;
 use crate::setup::{self, Dial};
 use glam::{Vec2, Vec3Swizzles};
 
@@ -16,6 +15,14 @@ const CHARGER_W: f32 = 3600.0;
 const POURS: f32 = 45.0;
 
 impl Game {
+    /// When the battery will be full, if it is on a charger now.
+    pub fn charged_at(&self) -> Option<f64> {
+        let r = &self.rover;
+        let apart = if r.spec.pack_apart() { crate::power::PACK_WH - self.kit.pack_wh } else { 0.0 };
+        let wants = (r.spec.battery_wh - r.battery_wh).max(0.0) + apart.max(0.0);
+        self.charging.then(|| self.clock + (wants / CHARGER_W * 3600.0) as f64 * super::TIME_RATE)
+    }
+
     /// Parked at a live charging post, where the spanners hang.
     pub fn at_post(&self) -> bool {
         !self.rover.tipped() && self.parked_at_charger()
@@ -98,7 +105,7 @@ impl Game {
             self.events.push(if at_charger { Event::Service(ChargerOn) } else { Event::Service(ChargerOff) });
         }
         if self.charging {
-            let (cap, gives) = (self.rover.spec.battery_wh, CHARGER_W * STEP / 3600.0);
+            let (cap, gives) = (self.rover.spec.battery_wh, CHARGER_W * self.beat / 3600.0);
             // Even the idle camera can leave the main pack a fraction
             // short every step. Pass the rest of this step to the spare.
             let main = (cap - self.rover.battery_wh).clamp(0.0, gives);
@@ -109,11 +116,11 @@ impl Game {
         }
         // The hose off the drum reaches the bay. Nobody pours petrol into one that is running.
         if self.filling() {
-            self.kit.fuel_ml = (self.kit.fuel_ml + POURS * STEP).min(crate::engine::TANK_ML);
+            self.kit.fuel_ml = (self.kit.fuel_ml + POURS * self.beat).min(crate::engine::TANK_ML);
         }
         // Struts and axles creep to where the spanner left them.
         if self.fitting {
-            self.fitting = setup::ease(&mut self.rover.spec, &self.setup.spec(), STEP);
+            self.fitting = setup::ease(&mut self.rover.spec, &self.setup.spec(), self.beat);
         }
         // Driving off is what makes a setup one to live with: write it down then.
         if let Some(from) = self.bench_from

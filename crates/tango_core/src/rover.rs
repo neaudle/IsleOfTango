@@ -1287,8 +1287,41 @@ impl Rover {
         Some((o + q.clamp(-h, h), depth, self.rot * out))
     }
 
+    /// Move under the forces gathered on it. All contact arms were measured
+    /// from the chassis origin. Integrate about the actual balance point.
+    /// Gravity acts through it.
+    fn integrate(&mut self, spec: &RoverSpec, mut force: Vec3, mut torque: Vec3, gravity: Vec3, dt: f32) {
+        force -= self.vel * self.vel.length() * 0.12;
+        let offset = self.rot * spec.balance;
+        torque -= offset.cross(force - gravity);
+        self.vel += self.ang.cross(offset) + force / spec.mass * dt;
+        let inertia = spec.inertia();
+        let m = Mat3::from_quat(self.rot);
+        let world_inertia = m * Mat3::from_diagonal(inertia) * m.transpose();
+        let gyro = self.ang.cross(world_inertia * self.ang);
+        self.ang += world_inertia.inverse() * (torque - gyro) * dt;
+        self.ang *= 1.0 - 0.15 * dt;
+        let spin = self.ang.length();
+        if spin > 1e-6 {
+            self.rot = (Quat::from_axis_angle(self.ang / spin, spin * dt) * self.rot).normalize();
+        }
+        let moved = self.rot * spec.balance;
+        self.pos += self.vel * dt + (offset - moved);
+        self.vel -= self.ang.cross(moved);
+    }
+
     /// Advance one physics step of `dt` seconds.
     pub fn step(&mut self, world: &World, input: &Controls, dt: f32, air: Air) {
+        self.advance(world, input, dt, air, false);
+    }
+
+    /// Stand where it is for `dt` seconds, as long as they like: what is on
+    /// goes on running, and what is warm or wet goes on cooling and drying.
+    pub(crate) fn rest(&mut self, world: &World, dt: f32, air: Air) {
+        self.advance(world, &Controls::default(), dt, air, true);
+    }
+
+    fn advance(&mut self, world: &World, input: &Controls, dt: f32, air: Air, still: bool) {
         let sun = air.light;
         let spec = self.spec.clone();
         let strength = self.drive.strength();
@@ -1365,6 +1398,7 @@ impl Rover {
         // What stands close enough for any part of it to touch.
         let near: Vec<_> = world
             .solids_near(self.pos.x, self.pos.z)
+            .filter(|_| !still)
             .filter(|ob| ob.to_local(self.pos).abs().cmple(ob.half * 1.1 + Vec3::splat(1.0)).all())
             .collect();
         let rot = self.rot;
@@ -1389,7 +1423,7 @@ impl Rover {
         let ratio = self.gears.step(spec.gearbox, shafts[0] / free_speed, speed / (spec.wheel_radius * free_speed), self.throttle, crawling, dt);
         // What reaches the wheels of the motor's own torque.
         let through = if self.gears.changing() { 0.0 } else { ratio * spec.gearbox.keeps() };
-        for (i, ws) in spec.wheels.iter().copied().enumerate() {
+        for (i, ws) in spec.wheels.iter().copied().enumerate().filter(|_| !still) {
             let mut w = self.wheels[i];
             w.steer = w.bent + if !ws.steers || (belted && i < 4) { 0.0 } else if i >= 4 { rear_lock } else { self.steer };
             let top = self.pos + self.rot * ws.attach;
@@ -1598,7 +1632,7 @@ impl Rover {
             }
         }
 
-        if belted {
+        if belted && !still {
             let hold = pivoting && slow && self.throttle.abs() < 0.03;
             power_w += self.run_belts(power, hold, dt);
             // What comes up between the wheels meets the belt.
@@ -1702,7 +1736,7 @@ impl Rover {
         // Where it meets what stands there: the point on the rover, how deep
         // in that is and the way out.
         let mut met: Vec<(Vec3, f32, Vec3)> = Vec::new();
-        for (k, (local, radius)) in points.into_iter().take(count).enumerate() {
+        for (k, (local, radius)) in points.into_iter().take(if still { 0 } else { count }).enumerate() {
             let r = self.rot * local;
             let p = self.pos + r;
             let v = self.vel + self.ang.cross(r);
@@ -1818,25 +1852,11 @@ impl Rover {
             }
         }
 
-        force -= self.vel * self.vel.length() * 0.12;
-        // All contact arms above were measured from the chassis origin.
-        // Integrate about the actual balance point. Gravity acts through it.
-        let offset = self.rot * spec.balance;
-        torque -= offset.cross(force - gravity);
-        self.vel += self.ang.cross(offset) + force / spec.mass * dt;
-        let inertia = spec.inertia();
-        let m = Mat3::from_quat(self.rot);
-        let world_inertia = m * Mat3::from_diagonal(inertia) * m.transpose();
-        let gyro = self.ang.cross(world_inertia * self.ang);
-        self.ang += world_inertia.inverse() * (torque - gyro) * dt;
-        self.ang *= 1.0 - 0.15 * dt;
-        let spin = self.ang.length();
-        if spin > 1e-6 {
-            self.rot = (Quat::from_axis_angle(self.ang / spin, spin * dt) * self.rot).normalize();
+        if still {
+            (self.vel, self.ang) = (Vec3::ZERO, Vec3::ZERO);
+        } else {
+            self.integrate(&spec, force, torque, gravity, dt);
         }
-        let moved = self.rot * spec.balance;
-        self.pos += self.vel * dt + (offset - moved);
-        self.vel -= self.ang.cross(moved);
         // Return the switch to automatic when daylight catches up.
         if self.head_override == Some(self.dusk(sun)) {
             self.head_override = None;

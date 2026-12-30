@@ -269,7 +269,7 @@ impl Tool {
             Tool::Map => "The whole island, to plan by.",
             Tool::MiniMap => "A corner of the map over the road.",
             Tool::Spanners => "Takes the spanners down to work on the rover.",
-            Tool::Time => "Lets the time go by while you are parked.",
+            Tool::Time => "Lets the time go by while you are parked. Any control stops it.",
             Tool::Cinema => "Watch what the islanders are up to.",
             Tool::Fly => "Leaves the rover standing and flies off.",
             Tool::Tow => "Hold it down to be fetched back to safe ground. It costs half an hour.",
@@ -362,7 +362,8 @@ impl Tool {
             Tool::View => if play.cam == CamMode::Mount { "NOSE" } else { "CHASE" }.into(),
             Tool::ClawView => on(play.chase.close),
             Tool::MiniMap => on(play.minimap),
-            Tool::Time => on(play.pad.passing),
+            Tool::Time if play.wait.going.is_some() => on(true),
+            Tool::Time => format!("TO {}", crate::waiting::hhmm(crate::waiting::target(play))),
             Tool::Lens if dead => return ("NO POWER".into(), true),
             Tool::Tow => "HOLD".into(),
             Tool::Washer if dead => return ("NO POWER".into(), true),
@@ -393,18 +394,20 @@ impl Tool {
     }
 
     /// What there is to set on it, away from any workshop: its name and how it is.
-    pub fn setting(self, play: &Play) -> Option<(&'static str, &'static str)> {
+    pub fn setting(self, play: &Play) -> Option<(&'static str, String)> {
         match self {
-            Tool::Lamps => Some(("DUSK RELAY", if play.game.panel.no_dusk { "OFF" } else { "ON" })),
-            Tool::Lens => Some(("DAMPING", play.mount.label())),
+            Tool::Lamps => Some(("DUSK RELAY", if play.game.panel.no_dusk { "OFF" } else { "ON" }.into())),
+            Tool::Lens => Some(("DAMPING", play.mount.label().into())),
+            Tool::Time => Some(("UNTIL", crate::waiting::named(play, crate::waiting::target(play)).unwrap_or("A SET TIME").into())),
             _ => None,
         }
     }
 
-    fn set(self, play: &mut Play) {
+    fn set(self, play: &mut Play, way: i32) {
         match self {
             Tool::Lamps => play.game.panel.no_dusk = !play.game.panel.no_dusk,
             Tool::Lens => _ = play.mount.cycle(),
+            Tool::Time => crate::waiting::turn_moment(play, way),
             _ => {}
         }
     }
@@ -453,6 +456,10 @@ impl Tool {
             Tool::Washer => lines.push((format!("{:.0} of {:.0} litres in the tank", game.washer.water, tango_core::game::washer::TANK), game.washer.water < 1.0)),
             Tool::Drive => lines.push((format!("Drive {:.0}\u{b0}C, drawing {:.0} W", game.rover.drive.temperature(), game.rover.power_w), game.rover.drive.limited())),
             Tool::Winch if !game.winch.stowed() => lines.push((format!("{:.0} m out, pulling {:.0} N", game.winch.out, game.winch.tension), false)),
+            Tool::Time => {
+                let left = crate::waiting::target(play) - game.clock;
+                lines.push((format!("In {}", crate::waiting::span(left)), false));
+            }
             Tool::Tyres if game.rover.spec.gauge => lines.push((format!("{:.0} kPa, set to {:.0}", game.rover.tyres.pressure(), game.rover.tyres.target()), false)),
             _ => {}
         }
@@ -496,7 +503,9 @@ impl Tool {
             Tool::Map => play.pad.tap(KeyCode::KeyM),
             Tool::MiniMap => play.toggle_minimap(),
             Tool::Spanners => play.pad.tap(KeyCode::KeyU),
-            Tool::Time => play.pad.passing = !play.osd.passing,
+            // The press that stopped one does not start another.
+            Tool::Time if play.osd.passing => {}
+            Tool::Time => crate::waiting::work(play),
             Tool::Cinema => play.pad.tap(KeyCode::KeyN),
             Tool::Fly => play.pad.tap(KeyCode::KeyC),
             Tool::Tow => return Some(KeyCode::Backspace),
@@ -535,7 +544,7 @@ impl Tool {
             }
             Tool::Zoom => play.osd.scroll += way as f32,
             Tool::MiniMap if play.minimap != up => play.toggle_minimap(),
-            Tool::Time => play.pad.passing = up,
+            Tool::Time => crate::waiting::turn_dial(play, way),
             _ => {}
         }
     }
@@ -693,6 +702,17 @@ pub fn focus(play: &mut Play, tool: Tool) {
     (play.osd.at, play.osd.leaf, play.osd.refused) = (tool, Leaf::Grid, None);
 }
 
+/// Open the menu at one tool, looked into.
+pub fn show(play: &mut Play, tool: Tool) {
+    open(play);
+    focus(play, tool);
+    (play.osd.leaf, play.osd.setting) = (Leaf::About, usize::from(tool.setting(play).is_some()));
+}
+
+pub fn shut(play: &mut Play) {
+    close(play);
+}
+
 fn close(play: &mut Play) {
     focus(play, play.osd.at);
     play.osd.open = false;
@@ -727,7 +747,7 @@ fn go(play: &mut Play, b: Btn) -> bool {
         }
         (Leaf::About, _) if play.osd.setting > 0 => {
             if play.osd.setting == 1 && tool.setting(play).is_some() {
-                tool.set(play);
+                tool.set(play, if b == Btn::Right { 1 } else { -1 });
             } else if let Some(part) = tool.switch() {
                 part.patch(&mut play.game, b == Btn::Right);
             }
@@ -735,7 +755,7 @@ fn go(play: &mut Play, b: Btn) -> bool {
         }
         _ => {
             tool.step(play, if b == Btn::Right { 1 } else { -1 });
-            matches!(tool, Tool::Speed | Tool::Zoom)
+            matches!(tool, Tool::Speed | Tool::Zoom | Tool::Time)
         }
     }
 }
@@ -755,7 +775,7 @@ fn turn(play: &mut Play, b: Btn) {
 }
 
 /// Shown a button for the tool: take it, or say first what it would cost.
-fn show(play: &mut Play, slot: Slot) {
+fn show_slot(play: &mut Play, slot: Slot) {
     let tool = play.osd.at;
     let mut binds = play.settings.binds;
     let own = binds.on(slot) == Some(tool);
@@ -772,12 +792,16 @@ fn show(play: &mut Play, slot: Slot) {
 /// A button of the controller at the wheel. None if it is not the menu's,
 /// and nothing of the player's own is on it.
 pub fn press(play: &mut Play, b: Btn) -> Option<Act> {
+    // It stopped a wait, and that was all it was pressed for.
+    if play.osd.passing && matches!(b, Btn::A | Btn::X | Btn::Y) {
+        return Some(Act::None);
+    }
     let arrow = matches!(b, Btn::Up | Btn::Down | Btn::Left | Btn::Right);
     if play.osd.open {
         if let Leaf::Bind(_) = play.osd.leaf {
             match b {
                 Btn::B => turn(play, b),
-                _ if BUTTONS.contains(&b) => show(play, Slot::Pad(b)),
+                _ if BUTTONS.contains(&b) => show_slot(play, Slot::Pad(b)),
                 Btn::Lt | Btn::Rt => return None,
                 _ => play.osd.refused = Some("That one stays as it is."),
             }
@@ -822,6 +846,9 @@ pub fn keyboard(play: &mut Play, desk: &ButtonInput<KeyCode>, keys: &mut ButtonI
     use KeyCode::*;
     if !at_the_wheel(play) {
         return;
+    }
+    if play.osd.passing && keys.just_pressed(Enter) {
+        keys.reset(Enter);
     }
     // A key that did something in here is the menu's until it comes up.
     if let Some((key, holds)) = play.osd.down {
@@ -891,7 +918,7 @@ pub fn keyboard(play: &mut Play, desk: &ButtonInput<KeyCode>, keys: &mut ButtonI
             }
             // Not let go yet, it must not work what was just put on it.
             play.osd.down = Some((key, None));
-            show(play, Slot::Key(key));
+            show_slot(play, Slot::Key(key));
             break;
         }
         return;

@@ -27,6 +27,9 @@ const EDGE: f32 = -0.2;
 const KEPT: f32 = 14.0;
 /// And seconds until it is, further off.
 const FORGETS: f32 = 4.0;
+/// Known about, or not there to be seen, and standing still: seconds before
+/// they look again.
+const GLANCES: f32 = 0.4;
 /// Seconds from noticing it to doing anything about it.
 const WITS: f32 = 0.2;
 /// It is coming at them if it would be on them within this long, s.
@@ -42,6 +45,8 @@ pub(super) struct Noticed {
     left: f32,
     /// Seconds they have known it for.
     since: f32,
+    /// Seconds before it is worth another look.
+    again: f32,
 }
 
 impl Resident {
@@ -71,7 +76,15 @@ pub(super) fn listen(p: &mut Resident, a: &Around, dt: f32) {
     let far = a.rover.pos.xz().distance(p.at());
     // Whoever is in the middle of something with it need not be told.
     let with_it = p.lead.is_some() || !p.free();
-    let sensed = with_it || (knew && far < KEPT) || senses(p, a.world, a.rover);
+    let kept = with_it || (knew && far < KEPT);
+    // A look costs a line of sight over the ground. One that is not going
+    // anywhere will still be there, or still be hidden, a moment from now.
+    let standing = a.rover.vel.length() < 0.05 && !a.rover.engine.running();
+    p.noticed.again = if standing { p.noticed.again - dt } else { 0.0 };
+    let sensed = kept || p.noticed.again <= 0.0 && {
+        p.noticed.again = GLANCES;
+        senses(p, a.world, a.rover)
+    };
     p.noticed.left = if sensed { FORGETS } else { (p.noticed.left - dt).max(0.0) };
     p.noticed.since = if knew { p.noticed.since + dt } else { 0.0 };
 }
@@ -86,13 +99,24 @@ fn on_foot(p: &Resident) -> bool {
     p.seat < 0.1 && (p.free() || p.doing == Doing::Carrying || young::afoot(p) || lead::afoot(p) || shopping::afoot(p) || p.doing == Doing::Football)
 }
 
+/// The wagons that are standing about.
+pub(super) fn wagons(items: &[Item]) -> Vec<usize> {
+    (0..items.len()).filter(|&i| wagon::towable(items[i].kind) && !items[i].carried).collect()
+}
+
+/// Near enough that this rover could be against them, or make them step
+/// aside, before anybody has looked again, m.
+pub(super) fn reach(rover: &Rover) -> f32 {
+    4.0 + 1.5 * rover.vel.length()
+}
+
 /// Keep their feet out from under a wagon: a step aside from one drawn into
 /// them, and round one that stands in the way.
-pub(super) fn skirt(p: &mut Resident, world: &World, items: &[Item]) {
-    if !on_foot(p) {
+pub(super) fn skirt(p: &mut Resident, world: &World, items: &[Item], wagons: &[usize]) {
+    if wagons.is_empty() || !on_foot(p) {
         return;
     }
-    for it in items.iter().filter(|it| wagon::towable(it.kind) && !it.carried) {
+    for it in wagons.iter().map(|&i| &items[i]) {
         let up = it.pos.y - p.pos.y;
         if !(-0.2..p.build.height).contains(&up) {
             continue;

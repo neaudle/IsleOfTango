@@ -68,6 +68,15 @@ impl Focus {
         self.next.is_some()
     }
 
+    /// What the view stands on has moved, and taken it along. However far
+    /// that is it is not a cut: most of the picture has come too.
+    pub fn carry(&mut self, moved: Vec3) {
+        for spot in std::iter::once(&mut self.now).chain(&mut self.next) {
+            spot.eye += moved;
+            spot.at += moved.xz();
+        }
+    }
+
     /// Something at `coming()` is not there yet. Say so every frame.
     pub fn owe(&mut self) {
         self.owed = true;

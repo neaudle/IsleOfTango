@@ -13,6 +13,8 @@ pub struct Rig {
     pub yaw: f32,
     handoff: Handoff,
     pub focus: Vec3,
+    /// Where the ferry had the rover last frame, and which way round.
+    rode: Option<(Vec3, f32)>,
     pub free_eye: Vec3,
     pub free_yaw: f32,
     pub free_pitch: f32,
@@ -25,6 +27,7 @@ impl Rig {
             yaw: rover.heading(),
             handoff: Handoff::default(),
             focus: rover.pos,
+            rode: None,
             free_eye: rover.pos + Vec3::new(0.0, 3.0, 6.0),
             free_yaw: 0.0,
             free_pitch: -0.3,
@@ -143,7 +146,7 @@ pub fn wrap(a: f32) -> f32 {
 
 /// Places the camera for whichever way the player is looking at the world.
 /// One that goes further than it could travel waits for `Focus` to say so.
-fn place(
+pub(crate) fn place(
     mut play: ResMut<Play>,
     mut rig: ResMut<Rig>,
     mut focus: ResMut<Focus>,
@@ -159,6 +162,19 @@ fn place(
     let nose = facing * Vec3::NEG_Z;
     let world = &play.game.world;
     let (mut fov, mut near) = (1.05, 0.05);
+    // Aboard, the deck takes the camera along with the rover. Following it
+    // instead falls behind, by a boat's length and more while time is let go by.
+    let heading = nose.x.atan2(-nose.z);
+    let riding = play.game.on_ferry() && play.game.parked();
+    if riding && let Some((from, was)) = rig.rode {
+        rig.focus += at - from;
+        // A view from anywhere else stays where it is.
+        if matches!(play.cam, CamMode::Chase | CamMode::Mount) && play.shot.is_none() {
+            focus.carry(at - from);
+        }
+        rig.yaw = wrap(rig.yaw + wrap(heading - was));
+    }
+    rig.rode = riding.then_some((at, heading));
     // Keep the rig following even when another view is showing.
     let moving = rover.vel.length() > 0.8;
     let ease = 1.0 - (-3.2 * dt).exp();

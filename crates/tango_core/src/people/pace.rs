@@ -74,7 +74,7 @@ impl Resident {
 
 /// Moving something other than themselves, or not in charge of themselves:
 /// the thing they have hold of goes by the physics, and so must they.
-fn hands_on(p: &Resident) -> bool {
+pub(crate) fn hands_on(p: &Resident) -> bool {
     balance::loose(p)
         || p.with_truck()
         || enough::roused(p)

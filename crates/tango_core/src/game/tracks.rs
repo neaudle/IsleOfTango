@@ -7,7 +7,7 @@
 
 use super::Game;
 use crate::marks::{Maker, Marks, Pass};
-use crate::rover::{Rover, STEP};
+use crate::rover::Rover;
 use crate::world::{Surface, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::sync::Arc;
@@ -76,7 +76,7 @@ fn heading(d: Vec2) -> f32 {
     d.x.atan2(-d.y)
 }
 
-fn wheels(marks: &Marks, rover: &Rover, last: &mut [Option<Vec2>], digging: &mut [f32], wet: f32, pass: Pass) {
+fn wheels(marks: &Marks, rover: &Rover, last: &mut [Option<Vec2>], digging: &mut [f32], wet: f32, pass: Pass, dt: f32) {
     let up = rover.up();
     for (i, (last, digging)) in last.iter_mut().zip(digging).enumerate() {
         let Some(w) = rover.wheels.get(i) else {
@@ -95,7 +95,7 @@ fn wheels(marks: &Marks, rover: &Rover, last: &mut [Option<Vec2>], digging: &mut
         let weight = (w.load / EMPTY).clamp(0.3, 2.5) * (1.0 - 0.6 * soft) / rover.spec.tyre_scale * belt;
         // A wheel that spins or slides digs, however little it gets anywhere.
         if w.slip > 0.4 {
-            *digging += w.slip.min(5.0) * 0.16 * weight * STEP;
+            *digging += w.slip.min(5.0) * 0.16 * weight * dt;
             if *digging > 0.03 {
                 let way = rover.forward().xz().normalize_or(Vec2::Y);
                 marks.dab(at, way, Vec2::new(half, 0.09), std::mem::take(digging), 1.0);
@@ -170,7 +170,7 @@ impl Game {
         let pass = |who| Pass { who, t: self.clock, way: 0.0 };
         let wet = self.sky.wet;
         let tracks = &mut self.tracks;
-        wheels(marks, &self.rover, &mut tracks.rolling, &mut tracks.digging, wet, pass(Maker::Rover));
+        wheels(marks, &self.rover, &mut tracks.rolling, &mut tracks.digging, wet, pass(Maker::Rover), self.beat);
         match self.hitch.gear.iter().find(|g| self.hitch.item() == Some(g.item)) {
             Some(gear) => {
                 let it = &self.items[gear.item];

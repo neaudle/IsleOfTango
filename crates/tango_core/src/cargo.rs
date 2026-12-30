@@ -706,9 +706,15 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         item.force += force;
         item.torque += torque;
     }
-    // Thing against thing: sample both boxes for contact.
-    for a in 0..items.len() {
-        for b in 0..items.len() {
+    // Thing against thing: sample both boxes for contact. Most of them lie
+    // asleep somewhere, and only one that is awake has anything to find out.
+    let loose: Vec<usize> = (0..items.len()).filter(|&i| !items[i].carried).collect();
+    let awake: Vec<usize> = loose.iter().copied().filter(|&i| !items[i].asleep).collect();
+    if awake.is_empty() {
+        return;
+    }
+    for &a in &loose {
+        for &b in if items[a].asleep { &awake } else { &loose } {
             if a == b || (items[a].asleep && items[b].asleep) || items[a].carried || items[b].carried || (items[a].planted && items[b].planted) {
                 continue;
             }

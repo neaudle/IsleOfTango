@@ -11,11 +11,14 @@
 
 use super::*;
 use crate::gossip::Topic;
+use std::collections::HashMap;
 
 /// How near two people pass before either says anything, m.
 const HAIL: f32 = 2.5;
 /// How near two who are staying put have to be to talk, m.
 const EARSHOT: f32 = 3.1;
+/// The island in squares, to look for company in: wider than earshot, m.
+const SQUARE: f32 = 5.0;
 /// One of them has the floor for about this long, s.
 pub(crate) const TURN: f32 = 3.2;
 /// A subject is good for this many turns: said, answered, gone into, let go.
@@ -178,11 +181,24 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
         }
         people[i].talk = Some(talk);
     }
+    // Only somebody in the same bit of the island can be near enough. Nobody
+    // is moved further than the slack in a square while this goes on.
+    let square = |p: Vec3| ((p.x / SQUARE).floor() as i32, (p.z / SQUARE).floor() as i32);
+    let mut about: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+    for (i, p) in people.iter().enumerate().filter(|(_, p)| p.in_sight()) {
+        about.entry(square(p.pos)).or_default().push(i);
+    }
+    let mut round = Vec::new();
     for due in 0..people.len() {
         if people[due].turn.lives == 0.0 || !people[due].in_sight() {
             continue;
         }
-        for near in 0..people.len() {
+        let (x, z) = square(people[due].pos);
+        round.clear();
+        round.extend((-1..=1).flat_map(|dx| (-1..=1).map(move |dz| (x + dx, z + dz))).filter_map(|at| about.get(&at)).flatten().copied());
+        // In the order they are in, whichever square they are found in.
+        round.sort_unstable();
+        for &near in &round {
             // Two who both have their turn now are only looked at once.
             if near == due || (near < due && people[near].turn.lives > 0.0) {
                 continue;
