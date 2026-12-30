@@ -89,13 +89,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         Doing::Indoors if p.in_sight() => {
             scene = Scene::Room;
             let pull: f32 = match p.act() {
-                // The look on both their faces is the whole of it.
-                _ if p.fright().is_some() => {
-                    with = p.fright().filter(|f| !f.lens).map(|f| f.at);
-                    0.9
-                }
-                Some(Act::Nibble) => 0.76,
-                _ if p.after_pie() => 0.66,
                 Some(Act::Tell) => {
                     // Whoever is telling it and the middle of the room they are telling.
                     let room: Vec<Vec3> = game.people.iter().enumerate().filter(|(k, q)| *k != i && q.under() == p.under() && q.act().is_some()).map(|(_, q)| q.now(0.0).pos + Vec3::Y * q.build.height * 0.55).collect();
@@ -129,7 +122,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         }
         Doing::At(act) => {
             let pull = match act {
-                Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink | Act::Soak | Act::Nibble => 0.22,
+                Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink | Act::Soak => 0.22,
                 Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football | Act::Shop => 0.3,
                 Act::Sand | Act::Tinker | Act::Listen => 0.35,
                 Act::Saw | Act::Split => 0.6,
@@ -289,11 +282,10 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             0.99
         }
         // On their way over to the rover, or stood at it, about something.
-        Doing::Asking(_) | Doing::ToGift | Doing::ToCharge | Doing::ToPush | Doing::ToPeer => {
+        Doing::ToGift | Doing::ToCharge | Doing::ToPush | Doing::ToPeer => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
             match p.doing {
-                Doing::Asking(_) => 0.9,
                 Doing::ToPush => 0.88,
                 Doing::ToPeer => 0.86,
                 _ => 0.85,
@@ -1162,21 +1154,27 @@ mod tests {
 
     #[test]
     fn at_night_it_finds_whoever_is_up_and_falls_back_on_the_landscape() {
-        let (mut asleep, mut up) = (0, 0);
         let mut game = island_at(0.0, 0.0);
         for minute in (0..300).step_by(10) {
             game.clock = 2.0 * crate::game::DAY + minute as f64 * 60.0;
             crate::people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+            assert!(!game.people.iter().any(|p| !p.outdoors() && p.in_sight()), "nobody gets up without a reason");
             let top = &stories(&game)[0];
-            if game.people.iter().any(|p| !p.outdoors() && p.in_sight()) {
-                up += 1;
-                assert_eq!(top.scene, Scene::Room, "somebody is up, and that is the picture: {top:?}");
-            } else {
-                asleep += 1;
-                assert!(matches!(top.subject, Subject::Place(_) | Subject::Ferry | Subject::Flock), "with everybody asleep the island itself is the picture: {top:?}");
-            }
+            assert!(matches!(top.subject, Subject::Place(_) | Subject::Ferry | Subject::Flock), "with everybody asleep the island itself is the picture: {top:?}");
         }
-        assert!(asleep > 0 && up > 0, "a night has both in it: {asleep} asleep, {up} up");
+        // An engine under the window is a reason.
+        let mut game = island_at(2.0, 0.0);
+        assert!(game.fit_tagged("kit-generator"));
+        game.place_rover(Vec2::new(5425.8, 2426.6), 262.0_f32.to_radians());
+        game.rover.engine.set(crate::engine::Lever::Full);
+        for _ in 0..(60 * 30) {
+            game.tick(&Controls::default(), 1.0 / 60.0);
+        }
+        assert!(game.people.iter().any(|p| p.kept_up() && p.in_sight()), "somebody has come down to see");
+        // It sets the sheep going as well, and either is a better picture than the scenery.
+        let all = stories(&game);
+        let top = all.iter().find(|s| s.subject != Subject::Flock).unwrap();
+        assert_eq!(top.scene, Scene::Room, "somebody is up, and that is the picture: {top:?}");
     }
 
     #[test]

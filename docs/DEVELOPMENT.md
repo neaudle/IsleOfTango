@@ -165,11 +165,6 @@ before editing generated registrations.
   the running after. One is up over whatever is under it: a neighbour being
   talked to, or a parked rover's lens (`Umbrellas::over_lens`).
   Check with `cargo test -p tango_core umbrellas::`.
-- `people/pantry.rs` is what goes on in kitchens after midnight. `raids` works
-  out from the household and the date who comes down for whose pie, so a pie on
-  a counter of an evening always means a raid. A rover that sees a lone raider
-  has a `Secret`, kept in the save, and whoever baked asks about it by day.
-  Check with `cargo test -p tango_core pantry::`.
 - `island/towns.rs` is what makes a settlement: `Town` holds the streets, board
   and evening fire of each. Anything there is one of per settlement takes a
   `Town`, never a side of the water, which is only the ferry's business. To add

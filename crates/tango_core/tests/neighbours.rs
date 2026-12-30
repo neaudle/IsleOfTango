@@ -29,7 +29,7 @@ fn step(game: &mut Game) {
     game.clock += DT as f64 * 30.0;
     game.sail();
     game.step_truck(&Controls::default(), DT);
-    let around = people::Around { words: &[], world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, shown: None, gesture: None, bot: None, bot_over: 0.0, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[], found: &[] };
+    let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, shown: None, gesture: None, bot: None, bot_over: 0.0, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[], found: &[] };
     people::step(&mut game.people, &mut game.errands, around, DT, &mut Vec::new());
 }
 

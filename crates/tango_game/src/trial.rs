@@ -63,7 +63,7 @@ pub const SHELVES: &[Shelf] = &[
         ("LAMPS OFF WHEN LOW", "kit relays; relay 1 volts over 21 lamps"),
     ] },
     Shelf { name: "PEOPLE", stays: false, things: &[
-        ("FOOTBALL", "clock 15.2; football"), ("FULL PUB", "clock 21; pub"), ("PIE RAID", "pie"),
+        ("FOOTBALL", "clock 15.2; football"), ("FULL PUB", "clock 21; pub"),
         ("LOST UMBRELLA", "umbrella Greta gone"), ("RUNAWAY CABBAGE", "cabbage Marit drop"),
         ("HAD ENOUGH OF YOU", "clock 12.5; provoke anybody"), ("BATHERS", "clock 18.6; spring warm"),
         ("ENGINE UNDER A WINDOW", "clock 2; at 5425.8 2426.6 262; kit generator; engine full"),

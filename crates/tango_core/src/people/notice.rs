@@ -83,7 +83,7 @@ pub(super) fn ready(p: &Resident) -> bool {
 
 /// On their own two feet and free to put them somewhere else.
 fn on_foot(p: &Resident) -> bool {
-    p.seat < 0.1 && (p.free() || p.doing == Doing::Carrying || young::afoot(p) || lead::afoot(p) || shopping::afoot(p) || matches!(p.doing, Doing::Football | Doing::Asking(_)))
+    p.seat < 0.1 && (p.free() || p.doing == Doing::Carrying || young::afoot(p) || lead::afoot(p) || shopping::afoot(p) || p.doing == Doing::Football)
 }
 
 /// Keep their feet out from under a wagon: a step aside from one drawn into

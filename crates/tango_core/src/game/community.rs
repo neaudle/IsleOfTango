@@ -91,9 +91,7 @@ impl Game {
             || self.bot.as_ref().is_some_and(|b| flat(b.rover.pos) < 0.8);
         let trying = r.throttle.abs() > 0.4 && spinning && r.vel.length() < 0.35 && !r.tipped() && !r.flooded && !wall && !body && !self.people.iter().any(|p| p.holding_rover());
         self.bogged = if trying { self.bogged + STEP } else if r.vel.length() > 1.5 { 0.0 } else { (self.bogged - 0.25 * STEP).max(0.0) };
-        let words = self.pantry.words(self.clock);
         let around = people::Around {
-            words: &words,
             bot_over: self.bot.as_ref().map_or(0.0, |b| b.over),
             bot: self.bot.as_mut().map(|b| &mut b.rover),
             chores: &self.chores,
@@ -132,7 +130,6 @@ impl Game {
         let mut given = false;
         for event in &self.events[start..] {
             match *event {
-                Event::Pantry(event) => self.pantry.note(event, &self.people, self.clock),
                 Event::People(Answered(_, Answer::Directions(j) | Answer::Post(j))) => self.heard[j] = true,
                 Event::People(Gifted(who)) => {
                     if let Some(what) = self.owed.iter().find(|(w, _)| *w == who).map(|(_, k)| *k).filter(|&k| !self.wear.has(k)) {
@@ -200,7 +197,6 @@ impl Game {
         self.mind_walls();
         self.mind_hearths();
         self.owe();
-        self.pantry.forget(self.clock);
         self.open_sights();
     }
 

@@ -337,12 +337,6 @@ testing whether a player can actually reach or perform it.
   parks the rover in its way. `umbrella NAME hold` leaves them owing the rover:
   stay parked and they hold it over the lens. Greta, Mirren and Haru are near the
   depot. `weather auto` hands the sky back.
-- `pie` goes on to the next night somebody creeps down for a slice and parks the
-  rover at their window. They are at the counter about 12 s later, and freeze
-  when they notice it. `pie shared` picks a night when whoever baked it walks in
-  on them. `pie ask` goes on to the morning after, with the baker about to ask
-  the rover who it was: answer with `nod` or `wiggle`. To see them close up, use
-  `watch NAME` or `cinema NAME`.
 - `board`, `board east` and `board stavewick` visit job boards. `look card N`
   reads a single card on the nearest one, counted from 1 along the rows. For
   `fish`, `fuel`, `feed`, `wool`, `oil`, `planks` or `flour`, use `run fish aboard` to load, `run fish there` to visit the

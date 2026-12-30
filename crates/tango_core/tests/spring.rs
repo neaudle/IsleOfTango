@@ -122,7 +122,6 @@ fn by_evening_there_is_company_and_everybody_gets_home() {
         while game.clock < 86_400.0 * 4.0 + hour * 3600.0 {
             game.clock += dt as f64 * 30.0;
             let around = people::Around {
-                words: &[],
                 world: &game.world,
                 rover: &mut game.rover,
                 arm: &mut game.arm,

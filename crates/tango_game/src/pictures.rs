@@ -433,21 +433,6 @@ pub fn picture(icon: Icon) -> [&'static str; TALL] {
             "..#########....",
             "...#######.....",
         ],
-        Icon::Pie => [
-            "...............",
-            "....#....#.....",
-            "...#....#......",
-            "....#....#.....",
-            "...............",
-            "....#######....",
-            "..####.###.....",
-            ".####.###....#.",
-            "#########..###.",
-            "...............",
-            ".#############.",
-            "..###########..",
-            "...#########...",
-        ],
         Icon::Timber => [
             "...............",
             ".....#####.....",
@@ -501,7 +486,7 @@ mod tests {
     fn every_picture_is_the_same_size_and_no_two_are_alike() {
         use Icon::*;
         let all = [
-            Jetty, Depot, Mast, Sheep, Fish, Flame, Grain, Wool, Rover, Over, Bang, Water, Hole, Rock, Parcel, Boat, Lamp, Light, Bolt, Hut, Peak, Rain, Sun, Heart, Laugh, Exclaim, Question, Mug, Pie, Timber, Loaf,
+            Jetty, Depot, Mast, Sheep, Fish, Flame, Grain, Wool, Rover, Over, Bang, Water, Hole, Rock, Parcel, Boat, Lamp, Light, Bolt, Hut, Peak, Rain, Sun, Heart, Laugh, Exclaim, Question, Mug, Timber, Loaf,
         ]
         .map(picture);
         for (n, rows) in all.iter().enumerate() {

@@ -18,7 +18,7 @@ use crate::ledger::{Deed, Entry};
 use crate::marks::{self, Maker};
 use crate::people::brolly::Keeping;
 use crate::people::shopping::Whereabouts;
-use crate::people::{Act, Doing, Extra, Kind, Stage, pantry, taproom};
+use crate::people::{Act, Doing, Extra, Kind, Stage, taproom};
 use crate::walls;
 use crate::world::{Look, Obstacle, Surface};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -426,9 +426,7 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Indoors if p.out_for_the_evening() => format!("{}.", cap(p.home_line().unwrap_or("at the Slack Tide"))),
         Doing::Walking if matches!(p.bound_for(), Some((_, Some(Act::Drink)))) => format!("Off to {}.", taproom::NAME),
         Doing::Indoors if p.sheltering => "Indoors, out of the rain.".into(),
-        Doing::Indoors if p.after_pie() && p.in_sight() => format!("{}.", cap(p.home_line().unwrap_or("indoors"))),
         Doing::Indoors => "Indoors.".into(),
-        Doing::Asking(_) => format!("Has something to say to you about a pie.{}", game.words(i).map_or(String::new(), |w| format!(" \u{201c}{w}\u{201d}"))),
         Doing::Walking if walls::line(game, i).is_some() => format!("{}.", cap(&walls::line(game, i).unwrap_or_default())),
         Doing::Walking | Doing::At(_) if crate::hearth::line(game, i).is_some() => format!("{}.", cap(&crate::hearth::line(game, i).unwrap_or_default())),
         Doing::Walking | Doing::At(_) if p.passage_line().is_some() => format!("{}.", cap(&p.passage_line().unwrap_or_default())),
@@ -1051,9 +1049,6 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                     }
                     if ob.look == Look::House {
                         card.now.push(game.stove_line(k).into());
-                    }
-                    if let Some(left) = pantry::pie(&pantry::raids(&game.people, game.clock), k, game.clock) {
-                        card.now.push(if left == pantry::WHOLE { "There is a pie out on the kitchen counter.".into() } else { "There is a pie out on the kitchen counter, and somebody has been at it.".into() });
                     }
                     card.about.push("The lamp by the door stays lit all night. The windows are lit only while somebody who lives here is in and still up.".into());
                 }

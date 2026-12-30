@@ -10,7 +10,6 @@
 //! Nothing here knows about the player. A resident wants a particular thing
 //! and takes it when it comes within reach, however it got there.
 
-use crate::game::events::PantryEvent::Caught;
 use crate::game::events::PeopleEvent::{Bumped, Finished, Met};
 use crate::arm::Arm;
 use crate::cargo::Item;
@@ -38,7 +37,6 @@ pub mod lift;
 mod notice;
 mod pace;
 mod racket;
-pub mod pantry;
 mod passage;
 pub mod rooms;
 pub mod shopping;
@@ -102,8 +100,6 @@ pub enum Act {
     Serve,
     /// Up in front of a room, telling it something with both hands.
     Tell,
-    /// On their feet in the dark with a slice of somebody else's pie (see `pantry`).
-    Nibble,
     /// At the edge of the hot spring, to get in (see `soak`).
     Soak,
     /// On a pitch, for a game: standing about until there is one (see `kickabout`).
@@ -123,7 +119,7 @@ impl Act {
     /// How far down the work takes them: 0 upright, 1 on their haunches.
     pub fn crouch(self) -> f32 {
         match self {
-            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell | Act::Nibble | Act::Soak | Act::Football | Act::Shop => 0.0,
+            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell | Act::Soak | Act::Football | Act::Shop => 0.0,
             Act::Split => 0.1,
             Act::Sand | Act::Paint | Act::Saw => 0.22,
             Act::Mend => 0.3,
@@ -170,8 +166,6 @@ pub enum Doing {
     /// On the way to a rover lying on its side.
     ToRover,
     Righting(f32),
-    /// Having a word with the rover about a pie: seconds since they got to it (see `pantry`).
-    Asking(f32),
     /// Stopped to look, for this many seconds.
     Pause(f32),
     /// Off balance and stepping to save it: seconds since (see `balance`).
@@ -372,11 +366,6 @@ pub struct Resident {
     raced: f32,
     /// What they are taking the rover to see.
     lead: Option<Sight>,
-    /// What they have to say to it about a pie; being caught at one; and
-    /// that they are up in the night after it (see `pantry`).
-    pub word: Option<pantry::Word>,
-    fright: Option<pantry::Fright>,
-    sneaking: bool,
     /// Where they got into the spring, whether they are on the way out of
     /// it, and whether it is too cold to get into (see `soak`).
     dip: Vec2,
@@ -606,9 +595,6 @@ impl Resident {
             lane: 0,
             behind: None,
             lead: None,
-            word: None,
-            fright: None,
-            sneaking: false,
             dip: Vec2::ZERO,
             leaving: false,
             chill: true,
@@ -743,7 +729,6 @@ impl Resident {
     /// Out of whichever house they are in, onto the step.
     fn come_out(&mut self, world: &World) {
         self.room = None;
-        (self.fright, self.sneaking) = (None, false);
         self.seat = 0.0;
         self.crouch = 0.0;
         let step = self.threshold();
@@ -793,7 +778,7 @@ impl Resident {
     pub fn arm_out(&self) -> f32 {
         let answering = if let Doing::Answering(t) = self.doing { Some(t) } else { None };
         let telling = self.talk.filter(|t| t.speaking() && t.look.is_some()).map(|t| t.into_turn());
-        let since = lead::pointing(self.doing).or(pantry::pointing(self)).or(answering).or(telling);
+        let since = lead::pointing(self.doing).or(answering).or(telling);
         match (since, self.pointing_at()) {
             (Some(t), Some(_)) => ((t - 0.5) / 0.3).min((POINT - 0.5 - t) / 0.3).clamp(0.0, 1.0),
             _ => 0.0,
@@ -924,7 +909,6 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
         if p.lift.is_some_and(|l| l.seat.is_some()) {
             p.doing = Doing::Walking;
         }
-        (p.word, p.fright, p.sneaking) = (None, None, false);
         p.game = None;
         p.basket = None;
         p.brolly = None;
@@ -1011,8 +995,6 @@ pub struct Around<'a> {
     pub bogged: f32,
     /// What there is to show it, by somebody with reason to, at this hour.
     pub sights: &'a [Sight],
-    /// Who has something to say to it about a pie.
-    pub words: &'a [(usize, pantry::Word)],
     /// When the rover first came to each place.
     pub found: &'a [Option<f64>],
 }
@@ -1048,7 +1030,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     let at_home = rooms::plans(people, a.clock);
     passage::step(people, a.world, a.clock);
     taproom::hush(people);
-    pantry::surprise(people);
     // They leave the pub one at a time, as there is one door.
     let mut going = people.iter().any(Resident::seeing_themself_out);
     company::step(people, a.world, a.clock);
@@ -1093,10 +1074,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         if p.doing == Doing::Indoors {
             p.gaze = None;
             company::attend(p, other, None);
-            pantry::calm(p, at_home[i], dt);
-            if pantry::felt(p, a.rover, a.world, a.clock) {
-                events.push(Event::Pantry(Caught(i)));
-            }
             if rooms::notice(p, a.rover, a.world, a.clock) {
                 events.push(Event::People(Met(i)));
             }
@@ -1105,9 +1082,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             }
             if p.heed.is_some() {
                 p.gaze = p.heed;
-            }
-            if let Some(f) = p.fright() {
-                p.gaze = Some(f.at);
             }
             p.tell(dt);
             let want = p.wanted(minute, stage, task);
@@ -1186,10 +1160,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     p.doing = Doing::ToGift;
                     p.on_way = 0.0;
                 }
-            } else if let Some((_, word)) = a.words.iter().find(|(who, _)| *who == i) {
-                if near < 9.0 && p.noticed() && !p.travelling() {
-                    pantry::start(p, *word, a.gesture);
-                }
             } else if let Some(sight) = a.sights.iter().find(|s| s.who == i)
                 && task.is_none() && !a.arm.busy() && !p.travelling()
             {
@@ -1254,10 +1224,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             }
             Doing::Answering(t) => {
                 answers::step(p, a.rover, t, dt);
-                0.0
-            }
-            Doing::Asking(t) => {
-                pantry::step(p, i, &mut a, t, dt, events);
                 0.0
             }
             Doing::Thanking(t) => {

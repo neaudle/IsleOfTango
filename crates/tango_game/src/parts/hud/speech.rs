@@ -35,8 +35,6 @@ struct Said {
     words: Option<String>,
     /// It put somewhere new on the map.
     noted: bool,
-    /// How to say yes and how to say no, for somebody who wants to know.
-    hint: Option<String>,
     shown: f32,
 }
 
@@ -94,11 +92,10 @@ pub(super) fn speech(ctx: &egui::Context, play: &Play, eye: Vec3, look: impl Fn(
                 return None;
             }
             let shown = ((t - 0.1) / 0.18).min((lasts - 0.1 - t) / 0.2).clamp(0.0, 1.0);
-            let noted = driving && (tale.is_some_and(|t| t.noted) || talk.is_some_and(|t| t.noted() && t.beat() == 2) || aside.as_ref().is_some_and(|a| a.noted));
-            let hint = aside.filter(|a| a.asks && driving).map(|_| play.pad.say("yes <W> <S> <W>    no <A> <D> <A>", "yes {RT} {LT} {RT}    no LS left right left"));
+            let noted = driving && (tale.is_some_and(|t| t.noted) || talk.is_some_and(|t| t.noted() && t.beat() == 2));
             // Sat down they are back over the bench, and taller in the back than a bent knee allows.
             let crown = head + Vec3::Y * (0.17 + 0.1 * p.seat) * p.build.height - p.forward() * (PERCH * p.seat);
-            Some(Said { away, noted, hint,tip: look(crown)?, pictures, words, shown })
+            Some(Said { away, noted, tip: look(crown)?, pictures, words, shown })
         })
         .collect();
     // What there are words for goes down first, and the rest fit round it.
@@ -129,10 +126,6 @@ fn card(ctx: &egui::Context, said: &Said, screen: Rect, taken: &[Rect]) -> Optio
     let mut text = text;
     if let Some(note) = &note {
         text = V2::new(text.x.max(note.size().x + 14.0), text.y + note.size().y + 5.0);
-    }
-    let hint = said.hint.as_ref().map(|h| ctx.fonts_mut(|f| f.layout_no_wrap(h.clone(), mono(11.0), PENCIL.gamma_multiply(said.shown))));
-    if let Some(hint) = &hint {
-        text = V2::new(text.x.max(hint.size().x), text.y + hint.size().y + 6.0);
     }
     let between = if n > 0.0 && close { 6.0 } else { 0.0 };
     let pad = V2::new(10.0, 8.0);
@@ -173,9 +166,6 @@ fn card(ctx: &egui::Context, said: &Said, screen: Rect, taken: &[Rect]) -> Optio
         let ring = Stroke::new(1.5_f32, PENCIL.gamma_multiply(said.shown));
         paint.circle_stroke(Pos2::new(at.x - 9.0, at.y + note.size().y * 0.5), 4.0, ring);
         paint.galley(at, note, PENCIL);
-    }
-    if let Some(hint) = hint {
-        paint.galley(Pos2::new(rect.center().x - hint.size().x * 0.5, rect.max.y - pad.y - hint.size().y), hint, PENCIL);
     }
     Some(rect)
 }

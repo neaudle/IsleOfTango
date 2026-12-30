@@ -52,8 +52,6 @@ pub enum Place {
     Tap(u8),
     /// By the stove with the room in front of them.
     Hearth,
-    /// Off the bottom of the stair, turned to whoever is at the counter.
-    Threshold,
 }
 
 /// Where somebody has got to in their own house.
@@ -181,10 +179,6 @@ impl Layout {
             Place::Rug => (self.rug + v(0.1, -0.35), v(-0.5, 1.0).normalize(), self.rug),
             Place::Floor(0) => (self.rug - v(REEL, 0.0), Vec2::X, self.rug),
             Place::Floor(_) => (self.rug + v(REEL, 0.0), Vec2::NEG_X, self.rug),
-            Place::Threshold => {
-                let at = self.stair + v(0.1, 1.0);
-                (at, (self.counter + v(0.0, 0.72) - at).normalize(), at)
-            }
             Place::Stair => (self.stair + v(0.0, 0.7), Vec2::NEG_Y, self.stair + v(0.0, 0.9)),
         }
     }
@@ -393,7 +387,6 @@ pub(super) fn plans(people: &[Resident], clock: f64) -> Vec<Option<(Place, Act)>
             })
         })
         .collect();
-    pantry::rouse(people, clock, &mut plans);
     racket::rouse(people, &mut plans);
     plans
 }
@@ -454,19 +447,11 @@ pub(super) fn live(p: &mut Resident, plan: Option<(Place, Act)>, leaving: bool, 
         room.act = None;
         room.upstairs = false;
     }
-    // Tiptoe, or as near as anybody that size comes to it.
-    let tiptoe = p.sneaking && !leaving;
-    let (down, sat) = room.act.map_or((if tiptoe { 0.24 } else { 0.0 }, 0.0), |a| (a.crouch(), if a.seated() { 1.0 } else { 0.0 }));
+    let (down, sat) = room.act.map_or((0.0, 0.0), |a| (a.crouch(), if a.seated() { 1.0 } else { 0.0 }));
     p.crouch += (down - p.crouch).clamp(-1.6 * dt, 1.6 * dt);
     p.seat += (sat - p.seat).clamp(-1.7 * dt, 1.3 * dt);
     let mut ready = false;
-    if let Some(f) = p.fright().filter(|_| !room.upstairs) {
-        // Not a muscle, once they have turned to it.
-        p.speed = 0.0;
-        if f.t > 0.15 {
-            p.turn(heading_to((f.at - p.pos).xz()), dt);
-        }
-    } else if room.upstairs || (p.seat > 0.1 && room.act.is_none()) {
+    if room.upstairs || (p.seat > 0.1 && room.act.is_none()) {
         // Out of sight, or still getting up.
         p.speed = 0.0;
     } else if place != Place::Stair && p.pos.y > floor(ob) + 0.01 {
@@ -485,8 +470,7 @@ pub(super) fn live(p: &mut Resident, plan: Option<(Place, Act)>, leaving: bool, 
             room.path.pop();
         } else {
             let off = p.turn(bearing(ob, gap), dt);
-            let gait = if tiptoe { 0.5 } else { 0.8 };
-            let want = gait * p.pace() * (1.0 - 0.8 * (off.abs() / 1.1).min(1.0)) * (gap.length() / 0.4 + 0.2).min(1.0);
+            let want = 0.8 * p.pace() * (1.0 - 0.8 * (off.abs() / 1.1).min(1.0)) * (gap.length() / 0.4 + 0.2).min(1.0);
             p.speed += (want - p.speed).clamp(-5.0 * dt, 2.5 * dt);
             // They know where the furniture is, and step where they mean to.
             let step = (p.speed * dt).min(gap.length());
@@ -536,7 +520,7 @@ impl Resident {
 
     /// Settled at something indoors that leaves them free to talk.
     pub(super) fn at_ease_indoors(&self) -> bool {
-        self.room.as_ref().is_some_and(|r| r.act.is_some_and(|a| !matches!(a, Act::Dance | Act::Nibble))) && self.fright().is_none()
+        self.room.as_ref().is_some_and(|r| r.act.is_some_and(|a| a != Act::Dance))
     }
 
     /// What they are doing with their hands, in or out.
@@ -558,12 +542,7 @@ impl Resident {
             return Some(line);
         }
         Some(match (room.place, room.act) {
-            (Place::Threshold, _) => "at the foot of the stair, looking at the pie",
-            _ if self.fright().is_some_and(|f| f.lens) => "caught at the pie",
-            _ if self.fright().is_some() => "trying to look as if there were no pie",
-            (_, Some(Act::Nibble)) => "at the pie while everybody is asleep",
             _ if self.kept_up() => "up in the middle of the night, wanting to know what that racket is",
-            _ if self.after_pie() => "creeping about in the dark",
             (_, None) => "pottering about at home",
             (Place::Counter | Place::Bar(_) | Place::Tap(_), _) => "getting something to eat together",
             (Place::Table(_), _) => "sat at the kitchen table",
@@ -590,8 +569,7 @@ pub(super) fn notice(p: &mut Resident, rover: &Rover, world: &World, clock: f64)
     if p.talk.is_none_or(|t| !t.speaking()) {
         p.gaze = Some(lens);
     }
-    // Nor does anybody wave with their mouth full of what is not theirs.
-    if clock - p.greeted < 3.0 * 3600.0 || p.sour() || p.after_pie() || p.fright.is_some() {
+    if clock - p.greeted < 3.0 * 3600.0 || p.sour() {
         return false;
     }
     p.greeted = clock;

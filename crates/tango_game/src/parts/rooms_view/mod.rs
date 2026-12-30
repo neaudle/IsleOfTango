@@ -16,7 +16,6 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use tango_core::game::{DUSK, sun_height};
 use tango_core::people::rooms::{self, Layout, NIGHT, TABLE, TALL};
-use tango_core::people::pantry::{self, WHOLE};
 use tango_core::people::SEAT;
 use tango_core::world::Obstacle;
 
@@ -44,8 +43,8 @@ pub struct Lived {
     shade: Handle<StandardMaterial>,
     /// How far the light of it goes. A big room takes more.
     reach: f32,
-    /// How the glass was last left: lamp lit, loft lit, how clear in tenths.
-    was: Option<(bool, bool, bool, u8)>,
+    /// How the glass was last left: lamp lit, loft lit, how clear in twentieths.
+    was: Option<(bool, bool, u8)>,
 }
 
 /// What shows between the bars of a house's stove.
@@ -54,35 +53,6 @@ struct Ember {
     house: usize,
     paint: Handle<StandardMaterial>,
     lit: bool,
-}
-
-/// What is left of a pie on the counter: the dish it is in, which is 0, and
-/// each of its slices.
-#[derive(Component)]
-struct Pie {
-    house: usize,
-    slice: u8,
-}
-
-/// Stood on the counter, or on the table once somebody has sat down there.
-#[derive(Component)]
-struct Candle {
-    spots: [Vec3; 2],
-}
-
-#[derive(Component)]
-struct CandleLight;
-
-pub const CRUST: u32 = 0xc98f45;
-pub const PLUM: u32 = 0x6e2338;
-/// How bright a candle is, beside `LAMP`.
-const CANDLE: f32 = 28_000.0;
-
-/// An eighth of something round, lying flat with its point at the middle
-/// and its rim towards -z.
-pub fn wedge(r: f32, thick: f32) -> Mesh {
-    let side = Extrusion::new(CircularSector::new(r, std::f32::consts::PI / WHOLE as f32 * 0.97), thick);
-    Mesh::from(side).rotated_by(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2))
 }
 
 /// Everything that is only worth drawing from close by.
@@ -306,28 +276,6 @@ pub fn furnish(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
 
     let inside = commands.spawn((Inside, Transform::IDENTITY, Visibility::Hidden, ChildOf(root))).id();
     bag.spawn(commands, meshes, inside);
-    if !lay.public {
-        // Between the pot and the jars, on the nights there is one.
-        let dish = commands.spawn((Pie { house, slice: 0 }, Transform::from_translation(at(Vec2::new(lay.counter.x - 0.21, -lay.half.y + 0.35), 0.935)), Visibility::Hidden, ChildOf(inside))).id();
-        let (crust, plum) = (kit.flat(materials, CRUST), kit.flat(materials, PLUM));
-        commands.spawn((Mesh3d(meshes.add(Cylinder::new(0.165, 0.02).mesh().resolution(20).build())), MeshMaterial3d(pale.clone()), Transform::from_xyz(0.0, 0.01, 0.0), ChildOf(dish)));
-        for k in 0..WHOLE {
-            let turn = Transform::from_rotation(Quat::from_rotation_y(k as f32 * std::f32::consts::TAU / WHOLE as f32));
-            let slice = commands.spawn((Pie { house, slice: k + 1 }, turn, Visibility::Inherited, ChildOf(dish))).id();
-            for (paint, r, y, thick) in [(&plum, 0.145, 0.04, 0.04), (&crust, 0.152, 0.067, 0.014)] {
-                commands.spawn((Mesh3d(meshes.add(wedge(r, thick))), MeshMaterial3d(paint.clone()), Transform::from_xyz(0.0, y, -0.004), ChildOf(slice)));
-            }
-        }
-        // And a candle, for whoever is not supposed to be up.
-        let spots = [at(Vec2::new(lay.counter.x + 0.33, -lay.half.y + 0.36), 0.935), at(lay.table + Vec2::new(0.17, -0.12), TABLE.y)];
-        let candle = commands.spawn((Candle { spots }, Transform::from_translation(spots[0]), Visibility::Hidden, ChildOf(root))).id();
-        let flame = materials.add(StandardMaterial { base_color: srgb(0xffd070), emissive: LinearRgba::rgb(14.0, 7.0, 1.6), ..default() });
-        for (paint, r, long, y) in [(&iron, 0.055, 0.012, 0.006), (&pale, 0.02, 0.13, 0.075)] {
-            commands.spawn((Mesh3d(meshes.add(Cylinder::new(r, long).mesh().resolution(12).build())), MeshMaterial3d(paint.clone()), NotShadowCaster, Transform::from_xyz(0.0, y, 0.0), ChildOf(candle)));
-        }
-        commands.spawn((Mesh3d(meshes.add(Capsule3d::new(0.009, 0.022))), MeshMaterial3d(flame), NotShadowCaster, Transform::from_xyz(0.0, 0.165, 0.0), ChildOf(candle)));
-        commands.spawn((CandleLight, PointLight { color: Color::srgb(1.0, 0.66, 0.32), intensity: 0.0, range: 6.5, radius: 0.02, shadows_enabled: false, shadow_normal_bias: 1.0, ..default() }, Transform::from_xyz(0.0, 0.24, 0.0), ChildOf(candle)));
-    }
     let mut hung: Vec<Vec2> = lay.tables().into_iter().map(|t| t.lerp(lay.rug, 0.3)).collect();
     if lay.public {
         hung.push(taproom::OVER_BAR[1]);
@@ -347,10 +295,10 @@ pub fn furnish(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, (windows, pies, embers).in_set(crate::Stage::Surroundings));
+    app.add_systems(Update, (windows, embers).in_set(crate::Stage::Surroundings));
 }
 
-/// Set out what there is of each pie.
+/// The stoves with a fire in show it between the bars.
 fn embers(play: Res<crate::Play>, mut materials: ResMut<Assets<StandardMaterial>>, mut all: Query<&mut Ember>) {
     for mut ember in &mut all {
         let lit = play.game.hearths.lit.contains(&ember.house);
@@ -363,19 +311,6 @@ fn embers(play: Res<crate::Play>, mut materials: ResMut<Assets<StandardMaterial>
     }
 }
 
-fn pies(play: Res<crate::Play>, mut all: Query<(&Pie, &mut Visibility)>, mut minute: Local<Option<i64>>) {
-    let now = (play.game.clock / 60.0) as i64;
-    if minute.replace(now) == Some(now) {
-        return;
-    }
-    let raids = pantry::raids(&play.game.people, play.game.clock);
-    for (part, mut seen) in &mut all {
-        let left = pantry::pie(&raids, part.house, play.game.clock);
-        let there = left.is_some_and(|n| part.slice <= n);
-        seen.set_if_neq(if there { Visibility::Inherited } else { Visibility::Hidden });
-    }
-}
-
 /// A room is lit while anybody is up in it, and drawn while the camera is
 /// near enough to see in.
 #[allow(clippy::type_complexity)]
@@ -384,8 +319,6 @@ fn windows(
     mut homes: Query<(Entity, &mut Lived, &GlobalTransform, &Children)>,
     mut insides: Query<&mut Visibility, With<Inside>>,
     mut lamps: Query<(&mut PointLight, &RoomLamp)>,
-    mut candles: Query<(&Candle, &mut Transform, &mut Visibility, &Children), (Without<Inside>, Without<crate::MainCam>)>,
-    mut flames: Query<&mut PointLight, (With<CandleLight>, Without<RoomLamp>)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     cam: Single<&Transform, With<crate::MainCam>>,
 ) {
@@ -397,37 +330,13 @@ fn windows(
     for (e, mut home, at, children) in &mut homes {
         let away = at.translation().distance(cam.translation);
         let here = |up: bool| play.game.people.iter().any(|p| p.room.as_ref().is_some_and(|r| r.house == home.house && r.upstairs == up));
-        // Somebody got out of bed by a noise does not bother with a candle.
-        let cross = play.game.people.iter().any(|p| p.kept_up() && p.house == Some(home.house));
-        let lit = dark && (!late || cross) && here(false);
+        let lit = dark && here(false);
         let loft = dark && !late && here(true);
-        let candle = late && !lit && here(false);
         let clear = 1.0 - ((away - NEAR) / (FAR - NEAR)).clamp(0.0, 1.0);
-        let now = (lit, loft, candle, (clear * 20.0).round() as u8);
+        let now = (lit, loft, (clear * 20.0).round() as u8);
         for child in children.iter() {
             if let Ok(mut seen) = insides.get_mut(child) {
-                seen.set_if_neq(if away < FAR && (lit || candle || !dark || now.3 == 20) { Visibility::Inherited } else { Visibility::Hidden });
-            }
-            if let Ok((stick, mut place, mut seen, parts)) = candles.get_mut(child) {
-                seen.set_if_neq(if candle && away < FAR { Visibility::Inherited } else { Visibility::Hidden });
-                let cooking = play.game.people.iter().any(|p| p.after_pie() && p.room.as_ref().is_some_and(|r| r.house == home.house));
-                let spot = stick.spots[!cooking as usize];
-                if place.translation != spot {
-                    place.translation = spot;
-                }
-                // Never quite steady, on the island's own clock so that it holds still when that does.
-                let t = (play.game.clock / tango_core::game::TIME_RATE % 6283.0) as f32;
-                let flicker = 1.0 + 0.07 * (t * 9.1).sin() + 0.05 * (t * 23.0 + home.house as f32).sin();
-                for part in parts.iter() {
-                    if let Ok(mut flame) = flames.get_mut(part) {
-                        let (power, shadows) = (if candle { CANDLE * clear * flicker } else { 0.0 }, candle && nearest == Some(e));
-                        if flame.intensity != power || flame.shadows_enabled != shadows {
-                            flame.intensity = power;
-                            flame.shadows_enabled = shadows;
-                            flame.range = if shadows { 6.5 } else { 3.0 };
-                        }
-                    }
-                }
+                seen.set_if_neq(if away < FAR && (lit || !dark || now.2 == 20) { Visibility::Inherited } else { Visibility::Hidden });
             }
             if let Ok((mut lamp, first)) = lamps.get_mut(child) {
                 let power = if lit { LAMP * clear } else { 0.0 };
@@ -446,7 +355,7 @@ fn windows(
         home.was = Some(now);
         if let Some(glass) = materials.get_mut(&home.glass) {
             let murk = 1.0 - clear;
-            let (tint, least, glow) = if lit { (0xffd890, 0.03, murk) } else if candle { (0xc98a4a, 0.04, 0.16 * murk) } else { (0x1c262e, if dark { 0.62 } else { 0.4 }, 0.0) };
+            let (tint, least, glow) = if lit { (0xffd890, 0.03, murk) } else { (0x1c262e, if dark { 0.62 } else { 0.4 }, 0.0) };
             glass.base_color = srgb(tint).with_alpha(least + (1.0 - least) * murk);
             glass.emissive = LinearRgba::rgb(5.0, 3.0, 1.1) * glow;
         }
