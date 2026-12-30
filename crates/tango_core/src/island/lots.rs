@@ -5,7 +5,7 @@
 //! Who gets which piece of ground, settled before any of it is dug. Each
 //! house then stands on the plot that was dug for it (`world::plots`).
 
-use super::{FOLD_ALONG, FOLD_SOUTH, FORD_HOUSE, HOLM_HOUSE, PEN, RAMSFOLD, SLIP_HOUSE, SPRING_HOUSE, Town, stavewick};
+use super::{FOLD_ALONG, FOLD_SOUTH, FORD_HOUSE, HOLM_HOUSE, PEN, RAMSFOLD, SLIP_HOUSE, SPRING_HOUSE, Town, saltgrass, stavewick};
 use crate::people::{rooms::TALL, taproom};
 use crate::world::plots::Plot;
 use crate::world::{Look, Obstacle, Road, World};
@@ -72,6 +72,8 @@ impl House {
 
 pub struct Lots {
     pub(super) houses: Vec<House>,
+    /// What some of them are called, by where they stand.
+    pub(super) names: Vec<(Vec2, &'static str)>,
     /// Sheds out the back: where, which way they face, which paint.
     pub(super) sheds: Vec<(Vec2, f32, u8)>,
     /// All the ground that is spoken for: centre, radius.
@@ -81,7 +83,8 @@ pub struct Lots {
 impl Lots {
     /// Work out how each house's ground is to be dug.
     pub fn plots(&self, world: &World) -> Vec<Plot> {
-        self.houses.iter().map(|h| Plot::new(world, h.centre, h.half, h.yaw)).collect()
+        let called = |at: Vec2| self.names.iter().find(|n| n.0 == at).map_or("", |n| n.1);
+        self.houses.iter().map(|h| Plot { name: called(h.centre), ..Plot::new(world, h.centre, h.half, h.yaw) }).collect()
     }
 }
 
@@ -96,8 +99,24 @@ pub fn lots(world: &World) -> Lots {
     // The pub has the best place on the road, and had it first.
     let inn = streets(world).first().and_then(|(_, street, ..)| pub_lot(street));
     taken.extend(inn.map(|h| (h.centre, h.half.length())));
+    // Saltgrass is set out house by house.
+    let mut names = Vec::new();
+    for (k, lot) in saltgrass::lots().into_iter().enumerate() {
+        let Some(street) = world.roads.iter().find(|r| r.name == lot.street) else { continue };
+        let Some(leg) = street.pts.windows(2).min_by(|a, b| lot.off(a[0].xz()).total_cmp(&lot.off(b[0].xz()))) else { continue };
+        let (a, b) = (leg[0].xz(), leg[1].xz());
+        let out = lot.out((b - a).normalize());
+        let pick = |salt: u32| world.scatter(lot.along as i32, k as i32, salt);
+        let half = Vec2::new(3.0 + pick(72) * 0.9, 2.6 + pick(73) * 0.7);
+        // No two of them stand quite in line.
+        let centre = a + out * (street.half_width + 3.0 + pick(76) * 1.6 + half.y);
+        taken.push((centre, half.length()));
+        names.push((centre, lot.name));
+        let yaw = (-out.x).atan2(-out.y) + (pick(74) - 0.5) * 0.16;
+        houses.push(House { centre, half, yaw, tint: (k % 6) as u8, harbour: lot.street == saltgrass::QUAY || saltgrass::keeps(lot.name).contains(&Look::DryRack), yard: true });
+    }
     let mut tint = 0u8;
-    for (town, street, middle, within) in streets(world) {
+    for (town, street, middle, within) in streets(world).into_iter().filter(|s| s.0 != Town::Saltgrass) {
         // Stavewick has less level ground, and builds closer and steeper on it.
         let (apart, steepest) = if town == Town::Stavewick { (13.0, 0.62) } else { (17.0, 0.4) };
         let mut since = 0.0;
@@ -132,7 +151,7 @@ pub fn lots(world: &World) -> Lots {
                 taken.push((centre, reach));
                 // The door is on the local +z wall: turn it to face the street.
                 let yaw = (-out.x).atan2(-out.y) + (pick(74) - 0.5) * 0.12;
-                houses.push(House { centre, half, yaw, tint: tint % 6, harbour: town == Town::Saltgrass, yard: true });
+                houses.push(House { centre, half, yaw, tint: tint % 6, harbour: false, yard: true });
                 // Some yards have a shed out the back.
                 if back == 0.0 && pick(75) > 0.62 {
                     let spot = centre + out * (half.y + 3.4) + along * (half.x * 0.5);
@@ -165,7 +184,7 @@ pub fn lots(world: &World) -> Lots {
         houses.push(House { centre, half, yaw, tint: 3, harbour: false, yard: false });
     }
     houses.extend(inn);
-    Lots { houses, sheds, taken }
+    Lots { houses, names, sheds, taken }
 }
 
 /// Across the road from the depot yard, door to the road like the rest.

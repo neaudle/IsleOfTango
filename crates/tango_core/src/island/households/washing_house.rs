@@ -7,7 +7,7 @@
 use super::*;
 
 pub(super) fn household(world: &World) -> Vec<Resident> {
-    let home = Home::at(world, 2741.9, 2449.4);
+    let home = Home::named(world, "Washing House");
     vec![
         home.person(
             "Runa",
@@ -34,7 +34,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 (hm(11.0, 30.0), 120.0, vec![football(world, Town::Saltgrass, 2)]),
                 indoors(hm(13.0, 20.0)),
                 (hm(14.0, 50.0), 130.0, vec![football(world, Town::Saltgrass, 2)]),
-                (hm(17.0, 0.0), 26.0, vec![knot(2736.0, 2464.0, 2, "finding out who can stand on one leg"), knot(2712.0, 2434.0, 2, "looking at something in the grass"), knot(2760.0, 2446.0, 2, "deciding what the game is")]),
+                (hm(17.0, 0.0), 26.0, about(2)),
                 indoors(hm(18.0, 50.0)),
             ],
         )

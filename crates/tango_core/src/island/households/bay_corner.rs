@@ -8,7 +8,7 @@
 use super::*;
 
 pub(super) fn household(world: &World) -> Vec<Resident> {
-    let home = Home::at(world, 2613.2, 2405.0);
+    let home = Home::named(world, "Bay Corner");
     vec![
         home.person(
             "Hesper",

@@ -33,7 +33,7 @@ pub const PATCH: usize = 4;
 /// Somebody out of doors this near saw it happen.
 const SEEN: f32 = 45.0;
 /// The keeper heard it from this near, indoors or out.
-const HEARD: f32 = 24.0;
+const HEARD: f32 = 40.0;
 /// A wall this far from anybody's door is nobody's to mind.
 const KEEP: f32 = 200.0;
 /// How long the keeper stands and looks at it once they have got there,

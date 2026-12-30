@@ -87,12 +87,12 @@ impl Home {
         let (fold, stave) = (town == Town::Ramsfold, town == Town::Stavewick);
         let roof = match (fold, r(110)) {
             _ if stave => Roof::Gable,
-            (false, n) if n < 0.36 => Roof::Gable,
-            (false, n) if n < 0.6 => Roof::Long,
-            (false, n) if n < 0.8 => Roof::Saltbox,
+            (false, n) if n < 0.5 => Roof::Gable,
+            (false, n) if n < 0.68 => Roof::Long,
+            (false, n) if n < 0.86 => Roof::Saltbox,
             (false, _) => Roof::Round,
-            (true, n) if n < 0.42 => Roof::Long,
-            (true, n) if n < 0.8 => Roof::Hipped,
+            (true, n) if n < 0.45 => Roof::Long,
+            (true, n) if n < 0.75 => Roof::Hipped,
             (true, _) => Roof::Gable,
         };
         let (hx, hz) = (ob.half.x, ob.half.z);

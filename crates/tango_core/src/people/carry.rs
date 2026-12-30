@@ -39,11 +39,12 @@ fn riding(item: usize, a: &Around) -> bool {
 fn within_reach(p: &Resident, item: usize, a: &Around, range: f32) -> bool {
     let it = &a.items[item];
     !it.carried
-        && it.vel.length() < 0.35
         && it.pos.xz().distance(p.at()) < range
         && (it.pos.y - p.pos.y).abs() < 2.5
         && a.world.high_water(it.pos.x, it.pos.z) < it.pos.y
-        && (!riding(item, a) || a.rover.vel.length() < 0.35)
+        // On the rack it is as still as the rover is. Somebody leaning over a
+        // parked one rattles what is on it, and must not be put off by that.
+        && if riding(item, a) { a.rover.vel.length() < 0.35 } else { it.vel.length() < 0.35 }
 }
 
 /// How far somebody goes for a thing of theirs that is lying about, and for
@@ -106,7 +107,7 @@ fn fetch(p: &mut Resident, a: &Around, dt: f32) {
                 if p.walk(a.world, p.path[0], p.corner(a.world), dt) {
                     p.path.remove(0);
                 }
-            } else if p.walk(a.world, at, 0.8, dt) && p.turn(heading_to(at - p.at()), dt).abs() < 0.25 {
+            } else if p.walk(a.world, at, if riding(item, a) { OVER } else { 0.8 }, dt)&& p.turn(heading_to(at - p.at()), dt).abs() < 0.25 {
                 p.doing = Doing::Lifting(0.0);
             }
         }
@@ -117,6 +118,9 @@ fn fetch(p: &mut Resident, a: &Around, dt: f32) {
 
 /// How far off a thing somebody stands who cannot stand where it is, m.
 const BESIDE: f32 = 0.85;
+
+/// How far they reach over the rover for what is on it, m.
+const OVER: f32 = 0.95;
 
 /// Where to make for to pick up something there: the spot itself, or the
 /// nearest side of whatever it is standing on.

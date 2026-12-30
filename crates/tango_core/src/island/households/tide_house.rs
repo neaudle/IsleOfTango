@@ -9,7 +9,7 @@ use super::*;
 use crate::drift::{EDDA, Yard};
 
 pub(super) fn household(world: &World) -> Vec<Resident> {
-    let home = Home::at(world, 2759.4, 2457.0);
+    let home = Home::named(world, "Tide House");
     let sands = || {
         let Some(yard) = Yard::find(world) else { return vec![home.step(1.0, "looking at the sea")] };
         let look = |at: Vec2, to: Vec2, act, line| (Spot { at, face: heading_to(to - at), act }, line);

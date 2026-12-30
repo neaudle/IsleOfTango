@@ -88,11 +88,11 @@ fn blinked_lamps_carry_down_the_road_but_only_ahead() {
     assert!(game.people[tove].wave > 0.0 || seen.len() > 0);
     assert_eq!(game.lights_asked(), false, "two flicks leave the switch where it was");
 
-    // Tail on to her, nobody is in the beam.
-    let (mut game, _) = beside("Tove", Vec2::new(30.0, 0.0), 3.14);
+    // Tail on to her, she is not in the beam. Anybody further along may be.
+    let (mut game, tove) = beside("Tove", Vec2::new(30.0, 0.0), 3.14);
     let seen = flash(&mut game);
     assert_eq!(game.body.last().map(|(g, _)| g), Some(Gesture::Flash));
-    assert!(!seen.iter().any(|e| matches!(e, Event::People(Answered(..)))), "{seen:?}");
+    assert!(!seen.iter().any(|e| matches!(e, Event::People(Answered(who, _)) if *who == tove)), "{seen:?}");
 }
 
 #[test]

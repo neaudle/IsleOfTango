@@ -9,8 +9,8 @@
 use super::*;
 
 pub(super) fn household(world: &World) -> Vec<Resident> {
-    let home = Home::at(world, 2633.9, 2396.5);
-    let over_the_way = Home::at(world, 2652.3, 2408.6);
+    let home = Home::named(world, "Red Steps");
+    let over_the_way = Home::named(world, "Bay Corner");
     vec![
         home.person(
             "Orla",
@@ -20,7 +20,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Overalls, 0xc9b48a),
             vec![
                 (hm(8.0, 0.0), 40.0, home.chores(&[Look::Tank, Look::Woodpile])),
-                (hm(11.0, 0.0), 45.0, vec![over_the_way.step(1.0, "seeing how Mirren's stove draws")]),
+                (hm(11.0, 0.0), 45.0, vec![over_the_way.step(1.0, "seeing how Hesper's stove draws")]),
                 (hm(12.0, 10.0), 45.0, vec![home.step(1.0, "wiping the soot off her hands")]),
                 (hm(13.0, 20.0), 40.0, home.chores(&[Look::Woodpile, Look::Tank])),
                 (hm(17.0, 50.0), 60.0, vec![fire(world, Town::Saltgrass, 2)]),

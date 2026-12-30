@@ -78,7 +78,14 @@ fn mud_cakes_on_in_a_bog_stays_off_on_the_road_and_rain_takes_it_off_again() {
 #[test]
 fn driving_into_a_house_leaves_a_scrape_on_the_nose_for_good() {
     let world = island();
-    let house = world.obstacles.iter().filter(|o| o.look == Look::House).min_by(|a, b| a.centre.xz().distance(island::START).total_cmp(&b.centre.xz().distance(island::START))).unwrap();
+    // Level with the ground it is driven at from, or a nudge is a run downhill.
+    let level = |o: &&tango_core::world::Obstacle| {
+        let out = o.dir_to_world(Vec3::Z).xz().normalize();
+        let up = |d: f32| o.centre.xz() + out * (o.half.z + d);
+        let (near, off) = (up(1.0), up(8.0));
+        (world.height(near.x, near.y) - world.height(off.x, off.y)).abs() < 0.4
+    };
+    let house = world.obstacles.iter().filter(|o| o.look == Look::House).filter(level).min_by(|a, b| a.centre.xz().distance(island::START).total_cmp(&b.centre.xz().distance(island::START))).unwrap();
     // Square on to its long wall from eight metres off.
     let out = house.dir_to_world(Vec3::Z).xz().normalize();
     let from = house.centre.xz() + out * (house.half.z + 8.0);

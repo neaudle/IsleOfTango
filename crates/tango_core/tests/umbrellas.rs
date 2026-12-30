@@ -200,7 +200,8 @@ fn a_dry_lens_under_one_and_a_wet_one_without() {
         us.hand(&mut game.people[p], c, held);
         game.umbrellas = us;
         if held {
-            until(&mut game, 40.0, "over the lens", &mut Vec::new(), |g| g.umbrellas.over_lens);
+            // (Held there, that is, and not only carried past.)
+            until(&mut game, 40.0, "over the lens", &mut Vec::new(), |g| g.umbrellas.over_lens && matches!(g.people[p].doing, Doing::Shielding(t) if t > 0.0));
         } else {
             // Out where nobody is walking by to take pity on it.
             game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);

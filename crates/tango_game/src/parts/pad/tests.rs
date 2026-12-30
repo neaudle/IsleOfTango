@@ -30,6 +30,10 @@ fn inspect_a_thing_in_the_yard_from_the_driving_seat() {
     app.init_resource::<crate::focus::Focus>()
         .configure_sets(Update, crate::Stage::Camera.after(crate::Stage::Simulate));
     crate::camera::plugin(&mut app);
+    // Nobody walks across in front of it just now.
+    for p in &mut app.world_mut().resource_mut::<Play>().game.people {
+        p.pos.x -= 80.0;
+    }
     with(&mut app, 8, |_| {});
     let p = play(&app);
     let (k, post) = p.game.world.obstacles.iter().enumerate()

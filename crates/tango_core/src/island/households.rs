@@ -92,6 +92,14 @@ impl<'a> Home<'a> {
         Home { world, house, door: step(&house) }
     }
 
+    /// The house that is called this, wherever its village has it stand
+    /// (`saltgrass::lots`).
+    fn named(world: &'a World, name: &str) -> Home<'a> {
+        let at = world.plot_named(name).unwrap_or_else(|| panic!("no house is called {name}")).centre;
+        let house = *world.obstacles.iter().find(|o| o.look == Look::House && o.centre.xz().distance(at) < 0.1).expect("a house on its own ground");
+        Home { world, house, door: super::door_of(world, name) }
+    }
+
     fn porch(&self) -> Option<&Plot> {
         self.world.plot_of(&self.house).filter(|p| p.railed())
     }
@@ -204,6 +212,17 @@ fn knot(x: f32, z: f32, place: usize, line: &'static str) -> Job {
     let a = place as f32 * std::f32::consts::TAU / 5.0;
     let out = Vec2::new(a.cos(), a.sin());
     (Spot { at: Vec2::new(x, z) + out * 0.85, face: heading_to(-out), act: Act::Stand }, line)
+}
+
+/// Where the children of Saltgrass get to when the football is over, along the
+/// grass by the Quay.
+fn about(place: usize) -> Vec<Job> {
+    let green = super::saltgrass::GREEN;
+    vec![
+        knot(green.x - 22.0, green.y, place, "finding out who can stand on one leg"),
+        knot(green.x - 38.0, green.y - 4.0, place, "looking at something in the grass"),
+        knot(green.x - 52.0, green.y - 6.0, place, "deciding what the game is"),
+    ]
 }
 
 /// Out on a green for a game of football, `place` being 0 to 5.

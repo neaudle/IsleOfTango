@@ -49,6 +49,8 @@ pub const TROD: f32 = 0.42;
 /// One house's ground.
 #[derive(Clone, Copy, Debug)]
 pub struct Plot {
+    /// What the house is called, if it is called anything.
+    pub name: &'static str,
     pub centre: Vec2,
     /// Half the house's footprint, across the front and front to back.
     pub half: Vec2,
@@ -65,7 +67,7 @@ pub struct Plot {
 impl Plot {
     /// Find the floor's height for a house here. The door is on local +z.
     pub fn new(world: &World, centre: Vec2, half: Vec2, yaw: f32) -> Plot {
-        let mut plot = Plot { centre, half, yaw, floor: 0.0, foot: 0.0, run: 0.5, wide: STEPS };
+        let mut plot = Plot { name: "", centre, half, yaw, floor: 0.0, foot: 0.0, run: 0.5, wide: STEPS };
         let at = |p: Vec2| world.untrodden(p.x, p.y);
         let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, z)| at(plot.out(Vec2::new(x, z) * half)));
         let middling = corners.iter().sum::<f32>() / 4.0;
@@ -349,6 +351,11 @@ impl World {
     /// The landing or doorstep over the land here, if it stands clear of it.
     pub(super) fn doorstep(&self, x: f32, z: f32) -> Option<f32> {
         self.plots.deck(Vec2::new(x, z))
+    }
+
+    /// The ground of the house that is called this.
+    pub fn plot_named(&self, name: &str) -> Option<&Plot> {
+        self.plots.all.iter().find(|p| p.name == name)
     }
 
     /// Whose ground a house is on: found by where it stands.
