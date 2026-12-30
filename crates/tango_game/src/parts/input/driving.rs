@@ -6,7 +6,7 @@
 //! pedals and the spanners.
 
 use super::{Cruise, Desk, Habit, axis};
-use tango_core::game::accessory::Switch;
+use crate::osd::Tool;
 use crate::{CamMode, Panel, Play};
 use bevy::prelude::*;
 use tango_core::rover::Controls;
@@ -103,7 +103,6 @@ fn glance(play: &Play, desk: &Desk, working: bool, habit: &mut Habit) -> bool {
 /// and the mouse points at the parts themselves.
 fn spanners(play: &mut Play, desk: &Desk) {
     play.cruise = None;
-    let wiring = play.wiring();
     // With a part held over the lid the same keys move and turn that.
     let holding = play.bench_held().is_some();
     if holding {
@@ -113,15 +112,15 @@ fn spanners(play: &mut Play, desk: &Desk) {
         play.bench_slide(push, tapped, desk.dt);
         play.bench_twist(i32::from(desk.tapped(KeyCode::KeyX)) - i32::from(desk.tapped(KeyCode::KeyZ)));
     } else if desk.tapped(KeyCode::KeyX) || desk.tapped(KeyCode::KeyZ) {
-        if wiring { play.wiring_turn_over() } else { play.bench_hop() }
+        play.bench_hop();
     } else if desk.step_down() != 0 {
-        if wiring { play.wiring_step(desk.step_down()) } else { play.bench_step(desk.step_down()) }
+        play.bench_step(desk.step_down());
     }
     if desk.tapped(KeyCode::Enter) {
-        if wiring { play.wiring_press() } else { play.bench_cycle() }
+        play.bench_cycle();
     }
     let orbiting = play.pad.look != Vec2::ZERO || desk.alt() || desk.mouse.pressed(MouseButton::Middle)
-        || (desk.mouse.pressed(MouseButton::Right) && play.hand.part.is_none() && !play.wire_held());
+        || (desk.mouse.pressed(MouseButton::Right) && play.hand.part.is_none());
     if !orbiting && desk.motion != Vec2::ZERO {
         let bounds = desk.size * 0.48 / desk.size.y;
         play.bench_point((play.hand.cursor + desk.motion / desk.size.y).clamp(-bounds, bounds));
@@ -130,11 +129,8 @@ fn spanners(play: &mut Play, desk: &Desk) {
         play.bench_click();
     } else if desk.mouse.just_pressed(MouseButton::Right) {
         (play.hand.part, play.hand.marked) = (None, None);
-        play.wire_drop();
     }
-    if wiring && desk.step_across() != 0 {
-        play.wiring_move(desk.step_across());
-    } else if !holding && desk.step_across() != 0 {
+    if !holding && desk.step_across() != 0 {
         play.bench_turn(desk.step_across() as i8);
     }
     let turn = play.settings.look(desk.motion);
@@ -147,8 +143,8 @@ fn spanners(play: &mut Play, desk: &Desk) {
 /// Everything on the rover that is thrown, clicked or let go with one tap.
 fn switches(play: &mut Play, desk: &Desk) {
     if desk.tapped(KeyCode::KeyY) { play.game.rover.drive.cycle(); }
-    for (key, source) in [(KeyCode::KeyH, Switch::Lamps), (KeyCode::KeyB, Switch::Tyres)] {
-        if desk.tapped(key) { play.press_switch(source, None); }
+    for (key, tool) in [(KeyCode::KeyH, Tool::Lamps), (KeyCode::KeyB, Tool::Tyres)] {
+        if desk.tapped(key) { tool.work(play); }
     }
     // The pin of the tail hook.
     if desk.tapped(KeyCode::Enter) {
@@ -245,7 +241,6 @@ fn hold_speed(play: &mut Play, desk: &Desk, working: bool, habit: &mut Habit) {
     let Some(cruise) = &mut play.cruise else { return };
     cruise.crawl = rover.drive.mode == tango_core::rover::DriveMode::Crawl;
     let previous = cruise.target;
-    let mut blind = false;
     if working && !toggle {
         let pressed = axis(
             keys.any_just_pressed(FASTER) || desk.mouse.just_pressed(MouseButton::Forward),
@@ -259,10 +254,7 @@ fn hold_speed(play: &mut Play, desk: &Desk, working: bool, habit: &mut Habit) {
             cruise.adjust(pressed, held, desk.dt);
         } else if pressed != 0.0 && Cruise::available(rover) {
             // The first click selects a speed. Require a fresh press to trim it.
-            match cruise_reads(rover) {
-                Some(speed) => cruise.capture(speed, if pressed > 0.0 { play.last_speed } else { None }),
-                None => blind = true,
-            }
+            cruise.capture(cruise_reads(rover), if pressed > 0.0 { play.last_speed } else { None });
         }
     } else {
         cruise.stop_repeating();
@@ -271,15 +263,12 @@ fn hold_speed(play: &mut Play, desk: &Desk, working: bool, habit: &mut Habit) {
     if previous.is_some() && cruise.target != previous {
         play.game.hints.adjusted_speed[usize::from(!desk.adjusted)] = true;
     }
-    if blind {
-        play.say("CRUISE READS NO SPEED   it can only hold the pedal");
-    }
     apply_cruise(play, desk.dt);
 }
 
-/// What the cruise control takes for the speed, m/s: whatever its lead is on.
-pub(crate) fn cruise_reads(rover: &tango_core::rover::Rover) -> Option<f32> {
-    rover.reads(tango_core::sense::Input::Cruise).map(|kmh| (kmh / 3.6).max(0.0))
+/// What the cruise control takes for the speed, m/s: what the wheels count.
+pub(crate) fn cruise_reads(rover: &tango_core::rover::Rover) -> f32 {
+    (rover.counted_kmh() / 3.6).max(0.0)
 }
 
 // Automatic pedal control continues even when the window loses focus.
@@ -288,12 +277,7 @@ pub(super) fn apply_cruise(play: &mut Play, dt: f32) {
     if rover.tipped() || rover.flooded {
         play.cruise = None;
     } else if let Some(cruise) = &mut play.cruise {
-        // With nothing on its lead there is no speed to hold.
-        let Some(speed) = cruise_reads(rover).or(cruise.target.is_none().then_some(0.0)) else {
-            play.cruise = None;
-            return;
-        };
-        play.held.throttle = cruise.step(speed, dt);
+        play.held.throttle = cruise.step(cruise_reads(rover), dt);
     }
 }
 

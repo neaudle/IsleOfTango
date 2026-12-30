@@ -187,28 +187,6 @@ pub fn summary(play: &Play, did: &str) -> String {
     )
 }
 
-/// What each part is wired to and how well that feeds it.
-fn loom(play: &Play) -> Value {
-    use tango_core::loom::Wire;
-    use tango_core::sense::Input;
-    let (game, r) = (&play.game, &play.game.rover);
-    let wires: serde_json::Map<_, _> = Wire::ALL
-        .into_iter()
-        .filter(|w| game.wire_live(*w))
-        .map(|w| (w.key().to_owned(), json!([game.kit.loom.feed(w).map(|f| f.key()), r.fed(w)])))
-        .collect();
-    let reads: serde_json::Map<_, _> = Input::ALL
-        .into_iter()
-        .filter(|i| i.fitted(&r.spec))
-        .map(|i| (i.key().to_owned(), json!([r.spec.source(i).map(|s| s.key()), r.reading(i)])))
-        .collect();
-    json!({
-        "wires": wires, "reads": reads, "converter_w": r.converter_w, "breaker_out": r.tripped(), "picture_noise": r.hum,
-        "pack_apart_wh": r.spec.pack_apart().then_some(game.kit.pack_wh),
-        "trouble": Wire::ALL.into_iter().filter_map(|w| game.wire_trouble(w)).chain(Input::ALL.into_iter().filter_map(|i| game.sense_trouble(i))).collect::<Vec<_>>(),
-    })
-}
-
 /// The rover itself and who is at its controls.
 fn rover(play: &Play) -> Value {
     let r = &play.game.rover;
@@ -227,7 +205,7 @@ fn rover(play: &Play) -> Value {
         "bogged": play.game.bogged,
         "battery": r.charge(),
         "power_w": r.power_w, "budget_w": r.budget(), "volts": r.volts, "rail": r.rail,
-        "loom": loom(play),
+        "counted_kmh": r.counted_kmh(), "pitch_deg": r.pitch(),
         "tyre_kpa": r.tyres.pressure(),
         "target_kpa": r.tyres.target(),
         "odometer_m": r.odometer,

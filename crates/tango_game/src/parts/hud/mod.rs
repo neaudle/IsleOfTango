@@ -15,7 +15,6 @@ mod chomp;
 mod glass;
 mod hand;
 mod instrument;
-mod loom;
 mod map;
 mod menu;
 mod osd;
@@ -136,8 +135,7 @@ fn draw(
     }
     if play.cam == crate::CamMode::Mount && play.shot.is_none() {
         let rover = &play.game.rover;
-        signal::noise(ctx, rover.hum, play.supply.time());
-        signal::signal(ctx, rover.fed(tango_core::loom::Wire::Camera), play.supply.time());
+        signal::signal(ctx, rover.fed(), play.supply.time());
         glass(ctx, &play.game.rover, &play.pad);
     }
     if (play.title || play.panel == Panel::None) && play.bench.is_none() {

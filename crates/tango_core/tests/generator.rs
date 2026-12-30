@@ -11,7 +11,6 @@ use tango_core::game::events::RacketEvent;
 use tango_core::game::{DAY, Event, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::hearing;
-use tango_core::loom::{Feed, Wire};
 use tango_core::people::{self, heading_to, rooms};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
@@ -84,27 +83,6 @@ fn a_full_battery_leaves_it_idling_and_a_dry_tank_stops_it() {
     game.kit.fuel_ml = 0.01;
     run(&mut game, IDLE, 5.0);
     assert!(!game.rover.engine.running() && game.rover.engine.fault() == Some(Fault::Dry), "{:?} {} ml", game.rover.engine, game.kit.fuel_ml);
-    assert!(game.wire_trouble(Wire::Generator).is_some());
-}
-
-#[test]
-fn what_it_feeds_is_what_its_wire_runs_to() {
-    let mut game = field(0.0, 0.5);
-    add(&mut game, ItemKind::SparePack, "kit-pack");
-    game.kit.loom.wire(Wire::Pack, None).unwrap();
-    game.kit.loom.wire(Wire::Generator, Some(Feed::Pack)).unwrap();
-    assert!(game.kit.loom.wire(Wire::Generator, Some(Feed::Converter)).is_err());
-    game.rover.engine.set(Lever::Full);
-    run(&mut game, IDLE, 1.0);
-    let (own, pack) = (game.rover.battery_wh, game.kit.pack_wh);
-    run(&mut game, IDLE, 20.0);
-    assert!(game.rover.battery_wh < own && game.kit.pack_wh > pack + 0.5);
-    // On nothing at all it burns fuel for no good.
-    game.kit.loom.wire(Wire::Generator, None).unwrap();
-    run(&mut game, IDLE, 1.0);
-    let (pack, fuel) = (game.kit.pack_wh, game.kit.fuel_ml);
-    run(&mut game, IDLE, 20.0);
-    assert!(game.kit.pack_wh <= pack && game.kit.fuel_ml < fuel);
 }
 
 #[test]

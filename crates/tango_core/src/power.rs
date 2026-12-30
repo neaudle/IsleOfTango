@@ -7,8 +7,6 @@
 //! the voltage falls. The motors weaken first of all. Then the little
 //! converter that feeds the lamps, the camera, the blower and the tyre pump
 //! runs short, and everything on it suffers until something is switched off.
-//! Which parts are on it, and which straight on a battery, is up to whoever
-//! wired them (`loom.rs`).
 //!
 //! A stock cooler on a decent charge never gets there. Boost up a hill on
 //! half a battery does, and so do six wheels or a winch on top. A second
@@ -31,19 +29,6 @@ const DEAD: f32 = 16.5;
 pub const CONVERTER_W: f32 = 110.0;
 const STEADY: f32 = 19.5;
 const OUT: f32 = 17.85;
-/// Its breaker drops out when more than this has been asked of it for so
-/// long, and goes back in by itself, s. All that the depot puts on it at
-/// once stays just under.
-pub const BREAKER_W: f32 = 125.0;
-pub const BREAKER_S: f32 = 0.5;
-pub const RESET_S: f32 = 3.0;
-/// How much harder a winch motor is on it than its watts: it takes its
-/// current in gulps.
-pub const GULPS: f32 = 2.2;
-/// What the converter gives, and so what is right for a small part, V.
-const NOMINAL: f32 = 21.0;
-/// This much at work on the same battery fills the camera's picture, W.
-const NOISY_W: f32 = 450.0;
 /// The motors turn as fast as they ever do above this, V.
 const FULL_SPEED: f32 = 21.0;
 
@@ -86,16 +71,4 @@ pub fn rail(volts: f32, watts: f32) -> f32 {
     let gives = CONVERTER_W * ((volts - OUT) / (STEADY - OUT)).clamp(0.0, 1.0);
     // There is always enough left to see and steer by.
     (gives / watts.max(1.0)).clamp(0.25, 1.0)
-}
-
-/// How a small part does straight off a battery at this many volts: 1 is
-/// what the converter would give it, and a good charge gives it more.
-pub fn raw(volts: f32) -> f32 {
-    if volts < DEAD { 0.0 } else { (volts / NOMINAL).min(1.25) }
-}
-
-/// How much of the camera's picture is lost to this many watts at work on
-/// the same battery with no converter between, 0..1.
-pub fn noise(watts: f32) -> f32 {
-    (watts / NOISY_W).clamp(0.0, 1.0)
 }

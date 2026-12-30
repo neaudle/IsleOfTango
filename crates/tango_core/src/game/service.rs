@@ -18,8 +18,7 @@ impl Game {
     /// When the battery will be full, if it is on a charger now.
     pub fn charged_at(&self) -> Option<f64> {
         let r = &self.rover;
-        let apart = if r.spec.pack_apart() { crate::power::PACK_WH - self.kit.pack_wh } else { 0.0 };
-        let wants = (r.spec.battery_wh - r.battery_wh).max(0.0) + apart.max(0.0);
+        let wants = (r.spec.battery_wh - r.battery_wh).max(0.0);
         self.charging.then(|| self.clock + (wants / CHARGER_W * 3600.0) as f64 * super::TIME_RATE)
     }
 
@@ -96,9 +95,7 @@ impl Game {
 
     pub(super) fn service_rover(&mut self) {
         let r = &self.rover;
-        // A second pack wired apart has its turn once the battery is full.
-        let apart = if r.spec.pack_apart() { crate::power::PACK_WH } else { 0.0 };
-        let below = |full: f32| r.battery_wh < r.spec.battery_wh * full || self.kit.pack_wh < apart * full;
+        let below = |full: f32| r.battery_wh < r.spec.battery_wh * full;
         let at_charger = self.parked_at_charger() && (below(0.985) || self.charging && below(1.0));
         if at_charger != self.charging {
             self.charging = at_charger;
@@ -106,13 +103,7 @@ impl Game {
         }
         if self.charging {
             let (cap, gives) = (self.rover.spec.battery_wh, CHARGER_W * self.beat / 3600.0);
-            // Even the idle camera can leave the main pack a fraction
-            // short every step. Pass the rest of this step to the spare.
-            let main = (cap - self.rover.battery_wh).clamp(0.0, gives);
-            self.rover.battery_wh += main;
-            if apart > 0.0 {
-                self.kit.pack_wh = (self.kit.pack_wh + (gives - main)).min(apart);
-            }
+            self.rover.battery_wh = (self.rover.battery_wh + gives).min(cap);
         }
         // The hose off the drum reaches the bay. Nobody pours petrol into one that is running.
         if self.filling() {

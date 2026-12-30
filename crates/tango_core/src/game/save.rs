@@ -179,8 +179,7 @@ impl Game {
         // The saved charge already counts what is in a fitted pack, so it
         // must not be added again as if the pack had just gone on.
         self.rover.fit_kit(&self.kit);
-        // A joined pair shares a state of charge. Only the starter changed
-        // capacity. A spare on its own circuit keeps its exact watt-hours.
+        // A pair shares a state of charge. Only the starter changed capacity.
         let old = save.starter_capacity_wh.unwrap_or(240.0);
         let restore = |wh: f32, spare: f32| {
             let cap = OWN_WH + spare;
@@ -194,6 +193,11 @@ impl Game {
             self.rover.battery_wh = restore(self.rover.battery_wh, self.rover.spec.packs()[1]);
         }
         self.kit.own_wh = restore(self.kit.own_wh, 0.0);
+        if self.rover.spec.pack {
+            // Saved when a fitted pack could be wired apart, with its own charge.
+            let kept = std::mem::take(&mut self.kit.pack_wh);
+            self.rover.battery_wh = (self.rover.battery_wh + kept).min(self.rover.spec.battery_wh);
+        }
         self.keep_kit();
         self.keep_bin();
         // Keep the last observation until the next survey. Taking a new

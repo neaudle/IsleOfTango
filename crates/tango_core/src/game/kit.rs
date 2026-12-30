@@ -145,7 +145,6 @@ impl Game {
                 }
             }
         }
-        self.rover.apart_wh = if self.rover.spec.pack_apart() { self.kit.pack_wh } else { 0.0 };
         self.rover.engine.fuel_ml = self.kit.fuel_ml;
         if !self.rover.spec.generator {
             self.rover.engine = Default::default();

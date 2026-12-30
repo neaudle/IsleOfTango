@@ -17,7 +17,6 @@ use crate::chompy::Task;
 use crate::game::events::GrimeEvent::{Uncovered, Washed};
 use crate::grime::{self, Hit, On};
 use crate::inspect;
-use crate::loom::Wire;
 use crate::people;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
@@ -181,8 +180,8 @@ impl Game {
         let aim = self.washer.aim.unwrap_or_else(|| self.ahead());
         self.arm.chompy.task = Task::Wield(aim);
         // The pump picks up and runs down; the wand has to be up first.
-        let strong = self.rover.vigour(Wire::Washer).clamp(0.0, 1.0);
-        let going = self.washer.trigger && self.arm.chompy.since > 0.35 && self.washer.water > 0.0 && self.rover.powered(Wire::Washer);
+        let strong = self.rover.vigour();
+        let going = self.washer.trigger && self.arm.chompy.since > 0.35 && self.washer.water > 0.0 && self.rover.powered();
         let want = if going { strong } else { 0.0 };
         self.washer.jet += (want - self.washer.jet) * (self.beat / 0.07).min(1.0);
         if !going && self.washer.jet < 0.02 || self.washer.water <= 0.0 {

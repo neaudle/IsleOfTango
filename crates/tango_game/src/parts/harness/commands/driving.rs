@@ -6,9 +6,10 @@
 
 use super::{Cmd, Reply, hands_off};
 use crate::Play;
+use crate::osd::Tool;
 use bevy::prelude::*;
 use tango_core::engine::Lever;
-use tango_core::game::{Driver, accessory::Switch};
+use tango_core::game::Driver;
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
@@ -28,7 +29,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             Ok(("Called for recovery.".into(), 1.0))
         }
         "lights" => {
-            play.press_switch(Switch::Lamps, None);
+            Tool::Lamps.work(play);
             Ok(("Lamp switch pressed.".into(), 0.2))
         }
         "gear" => {
@@ -38,14 +39,12 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         }
         "tyres" if !play.game.rover.spec.pump => Err("fit the tyre pump first".into()),
         "tyres" => {
-            play.press_switch(Switch::Tyres, None);
+            Tool::Tyres.work(play);
             let tyres = &play.game.rover.tyres;
             Ok((format!("Tyres set to {} kPa.", tyres.target()), 0.2))
         }
         "setup" => setup(play, cmd),
         "bench" => bench(play, cmd),
-        "feed" => feed(play, cmd),
-        "sense" => sense(play, cmd),
         // Its lever, wherever the rover is, and what is in its tank.
         "engine" if !play.game.rover.spec.generator => Err("there is no generator on the rover: try kit generator".into()),
         "engine" => match Lever::ALL.into_iter().find(|l| l.name().eq_ignore_ascii_case(&cmd.rest)) {
@@ -207,9 +206,6 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
         Some("point") => {
             let (x, y) = (cmd.number(2).ok_or("bench point needs X Y")?, cmd.number(3).ok_or("bench point needs X Y")?);
             play.bench_point(Vec2::new(x, y));
-            if play.wiring() {
-                return Ok((format!("Pointing at {:?}.", play.loom_tip()), 0.2));
-            }
             let over = play.bench_over().map_or("nothing".into(), |m| format!("{} ({})", named(play, m.item), m.spot.name()));
             Ok((format!("Pointing at {over}."), 0.2))
         }
@@ -221,9 +217,6 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
         }
         Some("click") => {
             play.bench_click();
-            if play.wiring() {
-                return Ok((format!("Wire in hand: {:?}.", play.hand.strand), 0.4));
-            }
             Ok((play.hand.part.map_or("Nothing in hand.".into(), |i| format!("Holding {}.", named(play, i))), 0.4))
         }
         Some(part) => {
@@ -260,38 +253,6 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
             }
         }
     }
-}
-
-/// `feed PART SUPPLY` wires a part to what is to feed it, `feed PART off`
-/// to nothing, and `feed depot` puts the lot back as the depot has it.
-fn feed(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::loom::{Feed, Loom, Wire};
-    if cmd.word(1) == Some("depot") {
-        play.game.kit.loom = Loom::default();
-        return Ok(("Wired as the depot has it.".into(), 0.2));
-    }
-    let wire = cmd.word(1).and_then(Wire::of).ok_or_else(|| format!("feed needs depot or one of {}", Wire::ALL.map(Wire::key).join(", ")))?;
-    let to = match cmd.word(2) {
-        Some("off") => None,
-        Some(key) => Some(Feed::of(key).ok_or("feed PART needs battery, converter, pack or off")?),
-        None => return Err("feed PART needs battery, converter, pack or off".into()),
-    };
-    // A tool: it does not ask for spanners.
-    play.game.kit.loom.wire(wire, to)?;
-    Ok((format!("The {} is on {}.", wire.name(), to.map_or("nothing", Feed::key)), 0.2))
-}
-
-/// `sense INPUT SENSOR` puts a reader on a sensor, as `feed` does a part.
-fn sense(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::sense::{Input, Lead, Sense};
-    let input = cmd.word(1).and_then(Input::of).ok_or_else(|| format!("sense needs one of {}", Input::ALL.map(Input::key).join(", ")))?;
-    let lead = match cmd.word(2) {
-        Some("auto") => Lead::Auto,
-        Some("off") => Lead::Off,
-        word => Lead::On(word.and_then(Sense::of).ok_or_else(|| format!("sense {} needs auto, off or one of {}", input.key(), Sense::ALL.map(Sense::key).join(", ")))?),
-    };
-    play.game.kit.loom.connect(input, lead);
-    Ok((format!("The {} is on {}.", input.name(), lead.key().unwrap_or("nothing")), 0.2))
 }
 
 fn at(play: &mut Play, cmd: &Cmd) -> Reply {

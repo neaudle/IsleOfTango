@@ -172,10 +172,6 @@ impl Game {
         } else {
             self.push_rover_and_cargo(input);
         }
-        // A second pack wired apart is the kit's to keep count of.
-        if self.rover.spec.pack_apart() {
-            self.kit.pack_wh = self.rover.apart_wh;
-        }
         self.kit.fuel_ml = self.rover.engine.fuel_ml;
         self.wear.step(&self.rover, if indoors { 0.0 } else { self.sky.rain }, self.sky.wet, self.beat);
     }

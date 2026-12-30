@@ -24,9 +24,6 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
     if play.bench.is_none() {
         return;
     }
-    if play.wiring() {
-        return super::loom::loom(ctx, play);
-    }
     let game = &play.game;
     outlines(ctx, play);
     egui::Area::new(egui::Id::new("bench")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).show(ctx, |ui| {
@@ -36,8 +33,7 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
             let next = match play.hand.angle {
                 crate::workbench::Angle::Quarter => "lid",
                 crate::workbench::Angle::Lid => "settings",
-                crate::workbench::Angle::Wheels => "wiring",
-                crate::workbench::Angle::Supplies => "overview",
+                crate::workbench::Angle::Wheels => "overview",
             };
             let key = play.pad.say("<V>", "{Y}");
             ui.horizontal(|ui| {

@@ -22,7 +22,6 @@ use crate::engine::{self, Engine};
 use crate::frame::{self, Frame};
 use crate::game::DUSK;
 use crate::gearing::{Controller, Gearbox, Gears};
-use crate::loom::{Bus, Loom, Wire};
 use crate::power;
 use crate::touch::{Tread, outside};
 use crate::world::{Look, Obstacle, Surface, World};
@@ -116,8 +115,6 @@ pub struct RoverSpec {
     pub controller: Controller,
     /// Where on the lid the crane, winch, blower and pack stand.
     pub layout: crate::kit::Layout,
-    /// What feeds what.
-    pub loom: Loom,
     /// The lamp bar is on: without it there is nothing to light ahead.
     pub headlamps: bool,
     /// Casing width relative to stock.
@@ -215,7 +212,6 @@ impl RoverSpec {
             gearbox: Gearbox::Fixed,
             controller: Controller::Own,
             layout: crate::kit::Layout::default().carried(Frame::STOCK, frame),
-            loom: Loom::default(),
             headlamps: true,
             tyre_scale: 1.0,
             wheel_radius: 0.11,
@@ -303,7 +299,6 @@ impl RoverSpec {
         let flags = |s: &Self| (s.layout, s.rails, s.headlamps, s.pennant, s.winch, s.blower, (s.pack, s.generator, s.washer, s.bin), s.axle, s.motors, (s.survey_osd, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
         let old = flags(self);
         self.layout = kit.layout;
-        self.loom = kit.loom;
         self.rails = kit.has(Fitting::Rack);
         self.headlamps = kit.has(Fitting::Lamps);
         self.pennant = kit.has(Fitting::Pennant);
@@ -415,13 +410,6 @@ impl RoverSpec {
     /// this much each, of what a wheel gets with all four at work.
     const ONE_PAIR: f32 = 1.7;
 
-    /// Which speed controller actually drives the motor. The fitted ESC
-    /// stays on the chassis (including its mass) even when bypassed.
-    pub fn drive_controller(&self) -> Option<Controller> {
-        if !self.motor_on { return None; }
-        self.loom.motor.controller(self.controller)
-    }
-
     /// Whether the main drive turns all four wheels and not only one pair.
     pub fn all_driven(&self) -> bool {
         self.motor_on && self.second
@@ -438,19 +426,13 @@ impl RoverSpec {
     }
 
     /// What its own battery and the second pack give the drive to work with,
-    /// or nothing for one that is off or wired apart, Wh.
+    /// or nothing for one that is off, Wh.
     pub(crate) fn packs(&self) -> [f32; 2] {
-        let joined = self.pack && self.loom.joined();
-        [if self.own_pack { power::OWN_WH } else { 0.0 }, if joined { power::PACK_WH } else { 0.0 }]
+        [if self.own_pack { power::OWN_WH } else { 0.0 }, if self.pack { power::PACK_WH } else { 0.0 }]
     }
 
     fn both_packs(&self) -> bool {
-        self.own_pack && self.pack && self.loom.joined()
-    }
-
-    /// The second pack is on, and a supply of its own.
-    pub fn pack_apart(&self) -> bool {
-        self.pack && !self.loom.joined()
+        self.own_pack && self.pack
     }
 
     /// Say which wheels the main drive turns, if it is on: the pair `layout`
@@ -750,14 +732,12 @@ impl Drive {
         self.fan
     }
 
-    /// The blower's thermostat: it cuts in hot, turns faster the hotter it
-    /// reads the drive to be and runs on until that has cooled. It knows only
-    /// what is on its lead (`sense.rs`), and with nothing there stays still.
-    /// Wired to a switch it is flat out or still, as that stands. Returns its
-    /// draw, W.
-    fn blow(&mut self, able: bool, switch: Option<bool>, felt: Option<f32>, fed: f32, dt: f32) -> f32 {
+    /// The blower's thermostat: it cuts in hot, turns faster the hotter the
+    /// drive is and runs on until that has cooled. Told by the driver it is
+    /// flat out or still. Returns its draw, W.
+    fn blow(&mut self, able: bool, switch: Option<bool>, fed: f32, dt: f32) -> f32 {
         use crate::kit::blower::{DRAW_W, OFF, ON};
-        let t = felt.unwrap_or(f32::MIN);
+        let t = self.temperature();
         let want = able && switch.unwrap_or(t > ON || (self.fan > 0.2 && t > OFF));
         let hot = if switch.is_some() { 1.0 } else { ((t - ON) / 30.0).clamp(0.0, 1.0) };
         let pace = if want { fed * (0.45 + 0.55 * hot) } else { 0.0 };
@@ -820,21 +800,7 @@ pub struct Rover {
     pub battery_wh: f32,
     // Carry sub-ULP energy between ticks, especially for small accessories.
     energy_error_wh: f32,
-    /// What is in the second pack while it is wired apart, Wh. This is only
-    /// for the step: `Kit::pack_wh` keeps it.
-    pub(crate) apart_wh: f32,
-    apart_error_wh: f32,
-    /// And what that stands at, V.
-    pub apart_volts: f32,
-    /// How long the converter's breaker is out for yet, and how long too much
-    /// has been asked of it, s.
-    breaker: f32,
-    over: f32,
-    /// What is being asked of the converter, W.
-    pub converter_w: f32,
-    /// How much of the camera's picture is lost to motor noise, 0..1.
-    pub hum: f32,
-    /// Electrical power being drawn from the main battery right now, W.
+    /// Electrical power being drawn from the battery right now, W.
     pub power_w: f32,
     /// How much of that is not the rover's own doing (`also_draw`), W.
     also_w: f32,
@@ -922,14 +888,6 @@ struct Motion {
     also_w: f32,
     volts: f32,
     rail: f32,
-    #[serde(default)]
-    apart_volts: f32,
-    #[serde(default)]
-    breaker: f32,
-    #[serde(default)]
-    over: f32,
-    #[serde(default)]
-    hum: f32,
     // Forces applied after the chassis stepped, e.g. a resident lifting it.
     push: Vec3,
     twist: Vec3,
@@ -985,13 +943,6 @@ impl Rover {
             also_w: 0.0,
             volts: power::rested(1.0),
             rail: 1.0,
-            apart_wh: 0.0,
-            apart_error_wh: 0.0,
-            apart_volts: power::rested(1.0),
-            breaker: 0.0,
-            over: 0.0,
-            converter_w: 0.0,
-            hum: 0.0,
             odometer: 0.0,
             knock: 0.0,
             knock_at: None,
@@ -1128,10 +1079,6 @@ impl Rover {
                 also_w: self.also_w,
                 volts: self.volts,
                 rail: self.rail,
-                apart_volts: self.apart_volts,
-                breaker: self.breaker,
-                over: self.over,
-                hum: self.hum,
                 push: self.push,
                 twist: self.twist,
             },
@@ -1172,8 +1119,6 @@ impl Rover {
         self.also_w = s.motion.also_w;
         // A save from before the voltage could fall has none.
         (self.volts, self.rail) = if s.motion.volts > 0.0 { (s.motion.volts, s.motion.rail) } else { (power::rested(self.charge()), 1.0) };
-        self.apart_volts = if s.motion.apart_volts > 0.0 { s.motion.apart_volts } else { power::rested(1.0) };
-        (self.breaker, self.over, self.hum) = (s.motion.breaker, s.motion.over, s.motion.hum);
         self.push = s.motion.push;
         self.twist = s.motion.twist;
     }
@@ -1188,63 +1133,47 @@ impl Rover {
         self.also_w = watts;
     }
 
-    /// Which battery is behind a part, if its wire leads to one.
-    pub fn bus(&self, wire: Wire) -> Option<Bus> {
-        self.spec.loom.bus(wire, self.spec.pack)
+    /// How fast the wheels are turning, km/h. It is all the rover knows of its
+    /// speed: it counts the pair the motor leaves idle, if there is one, as
+    /// that does not spin.
+    pub fn counted_kmh(&self) -> f32 {
+        let spec = &self.spec;
+        let front = !spec.belts && !spec.all_driven() && spec.layout.drive == crate::kit::End::Tail;
+        let k = if front { 0 } else { 2 };
+        (self.wheels[k].spin + self.wheels[k + 1].spin) * 0.5 * spec.wheel_radius * 3.6
     }
 
-    fn bus_volts(&self, bus: Bus) -> f32 {
-        if bus == Bus::Main { self.volts } else { self.apart_volts }
+    /// How steeply the nose points up, degrees.
+    pub fn pitch(&self) -> f32 {
+        self.forward().y.clamp(-1.0, 1.0).asin().to_degrees()
     }
 
-    /// Whether there is anything left in the battery behind a part. A
-    /// breaker that is out goes back in, so that does not count.
-    pub fn powered(&self, wire: Wire) -> bool {
-        match self.bus(wire) {
-            Some(Bus::Main) => self.battery_wh > 0.0,
-            Some(Bus::Apart) => self.apart_wh > 0.0,
-            None => false,
-        }
+    /// Whether there is anything left in the battery.
+    pub fn powered(&self) -> bool {
+        self.battery_wh > 0.0
     }
 
-    /// The converter's breaker is out, and all that hangs on it is dead.
-    pub fn tripped(&self) -> bool {
-        self.breaker > 0.0
+    /// How well the converter feeds the camera, the lamps, the blower and the
+    /// tyre pump: 0 not at all, 1 as they were made to be.
+    pub fn fed(&self) -> f32 {
+        if self.powered() { self.rail } else { 0.0 }
     }
 
-    /// How well a part is fed: 0 not at all, 1 as it was made to be. Straight
-    /// off a full battery it gets rather more than that.
-    pub fn fed(&self, wire: Wire) -> f32 {
-        let Some(bus) = self.bus(wire).filter(|_| self.powered(wire)) else { return 0.0 };
-        if !self.spec.loom.converted(wire) {
-            power::raw(self.bus_volts(bus))
-        } else if self.tripped() {
-            0.0
-        } else {
-            self.rail
-        }
-    }
-
-    /// The share of its strength a motor on this wire has.
-    pub fn vigour(&self, wire: Wire) -> f32 {
-        match self.bus(wire) {
-            Some(bus) if !self.spec.loom.converted(wire) => power::vigour(self.bus_volts(bus)),
-            _ => self.fed(wire),
-        }
+    /// The share of its strength a motor straight on the battery has.
+    pub fn vigour(&self) -> f32 {
+        power::vigour(self.volts)
     }
 
     /// Its lamps, front and back, would burn if they were switched on.
     fn lit(&self) -> bool {
-        !self.flooded && !self.coughing && self.fed(Wire::Lamps) > 0.0
+        !self.flooded && !self.coughing && self.powered()
     }
 
     /// How brightly its lamps burn at this many seconds, 1 as they should.
-    /// Short of power they go dim and unsteady, and off a full battery with
-    /// no converter between they burn over bright.
+    /// Short of power they go dim and unsteady.
     pub fn lamplight(&self, t: f32) -> f32 {
-        let fed = self.fed(Wire::Lamps);
-        let short = (1.0 - fed).max(0.0);
-        fed.max(fed * fed) * (1.0 - 0.35 * short * (0.5 + 0.5 * (t * 11.0).sin() * (t * 4.3).sin()))
+        let fed = self.fed();
+        fed * (1.0 - 0.35 * (1.0 - fed) * (0.5 + 0.5 * (t * 11.0).sin() * (t * 4.3).sin()))
     }
 
     /// The most it can draw before the motors go weak, W.
@@ -1254,7 +1183,7 @@ impl Rover {
 
     /// The tyre pump is running: it has air to put in and power to do it with.
     pub fn pumping(&self) -> bool {
-        self.spec.pump && !self.flooded && self.fed(Wire::Pump) > 0.0 && self.tyres.kpa < self.tyres.target()
+        self.spec.pump && !self.flooded && self.powered() &&self.tyres.kpa < self.tyres.target()
     }
 
     /// The dusk relay, unless it is off, says it is dark.
@@ -1338,9 +1267,8 @@ impl Rover {
         let speed = self.vel.dot(fwd);
 
         // The driver's hands: quick, but not instant.
-        let controller = spec.drive_controller();
-        let want = if controller.is_some() { input.throttle.clamp(-1.0, 1.0) } else { 0.0 };
-        let manner = controller.unwrap_or_default().manner();
+        let want = if spec.motor_on { input.throttle.clamp(-1.0, 1.0) } else { 0.0 };
+        let manner = spec.controller.manner();
         // Letting go is always quick.
         let follows = if want.abs() < self.throttle.abs() || want * self.throttle < 0.0 { manner.follows.max(7.0) } else { manner.follows };
         self.throttle += (want - self.throttle).clamp(-follows * dt, follows * dt);
@@ -1357,7 +1285,7 @@ impl Rover {
         let beat = (self.cough * 7.3).sin() * (self.cough * 2.9).sin() + 0.35 * (self.cough * 17.0).sin();
         self.coughing = live && self.damp > 0.0 && beat > 1.05 - 0.8 * wetness;
         // A flat battery still crawls home.
-        let power = if controller.is_none() || !live || self.coughing || spec.battery_wh <= 0.0 {
+        let power = if !spec.motor_on || !live || self.coughing || spec.battery_wh <= 0.0 {
             0.0
         } else if self.battery_wh <= 0.0 {
             0.12
@@ -1381,19 +1309,17 @@ impl Rover {
         let mut losses = 0.0;
         // Fixed air flow through one valve and pump for the whole set.
         let volume = spec.tyre_scale * spec.wheels.len() as f32 / 4.0;
-        // What each part on the loom draws, W, and how well it is fed.
-        let mut draws = [0.0; Wire::ALL.len()];
-        let fed = |rover: &Self, wire| if live { rover.fed(wire) } else { 0.0 };
-        draws[Wire::Winch as usize] = std::mem::take(&mut self.also_w);
-        draws[Wire::Washer as usize] = self.washing;
-        if !self.coughing && fed(self, Wire::Camera) > 0.0 {
-            draws[Wire::Camera as usize] = 9.0;
+        // The motors, the winch and the washer draw straight on the battery.
+        // The camera, lamps, blower and tyre pump share the converter.
+        let fed = if live { self.fed() } else { 0.0 };
+        let mut power_w = std::mem::take(&mut self.also_w) + self.washing;
+        let mut converter_w = 0.0;
+        if !self.coughing && fed > 0.0 {
+            converter_w += 9.0;
         }
         if spec.pump {
-            let fed = fed(self, Wire::Pump);
-            draws[Wire::Pump as usize] = self.tyres.step(dt / volume, fed);
+            converter_w += self.tyres.step(dt / volume, fed);
         }
-        let mut power_w = 0.0;
         let mut hub_torque = 0.0;
         let mut knock = 0.0f32;
         let mut knock_at = None;
@@ -1681,15 +1607,12 @@ impl Rover {
             w.angle = (w.angle + w.spin * dt) % std::f32::consts::TAU;
         }
         power_w += losses;
-        let blown_by = fed(self, Wire::Blower);
-        let felt = self.reads(crate::sense::Input::Thermostat);
-        draws[Wire::Blower as usize] = self.drive.blow(spec.blower && blown_by > 0.0, self.blower_switch, felt, blown_by, dt);
+        converter_w += self.drive.blow(spec.blower && fed > 0.0, self.blower_switch, fed, dt);
         let blown = crate::kit::blower::COOLING * crate::kit::blower::reaches(spec.layout.blower.z as f32 * crate::kit::HOLE - spec.frame.out().y);
         let shed = 0.032 + 0.008 * speed.abs() + blown * self.drive.fan;
         self.drive.exchange_heat(losses, manner.bulk, shed, dt);
         // The wiper is part of the camera.
-        let wiper = fed(self, Wire::Camera) > 0.0;
-        draws[Wire::Camera as usize] += self.glass.step(&self.wheels, wiper, dt, air.rain, speed.max(0.0));
+        converter_w += self.glass.step(&self.wheels, fed > 0.0, dt, air.rain, speed.max(0.0));
         // Sense retarding torque at grounded hubs, including lift-off braking.
         // Two thresholds (m/s² equivalent) keep chatter out of the lamps.
         let retardation = -hub_torque * speed.signum() / (spec.wheel_radius * spec.mass);
@@ -1869,68 +1792,23 @@ impl Rover {
         let (head, reverse) = self.lamps(sun);
         for (on, watts) in [(head, 12.0), (self.brake_lights(), 4.0), (reverse, 4.0)] {
             if on {
-                draws[Wire::Lamps as usize] += watts * self.fed(Wire::Lamps).max(1.0).powi(2);
+                converter_w += watts;
             }
         }
-        // Each comes off the battery behind it, by way of the converter or not.
-        let (mut apart_w, mut converter_w) = (0.0, 0.0);
-        for wire in Wire::ALL {
-            let watts = draws[wire as usize];
-            match self.bus(wire) {
-                Some(Bus::Main) => power_w += watts,
-                Some(Bus::Apart) => apart_w += watts,
-                None => {}
-            }
-            if spec.loom.converted(wire) {
-                converter_w += watts * if wire == Wire::Winch { power::GULPS } else { 1.0 };
-            }
-        }
-        // The generator helps out whichever its own wire runs to, and what is
-        // over goes into that.
-        let gross = power_w;
-        let mut made_w = 0.0;
+        power_w += converter_w;
+        // The generator helps out, and what is over goes into the battery.
         if spec.generator {
-            let bus = self.bus(Wire::Generator);
-            let wants = match bus {
-                Some(Bus::Main) => power_w.max(0.0) + engine::takes(self.charge()),
-                Some(Bus::Apart) => apart_w + engine::takes(self.apart_wh / power::PACK_WH),
-                None => 0.0,
-            };
+            let wants = power_w.max(0.0) + engine::takes(self.charge());
             let at = self.pos + self.rot * crate::kit::Fitting::Generator.room(&spec).0;
             let under = wet > 0.0 && world.ground(at.x, at.z).water.is_some_and(|level| level > at.y);
             self.engine.step(wants, self.up().y, under, dt);
-            let gives = self.engine.gives_w;
-            match bus {
-                Some(Bus::Main) => (power_w, made_w) = (power_w - gives, gives),
-                Some(Bus::Apart) => apart_w -= gives,
-                None => {}
-            }
+            power_w -= self.engine.gives_w;
         }
         // The voltage follows the load about as quickly as a lamp dims.
         let ease = (dt / 0.1).min(1.0);
         let volts = if spec.battery_wh > 0.0 { power::under(self.charge(), spec.both_packs(), power_w) } else { 0.0 };
         self.volts += (volts - self.volts) * ease;
-        let apart = power::under(self.apart_wh / power::PACK_WH, false, apart_w);
-        self.apart_volts += (apart - self.apart_volts) * ease;
-        let behind = self.bus(Wire::Converter).map_or(0.0, |bus| self.bus_volts(bus));
-        self.rail += (power::rail(behind, converter_w) - self.rail) * ease;
-        self.converter_w = converter_w;
-        self.breaker = (self.breaker - dt).max(0.0);
-        self.over = if converter_w > power::BREAKER_W { self.over + dt } else { 0.0 };
-        if self.over > power::BREAKER_S {
-            (self.breaker, self.over) = (power::RESET_S, 0.0);
-        }
-        // Straight off a battery, the camera picks up all that works on it.
-        let noisy = match self.bus(Wire::Camera).filter(|_| !spec.loom.converted(Wire::Camera)) {
-            Some(Bus::Main) => gross + made_w - draws[Wire::Camera as usize],
-            Some(Bus::Apart) => apart_w - draws[Wire::Camera as usize],
-            None => 0.0,
-        };
-        self.hum += (power::noise(noisy) - self.hum) * ease;
-        let draw = apart_w * dt / 3600.0 + self.apart_error_wh;
-        let next = (self.apart_wh - draw).clamp(0.0, power::PACK_WH);
-        self.apart_error_wh = if next > 0.0 && next < power::PACK_WH { draw - (self.apart_wh - next) } else { 0.0 };
-        self.apart_wh = next;
+        self.rail += (power::rail(self.volts, converter_w) - self.rail) * ease;
         let draw = power_w * dt / 3600.0 + self.energy_error_wh;
         let next = (self.battery_wh - draw).clamp(0.0, spec.battery_wh);
         self.energy_error_wh = if next > 0.0 && next < spec.battery_wh {

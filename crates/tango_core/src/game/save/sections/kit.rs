@@ -4,10 +4,7 @@
 
 use super::Remap;
 use crate::kit::{Ends, Layout};
-use crate::loom::{Feed, Loom, MotorLead, Wire};
-use crate::sense::{Input, Lead, Sense};
 use crate::world::World;
-use std::collections::BTreeMap;
 
 pub use crate::kit::Kit as State;
 /// What is on the rover and where. A save from before fittings came off has
@@ -36,9 +33,6 @@ pub enum Bolted {
         /// What is in the generator's tank, ml.
         #[serde(default = "brimful")]
         fuel_ml: f32,
-        /// Which terminal each wire of the loom ends on, by name.
-        #[serde(default)]
-        loom: BTreeMap<String, Option<String>>,
     },
     /// From before the crane came off or anything could be moved.
     Tags(Vec<String>),
@@ -71,32 +65,7 @@ pub(in crate::game) fn new(_: &World, _: f64) -> State {
 }
 
 pub(super) fn save(kit: &State) -> Saved {
-    let mut loom: BTreeMap<_, _> = Wire::ALL.map(|w| (w.key().to_owned(), kit.loom.feed(w).map(|f| f.key().to_owned()))).into();
-    loom.insert("motor".into(), Some(kit.loom.motor.key().into()));
-    loom.extend(Input::ALL.map(|i| (i.key().to_owned(), kit.loom.lead(i).key().map(String::from))));
-    Some(Bolted::Laid { fitted: kit.fitted.clone(), layout: Laid::Holes(kit.layout), pack_wh: kit.pack_wh, rear_apart: true, frame_apart: true, own_wh: kit.own_wh, fuel_ml: kit.fuel_ml, loom })
-}
-
-/// A wire or terminal this build does not know is passed over, and a wire
-/// the save does not mention is where the depot puts it.
-fn strung(saved: &BTreeMap<String, Option<String>>) -> Loom {
-    let mut loom = Loom::default();
-    for (wire, end) in saved {
-        if wire == "motor" {
-            loom.motor = MotorLead::ALL.into_iter().find(|m| Some(m.key()) == end.as_deref()).unwrap_or_default();
-            continue;
-        }
-        if let Some(input) = Input::of(wire) {
-            // A sensor this build does not know leaves the lead where the depot puts it.
-            loom.connect(input, end.as_deref().map_or(Lead::Off, |key| Sense::of(key).map_or(Lead::Auto, Lead::On)));
-            continue;
-        }
-        let feed = end.as_deref().map(Feed::of);
-        if let (Some(wire), None | Some(Some(_))) = (Wire::of(wire), feed) {
-            _ = loom.wire(wire, feed.flatten());
-        }
-    }
-    loom
+    Some(Bolted::Laid { fitted: kit.fitted.clone(), layout: Laid::Holes(kit.layout), pack_wh: kit.pack_wh, rear_apart: true, frame_apart: true, own_wh: kit.own_wh, fuel_ml: kit.fuel_ml })
 }
 
 pub(super) fn load(world: &World, clock: f64, saved: Saved, _: &Remap) -> State {
@@ -105,8 +74,7 @@ pub(super) fn load(world: &World, clock: f64, saved: Saved, _: &Remap) -> State 
     let whole = !matches!(saved, Some(Bolted::Laid { frame_apart: true, .. }));
     if let Some(saved) = saved {
         let fitted = match saved {
-            Bolted::Laid { fitted, layout, pack_wh, own_wh, fuel_ml, loom, .. } => {
-                kit.loom = strung(&loom);
+            Bolted::Laid { fitted, layout, pack_wh, own_wh, fuel_ml, .. } => {
                 kit.own_wh = own_wh; // Rescaled and bounded with the fitted batteries in Game::load.
                 kit.fuel_ml = fuel_ml.clamp(0.0, crate::engine::TANK_ML);
                 kit.pack_wh = pack_wh.clamp(0.0, crate::power::PACK_WH);

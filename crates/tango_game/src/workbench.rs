@@ -13,16 +13,12 @@
 //! first, drawn round the rover, and paid for when it is done.
 //! What may go where is the game's business (`tango_core::game::bench`).
 
-mod loom;
-
 use crate::{CamMode, Play};
 use bevy::prelude::*;
 use tango_core::frame::{Cut, Frame, STOCK};
 use tango_core::kit::{End, Fitting, HOLE, Mount, Spot, Turn};
-use tango_core::loom::Loom;
 use tango_core::rover::RoverSpec;
 use tango_core::setup::Dial;
-pub use loom::{BUTTON, CARD, Deed, End as LoomEnd, Layer, ROUTE, SENSOR, SUPPLY};
 
 /// Shared by the workshop camera, pointer rays and fitting outlines.
 pub const FOV: f32 = 1.05;
@@ -64,13 +60,6 @@ pub struct Hand {
     pub marked: Option<Frame>,
     /// How many times the length of a standard rover this one is.
     size: f32,
-    /// Which wires the diagram shows, what is chosen in it, and the end of
-    /// the wire in hand that never moves.
-    pub layer: Layer,
-    pub focus: LoomEnd,
-    pub strand: Option<LoomEnd>,
-    /// The wiring as it was before each change made with these spanners.
-    pub before: Vec<Loom>,
     /// How many times as wide as it is high the screen was, last drawn.
     pub aspect: f32,
     /// How long until a held key moves it again, s.
@@ -84,8 +73,6 @@ pub enum Angle {
     Lid,
     /// Low down, with the settings beside it.
     Wheels,
-    /// The diagram of what feeds what, beside the rover.
-    Supplies,
 }
 
 impl Hand {
@@ -93,17 +80,13 @@ impl Hand {
         self.look(match self.angle {
             Angle::Quarter => Angle::Lid,
             Angle::Lid => Angle::Wheels,
-            Angle::Wheels => Angle::Supplies,
-            Angle::Supplies => Angle::Quarter,
+            Angle::Wheels => Angle::Quarter,
         });
     }
 
     pub fn look(&mut self, angle: Angle) {
         self.angle = angle;
-        (self.strand, self.marked) = (None, None);
-        if matches!(self.angle, Angle::Supplies) {
-            self.part = None;
-        }
+        self.marked = None;
         self.frame();
         (self.pointing, self.seek) = (false, false);
     }
@@ -112,7 +95,7 @@ impl Hand {
         // Nose up over the bolt pattern. Low enough to see the ride height, and
         // high enough to see a wider frame marked out.
         let (yaw, pitch, distance) = match self.angle {
-            Angle::Quarter | Angle::Supplies => (-0.94, 0.68, 1.32),
+            Angle::Quarter => (-0.94, 0.68, 1.32),
             Angle::Lid => (0.0, 1.55, 1.08),
             Angle::Wheels => (-1.15, 0.3, 1.4),
         };
@@ -267,7 +250,7 @@ impl Play {
 
     /// Where the part just stepped to lies, if it is loose.
     pub fn bench_loose(&self) -> Option<Vec3> {
-        let i = self.bench_part().filter(|_| self.hand.seek && self.hand.part.is_none() && !self.wiring())?;
+        let i = self.bench_part().filter(|_| self.hand.seek && self.hand.part.is_none())?;
         (self.game.spot_of(i) == Spot::Ground && !self.game.in_store(i)).then(|| self.game.items[i].pos)
     }
 
@@ -275,7 +258,7 @@ impl Play {
     /// the middle of its row, in screen heights from the centre. The driver's
     /// own come first, then a gap, and then what is for sale.
     pub fn bench_list(&self) -> Vec<(usize, Vec2)> {
-        if self.bench.is_none() || self.bench_setting() || self.wiring() {
+        if self.bench.is_none() || self.bench_setting() {
             return Vec::new();
         }
         let aspect = if self.hand.aspect > 0.0 { self.hand.aspect } else { 1.6 };
@@ -337,7 +320,7 @@ impl Play {
 
     /// Over from the driver's own parts to what is for sale, or back.
     pub fn bench_hop(&mut self) {
-        if self.bench.is_none() || self.bench_setting() || self.wiring() {
+        if self.bench.is_none() || self.bench_setting() {
             return;
         }
         let parts = self.game.bench_parts();
@@ -671,9 +654,6 @@ impl Play {
     /// Pick up the part under the pointer, or put down the one in hand: in
     /// the place pointed at, or on the ground.
     pub fn bench_click(&mut self) {
-        if self.wiring() {
-            return self.wiring_click();
-        }
         self.hand.pointing = true;
         if self.bench_held().is_some() {
             return self.bench_down();

@@ -27,20 +27,14 @@ Driving:
   H                      switch headlights until dawn or dusk. With the dusk relay off, in
                          the lamps' details in the menu, they only light by hand
   B                      tyre pump if fitted (road / soft ground)
-                         In Lamps, Tyres or Blower details, change SWITCH INPUT to share a
-                         switch or choose NONE to disconnect manual control.
   U                      at a charging post: take the spanners down to change the setup and
                          move the rover's parts (W / S next part, A / D off / on, Enter picks
                          up a crane, winch, blower or pack: W A S D slide it over the lid,
                          or push the winch off either end onto the bumper,
                          Z / X turn it, Enter bolts it down, Escape puts it back; or do it
-                         by pointing and clicking; V cycles lid, settings,
-                         wiring and overview, Alt + mouse looks round, wheel
-                         zooms; U when done). In the wiring click a part, then what
-                         feeds it. Z / X turn to the signals: click a window, the
-                         cruise control or the thermostat, then the sensor it is to
-                         read. The buttons along the top wire all of it, clear all
-                         of it, or undo
+                         by pointing and clicking; V cycles lid, settings
+                         and overview, Alt + mouse looks round, wheel zooms; U when
+                         done)
   A D A / W S W / H H    body language, parked beside somebody: quick taps swing the
                          wheels (hello), lurch the rover on the spot (a nod), or blink the
                          lamps at whoever is up the road. Say hello when you are running
