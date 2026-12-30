@@ -69,6 +69,10 @@ fn flat(v: Vec3) -> Vec3 {
     Vec3::new(v.x, 0.0, v.z).normalize_or_zero()
 }
 
+fn fireside(game: &Game, p: &Resident) -> bool {
+    game.hearth.lit && game.light() < 0.3 && game.hearth.site.as_ref().is_some_and(|s| s.round(p.at()))
+}
+
 fn person(game: &Game, i: usize, p: &Resident) -> Story {
     let minute = game.minute_of_day();
     let item = p.after();
@@ -92,6 +96,8 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         }
         Doing::At(act) => {
             match act {
+                // A fire after dark, the better the more there is on it.
+                Act::Sit | Act::Warm if fireside(game, p) => 0.45 + 0.09 * game.hearth.wood.min(crate::hearth::FULL),
                 Act::Watch | Act::Sip | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink => 0.22,
                 // Nobody tunes in to see somebody stand there.
                 Act::Stand => 0.12,

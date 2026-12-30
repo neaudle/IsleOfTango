@@ -12,6 +12,7 @@
 
 mod growth;
 mod households;
+pub(crate) use households::fire as fireside;
 pub mod lamp;
 mod lots;
 mod residents;

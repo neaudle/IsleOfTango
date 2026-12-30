@@ -68,6 +68,8 @@ pub struct Game {
     #[serde(skip)]
     pub works: Vec<crate::works::Work>,
     pub(crate) works_timer: f32,
+    /// The evening fire, and the wood for it.
+    pub hearth: crate::hearth::Hearth,
     /// The weather over the whole map, and the sky over the rover as of
     /// the last second.
     pub weather: Weather,
@@ -111,6 +113,7 @@ impl Game {
             chores: Vec::new(),
             works: crate::works::all(&world),
             works_timer: 0.0,
+            hearth: crate::hearth::Hearth::new(&world, clock),
             people,
             over: 0.0,
             bogged: 0.0,

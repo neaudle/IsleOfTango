@@ -234,6 +234,11 @@ pub struct Resident {
     /// unless something of theirs turns up at the door.
     pub sheltering: bool,
     called_out: bool,
+    /// The fire they would be sitting at is out, and there is nothing to burn.
+    pub(crate) cold: bool,
+    /// Something is going on out there that they would sooner be at than at
+    /// home, and where they mean to be for it (see `hearth`).
+    pub drawn: Option<Spot>,
     /// Seconds before they try again to reach a rover they could not get round.
     put_off: f32,
     /// Seconds spent on the way to the rover.
@@ -306,8 +311,7 @@ fn wrap(a: f32) -> f32 {
 }
 
 impl Resident {
-    /// Whether they are out keeping the fire at `fire` company. It burns
-    /// while anybody is.
+    /// Whether they are out keeping the fire at `fire` company.
     pub fn at_fire(&self, fire: Vec2) -> bool {
         matches!(self.doing, Doing::At(_)) && self.at().distance(fire) < 2.2
     }
@@ -341,6 +345,8 @@ impl Resident {
             hardy: false,
             sheltering: false,
             called_out: false,
+            cold: false,
+            drawn: None,
             put_off: 0.0,
             on_way: 0.0,
             push: Default::default(),
@@ -457,7 +463,7 @@ impl Resident {
     }
 
     fn usual(&self, minute: f32) -> Target {
-        if self.sheltering && self.visiting.is_none() && !self.called_out { Target::Home } else { self.planned(minute) }
+        if (self.sheltering || self.cold) && self.visiting.is_none() && !self.called_out { Target::Home } else { self.planned(minute) }
     }
 
     /// Where their day has them, if that is anywhere but home, whatever the weather.
@@ -465,15 +471,24 @@ impl Resident {
         if let Target::Spot(s) = self.planned(minute) { Some(s.at) } else { None }
     }
 
+    /// Whether their own day has them at home, whatever has come up since.
+    pub(crate) fn planned_home(&self, minute: f32) -> bool {
+        self.stretch(minute).is_none()
+    }
+
     fn planned(&self, minute: f32) -> Target {
+        self.stretch(minute).or(self.drawn).map_or(Target::Home, Target::Spot)
+    }
+
+    fn stretch(&self, minute: f32) -> Option<Spot> {
         let plan = self.day.iter().rev().find(|(start, _)| *start <= minute).or(self.day.last()).map(|(start, plan)| (*start, plan));
         match plan {
             Some((start, Plan::Round { spots, dwell })) if !spots.is_empty() => {
                 let since = (minute - start).rem_euclid(1440.0);
                 let turn = (since / dwell) as usize;
-                Target::Spot(spots[turn % spots.len()])
+                Some(spots[turn % spots.len()])
             }
-            _ => Target::Home,
+            _ => None,
         }
     }
 }
@@ -499,6 +514,7 @@ pub fn settle(people: &mut [Resident], world: &World, clock: f64) {
         p.after = None;
         p.game = None;
         p.basket = None;
+        p.drawn = None;
         p.brolly = None;
         p.talk = None;
         p.seat = if doing == Doing::At(Act::Sit) { 1.0 } else { 0.0 };
@@ -582,7 +598,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
                     going |= out;
                     out
                 }
-                None => want != Target::Home,
+                None => want != Target::Home || a.chores.iter().any(|c| c.who == i && c.far),
             };
             if rooms::live(p, at_home[i], leaving, a.world, dt) {
                 p.come_out(a.world);

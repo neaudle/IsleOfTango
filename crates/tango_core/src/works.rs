@@ -135,7 +135,7 @@ impl Game {
         if self.works_timer > 0.0 {
             return;
         }
-        self.works_timer = 0.1;
+        self.works_timer = crate::hearth::BEAT;
         self.chores.clear();
         for work in &self.works {
             // One being nailed is not up until it has been let go of.
@@ -157,9 +157,10 @@ impl Game {
                 }
                 let (Some(who), Some(k)) = (who, next) else { continue };
                 if it.pos.xz().distance(work.centre) < NEARBY {
-                    self.chores.push(Chore { who, item: i, to: work.places[k] });
+                    self.chores.push(Chore { who, item: i, to: work.places[k], far: false });
                 }
             }
         }
+        self.step_hearth(crate::hearth::BEAT);
     }
 }

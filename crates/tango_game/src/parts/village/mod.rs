@@ -64,9 +64,13 @@ pub struct Kit {
 #[derive(Component)]
 pub struct NightLight(f32);
 
-/// What is alight in a fire barrel, and where the barrel stands.
+/// What is alight in the fire barrel.
 #[derive(Component)]
-pub struct Blaze(Vec2);
+pub struct Blaze;
+
+/// A length of wood on it, and how much there has to be for this one to show.
+#[derive(Component)]
+pub struct Fuel(f32);
 
 #[derive(Component)]
 pub struct Flame {
@@ -322,8 +326,8 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
             commands.spawn((NightLight(240_000.0), PointLight { color: Color::srgb(1.0, 0.84, 0.62), intensity: 0.0, range: 20.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.0, h.y - 0.6, 0.92), ChildOf(root)));
         }
         Look::Brazier => {
-            // Half an oil drum on bricks, holed for the draught, and what
-            // burns in it while somebody is there to burn it for.
+            // Half an oil drum on bricks, holed for the draught, and what is
+            // on it (`tango_core::hearth`).
             let rust = kit.flat(materials, 0x6e4632);
             let dark = kit.flat(materials, 0x1d1a18);
             let brick = kit.flat(materials, 0x8a5a48);
@@ -337,11 +341,12 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
                 bag.round(&rust, h.x, 0.035, Transform::from_xyz(0.0, y, 0.0));
             }
             bag.round(&dark, h.x * 0.86, 0.02, Transform::from_xyz(0.0, rim + 0.002, 0.0));
-            for k in 0..4 {
-                let turn = Quat::from_rotation_y(k as f32 * 0.9 + 0.3) * Quat::from_rotation_z(0.5);
-                bag.turned(&log, v(0.42, 0.07, 0.07), Transform::from_xyz(0.0, rim + 0.05, 0.0).with_rotation(turn));
+            for k in 0..6 {
+                let turn = Quat::from_rotation_y(k as f32 * 2.1 + 0.3) * Quat::from_rotation_z(0.42 + 0.1 * (k % 3) as f32);
+                let at = Transform::from_xyz(0.0, rim + 0.03 + 0.022 * k as f32, 0.0).with_rotation(turn);
+                commands.spawn((Fuel(k as f32 * 0.5), Mesh3d(meshes.add(Cuboid::new(0.5, 0.085, 0.085))), MeshMaterial3d(log.clone()), at, Visibility::Hidden, ChildOf(root)));
             }
-            let blaze = commands.spawn((Blaze(ob.centre.xz()), Transform::from_xyz(0.0, rim, 0.0), Visibility::Hidden, ChildOf(root))).id();
+            let blaze = commands.spawn((Blaze, Transform::from_xyz(0.0, rim, 0.0), Visibility::Hidden, ChildOf(root))).id();
             let mut glow = |hex: u32, power: LinearRgba| materials.add(StandardMaterial { base_color: srgb(hex), emissive: power, unlit: false, ..default() });
             let (outer, inner, coals) = (glow(0xff7a22, LinearRgba::rgb(1.9, 0.36, 0.02)), glow(0xffb040, LinearRgba::rgb(2.6, 0.95, 0.08)), glow(0xc03a10, LinearRgba::rgb(2.0, 0.25, 0.02)));
             // The holes low in the drum show the coals behind them.
@@ -399,23 +404,33 @@ fn lights(play: Res<crate::Play>, mut kit: ResMut<Kit>, mut lamps: Query<(&Night
     }
 }
 
-/// A fire burns for as long as there is somebody round it. The flames lean
-/// with the wind, and the light of it only tells once the day is going.
+/// The fire is as big as what is on it. The flames lean with the wind, and
+/// the light of it only tells once the day is going.
 #[allow(clippy::type_complexity)]
 fn fires(
     time: Res<Time>,
     play: Res<crate::Play>,
-    mut blazes: Query<(&Blaze, &mut Visibility)>,
+    mut size: Local<f32>,
+    mut blazes: Query<(&mut Visibility, &mut Transform), (With<Blaze>, Without<Flame>)>,
+    mut fuel: Query<(&Fuel, &mut Visibility), Without<Blaze>>,
     mut flames: Query<(&Flame, &mut Transform)>,
     mut lights: Query<&mut PointLight, With<Hearthlight>>,
 ) {
-    let mut any = false;
-    for (blaze, mut seen) in &mut blazes {
-        let lit = play.game.people.iter().any(|p| p.at_fire(blaze.0));
-        any |= lit;
-        seen.set_if_neq(if lit { Visibility::Inherited } else { Visibility::Hidden });
+    let hearth = &play.game.hearth;
+    for (fuel, mut seen) in &mut fuel {
+        seen.set_if_neq(if hearth.wood > fuel.0 { Visibility::Inherited } else { Visibility::Hidden });
     }
-    if !any {
+    // It catches over a few seconds, and goes down as slowly.
+    let to = if hearth.lit { 0.62 + 0.36 * hearth.wood } else { 0.0 };
+    let ease = if play.shot.is_some() { 1.0 } else { 1.0 - (-0.6 * time.delta_secs()).exp() };
+    *size += (to - *size) * ease;
+    let lit = *size > 0.08;
+    for (mut seen, mut at) in &mut blazes {
+        seen.set_if_neq(if lit { Visibility::Inherited } else { Visibility::Hidden });
+        // Up more than out: the barrel is only so wide.
+        at.scale = Vec3::new(size.min(1.35), *size, size.min(1.35));
+    }
+    if !lit {
         return;
     }
     let t = time.elapsed_secs();
@@ -427,7 +442,8 @@ fn fires(
     }
     let dark = 1.0 - ((sun_height(play.game.minute_of_day()) - play.game.sky.gloom()) / 0.35).clamp(0.0, 0.92);
     for mut light in &mut lights {
-        light.intensity = 130_000.0 * dark * (0.9 + 0.07 * (t * 9.0).sin() + 0.05 * (t * 14.3).sin());
+        light.range = 11.0 + 5.0 * *size;
+        light.intensity = 130_000.0 * *size * *size * dark * (0.9 + 0.07 * (t * 9.0).sin() + 0.05 * (t * 14.3).sin());
     }
 }
 

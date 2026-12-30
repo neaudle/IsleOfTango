@@ -187,6 +187,17 @@ before editing generated registrations.
   is under a board, and they stay out for it. Loose boards are in `island/stock/planks.rs`.
   Another work goes in `works::all`. Still to do: more than one builder, boards that a gale
   loosens, and rain that is not drawn under a roof.
+- [`hearth.rs`](../crates/tango_core/src/hearth.rs) is the evening fire and its wood. Every length
+  of driftwood is an item: burnt ones go out to sea (`adrift`) and high water puts a few back on
+  `STRAND`. `see_to_wood` hands out the walking and stacking as chores, and a load off the rover
+  is treated the same as an armful. `Hearth::wood` sets the flames, the light and who comes: with
+  none, people whose evening it is stay in (`Resident::cold`). With plenty, neighbours come out and stay
+  on (`Resident::drawn`) until it is time to walk home. `drawn` is a place somebody would sooner be than at home.
+  Their own schedule always comes before it, so use it for anything else worth coming out for.
+  `Chore.far` lets a chore take somebody out of the house and any distance. An errand needs a
+  time limit (`FIDDLY`, `LOST`), or one wedged item keeps somebody at it for ever.
+  Check with `cargo test -p tango_core hearth::` and the `fireside` example.
+  Still to do: house woodpiles that run down the same way, and more than one fire.
 - A load that is `Item::spans_rack` (a board) lies across the side rails, clear of the crane,
   and stacks. Chompy clears the bumper with it, levels it and swings it slowly; `sight.rs`
   says where it goes. `cargo::rides` holds it on until a knock or a steep hill. Check with

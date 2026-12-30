@@ -6,6 +6,7 @@
 //! rack, off a shelf or out of a claw, and putting it where it goes.
 
 use super::*;
+use crate::cargo::ItemKind;
 use crate::game::events::PeopleEvent::Handed;
 
 /// Where a chore puts a thing: set down on a shelf, standing at `stand` to
@@ -28,11 +29,13 @@ pub struct Chore {
     pub who: usize,
     pub item: usize,
     pub to: Put,
+    /// Worth going any distance for: down to the shore and back.
+    pub far: bool,
 }
 
 /// How a thing lies in somebody's arms: a long one across them.
 pub(super) fn held(heading: f32, it: &Item) -> Quat {
-    let across = if it.half.z > crate::cargo::LONG { std::f32::consts::FRAC_PI_2 } else { 0.0 };
+    let across = if it.half.z > crate::cargo::LONG || it.kind == ItemKind::Driftwood { std::f32::consts::FRAC_PI_2 } else { 0.0 };
     Quat::from_rotation_y(across - heading)
 }
 
@@ -47,8 +50,7 @@ fn riding(item: usize, a: &Around) -> bool {
 fn within_reach(p: &Resident, item: usize, a: &Around, range: f32) -> bool {
     let it = &a.items[item];
     !it.carried
-        && it.pos.xz().distance(p.at()) < range
-        && (it.pos.y - p.pos.y).abs() < 2.5
+        && (range == f32::MAX || it.pos.xz().distance(p.at()) < range && (it.pos.y - p.pos.y).abs() < 2.5)
         && it.pos.y > 0.0
         // On the rack it is as still as the rover is. Somebody leaning over a
         // parked one rattles what is on it, and must not be put off by that.
@@ -62,13 +64,13 @@ const BROUGHT: f32 = 24.0;
 /// Once they have set out they go this much further before they give it up.
 const FOLLOW: f32 = 4.0;
 
-fn range(item: usize, a: &Around) -> f32 {
-    if riding(item, a) { BROUGHT } else { RANGE }
+fn range(c: &Chore, a: &Around) -> f32 {
+    if c.far { f32::MAX } else if riding(c.item, a) { BROUGHT } else { RANGE }
 }
 
 /// Something of theirs near enough to go and get.
 pub(super) fn in_reach(p: &Resident, me: usize, a: &Around) -> Option<Chore> {
-    a.chores.iter().copied().find(|c| c.who == me && within_reach(p, c.item, a, range(c.item, a)))
+    a.chores.iter().copied().find(|c| c.who == me && within_reach(p, c.item, a, range(c, a)))
 }
 
 /// Something of theirs is on the rover, or in its claw.
@@ -104,11 +106,16 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events:
 }
 
 fn fetch(p: &mut Resident, a: &Around, dt: f32) {
-    match p.after() {
-        Some(item) if within_reach(p, item, a, range(item, a) + FOLLOW) => {
+    if p.seat > 0.1 {
+        // Up off the bench first.
+        p.speed = 0.0;
+        return;
+    }
+    match p.job {
+        Some(Chore { item, far, .. }) if within_reach(p, item, a, if far { f32::MAX } else { range(&p.job.unwrap(), a) + FOLLOW }) => {
             let at = a.items[item].pos.xz();
             // There may be a wall between them and it, with a door in it.
-            if p.path.last().is_none_or(|end| end.distance(at) > BESIDE + 0.1) {
+            if p.path.last().is_none_or(|end| end.distance(at) > BESIDE + 0.1) || lost(p) {
                 p.path = path(a.world, p.at(), beside(p, a.world, at), p.radius());
             }
             if p.path.len() > 1 {
@@ -122,6 +129,15 @@ fn fetch(p: &mut Resident, a: &Around, dt: f32) {
         // It drove off, or somebody else has it.
         _ => give_up(p),
     }
+}
+
+/// Getting nowhere: time to think again about the way, from here.
+fn lost(p: &mut Resident) -> bool {
+    let lost = p.stuck > 6.0;
+    if lost {
+        p.stuck = 0.0;
+    }
+    lost
 }
 
 /// How far off a thing somebody stands who cannot stand where it is, m.
@@ -173,6 +189,7 @@ fn lift(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &m
         p.doing = Doing::Carrying;
         p.path.clear();
         if told {
+            p.wave = 1.6;
             events.push(Event::People(Handed(me, item)));
         }
     }
@@ -185,7 +202,7 @@ fn take(p: &mut Resident, a: &Around, dt: f32) {
         p.doing = Doing::Walking;
         return;
     };
-    if p.path.last().is_none_or(|end| end.distance(stand) > 0.3) {
+    if p.path.last().is_none_or(|end| end.distance(stand) > 0.3) || lost(p) {
         p.path = path(a.world, p.at(), stand, p.radius());
     }
     let last = p.path.len() == 1;

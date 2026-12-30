@@ -159,7 +159,7 @@ fn stall(world: &World, name: &str, at: f32) -> Stretch {
 
 /// A place at the village fire. 0 to 3 are on the benches, 0 and 1 side
 /// by side and 2 and 3 likewise; 4 to 6 are on their feet at the open side.
-fn fire(world: &World, place: usize) -> Spot {
+pub(crate) fn fire(world: &World, place: usize) -> Spot {
     let barrel = world.obstacles.iter().find(|o| o.look == Look::Brazier).copied();
     // An island with nowhere to put one still has a yard to stand in.
     let Some(barrel) = barrel else { return yard(place as f32 * 0.5 - 1.5) };

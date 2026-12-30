@@ -31,7 +31,7 @@ struct Out<'a>(#[serde(with = "Game")] &'a Game);
 #[derive(Deserialize)]
 struct In(#[serde(with = "Game")] Game);
 
-const HEADER: &str = "Tango island 3\n";
+const HEADER: &str = "Tango island 4\n";
 
 pub fn snapshot(game: &Game) -> Result<String, String> {
     let body = ron::to_string(&Out(game)).map_err(|e| e.to_string())?;
@@ -47,6 +47,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
     let In(mut game) = ron::from_str(body).map_err(|e| e.to_string())?;
     let world = &game.world;
     game.works = crate::works::all(world);
+    game.hearth.site = crate::hearth::Site::of(world).map(Arc::new);
 
     // These names and tags are references to authored content. Reattach
     // them from the island, then check that every identity still matches.
