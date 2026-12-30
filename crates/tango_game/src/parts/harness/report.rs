@@ -40,8 +40,6 @@ fn map(play: &Play) -> Value {
         "names": world.places.iter().map(|p| p.name).filter(|n| atlas.knows(n)).collect::<Vec<_>>(),
         "pennants": atlas.sighted(world).iter().map(|(at, been)| json!({"position": [at.x, at.z], "reached": been})).collect::<Vec<_>>(),
         "stops": atlas.stops.iter().map(|s| s.to_array()).collect::<Vec<_>>(),
-        "metres": chart.way.metres, "up": chart.way.up,
-        "in_the_way": chart.way.snags().iter().map(|(at, snag)| json!({"at": at.to_array(), "what": format!("{snag:?}")})).collect::<Vec<_>>(),
     })
 }
 

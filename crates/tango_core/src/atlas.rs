@@ -6,7 +6,7 @@
 //! on it. The names of places go in as they are learned, from a signpost read in
 //! passing or by going there, and a pennant once it has been seen, from however
 //! far away. The stops of a journey are theirs to put in, and each is rubbed
-//! out on arrival.
+//! out on arrival. How to get there is for them to work out.
 
 use crate::hearing::hidden;
 use crate::rover::Rover;
@@ -36,7 +36,7 @@ pub struct Atlas {
     pennants: BTreeMap<usize, bool>,
     /// Which pennant to look for next.
     next: usize,
-    /// Where to, one after another.
+    /// Where to, in the order they were marked.
     pub stops: Vec<Vec2>,
 }
 
@@ -84,9 +84,7 @@ impl Atlas {
                 self.pennants.insert(k, false);
             }
         }
-        if self.stops.first().is_some_and(|s| s.distance(here) < ARRIVED) {
-            self.stops.remove(0);
-        }
+        self.stops.retain(|s| s.distance(here) >= ARRIVED);
     }
 
     fn learn(&mut self, name: &str) {

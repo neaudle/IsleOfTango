@@ -57,9 +57,9 @@ the director. The free camera flies with W A S D, E up, Q down and Shift to hurr
 
 The island waits while the map is open. Drag or W A S D (left stick) moves it, the wheel or
 E and Q (RT, LT) zooms, a right drag (right stick) turns it and N (right stick click) puts
-north back at the top. Click or Space (A) marks a stop, and X (X) rubs out the last. Stops are
-joined up along the roads, with what is in the way written where it is. To go another way,
-mark a stop on it. Names come from signposts and from going there.
+north back at the top. Click or Space (A) marks a stop, and X (X) rubs out the last. A
+stop also goes once you reach it. The way there is yours to find from the hills, the water
+and the roads. Names come from signposts and from going there.
 
 Orange pennants mark parts for the rover. Bring one back to the depot yard: when Chompy
 bobs with it, click to fit it. What comes off is in Chompy's mouth, to keep or put back.

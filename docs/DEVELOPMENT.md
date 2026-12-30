@@ -329,9 +329,8 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   that differs. `view.rs` is where the map is looked at from and what hands do to it.
   What the driver knows is `Game::atlas` (`tango_core/src/atlas.rs`): names from signposts and visits,
   pennants from seeing them. Finding the way is part of the game, so never print a place nobody has
-  learned. `journey.rs` plans a way through the stops and says what is in it as a `Snag`: a new
-  sort of obstacle needs a variant there and its words in `says`.
-  Check with `cargo test -p tango_core journeys::` and `cargo test -p tango_game chart`.
+  learned, and never draw the way to a stop or say what is in it. `net.rs` is for residents and signposts.
+  Check with `cargo test -p tango_core atlas::` and `cargo test -p tango_game chart`.
 - Animals are carved, not put together from balls: see `carve`, `join` and
   `tuft` in `faces/sculpt.rs`.
 - Everybody has a rough figure from the start and is given a fine one only

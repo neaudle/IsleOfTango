@@ -12,7 +12,6 @@ use bevy::math::Vec3Swizzles;
 use bevy::prelude::*;
 use tango_core::atlas::STOPS;
 use tango_core::game::Game;
-use tango_core::journey::Journey;
 use tango_core::world::{WORLD_D, WORLD_W, World};
 
 /// How much taller than it is the land is drawn, so that hills read as hills.
@@ -27,8 +26,6 @@ const WIDEST: f32 = 4600.0;
 const NEAR: f32 = 16.0;
 /// Moved this far with the button down it is a drag and not a click, pixels.
 const DRAG: f32 = 5.0;
-/// The way is measured again once the rover has gone this far, m.
-const STALE: f32 = 20.0;
 
 /// How a map is being looked at.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -101,12 +98,6 @@ pub struct Chart {
     pub open: bool,
     /// Folded small, in the corner while driving.
     pub folded: bool,
-    /// From the rover through every stop.
-    pub way: Journey,
-    /// Counts up whenever that changes.
-    pub edition: u32,
-    /// What it was last worked out for.
-    way_for: Option<(Vec<Vec2>, Vec2)>,
     /// Where on the glass the mouse is. Without one the middle does.
     pub pointer: Option<Vec2>,
     /// How big the glass is, in pixels.
@@ -123,7 +114,7 @@ pub struct Chart {
 impl Default for Chart {
     fn default() -> Self {
         let to = Pose { centre: tango_core::island::START, height: 0.0, span: 1500.0, yaw: 0.0, tilt: 0.0 };
-        Chart { open: false, folded: false, way: Journey::default(), edition: 0, way_for: None, pointer: None, glass: Vec2::new(1440.0, 900.0), by_pad: false, to, now: to, held: None }
+        Chart { open: false, folded: false, pointer: None, glass: Vec2::new(1440.0, 900.0), by_pad: false, to, now: to, held: None }
     }
 }
 
@@ -143,7 +134,7 @@ impl Chart {
     /// Spread it out round the rover and wherever it is off to.
     pub fn unfold(&mut self, game: &Game) {
         self.open = true;
-        (self.held, self.pointer, self.way_for) = (None, None, None);
+        (self.held, self.pointer) = (None, None);
         let rover = game.rover.pos.xz();
         let (lo, hi) = game.atlas.stops.iter().fold((rover, rover), |(lo, hi), s| (lo.min(*s), hi.max(*s)));
         let size = (hi - lo) * 1.5;
@@ -173,18 +164,6 @@ impl Chart {
     /// What the folded map shows: the country round the rover.
     pub fn corner(&self, world: &World, rover: Vec2) -> Pose {
         Pose { centre: rover, height: lie(world, rover), span: (self.to.span * 0.4).clamp(260.0, 900.0), ..self.to }
-    }
-
-    /// Keep the way up with the rover and the stops.
-    pub fn plan(&mut self, game: &Game) {
-        let (rover, stops) = (game.rover.pos.xz(), &game.atlas.stops);
-        if self.way_for.as_ref().is_some_and(|(s, at)| s == stops && at.distance(rover) < STALE) {
-            return;
-        }
-        let all: Vec<Vec2> = std::iter::once(rover).chain(stops.iter().copied()).collect();
-        self.way = Journey::through(&game.world, &all);
-        self.way_for = Some((stops.clone(), rover));
-        self.edition += 1;
     }
 
     /// Where on the land the pointer is.
@@ -365,13 +344,7 @@ mod tests {
         chart.look_at(&world, top + 3.0, 300.0);
         chart.mark(game);
         assert_eq!(game.atlas.stops, [top]);
-        chart.plan(game);
-        let first = chart.edition;
-        assert!(chart.way.metres > 300.0 && chart.way.up > 20.0);
-        chart.plan(game);
-        assert_eq!(chart.edition, first, "nothing has changed");
         chart.mark(game);
-        chart.plan(game);
-        assert!(game.atlas.stops.is_empty() && chart.way.steps.is_empty(), "and out again");
+        assert!(game.atlas.stops.is_empty(), "and out again");
     }
 }

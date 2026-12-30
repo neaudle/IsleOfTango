@@ -51,11 +51,11 @@ struct Printing(Task<Sheet>);
 
 /// One pen to a layer, the first of them at the bottom.
 #[derive(Resource)]
-struct Pens([Handle<Pen>; 8]);
+struct Pens([Handle<Pen>; 7]);
 
 /// The layers the sheet itself uses. The rest are `Loose`.
 const ROADS: usize = 0;
-const NAMES: usize = 3;
+const NAMES: usize = 2;
 
 pub fn plugin(app: &mut App) {
     let mut shaders = app.world_mut().resource_mut::<Assets<Shader>>();
@@ -81,7 +81,7 @@ fn setup(mut commands: Commands, island: Res<Island>, target: Res<harness::Targe
         ON_THE_MAP,
     ));
     let pens = std::array::from_fn(|k| pens.add(Pen { scale: Vec4::X, order: k as f32 + 1.0 }));
-    let loose = [(1, margin::comes_and_goes as fn(&Play) -> _), (2, margin::way), (4, margin::written), (5, margin::stops), (6, margin::rover), (7, margin::margin)];
+    let loose = [(1, margin::comes_and_goes as fn(&Play) -> _), (3, margin::written), (4, margin::stops), (5, margin::rover), (6, margin::margin)];
     for (pen, draws) in loose {
         commands.spawn((Loose { draws, drawn: String::new() }, MeshMaterial3d::<Pen>(pens[pen].clone()), Transform::default(), Visibility::Hidden, printed()));
     }
@@ -149,7 +149,6 @@ fn show(
     if was != viewport.as_ref().map(|v| (v.physical_position, v.physical_size)) {
         camera.viewport = viewport;
     }
-    play.chart.plan(&play.game);
     play.chart.settle(dt);
     let pose = if open { play.chart.now() } else { play.chart.corner(&play.game.world, play.game.shown_rover().0.xz()) };
     *at = pose.eye();

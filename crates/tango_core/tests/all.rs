@@ -10,6 +10,7 @@ use std::sync::{Arc, OnceLock};
 use tango_core::game::Game;
 use tango_core::world::World;
 
+mod atlas;
 mod balance;
 mod bump;
 mod cargo;
@@ -22,7 +23,6 @@ mod halls;
 mod hearth;
 mod hold;
 mod island;
-mod journeys;
 mod lakes;
 mod land;
 mod nab;

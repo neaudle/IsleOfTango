@@ -4,8 +4,8 @@
 
 //! What goes on the map after it is printed: roads that come and go with the
 //! tide and with the boards somebody lays, what the driver has learned, the
-//! way they mean to go and what is in it, the rover, and round the edge the
-//! scale, north and which button does what.
+//! stops they have marked, the rover, and round the edge the scale, north and
+//! which button does what.
 //!
 //! Each says what it was drawn for, so that it is only drawn again when that
 //! is no longer so.
@@ -15,17 +15,13 @@ use super::sheet::{INK, PAPER, on_the_map};
 use crate::Play;
 use bevy::math::Vec3Swizzles;
 use bevy::prelude::*;
-use tango_core::game::DAY;
 use tango_core::island::nab::Bridge;
-use tango_core::journey::Snag;
-use tango_core::tide;
 use tango_core::world::Surface;
 
 type Drawn = Option<(String, Ink)>;
 
 const EARTH: u32 = 0x7a4a28;
 const PENCIL: u32 = 0x4b3a8f;
-const WARNING: u32 = 0xc02a22;
 const WATER: u32 = 0x2d5f74;
 const PENNANT: u32 = 0xe2661c;
 
@@ -100,73 +96,22 @@ pub fn written(play: &Play) -> Drawn {
     Some((atlas.learned().to_string(), ink))
 }
 
-pub fn way(play: &Play) -> Drawn {
-    let steps = &play.chart.way.steps;
-    if steps.is_empty() {
+/// A cross at every stop. The way there is the driver's to find.
+pub fn stops(play: &Play) -> Drawn {
+    let stops = &play.game.atlas.stops;
+    if stops.is_empty() {
         return None;
     }
     let mut ink = Ink::default();
-    let on = |p: Vec2| On::Land(on_the_map(&play.game.world, p) + Vec3::Y * 0.4);
-    for (wide, casing) in [(7.0, true), (3.4, false)] {
-        for w in steps.windows(2) {
-            let rgb = if casing { PAPER } else if w[1].snag().is_some() { WARNING } else { PENCIL };
-            ink.line(on(w[0].at), on(w[1].at), wide, 0.0, colour(rgb), ALWAYS);
-        }
-    }
-    Some((play.chart.edition.to_string(), ink))
-}
-
-fn hour(clock: f64) -> String {
-    let minute = (clock.rem_euclid(DAY) / 60.0) as u32;
-    format!("{}:{:02}", minute / 60, minute % 60)
-}
-
-fn says(snag: Snag, clock: f64) -> String {
-    match snag {
-        Snag::Ford(deep) => format!("Ford {deep:.1} m deep"),
-        Snag::Water => "Open water".to_owned(),
-        Snag::Bridge(1) => "1 board missing".to_owned(),
-        Snag::Bridge(short) => format!("{short} boards missing"),
-        Snag::Steep(grade) => format!("{:.0}% slope", grade * 100.0),
-        Snag::Tide(height) => match tide::bare(clock, height) {
-            (from, to) if from <= clock => format!("Dry until {}", hour(to)),
-            (from, _) => format!("Under water until {}", hour(from)),
-        },
-    }
-}
-
-fn distance(m: f32) -> String {
-    if m < 995.0 { format!("{:.0} m", (m / 10.0).round() * 10.0) } else { format!("{:.1} km", m / 1000.0) }
-}
-
-/// A cross at every stop, how far it comes to at the last of them, and what is
-/// in the way where it is in the way.
-pub fn stops(play: &Play) -> Drawn {
-    let (game, chart) = (&play.game, &play.chart);
-    let last = game.atlas.stops.last()?;
-    let mut notes: Vec<(Vec2, String, u32)> = chart.way.snags().into_iter().map(|(at, snag)| (at, says(snag, game.clock), WARNING)).collect();
-    notes.push((*last, format!("{}, up {:.0} m", distance(chart.way.metres), chart.way.up), PENCIL));
-    let mut ink = Ink::default();
-    let on = |p: Vec2| On::Over(on_the_map(&game.world, p));
-    for (at, text, rgb) in &notes {
-        // Names go beside the mark, trouble under it and the distance over it.
-        let off = if *rgb == WARNING { -24.0 } else { 15.0 };
-        ink.centred(on(*at), Vec2::new(0.0, off), text, Hand { halo: Some(PAPER), ..Hand::plain(8.2, *rgb) });
-        if *rgb == WARNING {
-            for (wide, rgb) in [(9.0, PAPER), (6.0, WARNING)] {
-                ink.stroke(on(*at), Vec2::ZERO, Vec2::ZERO, wide, colour(rgb), ALWAYS);
-            }
-        }
-    }
-    for stop in &game.atlas.stops {
+    for stop in stops {
+        let on = On::Over(on_the_map(&play.game.world, *stop));
         for (wide, rgb) in [(7.5, PAPER), (3.6, PENCIL)] {
             for (a, b) in [((-7.0, -6.0), (7.5, 7.0)), ((-6.5, 7.0), (7.0, -7.0))] {
-                ink.stroke(on(*stop), a.into(), b.into(), wide, colour(rgb), ALWAYS);
+                ink.stroke(on, a.into(), b.into(), wide, colour(rgb), ALWAYS);
             }
         }
     }
-    let what = notes.iter().fold(format!("{}", chart.edition), |all, n| all + &n.1);
-    Some((what, ink))
+    Some((format!("{stops:?}"), ink))
 }
 
 pub fn rover(play: &Play) -> Drawn {
@@ -297,13 +242,6 @@ fn hints(ink: &mut Ink, on: On, by_pad: bool, planned: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_tide_is_told_by_the_clock() {
-        let high = tide::high(0);
-        assert!(says(Snag::Tide(-0.95), high).starts_with("Under water until"));
-        assert!(says(Snag::Tide(-0.95), high + tide::TURN / 2.0).starts_with("Dry until"));
-    }
 
     #[test]
     fn the_scale_is_a_round_number_that_fits() {

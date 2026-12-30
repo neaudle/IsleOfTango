@@ -168,7 +168,7 @@ commands below are shown in individual code spans.
 - `map` opens the map and `map off` puts it away. `map at X Z SPAN` looks at a place, SPAN metres
   from top to bottom. `map to PLACE` marks a stop there and `map clear` rubs them all out.
   `keys TAB 0.1` keeps it in the corner, which only shows while driving. The `map` report has the
-  names learned, the pennants sighted, the stops, and what is in the way.
+  names learned, the pennants sighted and the stops.
 - Use `pause` and `resume` to stop and restart time.
 
 ## Interpreting results
