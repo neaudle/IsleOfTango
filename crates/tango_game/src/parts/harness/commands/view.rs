@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Cameras, Cinema Tango and looking closely.
+//! Cameras, Cinema Tango.
 
 use super::{Cmd, Reply};
 use crate::{CamMode, Play, Shot};
@@ -10,7 +10,10 @@ use bevy::prelude::*;
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
-        "look" => look(play, cmd),
+        "pause" | "resume" => {
+            play.paused = cmd.verb == "pause";
+            Ok((cmd.verb.clone(), 0.2))
+        }
         "cinema" => cinema(play, cmd),
         "glance" | "wipe" => glance(play, cmd),
         "clawcam" if play.cam == CamMode::Chase => {
@@ -29,61 +32,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     })
 }
 
-/// `look` is the I key; `look off` puts the card away; `look
-/// rover|ferry|ewe|NAME|KIND|FIXTURE` looks at that one.
-fn look(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::inspect::Subject;
-    use tango_core::world::Look;
-    let arg = cmd.rest.to_lowercase();
-    let near = play.game.rover.pos;
-    let fixture = |look: Look| {
-        let obs = &play.game.world.obstacles;
-        (0..obs.len()).filter(|&k| obs[k].look == look).min_by(|&a, &b| obs[a].centre.distance(near).total_cmp(&obs[b].centre.distance(near))).map(Subject::Fixture)
-    };
-    let chosen = match arg.as_str() {
-        "" => {
-            play.look_closer();
-            play.look
-        }
-        "off" => None,
-        "rover" => Some(Subject::Rover),
-        "ferry" => Some(Subject::Ferry),
-        "ewe" => play.game.flock.as_ref().and_then(|f| f.sheep.iter().position(|s| s.bold)).map(Subject::Sheep),
-        "house" => fixture(Look::House),
-        "pub" => tango_core::people::taproom::find(&play.game.world).map(Subject::Fixture),
-        "depot" => fixture(Look::Depot),
-        "bunker" => fixture(Look::Bunker),
-        "charger" => fixture(Look::Charger),
-        "jetty charger" => fixture(Look::JettyCharger),
-        "skiff" => Some(Subject::Skiff),
-        "relay" => fixture(Look::Relay),
-        "signpost" => fixture(Look::Signpost),
-        "timetable" => fixture(Look::Timetable),
-        "shelter" => fixture(Look::Shelter),
-        "stall" => fixture(Look::Stall),
-        "engine" => fixture(Look::Engine),
-        "hut" => fixture(Look::Hut),
-        "mast" => fixture(Look::Mast),
-        "light" => fixture(Look::Light),
-        "tide clock" => fixture(Look::TideClock),
-        "whale" => fixture(Look::Whale),
-        "bridge" => fixture(Look::Works),
-        "lean-to" | "leanto" => fixture(Look::Leanto),
-        name => {
-            let items = &play.game.items;
-            let person = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).map(Subject::Person);
-            // Or the nearest thing of that kind.
-            let item = (0..items.len()).filter(|&i| items[i].kind.name().eq_ignore_ascii_case(name)).min_by(|&a, &b| items[a].pos.distance(near).total_cmp(&items[b].pos.distance(near))).map(Subject::Item);
-            Some(person.or(item).ok_or("look takes nothing, off, rover, ferry, ewe, a resident's name, a kind of cargo, or house, pub, depot, bunker, charger, jetty charger, skiff, relay, signpost, timetable, engine, hut, mast")?)
-        }
-    };
-    play.look = chosen;
-    let said = match play.look {
-        Some(s) => format!("Looking closely at {}.", tango_core::inspect::card(&play.game, s).title),
-        None => "Nothing being looked at.".into(),
-    };
-    Ok((said, 0.3))
-}
 
 /// Cinema Tango: `cinema` switches it on, `cinema off` goes back to the rover,
 /// `cinema next|prev` steps a channel, `cinema auto` lets the island choose,

@@ -2,17 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Seeing and playing the game without a desk: windowless stills, and a
-//! mailbox playtest that holds the same controls a player holds.
-//!
-//! A windowless run has no window and no display server. The ordinary main
-//! camera and interface draw into one image, and screenshots read it. The
-//! game underneath is the same code as the windowed one.
+//! Windowless stills and mailbox playtests use the same camera as the window.
 
 mod commands;
 mod report;
 
-use crate::{Panel, Play, Shot};
+use crate::{Play, Shot};
 use bevy::asset::uuid_handle;
 pub use commands::command;
 use report::{state, summary};
@@ -57,11 +52,7 @@ pub fn plugin(app: &mut App) {
             mark::<5>.after(Stage::Surroundings).before(Stage::Report),
         ),
     );
-    // The instruments and panels are drawn after all that: the engine hands
-    // the frame over, the interface is laid out, and the frame is tidied
-    // up. Whatever is left of it then is the renderer's.
-    app.add_systems(bevy_egui::EguiPrimaryContextPass, (mark::<6>.before(crate::hud::Drawing), mark::<7>.after(crate::hud::Drawing)));
-    app.add_systems(Last, mark::<8>);
+    app.add_systems(Last, mark::<6>);
     app.add_systems(Last, census);
 }
 
@@ -185,17 +176,17 @@ struct Pace {
     long: u32,
     /// Of that, what each stage of the game's own work took, in the order
     /// of `STAGES`. The rest is the renderer's.
-    stage_ms: [f32; 8],
+    stage_ms: [f32; 6],
     /// The longest any one frame spent in each.
-    stage_worst_ms: [f32; 8],
+    stage_worst_ms: [f32; 6],
     mark: Option<std::time::Instant>,
     /// Things put somewhere new, summed over the frames.
     moved: u64,
 }
 
-const STAGES: [&str; 8] = ["input", "simulate", "show", "camera", "surroundings", "handover", "interface", "tidy"];
+const STAGES: [&str; 6] = ["input", "simulate", "show", "camera", "surroundings", "report"];
 
-fn stages(ms: [f32; 8]) -> Value {
+fn stages(ms: [f32; 6]) -> Value {
     STAGES.iter().zip(ms).map(|(name, ms)| (name.to_string(), json!((ms * 100.0).round() / 100.0))).collect::<serde_json::Map<_, _>>().into()
 }
 
@@ -276,16 +267,6 @@ fn act(play: &mut Play, request: &Value) -> Result<(String, f32), String> {
             play.rate = if request["speed"] == "MAX" { 4 } else { 1 };
             Ok((format!("Watched for {seconds} s at {}x.", play.rate), seconds as f32))
         }
-        Some("forward") => {
-            play.held.throttle = 1.0;
-            play.held.handbrake = false;
-            Ok(("Throttle held forward.".into(), 0.2))
-        }
-        Some("back") => {
-            play.held.throttle = -1.0;
-            play.held.handbrake = false;
-            Ok(("Throttle held in reverse.".into(), 0.2))
-        }
         Some("visit-town") | Some("command") => command(play, &text("town").or(text("text")).ok_or("missing command text")?),
         Some("watch-now") => command(play, "cinema"),
         _ => Err("Unsupported action.".into()),
@@ -303,16 +284,15 @@ pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, target: Res<T
                 && let Some((view, _)) = views.get(session.index)
             {
                 let aspect = target.size.0 as f32 / target.size.1 as f32;
-                play.panel = Panel::None;
-                (play.shot, play.hide_hud) = match view {
-                    View::Harbor => (None, false),
+                play.shot = match view {
+                    View::Harbor => None,
                     View::Town { x, z, span } => {
                         let fov = 0.6f32;
                         let at = Vec3::new(*x, play.game.world.height(*x, *z).max(0.0), *z);
                         let d = span / (2.0 * aspect * (fov * 0.5).tan());
-                        (Some(Shot { eye: at + Vec3::new(0.0, 0.62, 0.78).normalize() * d, target: at, fov }), true)
+                        Some(Shot { eye: at + Vec3::new(0.0, 0.62, 0.78).normalize() * d, target: at, fov })
                     }
-                    View::Pose { eye, target, fov } => (Some(Shot { eye: *eye, target: *target, fov: *fov }), true),
+                    View::Pose { eye, target, fov } => Some(Shot { eye: *eye, target: *target, fov: *fov }),
                 };
             }
         }
@@ -465,7 +445,7 @@ pub fn capture(
                             "mode": if *windowless { "windowless" } else { "window" },
                             "viewport": [target.size.0, target.size.1],
                             "seed": play.game.world.seed, "minute": (play.game.clock / 60.0).floor(),
-                            "clock": crate::hud::clock_text(&play), "speed": play.rate,
+                            "clock": report::clock_text(&play), "speed": play.rate,
                             "camera": {"mode": format!("{:?}", play.cam), "eye": cam.translation.to_array(), "forward": cam.forward().as_vec3().to_array()},
                             "pacing": session.pace.report(),
                         },

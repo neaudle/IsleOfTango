@@ -16,42 +16,9 @@ cargo run --locked -p tango_game -- --help
 optimized build. With dependencies already cached or vendored, use
 `cargo build --locked --offline -p tango_game`.
 
-**Controls** · [Keyboard, mouse, controller and launch flags](crates/tango_game/src/help.rs)
-are also printed by `--help`. Drive with WASD or the arrow keys. Escape closes
-a panel or opens the game menu. On a controller, Menu does the same, and its
-Settings page lists the buttons.
-
-To move a control, open the menu's Settings page with the keyboard or mouse,
-click its key and press another. Whatever was there changes places with it, and
-hints follow. Alt and Escape stay put. Keys are named
-as on a US keyboard, by where they sit.
-
-For controllers, Windows uses XInput and Linux needs read access to `/dev/input/js*`.
-
-A new game begins in the depot yard at the wheel of a complete rover, with Chompy
-aboard. There is nothing to set up. Park in the painted bay inside the depot
-hall and press B, or D-pad down, to fit parts to the rover or take them off. Two
-are there already. The rest lie about the island: have Chompy load one on the
-bed, drive it home, and it can be fitted.
-
-## Saves
-
-The game opens on a title screen. **Continue** goes on with the last game
-saved or opened. **Load**, there and in the pause menu, lists every saved game
-to open or delete. `cargo run -p tango_game -- --new` goes straight into a new
-game. A new game is kept only once it is saved. Once you’ve saved,
-**Save As New** in the pause menu keeps the previous save intact and
-continues in a new slot. Subsequent saves, including autosaves, go there.
-Leaving a game with unsaved
-progress asks first, unless Autosave is on in **Settings**. For an isolated session, set `TANGO_SAVE_DIR` to a separate directory before
-launching. The default is `.isle-of-tango/tango2` under your home directory.
-The first slot uses `save.json`, later slots use folders such as `game-2/`,
-`current-game` records the selection, and `settings` holds the player's
-settings.
-
-F6 saves and F9 reloads. If loading fails, the game protects the existing
-file. Check the seed or restore a backup before retrying. If saving fails on
-the way out, the game stays open so you can try again.
+The game starts in Cinema Tango. Use A and D to change subjects, W for automatic
+selection, Escape to pause or resume, and N to switch to Chompy and back.
+Left-click in Chompy’s view to fetch or set down an object. Sessions are temporary.
 
 ## Test
 

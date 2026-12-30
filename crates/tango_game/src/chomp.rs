@@ -28,21 +28,13 @@ const NOTICE: f32 = 1.7;
 /// Held this long, the button swings the load instead of setting it down, s.
 const HOLD: f32 = 0.2;
 
-#[derive(Clone, Copy)]
-pub struct Spot {
-    /// Where the grip goes.
-    pub point: Vec3,
-    /// The bottom of the load once it is there, if it goes on a deck.
-    pub corners: Option<[Vec3; 4]>,
-    pub caution: bool,
-}
 
 #[derive(Default)]
 pub struct Chomp {
     /// What it would go for, and what would stop it.
     pub item: Option<(usize, Option<Balk>)>,
     /// Where the load would go.
-    pub spot: Option<Spot>,
+    pub spot: Option<Vec3>,
     /// The load came off the rack, so it is wanted somewhere else.
     unloading: bool,
     pressed: Option<f32>,
@@ -51,7 +43,7 @@ pub struct Chomp {
 impl Play {
     /// Chompy has the arm: nobody is working it by hand.
     pub fn chomping(&self) -> bool {
-        !self.mouse_arm && self.game.arm.bite.is_none() && !self.game.rover.tipped() && !self.game.rover.flooded
+        self.game.arm.bite.is_none() && !self.game.rover.tipped() && !self.game.rover.flooded
     }
 }
 
@@ -83,19 +75,19 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
 
 /// Where the load would go: where the view points, or a place on the rack. One
 /// being unloaded goes on the ground if it can.
-fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Spot> {
+fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Vec3> {
     let held = game.arm.held?.item;
     let reachable = |p: Vec3| chompy::cannot_reach(&game.arm, &game.world, &game.rover, &game.items, Some(held), p).is_none();
     let pointed = sight(game, view).filter(|a| !a.name.starts_with("OVER") && reachable(a.point));
     if let Some(aim) = pointed {
-        return Some(Spot { point: aim.point, corners: aim.landing.map(|l| l.corners), caution: aim.landing.is_some_and(|l| l.caution) });
+        return Some(aim.point);
     }
     let r = &game.rover;
     let ground = |(turn, far): (f32, f32)| {
         let way = Quat::from_rotation_y(turn) * view.1.with_y(0.0).normalize_or_zero();
         let over = r.pos + r.rot * game.arm.spec.base + way * far + Vec3::Y;
         let aim = sight(game, (over, Vec3::NEG_Y)).filter(|a| matches!(a.name, "GROUND" | "CRADLE") && reachable(a.point))?;
-        Some(Spot { point: aim.point, corners: None, caution: false })
+        Some(aim.point)
     };
     let turns = [0.0, 0.4, -0.4, 0.8, -0.8].into_iter().flat_map(|turn| [(turn, 0.7), (turn, 0.55)]);
     if unloading && let Some(spot) = { turns }.find_map(ground) {
@@ -113,7 +105,7 @@ fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Spot> {
             let aim = sight(game, (r.pos + r.rot * at, -up))?;
             let landing = aim.landing.filter(|l| !l.caution && aim.name != "WAGON")?;
             let middle = r.rot.inverse() * (landing.corners.iter().sum::<Vec3>() * 0.25 - r.pos);
-            let spot = Spot { point: aim.point, corners: Some(landing.corners), caution: false };
+            let spot = aim.point;
             game.arm.solve(r, aim.point).map(|_| (spot, (middle.z - from).abs() + middle.x.abs() * 0.5))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -151,13 +143,11 @@ pub fn let_go(play: &mut Play) {
 
 /// The one button, as it goes down, stays down and comes up.
 pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
-    let device = usize::from(play.pad.active);
     let task = play.game.arm.chompy.task;
     if tapped {
         if play.game.arm.held.is_none() {
             let at = match play.chomp.item {
                 Some((i, None | Some(Balk::Heavy))) => {
-                    play.game.hints.chomped[device] = true;
                     play.chomp.unloading = play.game.aboard(i) && !play.game.in_tow(i);
                     return play.game.arm.chompy.start(Task::Fetch(i));
                 }
@@ -185,10 +175,9 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
         return;
     }
     play.chomp.pressed = None;
-    play.game.hints.laid[device] = true;
     match (task, play.chomp.spot) {
         (Task::Swing(_), _) => _ = play.game.claw_open(),
-        (_, Some(spot)) => play.game.arm.chompy.start(Task::Lay(spot.point)),
-        _ => play.say("NO ROOM ON THE RACK  look where else it should go"),
+        (_, Some(spot)) => play.game.arm.chompy.start(Task::Lay(spot)),
+        _ => {}
     }
 }

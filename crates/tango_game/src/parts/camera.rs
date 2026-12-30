@@ -13,8 +13,6 @@ pub struct Rig {
     pub yaw: f32,
     handoff: Handoff,
     pub focus: Vec3,
-    /// Round, up and out from the rover while it is worked on in a bay.
-    bay: Option<Vec3>,
     /// Where the ferry had the rover last frame, and which way round.
     rode: Option<(Vec3, f32)>,
     pub free_eye: Vec3,
@@ -29,7 +27,6 @@ impl Rig {
             yaw: rover.heading(),
             handoff: Handoff::default(),
             focus: rover.pos,
-            bay: None,
             rode: None,
             free_eye: rover.pos + Vec3::new(0.0, 3.0, 6.0),
             free_yaw: 0.0,
@@ -127,7 +124,7 @@ impl Handoff {
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, setup).add_systems(Update, (place, look_fades).chain().in_set(crate::Stage::Camera));
+    app.add_systems(Startup, setup).add_systems(Update, place.in_set(crate::Stage::Camera));
 }
 
 fn setup(mut commands: Commands, target: Res<harness::Target>) {
@@ -135,7 +132,6 @@ fn setup(mut commands: Commands, target: Res<harness::Target>) {
         Camera3d::default(),
         harness::camera_target(target.windowless),
         MainCam,
-        bevy_egui::PrimaryEguiContext,
         Projection::Perspective(PerspectiveProjection { fov: 1.05, near: 0.05, far: 30000.0, ..default() }),
         Transform::from_xyz(0.0, 100.0, 0.0),
         scene::fog(),
@@ -192,38 +188,12 @@ pub(crate) fn place(
     }
     rig.focus = rig.focus.lerp(want, snap);
 
-    if play.panel != crate::Panel::Bay {
-        rig.bay = None;
-    }
     let toward = |eye: Vec3, look: Vec3| Transform::from_translation(eye).looking_at(look, Vec3::Y);
-    let (mut to, look) = if let Some(shot) = play.shot {
+    let (to, look) = if let Some(shot) = play.shot {
         fov = shot.fov;
         (toward(shot.eye, shot.target), shot.target)
     } else {
         match play.cam {
-            CamMode::Chase if play.panel == crate::Panel::Bay => {
-                // Round the rover to the end a part goes on, from outside the
-                // sheet: it is up on the right of the picture.
-                use tango_core::kit::Slot;
-                let (round, pitch, far) = match play.bay.at {
-                    Some(Slot::FrontAxle) => (2.9, 0.02, 1.15),
-                    Some(Slot::Tyres) => (2.1, 0.3, 1.6),
-                    Some(Slot::Motor) => (0.45, 0.18, 1.3),
-                    Some(Slot::Springs) => (2.45, 0.06, 1.2),
-                    Some(Slot::Battery) => (-1.5, 0.3, 1.2),
-                    Some(Slot::Rails) | None => (1.2, 0.42, 1.8),
-                };
-                let want = Vec3::new(round, pitch, far);
-                let was = rig.bay.unwrap_or(want);
-                let view = was.lerp(want, 1.0 - (-5.0 * dt).exp());
-                rig.bay = Some(view);
-                let yaw = heading + view.x;
-                let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
-                let right = Vec3::new(yaw.cos(), 0.0, yaw.sin());
-                let look = at + right * view.z * 0.34;
-                let eye = look + back * view.z * view.y.cos() + Vec3::Y * view.z * view.y.sin();
-                (toward(eye, look), look)
-            }
             CamMode::Chase => {
                 rig.handoff.take_over(&mut play.chase);
                 let (orbit, distance, close) = play.chase.framing();
@@ -284,31 +254,10 @@ pub(crate) fn place(
             }
         }
     };
-    if play.title {
-        // The menu has the left of the picture, so they take the right.
-        to.rotate_local_y(((fov * 0.5).tan() * 0.45).atan());
-    }
     if focus.show(Spot::of(world, to.translation, look, fov), dt) {
         *cam.0 = to;
         set_lens(&mut cam.1, fov, near);
-    }
-}
-
-/// Remember where the camera is for the next look, and put the card away
-/// once whatever it is about has been left well behind.
-fn look_fades(mut play: ResMut<Play>, cam: Single<(&Transform, &Projection), With<MainCam>>) {
-    let (cam, lens) = *cam;
-    play.view = (cam.translation, cam.forward().as_vec3());
-    if let Some(cursor) = play.aim && let Projection::Perspective(lens) = lens {
-        let xy = cursor * (2.0 * (lens.fov * 0.5).tan());
-        let ray = cam.rotation * Vec3::new(xy.x, -xy.y, -1.0);
-        play.preview = play.pick(cam.translation, ray);
-    }
-    if let Some(s) = play.look
-        && let Some((at, size)) = tango_core::inspect::place_of(&play.game, s)
-        && at.distance(cam.translation) - size > play.look_range() * 1.6
-    {
-        play.look = None;
+    play.view = (cam.0.translation, cam.0.forward().as_vec3());
     }
 }
 

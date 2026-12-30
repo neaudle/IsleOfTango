@@ -30,9 +30,6 @@ const SECTIONS: &[(&str, Section)] = &[
     ("flock", flock),
     ("otters", otters),
     ("holes", holes),
-    ("look", look),
-    ("wait", wait),
-    ("pad", pad),
     ("people", people),
     ("sky", sky),
     ("parts", parts),
@@ -40,24 +37,6 @@ const SECTIONS: &[(&str, Section)] = &[
     ("wagon", wagon),
     ("wear", wear),
 ];
-
-/// The wait that is on, and how long the last one took to go by.
-fn wait(play: &Play) -> Value {
-    json!({
-        "going": play.wait.going.map(|g| json!({"until": g.until.map(crate::waiting::hhmm)})),
-        "usual": crate::waiting::hhmm(crate::waiting::usual(play)),
-        "last": play.wait.last.map(|(real, island)| json!({"real_s": real, "island_min": island / 60.0})),
-        "moments": crate::waiting::moments(play).into_iter().map(|(at, what)| json!([crate::waiting::hhmm(at), what])).collect::<Vec<_>>(),
-    })
-}
-
-/// The controller, and what the hands are on.
-fn pad(play: &Play) -> Value {
-    json!({
-        "in_hand": play.pad.active,
-        "manual_arm": play.mouse_arm,
-    })
-}
 
 /// What is fitted.
 fn parts(play: &Play) -> Value {
@@ -100,7 +79,7 @@ pub fn summary(play: &Play, did: &str) -> String {
     let under = r.wheels.iter().find(|w| w.grounded).map(|w| w.surface.name()).unwrap_or("AIR");
     format!(
         "{did} {}. Rover at {:.1},{:.1} ({:.0} m up) heading {:.0} deg, {:.1} km/h on {under}, {} wheels down{}{}, battery {:.0}%.",
-        crate::hud::clock_text(play),
+        clock_text(play),
         r.pos.x,
         r.pos.z,
         r.pos.y,
@@ -136,7 +115,6 @@ fn rover(play: &Play) -> Value {
         "drive": r.drive,
         "charging": play.game.charging,
         "jetty_powered": play.game.jetty_powered(),
-        "held": {"throttle": play.held.throttle, "steer": play.held.steer, "handbrake": play.held.handbrake},
     })
 }
 
@@ -151,7 +129,7 @@ fn arm(play: &Play) -> Value {
         "chompy": play.chomping().then(|| json!({
             "task": format!("{:?}", game.arm.chompy.task), "bend_m": game.arm.bow, "balked": game.arm.chompy.balked,
             "means": play.chomp.item.map(|(i, balk)| json!([game.items[i].kind.name(), balk.map(|b| format!("{b:?}"))])),
-            "would_put": play.chomp.spot.map(|s| s.point.to_array()),
+            "would_put": play.chomp.spot.map(|s| s.to_array()),
         })),
     })
 }
@@ -285,13 +263,6 @@ fn cinema(play: &Play) -> Value {
     })))
 }
 
-fn look(play: &Play) -> Value {
-    json!(play.look.map(|s| {
-        let card = tango_core::inspect::card(&play.game, s);
-        json!({"subject": format!("{s:?}"), "title": card.title, "kind": card.kind, "now": card.now, "about": card.about, "past": card.past, "earlier": card.earlier})
-    }))
-}
-
 /// What the rover's body shows: dirt and scrapes.
 fn wear(play: &Play) -> Value {
     let game: &Game = &play.game;
@@ -316,4 +287,9 @@ fn holes(play: &Play) -> Value {
             })
         })
         .collect()
+}
+
+pub fn clock_text(play: &Play) -> String {
+    let minute = play.game.clock as u64 / 60;
+    format!("DAY {} {:02}:{:02}", minute / 1440, minute / 60 % 24, minute % 60)
 }

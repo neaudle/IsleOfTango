@@ -2,19 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Isle of Tango: the window on the game. All rules live in `tango_core`;
-//! this crate takes the player's hands to the rover's controls, draws the
-//! island, and offers the same game to capture and playtest tools.
-//!
-//! Where things go. This file only starts the game up. Each part of what
-//! is drawn is a module in `parts/` with a `plugin` function that adds its
-//! own systems to a `Stage`; to add one, write the file. Nothing lists
-//! them. `play` is the session every part reads, `input` the keys, `camera`
-//! the views, `things` whatever lies loose (a file per kind under
-//! `things/kinds/`), `hud` the instruments and panels (one file each under
-//! `hud/`), and `harness` the windowless captures and playtests (commands
-//! and report sections under `harness/`). Beside this file are the helpers
-//! with no systems of their own.
+//! Isle of Tango: the window on the game. All rules live in `tango_core`.
 
 mod chase;
 mod chomp;
@@ -24,24 +12,20 @@ mod mount;
 mod pictures;
 mod rest;
 mod roadside;
-mod settings;
 mod sight;
-mod storage;
-mod waiting;
 
 use bevy::prelude::*;
-use bevy_egui::EguiPlugin;
 use tango_core::game::Game;
 use tango_core::rover::Controls;
 
 pub use help::HELP;
-pub use play::{CamMode, Island, MainCam, Page, Panel, Play, Shot};
+pub use play::{CamMode, Island, MainCam, Play, Shot};
 
 /// The order of a frame. Systems in one stage do not depend on each other
 /// unless they say so themselves.
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Stage {
-    /// Keys, mouse and playtest requests set what is held.
+    /// Keys, mouse and playtest requests.
     Input,
     /// The island moves on.
     Simulate,
@@ -97,14 +81,6 @@ fn main() {
 
     let mut game = Game::new(seed);
     let world = game.world.clone();
-    let ordinary = matches!(launch, harness::Launch::Play);
-    // Asked for a place, an hour or a new game: straight to the wheel in one.
-    let fresh = args.iter().any(|a| matches!(a.as_str(), "--new" | "--minute" | "--at"));
-    let slot = match &launch {
-        harness::Launch::Play => storage::Slot::player(),
-        harness::Launch::Mailbox { root, .. } => Some(storage::Slot::new(root.join("session"))),
-        harness::Launch::Capture { .. } => None,
-    };
     if let Some(m) = arg_after(&args, "--minute").and_then(|r| r.first()?.parse::<f64>().ok()) {
         game.clock = m * 60.0;
     }
@@ -129,19 +105,11 @@ fn main() {
         game.clock = minute;
         game.events.clear();
     }
-    let mut play = Play::new(game, slot, windowless);
+    let mut play = Play::new(game, windowless);
     play.paused = still;
     play.still = still;
-    if ordinary {
-        play.settings = play.slot.as_ref().map(settings::Settings::read).unwrap_or_default();
-        if fresh {
-            play.slot = play.slot.as_ref().map(storage::Slot::another).transpose().unwrap_or_else(|e| {
-                eprintln!("Could not start a separate game: {e}");
-                std::process::exit(1);
-            });
-        } else {
-            play.open_title();
-        }
+    if !still {
+        play.toggle_cinema();
     }
     println!("Isle of Tango seed {seed}, minute {:.0}", play.game.clock / 60.0);
 
@@ -151,7 +119,6 @@ fn main() {
             resolution: size.into(),
             ..default()
         }),
-        close_when_requested: !ordinary,
         exit_condition: if windowless { bevy::window::ExitCondition::DontExit } else { bevy::window::ExitCondition::OnAllClosed },
         ..default()
     });
@@ -165,12 +132,7 @@ fn main() {
     let rig = camera::Rig::behind(&play.game.rover);
     let mut app = App::new();
     app.insert_resource(ClearColor(Color::srgb(0.7, 0.8, 0.9)))
-        .insert_resource(bevy_egui::EguiGlobalSettings { auto_create_primary_context: false, ..default() })
         .add_plugins(plugins)
-        .add_plugins(EguiPlugin::default())
-        // New letters are drawn into the font sheet in the same frame as the
-        // words that need them; unordered, that frame shows blanks instead.
-        .configure_sets(PostUpdate, bevy_egui::EguiPostUpdateSet::PostProcessOutput.before(bevy::asset::AssetEventSystems))
         .configure_sets(Update, (Stage::Input, Stage::Simulate, Stage::Show, Stage::Camera, Stage::Surroundings, Stage::Report).chain())
         .insert_resource(Island(world))
         .insert_resource(play)
