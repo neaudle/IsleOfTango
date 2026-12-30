@@ -155,7 +155,6 @@ fn on_saltgrass_she_finds_the_rover_in_the_yard_and_leaves_it_a_googly_eye() {
 #[test]
 fn a_street_full_of_children_crowds_round_the_lens_and_scatters() {
     let mut game = crate::new_game();
-    game.bot = None;
     game.clock = 5.0 * 86_400.0 + 17.7 * 3600.0;
     people::settle(&mut game.people, &game.errands, &game.world, game.clock);
     let gang = ["Pim", "Tuva", "Lalla"].map(|n| game.people.iter().position(|p| p.name == n).unwrap());

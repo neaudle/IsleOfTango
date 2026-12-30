@@ -18,7 +18,6 @@ const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, r
 
 fn green(hour: f64) -> (Game, usize) {
     let mut game = crate::all_wheels(crate::new_game());
-    game.bot = None;
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = 5.0 * 86_400.0 + hour * 3600.0;
     people::settle(&mut game.people, &game.errands, &game.world, game.clock);

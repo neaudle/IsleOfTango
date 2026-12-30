@@ -36,7 +36,6 @@ const REMEMBERS: usize = 5;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Maker {
     Rover,
-    Bot,
     Wagon,
     Person(usize),
     Sheep,

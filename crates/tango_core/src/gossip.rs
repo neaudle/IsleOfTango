@@ -107,12 +107,12 @@ enum Take {
 /// Whether anybody would think a thing worth repeating, and how they take it.
 fn take(deed: &Deed) -> Option<Take> {
     Some(match deed {
-        Deed::Tipped | Deed::Floored(_) | Deed::Broke(..) | Deed::BotBroke(..) | Deed::Dislodged(_) => Take::Funny,
+        Deed::Tipped | Deed::Floored(_) | Deed::Broke(..) | Deed::Dislodged(_) => Take::Funny,
         Deed::BroughtWrack(..) | Deed::WhaleWhole(_) | Deed::BroughtWood(_) | Deed::Washed(_) | Deed::BroughtTimber(_) | Deed::BuiltBridge(..) => Take::Good,
         Deed::Fell(_, v) if *v > 4.0 => Take::Funny,
         Deed::Knock(v) if *v > 14.0 => Take::Bad,
         Deed::Flooded | Deed::Bumped(_) | Deed::StoneFell(_) | Deed::SpringStopped => Take::Bad,
-        Deed::SpringFreed | Deed::Righted(_) | Deed::SetUp(_) | Deed::Pushed(_) | Deed::Charged(_) | Deed::Finished(_) | Deed::Launched(_) | Deed::Supplied(..) | Deed::Herded(_) | Deed::StoneCleared(_) | Deed::Cradle(true) => Take::Good,
+        Deed::SpringFreed | Deed::Righted(_) | Deed::Pushed(_) | Deed::Charged(_) | Deed::Finished(_) | Deed::Launched(_) | Deed::Supplied(..) | Deed::Herded(_) | Deed::StoneCleared(_) | Deed::Cradle(true) => Take::Good,
         _ => return None,
     })
 }
@@ -120,7 +120,7 @@ fn take(deed: &Deed) -> Option<Take> {
 /// Whoever a thing happened to, or who did it.
 fn party(game: &Game, deed: &Deed) -> Option<usize> {
     match *deed {
-        Deed::Floored(p) | Deed::Bumped(p) | Deed::Righted(p) | Deed::SetUp(p) | Deed::Pushed(p) | Deed::Charged(p) | Deed::Launched(p) | Deed::Supplied(p, _) | Deed::BroughtWrack(p, _) | Deed::WhaleWhole(p) | Deed::BroughtWood(p) | Deed::Washed(p) | Deed::BroughtTimber(p) | Deed::BuiltBridge(p, _) => Some(p),
+        Deed::Floored(p) | Deed::Bumped(p) | Deed::Righted(p) | Deed::Pushed(p) | Deed::Charged(p) | Deed::Launched(p) | Deed::Supplied(p, _) | Deed::BroughtWrack(p, _) | Deed::WhaleWhole(p) | Deed::BroughtWood(p) | Deed::Washed(p) | Deed::BroughtTimber(p) | Deed::BuiltBridge(p, _) => Some(p),
         Deed::Finished(e) => game.errands.get(e).map(|e| e.who),
         _ => None,
     }
@@ -133,7 +133,7 @@ fn credit(deed: &Deed) -> bool {
 
 /// Whether the rover is what it is about, so that one standing by gets a look.
 fn about_rover(deed: &Deed) -> bool {
-    !matches!(deed, Deed::BotBroke(..) | Deed::SetUp(_) | Deed::Finished(_) | Deed::Launched(_) | Deed::StoneFell(_) | Deed::Cradle(_) | Deed::WhaleWhole(_) | Deed::BuiltBridge(..))
+    !matches!(deed, Deed::Finished(_) | Deed::Launched(_) | Deed::StoneFell(_) | Deed::Cradle(_) | Deed::WhaleWhole(_) | Deed::BuiltBridge(..))
 }
 
 fn same_kind<T>(a: &T, b: &T) -> bool {

@@ -18,7 +18,6 @@ const DT: f32 = 1.0 / 20.0;
 fn island(hour: f64) -> Game {
     let mut game = crate::new_game();
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
-    game.bot = None;
     game.clock = hour * 3600.0;
     crate::mend_the_dish(&mut game);
     game.sail();
@@ -30,7 +29,7 @@ fn step(game: &mut Game) {
     game.clock += DT as f64 * 30.0;
     game.sail();
     game.step_truck(&Controls::default(), DT);
-    let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, bot: None, bot_over: 0.0, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[] };
+    let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[] };
     people::step(&mut game.people, &mut game.errands, around, DT, &mut Vec::new());
 }
 

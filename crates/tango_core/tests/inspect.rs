@@ -17,9 +17,7 @@ use tango_core::rover::Controls;
 use tango_core::world::Look;
 
 fn game_at(at: Vec2, heading: f32) -> Game {
-    let mut game = Game::in_world(island(), at, heading);
-    game.bot = None;
-    game
+    Game::in_world(island(), at, heading)
 }
 
 fn run(game: &mut Game, input: Controls, seconds: f32) {
@@ -190,7 +188,7 @@ fn looking_picks_whatever_is_in_the_middle_of_the_view() {
 #[test]
 fn every_subject_has_something_to_say() {
     let game = Game::in_world(island(), island::START, 0.0);
-    let mut all = vec![Subject::Rover, Subject::Bot, Subject::Ferry];
+    let mut all = vec![Subject::Rover, Subject::Ferry];
     all.extend((0..game.people.len()).map(Subject::Person));
     all.extend((0..game.items.len()).map(Subject::Item));
     all.extend((0..game.flock.as_ref().unwrap().sheep.len()).map(Subject::Sheep));

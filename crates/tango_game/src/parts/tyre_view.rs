@@ -3,7 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Rubber flexes at the road while the hub and tread roll through the patch.
-//! Both coolers use the same wheel construction, with their own paint and hubs.
 
 use crate::rest::Settle;
 use bevy::asset::RenderAssetUsages;
@@ -28,7 +27,6 @@ pub fn sag(rover: &tango_core::rover::Rover, index: usize) -> f32 {
 #[derive(Component)]
 struct Wheel {
     index: usize,
-    bot: bool,
     radius: f32,
     shapes: Arc<[Handle<Mesh>]>,
 }
@@ -57,9 +55,9 @@ impl Tyres {
 
     /// Returns the carrier, which steers and rides the suspension, and the
     /// rotating hub inside it for the metalwork that rolls.
-    pub fn install(&self, commands: &mut Commands, root: Entity, index: usize, bot: bool, paint: &Handle<StandardMaterial>) -> (Entity, Entity) {
+    pub fn install(&self, commands: &mut Commands, root: Entity, index: usize, paint: &Handle<StandardMaterial>) -> (Entity, Entity) {
         let wheel = commands.spawn((
-            Wheel { index, bot, radius: self.radius, shapes: self.shapes.clone() },
+            Wheel { index, radius: self.radius, shapes: self.shapes.clone() },
             Mesh3d(self.shapes[0].clone()), MeshMaterial3d(paint.clone()), ChildOf(root),
         )).id();
         for i in 0..LUGS {
@@ -122,13 +120,8 @@ fn sync(
     mut wheels: Query<(&Wheel, &Children, &mut Transform, &mut Mesh3d)>,
     mut rolling: Query<(&Rolling, &mut Transform), Without<Wheel>>,
 ) {
+    let rover = &play.game.rover;
     for (wheel, children, mut at, mut mesh) in &mut wheels {
-        let rover = if wheel.bot {
-            let Some(bot) = &play.game.bot else { continue };
-            &bot.rover
-        } else {
-            &play.game.rover
-        };
         let spec = &rover.spec;
         let Some(w) = rover.wheels.get(wheel.index) else { continue };
         // Mesh and lugs share the original wheel's local coordinates.

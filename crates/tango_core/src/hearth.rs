@@ -271,7 +271,7 @@ impl Game {
                 let door = self.people[who].door;
                 *task = Some((Spot { at: door, face: heading_to(it.pos.xz() - door), act: Act::Stand }, true));
             }
-            self.chores.push(Chore { who, item: i, to: Put::Shelf { at: top(&world, p), stand, lie: Quat::from_rotation_y(ob.yaw) }, shelved: false });
+            self.chores.push(Chore { who, item: i, to: Put { at: top(&world, p), stand, lie: Quat::from_rotation_y(ob.yaw) } });
         }
 
         let (minute, rover) = (self.minute_of_day(), self.rover.pos.xz());

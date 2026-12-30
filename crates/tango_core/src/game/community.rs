@@ -2,7 +2,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use crate::game::events::BotEvent::{BotAnswered, MetBot};
 use crate::game::events::FlockEvent::Herded;
 use crate::game::events::PeopleEvent::{Answered, Gifted};
 use super::{Event, Game};
@@ -25,12 +24,7 @@ impl Game {
     fn step_residents(&mut self) {
         // What it is saying with its body, to anybody placed to see it.
         let lit = self.rover.lamps(self.light()).0;
-        if let Some(gesture) = self.body.step(&self.rover, lit, self.lights_asked(), STEP)
-            && let Some(bot) = &mut self.bot
-            && bot.hailed(&self.rover, gesture)
-        {
-            self.events.push(Event::Bot(BotAnswered));
-        }
+        self.body.step(&self.rover, lit, self.lights_asked(), STEP);
         let gesture = self.body.showing();
         let plight = gesture.map(|_| self.plight());
         // Throttle on, wheels going round, and the machine going nowhere. It
@@ -48,13 +42,10 @@ impl Game {
         });
         let flat = |p: Vec3| glam::Vec2::new(p.x - lead.x, p.z - lead.z).length();
         let body = self.people.iter().any(|p| p.outdoors() && !matches!(p.doing, people::Doing::Pushing(_)) && flat(p.pos) < 0.75)
-            || self.flock.as_ref().is_some_and(|f| f.sheep.iter().any(|s| flat(s.pos) < 0.8))
-            || self.bot.as_ref().is_some_and(|b| flat(b.rover.pos) < 0.8);
+            || self.flock.as_ref().is_some_and(|f| f.sheep.iter().any(|s| flat(s.pos) < 0.8));
         let trying = r.throttle.abs() > 0.4 && spinning && r.vel.length() < 0.35 && !r.tipped() && !r.flooded && !wall && !body && !self.people.iter().any(|p| p.holding_rover());
         self.bogged = if trying { self.bogged + STEP } else if r.vel.length() > 1.5 { 0.0 } else { (self.bogged - 0.25 * STEP).max(0.0) };
         let around = people::Around {
-            bot_over: self.bot.as_ref().map_or(0.0, |b| b.over),
-            bot: self.bot.as_mut().map(|b| &mut b.rover),
             chores: &self.chores,
             tasks: &self.tasks,
             sore: &self.sore,
@@ -87,8 +78,8 @@ impl Game {
             let c = self.works.all[w].site().pile;
             Vec3::new(c.x, self.world.height(c.x, c.y) + 0.5, c.y)
         }));
-        // And whose dinner tin or regular load it is, and where that person is just now.
-        let whose = item.and_then(|i| self.tin_for(i).or(self.bound_for(i).map(|(who, _)| who)));
+        // And whose regular load it is, and where that person is just now.
+        let whose = item.and_then(|i| self.bound_for(i).map(|(who, _)| who));
         // And which wall is waiting on boards: the village talks.
         let hole = item.filter(|&i| self.items[i].kind == ItemKind::Boards).and_then(|_| self.wants_boards()).map(|h| self.holes[h]);
         let belongs = belongs.or(hole.map(|h| h.sill(&self.world.obstacles[h.ob]) + Vec3::Y * 0.4));
@@ -143,10 +134,7 @@ impl Game {
     fn step_flock(&mut self, minute: f32) {
         let start = self.events.len();
         if let Some(flock) = &mut self.flock {
-            match &mut self.bot {
-                Some(bot) => flock.step(&self.world, &mut [&mut self.rover, &mut bot.rover], &self.people, minute, STEP, &mut self.events),
-                None => flock.step(&self.world, &mut [&mut self.rover], &self.people, minute, STEP, &mut self.events),
-            };
+            flock.step(&self.world, &mut [&mut self.rover], &self.people, minute, STEP, &mut self.events);
             // Sorrel sees one of hers brought back.
             if self.events[start..].iter().any(|e| matches!(e, Event::Flock(Herded(_))))
                 && let Some(p) = self.people.get_mut(island::SORREL).filter(|p| p.outdoors() && p.pos.distance(self.rover.pos) < 70.0)
@@ -157,11 +145,6 @@ impl Game {
     }
 
     pub(super) fn check_chores(&mut self) {
-        if let Some(bot) = self.bot.as_mut().filter(|b| !b.met && b.rover.pos.distance(self.rover.pos) < 9.0) {
-            bot.met = true;
-            self.events.push(Event::Bot(MetBot));
-        }
-        self.turn_tins();
         self.mind_runs();
         self.mind_stores();
         self.mind_shelves();

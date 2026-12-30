@@ -21,7 +21,7 @@
 }
 #import tango::air::{Air, shaded}
 
-@group(#{MATERIAL_BIND_GROUP}) @binding(99) var<uniform> bodies: array<vec4<f32>, 2>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(99) var<uniform> body: vec4<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> air: Air;
 @group(#{MATERIAL_BIND_GROUP}) @binding(101) var pressed: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(102) var pressed_s: sampler;
@@ -65,13 +65,10 @@ fn vertex(v: Vertex) -> VertexOutput {
     let press = textureSampleLevel(pressed, pressed_s, root / WINDOW, 0.0).r;
     var flat = select(smoothstep(0.015, 0.11, press) * 0.9 * known, 0.0, aloft);
     var lean = side * flat;
-    for (var i = 0; i < 2; i++) {
-        if bodies[i].w == 0.0 || aloft {
-            continue;
-        }
-        let away = root - bodies[i].xy;
+    if body.w > 0.0 && !aloft {
+        let away = root - body.xy;
         let near = length(away);
-        let push = (1.0 - smoothstep(bodies[i].z * 0.7, bodies[i].z * 1.35, near));
+        let push = (1.0 - smoothstep(body.z * 0.7, body.z * 1.35, near));
         flat = max(flat, push * 0.8);
         lean += away / max(near, 0.05) * push * 0.9;
     }

@@ -134,43 +134,6 @@ fn when_a_swung_cabbage_is_let_go_decides_where_it_lands() {
 }
 
 #[test]
-fn either_crane_takes_a_dinner_tin_off_its_shelf() {
-    // The full one on the depot's crate, and the empty at the relay.
-    for (tin, chompy) in [(0, true), (1, true), (0, false), (1, false)] {
-        let mut game = Game::new(42);
-        let i = game.tins[tin].item;
-        let shelf = game.items[i].pos;
-        // Up to the crate from whichever side has the better footing.
-        let near = [0.95_f32, 0.85, 0.75].into_iter().flat_map(|far| (0..8).map(move |k| (far, k as f32 * std::f32::consts::FRAC_PI_4)));
-        let stood = { near }.any(|(far, heading)| {
-            game.place_rover(shelf.xz() - Vec2::new(heading.sin(), -heading.cos()) * far, heading);
-            game.arm.chompy.on = chompy;
-            run(&mut game, 0.0, 0.6);
-            game.tin_waits(i) && game.rover.up().y > 0.95 && balk(&game, i).is_none()
-        });
-        assert!(stood, "tin {tin} is out of reach from everywhere");
-        if chompy {
-            assert!(fetch(&mut game, i).is_some(), "tin {tin}: {:?}", game.arm.chompy);
-        } else {
-            // By hand: up, out over the edge of the crate, then down.
-            for step in 0..200 {
-                assert!(game.tin_waits(i), "somebody else took tin {tin} at step {step}");
-                let at = tango_core::chompy::grip_on(&game.arm, &game.rover, &game.items[i]);
-                let (swing, elev, len) = game.arm.solve(&game.rover, at).expect("still in reach");
-                game.arm.aim(swing, if step < 145 { 1.15 } else { elev });
-                let reach = if step < 45 { 0.0 } else { ((len - game.arm.len) * 25.0).clamp(-1.0, 1.0) };
-                game.tick(&Controls { reach, ..Default::default() }, 1.0 / 60.0);
-            }
-            assert_eq!(game.claw_close(), Some(i), "tin {tin}: grip {} tin {}", game.arm.grip(&game.rover), game.items[i].pos);
-            game.arm.aim(game.arm.want_swing, 1.0);
-            run(&mut game, 0.0, 1.0);
-        }
-        assert!(game.arm.held.is_some_and(|h| h.item == i), "tin {tin} was not held");
-        assert!(game.items[i].pos.distance(shelf) > 0.1, "tin {tin} was not lifted");
-    }
-}
-
-#[test]
 fn it_takes_one_thing_out_of_a_load_while_the_rover_rolls() {
     let mut game = yard(&[]);
     let deck = cargo::rack_centre(&game.rover);

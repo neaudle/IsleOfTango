@@ -66,7 +66,6 @@ fn drive(world: Arc<World>, name: &str, path: Vec<Vec2>, back: bool, turns: &str
     let d = path[3] - path[0];
     let mut game = Game::in_world(world, path[1], d.x.atan2(-d.y));
     game.force_sky(Some(Sky::FAIR));
-    game.bot = None;
     game.truck = None;
     match turns {
         "back" => game.kit.layout.drive = End::Tail,

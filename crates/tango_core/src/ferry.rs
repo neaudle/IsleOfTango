@@ -8,7 +8,7 @@
 //!
 //! Its deck is ground ([`crate::world::Deck`]). Moving it means moving the
 //! ground, and whatever stands on that ground goes with it: the rover, the
-//! other cooler, loose cargo, the skipper.
+//! loose cargo, the skipper.
 
 use crate::world::Deck;
 use glam::{Vec2, Vec3};

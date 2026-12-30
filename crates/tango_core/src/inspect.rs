@@ -7,7 +7,6 @@
 //! game as it is and the ledger of what took place; nothing is kept here.
 
 use crate::board;
-use crate::bot::{self, Leg};
 use crate::cargo::ItemKind;
 use crate::ferry;
 use crate::flock;
@@ -27,8 +26,6 @@ use glam::{Vec2, Vec3, Vec3Swizzles};
 pub enum Subject {
     /// The player's own rover.
     Rover,
-    /// The depot's cooler.
-    Bot,
     Person(usize),
     Item(usize),
     Sheep(usize),
@@ -186,7 +183,6 @@ const TRUCK_MIDDLE: Vec3 = Vec3::new(0.0, 1.05, -1.0);
 pub fn place_of(game: &Game, s: Subject) -> Option<(Vec3, f32)> {
     match s {
         Subject::Rover => Some((game.rover.pos + game.rover.rot * game.rover.spec.body_offset, 0.45)),
-        Subject::Bot => game.bot.as_ref().map(|b| (b.rover.pos + b.rover.rot * b.rover.spec.body_offset, 0.45)),
         Subject::Person(i) => game.people.get(i).filter(|p| p.outdoors()).map(|p| (p.pos + Vec3::Y * p.build.height * 0.55, p.build.height * 0.5)),
         Subject::Item(i) => game.items.get(i).map(|it| (it.pos, it.half.max_element() + 0.1)),
         Subject::Sheep(i) => game.flock.as_ref().and_then(|f| f.sheep.get(i)).map(|s| (s.pos + Vec3::Y * 0.4 * s.size, 0.55 * s.size)),
@@ -235,7 +231,7 @@ fn entry(origin: Vec3, dir: Vec3, half: Vec3) -> Option<f32> {
 /// Everything worth looking closely at from where the eye is, the thing
 /// nearest the middle of the view first.
 pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
-    let mut all = vec![Subject::Rover, Subject::Bot, Subject::Ferry, Subject::Truck];
+    let mut all = vec![Subject::Rover, Subject::Ferry, Subject::Truck];
     all.extend((0..game.people.len()).map(Subject::Person));
     // A fitting on the rover is part of the rover.
     all.extend((0..game.items.len()).filter(|&i| !game.kit.wears(game.items[i].tag)).map(Subject::Item));
@@ -268,8 +264,8 @@ pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
                 return None;
             }
             let (origin, dir, half) = match s {
-                Subject::Rover | Subject::Bot => {
-                    let rover = if s == Subject::Rover { &game.rover } else { &game.bot.as_ref()?.rover };
+                Subject::Rover => {
+                    let rover = &game.rover;
                     let local = rover.rot.inverse();
                     // Include wheels and bumpers, leave the rack contents free.
                     let (middle, half) = rover.spec.hull();
@@ -354,11 +350,6 @@ pub(crate) fn item_now(game: &Game, i: usize) -> String {
     if let Some(p) = game.people.iter().position(|p| p.carrying == Some(i)) {
         return format!("In {}'s hands.", who(game, p));
     }
-    if let Some(t) = game.tins.iter().position(|t| t.item == i)
-        && let Some(mast) = game.tin_shelved(t)
-    {
-        return if mast { "On the box beside the relay on Windy Saddle.".into() } else { "On the sorting crate in the depot yard.".into() };
-    }
     if let Some((at, p)) = game.umbrellas.of(i).and_then(|u| Some((u.at, u.who?))) {
         match at {
             Keeping::Door => return format!("Beside {}'s front door.", who(game, p)),
@@ -381,9 +372,6 @@ pub(crate) fn item_now(game: &Game, i: usize) -> String {
     }
     if game.aboard(i) {
         return "On your rack.".into();
-    }
-    if game.bot.as_ref().is_some_and(|b| b.carries(it)) {
-        return format!("On {}'s rack.", bot::NAME);
     }
     if it.kind == ItemKind::Battery && at.distance(island::JETTY_CRADLE) < island::CRADLE_REACH {
         return "In the cradle at Saltgrass Jetty.".into();
@@ -632,26 +620,6 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 card.about.push(format!("So far: {}.", tally.join(", ")));
             }
         }
-        Subject::Bot => {
-            let Some(b) = &game.bot else { return card };
-            card.title = if b.met { bot::NAME.into() } else { "Another cooler".into() };
-            card.kind = "The depot's cooler, slate grey with an orange nose bar".into();
-            card.now.push(
-                match b.leg {
-                    _ if b.rover.flooded => "In the water, waiting to be fetched.",
-                    _ if b.rover.tipped() => "On its side, waiting for somebody to set it up.",
-                    Leg::Depot => "Standing in its bay in the depot yard.",
-                    Leg::Up => "On its way up the Saddle Road.",
-                    Leg::Mast => "Stopped at the relay on Windy Saddle.",
-                    Leg::Down => "On its way home down the Saddle Road.",
-                }
-                .into(),
-            );
-            let rack: Vec<String> = (0..game.items.len()).filter(|&i| b.carries(&game.items[i])).map(|i| thing(game, i)).collect();
-            card.now.push(if rack.is_empty() { "Nothing on its rack.".into() } else { format!("On its rack: {}.", rack.join(", ")) });
-            card.now.push(format!("Battery {:.0}%.", b.rover.charge() * 100.0));
-            card.about.push("It keeps a round of its own. After noon Maro sets Renn's dinner on its rack, and it takes the tin up to the relay by road, then brings yesterday's empty home.".into());
-        }
         Subject::Person(i) => {
             let p = &game.people[i];
             if p.met {
@@ -693,9 +661,6 @@ pub fn card(game: &Game, s: Subject) -> Card {
             let sort = it.kind.facts().sort;
             card.kind = format!("{:.1} kg  \u{00b7}  {sort}", it.mass);
             card.now.push(item_now(game, i));
-            if let Some(t) = game.tins.iter().find(|t| t.item == i) {
-                card.now.push(if t.full { "Dinner is in it, under the red cloth.".into() } else { "Empty.".into() });
-            }
             let ridden = ledger.rides.get(i).copied().unwrap_or(0.0);
             if ridden >= 20.0 {
                 card.now.push(format!("It has ridden {} with you.", metres(ridden)));
@@ -768,12 +733,6 @@ pub fn card(game: &Game, s: Subject) -> Card {
                     match game.wants_boards().map(|h| game.holes[h]) {
                         Some(h) => card.about.push(format!("{} is short of some for {}.", cap(&who(game, h.keeper.unwrap_or(0))), walls::name(game, h.ob))),
                         None => card.about.push("Nobody is short of any just now.".into()),
-                    }
-                }
-                ItemKind::Tin => {
-                    card.about.push("One of a pair. Renn's dinner goes up to the relay in one each afternoon; yesterday's comes down empty to be filled again.".into());
-                    if let Some(whose) = game.tin_for(i) {
-                        card.about.push(format!("Just now it is {}'s to deal with.", who(game, whose)));
                     }
                 }
                 ItemKind::Wagon => {
@@ -950,7 +909,7 @@ fn track(game: &Game, at: Vec2, card: &mut Card) {
     let (cx, cz) = marks::chunk_of(at);
     let passes = world.marks.passes(cx, cz);
     let sort = |who: Maker| match who {
-        Maker::Rover | Maker::Bot | Maker::Wagon => "Wheel tracks",
+        Maker::Rover | Maker::Wagon => "Wheel tracks",
         Maker::Person(_) => "Footprints",
         Maker::Sheep => "Hoofprints",
     };
@@ -995,8 +954,6 @@ fn track(game: &Game, at: Vec2, card: &mut Card) {
         .map(|p| {
             let who = match p.who {
                 Maker::Rover => "you".into(),
-                Maker::Bot if game.bot.as_ref().is_some_and(|b| b.met) => bot::NAME.into(),
-                Maker::Bot => "another cooler".into(),
                 Maker::Wagon => "the wagon".into(),
                 Maker::Person(i) if i < game.people.len() => who(game, i),
                 Maker::Person(_) => "somebody".into(),

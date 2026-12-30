@@ -6,8 +6,7 @@
 
 use std::sync::OnceLock;
 use tango_core::cargo::{Item, ItemKind};
-use tango_core::game::events::BotEvent;
-use tango_core::game::{Event, Game};
+use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::{self, MARO};
 use tango_core::kit::{Fitting, Spot};
@@ -162,32 +161,6 @@ fn whoever_works_in_it_finds_the_door() {
         }
     }
     assert!(out.is_some(), "he never came out: {:?} at {}", game.people[MARO].doing, hall.local(game.people[MARO].at()));
-}
-
-#[test]
-fn a_job_outside_calls_him_from_the_bench_by_way_of_the_door() {
-    // Dinner is on the shelf round the side of the building, and the cooler
-    // stands waiting for it: near by, with a wall between.
-    let mut game = crate::new_game();
-    let hall = game.world.plots.halls[0];
-    let day = 3.0 * 86_400.0;
-    let found = (0..200).any(|k| {
-        game.clock = day + 7.0 * 3600.0 + k as f64 * 90.0;
-        people::settle(&mut game.people, &game.errands, &game.world, game.clock);
-        hall.covers(game.people[MARO].at())
-    });
-    assert!(found);
-    game.clock = day + 12.1 * 3600.0;
-    let mut loaded = None;
-    for k in 0..(60 * 60) {
-        game.tick(&IDLE, 1.0 / 60.0);
-        if game.events.drain(..).any(|e| matches!(e, Event::Bot(BotEvent::Loaded(MARO, _)))) {
-            loaded = Some(k / 60);
-            break;
-        }
-    }
-    let maro = &game.people[MARO];
-    assert!(loaded.is_some_and(|s| s < 45), "loaded after {loaded:?} s: {:?} at {}", maro.doing, hall.local(maro.at()));
 }
 
 #[test]

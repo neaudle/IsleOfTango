@@ -7,7 +7,6 @@
 //! the subject when they are wanted, so they are true when they are said.
 
 use super::{BESIDE, Take, Topic, draw, party, take};
-use crate::bot;
 use crate::cargo::ItemKind;
 use crate::game::Game;
 use crate::icon::Icon;
@@ -89,11 +88,10 @@ impl Game {
             Deed::Fell(..) => vec![Icon::Rover, Icon::Parcel, Icon::Bang],
             Deed::Righted(_) | Deed::Pushed(_) => vec![Icon::Rover, Icon::Heart],
             Deed::Charged(_) => vec![Icon::Rover, Icon::Bolt],
-            Deed::SetUp(_) => vec![Icon::Over, Icon::Heart],
             Deed::Finished(_) => vec![Icon::Parcel, Icon::Heart],
             Deed::Launched(_) => vec![Icon::Boat, Icon::Heart],
             Deed::Supplied(_, item) => vec![Icon::Rover, self.runs.of(item).map_or(Icon::Parcel, |r| r.route.icons[1])],
-            Deed::Broke(..) | Deed::BotBroke(..) => vec![Icon::Rover, Icon::Hole],
+            Deed::Broke(..) => vec![Icon::Rover, Icon::Hole],
             Deed::Herded(_) => vec![Icon::Rover, Icon::Sheep],
             Deed::StoneFell(_) => vec![Icon::Rock, Icon::Exclaim],
             Deed::StoneCleared(_) => vec![Icon::Rover, Icon::Rock],
@@ -247,7 +245,6 @@ impl Game {
             Deed::Righted(p) => format!("{} stood {ROVER} back up.", does(p)),
             Deed::Pushed(p) => format!("{} had to push {ROVER} out.", does(p)),
             Deed::Charged(p) => format!("{} wound some charge into {ROVER}.", does(p)),
-            Deed::SetUp(p) => format!("{} picked {} up off its side.", does(p), bot::NAME),
             Deed::Finished(e) => {
                 let e = self.errands.get(e)?;
                 format!("{} got {} at last.", does(e.who), e.what)
@@ -262,7 +259,6 @@ impl Game {
             Deed::WhaleWhole(p) => format!("{} got the whale finished.", does(p)),
             Deed::Dislodged(_) => format!("{ROVER} knocked a bit off the whale."),
             Deed::Broke(h, _) => format!("{ROVER} went clean through {}.", wall(h)),
-            Deed::BotBroke(h, _) => format!("{} went clean through {}.", bot::NAME, wall(h)),
             Deed::Herded(_) => format!("{ROVER} walked a stray sheep home."),
             Deed::StoneFell(_) => "There's a rock down on the road.".into(),
             Deed::StoneCleared(_) => format!("{ROVER} got a rock off the road."),

@@ -2,18 +2,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A drive that is working hard shows it on the machine. Every cooler
+//! A drive that is working hard shows it on the machine. The rover
 //! has its drive electronics in a finned case low across the tail, with a
 //! louvred vent on the back of it. Warm,
 //! the air above it wavers; hot, it pours off; and when the machine is wet
 //! from rain or a ford, the same heat comes off it as steam. Parked, the
 //! vapour thins as the drive cools, so the driver can watch it recover.
 //!
-//! The rule is one for any machine with a drive (`vapour`): the player's
-//! rover and the depot's cooler both follow it from their own temperature
-//! and their own weather. Nothing here changes how the drive behaves.
+//! Nothing here changes how the drive behaves.
 
-use crate::bot_view::BotBody;
 use crate::chassis_view::VENT;
 use crate::rover_view::RoverBody;
 use crate::scene::srgb;
@@ -81,8 +78,7 @@ impl Breath {
 #[derive(Resource, Default)]
 struct Vents {
     seed: u32,
-    /// The player's rover, then the depot's cooler.
-    breath: [Breath; 2],
+    breath: Breath,
 }
 
 impl Vents {
@@ -141,7 +137,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
 fn fit(
     mut commands: Commands,
     play: Res<crate::Play>,
-    bodies: Query<(Entity, Has<BotBody>), (Or<(With<RoverBody>, With<BotBody>)>, Without<Vented>)>,
+    bodies: Query<Entity, (With<RoverBody>, Without<Vented>)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -155,9 +151,8 @@ fn fit(
     let throat = paint(&mut materials, 0x101211, 0.95, 0.0);
     let slat = paint(&mut materials, 0x8b8f84, 0.6, 0.5);
     let bolt = paint(&mut materials, 0x2b2d30, 0.5, 0.6);
-    for (body, bot) in &bodies {
-        let spec = if bot { play.game.bot.as_ref().map(|b| &b.rover.spec) } else { Some(&play.game.rover.spec) };
-        let Some(spec) = spec else { continue };
+    let spec = &play.game.rover.spec;
+    for body in &bodies {
         let face = spec.body_offset + VENT + Vec3::Z * spec.body_half.z;
         let mut part = |mesh: Mesh, material: &Handle<StandardMaterial>, at: Transform| {
             let child = commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(material.clone()), at)).id();
@@ -183,7 +178,7 @@ fn breathe(
     play: Res<crate::Play>,
     mut vents: ResMut<Vents>,
     air: Res<Air>,
-    bodies: Query<(&Transform, Has<BotBody>), (Or<(With<RoverBody>, With<BotBody>)>, Without<Wisp>)>,
+    bodies: Query<&Transform, (With<RoverBody>, Without<Wisp>)>,
     mut wisps: Query<(Entity, &mut Wisp, &mut Transform, &mut MeshMaterial3d<StandardMaterial>)>,
 ) {
     let dt = if play.paused || play.waiting { 0.0 } else { play.fixed_dt.unwrap_or(time.delta_secs()).min(0.1) };
@@ -191,11 +186,10 @@ fn breathe(
         return;
     }
     let game = &play.game;
-    for (pose, bot) in &bodies {
-        let rover = if bot { game.bot.as_ref().map(|b| &b.rover) } else { Some(&game.rover) };
-        let Some(rover) = rover else { continue };
+    let rover = &game.rover;
+    for pose in &bodies {
         let sky = game.sky_at(Vec2::new(rover.pos.x, rover.pos.z));
-        let (n, steam) = vents.breath[bot as usize].step(rover, &sky, dt);
+        let (n, steam) = vents.breath.step(rover, &sky, dt);
         let mouth = pose.transform_point(rover.spec.body_offset + VENT + Vec3::Z * (rover.spec.body_half.z + 0.015));
         let (out, across) = (pose.rotation * Vec3::Z, pose.rotation * Vec3::X);
         for _ in 0..n {

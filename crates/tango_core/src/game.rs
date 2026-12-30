@@ -10,7 +10,6 @@ pub mod accessory;
 mod bench;
 pub use bench::NO_SPANNERS;
 mod community;
-mod deliveries;
 pub mod events;
 pub use events::Event;
 mod exploration;
@@ -59,16 +58,6 @@ pub const DAY: f64 = 86_400.0;
 /// How close the rover has to come to a signpost to take in its boards, m.
 pub const SIGN_READ: f32 = 14.0;
 
-/// One of the two dinner tins that go up to the relay and come back.
-#[derive(Clone, Copy, Debug)]
-pub struct Tin {
-    pub item: usize,
-    /// Dinner is in it.
-    pub full: bool,
-    /// When it next changes: eaten at the relay, or filled at the depot.
-    turns: Option<f64>,
-}
-
 // Use the same file list for live fields and their saved counterparts.
 // Build each field before moving the world into Game. No section can
 // depend on another having already started.
@@ -99,7 +88,6 @@ macro_rules! sections {
             pub events: Vec<Event>,
             /// What the rover is saying with its body and its lamps.
             pub body: crate::gesture::Body,
-            pub tins: Vec<Tin>,
             /// Where the ferry is on its timetable right now.
             pub ferry: Ferry,
             /// What there is for anybody to carry about right now.
@@ -108,7 +96,6 @@ macro_rules! sections {
             /// the last second.
             pub weather: Weather,
             pub sky: Sky,
-            bot_sky: Sky,
             /// Every board wall that has been gone through, mended or not.
             pub holes: Vec<Hole>,
             /// Where a wall has each keeper going right now, and whether it will
@@ -131,9 +118,6 @@ macro_rules! sections {
             /// Who has a keepsake to give the rover and has not given it yet.
             owed: Vec<(usize, Keepsake)>,
             was_over: bool,
-            /// Where each tin stands on each shelf, and where to stand to reach it:
-            /// depot then relay, by tin.
-            shelves: [Vec<(Vec3, Vec2)>; 2],
             jetty_power: bool,
             /// The rover was on the ferry's deck at the last step.
             riding: bool,
@@ -170,14 +154,11 @@ macro_rules! sections {
                 people::settle(&mut people, &errands, &world, clock);
                 let lived_in = !world.places.is_empty();
                 let items = if lived_in { island::stock(&world) } else { Vec::new() };
-                let tins: Vec<usize> = island::TINS.iter().filter_map(|tag| island::tagged(&items, tag)).collect();
-                let shelf = |mast: bool| (0..tins.len()).map(|t| island::tin_shelf(&world, mast, t)).collect::<Vec<_>>();
                 let mut game = Game {
                     $($name: save::$name::new(&world, clock),)*
                     unrecognized_sections: Default::default(),
                     weather: Weather::new(world.seed),
                     sky: Sky::FAIR,
-                    bot_sky: Sky::FAIR,
                     holes: Vec::new(),
                     tasks: Vec::new(),
                     sore: Vec::new(),
@@ -190,9 +171,6 @@ macro_rules! sections {
                     owed: Vec::new(),
                     was_over: false,
                     ferry,
-                    shelves: [shelf(false), shelf(true)],
-                    // The first is on the depot's crate with dinner in it, the second empty at the relay.
-                    tins: tins.iter().enumerate().map(|(t, &item)| Tin { item, full: t == 0, turns: None }).collect(),
                     chores: Vec::new(),
                     people,
                     errands,
@@ -250,12 +228,6 @@ impl Game {
 
     /// Close the claw on whatever it is around.
     pub fn claw_close(&mut self) -> Option<usize> {
-        let grip = self.arm.grip(&self.rover);
-        for item in self.tins.iter().map(|t| t.item).collect::<Vec<_>>() {
-            if self.items[item].pos.distance(grip) < 0.15 {
-                self.reach_for(item);
-            }
-        }
         let took = self.arm.close(&mut self.items, &self.rover);
         if let Some(i) = took {
             self.took(i);
@@ -288,7 +260,7 @@ impl Game {
     /// The first thing aboard that somebody is still without.
     pub fn in_question(&self) -> Option<usize> {
         let unsettled = |i: &usize| {
-            self.addressed(*i).is_some() || self.tin_for(*i).is_some() || self.runs.of(*i).is_some_and(|r| r.packed) || self.works.wants(self.items[*i].tag).is_some() || (self.items[*i].kind == ItemKind::Battery && !self.jetty_power) || (self.items[*i].kind == ItemKind::Boards && self.wants_boards().is_some())
+            self.addressed(*i).is_some() || self.runs.of(*i).is_some_and(|r| r.packed) || self.works.wants(self.items[*i].tag).is_some() || (self.items[*i].kind == ItemKind::Battery && !self.jetty_power) || (self.items[*i].kind == ItemKind::Boards && self.wants_boards().is_some())
         };
         (0..self.items.len()).filter(|&i| self.aboard(i)).find(unsettled)
     }
@@ -330,14 +302,10 @@ impl Game {
         }
     }
 
-    /// Take in the weather: over the rover, over the depot's cooler, and
-    /// over everybody who has to decide whether to stay out in it.
+    /// Take in the weather: over the rover, and over everybody who has to decide whether to stay out in it.
     pub fn look_up(&mut self) {
         self.sky = self.sky_at(self.rover.pos.xz());
         self.update_runoff();
-        if let Some(at) = self.bot.as_ref().map(|b| b.rover.pos.xz()) {
-            self.bot_sky = self.sky_at(at);
-        }
         for i in 0..self.people.len() {
             let p = &self.people[i];
             let at = if p.outdoors() { p.at() } else { p.threshold() };
@@ -397,7 +365,7 @@ impl Game {
         (self.rover.blower_switch, self.rover.lock_switch, self.rover.no_dusk) = (self.panel.fan, self.panel.locks, self.panel.no_dusk);
         self.move_ferry();
         self.drive_arm(input);
-        let round = self.plan_chores();
+        self.chores.clear();
         self.plan_runs();
         self.plan_walls();
         self.plan_spring();
@@ -405,7 +373,7 @@ impl Game {
         self.plan_works();
         self.plan_hearths();
         self.plan_telly();
-        self.move_rovers_and_cargo(input, round);
+        self.move_rover_and_cargo(input);
 
         // Residents see the result of the move. The flock follows the same
         // time of day as the vehicles, even across a timetable boundary.

@@ -333,8 +333,6 @@ pub struct Resident {
     stuck: f32,
     /// The thing they have gone to fetch or have in their hands, and why.
     job: Option<Job>,
-    /// The rover they have gone to set upright is the depot's, not the player's.
-    helps_bot: bool,
     /// Rain does not send them in.
     pub hardy: bool,
     /// It is raining hard where they are: they keep indoors until it eases,
@@ -585,7 +583,6 @@ impl Resident {
             beckon: 0.0,
             stuck: 0.0,
             job: None,
-            helps_bot: false,
             hardy: false,
             sheltering: false,
             called_out: false,
@@ -693,12 +690,11 @@ impl Resident {
     }
 
     /// The thing they have gone to fetch or have in their hands, for
-    /// anybody watching: which item, and whether it is going onto the rack
-    /// of the depot's cooler.
-    pub fn busy_with(&self, errands: &[Errand]) -> Option<(usize, bool)> {
+    /// anybody watching.
+    pub fn busy_with(&self, errands: &[Errand]) -> Option<usize> {
         match self.job? {
-            Job::Errand(e) => Some((errands.get(e)?.item, false)),
-            Job::Chore(c) => Some((c.item, c.to == Put::Rack)),
+            Job::Errand(e) => Some(errands.get(e)?.item),
+            Job::Chore(c) => Some(c.item),
         }
     }
 
@@ -764,11 +760,6 @@ impl Resident {
             Job::Errand(e) => errands.get(e).map(|e| e.item),
             Job::Chore(c) => Some(c.item),
         }
-    }
-
-    /// Is this rescue for the depot rover?
-    pub fn helping_bot(&self) -> bool {
-        self.helps_bot
     }
 
     fn free(&self) -> bool {
@@ -988,9 +979,6 @@ pub struct Around<'a> {
     pub plight: Option<Plight>,
     /// What it is saying with its body or its lamps, and which time this is.
     pub gesture: Option<(Gesture, u32)>,
-    /// The depot's cooler, and how long it has been lying over.
-    pub bot: Option<&'a mut Rover>,
-    pub bot_over: f32,
     /// What there is to carry about today, beyond the errands.
     pub chores: &'a [Chore],
     /// Who has a keepsake for the rover that it does not wear yet.
@@ -1114,10 +1102,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         }
         if balance::loose(p) {
             p.reach = None;
-            match a.bot.as_deref_mut() {
-                Some(bot) => balance::step(p, i, a.world, &mut [&mut *a.rover, bot], a.items, dt, events),
-                None => balance::step(p, i, a.world, &mut [&mut *a.rover], a.items, dt, events),
-            }
+            balance::step(p, i, a.world, &mut [&mut *a.rover], a.items, dt, events);
             continue;
         }
         notice::listen(p, &a, dt);
@@ -1268,12 +1253,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         }
         if level && !balance::strike(p, i, a.world, a.rover, balance::Culprit::Player, events) {
             notice::mind(p, a.world, a.rover, notice::ready(p), dt);
-        }
-        if let Some(bot) = a.bot.as_deref_mut()
-            && p.level_with(bot)
-            && !balance::strike(p, i, a.world, bot, balance::Culprit::Bot, events)
-        {
-            notice::mind(p, a.world, bot, notice::senses(p, a.world, bot), dt);
         }
         balance::pelted(p, a.world, a.items);
         if !balance::loose(p) {

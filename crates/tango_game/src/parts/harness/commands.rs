@@ -10,7 +10,6 @@
 //! and one line to `HANDLERS` without touching anybody else's.
 
 mod arm;
-mod bot;
 mod driving;
 mod ferry;
 mod gesture;
@@ -44,7 +43,6 @@ type Handler = fn(&mut Play, &Cmd) -> Option<Reply>;
 /// last: it takes anything left over as somebody's name or a place's.
 const HANDLERS: &[Handler] = &[
     arm::command,
-    bot::command,
     driving::command,
     ferry::command,
     gesture::command,
@@ -136,7 +134,6 @@ mod tests {
         assert!(play.game.weather.forced.is_some());
         assert!(command(&mut play, "mud 0.5").is_ok());
         assert_eq!(play.game.wear.mud, 0.5);
-        assert!(command(&mut play, "auklet").is_ok());
         assert!(command(&mut play, "ferry").is_ok());
         assert!(play.game.on_ferry());
         assert!(command(&mut play, "ewe").is_ok());

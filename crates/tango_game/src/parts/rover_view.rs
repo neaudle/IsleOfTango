@@ -144,7 +144,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let mid = crate::chassis_view::BAY * 0.5;
     let deck = crate::chassis_view::DECK;
     let gear = crate::chassis_view::Look::new(&mut materials, 0x4b5340, 0xd9a520, 0xc9622f);
-    let pairs = crate::chassis_view::install(&mut commands, &mut meshes, &mut materials, root, &play.game.rover, false, &gear);
+    let pairs = crate::chassis_view::install(&mut commands, &mut meshes, &mut materials, root, &play.game.rover, &gear);
     crate::chassis_view::bay(&mut commands, &mut meshes, root, &spec, &gear);
     crate::chassis_view::tub(&mut commands, &mut meshes, root, &spec, &gear, &teal, &cream);
     // Lid hinges down the left side, a latch on the right, a drain bung on the tail.
@@ -295,7 +295,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let trailing = tango_core::kit::axle::wheels(spec.trailing(), true);
     for (i, w) in spec.wheels.iter().take(4).chain(&trailing).enumerate() {
         let (from, gear) = if i < 4 { (pairs[i / 2], &gear) } else { (axle, &red) };
-        let (wheel, hub) = tyres.install(&mut commands, from, i, false, &tyre_paint);
+        let (wheel, hub) = tyres.install(&mut commands, from, i, &tyre_paint);
         crate::chassis_view::carrier(&mut commands, &mut meshes, wheel, w.attach.x.signum(), w.steers, gear);
         let side = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
         let mut kids = vec![

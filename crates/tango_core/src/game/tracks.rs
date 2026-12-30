@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Everything that goes over the ground leaves its mark on it (`marks.rs`):
-//! both rovers' wheels, everybody's feet and the flock's.
+//! the rover's wheels, everybody's feet and the flock's.
 
 use super::Game;
 use crate::marks::{Maker, Marks, Pass};
@@ -26,12 +26,12 @@ const EMPTY: f32 = 64.0;
 /// Where each thing that marks the ground last did.
 pub struct Tracks {
     pub(super) marks: Arc<Marks>,
-    /// Six wheels of the player's rover, six of the depot's. Those a rover has not got stay empty.
-    rolling: [Option<Vec2>; 12],
+    /// The rover's wheels. Those it has not got stay empty.
+    rolling: [Option<Vec2>; 6],
     /// The fixed pair of a wagon's wheels.
     wagon: [Option<Vec2>; 2],
     /// How much digging each wheel has done that does not show yet.
-    digging: [f32; 12],
+    digging: [f32; 6],
     /// Last print, and whether it was the right foot.
     feet: Vec<(Vec2, bool)>,
     hooves: Vec<(Vec2, bool)>,
@@ -39,7 +39,7 @@ pub struct Tracks {
 
 impl Tracks {
     pub(super) fn new(world: &World) -> Tracks {
-        Tracks { marks: world.marks.clone(), rolling: [None; 12], wagon: [None; 2], digging: [0.0; 12], feet: Vec::new(), hooves: Vec::new() }
+        Tracks { marks: world.marks.clone(), rolling: [None; 6], wagon: [None; 2], digging: [0.0; 6], feet: Vec::new(), hooves: Vec::new() }
     }
 }
 
@@ -168,14 +168,9 @@ impl Game {
         let world = self.world.clone();
         let marks = &world.marks;
         let pass = |who| Pass { who, t: self.clock, way: 0.0 };
-        let (wet, bot_wet) = (self.sky.wet, self.bot_sky.wet);
+        let wet = self.sky.wet;
         let tracks = &mut self.tracks;
-        let (mine, bots) = tracks.rolling.split_at_mut(6);
-        let (my_digging, bots_digging) = tracks.digging.split_at_mut(6);
-        wheels(marks, &self.rover, mine, my_digging, wet, pass(Maker::Rover));
-        if let Some(bot) = &self.bot {
-            wheels(marks, &bot.rover, bots, bots_digging, bot_wet, pass(Maker::Bot));
-        }
+        wheels(marks, &self.rover, &mut tracks.rolling, &mut tracks.digging, wet, pass(Maker::Rover));
         match self.hitch.gear.iter().find(|g| self.hitch.item() == Some(g.item)) {
             Some(gear) => {
                 let it = &self.items[gear.item];

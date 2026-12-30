@@ -24,7 +24,6 @@ const STEP: f32 = 1.0 / 60.0;
 
 fn game() -> Game {
     let mut game = Game::in_world(crate::shared_island(), island::START, 0.0);
-    game.bot = None;
     game.force_sky(Some(Sky::FAIR));
     game
 }

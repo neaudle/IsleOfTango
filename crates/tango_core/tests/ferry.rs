@@ -23,9 +23,7 @@ use tango_core::rover::Controls;
 use tango_core::world::Surface;
 
 fn game() -> Game {
-    let mut game = Game::in_world(crate::shared_island(), island::START, 0.0);
-    game.bot = None;
-    game
+    Game::in_world(crate::shared_island(), island::START, 0.0)
 }
 
 /// Jump to a time on day 5 and let the ferry and everybody settle into it.
@@ -212,8 +210,6 @@ fn the_skipper_keeps_to_the_deck_all_day_and_the_shepherd_meets_the_afternoon_bo
             over: 0.0,
             plight: None,
             gesture: None,
-            bot: None,
-            bot_over: 0.0,
             chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[],
         };
         tango_core::people::step(&mut game.people, &mut game.errands, around, dt, &mut events);

@@ -51,7 +51,14 @@ fn lost(was: &Value, now: &Value, path: &str, out: &mut Vec<String>) {
 
 /// Things these saves have that the island has since done away with. Nothing
 /// is left of them to compare; anything else missing is a fault.
-const RETIRED: [&str; 1] = ["kit-screen"];
+const RETIRED: [&str; 3] = ["kit-screen", "dinner-tin", "spare-tin"];
+
+/// The save as it was, without the lines about things that no longer happen.
+fn still_told() -> Value {
+    let mut save = json(V5);
+    save["ledger"]["entries"].as_array_mut().unwrap().retain(|e| serde_json::from_value::<Entry>(e.clone()).is_ok());
+    save
+}
 
 /// What `now` says, with its people, errands and things back in the order
 /// `was` counted them. The island's lists are free to change their order under a
@@ -99,14 +106,12 @@ fn as_counted_by(was: &Value, now: &Value) -> Value {
 #[test]
 fn todays_save_comes_back_exactly_as_it_was_written() {
     let mut changed = Vec::new();
-    let mut was = json(V5);
-    // Both rovers had a single 240 Wh battery. Compare the same fill
+    let mut was = still_told();
+    // The rover had a single 240 Wh battery. Compare the same fill
     // fraction in today's cells, keeping the original fixture intact.
-    for path in ["/rover/battery_wh", "/bot/rover/battery_wh"] {
-        let wh = was.pointer_mut(path).unwrap();
-        let expected = wh.as_f64().unwrap() as f32 / 240.0 * tango_core::power::OWN_WH;
-        *wh = json(&serde_json::to_string(&expected).unwrap());
-    }
+    let wh = was.pointer_mut("/rover/battery_wh").unwrap();
+    let expected = wh.as_f64().unwrap() as f32 / 240.0 * tango_core::power::OWN_WH;
+    *wh = json(&serde_json::to_string(&expected).unwrap());
     let mut again = json(&loaded(&island(), V5).save());
     // All four wheels were driven then without anything being fitted for it.
     again["kit"]["fitted"].as_array_mut().unwrap().retain(|t| t != "kit-rear");
@@ -147,7 +152,7 @@ fn an_absent_feature_keeps_its_section_only_for_the_loaded_island() {
 
 #[test]
 fn retired_deeds_leave_the_rest_of_the_story_intact() {
-    let mut save = json(V5);
+    let mut save = still_told();
     let entries = save["ledger"]["entries"].as_array_mut().unwrap();
     let original = entries.clone();
     for deed in [serde_json::json!("Retired"), serde_json::json!({"RetiredTrip": [2, 5]})] {
@@ -208,9 +213,8 @@ fn a_rover_saved_on_land_that_has_gone_comes_back_on_a_road() {
 fn returning_to_the_jetty_rebuilds_sections_even_if_they_were_absent() {
     let mut game = loaded(&island(), V5);
     let evening = game.save();
-    assert!(game.bot.is_some() && game.flock.is_some());
+    assert!(game.flock.is_some());
 
-    game.bot = None;
     game.flock = None;
     game.ledger.entries.clear();
     game.load(V5).unwrap();

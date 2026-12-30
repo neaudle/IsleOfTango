@@ -104,7 +104,6 @@ fn a_rover_can_be_driven_up_to_a_low_front_door() {
     let world = &islands()[0];
     let low = world.plots.all.iter().filter(|p| p.railed() && p.run > p.rise() * 1.8).min_by(|a, b| a.rise().total_cmp(&b.rise())).expect("a low porch");
     let mut game = crate::all_wheels(crate::new_game());
-    game.bot = None;
     let out = low.out(Vec2::Y) - low.centre;
     game.place_rover(low.out(Vec2::new(0.0, low.half.y + LANDING + low.run + 1.2)), heading_to(-out));
     for i in 0..60 * 6 {
@@ -121,7 +120,6 @@ fn a_rover_does_not_go_in_under_a_porch_from_the_side() {
     let tall = world.plots.all.iter().max_by(|a, b| a.rise().total_cmp(&b.rise())).expect("a porch");
     for side in [-1.0, 1.0] {
         let mut game = crate::new_game();
-        game.bot = None;
         let from = tall.out(Vec2::new(side * (tall.wide + 2.5), tall.half.y + 0.75));
         game.place_rover(from, heading_to(tall.out(Vec2::new(0.0, tall.half.y + 0.75)) - from));
         for i in 0..60 * 5 {

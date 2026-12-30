@@ -64,7 +64,7 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
     let score = |i: usize| {
         let it = &game.items[i];
         let far = it.pos.distance(shoulder);
-        if it.carried && !game.tin_waits(i) || it.planted || wagon::towable(it.kind) || far > NOTICE {
+        if it.carried || it.planted || wagon::towable(it.kind) || far > NOTICE {
             return None;
         }
         let to = it.pos - eye;

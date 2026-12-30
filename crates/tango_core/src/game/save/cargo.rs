@@ -2,8 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Every loose thing on the island, what the claw has hold of, and the
-//! dinner tins.
+//! Every loose thing on the island, and what the claw has hold of.
 
 use crate::arm::{Arm, ArmSave, Held};
 use crate::cargo::{Item, ItemSave};
@@ -17,9 +16,6 @@ pub(super) struct Saved {
     pub(super) items: Vec<ItemSave>,
     #[serde(default)]
     arm: Option<ArmSave>,
-    /// For each tin: is dinner in it, and when that next changes.
-    #[serde(default)]
-    tins: Vec<(bool, Option<f64>)>,
 }
 
 impl Game {
@@ -27,7 +23,6 @@ impl Game {
         Saved {
             items: self.items.iter().map(Item::save).collect(),
             arm: Some(self.arm.save()),
-            tins: self.tins.iter().map(|t| (t.full, t.turns)).collect(),
         }
     }
 
@@ -49,12 +44,5 @@ impl Game {
             self.arm.restore(&ArmSave { held, ..*arm }, &self.items);
         }
         self.jetty_power = self.battery_in_cradle();
-        for t in 0..self.tins.len() {
-            let (full, turns) = saved.tins.get(t).copied().unwrap_or((t == 0, None));
-            self.tins[t].full = full;
-            self.tins[t].turns = turns;
-            let it = &mut self.items[self.tins[t].item];
-            it.carried = self.shelves.iter().any(|shelf| shelf[t].0.distance(it.pos) < 0.05);
-        }
     }
 }

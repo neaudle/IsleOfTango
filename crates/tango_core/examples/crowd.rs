@@ -25,7 +25,6 @@ fn main() {
     let asked: Vec<usize> = std::env::args().skip(2).filter_map(|n| n.parse().ok()).collect();
     for n in if asked.is_empty() { vec![today, 100, 300] } else { asked } {
         let mut game = new();
-        game.bot = None;
         people::crowd::fill(&mut game, n);
         game.clock = hour * 3600.0;
         game.sail();
@@ -50,7 +49,7 @@ fn main() {
             game.clock += STEP as f64 * TIME_RATE;
             game.sail();
             game.step_truck(&Default::default(), STEP);
-            let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, bot: None, bot_over: 0.0, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[] };
+            let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[] };
             let start = Instant::now();
             people::step(&mut game.people, &mut game.errands, around, STEP, &mut events);
             took.push(start.elapsed().as_secs_f64() * 1000.0);

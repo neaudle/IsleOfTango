@@ -77,7 +77,6 @@ fn every_doorstep_worth_the_name_has_a_side_a_wheel_can_meet() {
 fn a_new_rover_can_leave_the_depot_flat_out_on_any_lock() {
     for lock in [-1.0, -0.6, -0.3, 0.0, 0.3, 0.6, 1.0] {
         let mut game = crate::new_game();
-        game.bot = None;
         for tick in 0..60 * 6 {
             let steer = if tick < 60 { 0.0 } else { lock };
             game.tick(&Controls { throttle: 1.0, steer, ..Default::default() }, 1.0 / 60.0);

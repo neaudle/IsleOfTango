@@ -30,7 +30,7 @@ fn breach(play: &mut Play, cmd: &Cmd, ram: bool) -> Reply {
         .min_by(|&a, &b| world.obstacles[a].centre.xz().distance(door).total_cmp(&world.obstacles[b].centre.xz().distance(door)))
         .ok_or("they mind no lean-to")?;
     let o = &world.obstacles[ob];
-    let probe = |face: u8| Hole { ob, face, along: 0.0, t: 0.0, kmh: 0.0, by_bot: false, keeper: None, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: 1 };
+    let probe = |face: u8| Hole { ob, face, along: 0.0, t: 0.0, kmh: 0.0, keeper: None, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: 1 };
     let clear = |face: u8| {
         let h = probe(face);
         let (sill, out) = (h.sill(o), h.facing(o).0);
@@ -50,7 +50,7 @@ fn breach(play: &mut Play, cmd: &Cmd, ram: bool) -> Reply {
     if ram {
         Ok((format!("Rover set down 14 m out from {}, facing it.", walls::name(&play.game, ob)), 1.0))
     } else {
-        play.game.break_wall(ob, face, 0.0, 20.0, false).ok_or("that wall is already holed")?;
+        play.game.break_wall(ob, face, 0.0, 20.0).ok_or("that wall is already holed")?;
         Ok((format!("A hole in {}.", walls::name(&play.game, ob)), 1.0))
     }
 }

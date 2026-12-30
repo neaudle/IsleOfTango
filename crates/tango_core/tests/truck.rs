@@ -34,7 +34,7 @@ fn stride(game: &mut Game) {
     game.clock += DT as f64 * 30.0;
     game.sail();
     game.step_truck(&Controls::default(), DT);
-    let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, bot: None, bot_over: 0.0, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[] };
+    let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[] };
     people::step(&mut game.people, &mut game.errands, around, DT, &mut Vec::new());
 }
 
@@ -53,7 +53,6 @@ fn named(game: &Game, name: &str) -> usize {
 #[test]
 fn a_day_of_the_truck_carries_people_about_their_business() {
     let mut game = at(5.0);
-    game.bot = None;
     let mut runs: Vec<(usize, f64, Vec<&str>)> = Vec::new();
     let mut ends = Vec::new();
     stride(&mut game);
@@ -99,7 +98,6 @@ fn a_day_of_the_truck_carries_people_about_their_business() {
 /// right of the line some way ahead of the truck.
 fn on_the_road(off: f32) -> Game {
     let mut game = at(12.27);
-    game.bot = None;
     game.tick(&Controls::default(), 0.1);
     let from = truck(&game).pos.xz();
     let way = game.world.route(from, truck::stop(SLIP));

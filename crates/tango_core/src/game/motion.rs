@@ -7,14 +7,12 @@ use crate::game::events::FerryEvent::{Boarded, Landed, Sailed};
 use crate::game::events::MotionEvent::{Dried, Flooded, Knock, Scuffed, Woke};
 use super::{Event, Game, sun_height};
 use crate::arm::ClawEvent;
-use crate::bot::{self, Bot, Load};
 use crate::cargo;
 use crate::chompy::{self, Task};
 use crate::ferry::{self, Ferry};
 use crate::ledger::Deed;
 use crate::people::{Bearing, Resident};
 use crate::rover::{Air, Controls, STEP};
-use crate::weather::Sky;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
 impl Game {
@@ -79,7 +77,6 @@ impl Game {
         };
         let riding = |p: Vec3| ferry::aboard(deck, p);
         let rover = riding(self.rover.pos);
-        let bot = self.bot.as_ref().is_some_and(|b| riding(b.rover.pos));
         let items: Vec<bool> = self.items.iter().map(|it| !it.carried && riding(it.pos)).collect();
         let people: Vec<bool> = self.people.iter().map(|p| p.outdoors() && riding(p.pos)).collect();
         let before = self.ferry;
@@ -112,9 +109,6 @@ impl Game {
         if rover {
             self.rover.pos += by;
         }
-        if let Some(b) = self.bot.as_mut().filter(|_| bot) {
-            b.rover.pos += by;
-        }
         for (it, on) in self.items.iter_mut().zip(items) {
             if on {
                 it.pos += by;
@@ -133,9 +127,6 @@ impl Game {
 
     pub(super) fn drive_arm(&mut self, input: &Controls) {
         self.arm.chompy.turned |= input.wrist != 0.0;
-        if let Task::Fetch(i) = self.arm.chompy.task {
-            self.reach_for(i);
-        }
         match chompy::step(&mut self.arm, &self.world, &self.rover, &self.items, STEP) {
             chompy::Does::Close => {
                 let after = self.arm.chompy.task;
@@ -157,11 +148,8 @@ impl Game {
         self.arm.drive(&self.world, &self.rover, input, load, STEP);
     }
 
-    pub(super) fn move_rovers_and_cargo(&mut self, input: &Controls, round: Load) {
-        match &mut self.bot {
-            Some(bot) => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover, &mut bot.rover], STEP),
-            None => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP),
-        }
+    pub(super) fn move_rover_and_cargo(&mut self, input: &Controls) {
+        cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP);
         self.pull_wagon();
         self.pull_winch();
         match self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
@@ -169,23 +157,11 @@ impl Game {
             Some(ClawEvent::Took(_) | ClawEvent::Tore) | None => {}
         }
         let sun = sun_height(self.minute_of_day());
-        let air = |sky: &Sky| Air { light: sun - sky.gloom(), wet: sky.wet, rain: sky.rain };
-        let (mut air, bot_air) = (air(&self.sky), air(&self.bot_sky));
+        let mut air = Air { light: sun - self.sky.gloom(), wet: self.sky.wet, rain: self.sky.rain };
         // Under an umbrella, whoever has hold of it.
         let indoors = self.world.hall_at(self.rover.pos.xz()).is_some();
         if self.umbrellas.over_lens || indoors {
             air.rain = 0.0;
-        }
-        let (minute, day) = (self.minute_of_day(), self.day());
-        // The other cooler: solid to this one, and getting on with its day.
-        let mut met = 0.0;
-        if let Some(bot) = &mut self.bot {
-            met = bot::collide(&mut self.rover, &mut bot.rover);
-            let controls = bot.think(&self.world, minute, day, round, &self.rover, STEP);
-            bot.rover.step(&self.world, &controls, STEP, bot_air);
-            if !bot.rover.pos.is_finite() || !bot.rover.vel.is_finite() {
-                *bot = Bot::parked(&self.world);
-            }
         }
         self.rover.hauling = self.arm.bite.filter(|_| input.reach != 0.0).map(|b| {
             let ahead = (Vec3::from(b.at) - self.rover.pos).dot(self.rover.forward());
@@ -207,13 +183,6 @@ impl Game {
         }
         self.kit.fuel_ml = self.rover.engine.fuel_ml;
         self.rover.also_draw(self.winch.draw_w);
-        if met > self.rover.knock
-            && let Some(bot) = &self.bot
-        {
-            // The other cooler's corner, wherever it came in from.
-            self.rover.knock_at = Some(self.rover.rot.inverse() * (bot.rover.pos - self.rover.pos));
-        }
-        self.rover.knock = self.rover.knock.max(met);
         self.strike();
         self.wear.step(&self.rover, if indoors { 0.0 } else { self.sky.rain }, self.sky.wet, STEP);
         cargo::integrate(&mut self.items, STEP);

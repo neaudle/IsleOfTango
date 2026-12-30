@@ -62,7 +62,7 @@ const SIDE: usize = SQUARES * POINTS;
 pub struct Blades {
     /// What the grass parts round: x z, how wide, and whether it is there.
     #[uniform(99)]
-    bodies: [Vec4; 2],
+    body: Vec4,
     #[uniform(100)]
     air: Air,
     #[texture(101, visibility(vertex, fragment))]
@@ -119,7 +119,7 @@ fn setup(mut commands: Commands, grain: Res<Grain>, mut images: ResMut<Assets<Im
         let material = materials.add(Grass {
             // Seen from both sides, and lit like the ground it stands on from either.
             base: StandardMaterial { base_color: Color::WHITE, perceptual_roughness: 0.9, reflectance: 0.15, cull_mode: None, ..default() },
-            extension: Blades { bodies: default(), air: default(), pressed: pressed.clone(), cloud: grain.cloud.clone(), cover: grain.cover.clone(), reach: sort.1 },
+            extension: Blades { body: default(), air: default(), pressed: pressed.clone(), cloud: grain.cloud.clone(), cover: grain.cover.clone(), reach: sort.1 },
         });
         (Squares::new(sort.0, sort.1), sort, material)
     });
@@ -342,14 +342,14 @@ fn lie(world: Res<crate::Island>, focus: Res<Focus>, mut turf: ResMut<Turf>, mut
 }
 
 fn blow(play: Res<crate::Play>, air: Res<Air>, turf: Res<Turf>, mut materials: ResMut<Assets<Grass>>) {
-    let body = |at: Vec3| Vec4::new(at.x, at.z, 0.36, 1.0);
-    let bodies = [body(play.game.shown_rover().0), play.game.bot.as_ref().map_or(Vec4::ZERO, |bot| body(bot.rover.pos))];
+    let at = play.game.shown_rover().0;
+    let body = Vec4::new(at.x, at.z, 0.36, 1.0);
     // Rain darkens it with the ground.
     let k = 1.0 - 0.3 * air.cover.w;
     for (_, _, material) in &turf.sorts {
         let Some(grass) = materials.get_mut(material) else { continue };
         grass.extension.air = *air;
-        grass.extension.bodies = bodies;
+        grass.extension.body = body;
         grass.base.base_color = Color::srgb(k, k, k);
     }
 }

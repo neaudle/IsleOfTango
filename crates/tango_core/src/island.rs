@@ -164,23 +164,6 @@ pub const DISH: Vec2 = Vec2::new(2945.5, 2278.8);
 const DISH_BOX: Vec2 = Vec2::new(2942.6, 2275.6);
 /// The village's set, on the edge of the depot yard with its face to it.
 pub(crate) const TELLY: Vec2 = Vec2::new(2606.4, 2365.5);
-/// The two dinner tins in [`stock()`], by tag: one goes up the hill full each
-/// afternoon, the other comes down empty.
-pub const TINS: [&str; 2] = ["dinner-tin", "spare-tin"];
-
-/// The crates the tins stand on between journeys: Maro's sorting crate in
-/// the depot yard and a box by the relay.
-const DEPOT_SHELF: Vec2 = Vec2::new(2589.2, 2376.2);
-const MAST_SHELF: Vec2 = Vec2::new(2843.9, 1660.2);
-
-/// Where a tin stands on a shelf, and where somebody stands to reach it.
-/// Each tin has its own place, so two can stand side by side.
-pub fn tin_shelf(world: &World, mast: bool, slot: usize) -> (Vec3, Vec2) {
-    let near = if mast { MAST_SHELF } else { DEPOT_SHELF };
-    let top = crate_top(world, near) + Vec3::Y * (ItemKind::Tin.build().0.y - ItemKind::Parcel.build().0.y);
-    let at = top + Vec3::X * (slot as f32 - 0.5) * 0.19;
-    (at, top.xz() + if mast { Vec2::new(0.95, 0.0) } else { Vec2::new(0.05, 1.0) })
-}
 /// The rescue hut on the first shelf of the Saddle Road, and the way its door faces.
 const HUT_AT: Vec2 = Vec2::new(2810.2, 2054.5);
 const HUT_YAW: f32 = -0.29;
@@ -1160,7 +1143,6 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     stand(Look::Bunker, 2840.5, 1650.0, Vec3::new(3.0, 1.1, 2.2), std::f32::consts::FRAC_PI_2, 0);
     stand(Look::Relay, RELAY.x, RELAY.y, Vec3::new(0.16, 2.7, 0.16), 0.3, 0);
     stand(Look::Crate, 2845.0, 1657.7, Vec3::new(0.32, 0.26, 0.32), 0.7, 1);
-    stand(Look::Crate, MAST_SHELF.x, MAST_SHELF.y, Vec3::new(0.3, 0.2, 0.3), 0.3, 2);
     // A skiff up on trestles for the winter's work, and a box for the tools.
     stand(Look::Skiff, SKIFF.x, SKIFF.y, Vec3::new(0.74, 0.52, 2.2), 0.1, 0);
     stand(Look::Crate, 2639.4, 2455.4, Vec3::new(0.3, 0.3, 0.3), 0.4, 2);

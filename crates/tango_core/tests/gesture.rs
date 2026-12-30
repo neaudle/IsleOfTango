@@ -7,7 +7,6 @@
 //! and answered by whoever was placed to see.
 
 use crate::shared_island as island;
-use tango_core::game::events::BotEvent::BotAnswered;
 use tango_core::game::events::PeopleEvent::{Answered, Met};
 use tango_core::game::{Event, Game};
 use tango_core::gesture::Gesture;
@@ -54,7 +53,6 @@ fn who(game: &Game, name: &str) -> usize {
 /// radians away from facing them, with the first hello over and done.
 fn beside(name: &str, offset: Vec2, turn: f32) -> (Game, usize) {
     let mut game = Game::in_world(island(), island::START, 0.0);
-    game.bot = None;
     let i = who(&game, name);
     let at = game.people[i].at() + offset;
     game.place_rover(at, people::heading_to(-offset) + turn);
@@ -123,7 +121,6 @@ fn no_lamp_bar_no_flash() {
 #[test]
 fn driving_and_parking_say_nothing() {
     let mut game = Game::in_world(island(), island::START, island::START_HEADING);
-    game.bot = None;
     // Off down the yard, a hard stop, back a little, and on again.
     for (throttle, steer, seconds) in [(1.0, 0.0, 2.0), (-1.0, 0.0, 1.6), (1.0, 0.6, 2.0), (1.0, -0.6, 2.0), (0.0, 0.0, 1.0)] {
         run(&mut game, Controls { throttle, steer, ..Default::default() }, seconds);
@@ -141,14 +138,4 @@ fn a_rover_on_its_side_cannot_nod() {
     make(&mut game, Gesture::Nod);
     make(&mut game, Gesture::Wiggle);
     assert_eq!(game.body.last(), None);
-}
-
-#[test]
-fn the_depot_cooler_says_hello_back() {
-    let mut game = Game::in_world(island(), island::START, 0.0);
-    let at = game.bot.as_ref().unwrap().at();
-    game.place_rover(at + Vec2::new(3.0, 0.0), 0.0);
-    run(&mut game, Controls::default(), 1.0);
-    let seen = make(&mut game, Gesture::Wiggle);
-    assert!(seen.contains(&Event::Bot(BotAnswered)), "{seen:?}");
 }

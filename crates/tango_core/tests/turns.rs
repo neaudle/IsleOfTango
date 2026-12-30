@@ -15,7 +15,6 @@ use tango_core::rover::Controls;
 fn island() -> Game {
     let mut game = crate::new_game();
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
-    game.bot = None;
     game.clock = 5.0 * 86_400.0 + 9.4 * 3600.0;
     game.sail();
     people::settle(&mut game.people, &game.errands, &game.world, game.clock);

@@ -8,7 +8,6 @@
 pub mod arm;
 pub mod belts;
 pub mod board;
-pub mod bot;
 pub mod cargo;
 pub mod chompy;
 pub mod drift;

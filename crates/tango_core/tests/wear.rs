@@ -23,7 +23,6 @@ use tango_core::world::{Look, Surface, World};
 
 fn game_at(at: Vec2, heading: f32) -> Game {
     let mut game = Game::in_world(island(), at, heading);
-    game.bot = None;
     game.force_sky(Some(Sky::FAIR));
     game
 }
