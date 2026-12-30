@@ -16,6 +16,7 @@ mod bump;
 mod cargo;
 mod chompy;
 mod driving;
+mod fences;
 mod football;
 mod garden;
 mod gesture;

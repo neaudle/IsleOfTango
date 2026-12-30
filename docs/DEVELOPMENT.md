@@ -286,7 +286,21 @@ before editing generated registrations.
   The second work is the bridge at the Gut. Its boards want no nails (`Work::nailed`): one let go
   of on the deck slides along into the nearest gap (`SLIDES_IN`), and `tango_game/src/chomp.rs` has
   Chompy put it down as near to one as he can reach.
-  Another work goes in `works::all`. Still to do: boards that a gale loosens, and rain that is not drawn under a roof.
+  Another work goes in `works::all`. Still to do: a gale loosening these boards as it does a fence's, and rain that is not drawn under a roof.
+- [`fences.rs`](../crates/tango_core/src/fences.rs) is things that break and get mended. A garden
+  fence is `Look::Paling` posts (drawn by `fence_view.rs`) and `ItemKind::Plank` boards between
+  them. A `Bay` is where a board goes, worked out from the island; a `Rail` is what changes and is
+  saved: the board that is up and what is left of its nails. A rover, a trailer or a long gale has
+  one off, and then it is an ordinary loose board and the gap is open to wheels and feet
+  (`World::there`). By day and in the dry somebody from the house nails up whatever board lies within
+  `HERE`, so one brought from elsewhere will do. If they know it was the rover (`Deed::Broken`)
+  they are wary of it until they hear of a good turn, which bringing them a board is.
+  `Fences::nailed` says which items are up; anything that hands out loose boards must leave those alone.
+  Something else that breaks wants the same three parts: a place, what holds it, and an `Errands`.
+  Check with `cargo test -p tango_core fences::` and the `fences` example.
+  Still to do: a sound for the crack and the hammer, neighbours who help, and the time it takes. The
+  280 boards are items like any other, and `lapse` is about a quarter slower with them. Probably that is
+  every pass over the items going by each one. Not proved: try a list of the items that are loose.
 - [`hearth.rs`](../crates/tango_core/src/hearth.rs) is the evening fire and its wood. Every length
   of driftwood is an item: burnt ones go out to sea and come back on `STRAND` (`flotsam.rs`). `see_to_wood` hands out the walking and stacking as chores, and a load off the rover
   is treated the same as an armful. `Hearth::wood` sets the flames, the light and who comes: with

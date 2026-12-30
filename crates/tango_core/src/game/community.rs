@@ -61,6 +61,7 @@ impl Game {
             held == Some(i) || r.spec.over_lid(q) && items[i].vel.distance(r.vel) < 1.0 || trailer.is_some_and(|t| t.holds(items[i].pos))
         };
         people::thanks::credit(&mut self.items, r, aboard, STEP);
+        self.fences.no_favour(&mut self.items, held);
         self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, &self.lamplight, self.clock, STEP);
         self.umbrellas.step(&self.world, &self.weather, &mut self.people, &mut self.items, r, aboard, self.clock, STEP);
         self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock);

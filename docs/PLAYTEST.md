@@ -15,6 +15,7 @@ cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example lapse -- 8
 cargo run --release -p tango_core --example wood -- 3
 cargo run --release -p tango_core --example larder -- 2
+cargo run --release -p tango_core --example fences -- 2
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example tow
@@ -36,6 +37,8 @@ houses, on the shore and at sea. A few houses run out of an evening and nearly a
 again by the next afternoon. Run it after changing how much is burnt or washed in.
 `larder DAYS` does the same for cabbages and umbrellas: how many are ripe and on tables, how
 many households have had one.
+`fences DAYS` lists the gardens with a fence and who lives there, then the boards that are off and
+the wind every three island hours. One or two off at a time is usual, and a night is as long as one stays off.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
 surface, and finds the steepest slope it climbs there. Run it before and after touching
 the rover. `feel road NAME [CRUISE]` drives one road both ways and says how fast it
@@ -164,6 +167,10 @@ commands below are shown in individual code spans.
 - `wood NAME LENGTHS` puts that many lengths (0 to 6) on the woodpile of the house somebody lives in,
   and says where it and the door are. The `cold` report lists who has none, and whose fire they
   are sat at instead.
+- `fence NAME [METRES]` puts the rover square on to the garden fence of the house somebody lives in.
+  Then `cinema off` and `keys W 1.5` goes through it. Drive off again, or they cannot get at the
+  board. The `fences` report counts the boards and lists each gap and whose it is. Boards that are up
+  are left out of `cargo`. Their tags are `rail-0` and on.
 - `weather rain`, `weather fair` and `weather auto` hold the sky or let it go again.
   The river is up at once in held rain.
 - `topple [DEGREES]` rolls the rover to its right, onto its side unless told how far. Then

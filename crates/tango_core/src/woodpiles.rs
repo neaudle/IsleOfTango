@@ -242,7 +242,7 @@ impl Game {
     }
 
     /// Somebody of this household who could go and see to it.
-    fn spare_hands(&self, errands: &Errands, house: usize, fit: impl Fn(&Resident) -> bool) -> Option<usize> {
+    pub(crate) fn spare_hands(&self, errands: &Errands, house: usize, fit: impl Fn(&Resident) -> bool) -> Option<usize> {
         (0..self.people.len()).find(|&i| {
             let p = &self.people[i];
             p.house == Some(house)

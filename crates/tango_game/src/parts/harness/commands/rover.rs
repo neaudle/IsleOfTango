@@ -19,6 +19,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "fit" => fit(play, cmd),
         "weather" => weather(play, cmd),
         "wood" => wood(play, cmd),
+        "fence" => fence(play, cmd),
         _ => return None,
     })
 }
@@ -88,6 +89,21 @@ fn tagged(play: &Play, cmd: &Cmd) -> Result<usize, String> {
         let tags: Vec<_> = play.game.items.iter().filter(|it| !it.fitted).map(|it| it.tag).filter(|tag| !tag.is_empty()).collect();
         format!("name one of {}", tags.join(", "))
     })
+}
+
+/// `fence NAME [METRES]` stands the rover square to the garden fence of whoever that is.
+fn fence(play: &mut Play, cmd: &Cmd) -> Reply {
+    let name = cmd.words.get(1).ok_or("fence NAME [METRES]")?;
+    let game = &mut play.game;
+    let p = game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or(format!("nobody is called {name}"))?;
+    let metres = cmd.number(2).unwrap_or(5.0);
+    // The nearest thing to the middle of the front of it.
+    let bays = game.fences.bays.iter().filter(|b| Some(b.house) == p.house && game.world.obstacles[b.ob].tint == 0);
+    let put = bays.map(|b| b.put).min_by(|a, b| a.at.xz().distance(p.door).total_cmp(&b.at.xz().distance(p.door))).ok_or(format!("{name} has no fence"))?;
+    let out = (put.stand - put.at.xz()).normalize();
+    let at = put.at.xz() + out * metres;
+    game.place_rover(at, (-out.x).atan2(out.y));
+    Ok((format!("Facing the fence at {:.0},{:.0}, {metres} m off.", put.at.x, put.at.z), 0.5))
 }
 
 /// `bring TAG` lays a loose thing on the ground just off the rover's nose.

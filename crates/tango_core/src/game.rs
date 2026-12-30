@@ -75,6 +75,9 @@ pub struct Game {
     pub(crate) works_timer: f32,
     /// Where there is a street lamp burning just now (`lamps.rs`).
     pub lamplight: Vec<Vec2>,
+    /// The garden fences, and who is mending them.
+    #[serde(default)]
+    pub fences: crate::fences::Fences,
     /// Who is putting up which board.
     pub(crate) building: crate::errand::Errands,
     /// The evening fire, and the wood for it.
@@ -110,7 +113,11 @@ impl Game {
         let people = if world.places.is_empty() { Vec::new() } else { island::people(&world) };
         let lived_in = !world.places.is_empty();
         let mut items = if lived_in { island::stock(&world) } else { Vec::new() };
+        let bays = crate::fences::Bay::all(&world, &people);
+        let first = items.len();
+        items.extend(crate::fences::boards(&bays));
         let mut game = Game {
+            fences: crate::fences::Fences::new(&world, bays, first),
             kickabouts: crate::people::kickabout::Kickabouts::new(&world),
             otters: crate::otters::Otters::new(&world),
             shopping: crate::people::shopping::Shopping::new(&world, &people),
@@ -300,6 +307,7 @@ impl Game {
         }
         self.drive_arm();
         self.step_works();
+        self.meet_fences();
         self.move_rover_and_cargo(input);
 
         // Residents see the result of the move.

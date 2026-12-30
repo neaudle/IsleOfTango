@@ -34,7 +34,9 @@ struct In(#[serde(with = "Game")] Game);
 
 const LEGACY: &str = "Tango island 17\n";
 const PREVIOUS: &str = "Tango island 18\n";
-const HEADER: &str = "Tango island 19\n";
+/// Before there were garden fences.
+const UNFENCED: &str = "Tango island 19\n";
+const HEADER: &str = "Tango island 20\n";
 
 mod homes;
 use homes::Addresses;
@@ -53,7 +55,7 @@ fn encode(game: &Game, addresses: Option<&Addresses>) -> Result<String, String> 
 }
 
 pub fn resume(data: &str) -> Result<Game, String> {
-    let header = [HEADER, PREVIOUS, LEGACY].into_iter().find(|h| data.starts_with(h)).ok_or("unrecognized island save")?;
+    let header = [HEADER, UNFENCED, PREVIOUS, LEGACY].into_iter().find(|h| data.starts_with(h)).ok_or("unrecognized island save")?;
     let body = &data[header.len()..];
     let (check, body) = body.split_once('\n').ok_or("incomplete island save")?;
     if check != format!("{:08x}", crc32fast::hash(body.as_bytes())) {
@@ -71,7 +73,17 @@ pub fn resume(data: &str) -> Result<Game, String> {
     // These names and tags are references to authored content. Reattach
     // them from the island, then check that every identity still matches.
     let people = island::people(world);
-    let items = island::stock(world);
+    let mut items = island::stock(world);
+    let bays = crate::fences::Bay::all(world, &people);
+    let first = items.len();
+    items.extend(crate::fences::boards(&bays));
+    if header != HEADER && game.fences.rails.is_empty() {
+        // Somebody has been busy with a hammer since.
+        game.items.extend(crate::fences::boards(&bays));
+        game.fences = crate::fences::Fences::new(world, bays, first);
+    } else {
+        game.fences.bind(world, bays)?;
+    }
     game.woodpiles.yards = crate::woodpiles::Yard::all(world, &people).into();
     let shopping = Shopping::new(world, &people);
     let umbrellas = Umbrellas::new(world, &people);
@@ -103,7 +115,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
     }
     game.see_what_is_laid();
     // Check the original representation before translating any indices.
-    if header != HEADER {
+    if header == PREVIOUS || header == LEGACY {
         // Used kelp used to wait with the spare cabbage seeds. Recover the
         // old wood and kelp queues from the items themselves.
         for it in &mut game.items {
@@ -112,7 +124,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
             }
         }
         game.flotsam = crate::flotsam::Flotsam::new(&game.items, game.clock);
-    } else if encode(&game, addresses.as_ref())? != data {
+    } else if header == HEADER && encode(&game, addresses.as_ref())? != data {
         return Err("save no longer matches this island".into());
     }
     // Version 17 assumed the same obstacle and rack order.
@@ -122,6 +134,18 @@ pub fn resume(data: &str) -> Result<Game, String> {
     };
     addresses.bind(&mut game, &people, &shopping)?;
     Ok(game)
+}
+
+#[test]
+fn an_island_from_before_the_fences_gets_them() {
+    let mut game = Game::new(42);
+    let whole = game.items.len();
+    game.items.truncate(whole - game.fences.rails.len());
+    game.fences = Default::default();
+    let old = snapshot(&game).unwrap();
+    let body = &old[HEADER.len()..];
+    let restored = resume(&format!("{UNFENCED}{body}")).unwrap();
+    assert_eq!((restored.items.len(), restored.fences.gaps()), (whole, 0));
 }
 
 #[test]

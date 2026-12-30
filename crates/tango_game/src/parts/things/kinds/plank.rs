@@ -13,7 +13,19 @@ impl Drawn for View {
     fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, thing: &Thing) {
         let h = thing.half;
         let n = thing.tag.bytes().last().unwrap_or(0) as usize;
-        let wood = [0xa79a83, 0xb8a88a, 0x94897a, 0xc0ae8c][n % 4];
+        // Out of a garden fence: whitewashed once, and the rain has had most of that.
+        if let Some(k) = thing.tag.strip_prefix("rail-").and_then(|k| k.parse::<usize>().ok()) {
+            let wood = [0xcfc8b6, 0xb9b09c, 0xc6bda8, 0xa99f8b, 0xd6d0c0][k * 7 % 5];
+            let mut nails = Mesh::from(Cuboid::new(0.0, 0.0, 0.0));
+            for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                let nail = block(0.014, h.y * 2.0 + 0.005, 0.014).translated_by(Vec3::new(x * h.x * 0.55, 0.0, z * (h.z - 0.03)));
+                nails.merge(&nail).expect("nails are all alike");
+            }
+            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, wood, 0.95), Transform::IDENTITY);
+            part(commands, meshes, root, nails, paint(materials, 0x4a3a2e, 1.0), Transform::IDENTITY);
+            return;
+        }
+        let wood =[0xa79a83, 0xb8a88a, 0x94897a, 0xc0ae8c][n % 4];
         part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, wood, 0.95), Transform::IDENTITY);
         // Most of them were a boat or a wall once.
         let coat = [Some(0x3f7f8c), None, Some(0xb5523a), Some(0xd9b04a), None][n % 5];

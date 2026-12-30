@@ -79,7 +79,7 @@ pub fn mood(p: &Resident) -> Mood {
             (true, _) => Mood::Delighted,
             (_, true) if (talk.t * 6.3).sin() + (talk.t * 3.7).sin() > 0.0 => Mood::Telling,
             // Hearing of somebody run down is no laughing matter. Anything odd lifts an eyebrow.
-            _ if !talk.mine && talk.tale.is_some_and(|n| n.deed == Deed::Knocked) => Mood::Doubtful,
+            _ if !talk.mine && talk.tale.is_some_and(|n| matches!(n.deed, Deed::Knocked | Deed::Broken)) => Mood::Doubtful,
             _ if !talk.mine && talk.tale.is_some_and(|n| n.deed.comic()) => Mood::Curious,
             _ => Mood::Warm,
         };

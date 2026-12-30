@@ -231,7 +231,14 @@ fn set_down(p: &mut Resident, a: &mut Around, t: f32, dt: f32) -> f32 {
         let end = it.pos + if long.dot(p.pos - it.pos) > 0.0 { long } else { -long };
         let knock = if t > 0.9 { 0.05 * (t * 15.0).sin() } else { 0.0 };
         p.gaze = Some(end);
-        p.reach = Some(end - Vec3::Y * (0.05 + knock));
+        // From underneath, or from the front of one that stands on its edge.
+        let face = it.rot * Vec3::Y;
+        let near = if face.y.abs() > 0.5 {
+            -Vec3::Y * (0.05 + knock)
+        } else {
+            face * face.dot(p.pos - it.pos).signum() * (0.17 + knock)
+        };
+        p.reach = Some(end + near);
     }
     if t > 1.0 + fix {
         it.pos = bench;

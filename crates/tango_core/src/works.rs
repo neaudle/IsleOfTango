@@ -132,7 +132,8 @@ impl Work {
     /// The board, or whatever it wants, that is up in this place.
     pub fn board(&self, place: usize, items: &[Item]) -> Option<usize> {
         let put = &self.places[place];
-        items.iter().position(|it| it.kind == self.wants && it.carried && it.pos.distance(put.at) < 0.01)
+        // Nearly everything is somewhere else altogether, and this is asked a great deal.
+        items.iter().position(|it| (it.pos.x - put.at.x).abs() < 0.01 && it.kind == self.wants && it.carried && it.pos.distance(put.at) < 0.01)
     }
 
     /// How many are up.
@@ -183,6 +184,10 @@ impl Game {
             if !(cell || it.kind == ItemKind::Plank) || it.carried || it.asleep && cell || it.vel.length() > 2.5 || self.aboard(i) {
                 continue;
             }
+            // Too far off any place at all, before asking which of them are free.
+            if !self.works.iter().any(|w| w.takes(it.kind) && w.places.iter().any(|p| p.at.distance_squared(it.pos) < SLIDES_IN.length_squared())) {
+                continue;
+            }
             let Some(put) = self.free_place(it.kind, it.pos) else { continue };
             // Either end first, and either way up.
             let (long, flat) = ((it.rot * Vec3::Z).dot(put.lie * Vec3::Z).abs(), (it.rot * Vec3::Y).y.abs());
@@ -228,12 +233,14 @@ impl Game {
         }
         self.works_timer = crate::hearth::BEAT;
         self.chores.clear();
+        self.step_fences(crate::hearth::BEAT);
         self.see_what_is_laid();
         self.see_lamps();
         // One that is up nowhere was let go of half way there.
+        let nailed = self.fences.nailed(self.items.len());
         for i in 0..self.items.len() {
             let it = &self.items[i];
-            let loose = matches!(it.kind, ItemKind::Plank | ItemKind::Cell) && it.carried && !it.fitted && !self.flotsam.has(i) && !self.people.iter().any(|p| p.carrying == Some(i));
+            let loose = matches!(it.kind, ItemKind::Plank | ItemKind::Cell) && it.carried && !it.fitted && !nailed[i] && !self.flotsam.has(i) && !self.people.iter().any(|p| p.carrying == Some(i));
             if loose && !self.works.iter().any(|w| (0..w.places.len()).any(|k| w.board(k, &self.items) == Some(i))) {
                 self.items[i].carried = false;
                 self.items[i].wake();
@@ -264,7 +271,7 @@ impl Game {
             let gap = |i: &usize| self.items[*i].pos.xz().distance(work.centre);
             let lies = |i: &usize| {
                 let it = &self.items[*i];
-                it.kind == work.wants && !it.carried && it.vel.length() < 0.35 && gap(i) < NEARBY && (still || !self.aboard(*i)) && !self.building.spoken(*i)
+                it.kind == work.wants && !it.carried && it.vel.length() < 0.35 && gap(i) < NEARBY && (still || !self.aboard(*i)) && !self.building.spoken(*i) && !self.fences.claims(it.pos)
             };
             let Some(item) = (0..self.items.len()).filter(lies).min_by(|a, b| gap(a).total_cmp(&gap(b))) else { continue };
             // Nobody is called out of the house for it.

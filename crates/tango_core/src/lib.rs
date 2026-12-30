@@ -10,6 +10,7 @@ pub mod atlas;
 pub mod cargo;
 pub mod chompy;
 mod errand;
+pub mod fences;
 pub mod fires;
 pub mod flotsam;
 pub mod garden;
