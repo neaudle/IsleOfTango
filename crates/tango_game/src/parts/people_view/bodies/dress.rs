@@ -43,6 +43,11 @@ pub fn ankle(b: &Build) -> f32 {
     pattern(b).ankle
 }
 
+/// Whether anything they have on hangs clear of their legs.
+pub fn skirted(b: &Build) -> bool {
+    pattern(b).hem < 4.3 || matches!(b.extra, Extra::Apron(_))
+}
+
 /// One shape cut off by another, with the edge turned under.
 fn hemmed(shape: f32, by: f32) -> f32 {
     -join(-shape, -by, 0.09)
@@ -55,6 +60,13 @@ fn cloth(form: &Form, p: Vec3, grow: f32) -> f32 {
 
 /// The same, coming down to `hem`, for things worn over it.
 fn hang(form: &Form, p: Vec3, grow: f32, hem: f32) -> f32 {
+    let (q, cut) = (fold(p), pattern(form.b));
+    let body = hemmed(draped(form, p, hem) - grow, hem - p.y).max(p.y - 8.62);
+    join(body, form.arm(q, cut.loose + 0.02 + grow, cut.sleeve), 0.26)
+}
+
+/// Round the body, without the sleeves and before it is cut off at `hem`.
+fn draped(form: &Form, p: Vec3, hem: f32) -> f32 {
     let (q, k, cut) = (fold(p), form.k, Pattern { hem, ..pattern(form.b) });
     let fall = ((6.0 - p.y) / (6.0 - cut.hem)).clamp(0.0, 1.0);
     // Below the waist it hangs in folds, deeper the further it falls.
@@ -62,9 +74,42 @@ fn hang(form: &Form, p: Vec3, grow: f32, hem: f32) -> f32 {
     let skirt = taper(q, Vec3::new(0.0, 6.1, 0.0), Vec3::new(0.0, cut.hem - 0.4, 0.04), 0.86 * k, 1.02 * k * cut.flare, 1.0) - folds;
     let body = join(form.trunk(q) - cut.loose, skirt - 0.05, 0.3);
     // Over the tops of the legs, not through them.
-    let body = join(body, form.leg(q, cut.loose + 0.09, 1.0), 0.5) - grow;
-    let body = hemmed(body, cut.hem - p.y).max(p.y - 8.62);
-    join(body, form.arm(q, cut.loose + 0.02 + grow, cut.sleeve), 0.26)
+    join(body, form.leg(q, cut.loose + 0.09, 1.0), 0.5)
+}
+
+/// How far out from the middle of somebody their clothes come, for things to
+/// lie on: at heights from `LOW` to `HIGH`, and round from the front to the back.
+pub struct Girth([[f32; 9]; 9]);
+
+impl Girth {
+    const LOW: f32 = 4.4;
+    const HIGH: f32 = 8.4;
+
+    pub fn of(b: &Build) -> Girth {
+        let (form, hem) = (Form::new(b, false, 1.0), pattern(b).hem);
+        Girth(std::array::from_fn(|i| {
+            let y = Self::LOW + (Self::HIGH - Self::LOW) * i as f32 / 8.0;
+            std::array::from_fn(|j| {
+                let (s, c) = (j as f32 / 8.0 * std::f32::consts::PI).sin_cos();
+                // In from outside until there is cloth, or a scarf wound round the neck.
+                let mut r = 3.6;
+                for _ in 0..24 {
+                    r -= 0.8 * draped(&form, Vec3::new(s * r, y, -c * r), hem);
+                }
+                r.clamp(if i == 8 { 0.85 } else { 0.3 }, 3.6)
+            })
+        }))
+    }
+
+    /// How far out it is on the side of them that `p` is.
+    pub fn at(&self, p: Vec3) -> f32 {
+        let up = ((p.y - Self::LOW) / (Self::HIGH - Self::LOW)).clamp(0.0, 1.0) * 8.0;
+        let round = p.x.abs().atan2(-p.z) / std::f32::consts::PI * 8.0;
+        let (i, j) = ((up as usize).min(7), (round as usize).min(7));
+        let across = |row: &[f32; 9]| row[j] + (row[j + 1] - row[j]) * (round - j as f32);
+        let (under, over) = (across(&self.0[i]), across(&self.0[i + 1]));
+        under + (over - under) * (up - i as f32)
+    }
 }
 
 /// Rolled or bound edges: at the cuffs, the hem and the neck.
@@ -206,8 +251,7 @@ pub fn clothes(form: &Form) -> Skin {
             };
             let stripe = |v: f32| wool.lerp(wool * 0.55, ease(0.3, 0.5, (v * 7.0).sin()));
             lay(&wrap, &|p| stripe(p.x.atan2(p.z) * 1.6), Vec3::new(-1.0, 8.1, -1.1), Vec3::new(1.0, 9.3, 0.95), 0.06);
-            let end = |p: Vec3| hemmed(cloth(form, p, 0.15), patch(p, Vec3::new(0.36, 7.55, -1.5), Vec3::new(0.21, 0.95, 1.4)));
-            lay(&end, &|p| stripe(p.y * 2.0), Vec3::new(-0.2, 6.4, -deep), Vec3::new(0.9, 8.7, 0.1), 0.06);
+            // Its ends are in `loose`, and hang from here.
             let knot = Vec3::new(0.34, 8.42, -0.78);
             lay(&|p| ball(p, knot, Vec3::new(0.24, 0.22, 0.18)), &|_| wool, knot - 0.4, knot + 0.4, 0.06);
         }

@@ -11,6 +11,7 @@
 
 mod bodies;
 mod figures;
+mod loose;
 mod momentum;
 
 use crate::rest::{Settle, in_detail, unseen};
@@ -64,6 +65,10 @@ pub enum Bone {
     /// All of them but the thumb, from the knuckles.
     Fingers(i8),
     Tail(usize),
+    /// One end of a scarf, and how far down it.
+    Scarf(usize, usize),
+    /// The front, the back and the sides of a skirt.
+    Hem(usize),
 }
 
 /// How big the head is drawn for the body: a child's is most of them.
@@ -111,7 +116,7 @@ fn arrive(mut commands: Commands, play: Res<crate::Play>, mut made: ResMut<Made>
 
         // Everything on the head is made in `faces`.
         let head = commands.spawn((Bone::Head, Transform::IDENTITY, Visibility::Inherited, ChildOf(root))).id();
-        let skull = crate::faces::build(&mut commands, &mut meshes, &plain, &mut inks, root, head, &b, p.young, [rough[0].clone(), rough[1].clone()], sheets);
+        let skull = crate::faces::build(&mut commands, &mut meshes, &plain, &mut inks, &mut binds, root, head, &b, p.young, [rough[0].clone(), rough[1].clone()], sheets);
         commands.entity(root).insert(Figure::new(sitter, skull.into_iter().chain(bodies).collect(), rough));
     }
 }
@@ -642,8 +647,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
 
 }
 
-/// The tail and the ears go where the finished pose has thrown them.
-fn settle_ends(p: &Resident, gait: &mut Momentum, turn: Quat, dt: f32, out: &mut [(Bone, Transform)]) {
+/// The tail, the ears and all that hangs loose go where the finished pose
+/// has thrown them.
+fn settle_ends(p: &Resident, gait: &mut Momentum, turn: Quat, dt: f32, out: &mut Vec<(Bone, Transform)>) {
     let b = &p.build;
     let mut tail = [Transform::IDENTITY; TAIL];
     for (bone, at) in out.iter() {
@@ -660,6 +666,7 @@ fn settle_ends(p: &Resident, gait: &mut Momentum, turn: Quat, dt: f32, out: &mut
             *at = tail[*i];
         }
     }
+    gait.hang(b, turn, dt, out);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -738,6 +745,10 @@ pub fn sync(
         let lived = dt * play.rate.clamp(1, 4) as f32;
         let gait = &mut puppet.momentum;
         gait.follow(p, &now, slope, lived);
+        // The same wind that takes their umbrellas.
+        let (weather, clock) = (&play.game.weather, play.game.clock);
+        let blows = weather.wind(clock) * (0.5 + 0.8 * weather.gust(clock, now.pos.xz()));
+        gait.wind = Vec3::new(blows.x, 0.0, blows.y);
         pose(p, puppet.clock, puppet.head, carried, gait, lived, &mut scratch);
         settle_ends(p, gait, Quat::from_rotation_y(-now.heading), lived, &mut scratch);
         if puppet.loose != p.body.is_some() {

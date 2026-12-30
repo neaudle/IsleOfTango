@@ -129,7 +129,7 @@ impl Skin {
     }
 
     /// Give every point the average of the faces round it, for shapes drawn by hand.
-    fn smooth(&mut self) {
+    pub fn smooth(&mut self) {
         self.normals = vec![Vec3::ZERO; self.points.len()];
         for f in self.faces.chunks_exact(3) {
             let [a, b, c] = [f[0] as usize, f[1] as usize, f[2] as usize];
@@ -141,6 +141,11 @@ impl Skin {
         for n in &mut self.normals {
             *n = n.normalize_or(Vec3::Y);
         }
+    }
+
+    /// Turn a closed shape the right way out if it was drawn inside out.
+    pub fn facing_out(&mut self) {
+        facing_out(self);
     }
 }
 
@@ -248,11 +253,15 @@ pub fn meet(shape: &impl Fn(Vec3) -> f32, from: Vec3, along: Vec3) -> Vec3 {
     p
 }
 
+/// How many times a lock is cut across below its root, and how many points
+/// go round each cut. They are counted from the root down.
+pub const LOCK: (usize, usize) = (9, 8);
+
 /// A lock of hair, a horn or a tuft: drawn out from `root` past `bend` to a
 /// point at `tip`, `wide` across and `flat` times as thick.
 pub fn lock(root: Vec3, bend: Vec3, tip: Vec3, wide: f32, flat: f32, face: Vec3, from: Rgb, to: Rgb) -> Skin {
-    const RINGS: usize = 9;
-    const ROUND: usize = 8;
+    const RINGS: usize = LOCK.0;
+    const ROUND: usize = LOCK.1;
     let mut skin = Skin::default();
     for i in 0..=RINGS {
         let t = i as f32 / RINGS as f32;

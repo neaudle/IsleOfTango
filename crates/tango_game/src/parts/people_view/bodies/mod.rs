@@ -12,8 +12,9 @@
 mod dress;
 mod shape;
 
-use crate::faces::sculpt::Skin;
-use crate::people_view::{Bone, FORE, META, SHIN, TAIL, THIGH, UPPER, reach};
+use crate::faces::sculpt::{Skin, ease};
+use crate::people_view::{Bone, FORE, META, SHIN, TAIL, THIGH, UPPER, loose, reach};
+pub use dress::{Girth, skirted};
 use bevy::camera::primitives::Aabb;
 use bevy::mesh::VertexAttributeValues;
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
@@ -23,8 +24,8 @@ use tango_core::people::{Build, Kind};
 /// From the wrist to the middle of the palm, as a share of height.
 pub const PALM: f32 = 0.035;
 
-const PELVIS: Vec3 = Vec3::new(0.0, 5.0, 0.0);
-const SPINE: Vec3 = Vec3::new(0.0, 5.3, 0.0);
+pub const PELVIS: Vec3 = Vec3::new(0.0, 5.0, 0.0);
+pub const SPINE: Vec3 = Vec3::new(0.0, 5.3, 0.0);
 const NAPE: Vec3 = Vec3::new(0.0, 8.7, -0.08);
 
 /// Where every joint is while the body is being sculpted: stood up with the
@@ -93,7 +94,8 @@ impl Rest {
             Bone::Hand(s) => side(s, self.wrist),
             Bone::Fingers(s) => side(s, self.knuckle),
             Bone::Tail(i) => self.tail + self.along_tail * self.trail * i as f32 / TAIL as f32,
-            _ => Vec3::ZERO,
+            Bone::Scarf(..) | Bone::Hem(_) => loose::pivot(bone),
+            Bone::Head => Vec3::ZERO,
         }
     }
 }
@@ -125,12 +127,13 @@ pub fn tail_clear(b: &Build, f: f32) -> f32 {
 }
 
 /// The bones that bend a body, in the order its mesh counts them.
-fn joints() -> Vec<Bone> {
+fn joints(b: &Build) -> Vec<Bone> {
     let mut all = vec![Bone::Pelvis, Bone::Torso, Bone::Nape];
     for s in [-1, 1] {
         all.extend([Bone::Thigh(s), Bone::Shin(s), Bone::Meta(s), Bone::Foot(s), Bone::Upper(s), Bone::Fore(s), Bone::Hand(s), Bone::Fingers(s)]);
     }
     all.extend((0..TAIL).map(Bone::Tail));
+    all.extend(loose::bones(b));
     all
 }
 
@@ -159,8 +162,22 @@ pub fn sculpt(b: &Build, young: bool, grain: f32) -> Body {
     let form = shape::Form::new(b, young, grain);
     let mut skin = form.fur();
     // Nor are the insides of the clothes.
+    let bare = skin.points.len();
     skin.add(dress::clothes(&form).without(|p| form.frame(p) < -0.05));
-    let follows = skin.points.iter().map(|p| form.follows(*p)).collect();
+    let mut follows: Vec<Follows> = skin.points.iter().map(|p| form.follows(*p)).collect();
+    let bones = joints(b);
+    let first = |of: Bone| bones.iter().position(|bone| *bone == of);
+    if let Some(first) = first(Bone::Hem(0)) {
+        for (p, follows) in skin.points.iter().zip(&mut follows).skip(bare) {
+            // Trousers are not going anywhere.
+            loose::let_go(*p, ease(0.03, 0.14, dress::trousers(&form, *p)), first, follows);
+        }
+    }
+    if let Some(first) = first(Bone::Scarf(0, 0)) {
+        let (ends, theirs) = loose::scarf_ends(b, grain, first);
+        skin.add(ends);
+        follows.extend(theirs);
+    }
     Body { skin, follows }
 }
 
@@ -168,7 +185,7 @@ pub fn sculpt(b: &Build, young: bool, grain: f32) -> Body {
 /// Returns what each of `skins` is drawn by.
 pub fn build(commands: &mut Commands, binds: &mut Assets<SkinnedMeshInverseBindposes>, plain: &Handle<StandardMaterial>, root: Entity, b: &Build, skins: &[Handle<Mesh>]) -> Vec<Entity> {
     let (rest, unit) = (Rest::new(b), b.height * 0.1);
-    let bones = joints();
+    let bones = joints(b);
     let binding: Vec<Mat4> = bones.iter().map(|bone| Mat4::from_translation(-rest.pivot(*bone) * unit)).collect();
     let joints: Vec<Entity> = bones.iter().map(|bone| commands.spawn((*bone, Transform::from_translation(rest.pivot(*bone) * unit), Visibility::Inherited)).id()).collect();
     commands.entity(root).add_children(&joints);
@@ -191,11 +208,11 @@ mod tests {
     #[test]
     fn everybody_is_whole_stands_on_the_ground_and_moves_with_their_own_bones() {
         let game = tango_core::game::Game::new(42);
-        let bones = joints();
         let both: Vec<_> = game.people.iter().flat_map(|p| [(p, 1.0, 90_000), (p, crate::people_view::figures::ROUGH, 20_000)]).collect();
         let bodies = crate::people_view::figures::all_at_once(&both, |(p, grain, _)| sculpt(&p.build, p.young, *grain));
         for ((p, _, most), body) in both.into_iter().zip(bodies) {
-            let points = &body.skin.points;
+            let (points, bones) = (&body.skin.points, joints(&p.build));
+            assert_eq!(points.len(), body.follows.len(), "{}", p.name);
             assert!(points.len() < most, "{} takes {} points", p.name, points.len());
             assert!(points.iter().chain(&body.skin.normals).chain(&body.skin.colours).all(|v| v.is_finite()), "{}", p.name);
             let low = points.iter().map(|p| p.y).fold(f32::MAX, f32::min);

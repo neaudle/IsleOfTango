@@ -375,6 +375,12 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   the same bones: `grain` is how much bigger the strokes are. Multiply every
   new `carve` cell on a body or a head by it, and look at the result at both
   distances. People added to the game later get figures by themselves.
+- Hair, scarf ends and long hems are not posed. They hang from the finished
+  pose and the air goes past them, from the game's own wind and from the
+  wearer moving (`people_view/loose.rs`). For another loose thing, give it
+  bones in `loose::bones`, weights where it is sculpted and a spring in
+  `Loose::hang`. `strip NAME FRAMES DISTANCE DEGREES` shows it in motion:
+  look at a coat, an apron, a runner and somebody broad.
 - Scenery made round the camera follows `Focus` in
   [focus.rs](../crates/tango_game/src/focus.rs). The camera asks
   `Focus::show` before it moves. A jump of over 20 m is a cut, and holds

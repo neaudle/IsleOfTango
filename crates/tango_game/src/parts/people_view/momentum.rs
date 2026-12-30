@@ -11,10 +11,11 @@
 //! None of it is the island's business: the same person is in the same
 //! place with or without it.
 
-use super::{TAIL, turned};
+use super::loose::Loose;
+use super::{Bone, TAIL, turned};
 use bevy::prelude::*;
 use std::f32::consts::TAU;
-use tango_core::people::{Bearing, Resident};
+use tango_core::people::{Bearing, Build, Resident};
 
 /// Further than this between two pictures and they did not walk there, m.
 const ELSEWHERE: f32 = 1.5;
@@ -109,6 +110,9 @@ pub struct Momentum {
     ear: Option<Trailing>,
     /// How far the ears are blown back and over to the right.
     pub ears: Vec2,
+    /// Where the air round them is going, m/s.
+    pub wind: Vec3,
+    pub loose: Loose,
 }
 
 /// How far they get in one stride, m.
@@ -152,6 +156,8 @@ impl Momentum {
             t.at -= by;
             t.meant -= by;
         }
+        // Hurried along by the clock, they are not running through a gale.
+        self.loose.left_behind(by.clamp_length_max(8.0 * dt));
         let gone = now.stride - self.stride;
         self.stride = now.stride;
         if dt <= 0.0 {
@@ -230,6 +236,12 @@ impl Momentum {
             let (a, b) = (back * tail[i].at, back * tail[i + 1].at);
             *bone = Transform::from_translation(a).with_rotation(turned(along, b - a));
         }
+    }
+
+    /// Let hair, scarves and hems hang from a finished pose.
+    pub fn hang(&mut self, b: &Build, turn: Quat, dt: f32, out: &mut Vec<(Bone, Transform)>) {
+        let slope = self.slope;
+        self.loose.hang(b, turn, self.wind, |at| slope.dot(at.xz()), dt, out);
     }
 
     /// Let the ears of a head at `head` be blown about by where it goes.

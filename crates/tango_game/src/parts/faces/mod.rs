@@ -17,13 +17,14 @@ pub mod sculpt;
 
 use crate::people_view::Puppet;
 use bevy::light::NotShadowCaster;
-use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
+use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 use mood::{Look, Mood, blink, glance, take};
-use sculpt::{Leaf, Rgb, Skin, ball, carve, ease, fin, hex, join, leaf, lock, meet, scoop, taper};
+use sculpt::{LOCK, Leaf, Rgb, Skin, ball, carve, ease, fin, hex, join, leaf, lock, meet, scoop, taper};
 use tango_core::people::{Build, Extra, Hair, Kind, Marking};
 
 const SHADER: Handle<Shader> = bevy::asset::uuid_handle!("0b6b3f4e-8a52-4a57-9b0e-6d2f1c7a9e31");
@@ -66,6 +67,8 @@ pub struct Head {
     jaw: Entity,
     ears: [Entity; 2],
     ear_at: Transform,
+    /// What the hair swings by: over the face, on the left and on the right.
+    locks: [Entity; 3],
     now: Look,
     /// What it is showing, and for how many seconds it has.
     mood: Mood,
@@ -304,12 +307,34 @@ fn hat(b: &Build) -> Option<(Vec3, Vec3, f32, f32)> {
     }
 }
 
-/// What is on top: hair, tufts, horns and hats, all fixed to the skull.
-fn crown(b: &Build, young: bool, grain: f32) -> Skin {
+/// Where the hair over the face, on the left and on the right swings from.
+const PARTING: [Vec3; 3] = [Vec3::new(0.0, 1.0, -0.1), Vec3::new(0.0, 0.6, 0.5), Vec3::new(0.0, 0.6, 0.5)];
+
+/// How much each point of a lock of hair goes with each of those.
+fn swings(b: &Build, tip: Vec3, points: &[Vec3]) -> Vec<[f32; 3]> {
+    let fore = 1.0 - ease(-0.62, -0.3, tip.z);
+    // What stands up, or lies on the crown, stays there.
+    // Short hair hardly stirs, and no two locks of it go quite together.
+    let own = 0.86 + 0.14 * (tip.x * 23.0).sin();
+    let free = own * if fore > 0.5 { 1.0 - ease(0.6, 1.0, tip.y) } else { (1.0 - ease(0.1, 0.8, tip.y)) * ((0.5 - tip.y) / 2.0).clamp(0.3, 1.0) };
+    let each = points.iter().enumerate().map(|(i, p)| {
+        let down = (i / LOCK.1) as f32 / LOCK.0 as f32;
+        // And a hat holds what is under it.
+        let out = hat(b).map_or(1.0, |(_, _, edge, fall)| 1.0 - ease(-0.55, -0.1, p.y - (edge - fall * p.z)));
+        let much = free * out * ease(0.1, 1.0, down);
+        let right = ease(-0.6, 0.6, p.x);
+        [much * fore, much * (1.0 - fore) * (1.0 - right), much * (1.0 - fore) * right]
+    });
+    each.collect()
+}
+
+/// What is on top: hair, tufts, horns and hats, all fixed to the skull. The
+/// hair comes first, and with it goes how much of each point of it swings.
+fn crown(b: &Build, young: bool, grain: f32) -> (Skin, Vec<[f32; 3]>) {
     let hair = hex(b.hair);
     let (deep, bright) = (hair * 0.62, lift(hair, 1.45));
     let (fur, pale) = (hex(b.fur), hex(b.pale));
-    let mut skin = Skin::default();
+    let (mut skin, mut loose) = (Skin::default(), Vec::new());
     let v = Vec3::new;
     let mut strand = |root: Vec3, bend: Vec3, tip: Vec3, wide: f32| {
         // Flat to the head wherever it hangs.
@@ -317,7 +342,9 @@ fn crown(b: &Build, young: bool, grain: f32) -> Skin {
         // One that stands straight up has no flat side to lie on: show it to the front.
         let upright = (tip - bend).normalize_or_zero().dot(face).max((bend - root).normalize_or_zero().dot(face)) > 0.75;
         let face = if upright { Vec3::NEG_Z } else { face };
-        skin.add(lock(root, bend, tip, wide, 0.5, face, deep.lerp(hair, 0.5), bright));
+        let one = lock(root, bend, tip, wide, 0.5, face, deep.lerp(hair, 0.5), bright);
+        loose.extend(swings(b, tip, &one.points));
+        skin.add(one);
     };
     match b.face.hair {
         Hair::Bare => {
@@ -446,7 +473,7 @@ fn crown(b: &Build, young: bool, grain: f32) -> Skin {
             }
         }
     }
-    let Some((mid, r, edge, fall)) = hat(b) else { return skin };
+    let Some((mid, r, edge, fall)) = hat(b) else { return (skin, loose) };
     match b.extra {
         Extra::Cap(c) => {
             let cloth = hex(c);
@@ -473,7 +500,7 @@ fn crown(b: &Build, young: bool, grain: f32) -> Skin {
         }
         _ => {}
     }
-    skin
+    (skin, loose)
 }
 
 /// An ear and where it is set, on the +x side.
@@ -573,12 +600,21 @@ fn hinge(c: &Cast) -> Vec3 {
 pub fn sculpt_head(b: &Build, young: bool, grain: f32) -> [Mesh; 2] {
     let (c, k) = (Cast::new(b, young), skull(b));
     let (mut upper, mut lower) = flesh(&c, b, 0.05 * grain);
-    upper.add(crown(b, young, grain));
+    let flesh = upper.points.len();
+    let (top, loose) = crown(b, young, grain);
+    upper.add(top);
+    // The skull is the first bone, and what the hair swings by the others.
+    let mut weight = vec![[1.0, 0.0, 0.0, 0.0]; upper.points.len()];
+    for (w, [a, b, c]) in weight[flesh..].iter_mut().zip(loose) {
+        *w = [1.0 - a - b - c, a, b, c];
+    }
+    let index = VertexAttributeValues::Uint16x4(vec![[0, 1, 2, 3]; weight.len()]);
     let hinge = hinge(&c);
     for p in &mut lower.points {
         *p -= hinge;
     }
-    [upper.mesh(k), lower.mesh(k)]
+    let upper = upper.mesh(k).with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, index).with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weight);
+    [upper, lower.mesh(k)]
 }
 
 /// What the eyes and the mouth are drawn on. They lie on the true head,
@@ -591,7 +627,7 @@ pub fn sheets(b: &Build, young: bool) -> [Mesh; 3] {
 /// Puts a face on the bare head bone `head` of the figure `root`. Returns
 /// what the skull and the jaw are drawn by.
 #[allow(clippy::too_many_arguments)]
-pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, plain: &Handle<StandardMaterial>, inks: &mut Assets<Inked>, root: Entity, head: Entity, b: &Build, young: bool, [upper, lower]: [Handle<Mesh>; 2], [left, right, lips]: [Mesh; 3]) -> [Entity; 2] {
+pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, plain: &Handle<StandardMaterial>, inks: &mut Assets<Inked>, binds: &mut Assets<SkinnedMeshInverseBindposes>, root: Entity, head: Entity, b: &Build, young: bool, [upper, lower]: [Handle<Mesh>; 2], [left, right, lips]: [Mesh; 3]) -> [Entity; 2] {
     let c = Cast::new(b, young);
     let k = skull(b);
     let line = hex(b.fur).lerp(hex(0x120d14), 0.9) * 0.6;
@@ -629,11 +665,14 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, plain: &Handle<
         put(meshes.add(if s < 0.0 { skin.mirrored() } else { skin }.mesh(k)), Transform::IDENTITY)
     };
     let ears = [flap(-1.0), flap(1.0)];
+    let locks = PARTING.map(|at| commands.spawn((Transform::from_translation(at * k), Visibility::Inherited, ChildOf(head))).id());
+    let binding: Vec<Mat4> = [Vec3::ZERO].into_iter().chain(PARTING).map(|at| Mat4::from_translation(-at * k)).collect();
+    commands.entity(top).insert(SkinnedMesh { inverse_bindposes: binds.add(SkinnedMeshInverseBindposes::from(binding)), joints: [head].into_iter().chain(locks).collect() });
     for (sheet, ink) in [(left, &eyes[0]), (right, &eyes[1]), (lips, &mouth)] {
         let id = commands.spawn((Mesh3d(meshes.add(sheet)), MeshMaterial3d(ink.clone()), Transform::IDENTITY, NotShadowCaster)).id();
         commands.entity(head).add_child(id);
     }
-    commands.entity(root).insert(Head { bone: head, eyes, mouth, jaw, ears, ear_at, now: Look::own(b), mood: Mood::Rest, since: 1.0, sore: 0.0, sent: None });
+    commands.entity(root).insert(Head { bone: head, eyes, mouth, jaw, ears, ear_at, locks, now: Look::own(b), mood: Mood::Rest, since: 1.0, sore: 0.0, sent: None });
     [top, jaw]
 }
 
@@ -691,6 +730,14 @@ fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &
         if let Ok(mut jaw) = parts.get_mut(head.jaw) {
             let to = jaw.with_rotation(Quat::from_rotation_x(-now.jaw));
             jaw.settle(to);
+        }
+        for (n, (lock, swung)) in head.locks.into_iter().zip(puppet.momentum.loose.hair).enumerate() {
+            if let Ok(mut lock) = parts.get_mut(lock) {
+                // Hair over the face lifts away forwards, and the rest behind.
+                let away = if n == 0 { swung.x } else { -swung.x };
+                let to = lock.with_rotation(Quat::from_rotation_z(swung.y) * Quat::from_rotation_x(away));
+                lock.settle(to);
+            }
         }
         for (n, s) in [-1.0f32, 1.0].into_iter().enumerate() {
             if let Ok(mut ear) = parts.get_mut(head.ears[n]) {
