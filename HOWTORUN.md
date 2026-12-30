@@ -23,14 +23,16 @@ Settings page lists the buttons.
 
 To move a control, open the menu's Settings page with the keyboard or mouse,
 click its key and press another. Whatever was there changes places with it, and
-hints follow. Shift, Ctrl, Alt and Escape stay put. Keys are named
+hints follow. Alt and Escape stay put. Keys are named
 as on a US keyboard, by where they sit.
 
 For controllers, Windows uses XInput and Linux needs read access to `/dev/input/js*`.
 
 A new game begins in the depot yard at the wheel of a complete rover, with Chompy
 aboard. There is nothing to set up. Park in the painted bay inside the depot
-hall and press B, or D-pad down, to fit parts to the rover or take them off.
+hall and press B, or D-pad down, to fit parts to the rover or take them off. Two
+are there already. The rest lie about the island: have Chompy load one on the
+bed, drive it home, and it can be fitted.
 
 ## Saves
 

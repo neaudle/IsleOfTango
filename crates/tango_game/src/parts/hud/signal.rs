@@ -9,7 +9,7 @@
 use super::*;
 use tango_core::game::Game;
 use tango_core::noise::rand01;
-use tango_core::power::WEAK;
+use tango_core::rover::power::WEAK;
 
 /// How many times a second the torn lines move.
 const RATE: f32 = 9.0;

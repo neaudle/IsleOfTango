@@ -116,10 +116,10 @@ fn a_single_pass_is_gone_in_days_and_a_worn_path_stays_for_weeks() {
 #[test]
 fn tracks_are_there_after_a_save_and_say_who_made_them() {
     let world = crate::shared_island();
-    // On the turf beside the depot yard.
+    // On the turf beside the depot yard, with every wheel.
     let at = (0..400)
         .map(|k| island::START + Vec2::from_angle(k as f32 * 2.4) * (10.0 + k as f32 * 0.2))
-        .find(|p| (0..6).all(|i| world.land(p.x, p.y - i as f32).surface == Surface::Grass) && world.obstacles.iter().all(|o| o.centre.xz().distance(*p) > 9.0))
+        .find(|p| (-1..6).all(|i| [-0.5, 0.5].iter().all(|x| world.land(p.x + x, p.y - i as f32).surface == Surface::Grass)) && world.obstacles.iter().all(|o| o.centre.xz().distance(*p) > 9.0))
         .unwrap();
     let mut game = Game::in_world(world.clone(), at, 0.0);
     drive(&mut game, 0.5, 2.0);

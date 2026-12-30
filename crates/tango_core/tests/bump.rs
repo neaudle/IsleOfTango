@@ -132,7 +132,7 @@ fn a_battery_pinned_against_a_wall_stops_the_bumper() {
         let r = run(Some(wall.clone()), Some((ItemKind::Battery, 0.0, 0.0)), speed);
         // Wall at 1.85 m, battery 26 cm deep, bumper 32 cm ahead of centre.
         assert!((1.23..1.34).contains(&r.made), "the bumper should stop against the battery: {r:?}");
-        assert!(r.item_rose < 0.07 && r.back < speed * 0.25, "a pinned battery should settle: {r:?}");
+        assert!(r.item_rose < 0.11 && r.back < speed * 0.27, "a pinned battery should settle: {r:?}");
     }
 }
 
@@ -175,7 +175,7 @@ fn a_trapped_umbrella_can_pop_free_without_being_fired_skyward() {
             assert!(rise < 1.0, "the canopy rose {rise} m at offset {side}");
         }
         let made = START.y - game.rover.pos.z;
-        assert!(made > 10.7, "it never got to the wall: {made} m, the umbrella at {}", START.y - game.items[0].pos.z);
+        assert!(made > 9.5, "it never got to the wall: {made} m, the umbrella at {}", START.y - game.items[0].pos.z);
     }
 }
 

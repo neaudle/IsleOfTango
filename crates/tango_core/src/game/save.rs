@@ -20,7 +20,6 @@ mod walls;
 use super::Game;
 use crate::ferry::Ferry;
 use crate::island;
-use crate::power::OWN_WH;
 use crate::roster::{Map, Remap};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -70,7 +69,7 @@ const VERSION: u32 = 5;
 struct Save {
     #[serde(deserialize_with = "current_version")]
     version: u32,
-    // Earlier saves recorded watt-hours alone, with a 240 Wh starter.
+    // Earlier saves recorded watt-hours alone, with a 240 Wh battery.
     #[serde(default)]
     starter_capacity_wh: Option<f32>,
     seed: u32,
@@ -113,7 +112,7 @@ impl Game {
     pub fn deferred_save(&self) -> impl FnOnce() -> String + Send + use<> {
         let save = Save {
             version: VERSION,
-            starter_capacity_wh: Some(OWN_WH),
+            starter_capacity_wh: Some(self.rover.spec.battery_wh),
             seed: self.world.seed,
             clock: self.clock,
             carry: self.carry,
@@ -172,11 +171,13 @@ impl Game {
         now.holes = self.load_walls(save.walls, &now);
         let surveyed = !save.sections.ledger.last.is_empty();
         save.sections.load(self, &now);
+        self.put_away_fitted();
         self.hitch.restore(&self.items);
-        // Only the state of charge carries over from a bigger starter.
+        // Only the state of charge carries over from a different battery.
         let old = save.starter_capacity_wh.unwrap_or(240.0);
-        let share = if old == OWN_WH { self.rover.battery_wh / OWN_WH } else { self.rover.battery_wh / old.max(1.0) };
-        self.rover.battery_wh = share.clamp(0.0, 1.0) * OWN_WH;
+        let holds = self.rover.spec.battery_wh;
+        let left = if old == holds { self.rover.battery_wh } else { self.rover.battery_wh / old.max(1.0) * holds };
+        self.rover.battery_wh = left.clamp(0.0, holds);
         // Keep the last observation until the next survey. Taking a new
         // one here silently discards distance and changes of custody since
         // that observation. Saves without a survey need a baseline.

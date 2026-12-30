@@ -10,34 +10,41 @@ the session, input, cameras, interface, rendering and playtest harness.
 Test physical and world rules in the core. Check input paths and visible
 results in the game.
 
-The rover starts as `RoverSpec::starter()`: Chompy on the nose of an open ladder frame.
-It is made from a `Frame` (length, wheelbase, track, tyres, motor and which pairs are driven) by
-`RoverSpec::on(&frame)`, and `chassis_view.rs` draws whatever that comes to. A longer frame
-or a second driven pair is another `Frame`, not another rover. Take sizes from `RoverSpec` (`hull`, `over_lid`,
+The rover is a [`Build`](../crates/tango_core/src/rover/mod.rs): length, wheelbase, track, tyres, motor,
+springs, battery and whether the front pair is driven. `RoverSpec::of(&build)` works everything else out from it,
+and `chassis_view.rs` draws whatever that comes to. Take sizes from `RoverSpec` (`hull`, `over_lid`,
 `body_half`, `tyre_half()`), not from numbers of your own.
 
-[`kit.rs`](../crates/tango_core/src/kit.rs) holds the parts. A part changes the `Frame` and
-has no rule of its own anywhere: add a row to `PARTS`, and if the frame cannot say what it
-does yet, teach `Frame` and `RoverSpec::on` first. Parts are free and go on or
-come off in either hall's bay (`Game::in_bay`), one to a
-`Slot`. `Game::fit` and `take_off` are for play; `Game::rig` is for tools and tests. Every
+[`kit.rs`](../crates/tango_core/src/kit.rs) holds the parts. A part is a thing first: it lies somewhere on
+the island ([`island/stock/parts.rs`](../crates/tango_core/src/island/stock/parts.rs)), has a weight and a shape, and
+Chompy picks it up like anything else. Under the roof of either hall it can be fitted (`Game::on_hand`, `in_bay`), one
+to a `Slot`, and the one it replaces stands by the wall. Nothing is bought, unlocked or handed out. A part changes the
+`Build` and has no rule of its own anywhere. To add one:
+
+1. Add a row to `PARTS`. If the build cannot say what it does yet, teach `Build` and `RoverSpec::of` first.
+2. Say where it lies in `stock/parts.rs`. The `spots` example finds level, clear places near a point.
+3. Give the neighbours a story about it in `LOST` in [`gossip/tale.rs`](../crates/tango_core/src/gossip/tale.rs).
+   That and the thing itself are how a player hears of it: no marker, no list of places.
+4. If it is a new kind of thing, add it to `cargo/kinds/` and draw it in `tango_game/src/parts/things/kinds/`.
+
+`Game::fit` and `take_off` are for play; `Game::rig` is for tools and tests. Every
 combination has to drive and has to be drawn, and tests go through all of them:
-`cargo test -p tango_core --test all -- kit::` and the `chassis_view` tests. No village,
-errand or person may be out of reach without a part. A place worth seeing may be: the top of
+`cargo test -p tango_core --test all -- kit::` and the `chassis_view` tests. No village or
+person may be out of reach without a part. A place worth seeing may be: the top of
 the Kettle wants front shafts, and shows itself from the village long before.
 The rover can change at any moment, so read `rover.spec` each time and keep no copy.
 
-The pedal asks for a speed, and the motor gives all it has until the rover is doing it.
-There are no modes. Boost is `rover.drive.boost`, true only while its key is held. It heats
-the drive, is never saved and is not in `Controls`.
+How it drives is in [`rover/`](../crates/tango_core/src/rover): `running.rs` steps the wheels and the steering, `tyre.rs` says
+what a tyre holds, `motor.rs` what the motor gives and how warm it gets, and `body.rs` moves the whole. The pedal
+asks for a share of the pull, and there are no modes and no boost: more comes from another motor.
+A tyre lets go gently, and the back lets go before the front. Steering at a walk points the front wheels, and at
+speed it asks for a lean, so on loose ground the tail comes round, is held there by the wheel and gathers up when let go.
+The handbrake brings it round anywhere. With no hand on the steering it keeps the line it was on.
+As it comes, the back pair pulls through an open differential, so the wheel with least grip
+limits both. Do not assume the rover can climb what four driven wheels can. Run the `roads` example
+to see which tracks turn it back, and `handling feel` before and after touching any of this.
 
-As it starts, one motor turns the back pair through an open differential, so the wheel with least grip
-limits both. The motor eases off before those wheels lose their sideways hold, except bogged
-down, when they dig, and in boost, when the tail may swing. Do not assume the rover can
-climb what four driven wheels can: every made road must suit it. Run the `roads` example
-to see which tracks still turn it back.
-
-[`power.rs`](../crates/tango_core/src/power.rs) says what the supplies can give. The motor
+[`power.rs`](../crates/tango_core/src/rover/power.rs) says what the supplies can give. The motor
 draws on the battery. The camera and lamps share the converter, and run short together when
 it does. A new thing that draws current adds its watts to `power_w` or `converter_w` in
 `Rover::step`, works only while `rover.powered()`, and scales what it does by `rover.fed()`

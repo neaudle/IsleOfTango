@@ -71,7 +71,13 @@ fn map(play: &Play) -> Value {
 fn parts(play: &Play) -> Value {
     let game = &play.game;
     let fitted: Vec<_> = tango_core::kit::PARTS.iter().filter(|p| game.parts.has(p)).map(|p| p.key).collect();
-    json!({"fitted": fitted, "in_bay": game.in_bay(), "kg": game.rover.spec.mass})
+    // Where the rest of them are, for driving to one.
+    let lying: serde_json::Map<_, _> = tango_core::kit::PARTS
+        .iter()
+        .filter(|p| !game.parts.has(p))
+        .filter_map(|p| Some((p.key.to_string(), json!({"at": game.items[game.part_item(p)?].pos.to_array(), "on_hand": game.on_hand(p)}))))
+        .collect();
+    json!({"fitted": fitted, "lying": lying, "in_bay": game.in_bay(), "kg": game.rover.spec.mass})
 }
 
 pub fn state(play: &Play) -> Value {

@@ -209,6 +209,8 @@ pub(crate) fn place(
                     Some(Slot::FrontAxle) => (2.9, 0.02, 1.15),
                     Some(Slot::Tyres) => (2.1, 0.3, 1.6),
                     Some(Slot::Motor) => (0.45, 0.18, 1.3),
+                    Some(Slot::Springs) => (2.45, 0.06, 1.2),
+                    Some(Slot::Battery) => (-1.5, 0.3, 1.2),
                     Some(Slot::Rails) | None => (1.2, 0.42, 1.8),
                 };
                 let want = Vec3::new(round, pitch, far);

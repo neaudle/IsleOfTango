@@ -22,7 +22,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         // `rig front-shafts hot-motor` fits those wherever it is, `rig` none.
         "rig" => {
             let parts: Option<Vec<_>> = cmd.words[1..].iter().map(|k| tango_core::kit::part(k)).collect();
-            Some(parts.ok_or("rig [front-shafts] [balloon-tyres] [long-rails] [hot-motor]".into()).map(|parts| {
+            Some(parts.ok_or_else(|| format!("rig {}", tango_core::kit::PARTS.iter().map(|p| format!("[{}]", p.key)).collect::<Vec<_>>().join(" "))).map(|parts| {
                 play.game.rig(&parts);
                 (format!("Fitted: {}.", cmd.rest), 1.0)
             }))

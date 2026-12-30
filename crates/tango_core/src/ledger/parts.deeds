@@ -1,0 +1,10 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+|game, about, it, name, near| {
+    /// A part for the rover was found out on the island and brought in.
+    PartsHome(i: usize => items)
+        => about == Subject::Rover || about == Subject::Item(i) || near(),
+        format!("you brought {} in to fit to the rover", it(i));
+}

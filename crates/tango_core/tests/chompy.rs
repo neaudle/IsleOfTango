@@ -8,6 +8,7 @@ use std::sync::Arc;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::chompy::{Balk, ROCK, Task, would_balk};
 use tango_core::game::Game;
+use tango_core::kit::{PARTS, part};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::rover::Controls;
 use tango_core::world::{Look, Obstacle, Surface, World};
@@ -53,6 +54,27 @@ fn fetch(game: &mut Game, i: usize) -> Option<f32> {
         run(game, 0.0, 1.01 / 60.0);
         (game.arm.held.is_some_and(|h| h.item == i) && game.arm.chompy.task == Task::Carry).then_some(k as f32 / 60.0)
     })
+}
+
+/// Up on long springs and fat tyres it still has to reach the ground, and the
+/// arm is all there is to bring a part home with.
+#[test]
+fn from_the_tallest_rover_it_can_still_load_every_part() {
+    for p in PARTS {
+        let mut game = yard(&[]);
+        game.rig(&["balloon-tyres", "long-legs"].map(|k| part(k).unwrap()));
+        run(&mut game, 0.0, 1.0);
+        let i = put(&mut game, p.kind, 0.35, 0.5, 0.4);
+        assert!(fetch(&mut game, i).is_some(), "{} {:?} {:?}", p.key, balk(&game, i), game.arm.chompy);
+        run(&mut game, 0.0, 1.0);
+        // Somewhere along the bed that the arm can bend to.
+        let on = cargo::on_rack(&game.rover, game.items[i].half) + Vec3::Y * 0.02;
+        let at = (0..8).map(|k| on + game.rover.rot * Vec3::Z * 0.03 * k as f32).find(|at| game.arm.solve(&game.rover, *at).is_some());
+        game.arm.chompy.start(Task::Lay(at.unwrap_or_else(|| panic!("nowhere on the bed for {}", p.key))));
+        run(&mut game, 0.0, 2.5);
+        assert!(game.arm.held.is_none() && game.aboard(i), "{}: {:?}", p.key, game.arm.chompy);
+        assert!(!game.rover.tipped());
+    }
 }
 
 fn balk(game: &Game, i: usize) -> Option<Balk> {

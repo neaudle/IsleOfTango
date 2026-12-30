@@ -717,22 +717,20 @@ fn escape_leaves_a_control_where_it_was() {
 }
 
 #[test]
-fn one_key_held_goes_harder_and_another_goes_gently() {
+fn one_key_held_goes_gently() {
     let mut app = driving_desk();
-    let asked = |app: &App| (play(app).held.throttle, play(app).game.rover.drive.boost);
+    let asked = |app: &App| play(app).held.throttle;
     hold(&mut app, &[KeyCode::KeyW]);
-    assert_eq!(asked(&app), (1.0, false));
-    hold(&mut app, &[KeyCode::KeyW, KeyCode::ShiftLeft]);
-    assert_eq!(asked(&app), (1.0, true));
+    assert_eq!(asked(&app), 1.0);
     tap(&mut app, &[]);
     hold(&mut app, &[KeyCode::KeyS, KeyCode::ControlLeft]);
-    let (back, boost) = asked(&app);
-    assert!((-0.4..-0.05).contains(&back) && !boost, "{back}");
+    let back = asked(&app);
+    assert!((-0.4..-0.05).contains(&back), "{back}");
     tap(&mut app, &[]);
-    // Neither lasts longer than the finger on it, or into the menu.
-    hold(&mut app, &[KeyCode::KeyW, KeyCode::ShiftLeft]);
+    // It does not last into the menu.
+    hold(&mut app, &[KeyCode::KeyW]);
     tap(&mut app, &[KeyCode::Escape]);
-    assert_eq!(asked(&app), (0.0, false));
+    assert_eq!(asked(&app), 0.0);
 }
 
 #[test]

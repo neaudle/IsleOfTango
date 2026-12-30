@@ -14,7 +14,7 @@ Driving:
   W / S                  throttle forward / brake and reverse
   A / D                  steer (the arrows drive too)
   Space                  handbrake
-  Shift / Ctrl (hold)    boost, until the motor is too hot / go gently
+  Ctrl (hold)            go gently
   H                      switch headlights until dawn or dusk.
   A D A / W S W / H H    body language, parked beside somebody: quick taps swing the
                          wheels (hello), lurch the rover on the spot (a nod), or blink the
@@ -24,7 +24,7 @@ Driving:
   E                      look closely at whatever is in the middle of the view:
                          what it is, how it stands, what has happened to it. Hold and point with the mouse to choose. Tap again to close
   Backspace (hold)       tow to the depot (costs half an hour). It is in the menu too
-  B                      fit parts in a workshop bay
+  B                      fit what parts you have brought in, in a workshop bay
   G                      let the wagon on the tail hook go, or take it again (back up to a
                          wagon's nose and its bar drops on the hook by itself)
   Tab                    parked or riding the ferry: wait for whatever is next (the ferry,
@@ -69,7 +69,7 @@ Controller (alone, or along with the keys and mouse):
   Right stick            look, or aim the arm; click it for the claw view
   A / B / X / Y          Chompy or claw / handbrake / inspect (hold + right stick to point) / arm mode
   LB / RB                turn what Chompy holds, or run the boom by hand;
-                         RB held on the move: boost
+                         RB on the move: handbrake
   D-pad                  up headlights, left camera, right wait
                          down hitch, parts in a workshop, or a tow when stuck
   View / Menu            map / pause, with Cinema Tango and a tow; Settings there lists every button

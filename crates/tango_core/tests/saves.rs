@@ -111,7 +111,7 @@ fn todays_save_comes_back_exactly_as_it_was_written() {
     // The rover had a single 240 Wh battery. Compare the same fill
     // fraction in today's cells, keeping the original fixture intact.
     let wh = was.pointer_mut("/rover/battery_wh").unwrap();
-    let expected = wh.as_f64().unwrap() as f32 / 240.0 * tango_core::power::OWN_WH;
+    let expected = wh.as_f64().unwrap() as f32 / 240.0 * tango_core::rover::RoverSpec::starter().battery_wh;
     *wh = json(&serde_json::to_string(&expected).unwrap());
     // Nobody keeps count of who has met whom, or gives the rover trinkets.
     was["flock"].as_object_mut().unwrap().remove("met");
