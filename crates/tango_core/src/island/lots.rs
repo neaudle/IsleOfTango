@@ -5,7 +5,7 @@
 //! Who gets which piece of ground, settled before any of it is dug. Each
 //! house then stands on the plot that was dug for it (`world::plots`).
 
-use super::{FOLD_ALONG, FOLD_SOUTH, HOLM_HOUSE, PEN, RAMSFOLD, SLIP_HOUSE, SPRING_HOUSE, Town, stavewick};
+use super::{FOLD_ALONG, FOLD_SOUTH, FORD_HOUSE, HOLM_HOUSE, PEN, RAMSFOLD, SLIP_HOUSE, SPRING_HOUSE, Town, stavewick};
 use crate::people::{rooms::TALL, taproom};
 use crate::world::plots::Plot;
 use crate::world::{Look, Obstacle, Road, World};
@@ -152,6 +152,10 @@ pub fn lots(world: &World) -> Lots {
     if world.spring.is_some() {
         // The bathhouse at the hot spring, its door to the pool.
         houses.push(House { centre: SPRING_HOUSE, half: Vec2::new(3.3, 2.7), yaw: 1.62, tint: 5, harbour: false, yard: false });
+    }
+    if !world.spans.is_empty() {
+        // The road-mender's, across the road from the end of it.
+        houses.push(House { centre: FORD_HOUSE, half: Vec2::new(3.2, 2.6), yaw: std::f32::consts::PI, tint: 2, harbour: false, yard: true });
     }
     if Town::Stavewick.on(world) {
         let (centre, half, yaw) = stavewick::bakehouse();

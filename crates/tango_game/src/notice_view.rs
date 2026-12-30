@@ -15,6 +15,7 @@ use bevy::image::ImageAddressMode;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 use tango_core::board::{Job, Pinned, STEEP, Trip, bare};
+use tango_core::cargo::ItemKind;
 use tango_core::game::Game;
 use tango_core::icon::Icon;
 
@@ -163,6 +164,14 @@ pub fn card(game: &Game, job: Job, state: Pinned) -> Option<Image> {
             wanted(&mut sheet, game, job, errand.who, Icon::Parcel, 0x9a6b3c, game.items[errand.item].mass, errand.sign?);
             sheet
         }
+        (Job::Timber(w, k), Pinned::Wanted) => {
+            let load = &game.works.all[w].site().loads[k];
+            let mut sheet = ruled();
+            sheet.write(4, 3, "TIMBER", RED);
+            sheet.fill(3, 11, WIDE - 6, 1, RED);
+            wanted(&mut sheet, game, job, game.road_mender()?, Icon::Timber, ground(Icon::Timber), ItemKind::Baulk.build().1, load.sign?);
+            sheet
+        }
         (Job::Errand(k), Pinned::Thanks) => {
             let errand = &game.errands[k];
             let who = &game.people[errand.who];
@@ -174,7 +183,7 @@ pub fn card(game: &Game, job: Job, state: Pinned) -> Option<Image> {
             sheet.name(WIDE - 6 - who.name.len() * 6, 24, who.name, who.build.top);
             sheet
         }
-        (Job::Run(_), Pinned::Thanks) => return None,
+        (Job::Run(_) | Job::Timber(..), Pinned::Thanks) => return None,
     };
     Some(sheet.finish())
 }
@@ -220,6 +229,7 @@ mod tests {
             let (what, sign, who) = match job {
                 Job::Run(k) => (game.runs.all[k].route.load, game.runs.all[k].route.sign, game.runs.all[k].route.to),
                 Job::Errand(k) => (bare(game.errands[k].what), game.errands[k].sign.unwrap(), game.errands[k].who),
+                Job::Timber(w, k) => ("timber", game.works.all[w].site().loads[k].sign.unwrap(), game.road_mender().unwrap()),
             };
             let room = |text: &str, from: usize| from + text.len() * 6 <= WIDE;
             assert!(room(what, 4), "{what}");

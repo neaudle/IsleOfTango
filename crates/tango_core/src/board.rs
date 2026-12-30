@@ -30,6 +30,8 @@ const TOP: f32 = 1.83;
 pub enum Job {
     Run(usize),
     Errand(usize),
+    /// Which of the public works, and which load for it.
+    Timber(usize, usize),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -111,7 +113,9 @@ impl Game {
         let touches = |a: Vec3, b: Vec2| Town::at(a.xz()) == town || Town::at(b) == town;
         let runs = self.runs.all.iter().enumerate().filter(|(_, r)| touches(r.route.out.at, r.route.into.at.xz())).map(|(k, _)| Job::Run(k));
         let errands = self.errands.iter().enumerate().filter(|(_, e)| e.sign.is_some() && touches(self.items[e.item].home.0, e.destination())).map(|(k, _)| Job::Errand(k));
-        runs.chain(errands).collect()
+        // Nobody lives at the site to read a board, so it is up where it lies.
+        let timber = self.works.posted().filter(|&(w, k)| Town::at(self.works.all[w].site().loads[k].at) == town);
+        runs.chain(errands).chain(timber.map(|(w, k)| Job::Timber(w, k))).collect()
     }
 
     pub fn pinned(&self, job: Job) -> Option<Pinned> {
@@ -122,6 +126,7 @@ impl Game {
                 e if e.stage == Stage::Waiting && e.delivered.is_none() => Some(Pinned::Wanted),
                 _ => None,
             },
+            Job::Timber(w, k) => self.works.all.get(w)?.came[k].is_none().then_some(Pinned::Wanted),
         }
     }
 
@@ -130,6 +135,7 @@ impl Game {
         match job {
             Job::Run(k) => self.runs.all[k].item,
             Job::Errand(k) => self.errands[k].item,
+            Job::Timber(w, k) => crate::island::tagged(&self.items, self.works.all[w].site().loads[k].tag).unwrap_or(0),
         }
     }
 
@@ -143,6 +149,7 @@ impl Game {
                 let e = &self.errands[k];
                 (&e.trip, self.items[e.item].home.0, e.destination())
             }
+            Job::Timber(w, k) => return self.works.trip(&self.world, w, k),
         };
         *cell.get_or_init(|| Trip::between(&self.world, from.xz(), to))
     }
@@ -156,6 +163,7 @@ impl Game {
                 let (what, to) = match job {
                     Job::Run(k) => (self.runs.all[k].route.load, self.runs.all[k].route.to),
                     Job::Errand(k) => (bare(self.errands[k].what), self.errands[k].who),
+                    Job::Timber(..) => ("bridge timber", self.road_mender().unwrap_or(0)),
                 };
                 let yours = if self.aboard(self.job_item(job)) { ", aboard" } else { "" };
                 format!("{} for {}, {}{yours}", cap(what), self.people[to].name, metres(self.trip(job).metres))
@@ -219,6 +227,10 @@ pub(crate) fn card(game: &Game, board: usize, nail: usize, card: &mut Card) {
             card.now.push(item_now(game, e.item));
             card.now.extend(trip_lines(game, job));
             card.about.push(e.notes[Stage::Waiting as usize].into());
+        }
+        (Job::Timber(w, k), _) => {
+            crate::works::job_card(game, w, k, card);
+            card.now.extend(trip_lines(game, job));
         }
         (Job::Run(k), _) => {
             let r = &game.runs.all[k];

@@ -74,6 +74,7 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
         "light" => fixture(Look::Light),
         "tide clock" => fixture(Look::TideClock),
         "whale" => fixture(Look::Whale),
+        "bridge" => fixture(Look::Works),
         "lean-to" | "leanto" => fixture(Look::Leanto),
         name if name.strip_prefix("card ").is_some_and(|n| n.parse::<usize>().is_ok()) => {
             // A card on the nearest job board, counted from 1 along the rows.

@@ -116,6 +116,9 @@ impl View<'_> {
         self.sheets.paint(&self.painter, &self.play.game.world, self.origin, self.scale);
         self.burns();
         self.roads();
+        if self.scale > BUILDINGS {
+            self.bridges();
+        }
         self.buildings();
         if let Some(way) = way {
             self.way(way);
@@ -256,6 +259,27 @@ impl View<'_> {
         }
         if let Some(&end) = way.road.last() {
             self.painter.extend(egui::Shape::dashed_line(&[self.on(end), self.on(way.pin)], Stroke::new(2.0_f32, RED), 6.0, 5.0));
+        }
+    }
+
+    /// A bridge the way a map has them, or a dotted line where one is wanted.
+    fn bridges(&self) {
+        let game = &self.play.game;
+        for span in &game.world.spans {
+            let (a, b) = (self.on(span.from.xz()), self.on(span.to.xz()));
+            if !span.open() {
+                self.painter.extend(egui::Shape::dotted_line(&[a, b], INK, 4.0, 1.1));
+                continue;
+            }
+            let wide = (tango_core::world::spans::HALF * 2.0 * self.scale).max(3.0);
+            self.painter.line_segment([a, b], Stroke::new(wide + 2.0, HALO));
+            self.painter.line_segment([a, b], Stroke::new(wide, GRAVEL));
+            let along = (b - a).normalized();
+            let out = along.rot90() * (wide * 0.5 + 1.2);
+            for side in [-1.0, 1.0] {
+                let rail = [a - along * 2.0 + out * side * 1.6, a + out * side, b + out * side, b + along * 2.0 + out * side * 1.6];
+                self.painter.line(rail.to_vec(), Stroke::new(1.4_f32, INK));
+            }
         }
     }
 

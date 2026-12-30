@@ -31,7 +31,7 @@ fn close(girth: f32) -> f32 {
 /// Nothing standing here that they would have to go round.
 fn free(world: &World, p: Vec2, room: f32) -> bool {
     // A porch is walked up onto, and only its sides are in the way.
-    !world.plots.railing(p, room) && world.obstacles_near(p.x, p.y).filter(|ob| ob.look != crate::world::Look::Porch).all(|ob| {
+    !world.railing(p, room) && world.obstacles_near(p.x, p.y).filter(|ob| ob.look != crate::world::Look::Porch).all(|ob| {
         let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();
         q.x > ob.half.x + room || q.z > ob.half.z + room || ob.centre.y + ob.half.y < world.height(p.x, p.y) + 0.2
     })
@@ -54,7 +54,7 @@ pub(super) fn clear(world: &World, from: Vec2, to: Vec2, girth: f32) -> bool {
     let mut was = from;
     (0..=steps).all(|k| {
         let p = from.lerp(to, k as f32 / steps as f32);
-        if world.plots.rail_between(std::mem::replace(&mut was, p), p) {
+        if world.rail_between(std::mem::replace(&mut was, p), p) {
             return false;
         }
         // They are stood at one end already, and mean to be at the other.
@@ -92,7 +92,7 @@ pub(super) fn round(world: &World, from: Vec2, to: Vec2, girth: f32) -> Option<V
     };
     if start != goal && ![-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1].into_iter().any(|offset| {
         let j = goal + offset;
-        (j == start || open(j)) && !world.plots.rail_between(spot(j), to)
+        (j == start || open(j)) && !world.rail_between(spot(j), to)
     }) {
         return None;
     }
@@ -142,7 +142,7 @@ pub(super) fn round(world: &World, from: Vec2, to: Vec2, girth: f32) -> Option<V
             if seen[j as usize] == 0 {
                 seen[j as usize] = if j == goal || open(j) { 1 } else { 2 };
             }
-            if seen[j as usize] != 1 || world.plots.rail_between(spot(i), spot(j)) {
+            if seen[j as usize] != 1 || world.rail_between(spot(i), spot(j)) {
                 continue;
             }
             let on = here + CELL * if dx != 0 && dz != 0 { std::f32::consts::SQRT_2 } else { 1.0 };
@@ -187,7 +187,7 @@ fn taut(world: &World, corners: &[Vec2], girth: f32) -> Vec<Vec2> {
 pub(super) fn over_rail(world: &World, from: Vec2, to: Vec2) -> bool {
     let strides = (from.distance(to) / 0.4).ceil();
     let at = |k: f32| from.lerp(to, k / strides);
-    (0..strides as usize).any(|k| world.plots.rail_between(at(k as f32), at(k as f32 + 1.0)))
+    (0..strides as usize).any(|k| world.rail_between(at(k as f32), at(k as f32 + 1.0)))
 }
 
 /// Nothing to walk into and nothing to wade through, straight across.
@@ -198,7 +198,7 @@ pub(super) fn open(world: &World, from: Vec2, to: Vec2) -> bool {
         let p = from.lerp(to, k as f32 / steps.max(1) as f32);
         let room = if p.distance(from).min(p.distance(to)) < 1.2 { 0.3 } else { 0.7 };
         world.dry(p.x, p.y)
-            && !world.plots.railing(p, room)
+            && !world.railing(p, room)
             && world.obstacles_near(p.x, p.y).filter(|ob| ob.look != crate::world::Look::Porch).all(|ob| {
                 let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();
                 ob.look == crate::world::Look::Fence || q.x > ob.half.x + room || q.z > ob.half.z + room
@@ -222,7 +222,13 @@ pub(super) fn path(world: &World, from: Vec2, to: Vec2, girth: f32) -> Vec<Vec2>
         let n = route.len().saturating_sub(1);
         for k in 0..n {
             let along = (route[(k + 1).min(n.saturating_sub(1))] - route[k.saturating_sub(1)]).normalize_or_zero();
-            let p = route[k] + Vec2::new(-along.y, along.x) * 1.5;
+            // Two can pass on a bridge, if they both keep in.
+            let bridge = world.spans.iter().any(|s| s.crosses(route[k], 1.0));
+            let wide = if bridge { 0.7 } else { 1.5 };
+            let p = route[k] + Vec2::new(-along.y, along.x) * wide;
+            if bridge && out.last().is_some_and(|last| last.distance(p) <= 2.5) {
+                out.pop();
+            }
             if out.last().is_none_or(|last| last.distance(p) > 2.5) {
                 out.push(p);
             }

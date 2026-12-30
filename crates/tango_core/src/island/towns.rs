@@ -85,7 +85,7 @@ impl Town {
     /// How many cards go side by side on it.
     pub fn columns(self) -> usize {
         match self {
-            Town::Saltgrass => 5,
+            Town::Saltgrass => 6,
             Town::Ramsfold | Town::Stavewick => 2,
         }
     }

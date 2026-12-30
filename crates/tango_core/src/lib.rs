@@ -56,6 +56,7 @@ pub mod walls;
 pub mod wear;
 pub mod weather;
 pub mod winch;
+pub mod works;
 pub mod world;
 
 pub use glam;

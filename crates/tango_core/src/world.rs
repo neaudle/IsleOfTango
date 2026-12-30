@@ -23,6 +23,7 @@ mod landform;
 mod near;
 pub mod paving;
 pub mod plots;
+pub mod spans;
 pub mod spring;
 mod survey;
 mod tint;
@@ -554,6 +555,8 @@ pub enum Look {
     Boat,
     /// A board with a card pinned up for every load that wants carrying.
     JobBoard,
+    /// A board beside a bridge that is wanted, `tint` being which.
+    Works,
     /// The whale on Wrack Sands: a foot of its jaw, or with `tint` 1 the
     /// root of its tail.
     Whale,
@@ -675,6 +678,8 @@ pub struct Layout {
     pub kept: Vec<(Vec2, f32)>,
     /// Where the hot spring comes out, if there is one.
     pub spring: Option<spring::Plan>,
+    /// Bridges there could be, from one road's end to another's.
+    pub spans: Vec<spans::SpanPlan>,
 }
 
 /// Where on a road a point is.
@@ -734,6 +739,8 @@ pub struct World {
     /// The ground dug out for the houses, their steps and their paths.
     pub plots: Arc<plots::Plots>,
     pub spring: Option<Arc<spring::Spring>>,
+    /// Bridges, as far as they have been built (`works`).
+    pub spans: Vec<Arc<spans::Span>>,
 }
 
 impl World {
@@ -807,6 +814,7 @@ impl World {
             marks: Arc::default(),
             plots: Arc::default(),
             spring: None,
+            spans: Vec::new(),
         };
         // Roads are laid one at a time so a later road meets an earlier one
         // at the height it was actually built.
@@ -830,6 +838,9 @@ impl World {
         world.cover = Arc::new(cover::Cover::survey(&world.base, &world.slope, &world.lakes, &world.burns));
         world.wear_roads();
         world.spring = layout.spring.map(|plan| Arc::new(spring::Spring::dig(plan, |p| world.core(p.x, p.y).h)));
+        // A bridge is as high at each end as the road it goes on from.
+        let top = |p: Vec2| Vec3::new(p.x, world.core(p.x, p.y).h + 0.03, p.y);
+        world.spans = layout.spans.iter().map(|s| Arc::new(spans::Span::new(s.name, top(s.from), top(s.to), |p| world.core(p.x, p.y).h))).collect();
         // A depth staff in the water at the downstream edge of each ford.
         let staffs: Vec<Obstacle> = world
             .burns
@@ -905,6 +916,7 @@ impl World {
             marks: Arc::default(),
             plots: Arc::default(),
             spring: None,
+            spans: Vec::new(),
         }
     }
 
@@ -919,6 +931,7 @@ impl World {
             deck: self.deck.as_ref().map(|d| Arc::new(Deck::new(d.west, d.east, d.height))),
             burns: self.burns.iter().map(|b| Burn { spate: Arc::default(), ..b.clone() }).collect(),
             spring: self.spring.as_ref().map(|s| Arc::new(s.apart())),
+            spans: self.spans.iter().map(|s| Arc::new(s.apart())).collect(),
             ..self.clone()
         }
     }
@@ -1049,21 +1062,22 @@ impl World {
 
     /// What stands on the ground and might touch a point near `(x, z)`.
     pub fn obstacles_near(&self, x: f32, z: f32) -> impl Iterator<Item = &Obstacle> {
-        self.solids_near(x, z).filter(|o| o.look != Look::Vault)
+        self.solids_near(x, z).filter(|o| o.look != Look::Vault && !(o.look == Look::Works && o.tint == spans::UNDER))
     }
 
-    /// The same and any roof overhead, for whatever goes by height as well.
+    /// The same with any roof overhead and what is under a bridge, for whatever goes by height as well.
     pub fn solids_near(&self, x: f32, z: f32) -> impl Iterator<Item = &Obstacle> {
         let cx = ((x / HASH_CELL) as usize).min(HW - 1);
         let cz = ((z / HASH_CELL) as usize).min(HD - 1);
         let away = self.skiff_away();
-        self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize]).filter(move |o| !(away && o.look == Look::Skiff) && !o.hollow())
+        self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize]).filter(move |o| !(away && o.look == Look::Skiff) && !o.hollow()).chain(self.spans.iter().flat_map(move |s| s.solids(x, z)))
     }
 
     /// Is this spot under a house, or within `margin` of its walls? Nothing
     /// grows up through somebody's floor.
     pub fn under_house(&self, x: f32, z: f32, margin: f32) -> bool {
-        self.plots.slab(Vec2::new(x, z)).is_some() || self.obstacles_near(x, z).filter(|o| o.look == Look::House).any(|o| {
+        let p = Vec2::new(x, z);
+        self.plots.slab(p).is_some() || self.spans.iter().any(|s| s.crosses(p, margin)) || self.obstacles_near(x, z).filter(|o| o.look == Look::House).any(|o| {
             let at = o.to_local(Vec3::new(x, o.centre.y, z));
             at.x.abs() < o.half.x + margin && at.z.abs() < o.half.z + margin
         })
@@ -1528,10 +1542,29 @@ impl World {
         (core, detail)
     }
 
-    /// Everything about the ground at a point: the land, or the ferry's
-    /// deck if that is over it just now.
+    /// The boards over a point, if there are any: the ferry's deck, wherever
+    /// that is just now, or as much of a bridge as has been laid.
+    fn boards(&self, x: f32, z: f32) -> Option<f32> {
+        let p = Vec2::new(x, z);
+        let led_up = |s: &Arc<spans::Span>| s.run_on(p).filter(|&top| top > self.land_height(x, z));
+        self.deck.as_ref().and_then(|d| d.floor(p)).or_else(|| self.spans.iter().find_map(|s| s.floor(p).or_else(|| led_up(s))))
+    }
+
+    /// Whether a way on foot is too near a rail here, or the edge of a bridge.
+    pub fn railing(&self, p: Vec2, room: f32) -> bool {
+        self.plots.railing(p, room) || self.spans.iter().any(|s| s.edge(p, room))
+    }
+
+    /// Whether one stride from here to there would go over a rail, or on or
+    /// off the side of a bridge.
+    pub fn rail_between(&self, a: Vec2, b: Vec2) -> bool {
+        self.plots.rail_between(a, b) || self.spans.iter().any(|s| s.drops_between(a, b, |p| self.land_height(p.x, p.y)))
+    }
+
+    /// Everything about the ground at a point: the land, or the boards if
+    /// there are some over it just now.
     pub fn ground(&self, x: f32, z: f32) -> Ground {
-        if let Some(height) = self.deck.as_ref().and_then(|d| d.floor(Vec2::new(x, z))) {
+        if let Some(height) = self.boards(x, z) {
             return Ground { height, hard: height, surface: Surface::Deck, water: None, beside: Surface::Deck, paved: 1.0, flow: Vec2::ZERO, worn: 0.0, stone: 0.0, tread: 0.0 };
         }
         self.land(x, z)
@@ -1593,8 +1626,7 @@ impl World {
     /// What a wheel feels for on its way down: where the ground is firm, what
     /// it is and how worn. The same as `ground` says, for less work.
     pub fn footing(&self, x: f32, z: f32) -> (f32, Surface, f32) {
-        let p = Vec2::new(x, z);
-        if self.bench.is_none() && self.deck.as_ref().is_none_or(|d| !d.covers(p)) && self.doorstep(x, z).is_none() {
+        if self.bench.is_none() && self.boards(x, z).is_none() && self.doorstep(x, z).is_none() {
             let (core, detail) = self.relief(x, z);
             let surface = self.classify(x, z, &core, true);
             let (_, dug, worn) = self.pressed(x, z, || surface);
@@ -1612,7 +1644,7 @@ impl World {
             if let Some((surface, gx, gz)) = self.bench {
                 return 50.0 + gx * (x - 1000.0) + gz * (z - 1000.0) - self.pressed(x, z, || surface).1;
             }
-            if let Some(height) = self.deck.as_ref().and_then(|d| d.floor(Vec2::new(x, z))) {
+            if let Some(height) = self.boards(x, z) {
                 return height;
             }
             let (core, detail) = self.relief(x, z);
@@ -1629,7 +1661,7 @@ impl World {
         if self.bench.is_some() {
             return self.ground(x, z).height;
         }
-        if let Some(height) = self.deck.as_ref().and_then(|d| d.floor(Vec2::new(x, z))) {
+        if let Some(height) = self.boards(x, z) {
             return height;
         }
         self.land_height(x, z)
@@ -1682,7 +1714,7 @@ impl World {
     /// A route along the roads from the road point nearest `from` to the one
     /// nearest `to`, as a list of points to drive through.
     pub fn route(&self, from: Vec2, to: Vec2) -> Vec<Vec2> {
-        self.net.get_or_init(|| Net::of(&self.roads).into()).route(from, to)
+        self.net.get_or_init(|| Net::of(&self.roads, &self.spans).into()).route(from, to, |span| self.spans[span].open())
     }
 
     /// A stable 0..1 number for a spot, for scattering things.

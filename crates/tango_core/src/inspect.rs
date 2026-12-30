@@ -175,7 +175,7 @@ fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
         Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Sawhorse | Look::Logs | Look::Signpost | Look::Timetable | Look::Shelter | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store | Look::Brazier
-            | Look::Dish | Look::Telly | Look::Light | Look::TideClock | Look::Stall | Look::Whale | Look::Woodpile
+            | Look::Dish | Look::Telly | Look::Light | Look::TideClock | Look::Stall | Look::Whale | Look::Woodpile | Look::Works
     )
 }
 
@@ -433,6 +433,7 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Indoors => "Indoors.".into(),
         Doing::Walking if walls::line(game, i).is_some() => format!("{}.", cap(&walls::line(game, i).unwrap_or_default())),
         Doing::Walking | Doing::At(_) if crate::telly::line(game, i).is_some() => format!("{}.", cap(crate::telly::line(game, i).unwrap_or_default())),
+        Doing::Walking | Doing::At(_) if crate::works::line(game, i).is_some() => format!("{}.", cap(&crate::works::line(game, i).unwrap_or_default())),
         Doing::Walking | Doing::At(_) if crate::hearth::line(game, i).is_some() => format!("{}.", cap(&crate::hearth::line(game, i).unwrap_or_default())),
         Doing::Walking | Doing::At(_) if p.passage_line().is_some() => format!("{}.", cap(&p.passage_line().unwrap_or_default())),
         Doing::Walking => "On the way somewhere.".into(),
@@ -698,6 +699,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
             }
             card.about.extend(crate::scree::about(game, i));
             crate::drift::about(game, i, &mut card);
+            crate::works::about(game, i, &mut card);
             if let Some(r) = game.runs.of(i) {
                 let to = who(game, r.route.to);
                 card.now.push(if r.packed {
@@ -1216,6 +1218,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         Look::Light => crate::light::tower_card(game, card),
         Look::TideClock => crate::light::clock_card(game, card),
         Look::Whale => crate::drift::whale_card(game, card),
+        Look::Works => crate::works::notice(game, ob.tint as usize, card),
         Look::Leanto | Look::Shed => walls::card(game, k, card),
         Look::Woodpile => {
             card.kind = "Split spruce, stacked against the wall to stay dry".into();

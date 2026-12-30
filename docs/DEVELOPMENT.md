@@ -277,6 +277,14 @@ before editing generated registrations.
   `hearth_view.rs` draws it all. Watch the balance over some days with
   `cargo run -p tango_core --example hearths 2`. Check with
   `cargo test -p tango_core hearths::`.
+- `works.rs` is public works: timber brought to the end of a road, by the rover
+  or in time by a neighbour, that Brynja builds into a bridge. `world/spans.rs`
+  is the bridge as ground: only the boards laid so far are there. An open one is
+  a way for `net.rs`, so everybody's routes change. For another, add its ends to
+  `Layout::spans` (each the end of a road as wide as the floor), its board beside
+  Kelp Bridge's in `island.rs` and a `SITES` entry; the builder's day and house
+  are still only for Kelp Ford. `works_view.rs` draws it.
+  Check with `cargo test -p tango_core works::`.
 - `cargo/kinds/tote.rs` defines `ItemKind::Tote`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
   to a box of the specified size. Place individual items through their

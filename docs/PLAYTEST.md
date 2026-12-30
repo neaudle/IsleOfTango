@@ -355,6 +355,10 @@ testing whether a player can actually reach or perform it.
 - `wood NAME` parks beside somebody's woodpile, `wood NAME 0` empties it first
   and `wood aboard` puts a bundle of firewood on the rack. `clock 6.5` has a
   fire in at most houses.
+- `bridge` parks at the end of the road to the bridge at Kelp Ford. `bridge 2`
+  has two of its three loads come, `bridge 2 0.4` has that much of the floor laid
+  too, and `bridge 3 1` finishes it. `bridge load 1` puts the first load on the
+  rack; park beside the board and Brynja takes it off. They work 5:30 to 21:15.
 - `at 3100 2960 174` stands at the shore end of Holm Strand. The first low
   water is at 15:20 on day 3, so `clock 14` finds the road bare and `clock 21`
   finds it gone. `run oil 1` fills the light. See it from the jetty after dark.

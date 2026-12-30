@@ -79,6 +79,7 @@ mod wear;
 mod weather;
 mod wild;
 mod winch;
+mod works;
 mod young;
 
 /// The island everybody plays on, made once. A `Game` on it has tides,

@@ -124,10 +124,17 @@ fn the_children_play_and_somebody_scores() {
     let goals = seen.iter().filter(|e| matches!(e, Event::Football(Scored(0, ..)))).count();
     assert!((2..=25).contains(&goals), "{goals} goals in two and a half minutes");
     assert!(!seen.iter().any(|e| matches!(e, Event::Football(Scored(_, true, _) | Taken(_)))), "the rover was nowhere near it");
-    let playing = game.people.iter().filter(|p| p.game.is_some()).count();
-    assert_eq!(playing, 4, "they did not stay in it");
     let score = game.kickabouts.all[0].score;
     assert_eq!(score[0] + score[1], goals as u32);
+    // Any of them may have stopped to look at something just now.
+    let playing = |game: &Game| game.people.iter().filter(|p| p.game.is_some()).count();
+    for _ in 0..6 {
+        if playing(&game) == 4 {
+            break;
+        }
+        run(&mut game, 1.0);
+    }
+    assert_eq!(playing(&game), 4, "they did not stay in it");
 }
 
 #[test]

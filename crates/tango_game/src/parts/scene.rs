@@ -207,6 +207,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         // Drawn by `light_view.rs`.
         Look::Light | Look::TideClock => {}
         Look::Dish | Look::Telly => {} // telly_view
+        Look::Works => {} // works_view
         // Drawn by `whale_view.rs`.
         Look::Whale => {}
         Look::GoalPost => {

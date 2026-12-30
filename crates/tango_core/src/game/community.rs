@@ -82,6 +82,11 @@ impl Game {
             let c = island::JETTY_CRADLE;
             Vec3::new(c.x, self.world.height(c.x, c.y) + 0.3, c.y)
         });
+        // And which way the bridge is that a load of timber is meant for.
+        let belongs = belongs.or(item.and_then(|i| self.works.wants(self.items[i].tag)).map(|(w, _)| {
+            let c = self.works.all[w].site().pile;
+            Vec3::new(c.x, self.world.height(c.x, c.y) + 0.5, c.y)
+        }));
         // And whose dinner tin or regular load it is, and where that person is just now.
         let whose = item.and_then(|i| self.tin_for(i).or(self.bound_for(i).map(|(who, _)| who)));
         // And which wall is waiting on boards: the village talks.
@@ -161,6 +166,7 @@ impl Game {
         self.mind_stores();
         self.mind_shelves();
         self.mind_walls();
+        self.mind_works();
         self.mind_hearths();
         self.owe();
         self.open_sights();

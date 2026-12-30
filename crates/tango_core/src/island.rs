@@ -35,6 +35,7 @@ pub use lots::{Lots, lots};
 use crate::people::{Act, Build, Cut, Errand, Extra, Features, Hair, Kind, Marking, Resident, Spot, heading_to, taproom};
 use crate::people::kickabout::{HALF, POST, Pitch, TALL};
 use crate::world::halls::Hall;
+use crate::world::spans::SpanPlan;
 use crate::world::{BurnPlan, Bump, Cliff, Finger, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, STRAND, Sign, Spine, Surface, Trough, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::f32::consts::PI;
@@ -90,6 +91,11 @@ pub const FLOAT_AT: Vec2 = Vec2::new(2622.0, 596.0);
 pub const LAMP_AT: Vec2 = Vec2::new(1259.6, 2695.2);
 pub const PADDLE_AT: Vec2 = Vec2::new(2150.0, 2262.0);
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
+/// The ends of the road either side of the burn at Kelp Ford, where the last
+/// bridge was and the next could be, and the road-mender's house.
+const KELP_EAST: Vec2 = Vec2::new(2081.6, 2557.7);
+const KELP_WEST: Vec2 = Vec2::new(2059.6, 2561.9);
+const FORD_HOUSE: Vec2 = Vec2::new(2109.0, 2568.6);
 
 /// The pub's front step, as a stop in somebody's day: they go in from it.
 fn inn_step(world: &World) -> Option<Spot> {
@@ -279,7 +285,7 @@ pub fn layout() -> Layout {
         cliff(6480.0, 1300.0, 430.0, 46.0),
         cliff(6920.0, 3320.0, 300.0, 38.0),
     ];
-    Layout { bumps, spines, troughs, cliffs, lakes, roads: roads().into_iter().chain(stavewick::roads()).collect(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0), (SPRING.pool, 33.0)], kept: vec![(STAVEWICK + Vec2::new(20.0, 25.0), 105.0)], spring: Some(SPRING) }
+    Layout { bumps, spines, troughs, cliffs, lakes, roads: roads().into_iter().chain(stavewick::roads()).collect(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0), (SPRING.pool, 33.0)], kept: vec![(STAVEWICK + Vec2::new(20.0, 25.0), 105.0), ((KELP_EAST + KELP_WEST) * 0.5, 15.0)], spring: Some(SPRING), spans: vec![SpanPlan { name: "Kelp Bridge", from: KELP_EAST, to: KELP_WEST }] }
 }
 
 fn roads() -> Vec<RoadPlan> {
@@ -423,6 +429,10 @@ fn roads() -> Vec<RoadPlan> {
                 (1262.0, 2700.0),
             ],
         },
+        // What is left of the old line of it at Kelp Ford: a few yards of
+        // road to each bank, and no bridge.
+        RoadPlan { name: "Kelp Bridge East", kind: Surface::Gravel, half_width: 2.2, max_grade: 0.14, through: vec![(2097.0, 2560.1), (2089.0, 2557.9), KELP_EAST.into()] },
+        RoadPlan { name: "Kelp Bridge West", kind: Surface::Gravel, half_width: 2.2, max_grade: 0.14, through: vec![(2047.0, 2568.7), (2053.0, 2565.1), KELP_WEST.into()] },
         // Off the Point Road, over the pass the ice left between the ridge
         // and the volcano, and down its valley to the head of the sound.
         RoadPlan {
@@ -1259,6 +1269,11 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         for (look, at, half, yaw, tint) in stavewick::things() {
             stand(look, at.x, at.y, half, yaw, tint);
         }
+    }
+    // By the end of the road at each place a bridge is wanted.
+    for (k, span) in world.spans.iter().enumerate() {
+        let (at, back) = (span.at(3.1, -5.0), -span.way());
+        stand(Look::Works, at.x, at.y, Vec3::new(0.6, 0.85, 0.06), facing(back + span.way().perp() * -0.7), k as u8);
     }
     if world.deck.is_some() {
         let trough = PEN + FOLD_SOUTH * (PEN_HALF.y + 0.45) - FOLD_ALONG * 3.1;
