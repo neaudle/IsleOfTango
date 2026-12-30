@@ -423,18 +423,11 @@ pub struct Driver {
     pub next: usize,
     /// Speed it tries to hold, m/s.
     pub cruise: f32,
-    /// Parking: creep right up to the last point instead of rolling in.
-    pub precise: bool,
 }
 
 impl Driver {
     pub fn along(path: Vec<Vec2>, cruise: f32) -> Driver {
-        Driver { path, next: 0, cruise, precise: false }
-    }
-
-    /// Straight to a spot, slowly, stopping on it.
-    pub fn creep(target: Vec2) -> Driver {
-        Driver { path: vec![target], next: 0, cruise: 0.9, precise: true }
+        Driver { path, next: 0, cruise }
     }
 
     pub fn to(world: &World, rover: &Rover, target: Vec2, cruise: f32) -> Driver {
@@ -451,8 +444,7 @@ impl Driver {
         let look = 1.6 + 0.45 * speed.abs();
         while self.next < self.path.len() {
             let last = self.next + 1 == self.path.len();
-            let close = if self.precise { 0.1 } else { 1.2 };
-            if self.path[self.next].distance(here) < if last { close } else { look } {
+            if self.path[self.next].distance(here) < if last { 1.2 } else { look } {
                 self.next += 1;
             } else {
                 break;
@@ -466,7 +458,7 @@ impl Driver {
         // Positive when the target is to the right of the nose.
         let off = (-f.z * to.x + f.x * to.y).atan2(f.x * to.x + f.z * to.y);
         let remaining = to.length() + (self.path.len() - self.next - 1) as f32 * 4.0;
-        let ease_in = if self.precise { 0.25 + remaining * 0.9 } else { 0.8 + remaining * 0.6 };
+        let ease_in = 0.8 + remaining * 0.6;
         let want = (self.cruise * (1.0 - 0.65 * off.abs().min(1.0))).min(ease_in);
         // The pedal asks for a speed: as much as that takes, and a little
         // more or less to make up what is missing.

@@ -277,13 +277,11 @@ fn act(play: &mut Play, request: &Value) -> Result<(String, f32), String> {
             Ok((format!("Watched for {seconds} s at {}x.", play.rate), seconds as f32))
         }
         Some("forward") => {
-            play.driver = None;
             play.held.throttle = 1.0;
             play.held.handbrake = false;
             Ok(("Throttle held forward.".into(), 0.2))
         }
         Some("back") => {
-            play.driver = None;
             play.held.throttle = -1.0;
             play.held.handbrake = false;
             Ok(("Throttle held in reverse.".into(), 0.2))

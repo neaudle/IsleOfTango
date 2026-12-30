@@ -13,7 +13,6 @@
 mod mood;
 pub mod sculpt;
 
-pub use mood::{ALL as MOODS, Mood};
 
 use crate::people_view::Puppet;
 use bevy::light::NotShadowCaster;
@@ -608,11 +607,11 @@ fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &
             continue;
         };
         let b = &p.build;
-        let want = Look::wearing(b, play.posed.unwrap_or_else(|| mood::mood(p)));
-        let now = if play.posed.is_some() || (frozen && head.sent.is_none()) { want } else { head.now.towards(want, if frozen { 0.0 } else { dt }) };
+        let want = Look::wearing(b, mood::mood(p));
+        let now = if frozen && head.sent.is_none() { want } else { head.now.towards(want, if frozen { 0.0 } else { dt }) };
         let (t, who) = (puppet.clock, puppet.who);
-        let shut = if play.posed.is_some() { 0.0 } else { blink(t, who) };
-        let eyes = glance(p, t, who, if play.posed.is_some() { Vec2::ZERO } else { puppet.want - puppet.head });
+        let shut = blink(t, who);
+        let eyes = glance(p, t, who, puppet.want - puppet.head);
         let open = now.open * (1.0 - shut);
         let sent = [Vec4::new(open, now.squint, now.slant, now.joy), Vec4::new(eyes.x, eyes.y, now.pupil, now.brow), Vec4::new(now.curl, now.wry, 0.0, 0.0)];
         // Only a face that has moved is sent to the renderer again.

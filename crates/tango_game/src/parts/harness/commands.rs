@@ -11,22 +11,9 @@
 
 mod arm;
 mod driving;
-mod ferry;
-mod gesture;
-mod hearth;
-mod herd;
-mod island;
 mod pad;
 mod panels;
-mod places;
-mod sights;
-mod talk;
-mod truck;
 mod view;
-mod wagon;
-mod walls;
-mod wear;
-mod works;
 
 use crate::Play;
 use tango_core::rover::Controls;
@@ -36,33 +23,16 @@ pub type Reply = Result<(String, f32), String>;
 
 type Handler = fn(&mut Play, &Cmd) -> Option<Reply>;
 
-/// Asked in this order; the first to know the word answers. `places` goes
-/// last: it takes anything left over as somebody's name or a place's.
 const HANDLERS: &[Handler] = &[
     arm::command,
     driving::command,
-    ferry::command,
-    gesture::command,
-    hearth::command,
-    herd::command,
-    island::command,
     pad::command,
     panels::command,
-    sights::command,
-    talk::command,
-    truck::command,
     view::command,
-    wagon::command,
-    walls::command,
-    wear::command,
-    works::command,
-    places::command,
 ];
 
 /// One typed line, split up the way every handler wants it.
 pub struct Cmd<'a> {
-    /// The whole line as typed.
-    pub text: &'a str,
     pub words: Vec<&'a str>,
     /// The first word, in lower case.
     pub verb: String,
@@ -75,7 +45,7 @@ impl<'a> Cmd<'a> {
         let words: Vec<&str> = text.split_whitespace().collect();
         let verb = words.first()?.to_lowercase();
         let rest = words[1..].join(" ");
-        Some(Self { text, words, verb, rest })
+        Some(Self { words, verb, rest })
     }
 
     pub fn word(&self, i: usize) -> Option<&'a str> {
@@ -87,15 +57,14 @@ impl<'a> Cmd<'a> {
     }
 }
 
-/// Nobody at the controls: no stand-in driver and nothing held.
+/// Nobody at the controls: nothing held.
 fn hands_off(play: &mut Play) {
-    play.driver = None;
     play.held = Controls::default();
 }
 
 pub fn command(play: &mut Play, text: &str) -> Reply {
     let cmd = Cmd::new(text).ok_or("empty command")?;
-    HANDLERS.iter().find_map(|handler| handler(play, &cmd)).unwrap_or_else(|| Err(format!("no place or command called {text}")))
+    HANDLERS.iter().find_map(|handler| handler(play, &cmd)).unwrap_or_else(|| Err(format!("unknown command {text}")))
 }
 
 #[cfg(test)]
@@ -105,9 +74,8 @@ mod tests {
     use bevy::prelude::*;
 
     #[test]
-    fn every_part_of_the_game_answers_its_own_words() {
+    fn controls_and_camera_commands() {
         let mut play = Play::fresh(42);
-        // One word from each file, and what it changed.
         assert!(command(&mut play, "throttle 0.5").is_ok());
         assert_eq!(play.held.throttle, 0.5);
         assert!(command(&mut play, "stop").is_ok());
@@ -124,31 +92,9 @@ mod tests {
         assert!(command(&mut play, "cinema off").is_ok());
         assert!(command(&mut play, "look rover").is_ok());
         assert!(play.look.is_some());
-        assert!(command(&mut play, "weather rain").is_ok());
-        assert!(play.game.weather.forced.is_some());
-        assert!(command(&mut play, "mud 0.5").is_ok());
-        assert_eq!(play.game.wear.mud, 0.5);
-        assert!(command(&mut play, "ferry").is_ok());
-        assert!(play.game.on_ferry());
-        assert!(command(&mut play, "ewe").is_ok());
         assert!(command(&mut play, "menu settings q f1").is_ok());
         assert_eq!(play.settings.keys.print("<Q>"), "F1");
         assert!(command(&mut play, "menu settings esc f1").is_err());
-        assert!(command(&mut play, "crowd 100").is_ok());
-        assert_eq!(play.game.people.len(), 100);
-        assert!(command(&mut play, "crowd 50").is_err() && command(&mut play, "crowd").is_err());
-        assert!(command(&mut play, "wiggle").is_ok());
-        assert_eq!(play.acting.map(|(g, _)| g), Some(tango_core::gesture::Gesture::Wiggle));
-    }
-
-    #[test]
-    fn leftover_words_are_a_name_or_a_place_and_nothing_else() {
-        let mut play = Play::fresh(42);
-        let (name, pos) = (play.game.world.places[1].name, play.game.world.places[1].pos);
-        assert!(command(&mut play, name).is_ok());
-        assert!(play.game.rover.pos.xz().distance(pos) < 2.0);
-        assert_eq!(command(&mut play, "frobnicate now"), Err("no place or command called frobnicate now".into()));
-        assert_eq!(command(&mut play, "  "), Err("empty command".into()));
     }
 
     #[test]

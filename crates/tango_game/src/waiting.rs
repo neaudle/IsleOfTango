@@ -140,7 +140,7 @@ impl Waiting {
 /// The control itself, down or not, wherever time can be let go by.
 pub fn hands(play: &mut Play, down: bool) {
     play.rate = 1;
-    let free = play.game.parked() && play.driver.is_none();
+    let free = play.game.parked();
     if !down {
         play.wait.spent = false;
     }

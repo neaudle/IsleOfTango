@@ -87,9 +87,6 @@ See [startup](../crates/tango_game/src/main.rs) and the [capture and mailbox par
 
 ## Mailbox
 
-The typed command `opening` does what New Game does, replacing the current unsaved
-mailbox session.
-
 Create an empty directory and pass its **absolute path** as `MAILBOX`.
 Use a fresh folder for each session. Omit the final flag for a visible window.
 
@@ -132,34 +129,25 @@ The game exits when the original directory disappears. The typed command
 
 **When using the play tool** instead of writing files, build the current
 checkout first. Use `start`, send commands as
-`{"action":"visit-town","town":"drive Windy Saddle"}`, then use `close` to end
+`{"action":"visit-town","town":"pad rt 0.6"}`, then use `close` to end
 the session. The tool accepts observations of 1–10 seconds and command strings
 up to 64 characters. Rebuild and start a new session after edits.
 
 ## Typed commands
 
 Send one line per request. Brackets mark optional arguments. Separate
-commands below are shown in individual code spans. Names and coordinates
-can set up a situation instantly. Use driving and control inputs when
-testing whether a player can actually reach or perform it.
+commands below are shown in individual code spans.
 
 ### Drive and operate
 
-- `PLACE`, `NAME`, `at X Z [HEADING]` place the rover directly. A resident's
-  name puts it nearby or outside a front window when they are home.
-  `drive PLACE`, `drive NAME`, `drive X Z` use the road driver;
-  `pace KMH` slows it down or hurries it. `creep X Z` approaches slowly in a straight line.
-  `climb ROAD` (e.g. `climb Spring Track`) sets the rover just below that
-  road's steepest stretch, nose uphill.
 - `throttle V`, `steer V` hold values from −1 to 1. `brake` applies the
-  handbrake. `stop` releases controls and cancels the driver.
+  handbrake. `stop` releases controls.
   `recover` requests recovery.
-- `lights` works the lamps. `nod`, `wiggle`, `flash` perform gestures. Check `face.gesture` in the rover report.
+- `lights` works the lamps.
 - `arm SWING LIFT` uses degrees. `boom V` and `wrist V` use −1 to 1.
   These take the arm in hand, away from
   Chompy; `crane` gives it back, or takes it. `grip` closes the claw and `release` opens it.
-- `chomp KIND` (e.g. `chomp cabbage`) puts one in front of the rover for Chompy.
-  Work it with the player's button: `pad tap a` fetches and sets down, `pad hold a`
+- `pad tap a` fetches and sets down, `pad hold a`
   then `pad let a` swings and throws. `arm.chompy` reports the task, what it
   would go for and what stops it, where the load would go and the bend.
 - `pad` accepts a sequence of `ls X Y`, `rs X Y`, `lt V`, `rt V`,
@@ -172,30 +160,8 @@ testing whether a player can actually reach or perform it.
   At the wheel `up` works the lamps, `down` the hitch, `left` the camera and `right` waits. `rb` or `b` is the handbrake while it is held.
   Tipped over or flooded, `pad hold down` calls for a tow.
 
-### Equipment and test conditions
-
-- `load KIND` puts loose cargo on the rack.
-- `bay` parks in the depot's workshop, where `pad tap down` or the B key opens the
-  parts sheet. `rig KEY...` puts exactly those parts on, anywhere, wherever they
-  were lying, and `rig` alone takes everything off and stands it in the depot. Keys are in `kit.rs`. `parts` in the state says
-  what is fitted, what it weighs, whether the rover is in a bay, and where every other part
-  is `lying`.
 - Inspect `rail` for how well the converter is feeding the camera and lamps, and
   `counted_kmh` for the speed the wheels count.
-- `motors N` makes the motors N times as strong (0.25 to 4) until `motors 1` or
-  the next load. It is never saved.
-- `battery PERCENT`, `heat C`, `tip` and `mud V` (0–1)
-  set conditions directly. For water recovery, place the rover in water
-  with `at X Z` and inspect `flooded` and `drive_damp`. `bogged` tracks wheel spin.
-  To see the voltage sag, try `rig hot-motor`, `battery 12` and `clock 23`, then drive flat out:
-  compare `volts`, `rail` (the share the lamps and camera get) and `budget_w`
-  (the draw at which the motors weaken).
-- `clock HOUR [MINUTE]` jumps forward and settles residents at that time.
-  `wait HOURS` lets time go by while parked, `wait` alone until `wait.usual`, as Tab does,
-  and `wait MOMENT` until one of `wait.moments`, such as `wait first light` or, after `ferry`,
-  `wait ferry lands`. `pad tap right` starts it as a player would, and a look
-  soon after is in the middle of it. The rover being moved stops it. `wait.last` has the real seconds it took. `weather SKY` accepts
-  `fair`, `overcast`, `drizzle`, `rain`, `wet`, `fog` or `auto`.
 
 ### Cameras, inspection and panels
 
@@ -210,8 +176,6 @@ testing whether a player can actually reach or perform it.
 - `watch SUBJECT [DISTANCE] [DEGREES]` sets a test camera. Use a resident's
   name, `rover`, `ferry`, `truck`, `flock`, `ewe`, `otters`, `smoke`
   or `hole`. Some shots choose their own angle. `watch off` clears the shot.
-  `lineup NAME [NAME ...] [DEGREES] [whole] [MOOD]` stages a portrait.
-  See [mood names](../crates/tango_game/src/parts/faces/mood.rs).
 - `look` inspects the current target. `look off` clears the card.
   `look TARGET` accepts a resident, cargo kind, `rover`, `ferry`,
   `truck`, `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
@@ -233,74 +197,8 @@ testing whether a player can actually reach or perform it.
   `menu settings Q F1` moves the control that starts on Q to F1, and
   `menu settings Q` leaves the page waiting to be shown a key.
 
-### People, cargo and travel
-
-- `listen` parks near a conversation. `listen NAME` visits that person.
-  `charge NAME KMH [DEGREES] [METRES]` sets up a moving impact. From 2 m or
-  more they should step out of the way. Use `watch NAME` first to see it, or
-  afterwards to check recovery. Inspect speech, gestures and reactions.
-- `pub` parks at a window of the Slack Tide. It is busiest from about 20:40
-  to 22:00 (`clock 21`), with a story to the whole room every half hour or so.
-- `wagon` sets the rover down a metre ahead of the nearest wagon: `back` hitches it.
-  `wagon here` brings it up behind the rover, load and all, already hitched, and
-  `wagon KIND` (e.g. `wagon battery`) puts the nearest loose one in its bed. `hitch`
-  works the pin. Inspect `wagon` for its bend, load, springs and the pull on the bar.
-- `ferry` places the player on deck. `ferry slip [METRES]` lines up on the
-  slip. Inspect `ferry` for berth, ramps, departures and whether you're aboard.
-- `truck` sets the rover down behind the island truck, wherever it is, and
-  `truck ahead [METRES]` at the roadside in front of it. It is on the road from
-  07:42, 11:42, 15:42 and 19:50 (`clock 12.2` finds it with people in the bed).
-  `wiggle` or `flash` in its sight and it stops for you; on the rope, hold the
-  brake to let go. `watch truck [METRES] [DEGREES]` looks at it. Inspect
-  `truck` for its seats, rope and what the driver is about.
-- `flock [METRES]`, `ewe [METRES]` and `otters [METRES]` set up wildlife
-  views. Check `flock` and `otters` for individual activity.
-- `whale` finishes the driftwood whale on Wrack Sands and sets the rover in
-  front of it. `whale N` leaves the last N pieces out at sea. `whale tide` has
-  the next piece about 20 seconds from landing, with the rover on that shore.
-  `look whale`, `look driftwood`, `look buoy` and `look bottle` read the cards.
-  For a ram, use `at 2910.2 2551.5 180` and `throttle 1`: a rib should come
-  out, and Edda should put it back. The `drift` report lists where each piece is.
-- `spring` sets the rover below the slab that chokes Kettle Spring's runnel:
-  `throttle 1` should shove it out. `spring free` has it out already and the
-  pool still cold. `spring warm` has the pool hot, with whoever would be in it
-  at that hour, so set the time first: `clock 18.6` has the most company, and
-  Sanna is in it by herself around `clock 20.6`.
-- `football` and `football east` set the rover at the end of a pitch.
-  Children play at Saltgrass from 11:30 to 13:20 and 14:50 to 17:00, at
-  Ramsfold from 13:10 to 15:30. `football ball` puts the ball off the nose
-  and `football kick 0.16` holds a kick and a cheer still that many seconds
-  in, until `resume` and `watch off`.
-- `cabbage NAME` puts a shopper on the road home with their cabbage and the
-  rover close by. `cabbage NAME drop` sends it rolling, and `cabbage NAME block`
-  also parks the rover below to stop it. The shoppers are Gorm, Marit, Runa and
-  Torvi in the west, and Elke, Hedda and Sten in the east. They set out by
-  themselves between 10:10 and 16:20. `look stall` faces the nearest stall.
-- `umbrella NAME` makes it wet and windy and sets the rover in front of somebody
-  out with their umbrella up. `umbrella NAME flip` turns it inside out,
-  `umbrella NAME gone` has the wind take it, and `umbrella NAME block` also
-  parks the rover in its way. `umbrella NAME hold` leaves them owing the rover:
-  stay parked and they hold it over the lens. Greta, Mirren and Haru are near the
-  depot. `weather auto` hands the sky back.
-- `wood NAME` parks beside somebody's woodpile, `wood NAME 0` empties it first
-  and `wood aboard` puts a bundle of firewood on the rack. `clock 6.5` has a
-  fire in at most houses.
-- `bridge` parks at the end of the road to the bridge at Kelp Ford. `bridge 2`
-  has two of its three loads come, `bridge 2 0.4` has that much of the floor laid
-  too, and `bridge 3 1` finishes it. `bridge load 1` puts the first load on the
-  rack; park beside the board and Brynja takes it off. They work 5:30 to 21:15.
-- `at 3100 2960 174` stands at the shore end of Holm Strand. The first low
-  water is at 15:20 on day 3, so `clock 14` finds the road bare and `clock 21`
-  finds it gone. The light burns every night. See it from the jetty after dark.
-- `ram NAME` lines up with a wall for a forward drive. `hole NAME` creates
-  a breach directly. Use `load boards`, `watch hole` and `look lean-to` to
-  investigate repairs. The `holes` report includes witnesses and repair state.
-
 ## Interpreting results
 
-The [dispatcher](../crates/tango_game/src/parts/harness/commands.rs) tries
-[handlers](../crates/tango_game/src/parts/harness/commands) in order, with
-names and places last. A successful setup command confirms the fixture.
 To check the player's experience, exercise the action and inspect the
 resulting frame and state.
 
@@ -309,8 +207,5 @@ slow frames and times for input, simulation, presentation, camera,
 surroundings, handover, interface and end-of-frame work. `moved` counts
 repositioned objects per frame on average. Compare the same drive with
 `rest off` (reposition every frame) and `rest on` (skip unchanged positions).
-`crowd 300` makes up the number of people to 300 with copies of those who
-live here, to see and time a fuller island. They share homes, seats and
-rounds, so expect odd groups. Do not keep a journey you have done it in.
 The windowless loop targets 60 Hz. Check worst frames for hitches and
 confirm display smoothness in a real window.

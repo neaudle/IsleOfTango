@@ -19,7 +19,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         }
         "cam" => cam(play, cmd),
         "watch" => watch(play, cmd),
-        "lineup" => lineup(play, cmd),
         // A measuring tool: `rest off` re-places everything every frame.
         "rest" => {
             let off = cmd.rest == "off";
@@ -159,51 +158,6 @@ fn cam(play: &mut Play, cmd: &Cmd) -> Reply {
         _ => return Err("cam takes chase, mount or free".into()),
     };
     Ok((format!("Camera: {:?}.", play.cam), 0.5))
-}
-
-/// A tool: `lineup maro sorrel tove 25 cross` stands those people side by
-/// side at the depot and looks at their faces from 25 degrees round,
-/// wearing the mood named. With no mood they wear what they feel, and
-/// `whole` stands back to take in all of them, down to their feet.
-fn lineup(play: &mut Play, cmd: &Cmd) -> Reply {
-    let lead = play.game.rover.pos + Vec3::new(6.0, 0.0, 5.0);
-    let (mut who, mut round, mut tall, mut whole) = (Vec::new(), 0.0f32, 0.0f32, false);
-    play.posed = None;
-    for word in &cmd.words[1..] {
-        if let Some(i) = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(word)) {
-            who.push(i);
-        } else if let Some((_, mood)) = crate::faces::MOODS.iter().find(|(name, _)| name.eq_ignore_ascii_case(word)) {
-            play.posed = Some(*mood);
-        } else if *word == "whole" {
-            whole = true;
-        } else {
-            round = word.parse::<f32>().map_err(|_| "lineup takes residents' names, degrees round, whole and a mood")?.to_radians();
-        }
-    }
-    if who.is_empty() {
-        return Err("lineup needs somebody's name".into());
-    }
-    let n = who.len();
-    let across = Quat::from_rotation_y(-round) * Vec3::X;
-    let middle = Vec3::new(lead.x, play.game.world.height(lead.x, lead.z), lead.z);
-    // Whoever stood here for the last picture goes home first.
-    for p in play.game.people.iter_mut().filter(|p| p.pos.distance(middle) < 5.0) {
-        p.pos = Vec3::new(p.door.x, play.game.world.height(p.door.x, p.door.y), p.door.y);
-    }
-    for (k, i) in who.into_iter().enumerate() {
-        let at = middle + across * (k as f32 - (n - 1) as f32 * 0.5) * if whole { 1.3 } else { 0.85 };
-        let p = &mut play.game.people[i];
-        p.pos = Vec3::new(at.x, play.game.world.height(at.x, at.z), at.z);
-        p.heading = std::f32::consts::PI;
-        p.speed = 0.0;
-        p.crouch = 0.0;
-        p.doing = tango_core::people::Doing::Pause(0.0);
-        tall = tall.max(p.build.height);
-    }
-    let target = middle + Vec3::Y * tall * if whole { 0.55 } else { 0.93 };
-    let out = Quat::from_rotation_y(-round) * Vec3::Z;
-    play.shot = Some(Shot { eye: target + out * if whole { 3.6 + n as f32 * 0.7 } else { 0.9 + n as f32 } + Vec3::Y * 0.1, target, fov: 0.6 });
-    Ok(("Stood them in a row.".into(), 0.05))
 }
 
 /// A tool: stand a camera in front of somebody, a little to one side.

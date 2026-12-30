@@ -40,10 +40,6 @@ const WARMS: f32 = 22.0;
 pub struct Drive {
     // Degrees above a nominal 20 C.
     rise: f32,
-    // A tool's setting, never saved: how much stronger than its own the
-    // motor is, so 0 is as it comes.
-    #[serde(skip)]
-    stronger: f32,
 }
 
 impl Drive {
@@ -55,15 +51,6 @@ impl Drive {
     const HOTTEST: f32 = 105.0;
     /// What is left of it then.
     const LEAST: f32 = 0.4;
-
-    /// How strong the motor is against what it should be, for trying a change
-    /// out. It runs no hotter for it.
-    pub fn strength(&self) -> f32 {
-        1.0 + self.stronger
-    }
-    pub fn set_strength(&mut self, times: f32) {
-        self.stronger = times.clamp(0.25, 4.0) - 1.0;
-    }
 
     pub fn temperature(self) -> f32 {
         20.0 + self.rise

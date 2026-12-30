@@ -6,7 +6,6 @@
 
 use super::{Cmd, Reply};
 use crate::Play;
-use bevy::prelude::*;
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
@@ -14,7 +13,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             play.toggle_arm();
             Ok((format!("The crane is {}.", if play.mouse_arm { "in hand" } else { "let go of" }), 0.1))
         }
-        "chomp" => chomp(play, cmd),
         // By hand, or Chompy would have it back.
         "arm" | "wrist" | "boom" if !play.mouse_arm => {
             play.mouse_arm = true;
@@ -36,29 +34,8 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             let dropped = play.claw(false).map(|i| play.game.items[i].kind.name());
             Ok((format!("Claw opened, letting go of {}.", dropped.unwrap_or("nothing")), 1.0))
         }
-        "load" => load(play, cmd),
         _ => return None,
     })
-}
-
-/// Lay something in front of the rover, a little to one side, for Chompy to
-/// go for. Its button is the player's own: `pad tap a`, `pad hold a`.
-fn chomp(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::cargo::{Item, ItemKind};
-    let word = cmd.rest.to_lowercase();
-    let kind = *ItemKind::ALL.iter().find(|k| k.name().to_lowercase() == word).ok_or("chomp takes a kind of cargo")?;
-    let r = &play.game.rover;
-    let at = r.pos + r.rot * Vec3::new(0.35, 0.0, -r.spec.body_half.z - 0.3);
-    let i = play.game.items.iter().position(|it| it.kind == kind).ok_or("there is none on the island")?;
-    let Item { pos, rot, .. } = Item::on_ground(kind, &play.game.world, at.x, at.z, r.heading() + 0.5);
-    // Off the stall, if that is where it was, and not to be put back.
-    if let Some(c) = play.game.shopping.all.iter_mut().find(|c| c.item == Some(i)) {
-        c.at = tango_core::people::shopping::Whereabouts::Loose;
-    }
-    play.game.items[i].carried = false;
-    play.game.items[i].stand(pos, rot);
-    play.mouse_arm = false;
-    Ok((format!("A {word} is in front of the rover."), 0.5))
 }
 
 fn aim(play: &mut Play, cmd: &Cmd) -> Reply {
@@ -75,20 +52,4 @@ fn wrist(play: &mut Play, cmd: &Cmd) -> Reply {
 fn boom(play: &mut Play, cmd: &Cmd) -> Reply {
     play.held.reach = cmd.number(1).ok_or("boom needs a number from -1 (in) to 1 (out)")?.clamp(-1.0, 1.0);
     Ok((format!("Boom control held at {}.", play.held.reach), 0.2))
-}
-
-/// A tool: the nearest loose thing of a kind, set on the rack as if the arm had put it there.
-fn load(play: &mut Play, cmd: &Cmd) -> Reply {
-    let r = &play.game.rover;
-    let spot = tango_core::cargo::rack_centre(r);
-    let (up, rot, at) = (r.up(), r.rot, r.pos);
-    let item = play.game.items.iter_mut().filter(|it| !it.carried && it.kind.name().eq_ignore_ascii_case(&cmd.rest)).min_by(|a, b| a.pos.distance(at).total_cmp(&b.pos.distance(at))).ok_or("load takes a kind of cargo")?;
-    // Anything longer than the rack lies on its rails, a little askew so it stays put.
-    let long = item.half.z > 0.2;
-    item.pos = spot + up * (item.half.y + if long { tango_core::cargo::RAIL_H + 0.02 } else { 0.01 });
-    item.rot = if long { rot * Quat::from_rotation_y(0.7) } else { rot };
-    item.vel = Vec3::ZERO;
-    item.ang = Vec3::ZERO;
-    item.wake();
-    Ok((format!("A {} is on the rack.", cmd.rest.to_lowercase()), 1.0))
 }

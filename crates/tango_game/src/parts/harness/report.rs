@@ -145,7 +145,6 @@ fn rover(play: &Play) -> Value {
         "charging": play.game.charging,
         "jetty_powered": play.game.jetty_powered(),
         "held": {"throttle": play.held.throttle, "steer": play.held.steer, "handbrake": play.held.handbrake},
-        "driver": play.driver.is_some(),
     })
 }
 

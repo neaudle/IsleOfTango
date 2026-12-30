@@ -361,7 +361,7 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   no seam or step shows. What lies on the ground must bend with it: see
   `Draped`, which the wheel tracks use.
 - Add typed commands to the relevant module in `harness/commands/`.
-  Register new modules in [HANDLERS](../crates/tango_game/src/parts/harness/commands.rs)
-  before the name and place fallback. Add observations to
+  Register new modules in [HANDLERS](../crates/tango_game/src/parts/harness/commands.rs).
+  Add observations to
   [report.rs](../crates/tango_game/src/parts/harness/report.rs) and
   document the public interface in [the playtest reference](PLAYTEST.md).

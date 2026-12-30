@@ -10,7 +10,7 @@ use crate::settings::Settings;
 use crate::{chase, hud, mount, spray, storage};
 use bevy::prelude::*;
 use std::sync::Arc;
-use tango_core::game::{Driver, Game};
+use tango_core::game::Game;
 use tango_core::island::{START, START_HEADING};
 use tango_core::rover::Controls;
 use tango_core::world::World;
@@ -86,10 +86,6 @@ pub struct Play {
     pub pad: crate::pad::Pad,
     /// What the player's hands (or a harness) are holding.
     pub held: Controls,
-    /// A stand-in driver working the controls, for playtests.
-    pub driver: Option<Driver>,
-    /// A playtest's hands part-way through a gesture, and how many seconds in.
-    pub acting: Option<(tango_core::gesture::Gesture, f32)>,
     /// Simulation steps per frame: 1 normally.
     pub rate: u32,
     pub wait: crate::waiting::Waiting,
@@ -116,8 +112,6 @@ pub struct Play {
     pub recover_hold: f32,
     pub quit: bool,
     pub shot: Option<Shot>,
-    /// A tool: everybody wears this whatever they feel (see `lineup`).
-    pub posed: Option<crate::faces::Mood>,
     pub hide_hud: bool,
     /// A playtest is between requests: the island waits for the next one.
     pub waiting: bool,
@@ -158,8 +152,6 @@ impl Play {
             supply: Default::default(),
             pad: Default::default(),
             held: Controls::default(),
-            driver: None,
-            acting: None,
             rate: 1,
             wait: Default::default(),
             banner: None,
@@ -178,7 +170,6 @@ impl Play {
             recover_hold: 0.0,
             quit: false,
             shot: None,
-            posed: None,
             hide_hud: false,
             waiting: false,
             still: false,
@@ -547,23 +538,7 @@ pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) 
 
 fn drive(play: &mut Play, spray: &mut spray::Spray, dt: f32) {
     for _ in 0..play.rate {
-        let mut input = match &mut play.driver {
-            Some(driver) => driver.controls(&play.game.rover),
-            None => play.held,
-        };
-        if let Some((gesture, t)) = play.acting {
-            use tango_core::gesture::Gesture;
-            // The lamp switch, flicked and flicked back a quarter of a second on.
-            if gesture == Gesture::Flash && (t == 0.0 || (t < 0.25 && t + dt >= 0.25)) {
-                play.game.toggle_lights();
-            }
-            let hands = gesture.hands(t);
-            input = hands.unwrap_or(input);
-            play.acting = (hands.is_some() || (gesture == Gesture::Flash && t < 0.25)).then_some((gesture, t + dt));
-        }
-        if play.driver.as_ref().is_some_and(|d| d.arrived()) {
-            play.driver = None;
-        }
+        let input = play.held;
         play.game.tick_with(&input, dt, |rover| {
             spray.step(rover);
             play.mount.step(rover.rot);

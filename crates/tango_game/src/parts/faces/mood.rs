@@ -40,22 +40,6 @@ pub enum Mood {
     Telling,
 }
 
-pub const ALL: [(&str, Mood); 13] = [
-    ("rest", Mood::Rest),
-    ("curious", Mood::Curious),
-    ("warm", Mood::Warm),
-    ("delighted", Mood::Delighted),
-    ("shocked", Mood::Shocked),
-    ("cross", Mood::Cross),
-    ("straining", Mood::Straining),
-    ("intent", Mood::Intent),
-    ("doubtful", Mood::Doubtful),
-    ("glum", Mood::Glum),
-    ("gurning", Mood::Gurning),
-    ("wild", Mood::Wild),
-    ("telling", Mood::Telling),
-];
-
 pub fn mood(p: &Resident) -> Mood {
     match p.doing {
         Doing::Reeling(_) => return Mood::Shocked,

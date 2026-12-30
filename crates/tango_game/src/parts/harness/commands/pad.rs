@@ -51,7 +51,6 @@ fn work(play: &mut Play, cmd: &Cmd) -> Reply {
     if taps.len() > 1 {
         return Err("one tap at a time".into());
     }
-    play.driver = None;
     play.pad.script = Some(raw);
     play.pad.taps = taps;
     Ok((format!("Pad: {}.", cmd.rest), 0.4))

@@ -271,7 +271,6 @@ impl Rover {
         } else {
             (1.0 - 0.4 * wetness) * power::vigour(self.volts)
         };
-        let strength = self.drive.strength();
         let along = self.rot.inverse() * self.vel;
         let astray = if along.length() > 1.0 && along.z < 0.0 { along.x.abs().atan2(-along.z) } else { 0.0 };
         let gathers = 1.0 - 0.85 * ((astray - SIDEWAYS.0) / (SIDEWAYS.1 - SIDEWAYS.0)).clamp(0.0, 1.0);
@@ -301,9 +300,9 @@ impl Rover {
                     -(COASTS + SETTLES * (1.0 - speed.abs() / 1.5).max(0.0)) * spec.pull(i) * (w.spin / 5.0).clamp(-1.0, 1.0)
                 } else if braking {
                     let hold = self.drive.torque(self.throttle, w.spin / free);
-                    if hold * w.spin < 0.0 { spec.brake(i) * strength * hold } else { 0.0 }
+                    if hold * w.spin < 0.0 { spec.brake(i) * hold } else { 0.0 }
                 } else {
-                    spec.pull(i) * strength * asked * gathers
+                    spec.pull(i) * asked * gathers
                 };
             // Hauled on the arm with no throttle, a wheel is a ratchet.
             let ratchet = self.hauling.is_some_and(|way| slow && input.throttle == 0.0 && w.spin * way < -0.2);
@@ -390,7 +389,7 @@ impl Rover {
                 drive = drive.clamp(-most, most);
             }
             if ws.driven && !braking {
-                work.effort += drive / (spec.build.motor.torque * strength);
+                work.effort += drive / spec.build.motor.torque;
                 // More comes out of the battery than reaches the road, and a
                 // little goes back in when the road turns the motor.
                 let shaft_w = drive * w.spin;
