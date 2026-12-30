@@ -188,3 +188,34 @@ fn a_board_in_its_mouth_catches_on_nothing() {
         assert!(game.aboard(board), "knocked out of its mouth");
     }
 }
+
+#[test]
+fn the_captains_cap_can_leave_the_button_at_both_tides() {
+    use tango_core::tide;
+    for clock in [tide::high(-1), tide::high(-1) + tide::TURN / 2.0] {
+        let mut game = at_the_bridge(&[], &["floats"]);
+        game.clock = clock;
+        let cap = tagged(&game.items, "captains-cap").unwrap();
+        let rock = game.items[cap].pos.xz();
+        let sea = Vec2::new(3036.0, 3061.0);
+        let out = (sea - rock).normalize();
+        game.place_rover(rock - out * 0.85, out.x.atan2(-out.y));
+        for task in [Task::Fetch(cap), Task::Fit] {
+            game.arm.chompy.start(task);
+            for _ in 0..120 {
+                game.tick(&Controls::default(), FRAME);
+            }
+        }
+        assert!(game.items[cap].fitted, "could not collect the cap at {}", game.items[cap].pos);
+        let mut driver = Driver::along(vec![rock, sea], 3.0);
+        for _ in 0..30 * 60 {
+            let input = driver.controls(&game.rover);
+            game.tick(&input, FRAME);
+            assert!(game.items[cap].fitted, "lost the cap at {} tide {}", game.rover.pos, game.world.tide());
+            if driver.arrived() {
+                break;
+            }
+        }
+        assert!(driver.arrived(), "stuck at {} tide {}", game.rover.pos, game.world.tide());
+    }
+}
