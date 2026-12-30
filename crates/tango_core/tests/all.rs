@@ -15,6 +15,7 @@ mod axle;
 mod balance;
 mod belts;
 mod bench;
+mod bin;
 mod blower;
 mod bump;
 mod burns;

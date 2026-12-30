@@ -55,6 +55,9 @@ Driving:
   4                      pressure washer (the depot sells one): Chompy takes the wand and
                          holds it on the middle of the view, or puts it away. Hold left
                          click to spray. Stop in water or at a post to fill the tank
+  5                      tool bin (the depot sells one, with a hammer in it): Chompy puts
+                         away what it is holding, or takes out the thing picked. Pick with
+                         left / right on TOOL BIN in the rover's menu
   Enter                  let the wagon on the tail hook go, or take it again (back up to a
                          wagon's nose and its bar drops on the hook by itself)
   Tab                    parked or riding the ferry: wait until a time. It opens at what
@@ -66,7 +69,9 @@ The arm (Chompy):
   Left click             fetch whatever is marked near the middle of the view. Loaded, set it
                          down where the view points, or on the rack; off the rack, on the
                          ground. Click while it is moving to let go at once
-  Left click (hold)      loaded, swing it the way you look; let go of the button to throw
+  Left click (hold)      loaded, swing it the way you look; let go of the button to throw.
+                         With the hammer, hammer at what you look at: a hole in a wall with
+                         boards laid at its foot, a bent wheel, or a loose thing
   Z / X                  turn what it is holding
 
 The arm by hand (Q, or 1):

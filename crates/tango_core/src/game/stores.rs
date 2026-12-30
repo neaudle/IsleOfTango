@@ -41,6 +41,7 @@ pub fn price(tag: &str) -> Option<u32> {
         "kit-race" => Some(9),
         "kit-generator" => Some(14),
         "kit-washer" => Some(6),
+        "kit-bin" => Some(2),
         _ => None,
     }
 }

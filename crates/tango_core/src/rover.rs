@@ -91,6 +91,8 @@ pub struct RoverSpec {
     pub generator: bool,
     /// And a pressure washer (`game/washer.rs`).
     pub washer: bool,
+    /// And a tool bin (`game/bin.rs`).
+    pub bin: bool,
     /// The main drive has the haul motor (`kit::motors`).
     pub motors: bool,
     /// The rover's own battery is in its niche.
@@ -199,6 +201,7 @@ impl RoverSpec {
             pack: false,
             generator: false,
             washer: false,
+            bin: false,
             motors: false,
             own_pack: true,
             axles: [true; 2],
@@ -297,7 +300,7 @@ impl RoverSpec {
     /// and keep the same diagonal inertia model as the chassis.
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
         use crate::kit::Fitting;
-        let flags = |s: &Self| (s.layout, s.rails, s.headlamps, s.pennant, s.winch, s.blower, (s.pack, s.generator, s.washer), s.axle, s.motors, (s.survey_osd, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
+        let flags = |s: &Self| (s.layout, s.rails, s.headlamps, s.pennant, s.winch, s.blower, (s.pack, s.generator, s.washer, s.bin), s.axle, s.motors, (s.survey_osd, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
         let old = flags(self);
         self.layout = kit.layout;
         self.loom = kit.loom;
@@ -309,6 +312,7 @@ impl RoverSpec {
         self.pack = kit.has(Fitting::Pack);
         self.generator = kit.has(Fitting::Generator);
         self.washer = kit.has(Fitting::Washer);
+        self.bin = kit.has(Fitting::Bin);
         self.motors = kit.has(Fitting::Motors);
         self.belts = kit.has(Fitting::Tracks);
         self.pump = kit.has(Fitting::Pump);
@@ -356,6 +360,7 @@ impl RoverSpec {
             (ItemKind::SparePack, stock.pack, self.pack),
             (ItemKind::Generator, stock.generator, self.generator),
             (ItemKind::Washer, stock.washer, self.washer),
+            (ItemKind::ToolBin, stock.bin, self.bin),
             (ItemKind::Axle, stock.axle, self.axle),
             (ItemKind::HaulMotors, stock.motors, self.motors),
             (ItemKind::RearDrive, stock.second, self.second),

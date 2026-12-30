@@ -174,6 +174,10 @@ fn switches(play: &mut Play, desk: &Desk) {
     if desk.tapped(KeyCode::Digit4) && let Err(why) = play.game.toggle_wand() {
         play.say(why);
     }
+    // The tool bin: away with what Chompy has, or out with what is picked.
+    if desk.tapped(KeyCode::Digit5) && let Err(why) = play.game.work_bin() {
+        play.say(why);
+    }
 }
 
 /// Turn the view.

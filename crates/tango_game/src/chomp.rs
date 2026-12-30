@@ -12,13 +12,15 @@
 //!   the way the view faces if it came off the rack;
 //! - loaded, holding it swings the load the way the view faces, and letting
 //!   go of the button lets go of the load;
-//! - pressed while a load is on the move, it lets go there and then.
+//! - pressed while a load is on the move, it lets go there and then;
+//! - with the hammer, holding it hammers at whatever the view is on.
 
 use crate::Play;
 use crate::sight::sight;
 use bevy::prelude::*;
 use tango_core::chompy::{self, Balk, Task};
 use tango_core::game::Game;
+use tango_core::game::hammer::Mark;
 use tango_core::wagon;
 
 /// How far from the middle of the view something can be and still be meant, radians.
@@ -43,6 +45,8 @@ pub struct Chomp {
     pub item: Option<(usize, Option<Balk>)>,
     /// Where the load would go.
     pub spot: Option<Spot>,
+    /// What the hammer would come down on, with that in its beak.
+    pub mark: Option<Mark>,
     /// The load came off the rack, so it is wanted somewhere else.
     unloading: bool,
     pressed: Option<f32>,
@@ -129,6 +133,9 @@ pub fn look(play: &mut Play) {
     play.chase.aiming = looking && play.game.washer.out;
     play.chomp.item = if looking && play.game.arm.held.is_none() && !play.game.washer.out { meant(&play.game, play.view) } else { None };
     play.chomp.spot = if looking && play.game.arm.chompy.task == Task::Carry { place(&play.game, play.view, play.chomp.unloading) } else { None };
+    play.chomp.mark = if looking { play.game.hammer_mark(play.view.0, play.view.1) } else { None };
+    // What came out of the bin is as well off on the rack.
+    play.chomp.unloading &= !matches!(play.game.arm.chompy.task, Task::Lift(_));
     // It has an eye on whatever is in its reach, and on anybody close by.
     let game = &play.game;
     let shoulder = game.rover.pos + Vec3::Y * 0.3;
@@ -147,6 +154,7 @@ pub fn look(play: &mut Play) {
 pub fn let_go(play: &mut Play) {
     play.chomp.pressed = None;
     play.game.spray(None, false);
+    play.game.hammer_at(None);
     if let Task::Swing(_) = play.game.arm.chompy.task {
         play.game.arm.chompy.start(Task::Draw);
     }
@@ -197,7 +205,17 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
         return;
     }
     let Some(held) = play.chomp.pressed.as_mut() else { return };
-    if down {
+    if play.game.hammering() {
+        // Held down, it hammers; a tap still sets the hammer down.
+        *held += dt;
+        let working = *held > HOLD;
+        let mark = play.chomp.mark.filter(|_| down && working);
+        if down || working {
+            play.game.hints.hammered[device] |= mark.is_some_and(|m| m.reach);
+            play.chomp.pressed = play.chomp.pressed.filter(|_| down);
+            return play.game.hammer_at(mark);
+        }
+    } else if down {
         *held += dt;
         if *held > HOLD && task == Task::Carry {
             let forward = play.view.1;

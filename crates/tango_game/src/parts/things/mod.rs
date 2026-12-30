@@ -104,7 +104,7 @@ fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform, &
             let scale = t.scale;
             t.settle(Transform { translation, rotation, scale });
             // These look the same on it as off it.
-            let itself = matches!(item.kind, ItemKind::Winch | ItemKind::SparePack | ItemKind::ManualBox | ItemKind::AutoBox | ItemKind::FieldControl | ItemKind::RaceControl | ItemKind::Washer);
+            let itself = matches!(item.kind, ItemKind::Winch | ItemKind::SparePack | ItemKind::ManualBox | ItemKind::AutoBox | ItemKind::FieldControl | ItemKind::RaceControl | ItemKind::Washer | ItemKind::ToolBin);
             visibility.set_if_neq(if !itself && play.game.kit.wears(item.tag) { Visibility::Hidden } else { Visibility::Visible });
         }
     }

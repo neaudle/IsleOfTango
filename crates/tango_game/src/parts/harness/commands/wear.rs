@@ -64,11 +64,12 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
                 Ok(("The generator is on the lid.".into(), 0.3))
             }
             // What the depot sells, as if it had been paid for.
-            "motors" | "rear" | "washer" => {
+            "motors" | "rear" | "washer" | "bin" => {
                 use tango_core::kit::Fitting;
                 let part = match cmd.rest.as_str() {
                     "motors" => Fitting::Motors,
                     "rear" => Fitting::Rear,
+                    "bin" => Fitting::Bin,
                     _ => Fitting::Washer,
                 };
                 play.game.own_all();
@@ -88,7 +89,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
                 play.game.fit(tango_core::kit::Fitting::Locks);
                 Ok(("The diff locks are on.".into(), 0.3))
             }
-            _ => Err("kit bare, kit full, kit blower, kit axle, kit tracks, kit pack, kit generator, kit motors, kit rear, kit washer,kit manual, kit auto, kit field, kit race or kit locks".into()),
+            _ => Err("kit bare, kit full, kit blower, kit axle, kit tracks, kit pack, kit generator, kit motors, kit rear, kit washer, kit bin, kit manual, kit auto, kit field, kit race or kit locks".into()),
         }),
         _ => None,
     }

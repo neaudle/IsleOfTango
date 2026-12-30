@@ -174,6 +174,10 @@ testing whether a player can actually reach or perform it.
   `wash bunker` does it at the old bunker with the sign, `wash wand` takes the wand out or puts it away,
   `wash water PERCENT` sets the tank. Spray with `pad hold a` and aim with `pad rs X Y`.
   Inspect `washer` for the tank, what the water is hitting and how much dirt each started wall has left.
+- `bin` fits the tool bin and lays a bottle ahead of the rover to put in it. `hammer wall` stops at a hole in a
+  lean-to with boards at its foot, and `hammer wheel` bends a front wheel; both have Chompy take the hammer out.
+  Hammer with `pad hold a`, aim with `pad rs X Y`. TOOL BIN in the rover's panel puts away and takes out.
+  Inspect `bin` for what is in it, what the hammer is over, what the job wants and how far on it is.
 - `winch` fits the device; `winch front`, `winch rear` and `winch lid` say
   where. `winch throw [BEARING]` casts the hook (degrees
   clockwise from north). Use `winch in`, `winch out` or `winch hold`.

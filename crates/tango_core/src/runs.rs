@@ -201,7 +201,7 @@ impl Game {
         for k in 0..self.runs.all.len() {
             let i = self.runs.all[k].item;
             let aboard = self.aboard(i);
-            let held = self.people.iter().any(|p| p.carrying == Some(i));
+            let held = self.binned(i) || self.people.iter().any(|p| p.carrying == Some(i));
             let r = &mut self.runs.all[k];
             let it = &mut self.items[i];
             r.store = (r.store - gone / r.route.days).max(0.0);

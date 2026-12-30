@@ -52,7 +52,7 @@ impl Game {
         if self.towing().is_some() {
             return Err("THE WAGON IS ON THE HOOK  let it go first");
         }
-        if (0..self.items.len()).any(|k| self.aboard(k)) {
+        if (0..self.items.len()).any(|k| self.aboard(k) && !self.binned(k)) {
             return Err("THERE IS A LOAD ON THE LID  take it off first");
         }
         if self.beyond_bed(to) {

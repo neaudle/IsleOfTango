@@ -137,6 +137,64 @@ fn lay(app: &mut App, kind: ItemKind, right: f32, ahead: f32) -> usize {
     i
 }
 
+/// The tool bin's one button: 5 on the keys, or its place in the rover's menu.
+fn work_bin(app: &mut App, pad: bool) {
+    if pad {
+        press(app, Btn::Down);
+        // It opens where it was left, so this is walked only once.
+        for b in [Btn::Down, Btn::Right, Btn::Right] {
+            if play(app).osd.at != crate::osd::Tool::Bin {
+                press(app, b);
+            }
+        }
+        assert_eq!(play(app).osd.at, crate::osd::Tool::Bin);
+        press(app, Btn::A);
+        press(app, Btn::B);
+    } else {
+        tap(app, &[KeyCode::Digit5]);
+    }
+    button(app, pad, false, 150);
+}
+
+#[test]
+fn stow_a_bottle_take_out_the_hammer_and_board_up_a_wall() {
+    for pad in [false, true] {
+        let mut app = driving_desk();
+        app.init_resource::<crate::focus::Focus>()
+            .configure_sets(Update, crate::Stage::Camera.after(crate::Stage::Simulate));
+        crate::camera::plugin(&mut app);
+        let holding = |app: &App| play(app).game.arm.held.map(|h| play(app).game.items[h.item].kind);
+        let does = |app: &mut App, line: &str| crate::harness::command(&mut app.world_mut().resource_mut::<Play>(), line).unwrap();
+        does(&mut app, "hammer wall");
+        button(&mut app, pad, false, 150);
+        assert_eq!(holding(&app), Some(ItemKind::Hammer));
+        // A tap would set it down. Held, it is a hammer.
+        button(&mut app, pad, true, 60);
+        assert!(matches!(play(&app).game.arm.chompy.task, Task::Strike(..)), "pad {pad}: {:?}", play(&app).game.arm.chompy);
+        let done = (0..60 * 60).any(|_| {
+            app.update();
+            !play(&app).game.holes[0].open()
+        });
+        assert!(done, "pad {pad}: {:?}", play(&app).game.holes[0]);
+        button(&mut app, pad, false, 90);
+        assert_eq!(holding(&app), Some(ItemKind::Hammer), "pad {pad}: it was let go of with the button");
+        work_bin(&mut app, pad);
+        assert!(holding(&app).is_none() && play(&app).game.bin.things().len() == 1, "pad {pad}: {:?}", play(&app).game.arm.chompy);
+
+        // Something off the ground goes in beside it, and comes out again.
+        does(&mut app, "at 2596 2372 149");
+        button(&mut app, pad, false, 60);
+        let bottle = lay(&mut app, ItemKind::Bottle, 0.3, 0.55);
+        button(&mut app, pad, true, 3);
+        button(&mut app, pad, false, 100);
+        assert_eq!(holding(&app), Some(ItemKind::Bottle), "pad {pad}: {:?}", play(&app).game.arm.chompy);
+        work_bin(&mut app, pad);
+        assert!(holding(&app).is_none() && play(&app).game.binned(bottle), "pad {pad}: {:?}", play(&app).game.arm.chompy);
+        work_bin(&mut app, pad);
+        assert_eq!(holding(&app), Some(ItemKind::Bottle), "pad {pad}: {:?}", play(&app).game.arm.chompy);
+    }
+}
+
 #[test]
 fn chompy_loads_unloads_misses_and_throws_on_one_button() {
     for pad in [false, true] {

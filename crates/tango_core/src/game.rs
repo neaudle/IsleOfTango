@@ -9,10 +9,12 @@
 pub mod accessory;
 mod bench;
 pub use bench::NO_SPANNERS;
+pub mod bin;
 mod community;
 pub mod events;
 pub use events::Event;
 mod exploration;
+pub mod hammer;
 mod hitch;
 mod history;
 mod kit;
@@ -206,7 +208,9 @@ macro_rules! sections {
                     game.weather.forced = Some(Sky::FAIR);
                 }
                 game.step_drift();
+                game.bin.restore(&game.items);
                 game.keep_kit();
+                game.keep_bin();
                 game.look_up();
                 game.take_stock(true);
                 game
@@ -229,6 +233,7 @@ impl Game {
         let it = &self.items[item];
         let local = self.rover.rot.inverse() * (it.pos - self.rover.pos);
         self.arm.held.is_some_and(|held| held.item == item)
+            || (self.rover.spec.bin && self.binned(item))
             || (!it.carried && self.rover.spec.over_lid(local) && it.vel.distance(self.rover.vel) < 1.0)
             || self.in_tow(item)
     }
@@ -430,6 +435,7 @@ impl Game {
         self.service_rover();
         self.step_washer();
         self.keep_kit();
+        self.step_bin();
         self.note_since(start);
     }
 

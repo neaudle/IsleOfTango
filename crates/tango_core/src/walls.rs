@@ -30,6 +30,12 @@ pub const BREAK: f32 = 4.0;
 pub const MEND: f32 = 36.0;
 /// How wide and how tall the gap is, m.
 pub const GAP: Vec2 = Vec2::new(0.8, 0.72);
+/// Boards in the patch over one.
+pub const PATCH: usize = 4;
+/// A bundle lying this near the foot of a wall is for the hole in it, m.
+const HANDY: f32 = 1.3;
+/// They leave the rover to it this long after it last put a nail in, island s.
+const LEAVES: f64 = 6.0 * 60.0;
 /// Somebody out of doors this near saw it happen.
 const SEEN: f32 = 45.0;
 /// The keeper heard it from this near, indoors or out.
@@ -78,6 +84,12 @@ pub struct Hole {
     pub progress: f32,
     /// How many times this wall has been gone through.
     pub times: u32,
+    /// How much of it the rover has nailed up itself, 0 to 1, and when it
+    /// last put a nail in (`game/hammer.rs`).
+    #[serde(default)]
+    pub nailed: f32,
+    #[serde(default)]
+    pub struck: Option<f64>,
 }
 
 pub fn breakable(look: Look) -> bool {
@@ -175,6 +187,20 @@ impl Hole {
         (Vec3::new(at.x, world.height(at.x, at.z) + h.y + 0.004, at.z), Quat::from_rotation_y(run.x.atan2(run.z)))
     }
 
+    /// Where the next nail goes, on the face of the wall, or the one at the
+    /// other end of the same board. They go up one board at a time.
+    pub fn nail(&self, ob: &Obstacle, other: usize) -> Vec3 {
+        let (out, run) = self.facing(ob);
+        let done = (self.progress * PATCH as f32).clamp(0.0, PATCH as f32 - 0.01);
+        let end = if (done.fract() < 0.5) == (other == 0) { -1.0 } else { 1.0 };
+        self.sill(ob) + run * (end * (GAP.x * 0.5 - 0.06)) + Vec3::Y * (0.11 + 0.2 * done.floor()) + out * 0.03
+    }
+
+    /// Most of the patch over it is the rover's own work.
+    pub fn yours(&self) -> bool {
+        self.nailed > 0.5
+    }
+
     pub fn open(&self) -> bool {
         !matches!(self.fix, Fix::Mended { .. })
     }
@@ -223,7 +249,7 @@ impl Game {
             return None;
         }
         let keeper = keeper(&world, &self.people, building);
-        let mut hole = Hole { ob, face, along, t: self.clock, kmh, keeper, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: old.map_or(1, |h| self.holes[h].times + 1) };
+        let mut hole = Hole { ob, face, along, t: self.clock, kmh, keeper, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: old.map_or(1, |h| self.holes[h].times + 1), nailed: 0.0, struck: None };
         let foot = hole.foot(&world);
         let near = |p: &Resident| p.at().distance(foot.xz());
         hole.seen_by = self
@@ -331,6 +357,12 @@ impl Game {
                         }
                     }
                 }
+                // The rover is seeing to it: they stand to one side and watch.
+                Fix::Boards { .. } if hole.struck.is_some_and(|t| self.clock - t < LEAVES) => {
+                    let (out, run) = hole.facing(&world.obstacles[hole.ob]);
+                    let at = stand.at + (run * 1.5 + out * 0.3).xz();
+                    self.tasks[k] = Some((Spot { at, face: heading_to(hole.sill(&world.obstacles[hole.ob]).xz() - at), act: Act::Stand }, false));
+                }
                 Fix::Boards { .. } if self.tasks[k].is_none() => self.tasks[k] = Some((Spot { act: Act::Mend, ..stand }, false)),
                 _ => {}
             }
@@ -374,32 +406,79 @@ impl Game {
                         }
                     }
                 }
-                Fix::Boards { item } => {
+                Fix::Boards { .. } => {
                     let p = &self.people[k];
                     if p.doing == Doing::At(Act::Mend) && p.at().distance(hole.stand(&world).at) < 1.0 {
                         self.holes[h].progress = (hole.progress + dt / MEND).min(1.0);
                     }
-                    if self.holes[h].progress >= 1.0 {
-                        self.holes[h].fix = Fix::Mended { t: self.clock };
-                        // The bundle is in the wall now; the stack has another.
-                        if let Some(it) = self.items.get_mut(item) {
-                            it.carried = false;
-                            it.send_home();
-                        }
-                        if let Some(last) = self.ledger.last.get_mut(item) {
-                            *last = crate::ledger::Whereabouts::Loose;
-                        }
-                        let foot = hole.foot(&world);
-                        self.events.push(Event::Wall(Mended(h)));
-                        self.write_down(foot.xz(), Deed::Mended(k, h));
-                        if hole.brought && self.rover.pos.distance(foot) < 14.0 {
-                            self.people[k].wave = 2.0;
-                        }
-                    }
+                    self.board_over(h);
                 }
                 Fix::Mended { .. } => {}
             }
         }
+    }
+
+    /// The last nail is in, if it is.
+    fn board_over(&mut self, h: usize) {
+        let hole = self.holes[h];
+        let Fix::Boards { item } = hole.fix else { return };
+        if hole.progress < 1.0 {
+            return;
+        }
+        self.holes[h].fix = Fix::Mended { t: self.clock };
+        // The bundle is in the wall now; the stack has another.
+        if let Some(it) = self.items.get_mut(item) {
+            it.carried = false;
+            it.send_home();
+        }
+        if let Some(last) = self.ledger.last.get_mut(item) {
+            *last = crate::ledger::Whereabouts::Loose;
+        }
+        let foot = hole.foot(&self.world);
+        self.events.push(Event::Wall(Mended(h)));
+        match hole.keeper.filter(|_| !hole.yours()) {
+            Some(k) => self.write_down(foot.xz(), Deed::Mended(k, h)),
+            None => self.write_down(foot.xz(), Deed::Nailed(h)),
+        }
+        let Some(k) = hole.keeper.filter(|_| hole.known.is_some()) else { return };
+        if hole.yours() {
+            // Whoever broke it, it is as good as it was.
+            self.people[k].make_up();
+        }
+        if (hole.brought || hole.yours()) && self.rover.pos.distance(foot) < 14.0 {
+            self.people[k].wave = 2.0;
+        }
+    }
+
+    /// A bundle of boards lying loose at the foot of a hole, nearest first.
+    pub(crate) fn boards_by(&self, h: usize) -> Option<usize> {
+        let foot = self.holes[h].foot(&self.world);
+        let held = self.arm.held.map(|held| held.item);
+        let off = |i: usize| self.items[i].pos.distance(foot);
+        (0..self.items.len())
+            .filter(|&i| self.items[i].kind == ItemKind::Boards && !self.items[i].carried && held != Some(i) && !self.aboard(i) && off(i) < HANDY)
+            .min_by(|&a, &b| off(a).total_cmp(&off(b)))
+    }
+
+    /// The rover puts a nail in: so much more of the hole is boarded over.
+    pub(crate) fn nail(&mut self, h: usize, by: f32) {
+        if self.holes[h].fix == Fix::Open {
+            let Some(item) = self.boards_by(h) else { return };
+            let (at, lie) = self.holes[h].lay(&self.world);
+            let it = &mut self.items[item];
+            (it.pos, it.rot, it.vel, it.ang, it.carried) = (at, lie, Vec3::ZERO, Vec3::ZERO, true);
+            self.holes[h].fix = Fix::Boards { item };
+            self.holes[h].brought = true;
+        }
+        let hole = &mut self.holes[h];
+        if !hole.open() {
+            return;
+        }
+        let was = hole.progress;
+        hole.progress = if was + by > 0.999 { 1.0 } else { was + by };
+        hole.nailed += hole.progress - was;
+        hole.struck = Some(self.clock);
+        self.board_over(h);
     }
 
     /// Once a second: who has found out about what, and boards nobody is
@@ -554,7 +633,7 @@ pub fn keeper_lines(game: &Game, hole: &Hole, out: &mut Vec<String>) {
             }
         }
         Fix::Boards { .. } => {
-            out.push(if hole.brought { "The boards came on your rack.".into() } else { format!("{keeper} carried the boards over.") });
+            out.push(if hole.struck.is_some() { "You have been nailing the boards up.".into() } else if hole.brought { "The boards came on your rack.".into() } else { format!("{keeper} carried the boards over.") });
             out.push(format!("About {:.0}% boarded over.", (hole.progress * 100.0).clamp(0.0, 99.0)));
         }
         Fix::Mended { .. } => {}
@@ -577,7 +656,12 @@ pub fn card(game: &Game, ob: usize, card: &mut Card) {
             Fix::Mended { t } => {
                 card.now.push(format!("Boarded over on the {} side, {}.", side(h), stamp(t)));
                 let by = h.keeper.map_or("Somebody".into(), |k| cap(&who(game, k)));
-                card.about.push(if h.brought { format!("You brought the boards and {by} nailed them up.") } else { format!("{by} fetched the boards and nailed them up.") });
+                card.about.push(if h.yours() {
+                    match h.keeper {
+                        Some(k) if h.known.is_none() => format!("You nailed the boards up yourself, and {} never knew.", who(game, k)),
+                        _ => "You nailed the boards up yourself.".into(),
+                    }
+                } else if h.brought { format!("You brought the boards and {by} nailed them up.") } else { format!("{by} fetched the boards and nailed them up.") });
             }
             _ => {
                 card.now.push(format!("A hole in the boards on the {} side, since {}.", side(h), stamp(h.t)));

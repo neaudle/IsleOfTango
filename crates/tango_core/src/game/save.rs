@@ -172,6 +172,7 @@ impl Game {
         let surveyed = !save.sections.ledger.last.is_empty();
         save.sections.load(self, &now);
         self.hitch.restore(&self.items);
+        self.bin.restore(&self.items);
         self.own_what_is_fitted();
         self.restock();
         self.owe();
@@ -194,6 +195,7 @@ impl Game {
         }
         self.kit.own_wh = restore(self.kit.own_wh, 0.0);
         self.keep_kit();
+        self.keep_bin();
         // Keep the last observation until the next survey. Taking a new
         // one here silently discards distance and changes of custody since
         // that observation. Saves without a survey need a baseline.

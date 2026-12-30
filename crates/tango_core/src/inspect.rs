@@ -544,7 +544,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 let end = if at.z < -0.1 { "front" } else if i >= 4 { "back" } else { "rear" };
                 let side = if at.x < 0.0 { "left" } else { "right" };
                 let pulls = if r.wheels[i].bent > 0.0 { "right" } else { "left" };
-                card.now.push(format!("The {end} {side} wheel is bent and pulls to the {pulls}. Spanners at a charging post will true it."));
+                card.now.push(format!("The {end} {side} wheel is bent and pulls to the {pulls}. Spanners at a charging post will true it, and so will a hammer, anywhere."));
             }
             let load: Vec<String> = (0..game.items.len()).filter(|&i| game.aboard(i)).map(|i| format!("{} ({:.1} kg)", thing(game, i), game.items[i].mass)).collect();
             card.now.push(if load.is_empty() { "Nothing aboard.".into() } else { format!("Aboard: {}.", load.join(", ")) });
@@ -575,6 +575,9 @@ pub fn card(game: &Game, s: Subject) -> Card {
             }
             if r.spec.washer {
                 card.now.push(format!("A pressure washer on the lid, with {:.0} of its {:.0} litres.", game.washer.water, crate::game::washer::TANK));
+            }
+            if r.spec.bin {
+                card.now.push(format!("A tool bin on the lid. {}", crate::game::bin::contents(game)));
             }
             if game.stores.credit > 0 {
                 card.now.push(format!("{} to its name in the depot's stores book.", game.stores.credit));
@@ -771,7 +774,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         } else if fitting == crate::kit::Fitting::Axle {
                             card.about.push(format!("Off somebody's six-wheeled cooler that did not make it down the Goat Track. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Get it to a charging post, on the lid or in a wagon, and take the spanners down.", it.mass));
-                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Generator | crate::kit::Fitting::Washer | crate::kit::Fitting::Rear | crate::kit::Fitting::Gearbox | crate::kit::Fitting::Controller) {
+                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Generator | crate::kit::Fitting::Washer | crate::kit::Fitting::Bin | crate::kit::Fitting::Rear | crate::kit::Fitting::Gearbox | crate::kit::Fitting::Controller) {
                             if let Some(price) = game.owing(i) {
                                 card.now.push(format!("For sale: {price} from the stores book. You have {}.", game.stores.credit));
                             }

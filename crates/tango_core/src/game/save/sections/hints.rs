@@ -20,6 +20,8 @@ pub struct State {
     pub laid: [bool; 2],
     /// They have squeezed the washer's trigger.
     pub sprayed: [bool; 2],
+    /// They have had Chompy hit something with the hammer.
+    pub hammered: [bool; 2],
 }
 
 pub(super) type Saved = Option<State>;

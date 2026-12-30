@@ -10,6 +10,7 @@
 //! and one line to `HANDLERS` without touching anybody else's.
 
 mod arm;
+mod bin;
 mod driving;
 mod ferry;
 mod gesture;
@@ -43,6 +44,7 @@ type Handler = fn(&mut Play, &Cmd) -> Option<Reply>;
 /// last: it takes anything left over as somebody's name or a place's.
 const HANDLERS: &[Handler] = &[
     arm::command,
+    bin::command,
     driving::command,
     ferry::command,
     gesture::command,

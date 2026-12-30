@@ -26,8 +26,11 @@
 //! washer is a tank, a pump and a wand on a hose, and Chompy holds the wand
 //! (`game/washer.rs`).
 //!
-//! The crane, winch, blower, pack, generator and washer stand anywhere on the lid. It is
-//! drilled every two centimetres, and a `Mount` is the hole one is bolted
+//! The tool bin is an open box for small things, which Chompy puts in and
+//! takes out again (`game/bin.rs`).
+//!
+//! The crane, winch, blower, pack, generator, washer and bin stand anywhere on
+//! the lid. It is drilled every two centimetres, and a `Mount` is the hole one is bolted
 //! over and which way it faces. Everything else follows from that: what it
 //! does to the balance, what the arm can reach, which side the line runs
 //! out, how much of the fan reaches the drive and how much floor is left
@@ -207,6 +210,7 @@ pub struct Layout {
     pub pack: Mount,
     pub generator: Mount,
     pub washer: Mount,
+    pub bin: Mount,
     pub rear_steer: bool,
     /// Which axle the drive turns.
     pub drive: End,
@@ -219,7 +223,7 @@ impl Default for Layout {
     /// The crane as the cooler left the depot, the winch on the front bumper, and the
     /// blower over the drive.
     fn default() -> Self {
-        Layout { crane: Some(CRANE_HOME), winch: Mount::bumper(End::Nose), blower: Mount::new(0, 12, Turn::Nose), pack: Mount::new(6, 1, Turn::Nose), generator: Mount::new(-4, 0, Turn::Nose), washer: Mount::new(-7, 8, Turn::Nose), rear_steer: false, drive: End::Nose }
+        Layout { crane: Some(CRANE_HOME), winch: Mount::bumper(End::Nose), blower: Mount::new(0, 12, Turn::Nose), pack: Mount::new(6, 1, Turn::Nose), generator: Mount::new(-4, 0, Turn::Nose), washer: Mount::new(-7, 8, Turn::Nose), bin: Mount::new(0, 11, Turn::Nose), rear_steer: false, drive: End::Nose }
     }
 }
 
@@ -228,7 +232,7 @@ impl Layout {
     /// on the lid keeps its distance from the end it is nearer.
     pub fn carried(mut self, from: Frame, to: Frame) -> Layout {
         let holes = ((to.long - from.long) as f32 * Cut::Length.notch() * 0.5 / HOLE).round() as i8;
-        for m in self.crane.iter_mut().chain([&mut self.winch, &mut self.blower, &mut self.pack, &mut self.generator, &mut self.washer]).filter(|m| !m.low) {
+        for m in self.crane.iter_mut().chain([&mut self.winch, &mut self.blower, &mut self.pack, &mut self.generator, &mut self.washer, &mut self.bin]).filter(|m| !m.low) {
             m.z = m.z.signum() * (m.z.abs() + holes).max(0);
         }
         self
@@ -247,6 +251,7 @@ impl Layout {
             (Fitting::Pack, Spot::At(m)) => self.pack = m,
             (Fitting::Generator, Spot::At(m)) => self.generator = m,
             (Fitting::Washer, Spot::At(m)) => self.washer = m,
+            (Fitting::Bin, Spot::At(m)) => self.bin = m,
             _ => {}
         }
         self
@@ -262,6 +267,7 @@ impl Layout {
             Fitting::Pack => Some(self.pack),
             Fitting::Generator => Some(self.generator),
             Fitting::Washer => Some(self.washer),
+            Fitting::Bin => Some(self.bin),
             _ => None,
         }
     }
@@ -326,6 +332,8 @@ pub enum Fitting {
     Generator,
     /// Water, a pump and a wand on a hose (`game/washer.rs`).
     Washer,
+    /// An open box for small things, with a hammer in it (`game/bin.rs`).
+    Bin,
 }
 
 /// What a bare frame needs before it is a rover, in the order it goes on,
@@ -338,7 +346,7 @@ pub const FITTINGS: [Fitting; 3] = [Fitting::Rack, Fitting::Lamps, Fitting::Penn
 
 /// The fittings that can stand anywhere on the lid. The winch goes on either
 /// bumper as well.
-pub const MOVABLE: [Fitting; 6] = [Fitting::Crane, Fitting::Winch, Fitting::Blower, Fitting::Pack, Fitting::Generator, Fitting::Washer];
+pub const MOVABLE: [Fitting; 7] = [Fitting::Crane, Fitting::Winch, Fitting::Blower, Fitting::Pack, Fitting::Generator, Fitting::Washer, Fitting::Bin];
 
 /// How the cooler left the depot before anybody could take it apart.
 pub const STOCK: [&str; 7] = ["kit-front", "kit-back", "kit-drive", "kit-battery", "kit-rack", "kit-lamps", "pennant-orange"];
@@ -381,6 +389,7 @@ impl Fitting {
             ItemKind::Tracks => Some(Fitting::Tracks),
             ItemKind::Generator => Some(Fitting::Generator),
             ItemKind::Washer => Some(Fitting::Washer),
+            ItemKind::ToolBin => Some(Fitting::Bin),
             _ => None,
         }
     }
@@ -410,6 +419,7 @@ impl Fitting {
             Fitting::Tracks => "tracks",
             Fitting::Generator => "generator",
             Fitting::Washer => "pressure washer",
+            Fitting::Bin => "tool bin",
         }
     }
 
@@ -447,6 +457,7 @@ impl Fitting {
             Fitting::Tracks => "A rubber belt round the wheels on each side. All of it pulls, and it rides over bog, snow and loose ground that swallows a tyre. It steers by dragging itself round, on the spot if need be. Slow on a road, and hungry.",
             Fitting::Generator => "Charges even on the move. A tank of petrol gives up to 450 Wh. It is heavy, high up, and on FULL half a village can hear it.",
             Fitting::Washer => "A tank, a pump and a wand on a hose. Chompy holds the wand and you point it. It takes years of dirt off a wall, or off the rover. Stand in water or at a post to fill it.",
+            Fitting::Bin => "An open box for small things, with a hammer in it. Chompy puts away what it is holding and takes out what you ask for. What is in there cannot slide off.",
             Fitting::Pump => "Change pressure on the move. Vent for mud, pump up for roads (65 W). Works without a gauge.",
             Fitting::Gauge => "Reads live tyre pressure, even without a pump. It shows in the display's spare window. Set pressure here in the workshop.",
             Fitting::SurveyOsd => "Adds two windows to the standard five. Compare wheel speed and power draw as you climb. In Signals, try the built-in nose angle sensor on either.",
@@ -476,6 +487,7 @@ impl Fitting {
             Fitting::Tracks => "Bare wheels: quick on a road, and they steer.",
             Fitting::Generator => "Quiet, and only as far as a charge will take it.",
             Fitting::Washer => "Nothing to wash with but the rain.",
+            Fitting::Bin => "Small things ride loose on the lid.",
             Fitting::Pump => "Set pressure at a workshop.",
             Fitting::Gauge => "No tyre reading in the picture.",
             Fitting::SurveyOsd => "Standard display. Both survey windows go dark but their wiring is kept.",
@@ -491,7 +503,7 @@ impl Fitting {
     /// The middle of one that stays a thing in sight once it is on, in the
     /// rover's own frame. `None` for what is drawn as part of the rover.
     pub fn mount(self, spec: &RoverSpec) -> Option<Vec3> {
-        matches!(self, Fitting::Blower | Fitting::Winch | Fitting::Pack | Fitting::Generator | Fitting::Washer | Fitting::Gearbox | Fitting::Controller).then(|| self.room(spec).0)
+        matches!(self, Fitting::Blower | Fitting::Winch | Fitting::Pack | Fitting::Generator | Fitting::Washer | Fitting::Bin | Fitting::Gearbox | Fitting::Controller).then(|| self.room(spec).0)
     }
 
     /// How one of those lies on it, before it is turned to face a side. A
@@ -517,6 +529,7 @@ impl Fitting {
             Fitting::Pack => ItemKind::SparePack.build().0,
             Fitting::Generator => ItemKind::Generator.build().0,
             Fitting::Washer => ItemKind::Washer.build().0,
+            Fitting::Bin => ItemKind::ToolBin.build().0,
             _ => Vec3::new(0.055, 0.08, 0.055),
         }
     }
@@ -531,7 +544,7 @@ impl Fitting {
             (m.at(spec) + Vec3::Y * half.y, half)
         };
         match self {
-            Fitting::Crane | Fitting::Winch | Fitting::Blower | Fitting::Pack | Fitting::Generator | Fitting::Washer => standing(spec.layout.mount(self)),
+            Fitting::Crane | Fitting::Winch | Fitting::Blower | Fitting::Pack | Fitting::Generator | Fitting::Washer | Fitting::Bin => standing(spec.layout.mount(self)),
             Fitting::Rack => {
                 let (front, back) = spec.rack();
                 (Vec3::new(o.x, o.y + h.y + RAIL_H * 0.5, (front + back) * 0.5), Vec3::new(h.x, RAIL_H * 0.5, (back - front) * 0.5))
@@ -582,6 +595,7 @@ impl Fitting {
         spec.pack |= self == Fitting::Pack;
         spec.generator |= self == Fitting::Generator;
         spec.washer |= self == Fitting::Washer;
+        spec.bin |= self == Fitting::Bin;
         spec
     }
 
@@ -664,6 +678,7 @@ impl Fitting {
                     Fitting::Pack => "THE PACK IS THERE",
                     Fitting::Generator => "THE GENERATOR IS THERE",
                     Fitting::Washer => "THE WASHER IS THERE",
+                    Fitting::Bin => "THE TOOL BIN IS THERE",
                     _ => "THE BLOWER IS THERE",
                 });
             }
@@ -712,6 +727,7 @@ impl RoverSpec {
             Fitting::Pack => self.pack,
             Fitting::Generator => self.generator,
             Fitting::Washer => self.washer,
+            Fitting::Bin => self.bin,
             _ => false,
         }
     }
@@ -848,6 +864,7 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-tracks" => Some(Fitting::Tracks),
         "kit-generator" => Some(Fitting::Generator),
         "kit-washer" => Some(Fitting::Washer),
+        "kit-bin" => Some(Fitting::Bin),
         t if t.starts_with("pennant-") => Some(Fitting::Pennant),
         _ => None,
     }

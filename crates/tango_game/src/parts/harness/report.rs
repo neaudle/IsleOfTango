@@ -23,6 +23,7 @@ type Section = fn(&Play) -> Value;
 
 const SECTIONS: &[(&str, Section)] = &[
     ("arm", arm),
+    ("bin", bin),
     ("cargo", cargo),
     ("drift", drift),
     ("engine", engine),
@@ -52,6 +53,20 @@ const SECTIONS: &[(&str, Section)] = &[
     ("wear", wear),
     ("winch", winch),
 ];
+
+/// The tool bin, what comes out of it next, and what the hammer is over.
+fn bin(play: &Play) -> Value {
+    let game = &play.game;
+    let name = |i: usize| game.items[i].tag;
+    let (long, kg) = game.bin.load(&game.items);
+    json!({
+        "fitted": game.rover.spec.bin, "inside": game.bin.things().map(name).collect::<Vec<_>>(), "next": game.bin.next().map(name), "long_m": long, "kg": kg,
+        "hammer": play.chomp.mark.map(|m| json!({"on": format!("{:?}", m.on), "at": m.at.to_array(), "reach": m.reach, "wants": m.wants})),
+        "task": format!("{:?}", game.arm.chompy.task),
+        "bent": game.rover.wheels.iter().map(|w| w.bent).collect::<Vec<_>>(),
+        "holes": game.holes.iter().map(|h| json!({"progress": h.progress, "nailed": h.nailed, "open": h.open()})).collect::<Vec<_>>(),
+    })
+}
 
 /// The operating menu on the display: where it is open, and every tool with
 /// how it stands and the button or key it is on.

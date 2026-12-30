@@ -34,17 +34,17 @@ const NAMES: &[(KeyCode, &str)] = {
 };
 
 /// The controls that can be moved, by the keys they are on to begin with.
-pub(crate) const CONTROLS: [KeyCode; 39] = {
+pub(crate) const CONTROLS: [KeyCode; 40] = {
     use KeyCode::*;
     [
-        KeyW, KeyA, KeyS, KeyD, Space, Minus, Equal, KeyY, KeyB, KeyH, Digit1, KeyQ, KeyR, KeyF, KeyZ, KeyX, Digit2, Digit3, Digit4,
+        KeyW, KeyA, KeyS, KeyD, Space, Minus, Equal, KeyY, KeyB, KeyH, Digit1, KeyQ, KeyR, KeyF, KeyZ, KeyX, Digit2, Digit3, Digit4, Digit5,
         Backspace, Enter, KeyU, KeyV, KeyC, KeyJ, KeyK, KeyI, KeyN, KeyM, Tab, KeyP, F6, F9,
         ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Backslash, Slash,
     ]
 };
 
-/// Those that came after some settings were written: the menu's and the washer's.
-const LATER: [KeyCode; 7] = [KeyCode::Digit4, KeyCode::ArrowUp, KeyCode::ArrowDown, KeyCode::ArrowLeft, KeyCode::ArrowRight, KeyCode::Backslash, KeyCode::Slash];
+/// Those that came after some settings were written: the menu's, the washer's and the bin's.
+const LATER: [KeyCode; 8] = [KeyCode::Digit4, KeyCode::Digit5,KeyCode::ArrowUp, KeyCode::ArrowDown, KeyCode::ArrowLeft, KeyCode::ArrowRight, KeyCode::Backslash, KeyCode::Slash];
 
 pub(crate) fn name(key: KeyCode) -> Option<&'static str> {
     NAMES.iter().find(|n| n.0 == key).map(|n| n.1)

@@ -495,6 +495,36 @@ impl Arm {
         (width <= self.spec.jaw + 0.02).then_some(width.min(self.spec.jaw))
     }
 
+    /// Take hold of this, as it stands, wherever on it the claw is.
+    pub fn take(&mut self, item: &Item, i: usize, rover: &Rover) {
+        let anchor = (item.rot.inverse() * (self.grip(rover) - item.pos)).clamp(-item.half, item.half);
+        self.closed = true;
+        self.grasp = self.grasp_width(item, rover).unwrap_or(self.spec.jaw);
+        self.held = Some(Held { item: i, anchor: anchor.to_array(), rel: (self.claw_rot(rover).inverse() * item.rot).to_array() });
+        (self.rates, self.len_rate) = ([0.0; 2], 0.0);
+    }
+
+    /// Work the hold on a tool along to the end of its handle, and turn it so
+    /// that it stands this far forward of hanging straight down, radians.
+    pub fn hold_tool(&mut self, cock: f32, speed: f32, dt: f32) {
+        let Some(held) = &mut self.held else { return };
+        let to = crate::chompy::HANDLE;
+        let at = Vec3::from(held.anchor);
+        held.anchor = (at + (to - at).clamp_length_max(0.7 * dt)).to_array();
+        let (is, want) = (Quat::from_array(held.rel), Quat::from_rotation_x(cock));
+        let off = is.angle_between(want);
+        held.rel = is.slerp(want, (speed * dt / off.max(1e-4)).min(1.0)).normalize().to_array();
+        self.grasp = 0.03;
+    }
+
+    /// How far forward the tool in the claw stands now.
+    pub fn cocked(&self) -> f32 {
+        self.held.map_or(0.0, |h| {
+            let down = Quat::from_array(h.rel) * Vec3::NEG_Y;
+            (-down.z).atan2(-down.y)
+        })
+    }
+
     /// Close the claw. It takes hold of the first loose thing it is around.
     pub fn close(&mut self, items: &mut [Item], rover: &Rover) -> Option<usize> {
         self.foot?;

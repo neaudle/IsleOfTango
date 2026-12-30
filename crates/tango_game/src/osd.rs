@@ -53,21 +53,22 @@ pub enum Tool {
     Fly,
     Tow,
     Washer,
+    Bin,
 }
 
 /// Three sockets per row. Settings store names so regrouping the rows
 /// preserves shortcuts. The two camera-specific tools share one socket.
-pub const ALL: [Tool; 24] = {
+pub const ALL: [Tool; 25] = {
     use Tool::*;
     [
         Drive, Speed, Lamps,
-        Crane, Tow, Winch,
+        Crane, Tow, Bin,
         Gears, Locks, Tyres,
         Generator, Blower, Hitch,
         View, Zoom, ClawView,
         Map, MiniMap, Inspect,
         Cinema, Fly, Time,
-        Spanners, Washer,
+        Spanners, Washer, Winch,
         Lens, // Alternate for ClawView, always last.
     ]
 };
@@ -215,6 +216,7 @@ impl Tool {
             Tool::Fly => "fly",
             Tool::Tow => "tow",
             Tool::Washer => "washer",
+            Tool::Bin => "bin",
         }
     }
 
@@ -245,6 +247,7 @@ impl Tool {
             Tool::Fly => "FREE CAMERA",
             Tool::Tow => "TOW",
             Tool::Washer => "WASHER",
+            Tool::Bin => "TOOL BIN",
         }
     }
 
@@ -274,6 +277,7 @@ impl Tool {
             Tool::Fly => "Leaves the rover standing and flies off.",
             Tool::Tow => "Hold it down to be fetched back to safe ground. It costs half an hour.",
             Tool::Washer => "Chompy takes the wand and holds it on the middle of the view. The claw's button sprays. Stop in water or at a post to fill the tank.",
+            Tool::Bin => "Chompy puts away what it is holding, or takes out the thing picked. Left and right pick. With the hammer out, look at the job and hold the claw's button.",
         }
     }
 
@@ -307,6 +311,7 @@ impl Tool {
             Tool::Spanners => game.at_post(),
             Tool::Time => game.parked(),
             Tool::Washer => game.kit.has(Fitting::Washer),
+            Tool::Bin => game.kit.has(Fitting::Bin),
             _ => true,
         }
     }
@@ -375,6 +380,16 @@ impl Tool {
                     (_, out) => format!("{}{:.0}%", if out { "OUT " } else { "" }, water * 100.0),
                 }
             }
+            // What working it would do now.
+            Tool::Bin => match (game.arm.held, game.bin.next()) {
+                (Some(held), _) if game.no_room_for(held.item).is_some() => return ("NO ROOM".into(), true),
+                (Some(_), _) => "PUT AWAY".into(),
+                (None, None) => "EMPTY".into(),
+                (None, Some(i)) => {
+                    let (name, n) = (game.items[i].kind.name(), game.bin.things().len());
+                    if n > 1 { format!("{name} {}/{n}", game.bin.pick + 1) } else { name.into() }
+                }
+            },
             _ => String::new(),
         };
         let disconnected = self.switch().is_some_and(|part| {
@@ -389,6 +404,7 @@ impl Tool {
         match self {
             Tool::Speed => play.cruise.is_some(),
             Tool::Winch => !play.game.winch.stowed(),
+            Tool::Bin => play.game.arm.held.is_none() && play.game.bin.things().len() > 1,
             _ => matches!(self, Tool::Drive | Tool::Gears | Tool::Lamps | Tool::Tyres | Tool::Blower | Tool::Locks | Tool::Generator | Tool::Zoom | Tool::MiniMap | Tool::Time),
         }
     }
@@ -454,6 +470,12 @@ impl Tool {
                 lines.extend(game.wire_trouble(Wire::Generator).map(|why| (why, true)));
             }
             Tool::Washer => lines.push((format!("{:.0} of {:.0} litres in the tank", game.washer.water, tango_core::game::washer::TANK), game.washer.water < 1.0)),
+            Tool::Bin => {
+                use tango_core::game::bin;
+                let (long, kg) = game.bin.load(&game.items);
+                lines.push((bin::contents(game), false));
+                lines.push((format!("{:.0}% of its room taken. It bears {:.0} kg.", (long / bin::LONG).min(1.0) * 100.0, bin::BEARS), kg > bin::BEARS * 0.9));
+            }
             Tool::Drive => lines.push((format!("Drive {:.0}\u{b0}C, drawing {:.0} W", game.rover.drive.temperature(), game.rover.power_w), game.rover.drive.limited())),
             Tool::Winch if !game.winch.stowed() => lines.push((format!("{:.0} m out, pulling {:.0} N", game.winch.out, game.winch.tension), false)),
             Tool::Time => {
@@ -510,6 +532,7 @@ impl Tool {
             Tool::Fly => play.pad.tap(KeyCode::KeyC),
             Tool::Tow => return Some(KeyCode::Backspace),
             Tool::Washer => play.pad.tap(KeyCode::Digit4),
+            Tool::Bin => play.pad.tap(KeyCode::Digit5),
         }
         None
     }
@@ -545,6 +568,7 @@ impl Tool {
             Tool::Zoom => play.osd.scroll += way as f32,
             Tool::MiniMap if play.minimap != up => play.toggle_minimap(),
             Tool::Time => crate::waiting::turn_dial(play, way),
+            Tool::Bin => play.game.turn_bin(way),
             _ => {}
         }
     }
@@ -569,6 +593,7 @@ impl Tool {
             Tool::Cinema => KeyN,
             Tool::Fly => KeyC,
             Tool::Washer => Digit4,
+            Tool::Bin => Digit5,
             _ => return None,
         })
     }

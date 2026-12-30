@@ -18,7 +18,7 @@ pub struct HoleView;
 /// Planks across one gap.
 const PLANKS: usize = 5;
 /// Boards in a patch.
-const BOARDS: usize = 4;
+const BOARDS: usize = tango_core::walls::PATCH;
 /// Days for new wood to go as grey as the rest.
 const GREYS: f32 = 14.0;
 
@@ -28,11 +28,11 @@ fn rand01(a: i32, b: i32, salt: u32) -> f32 {
     ((n ^ (n >> 16)) & 0xffff) as f32 / 65535.0
 }
 
-/// How many boards of a patch are up.
+/// How many boards of a patch are up, with the one that is being nailed.
 fn nailed(hole: &Hole) -> usize {
     match hole.fix {
         Fix::Mended { .. } => BOARDS,
-        _ => (hole.progress * BOARDS as f32 + 0.02) as usize,
+        _ => (hole.progress * BOARDS as f32 - 0.001).ceil().max(0.0) as usize,
     }
 }
 

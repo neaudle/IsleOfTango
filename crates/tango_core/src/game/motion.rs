@@ -142,6 +142,10 @@ impl Game {
                 }
             }
             chompy::Does::Open => _ = self.claw_open(),
+            chompy::Does::Take => self.draw_from_bin(),
+            chompy::Does::Clear => self.clear_of_bin(),
+            chompy::Does::Drop => self.drop_in_bin(),
+            chompy::Does::Blow => self.land_blow(),
             chompy::Does::Nothing => {}
         }
         let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, |it| it.mass);
@@ -184,6 +188,7 @@ impl Game {
             Some(ClawEvent::Slipped(i)) => self.events.push(Event::Cargo(Slipped(i))),
             Some(ClawEvent::Took(_) | ClawEvent::Tore) | None => {}
         }
+        self.weigh_bin();
         let air = self.air();
         self.rover.hauling = self.arm.bite.filter(|_| input.reach != 0.0).map(|b| {
             let ahead = (Vec3::from(b.at) - self.rover.pos).dot(self.rover.forward());

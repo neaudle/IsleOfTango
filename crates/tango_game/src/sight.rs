@@ -128,6 +128,7 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim 
                 Fitting::Pack => "OVER PACK",
                 Fitting::Generator => "OVER GENERATOR",
                 Fitting::Washer => "OVER WASHER",
+                Fitting::Bin => "OVER TOOL BIN",
                 Fitting::Motors => "OVER MOTOR",
                 _ => "OVER BLOWER",
             };
@@ -245,7 +246,14 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Aim> {
     if cradle {
         point = Vec3::new(c.x, game.world.height(c.x, c.y), c.y);
     }
-    point.y += game.items[held.item].half.y + 0.035;
+    let it = &game.items[held.item];
+    point.y += 0.035 + if it.kind == cargo::ItemKind::Hammer {
+        // Held level, by the end of its handle.
+        let hangs = Quat::from_array(held.rel);
+        (Mat3::from_quat(hangs).abs() * it.half).y + (hangs * Vec3::from(held.anchor)).y
+    } else {
+        it.half.y
+    };
     Some(Aim { landing: None, point, name: if cradle { "CRADLE" } else { "GROUND" } })
 }
 

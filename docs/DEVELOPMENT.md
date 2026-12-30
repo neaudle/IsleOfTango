@@ -86,7 +86,7 @@ it does to people in bed is in `people/racket.rs`. The game has no sound yet, so
 has to be seen: heads turn, lamps go on, sheep move off.
 Check with `cargo test -p tango_core generator::`.
 
-The crane, winch, blower, second pack, generator and pressure washer bolt over any hole in the lid, facing any side: a
+The crane, winch, blower, second pack, generator, pressure washer and tool bin bolt over any hole in the lid, facing any side: a
 [`Mount`](../crates/tango_core/src/kit.rs) is the hole and the quarter turn. Derive
 what depends on it (`Fitting::room`, `RoverSpec::rack`, `floor`) and do not assume
 an end. The winch alone also goes on either bumper (`Mount::bumper`, `low`), clear of the
@@ -108,6 +108,13 @@ Chompy holds (`Task::Wield`). Water goes through `grime::cast`, so another thing
 way to wash, belongs in `grime.rs` and not in the washer. A clean wall pays through its own
 event, and people caught in the jet are in `people/drench.rs`. Check with
 `cargo test -p tango_core --test all washer::`.
+
+[`game/bin.rs`](../crates/tango_core/src/game/bin.rs) is the tool bin on the lid. Things in it stay things in
+`Game::items`, with `binned` true; `stands` says from its size whether one goes in, so a new small thing needs
+nothing extra. The [`hammer`](../crates/tango_core/src/game/hammer.rs) is the first hand tool: `hammer_mark` says what the driver means it
+for (`Work`), `Task::Strike` swings it, and `land_blow` does the work when the head arrives. Another job
+for it is another `Work`. Another tool is a thing that lives in the bin with its own mark and its own task;
+`Arm::hold_tool` holds it by the handle. Check with `cargo test -p tango_core --test all bin::`.
 
 [`wagon.rs`](../crates/tango_core/src/wagon.rs) is the wagon and the hitch. A wagon
 is an `ItemKind` with wheels and boards: `cargo.rs` asks it for both. `Game::aboard`

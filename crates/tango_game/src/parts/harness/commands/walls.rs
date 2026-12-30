@@ -20,17 +20,41 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
 /// lean-to NAME minds, facing it, with a clear run; `hole NAME` stoves that wall
 /// in as if the rover had and sets it down a few metres off.
 fn breach(play: &mut Play, cmd: &Cmd, ram: bool) -> Reply {
+    if ram {
+        let (ob, _, sill, out) = wall_of(play, &cmd.rest)?;
+        hands_off(play);
+        play.game.place_rover((sill + out * 14.0).xz(), tango_core::people::heading_to(-out.xz()));
+        Ok((format!("Rover set down 14 m out from {}, facing it.", tango_core::walls::name(&play.game, ob)), 1.0))
+    } else {
+        let (_, name) = hole_at(play, &cmd.rest)?;
+        Ok((format!("A hole in {name}."), 1.0))
+    }
+}
+
+/// Stove that wall in, with the rover a few metres off. Which hole it is,
+/// and whose wall.
+pub(super) fn hole_at(play: &mut Play, whose: &str) -> Result<(usize, String), String> {
+    let (ob, face, sill, out) = wall_of(play, whose)?;
+    hands_off(play);
+    play.game.place_rover((sill + out * 4.0).xz(), tango_core::people::heading_to(-out.xz()));
+    let h = play.game.break_wall(ob, face, 0.0, 20.0).ok_or("that wall is already holed")?;
+    Ok((h, tango_core::walls::name(&play.game, ob)))
+}
+
+/// A wall of the lean-to somebody minds with a clear run at it: which
+/// building, which side, the foot of the wall and the way it faces.
+fn wall_of(play: &Play, whose: &str) -> Result<(usize, u8, Vec3, Vec3), String> {
     use tango_core::walls::{self, Fix, Hole};
     use tango_core::world::Look;
     let world = play.game.world.clone();
-    let who = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(&cmd.rest)).ok_or("takes the name of somebody with a house")?;
+    let who = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(whose)).ok_or("takes the name of somebody with a house")?;
     let door = play.game.people[who].door;
     let ob = (0..world.obstacles.len())
         .filter(|&k| world.obstacles[k].look == Look::Leanto && walls::keeper(&world, &play.game.people, &world.obstacles[k]) == Some(who))
         .min_by(|&a, &b| world.obstacles[a].centre.xz().distance(door).total_cmp(&world.obstacles[b].centre.xz().distance(door)))
         .ok_or("they mind no lean-to")?;
     let o = &world.obstacles[ob];
-    let probe = |face: u8| Hole { ob, face, along: 0.0, t: 0.0, kmh: 0.0, keeper: None, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: 1 };
+    let probe = |face: u8| Hole { ob, face, along: 0.0, t: 0.0, kmh: 0.0, keeper: None, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: 1, nailed: 0.0, struck: None };
     let clear = |face: u8| {
         let h = probe(face);
         let (sill, out) = (h.sill(o), h.facing(o).0);
@@ -44,13 +68,5 @@ fn breach(play: &mut Play, cmd: &Cmd, ram: bool) -> Reply {
     };
     let face = [3u8, 2, if o.tint == 1 { 0 } else { 1 }].into_iter().find(|&f| clear(f)).ok_or("no wall of it has a clear run")?;
     let h = probe(face);
-    let (sill, out) = (h.sill(o), h.facing(o).0);
-    hands_off(play);
-    play.game.place_rover((sill + out * if ram { 14.0 } else { 4.0 }).xz(), tango_core::people::heading_to(-out.xz()));
-    if ram {
-        Ok((format!("Rover set down 14 m out from {}, facing it.", walls::name(&play.game, ob)), 1.0))
-    } else {
-        play.game.break_wall(ob, face, 0.0, 20.0).ok_or("that wall is already holed")?;
-        Ok((format!("A hole in {}.", walls::name(&play.game, ob)), 1.0))
-    }
+    Ok((ob, face, h.sill(o), h.facing(o).0))
 }

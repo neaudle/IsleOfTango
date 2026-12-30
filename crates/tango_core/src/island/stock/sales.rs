@@ -18,6 +18,9 @@ pub(super) fn things(_: &World) -> Vec<Item> {
         (ItemKind::Generator, "kit-generator"),
         (ItemKind::RaceControl, "kit-race"),
         (ItemKind::Washer, "kit-washer"),
+        (ItemKind::ToolBin, "kit-bin"),
+        // Comes in the bin (`game/bin.rs`).
+        (ItemKind::Hammer, "hammer"),
         (ItemKind::SurveyOsd, "kit-survey"),
     ]
     .map(|(kind, tag)| crate::island::in_stores(kind).tagged(tag))
