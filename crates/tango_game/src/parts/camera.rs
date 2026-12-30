@@ -11,7 +11,6 @@ use bevy::prelude::*;
 #[derive(Resource)]
 pub struct Rig {
     pub yaw: f32,
-    handoff: Handoff,
     pub focus: Vec3,
     /// Heading confidence falls as the rover tips and returns slowly after landing.
     steady: f32,
@@ -24,13 +23,14 @@ pub struct Rig {
 
 /// The length of the trailer and its bar, near enough, m.
 const TOWING: f32 = 1.2;
+/// The furthest the view trails behind the rover, m.
+const TRAILS: f32 = 0.9;
 
 impl Rig {
     /// Settled behind a rover that has just been set down.
     pub fn behind(rover: &tango_core::rover::Rover) -> Self {
         Self {
             yaw: rover.heading(),
-            handoff: Handoff::default(),
             focus: rover.pos,
             steady: 1.0,
             tow: 0.0,
@@ -62,81 +62,8 @@ impl Rig {
         let ease = |rate: f32| 1.0 - (-rate * dt).exp();
         let (along, up) = (ease(6.0 + 8.0 * landed), ease(3.0 + 11.0 * landed));
         self.focus += (want - self.focus) * Vec3::new(along, up, along);
-    }
-}
-
-// A small, additive adjustment to the driver's view. Keep the side chosen on
-// approach even if the visitor walks across the centre line at the rack.
-#[derive(Default)]
-struct Handoff {
-    guest: Option<usize>,
-    side: f32,
-    linger: f32,
-    manual: bool,
-    turn: f32,
-    weight: f32,
-    pan: Vec3,
-}
-
-impl Handoff {
-    // Start dragging from the angle actually on screen. Otherwise the camera
-    // unwinds underneath the mouse as the automatic framing fades.
-    fn take_over(&mut self, chase: &mut crate::chase::Chase) {
-        if chase.held && self.turn != 0.0 {
-            chase.orbit.x = wrap(chase.orbit.x + self.turn);
-            self.turn = 0.0;
-        }
-    }
-
-    fn update(&mut self, play: &Play, heading: f32, moving: bool, dt: f32) {
-        use tango_core::people::Doing::*;
-        let game = &play.game;
-        let rover = &game.rover;
-        self.manual = play.chase.held || (self.manual && !moving);
-        self.linger = (self.linger - dt).max(0.0);
-        let forward = Vec3::new(heading.sin(), 0.0, -heading.cos());
-        let right = forward.cross(Vec3::Y);
-        if moving || self.manual {
-            self.guest = None;
-        } else {
-            let active = game.people.iter().enumerate().filter(|(_, p)| {
-                p.pos.distance_squared(rover.pos) < 25.0 && match p.doing {
-                    Fetching | Lifting(_) => p.after().is_some_and(|i|
-                        game.aboard(i) || game.items[i].pos.distance_squared(rover.pos) < 2.25),
-                    ToRover | Righting(_) | Answering(_) | Pushing(_) => true,
-                    _ => false,
-                }
-            }).min_by_key(|(i, _)| Some(*i) != self.guest);
-            if let Some((i, p)) = active {
-                if self.guest != Some(i) {
-                    self.guest = Some(i);
-                    self.side = (p.pos - rover.pos).dot(right).signum();
-                }
-                self.linger = 1.6;
-            } else if self.linger == 0.0 {
-                self.guest = None;
-            }
-        }
-
-        let mut turn = 0.0;
-        let mut pan = Vec3::ZERO;
-        let mut weight = 0.0;
-        if let Some(p) = self.guest.and_then(|i| game.people.get(i)) {
-            let to = p.pos - rover.pos;
-            weight = ((5.0 - to.length()) / 2.5).clamp(0.0, 1.0);
-            // Separate overlapping silhouettes. A side-on view needs no orbit.
-            let dir = (to * Vec3::new(1.0, 0.0, 1.0)).normalize_or_zero();
-            let overlap = (1.0 - dir.dot(right).abs() / 0.65).max(0.0);
-            turn = -self.side * dir.dot(forward) * overlap * 0.48 * weight;
-            let across = right * (to.dot(right) * 0.42).clamp(-0.55, 0.55);
-            let lift = (to.y + p.build.height * 0.55 - 0.38).clamp(0.0, 0.45);
-            pan = (across + Vec3::Y * lift - forward * 0.48) * weight;
-        }
-        // Ease the actual offsets, including on departure and manual takeover.
-        let ease = 1.0 - (-2.4 * dt).exp();
-        self.turn += (turn - self.turn) * ease;
-        self.pan = self.pan.lerp(pan, ease);
-        self.weight += (weight - self.weight) * ease;
+        // However fast it falls, it stays in the picture.
+        self.focus = want - (want - self.focus).clamp_length_max(TRAILS);
     }
 }
 
@@ -196,31 +123,21 @@ pub(crate) fn place(
     } else {
         match play.cam {
             CamMode::Chase => {
-                rig.handoff.take_over(&mut play.chase);
                 let orbit = play.chase.orbit;
-                let heading = rig.yaw + orbit.x;
-                rig.handoff.update(play, heading, moving, dt);
-                let yaw = heading + rig.handoff.turn;
+                let yaw = rig.yaw + orbit.x;
                 let pitch = (0.3 + orbit.y).clamp(0.05, 1.45);
                 let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
                 // Back far enough to have what is in tow in front of it too.
                 let tow = if play.game.trailer.as_ref().is_some_and(|t| t.hitched) { TOWING } else { 0.0 };
                 rig.tow += (tow - rig.tow) * (1.0 - (-2.0 * dt).exp());
-                let dist = play.chase.distance * (1.0 + 0.16 * rig.handoff.weight) + rig.tow;
+                let dist = play.chase.distance + rig.tow;
                 let pivot = rig.focus;
                 let mut eye = play.chase.eye(world, pivot, back, pitch, dist, dt);
-                // Never inside somebody: look over their head instead.
-                for p in &play.game.people {
-                    if p.pos.xz().distance(eye.xz()) < 0.9 && !matches!(p.doing, tango_core::people::Doing::Indoors) {
-                        eye.y = eye.y.max(p.pos.y + p.build.height + 0.45);
-                    }
-                }
                 // Never under the ground.
                 eye.y = eye.y.max(world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z)) + 0.25);
                 // Look a little past the rover so the way ahead is in frame.
                 let room = ((eye.xz().distance(pivot.xz()) - 0.8) / 1.4).clamp(0.0, 1.0);
-                let road = pivot + (-back * 0.9 + Vec3::Y * 0.1) * room;
-                let look = road + rig.handoff.pan * room;
+                let look = pivot + (-back * 0.9 + Vec3::Y * 0.1) * room;
                 (toward(eye, look), look)
             }
             CamMode::Mount => {
@@ -279,7 +196,6 @@ fn set_lens(projection: &mut Projection, fov: f32, near: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tango_core::people::Doing;
 
     /// End over end down a hill, bouncing: the view neither swings round with
     /// the nose nor jumps with every knock, and is behind it again afterwards.
@@ -306,6 +222,17 @@ mod tests {
         }
         assert!(swung < 0.25, "swung {swung} rad");
         assert!(jolt < 2.6, "{jolt} m/s up and down");
+        // Off the edge of something high, still going over.
+        let from = last;
+        for n in 0..180 {
+            let t = n as f32 * dt;
+            let facing = upright * Quat::from_rotation_x(-7.0 * t);
+            let was = rig.yaw;
+            rig.follow(from - Vec3::Y * 4.9 * t * t, facing, dt);
+            assert!(wrap(rig.yaw - was).abs() < 0.02, "swung round on the way down");
+            last = rig.focus;
+        }
+        assert!(from.y - last.y > 40.0, "left behind at {last}");
         let after = Quat::from_rotation_y(-yaw - 1.2);
         let mut quickest: f32 = 0.0;
         for _ in 0..300 {
@@ -314,39 +241,5 @@ mod tests {
             quickest = quickest.max(wrap(rig.yaw - was).abs() / dt);
         }
         assert!(wrap(rig.yaw - yaw - 1.2).abs() < 0.05 && quickest < 1.6, "round again gently: {quickest}");
-    }
-
-    #[test]
-    fn handoff_respects_a_parked_orbit_and_fades_on_departure() {
-        let mut play = Play::fresh(42);
-        let mut view = Handoff::default();
-        let at = play.game.rover.pos;
-        play.game.people[0].doing = Doing::Carrying;
-        play.game.people[0].pos = at + Vec3::Z;
-        let dt = 1.0 / 60.0;
-        view.update(&play, 0.0, false, dt);
-        assert_eq!(view.guest, None, "unrelated passers-by leave the view alone");
-        play.game.people[0].doing = Doing::Answering(0.0);
-        for _ in 0..120 {
-            view.update(&play, 0.0, false, dt);
-        }
-        assert!((0.3..0.49).contains(&view.turn.abs()));
-        let pan = view.pan;
-        view.update(&play, 0.0, true, dt);
-        assert!(view.pan.distance(pan) < 0.04);
-        play.chase.adjust(true, Vec2::X * 300.0, 0.0);
-        let expected = view.turn + 1.5;
-        view.take_over(&mut play.chase);
-        view.update(&play, play.chase.orbit.x, false, dt);
-        assert!((play.chase.orbit.x + view.turn - expected).abs() < 0.001);
-        play.chase.held = false;
-        for _ in 0..150 {
-            view.update(&play, 1.5, false, dt);
-        }
-        assert!(view.pan.length() < 0.01 && view.turn.abs() < 0.01);
-        view.update(&play, 1.5, true, dt);
-        view.update(&play, 1.5, false, dt);
-        assert_eq!(view.guest, Some(0));
-        assert!(view.turn.abs() < 0.01, "side view already separates the pair");
     }
 }
