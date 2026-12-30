@@ -51,14 +51,13 @@ pub enum Tool {
     Time,
     Cinema,
     Fly,
-    Drone,
     Tow,
     Washer,
 }
 
 /// Three sockets per row. Settings store names so regrouping the rows
 /// preserves shortcuts. The two camera-specific tools share one socket.
-pub const ALL: [Tool; 25] = {
+pub const ALL: [Tool; 24] = {
     use Tool::*;
     [
         Drive, Speed, Lamps,
@@ -67,8 +66,8 @@ pub const ALL: [Tool; 25] = {
         Generator, Blower, Hitch,
         View, Zoom, ClawView,
         Map, MiniMap, Inspect,
-        Cinema, Fly, Drone,
-        Time, Spanners, Washer,
+        Cinema, Fly, Time,
+        Spanners, Washer,
         Lens, // Alternate for ClawView, always last.
     ]
 };
@@ -214,7 +213,6 @@ impl Tool {
             Tool::Time => "time",
             Tool::Cinema => "cinema",
             Tool::Fly => "fly",
-            Tool::Drone => "drone",
             Tool::Tow => "tow",
             Tool::Washer => "washer",
         }
@@ -245,7 +243,6 @@ impl Tool {
             Tool::Time => "WAIT",
             Tool::Cinema => "CINEMA TANGO",
             Tool::Fly => "FREE CAMERA",
-            Tool::Drone => "HELPER DRONE",
             Tool::Tow => "TOW",
             Tool::Washer => "WASHER",
         }
@@ -275,7 +272,6 @@ impl Tool {
             Tool::Time => "Lets the time go by while you are parked.",
             Tool::Cinema => "Watch what the islanders are up to.",
             Tool::Fly => "Leaves the rover standing and flies off.",
-            Tool::Drone => "Take the controls of the helper drone.",
             Tool::Tow => "Hold it down to be fetched back to safe ground. It costs half an hour.",
             Tool::Washer => "Chompy takes the wand and holds it on the middle of the view. The claw's button sprays. Stop in water or at a post to fill the tank.",
         }
@@ -299,7 +295,6 @@ impl Tool {
         match self {
             Tool::Gears => game.rover.spec.gearbox == tango_core::gearing::Gearbox::Manual,
             Tool::Lamps => game.kit.has(Fitting::Lamps),
-            Tool::Drone => game.kit.has(Fitting::Drone),
             Tool::Crane => game.arm.foot.is_some(),
             Tool::Winch => game.kit.has(Fitting::Winch),
             Tool::Tyres => game.rover.spec.pump,
@@ -368,7 +363,6 @@ impl Tool {
             Tool::ClawView => on(play.chase.close),
             Tool::MiniMap => on(play.minimap),
             Tool::Time => on(play.pad.passing),
-            Tool::Drone => if game.drone.out() { "OUT" } else { "HOME" }.into(),
             Tool::Lens if dead => return ("NO POWER".into(), true),
             Tool::Tow => "HOLD".into(),
             Tool::Washer if dead => return ("NO POWER".into(), true),
@@ -505,7 +499,6 @@ impl Tool {
             Tool::Time => play.pad.passing = !play.osd.passing,
             Tool::Cinema => play.pad.tap(KeyCode::KeyN),
             Tool::Fly => play.pad.tap(KeyCode::KeyC),
-            Tool::Drone => play.pad.tap(KeyCode::KeyO),
             Tool::Tow => return Some(KeyCode::Backspace),
             Tool::Washer => play.pad.tap(KeyCode::Digit4),
         }
@@ -566,7 +559,6 @@ impl Tool {
             Tool::Time => Tab,
             Tool::Cinema => KeyN,
             Tool::Fly => KeyC,
-            Tool::Drone => KeyO,
             Tool::Washer => Digit4,
             _ => return None,
         })
@@ -600,7 +592,6 @@ pub fn usual(play: &Play, b: Btn) -> (Option<Tool>, &'static str) {
         Btn::X => (Some(Tool::Inspect), "INSPECT"),
         Btn::Y => (Some(Tool::Crane), "CRANE"),
         Btn::Lb if gears => (None, "GEAR DOWN"),
-        Btn::Lb if play.cruise.is_none() && Tool::Drone.fitted(play) => (Some(Tool::Drone), "HELPER DRONE"),
         Btn::Lb => (None, "SLOWER"),
         Btn::Rb if gears => (Some(Tool::Gears), "GEAR UP"),
         Btn::Rb => (Some(Tool::Speed), "CRUISE"),

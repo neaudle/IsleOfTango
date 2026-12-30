@@ -11,7 +11,6 @@ mod bench;
 pub use bench::NO_SPANNERS;
 mod community;
 mod deliveries;
-mod drone;
 pub mod events;
 pub use events::Event;
 mod exploration;
@@ -267,7 +266,7 @@ impl Game {
         took
     }
 
-    /// The crane or the drone has just taken hold of this.
+    /// The crane has just taken hold of this.
     fn took(&mut self, i: usize) {
         self.record(Event::Cargo(Took(i)));
         // A thing nobody sent for is known the first time it is picked up.
@@ -464,7 +463,6 @@ impl Game {
         self.sky = self.sky_at(at);
         self.landing = None;
         self.arm.open();
-        self.drone.dock();
         // A wagon stays where the rover came to grief, like the load.
         self.hitch.let_go();
         let battery = self.rover.battery_wh;
@@ -488,7 +486,6 @@ impl Game {
     /// Put the rover somewhere on purpose (tools and tests, not play).
     pub fn place_rover(&mut self, at: Vec2, heading: f32) {
         self.arm.open();
-        self.drone.dock();
         self.hitch.let_go();
         let battery = self.rover.battery_wh;
         let drive = self.rover.drive;

@@ -124,7 +124,6 @@ enum Place {
     Paused,
     Cinema,
     Free,
-    Drone,
     Bench,
     Wheel,
 }
@@ -137,7 +136,6 @@ fn place(play: &Play) -> Place {
         Panel::None => match play.cam {
             CamMode::Cinema => Place::Cinema,
             CamMode::Free => Place::Free,
-            CamMode::Drone => Place::Drone,
             _ if play.bench.is_some() => Place::Bench,
             _ => Place::Wheel,
         },
@@ -214,14 +212,6 @@ fn press(play: &mut Play, b: Btn) -> Act {
             Btn::View => Act::Key(KeyM),
             _ => Act::None,
         },
-        Place::Drone => match b {
-            Btn::A => Act::Mouse(MouseButton::Left),
-            Btn::B => Act::Key(KeyO),
-            Btn::X => Act::Key(KeyI),
-            Btn::Y => Act::Key(KeyV),
-            Btn::View => Act::Key(KeyM),
-            _ => Act::None,
-        },
         Place::Bench => match b {
             Btn::Up => Act::Key(ArrowUp),
             Btn::Down => Act::Key(ArrowDown),
@@ -267,7 +257,6 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
         Btn::Lb if play.cruise.is_some() => Act::Key(Minus),
         Btn::Rb if play.cruise.is_some() => Act::Key(Equal),
         Btn::Rb => Act::Key(ShiftLeft),
-        Btn::Lb if play.game.kit.has(tango_core::kit::Fitting::Drone) => Act::Key(KeyO),
         Btn::View => Act::Key(KeyM),
         Btn::L3 => Act::Key(KeyV),
         Btn::R3 => Act::Mouse(MouseButton::Middle),

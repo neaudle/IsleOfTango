@@ -111,7 +111,6 @@ pub struct RoverSpec {
     /// What stands between the battery and the wheels (`gearing.rs`).
     pub gearbox: Gearbox,
     pub controller: Controller,
-    drone: bool,
     /// Where on the lid the crane, winch, blower and pack stand.
     pub layout: crate::kit::Layout,
     /// What feeds what.
@@ -210,7 +209,6 @@ impl RoverSpec {
             pump: false,
             gearbox: Gearbox::Fixed,
             controller: Controller::Own,
-            drone: false,
             layout: crate::kit::Layout::default().carried(Frame::STOCK, frame),
             loom: Loom::default(),
             headlamps: true,
@@ -297,7 +295,7 @@ impl RoverSpec {
     /// and keep the same diagonal inertia model as the chassis.
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
         use crate::kit::Fitting;
-        let flags = |s: &Self| (s.layout, s.rails, s.headlamps, s.pennant, s.winch, s.blower, (s.pack, s.generator, s.washer), s.axle, s.motors, (s.drone, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
+        let flags = |s: &Self| (s.layout, s.rails, s.headlamps, s.pennant, s.winch, s.blower, (s.pack, s.generator, s.washer), s.axle, s.motors, (s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
         let old = flags(self);
         self.layout = kit.layout;
         self.loom = kit.loom;
@@ -318,7 +316,6 @@ impl RoverSpec {
         self.axles = [kit.has(Fitting::Front), kit.has(Fitting::Back)];
         self.gearbox = Gearbox::of(kit.tag(Fitting::Gearbox));
         self.controller = Controller::of(kit.tag(Fitting::Controller));
-        self.drone = kit.has(Fitting::Drone);
         self.own_pack = kit.has(Fitting::Battery);
         self.battery_wh = self.packs().iter().sum();
         let had_axle = self.axle;
@@ -358,7 +355,6 @@ impl RoverSpec {
             (ItemKind::Washer, stock.washer, self.washer),
             (ItemKind::Axle, stock.axle, self.axle),
             (ItemKind::HaulMotors, stock.motors, self.motors),
-            (ItemKind::Drone, stock.drone, self.drone),
             (ItemKind::RearDrive, stock.second, self.second),
             (ItemKind::FrontAxle, stock.axles[0], self.axles[0]),
             (ItemKind::BackAxle, stock.axles[1], self.axles[1]),

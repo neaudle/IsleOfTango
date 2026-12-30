@@ -9,9 +9,9 @@
 //!
 //! Nothing about its round is staged. It drives the real road on the real
 //! physics, whatever is on its rack is a loose thing that can slide off,
-//! and the two coolers are solid to each other. Its own small drone (`drone.rs`)
-//! fetches the tin from the depot's crate. If it is held up, knocked
-//! over or robbed on the way, the rest of its day follows from that.
+//! and the two coolers are solid to each other. Maro loads the tin from the
+//! depot's crate. If it is held up, knocked over or robbed on the way, the
+//! rest of its day follows from that.
 
 use crate::cargo::{self, Item, Solid};
 use crate::game::Driver;
@@ -84,10 +84,6 @@ pub struct Bot {
     side: f32,
     /// Seconds it has been stranded: over, drowned or going nowhere.
     stranded: f32,
-    pub drone: crate::drone::Drone,
-    /// What the drone has gone for, and the day it last came back without.
-    pub fetching: Option<usize>,
-    pub gave_up: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -120,9 +116,6 @@ impl Bot {
             back_steer: 0.0,
             side: 1.0,
             stranded: 0.0,
-            drone: Default::default(),
-            fetching: None,
-            gave_up: None,
         }
     }
 
@@ -161,8 +154,6 @@ impl Bot {
             return;
         }
         self.rover.restore(&s.rover);
-        self.drone.dock();
-        self.fetching = None;
         self.set_out(world, s.leg);
         self.run_day = s.run_day;
         self.waited = s.waited;
@@ -188,8 +179,6 @@ impl Bot {
     fn fetch_home(&mut self, world: &World) {
         let battery = self.rover.battery_wh;
         self.rover = Rover::parked(self.rover.spec.clone(), world, BAY, BAY_HEADING);
-        self.drone.dock();
-        self.fetching = None;
         self.rover.battery_wh = battery;
         self.leg = Leg::Depot;
         self.driver = None;
@@ -219,7 +208,7 @@ impl Bot {
                 let cap = self.rover.spec.battery_wh;
                 self.rover.battery_wh = (self.rover.battery_wh + 600.0 * dt / 3600.0).min(cap);
                 let due = self.run_day != Some(day) && (LEAVES..LAST_CALL + 60.0).contains(&minute);
-                if due && ((load.full && !self.drone.out()) || minute >= LAST_CALL) {
+                if due && (load.full || minute >= LAST_CALL) {
                     self.run_day = Some(day);
                     self.set_out(world, Leg::Up);
                 }

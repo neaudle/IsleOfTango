@@ -155,9 +155,6 @@ impl Game {
             it.rot = self.rover.rot * faces.rot() * fitting.lies();
             it.vel = Vec3::ZERO;
             it.ang = Vec3::ZERO;
-            if fitting == Fitting::Drone && self.drone.out() {
-                (it.pos, it.rot) = (self.drone.pos, self.drone.rot());
-            }
         }
         self.arm.stand(&self.rover, self.kit.layout.crane);
         self.rover.spec.matting = self.wear.has(crate::wear::Keepsake::DeckMat);

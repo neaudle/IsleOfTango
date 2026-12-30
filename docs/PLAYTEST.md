@@ -174,10 +174,6 @@ testing whether a player can actually reach or perform it.
   `wash bunker` does it at the old bunker with the sign, `wash wand` takes the wand out or puts it away,
   `wash water PERCENT` sets the tank. Spray with `pad hold a` and aim with `pad rs X Y`.
   Inspect `washer` for the tank, what the water is hitting and how much dirt each started wall has left.
-- `drone` fits the helper drone. `drone up` flies it, `drone over TAG [METRES]`
-  takes it over a thing (`lid` for the rover's, `place` for where the part on
-  its cord belongs), `drone claw` grabs or lets go, `drone tilt DEGREES` looks
-  down, `drone home` calls it in and `drone leave` goes back to the rover.
 - `winch` fits the device; `winch front`, `winch rear` and `winch lid` say
   where. `winch throw [BEARING]` casts the hook (degrees
   clockwise from north). Use `winch in`, `winch out` or `winch hold`.

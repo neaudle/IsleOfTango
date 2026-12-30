@@ -77,14 +77,6 @@ The arm by hand (Q, or 1):
                          the rover up to its claw and R pushes it off)
   Right click            open the claw
 
-The helper drone (the depot sells one), once it is on the rover:
-  O                      send it up / take it over again / call it in with what it has
-  W A S D, Space, Ctrl   fly, up, down. The mouse turns it and tilts the view, scroll
-                         stands closer or further back
-  Left click             close its claw on what is under it, or let go. A light part let
-                         go over its place on the parked rover is clipped on
-  V                      back to the rover, leaving it hanging there
-
 Looking:
   V                      chase camera / mounted camera
   J                      mounted damping: soft / steady / rigid
@@ -111,9 +103,6 @@ Controller (alone, or along with the keys and mouse):
                          works a tool, X shows its details and settings, Y puts it on a
                          button of your own, B goes back or closes. In details use up / down
                          to choose a row and left / right to adjust it
-  LB                     send up the helper drone, if there is one and LB has nothing else
-                         to do. Then: sticks fly and turn, RT / LT up / down, A claw,
-                         B call it in, Y back to the rover
   View / Menu            map / pause; Controls there lists every button
 
 Flags:

@@ -86,17 +86,13 @@ it does to people in bed is in `people/racket.rs`. The game has no sound yet, so
 has to be seen: heads turn, lamps go on, sheep move off.
 Check with `cargo test -p tango_core generator::`.
 
-The helper drones, the rover's own and Auklet's, are flown in `tango_core/src/drone.rs`.
-`game/drone.rs` says when they go up and which parts the rover's can clip on
-(`drone_place`). A new light fitting is added to its list there.
-
 The crane, winch, blower, second pack, generator and pressure washer bolt over any hole in the lid, facing any side: a
 [`Mount`](../crates/tango_core/src/kit.rs) is the hole and the quarter turn. Derive
 what depends on it (`Fitting::room`, `RoverSpec::rack`, `floor`) and do not assume
 an end. The winch alone also goes on either bumper (`Mount::bumper`, `low`), clear of the
 lid. `Fitting::clash` says what is in the way. For another part that goes
 anywhere, add it to `MOVABLE` and `Layout`, and give it a size in `Fitting::body`.
-Parts go on and off only through `Game::bench_put`, or `Game::drone_claw`. To the crane a loose one is cargo.
+Parts go on and off only through `Game::bench_put`. To the crane a loose one is cargo.
 
 Chompy ([`chompy.rs`](../crates/tango_core/src/chompy.rs)) is a hand on the same crane, not
 another one: a `Task` aims the joints each step, so load, reach, strain and
