@@ -2,10 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The part the Windy Saddle relay has gone dark for want of.
+//! The part the Tango TV dish has gone dark for want of. Renn is up there
+//! with it and does the job on the spot, so whoever brings the part sees the
+//! lamp come on, and finds a picture on the set in the village on the way back.
 
 use super::*;
-use crate::people::{Act, Spot};
+use crate::island::{DISH, DISH_BOX};
+use crate::people::{Act, Spot, heading_to};
 
 pub(super) const TAG: &str = "relay-part";
 
@@ -15,25 +18,25 @@ pub(super) fn thing(world: &World) -> Item {
 }
 
 pub(super) fn errand(world: &World, thing: usize) -> Errand {
-    let relay_box = crate_top(world, Vec2::new(2845.0, 1657.7));
-    // The walk down from the mast takes nearly three island hours.
-    let door = Spot { at: Vec2::new(2808.5, 2058.4), face: 3.05, act: Act::Stand };
+    let top = crate_top(world, DISH_BOX);
+    let foot = Vec2::new(2944.7, 2277.9);
     Errand {
-        sign: Some(["DEPOT", "HALFWAY"]),
-        collection: Some((door, 9.0 * 60.0..13.0 * 60.0)),
+        sign: Some(["DEPOT", "TANGO TV"]),
+        // However long the drive takes: Renn does not leave a dead dish.
+        collection: Some((Spot { at: foot, face: heading_to(DISH - foot), act: Act::Tinker }, 0.0..1440.0)),
         ..parcel(
             RENN,
             thing,
             "a relay part",
-            "at Halfway Hut on the Saddle Road",
+            "by the Tango TV dish on the Saddle Road",
             [
-                "The relay on Windy Saddle has gone dark. I'll meet you by the hut and take the part the rest of the way. If I'm still coming down, leave it by the door.",
-                "Fitting the new part to the relay.",
-                "The relay on the saddle is running again: its lamp is blinking.",
+                "Tango TV is off the air. The dish needs a new part, and I'm not leaving it until it has one. Any hour will do.",
+                "Fitting the new part to the dish.",
+                "Tango TV is back on the air. See for yourself on the set in the depot yard.",
             ],
-            relay_box,
-            relay_box.xz() + Vec2::new(0.0, -0.85),
-            70.0,
+            top,
+            top.xz() + Vec2::new(0.0, -0.85),
+            14.0,
         )
     }
 }

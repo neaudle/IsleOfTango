@@ -19,7 +19,8 @@ pub(super) fn route(world: &World) -> Route {
         into: spot(world, kind, Vec2::new(2843.4, 1652.0), Vec2::new(2844.3, 1652.2)),
         days: 2.5,
         store: 0.0,
-        needs: None,
+        // There is nobody at the bunker while Renn is down at the dish.
+        needs: Some(crate::island::RELAY_ERRAND),
         load: "stove fuel",
         pick: "set out by the depot wall",
         drop: "at the top of the Saddle Road",

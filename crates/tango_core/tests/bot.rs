@@ -18,9 +18,12 @@ use tango_core::island::{self, MARO, RENN};
 use tango_core::people::{self, Answer};
 use tango_core::rover::{Controls, Rover};
 
-/// A game with the player's rover parked well out of the way.
+/// A game with the player's rover parked well out of the way, and Renn up
+/// at the mast where the dinner goes.
 fn game() -> Game {
-    Game::in_world(island(), Vec2::new(2300.0, 2500.0), 0.0)
+    let mut game = Game::in_world(island(), Vec2::new(2300.0, 2500.0), 0.0);
+    crate::mend_the_dish(&mut game);
+    game
 }
 
 fn run(game: &mut Game, input: Controls, seconds: f32) -> Vec<Event> {

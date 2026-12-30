@@ -181,6 +181,13 @@ fn a_wide_one_jacked_right_up_keeps_its_wheels_down_where_a_stock_one_goes_over(
 fn takes_the_mountain_road(frame: Frame) {
     use tango_core::{game::Driver, island};
     let mut game = Game::in_world(crate::shared_island(), island::START, island::START_HEADING);
+    // Somebody has been up and cleared the stones (`scree`), which the
+    // stand-in at the wheel would not steer round: this is about the climb
+    // and the corners.
+    for (k, it) in game.items.iter_mut().filter(|it| matches!(it.kind, ItemKind::Stone | ItemKind::Rock)).enumerate() {
+        let to = Vec2::new(2300.0 + k as f32 * 2.0, 2500.0);
+        *it = Item::on_ground(it.kind, &game.world, to.x, to.y, 0.0).tagged(it.tag);
+    }
     game.setup.frame = frame;
     game.rover.spec = game.setup.spec();
     game.place_rover(island::START, island::START_HEADING);

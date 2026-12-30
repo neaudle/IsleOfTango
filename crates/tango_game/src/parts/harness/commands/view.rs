@@ -60,6 +60,8 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
         "jetty charger" => fixture(Look::JettyCharger),
         "skiff" => fixture(Look::Skiff),
         "relay" => fixture(Look::Relay),
+        "dish" => fixture(Look::Dish),
+        "telly" => fixture(Look::Telly),
         "signpost" => fixture(Look::Signpost),
         "timetable" => fixture(Look::Timetable),
         "shelter" => fixture(Look::Shelter),

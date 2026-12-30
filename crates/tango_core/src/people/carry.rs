@@ -45,6 +45,10 @@ impl Errand {
 
     pub(super) fn collect(&self, minute: f32, around: Option<&Around>) -> Option<(Spot, bool)> {
         let (spot, hours) = self.collection.as_ref()?;
+        // They stay with it until the job it was wanted for is done.
+        if self.stage == Stage::Working {
+            return Some((*spot, true));
+        }
         if self.stage != Stage::Waiting || self.delivered.is_some() {
             return None;
         }
