@@ -8,9 +8,6 @@
 Run from the workspace root. These tools use the simulation without a renderer.
 
 ```sh
-cargo run -p tango_core --example map -- island.png
-cargo run -p tango_core --example map -- depot.png 2400 2200 400
-cargo run -p tango_core --example map -- probe 2400 2200
 cargo run -p tango_core --example journey -- "Windy Saddle"
 cargo run -p tango_core --example round -- 8
 cargo run -p tango_core --example houses
@@ -29,8 +26,7 @@ cargo run --release -p tango_core --example ledges
 cargo run --release -p tango_core --example grid -- 2260 1540 2420 1880 20
 ```
 
-[Examples](../crates/tango_core/examples) include a whole or cropped map
-(output, X, Z, span), a road drive, households,
+[Examples](../crates/tango_core/examples) include a road drive, households,
 a resident's day, crowd timing at an island hour for as many people as you
 say (today's number, 100 and 300 if you do not), what Cinema Tango chooses to
 show at each hour, watched for so many minutes, a forecast in days,
@@ -117,7 +113,6 @@ object. For example, send these as three separate requests.
 | `forward`, `back` | Hold throttle and release the handbrake. |
 | `still` | Take a look with controls still held. |
 | `observe` | Integer `seconds` from 1 to 12. Use `speed` of `1x` or `MAX` (4×). |
-| `map` | Open the planning map. |
 | `watch-now` | Enter Cinema Tango. |
 | `command`, `visit-town` | Put a typed command in `text` or `town`, respectively. |
 
@@ -168,7 +163,7 @@ testing whether a player can actually reach or perform it.
   until changed. Use `pad idle` to release or `pad off` to disconnect.
   While a pad is connected it has the throttle: `forward` and `throttle` do
   nothing, so drive with `pad rt 1`.
-  Buttons are `a b x y lb rb view menu l3 r3 up down left right`.
+  Buttons are `a b x y lb rb menu l3 r3 up down left right`.
   At the wheel `up` works the lamps, `down` the hitch, `left` the camera and `right` waits. `rb` or `b` is the handbrake while it is held.
   Tipped over or flooded, `pad hold down` calls for a tow.
 
@@ -217,15 +212,7 @@ testing whether a player can actually reach or perform it.
   `truck`, `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
   `relay`, `signpost`, `timetable`, `shelter`, `pub`, `engine`, `hut`, `mast`,
   `light`, `tide clock` or `lean-to` (also `leanto`). The `look` report contains the card text.
-- `map X Z METRES` opens the map on a point, that many metres across (150 to
-  8192). The `map` report gives where it is and `owed`, the sheets of ground
-  still being drawn: look again with `still` until it is 0.
-  A rover on the move stops, clock and all, while the map is open; parked,
-  time goes on.
-- `flag X Z` puts the flag down at world coordinates and says how far it is by
-  road, and `flag off` takes it up. `map.flag` has what is left. Chompy looks
-  along the way only while a pad is in hand (`pad rt 0.5`).
-  Use `close` for panels, `pause` and `resume` for time. `save` saves and
+- Use `close` for panels, `pause` and `resume` for time. `save` saves and
   immediately reloads in `MAILBOX/session/`, separate from player saves.
 - `title` opens the title screen, dropping unsaved progress. `menu` opens the
   menu, and `menu load` or `menu settings` one of its pages.

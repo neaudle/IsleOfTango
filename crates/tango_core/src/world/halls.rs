@@ -106,7 +106,7 @@ impl Hall {
     }
 
     /// Everything solid about it, and one `Look::Depot` that is the building
-    /// as a whole: what it is called, and what the map draws.
+    /// as a whole: what it is called.
     pub fn boxes(&self) -> Vec<Obstacle> {
         let (wide, long) = (self.half.x, self.half.y);
         // From the hall's own floor: the middle, and half the size.

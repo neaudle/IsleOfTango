@@ -150,14 +150,4 @@ mod tests {
         assert_eq!(command(&mut play, "frobnicate now"), Err("no place or command called frobnicate now".into()));
         assert_eq!(command(&mut play, "  "), Err("empty command".into()));
     }
-
-    #[test]
-    fn a_flag_goes_down_and_comes_up_again() {
-        let mut play = Play::fresh(42);
-        assert!(command(&mut play, "flag 100").is_err() && command(&mut play, "flag -5 100").is_err());
-        assert!(command(&mut play, "flag 2700 1700").is_ok());
-        assert!(play.way.as_ref().is_some_and(|way| way.flag == Vec2::new(2700.0, 1700.0)));
-        assert!(command(&mut play, "flag off").is_ok());
-        assert!(play.way.is_none());
-    }
 }

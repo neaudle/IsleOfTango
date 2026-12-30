@@ -4,7 +4,7 @@
 
 //! What sort of house each one is: its roof, its walls and its paint. The
 //! view builds it from this, the cameras keep out of the same roof, and the
-//! map and the inspection card say the same thing.
+//! inspection card describes it.
 //!
 //! The settlements build differently. Saltgrass has steep painted board
 //! houses and the round tin huts the garrison left behind. Ramsfold keeps

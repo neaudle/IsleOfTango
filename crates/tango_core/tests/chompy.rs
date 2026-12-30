@@ -172,25 +172,14 @@ fn it_takes_one_thing_out_of_a_load_while_the_rover_rolls() {
 }
 
 #[test]
-fn it_looks_down_the_road_to_the_flag_until_something_nearer_comes_along() {
+fn it_leans_toward_something_nearby() {
     let mut game = yard(&[]);
     let facing = |game: &Game| {
         let to = game.rover.rot * game.arm.regard;
         to.x.atan2(-to.z) - game.rover.heading()
     };
     let to = |game: &Game, right: f32, ahead: f32| game.rover.pos + game.rover.rot * Vec3::new(right, 0.3, -ahead);
-    game.arm.chompy.way = Some(to(&game, 14.0, 6.0));
-    run(&mut game, 0.0, 1.0);
-    assert!(facing(&game) > 0.8 && game.arm.swing > 0.5, "{} {}", facing(&game), game.arm.swing);
     game.arm.chompy.notice = Some(to(&game, -2.0, 1.0));
     run(&mut game, 0.0, 1.0);
     assert!(facing(&game) < -0.8 && game.arm.swing < -0.5, "{} {}", facing(&game), game.arm.swing);
-    // On the move it still points, but the boom hardly leaves the middle.
-    game.arm.chompy.notice = None;
-    for _ in 0..20 {
-        game.arm.chompy.way = Some(to(&game, 14.0, 6.0));
-        run(&mut game, 1.0, 0.1);
-    }
-    assert!(game.rover.vel.length() > 0.6 && facing(&game) > 0.8);
-    assert!((0.2..0.5).contains(&game.arm.swing), "{}", game.arm.swing);
 }

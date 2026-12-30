@@ -10,7 +10,7 @@ use crate::noise::{fbm, mix, noise, smoothstep};
 use glam::Vec2;
 
 impl World {
-    /// Ground colour in sRGB, shared by the terrain mesh and the map.
+    /// Ground colour in sRGB for the terrain mesh.
     pub fn colour(&self, x: f32, z: f32, g: &Ground) -> [f32; 3] {
         let blend = |a: [f32; 3], b: [f32; 3], t: f32| [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
         let off = || match g.stone {

@@ -9,7 +9,7 @@
 //!
 //! Everything that wants to know what the wild ground is like asks for its
 //! `Habitat`: what the wheels sink into, the ground's colour, the grass and
-//! flowers, the thickets and groves, and the map. A new plant should too, so
+//! flowers, and the thickets and groves. A new plant should too, so
 //! that it turns up in country the player can learn to recognise.
 
 use super::{Burn, CELL, GD, GW, Lake, World};

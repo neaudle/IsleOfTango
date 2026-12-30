@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The ground everybody shares. One `World` answers, for any point, how high
-//! the ground is, what it is made of and what stands on it. The renderer, the
-//! map and the rover physics all ask the same questions here, so what the
+//! the ground is, what it is made of and what stands on it. The renderer and
+//! the rover physics all ask the same questions here, so what the
 //! player sees and what the wheels feel cannot drift apart.
 
 use crate::marks::{DUG, Marks};
@@ -25,7 +25,6 @@ pub mod paving;
 pub mod plots;
 pub mod spans;
 pub mod spring;
-mod survey;
 mod tint;
 
 pub use landform::{Bump, Cliff, Crater, Flows, Spine, Trough};
@@ -341,8 +340,7 @@ pub struct RoadPlan {
 pub struct BurnPlan {
     pub name: &'static str,
     pub through: Vec<(f32, f32)>,
-    /// What the place where a road goes through it is called, and what the
-    /// map says about it.
+    /// Name and description of the ford.
     pub ford: Option<(&'static str, &'static str)>,
 }
 
@@ -476,7 +474,7 @@ pub struct Place {
     pub pos: Vec2,
     /// Coming this close logs the place.
     pub radius: f32,
-    /// What the map says once the rover has been there.
+    /// Description of this place.
     pub note: &'static str,
     /// Batteries charge here.
     pub charger: bool,
