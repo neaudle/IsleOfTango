@@ -8,28 +8,20 @@
 Run from the workspace root. These tools use the simulation without a renderer.
 
 ```sh
-cargo run -p tango_core --example round -- 8
-cargo run -p tango_core --example houses
 cargo run -p tango_core --example day -- Pell
 cargo run -p tango_core --example crowd -- 18 300
 cargo run -p tango_core --example airtime -- 3
-cargo run -p tango_core --example forecast -- 3
 cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example lapse -- 8
-cargo run -p tango_core --example fireside -- 16 8
-cargo run -p tango_core --example patch -- 8 10 6
-cargo run -p tango_core --example strand -- 2560 2960 2500 2600
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example ledges
-cargo run --release -p tango_core --example relief -- 100
-cargo run --release -p tango_core --example grid -- 2700 2260 2960 2500 20
 ```
 
-[Examples](../crates/tango_core/examples) include a road drive, households,
+[Examples](../crates/tango_core/examples) include a road drive,
 a resident's day, crowd timing at an island hour for as many people as you
-say (today's number, 100 and 300 if you do not), what Cinema Tango chooses to
-show at each hour, watched for so many minutes, and a forecast in days. `cost`
+say (today's number, 100 and 300 if you do not), and what Cinema Tango chooses to
+show every other hour over the requested number of minutes. `cost`
 times making the island, asking about the ground and a minute of play in
 several places. Run it before and after adding anything to the simulation.
 `lapse HOURS` runs the island on with the rover parked, and prints how long the island hours
@@ -44,16 +36,8 @@ run it after changing the rover or a road's line.
 which arrive. `feel line X,Z X,Z ...` drives through the points as given instead, in one go.
 `feel pedal X,Z HEADING` holds the pedal down there with nobody steering.
 Put `with BushTyres,RallyMotor` first to do the others on those parts.
-`spots X,Z` lists level, clear places by a road near there, to leave a thing.
 `ledges` lists every place by a road where the ground drops with no width at all.
 Run it after changing any rule that digs or banks the land.
-`relief 100` prints how each road goes up and down, every 100 m of it.
-`fireside HOUR HOURS [LENGTHS]` prints how much wood the evening fire has and who is
-round it (`*` for those it drew out or kept), with that many more lengths delivered first.
-`patch HOUR HOURS [HANKS]` follows the cabbages from the beds to the tables, with that many
-hanks of kelp laid on the beds first. In the ground `+` means fed and `gone` means picked.
-`strand` lists places along the shore, X from and to, then Z, where a thing could wash up.
-`grid` prints how high the bare land is (from X Z to X Z, step), to lay a road by.
 
 ## Captures
 

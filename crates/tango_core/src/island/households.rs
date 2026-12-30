@@ -4,8 +4,6 @@
 
 //! The neighbours. Every file in `households/` is one house and whoever
 //! lives in it, and is found by the build; there is no list to add it to.
-//! `cargo run -p tango_core --example houses` prints the houses that stand
-//! empty and what is in each yard.
 //!
 //! A file's `household` gives its people through [`Home::person`]: a name
 //! nobody else has ever had, how they look and where they live. Nobody here is
