@@ -152,15 +152,17 @@ struct Grip {
     curl: f32,
     /// Bent at the wrist to lie flat on something, with the fingers this way.
     flat: Option<Vec3>,
+    /// Sideways bend about the palm normal.
+    flick: f32,
 }
 
 impl Grip {
     fn new(palm: Vec3, curl: f32) -> Grip {
-        Grip { palm, curl, flat: None }
+        Grip { palm, curl, flat: None, flick: 0.0 }
     }
 
     fn flat(palm: Vec3, fingers: Vec3) -> Grip {
-        Grip { palm, curl: 0.08, flat: Some(fingers) }
+        Grip { flat: Some(fingers), ..Grip::new(palm, 0.08) }
     }
 }
 
@@ -172,6 +174,20 @@ fn leg(rest: &Rest, s: i8, [hip, knee, hock, toe]: [Vec3; 4], foot: Quat, out: &
     out.push((Bone::Shin(s), bone(rest.knee, rest.hock, knee, hock)));
     out.push((Bone::Meta(s), bone(rest.hock, rest.toe, hock, toe)));
     out.push((Bone::Foot(s), Transform::from_translation(toe).with_rotation(foot)));
+}
+
+/// Sweep from the elbow, lingering at each end. The wrist trails the
+/// reversal and the fingers relax as the last small wave comes to rest.
+fn wave(left: f32, young: bool) -> (Vec3, Grip) {
+    let beat = left * if young { 13.0 } else { 10.5 };
+    let strength = (left / 0.52).min(1.0);
+    let swing = (1.45 * beat.sin()).tanh() * strength;
+    let angle = 0.52 * swing - 0.12;
+    let elbow = Vec3::new(0.155, 0.04 + 0.025 * strength, -0.05);
+    let hand = elbow + Vec3::new(angle.sin(), angle.cos(), -0.18) * (FORE + PALM);
+    let mut grip = Grip::new(Vec3::new(0.18 * swing, -0.12, -1.0), 0.24 - 0.32 * strength);
+    grip.flick = 0.28 * (beat + 0.55).sin() * strength;
+    (hand, grip)
 }
 
 /// Put one arm out from its shoulder towards where the hand is wanted.
@@ -201,6 +217,9 @@ fn arm(rest: &Rest, h: f32, torso: Quat, shoulder: Vec3, want: Vec3, pole: Vec3,
     if let Some(way) = fingers {
         let basis = |a: Vec3, n: Vec3| Quat::from_mat3(&Mat3::from_cols(a, n, a.cross(n)));
         turn = basis(way, grip.palm.reject_from_normalized(way).normalize_or(Vec3::Y)) * basis(down, palm).inverse();
+    }
+    if grip.flick != 0.0 {
+        turn *= Quat::from_axis_angle(palm, grip.flick);
     }
     let ahead = turn * down;
     let wrap = turn * down.cross(palm).normalize();
@@ -535,9 +554,10 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             manner = GRASP;
             local(at) + Vec3::new(sf * 0.1, 0.02, 0.0)
         } else if p.wave > 0.0 && s > 0 {
-            pole = Vec3::new(1.0, -0.3, 0.2);
-            grip = Grip::new(Vec3::NEG_Z, -0.1);
-            shoulder + Vec3::new((0.11 + 0.07 * (t * 10.0).sin()) * h, 0.2 * h, -0.05 * h)
+            let (sweep, open) = wave(p.wave, p.young);
+            pole = Vec3::new(1.0, -0.3, -0.25);
+            grip = open;
+            shoulder + sweep * h
         } else if let Some(b) = boot {
             // Out to the side to balance it, each going the other way from its leg.
             pole = Vec3::new(sf, -0.5, 0.5);
