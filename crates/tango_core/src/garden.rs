@@ -18,7 +18,6 @@
 use crate::cargo::{Item, ItemKind};
 use crate::game::Game;
 use crate::people::{Act, Put, Spot, heading_to};
-use crate::tide;
 use crate::world::{Look, Obstacle, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use std::sync::Arc;
@@ -53,9 +52,6 @@ const MOST: f32 = 40.0;
 /// What was in the ground when the island was found, by size, m.
 const SOWN: [f32; PLANTS] = [0.112, 0.045, 0.092, 0.07, 0.03, 0.082, 0.056, 0.102];
 
-/// How many hanks a tide brings in, and what a gale adds.
-const FLOTSAM: usize = 3;
-const GALE: f32 = 8.0;
 /// One that nobody has wanted for this long is slugs by now, island s.
 const ROTS: f64 = 20.0 * 3600.0;
 /// Where things are while they are nowhere: under all of it.
@@ -141,12 +137,6 @@ impl Site {
         })
     }
 
-    /// Where the `k`th of them would be left by somebody who had found it.
-    pub fn found(&self, world: &World, k: usize) -> Vec3 {
-        let b = &self.beds[0];
-        let at = b.centre + b.dir_to_world(Vec3::new((k as f32 - 5.5) * 0.31, 0.0, 0.85));
-        Vec3::new(at.x, world.height(at.x, at.z) + RIPE, at.z)
-    }
 }
 
 /// One place in a bed.
@@ -164,9 +154,6 @@ pub struct Plant {
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Garden {
     pub plants: Vec<Plant>,
-    /// Which hanks are out at sea, and the last high water that brought any in.
-    adrift: Vec<usize>,
-    tide: i64,
     /// Cabbages nobody is minding, and since when.
     strays: Vec<(usize, f64)>,
     #[serde(skip)]
@@ -175,9 +162,9 @@ pub struct Garden {
 
 impl Garden {
     /// The patch as it is found, with the first few cabbages set in it.
-    pub fn new(world: &World, items: &mut [Item], clock: f64) -> Garden {
+    pub fn new(world: &World, items: &mut [Item]) -> Garden {
         let site = Site::of(world).map(Arc::new);
-        let mut garden = Garden { tide: tide::high_waters(clock), site, ..Default::default() };
+        let mut garden = Garden { site, ..Default::default() };
         let Some(site) = garden.site.clone() else { return garden };
         let green: Vec<usize> = (0..items.len()).filter(|&i| items[i].kind == ItemKind::Cabbage).collect();
         for ((&i, &place), size) in green.iter().zip(&site.places).zip(SOWN) {
@@ -231,37 +218,9 @@ impl Game {
                 bury(&mut self.items[i]);
             }
         }
-        self.kelp_ashore(&site);
         self.come_up(&site, dt);
         self.lay_kelp(&site);
         self.rot();
-    }
-
-    /// High water leaves some of what is out there, where nobody is stood to
-    /// see it set down.
-    fn kelp_ashore(&mut self, site: &Site) {
-        let now = tide::high_waters(self.clock);
-        if now == self.garden.tide {
-            return;
-        }
-        self.garden.tide = now;
-        let mut brings = FLOTSAM + if self.sky.wind.length() > GALE { 3 } else { 0 };
-        let n = site.strand.len();
-        let start = (self.world.scatter(now as i32, 0, 1301) * n as f32) as usize;
-        for k in 0..n {
-            if brings == 0 || self.garden.adrift.is_empty() {
-                break;
-            }
-            let (at, lie) = site.strand[(k * 5 + start) % n];
-            if self.rover.pos.distance(at) < 30.0 || self.items.iter().any(|it| it.pos.distance(at) < 0.8) {
-                continue;
-            }
-            let it = &mut self.items[self.garden.adrift.remove(0)];
-            it.home = (at, lie);
-            it.carried = false;
-            it.send_home();
-            brings -= 1;
-        }
     }
 
     /// Everything in the ground, a little bigger.
@@ -318,8 +277,7 @@ impl Game {
             plant.feed = (plant.feed + LASTS).min(MOST);
         }
         self.good_turn(item);
-        bury(&mut self.items[item]);
-        self.garden.adrift.push(item);
+        self.cast_adrift(item, None);
     }
 
     /// Lost on the hill and nobody the wiser: sooner or later it is only good
@@ -346,6 +304,6 @@ impl Game {
     /// Whether this cabbage is out in the world and nobody's.
     fn stray(&self, i: usize) -> bool {
         let it = &self.items[i];
-        !buried(it) && !self.garden.growing(i) && !self.shopping.minds(i)
+        !buried(it) && !self.flotsam.has(i) && !self.garden.growing(i) && !self.shopping.minds(i)
     }
 }

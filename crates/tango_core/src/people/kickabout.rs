@@ -50,10 +50,8 @@ const FUSS: f32 = 2.8;
 const SCRAMBLE: f32 = 2.5;
 /// Seconds it has to be gone before anybody is glad to see it again.
 const MISSED: f32 = 6.0;
-/// Nobody brought it back: somebody comes across it and does, island seconds.
-const FOUND: f64 = 20.0 * 3600.0;
-/// And if it only went down the hill.
-const STRAY: f64 = 3600.0;
+/// How far off the green a child goes for it, m. Further, and it is for whoever finds it.
+const OVERLOOKED: f32 = 80.0;
 /// How many can play, and how many goals before they have had enough of it for
 /// a while, island seconds.
 const PLACES: usize = 6;
@@ -143,11 +141,8 @@ pub struct Match {
     /// come back to the middle.
     fuss: f32,
     restart: bool,
-    /// Seconds it has been out of reach, and when that began.
+    /// Seconds it has been out of reach.
     missing: f32,
-    since: Option<f64>,
-    /// The rover had it.
-    robbed: bool,
     /// They have had enough of it until then, and goals so far towards that.
     tired: f64,
     goals: u32,
@@ -157,12 +152,15 @@ pub struct Match {
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Kickabouts {
     pub all: Vec<Match>,
+    /// Who has gone for a ball that got away.
+    #[serde(default)]
+    fetching: crate::errand::Errands,
 }
 
 impl Kickabouts {
     pub fn new(world: &World) -> Kickabouts {
-        let fresh = |pitch| Match { pitch, ball: None, score: [0; 2], day: 0, rover_goals: 0, sides: Vec::new(), last: None, was: (Vec3::ZERO, Vec3::ZERO), quiet: 0.0, fuss: 0.0, restart: true, missing: 0.0, since: None, robbed: false, tired: 0.0, goals: 0 };
-        Kickabouts { all: crate::island::pitches(world).into_iter().map(fresh).collect() }
+        let fresh = |pitch| Match { pitch, ball: None, score: [0; 2], day: 0, rover_goals: 0, sides: Vec::new(), last: None, was: (Vec3::ZERO, Vec3::ZERO), quiet: 0.0, fuss: 0.0, restart: true, missing: 0.0, tired: 0.0, goals: 0 };
+        Kickabouts { all: crate::island::pitches(world).into_iter().map(fresh).collect(), fetching: Default::default() }
     }
 
     /// The game a ball belongs to.
@@ -268,25 +266,18 @@ impl Match {
         // Out of reach, or back in it.
         let reach = !had && !ball.carried && here.distance(self.pitch.centre) < FAR && world.dry(here.x, here.y);
         let was_lost = self.lost();
-        self.robbed |= had;
         if reach {
-            if was_lost && self.robbed && at.distance(rover.pos) < 6.0 {
+            // Whoever carried it home for them would have thanked it already.
+            if was_lost && std::mem::take(&mut items[b].favour) > 0.0 && at.distance(rover.pos) < 6.0 {
                 for p in people.iter_mut().filter(|p| playing_at(p, &self.pitch)) {
                     thanks::say(p);
                 }
             }
-            (self.missing, self.since, self.robbed) = (0.0, None, false);
+            self.missing = 0.0;
         } else {
             self.missing += dt;
-            self.since.get_or_insert(clock);
             if !was_lost && self.lost() {
                 self.restart = true;
-            }
-            // Nobody has seen it since yesterday. It turns up, as they do.
-            if self.since.is_some_and(|t| clock - t > if self.robbed { FOUND } else { STRAY }) && !had && !ball.carried && at.distance(rover.pos) > 40.0 {
-                items[b].send_home();
-                self.since = None;
-                return;
             }
         }
 
@@ -444,6 +435,42 @@ impl Match {
                 }
             }
         }
+    }
+}
+
+impl crate::game::Game {
+    /// One that has gone off the green is fetched back by whichever child is
+    /// nearest, if it can be seen from there.
+    pub(crate) fn fetch_ball(&mut self, dt: f32) {
+        let mut errands = std::mem::take(&mut self.kickabouts.fetching);
+        errands.keep(&self.people, &self.items, dt, |e| self.aboard(e.item));
+        let hour = self.minute_of_day() / 60.0;
+        let day = OUT.contains(&(hour as f64)) && self.light() > crate::game::DUSK;
+        for m in &self.kickabouts.all {
+            let Some(b) = m.ball.filter(|&b| !self.flotsam.has(b)) else { continue };
+            let held = self.people.iter().any(|p| p.carrying == Some(b));
+            let spot = m.pitch.centre;
+            let it = &mut self.items[b];
+            if it.carried && !held {
+                // Put down, or let go of on the way.
+                it.carried = false;
+                it.wake();
+            }
+            let lying = !it.carried && it.vel.length() < 0.3 && it.pos.y > 0.0 && it.pos.xz().distance(spot) < OVERLOOKED;
+            if !day || !m.lost() || !lying || errands.spoken(b) || self.aboard(b) {
+                continue;
+            }
+            let it = &self.items[b];
+            let at = Vec3::new(spot.x, self.world.height(spot.x, spot.y) + it.half.y, spot.y);
+            let to = Put { at, stand: spot - m.pitch.along * 0.5, lie: it.rot, fix: 0.0 };
+            let fit = |p: &Resident| p.young && !p.sheltering && p.body.is_none() && p.carrying.is_none() && p.basket.is_none() && (p.free() || !p.outdoors() && p.guest.is_none());
+            let near = |i: &usize| self.people[*i].pos.distance(it.pos);
+            if let Some(who) = (0..self.people.len()).filter(|&i| fit(&self.people[i]) && !errands.busy(i) && !self.engaged(i)).min_by(|a, b| near(a).total_cmp(&near(b))) {
+                errands.all.push(crate::errand::Errand::new(who, b, to, true));
+            }
+        }
+        self.chores.extend(errands.all.iter().map(crate::errand::Errand::chore));
+        self.kickabouts.fetching = errands;
     }
 }
 

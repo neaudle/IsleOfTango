@@ -233,12 +233,14 @@ impl Game {
         // One that is up nowhere was let go of half way there.
         for i in 0..self.items.len() {
             let it = &self.items[i];
-            let loose = matches!(it.kind, ItemKind::Plank | ItemKind::Cell) && it.carried && !it.fitted && !self.people.iter().any(|p| p.carrying == Some(i));
+            let loose = matches!(it.kind, ItemKind::Plank | ItemKind::Cell) && it.carried && !it.fitted && !self.flotsam.has(i) && !self.people.iter().any(|p| p.carrying == Some(i));
             if loose && !self.works.iter().any(|w| (0..w.places.len()).any(|k| w.board(k, &self.items) == Some(i))) {
                 self.items[i].carried = false;
                 self.items[i].wake();
             }
         }
+        self.step_flotsam();
+        self.fetch_ball(crate::hearth::BEAT);
         self.nail_up();
         self.step_hearth(crate::hearth::BEAT);
         self.step_garden(crate::hearth::BEAT);

@@ -9,7 +9,8 @@
 use super::*;
 use glam::{Quat, Vec3};
 use crate::cargo::rack_centre;
-use crate::hearth::{ADRIFT, Site};
+use crate::flotsam::ADRIFT;
+use crate::hearth::Site;
 use crate::island::TRAILER;
 use crate::trailer::Trailer;
 
@@ -50,8 +51,6 @@ pub(super) fn things(world: &World) -> Vec<Item> {
             let (at, lie) = lies(k);
             let mut it = Item::at(ItemKind::Driftwood, at, lie).tagged(tag);
             it.carried = at == ADRIFT;
-            // One that is lost in the sea comes in on the beach.
-            it.home = site.strand[k % site.strand.len()];
             it
         })
         .collect()

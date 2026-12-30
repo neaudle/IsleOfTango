@@ -8,6 +8,7 @@ use crate::shared_island as island;
 use std::sync::Arc;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::game::Game;
+use tango_core::game::save::{resume, snapshot};
 use tango_core::glam::{Quat, Vec2, Vec3};
 use tango_core::island;
 use tango_core::rover::Controls;
@@ -182,16 +183,24 @@ fn a_close_pass_clears_the_heavy_parcel_or_brushes_it_aside() {
 }
 
 #[test]
-fn a_thing_lost_in_the_sea_is_fished_out_and_put_back() {
+fn a_thing_lost_in_the_sea_is_on_the_nearest_beach_after_the_tide() {
     let mut game = Game::in_world(island(), island::START, island::START_HEADING);
     let hat = game.item_of(ItemKind::HardHat).unwrap();
+    // Heavy enough to sink.
     fill(&mut game, hat);
-    let home = game.items[hat].pos;
     // Off the end of the jetty.
-    game.items[hat].pos = Vec3::new(2644.0, 1.0, 2600.0);
+    let sea = Vec3::new(2644.0, 1.0, 2600.0);
+    game.items[hat].pos = sea;
     game.items[hat].wake();
     run(&mut game, idle(), 14.0);
-    assert!(game.items[hat].pos.distance(home) < 0.1);
+    assert!(game.flotsam.has(hat));
+    // It is still out there when the game is opened again.
+    let mut game = resume(&snapshot(&game).unwrap()).unwrap();
+    assert!(game.flotsam.has(hat));
+    game.clock = (0..9).map(tango_core::tide::high).find(|&t| t > game.clock).unwrap() - 5.0;
+    run(&mut game, idle(), 10.0);
+    let at = game.items[hat].pos;
+    assert!(!game.flotsam.has(hat) && at.y > 0.0 && at.distance(sea) < 100.0, "it is at {at}");
 }
 
 #[test]

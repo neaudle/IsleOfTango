@@ -13,7 +13,6 @@ pub(super) fn things(world: &World) -> Vec<Item> {
     let umbrella = |tag: &&'static str| {
         let mut it = Item::on_ground(ItemKind::Umbrella, world, 60.0, 60.0, 0.0);
         it.pos.y = -40.0;
-        it.home.0 = it.pos;
         it.carried = true;
         it.tagged(tag)
     };

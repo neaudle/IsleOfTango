@@ -33,7 +33,8 @@ struct Out<'a>(#[serde(with = "Game")] &'a Game);
 struct In(#[serde(with = "Game")] Game);
 
 const LEGACY: &str = "Tango island 17\n";
-const HEADER: &str = "Tango island 18\n";
+const PREVIOUS: &str = "Tango island 18\n";
+const HEADER: &str = "Tango island 19\n";
 
 mod homes;
 use homes::Addresses;
@@ -52,13 +53,13 @@ fn encode(game: &Game, addresses: Option<&Addresses>) -> Result<String, String> 
 }
 
 pub fn resume(data: &str) -> Result<Game, String> {
-    let legacy = data.starts_with(LEGACY);
-    let body = data.strip_prefix(if legacy { LEGACY } else { HEADER }).ok_or("unrecognized island save")?;
+    let header = [HEADER, PREVIOUS, LEGACY].into_iter().find(|h| data.starts_with(h)).ok_or("unrecognized island save")?;
+    let body = &data[header.len()..];
     let (check, body) = body.split_once('\n').ok_or("incomplete island save")?;
     if check != format!("{:08x}", crc32fast::hash(body.as_bytes())) {
         return Err("damaged island save".into());
     }
-    let (addresses, In(mut game)) = if legacy {
+    let (addresses, In(mut game)) = if header == LEGACY {
         ron::from_str(body).map(|game| (None, game))
     } else {
         ron::from_str::<(Addresses, In)>(body).map(|(a, game)| (Some(a), game))
@@ -102,7 +103,16 @@ pub fn resume(data: &str) -> Result<Game, String> {
     }
     game.see_what_is_laid();
     // Check the original representation before translating any indices.
-    if encode(&game, addresses.as_ref())? != data {
+    if header != HEADER {
+        // Used kelp used to wait with the spare cabbage seeds. Recover the
+        // old wood and kelp queues from the items themselves.
+        for it in &mut game.items {
+            if it.kind == ItemKind::Kelp && it.pos == crate::garden::NOWHERE {
+                it.pos = crate::flotsam::ADRIFT;
+            }
+        }
+        game.flotsam = crate::flotsam::Flotsam::new(&game.items, game.clock);
+    } else if encode(&game, addresses.as_ref())? != data {
         return Err("save no longer matches this island".into());
     }
     // Version 17 assumed the same obstacle and rack order.

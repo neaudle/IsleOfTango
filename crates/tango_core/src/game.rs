@@ -44,6 +44,9 @@ pub struct Game {
     pub shopping: crate::people::shopping::Shopping,
     /// The cabbage patch, and the kelp for it.
     pub garden: crate::garden::Garden,
+    /// What the sea has.
+    #[serde(default)]
+    pub flotsam: crate::flotsam::Flotsam,
     pub tracks: tracks::Tracks,
     pub umbrellas: crate::people::brolly::Umbrellas,
     /// Houses with a fire in (`fires.rs`).
@@ -111,7 +114,8 @@ impl Game {
             kickabouts: crate::people::kickabout::Kickabouts::new(&world),
             otters: crate::otters::Otters::new(&world),
             shopping: crate::people::shopping::Shopping::new(&world, &people),
-            garden: crate::garden::Garden::new(&world, &mut items, clock),
+            garden: crate::garden::Garden::new(&world, &mut items),
+            flotsam: crate::flotsam::Flotsam::new(&items, clock),
             tracks: tracks::Tracks::new(),
             umbrellas: crate::people::brolly::Umbrellas::new(&world, &people),
             lit: Default::default(),
@@ -122,7 +126,7 @@ impl Game {
             works_timer: 0.0,
             lamplight: Vec::new(),
             building: Default::default(),
-            hearth: crate::hearth::Hearth::new(&world, &items, clock),
+            hearth: crate::hearth::Hearth::new(&world),
             woodpiles: crate::woodpiles::Woodpiles::new(&world, &people),
             people,
             over: 0.0,
@@ -312,7 +316,7 @@ impl Game {
             self.recover();
             return;
         }
-        self.recover_lost_items();
+        self.lose_the_sunk(STEP);
 
         // Sample the island once per real second.
         self.survey_timer += STEP;

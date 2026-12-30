@@ -92,7 +92,8 @@ impl Game {
         self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP);
         if let Some(t) = &mut self.trailer {
             t.step(&self.world, &mut self.rover, input, self.sky.wet, STEP);
-            if t.lost(&self.world) {
+            let b = &t.body;
+            if !b.pos.is_finite() || !b.vel.is_finite() || !b.rot.is_finite() {
                 let (at, heading) = crate::island::TRAILER;
                 *t = crate::trailer::Trailer::parked(&self.world, at, heading);
             }
@@ -104,24 +105,5 @@ impl Game {
 
     pub(super) fn track_tip(&mut self) {
         self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + STEP } else { 0.0 };
-    }
-
-    pub(super) fn recover_lost_items(&mut self) {
-        for i in 0..self.items.len() {
-            let it = &mut self.items[i];
-            if it.carried {
-                continue;
-            }
-            let lost = !it.pos.is_finite() || !it.vel.is_finite() || !it.rot.is_finite();
-            let deep = self.world.water_level(it.pos.x, it.pos.z) > it.pos.y + 0.3;
-            it.sunk = if deep { it.sunk + STEP } else { 0.0 };
-            // Somebody with a boat hook brings it back, eventually.
-            if lost || it.sunk > 8.0 {
-                self.items[i].send_home();
-                if self.arm.held.is_some_and(|h| h.item == i) {
-                    self.arm.open();
-                }
-            }
-        }
     }
 }

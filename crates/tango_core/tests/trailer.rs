@@ -427,6 +427,22 @@ fn what_is_put_by_on_it_is_there_until_somebody_takes_it_out() {
 }
 
 #[test]
+fn one_lost_in_the_sea_is_on_a_beach_after_the_tide() {
+    let mut game = super::new_game();
+    let sea = Vec2::new(2644.0, 2620.0);
+    game.trailer = Some(Trailer::parked(&game.world, sea, 0.0));
+    // Empty, it comes up again and floats, which is no better for whoever wants it back.
+    run(&mut game, IDLE, 60.0);
+    let out = trailer(&game).body.pos;
+    assert!(out.y > game.world.tide() - 1.0 && out.y < game.world.tide(), "it is not afloat: {out}");
+    assert!(out.xz().distance(sea) < 5.0, "it did not stay where it went in: {out}");
+    game.clock = (0..9).map(tango_core::tide::high).find(|&t| t > game.clock).unwrap() - 5.0;
+    run(&mut game, IDLE, 2.0);
+    let t = trailer(&game);
+    assert!(t.taken && t.body.pos.y > 0.0 && t.body.pos.xz().distance(sea) < 120.0, "at {}", t.body.pos);
+}
+
+#[test]
 fn a_journey_with_it_is_picked_up_where_it_was_left() {
     let mut game = super::new_game();
     game.trailer = Some(Trailer::behind(&game.world, &game.rover));

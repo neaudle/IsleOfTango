@@ -103,9 +103,10 @@ fn nobody_sits_in_the_cold_with_a_warm_neighbour() {
     game.woodpiles.piles[k].wood = 0.0;
     // The evening fire is somewhere to go too. Not tonight.
     game.hearth.wood = 0.0;
+    let strand = game.hearth.site.clone().unwrap();
     for i in 0..game.items.len() {
         if game.items[i].kind == ItemKind::Driftwood && !game.items[i].carried {
-            let (at, rot) = game.items[i].home;
+            let (at, rot) = strand.strand[i % strand.strand.len()];
             game.items[i].stand(at, rot);
         }
     }

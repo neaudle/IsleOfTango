@@ -13,6 +13,5 @@ pub(super) fn things(world: &World) -> Vec<Item> {
     let mut duck = on(world, ItemKind::Duck, at.x, at.y, 2.4).tagged("duck");
     // Afloat, with its feet under.
     duck.pos.y = world.water_level(at.x, at.y) + duck.half.y * 0.6;
-    duck.home.0 = duck.pos;
     vec![duck]
 }

@@ -23,8 +23,6 @@ pub(super) fn things(world: &World) -> Vec<Item> {
             let lie = glam::Quat::from_euler(glam::EulerRot::YXZ, k as f32 * 1.9, 0.2, 0.1);
             let mut it = Item::at(ItemKind::Cabbage, top + up, lie).tagged(tag);
             it.carried = true;
-            // One fished out of the sea is left where somebody will see it.
-            it.home = (site.found(world, k), lie);
             it
         })
         .collect()

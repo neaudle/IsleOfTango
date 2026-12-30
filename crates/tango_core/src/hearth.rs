@@ -19,7 +19,6 @@ use crate::errand::{Errand, Errands};
 use crate::game::Game;
 use crate::people::{Doing, Put, Resident, Spot};
 use crate::rover::STEP;
-use crate::tide;
 use crate::world::{Look, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use std::sync::Arc;
@@ -51,16 +50,11 @@ const DRAWS: f32 = 170.0;
 /// walk is, island minutes for each metre as the gull flies.
 const BEDTIME: f32 = 1400.0;
 const AMBLE: f32 = 0.5;
-/// How many a tide brings in, and what a gale adds.
-const FLOTSAM: usize = 13;
-const GALE: f32 = 8.0;
-/// Where wood is while it is still out at sea: under all of it.
-pub const ADRIFT: Vec3 = Vec3::new(20.0, -60.0, 20.0);
 
 /// Along the shore, x and about how far down: where wood fetches up. By the
 /// jetty first, within a walk of the fire, and on Wrack Sands. The rest is all
 /// round the coast by the roads, where what comes in lies until somebody with
-/// wheels goes for it. Their number must not divide by 5 (`flotsam`).
+/// wheels goes for it. Their number must not divide by 5 (`flotsam.rs`).
 const STRAND: [(f32, f32); 34] = [
     (2614.0, 2539.0),
     (2670.0, 2534.0),
@@ -157,7 +151,7 @@ impl Site {
 }
 
 /// Just above high water, on this line down the beach.
-fn ashore(world: &World, x: f32, z: f32, turn: f32) -> (Vec3, Quat) {
+pub(crate) fn ashore(world: &World, x: f32, z: f32, turn: f32) -> (Vec3, Quat) {
     // Not on the lip of a bank, or it is in the sea again directly.
     let firm = |z: f32| [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y].iter().all(|d| world.height(x + d.x * 1.3, z + d.y * 1.3) > -0.15);
     let line = |z: &f32| (0.12..0.45).contains(&world.height(x, *z)) && firm(*z);
@@ -173,10 +167,6 @@ pub struct Hearth {
     /// How much is on the fire, in lengths of wood.
     pub wood: f32,
     pub lit: bool,
-    /// Which lengths are still out at sea.
-    adrift: Vec<usize>,
-    /// The last high water that brought any in.
-    tide: i64,
     pub(crate) errands: Errands,
     /// Who has been down for wood lately, the last of them last.
     been: Vec<usize>,
@@ -188,27 +178,14 @@ pub struct Hearth {
 }
 
 impl Hearth {
-    pub fn new(world: &World, items: &[Item], clock: f64) -> Hearth {
-        let adrift = (0..items.len()).filter(|&i| items[i].kind == ItemKind::Driftwood && items[i].pos == ADRIFT).collect();
-        Hearth { wood: 0.7, adrift, tide: tide::high_waters(clock), site: Site::of(world).map(Arc::new), ..Default::default() }
+    pub fn new(world: &World) -> Hearth {
+        Hearth { wood: 0.7, site: Site::of(world).map(Arc::new), ..Default::default() }
     }
 
     /// How many lengths are by the fire or on it.
     pub fn store(&self, items: &[Item]) -> usize {
         let Some(site) = &self.site else { return 0 };
         items.iter().filter(|it| it.kind == ItemKind::Driftwood && !it.carried && site.stacked(it)).count() + self.wood.round() as usize
-    }
-
-    /// Whether this one is out at sea, or as good as.
-    pub(crate) fn at_sea(&self, item: usize) -> bool {
-        self.adrift.contains(&item)
-    }
-
-    /// It has been used, and there is no more to it. Another comes in some day.
-    pub(crate) fn spend(&mut self, items: &mut [Item], item: usize) {
-        self.adrift.push(item);
-        items[item].stand(ADRIFT, Quat::IDENTITY);
-        items[item].carried = true;
     }
 }
 
@@ -227,40 +204,10 @@ impl Game {
     pub(crate) fn step_hearth(&mut self, dt: f32) {
         let Some(site) = self.hearth.site.clone() else { return };
         let minute = self.minute_of_day();
-        self.flotsam(&site);
         self.step_woodpiles(minute, dt);
         self.burning(&site, minute, dt);
         self.see_to_wood(&site, minute, dt);
         self.round_the_fire(&site, minute, dt);
-    }
-
-    /// High water brings in some of what is out there, where nobody is stood
-    /// to see it set down.
-    fn flotsam(&mut self, site: &Site) {
-        let now = tide::high_waters(self.clock);
-        if now == self.hearth.tide {
-            return;
-        }
-        self.hearth.tide = now;
-        let mut brings = FLOTSAM + if self.sky.wind.length() > GALE { 2 } else { 0 };
-        // A different stretch of the shore each time.
-        let start = self.world.scatter(now as i32, 0, 1201);
-        for k in 0..site.strand.len() {
-            if brings == 0 || self.hearth.adrift.is_empty() {
-                break;
-            }
-            let (at, lie) = site.strand[(k * 5 + (start * site.strand.len() as f32) as usize) % site.strand.len()];
-            let clear = self.items.iter().all(|it| it.pos.distance(at) > 1.0) && self.rover.pos.distance(at) > 30.0;
-            if !clear {
-                continue;
-            }
-            let i = self.hearth.adrift.remove(0);
-            let it = &mut self.items[i];
-            it.home = (at, lie);
-            it.carried = false;
-            it.send_home();
-            brings -= 1;
-        }
     }
 
     fn burning(&mut self, site: &Site, minute: f32, dt: f32) {
@@ -282,12 +229,12 @@ impl Game {
         // What has got where it was going.
         for i in 0..self.items.len() {
             let it = &self.items[i];
-            if it.kind != ItemKind::Driftwood || !it.carried || self.hearth.at_sea(i) || self.people.iter().any(|p| p.carrying == Some(i)) {
+            if it.kind != ItemKind::Driftwood || !it.carried || self.flotsam.has(i) || self.people.iter().any(|p| p.carrying == Some(i)) {
                 continue;
             }
             if it.pos.distance(site.onto.at) < 0.05 {
                 self.hearth.wood += 1.0;
-                self.hearth.spend(&mut self.items, i);
+                self.cast_adrift(i, None);
             } else {
                 // In the stack, or let go of on the way: either way it lies there.
                 let (at, lie) = (it.pos, it.rot);

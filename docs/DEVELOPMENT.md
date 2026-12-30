@@ -155,7 +155,8 @@ before editing generated registrations.
 - `people/kickabout.rs` is football on the greens. `island::pitches` marks
   them out and `island/stock/balls.rs` puts a ball on each. `call`
   brings children out to it while it is light, and sends them in when it is lost, they are tired or it is dark.
-  Two are enough for a game. `cargo/round.rs` moves the ball. Any
+  Two are enough for a game. A child can fetch a loose ball within `OVERLOOKED` of the green
+  (`fetch_ball`). One further off stays there until somebody brings it. `cargo/round.rs` moves the ball. Any
   `Item` with a `round()` radius rolls and bounces instead of sliding.
   Check with `cargo test -p tango_core football::`.
 - `people/shopping.rs` is dinner fetched on foot. Every household (`Larder`) wants a
@@ -175,8 +176,8 @@ before editing generated registrations.
 - `people/brolly.rs` is umbrellas. There are fewer than there are houses (`TAGS`). One stands by a
   door, whoever comes out of there into the rain takes it, and it stays at whichever house they go
   into. `Weather::gust` turns them inside out or carries them off, and `shopping` has
-  the running after. A neighbour being talked to gets half of one. A stray is anybody's who is
-  getting wet, or whose step it is on. Check with `cargo test -p tango_core umbrellas::`.
+  the running after. A neighbour being talked to gets half of one. After a minute anyone free
+  nearby can pick up a stray. Check with `cargo test -p tango_core umbrellas::`.
 - Never list who does a thing by name. Say what they need to have, be near or be free of, and let
   whoever fits do it. Nobody is called out of a house or across the village because a job exists:
   that made everybody spare hands for the nearest chore, and was taken out. Somebody comes for what they want
@@ -287,8 +288,7 @@ before editing generated registrations.
   Chompy put it down as near to one as he can reach.
   Another work goes in `works::all`. Still to do: boards that a gale loosens, and rain that is not drawn under a roof.
 - [`hearth.rs`](../crates/tango_core/src/hearth.rs) is the evening fire and its wood. Every length
-  of driftwood is an item: burnt ones go out to sea (`adrift`) and high water puts a few back on
-  `STRAND`. `see_to_wood` hands out the walking and stacking as chores, and a load off the rover
+  of driftwood is an item: burnt ones go out to sea and come back on `STRAND` (`flotsam.rs`). `see_to_wood` hands out the walking and stacking as chores, and a load off the rover
   is treated the same as an armful. `Hearth::wood` sets the flames, the light and who comes: with
   none, nobody. With a little, three neighbours. With plenty, one for every seat, until it is time to walk home.
   `Chore.far` lets a chore take somebody out of the house and any distance.
@@ -296,6 +296,10 @@ before editing generated registrations.
   The same driftwood is what the houses burn. While there is little by the fire they leave it
   the nearest few (`SPARED`). Beaches on `STRAND` out of anybody's walk keep theirs for a rover.
   Still to do: more than one fire.
+- [`flotsam.rs`](../crates/tango_core/src/flotsam.rs) handles lost cargo and the trailer.
+  High water can leave them on the nearest clear beach. Floating things and the loose trailer
+  stay put within 30 m of the rover. Burnt wood and dug-in kelp go out with
+  `cast_adrift(item, None)` and replenish in batches, with more coming in during gales.
 - A load that is `Item::spans_rack` (a board) lies across the side rails, clear of the crane,
   and stacks. Chompy clears the bumper with it, levels it and swings it slowly; `sight.rs`
   says where it goes. `cargo::rides` holds it on until a knock or a steep hill. Check with

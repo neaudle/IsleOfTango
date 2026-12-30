@@ -188,7 +188,7 @@ impl Game {
     fn pile_up(&mut self, yards: &[Yard]) {
         for i in 0..self.items.len() {
             let it = &self.items[i];
-            if it.kind != ItemKind::Driftwood || self.hearth.at_sea(i) || self.people.iter().any(|p| p.carrying == Some(i)) {
+            if it.kind != ItemKind::Driftwood || self.flotsam.has(i) || self.people.iter().any(|p| p.carrying == Some(i)) {
                 continue;
             }
             let put = |y: &Yard| if it.carried { it.pos.distance(y.onto.at) < 0.05 } else { it.vel.length() < 0.3 && y.topped(&self.world, it) };
@@ -199,7 +199,7 @@ impl Game {
             self.good_turn(i);
             self.woodpiles.piles[k].wood = (self.woodpiles.piles[k].wood + 1.0).min(FULL);
             self.woodpiles.errands.all.retain(|e| e.item != i);
-            self.hearth.spend(&mut self.items, i);
+            self.cast_adrift(i, None);
         }
     }
 

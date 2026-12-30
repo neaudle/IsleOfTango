@@ -86,8 +86,6 @@ pub struct Item {
     pub rot: Quat,
     pub vel: Vec3,
     pub ang: Vec3,
-    /// Where it belongs when nobody has moved it: position and facing.
-    pub home: (Vec3, Quat),
     /// Lying still with nothing near: not worth simulating.
     pub asleep: bool,
     /// Seconds spent under water.
@@ -128,7 +126,6 @@ impl Item {
             rot,
             vel: Vec3::ZERO,
             ang: Vec3::ZERO,
-            home: (pos, rot),
             asleep: false,
             sunk: 0.0,
             carried: false,
@@ -210,10 +207,6 @@ impl Item {
         let h = self.half;
         let k = self.mass / 3.0;
         Vec3::new(k * (h.y * h.y + h.z * h.z), k * (h.x * h.x + h.z * h.z), k * (h.x * h.x + h.y * h.y))
-    }
-    pub fn send_home(&mut self) {
-        let (pos, rot) = self.home;
-        self.stand(pos, rot);
     }
     /// Set down somewhere, at rest.
     pub fn stand(&mut self, pos: Vec3, rot: Quat) {

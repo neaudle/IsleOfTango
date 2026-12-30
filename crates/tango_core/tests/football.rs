@@ -192,12 +192,53 @@ fn it_counts_off_the_rover() {
 }
 
 #[test]
+fn one_that_goes_in_the_sea_washes_up_and_a_child_fetches_it() {
+    let (mut game, ball) = green(9.5);
+    let green = game.kickabouts.all[0].pitch.centre;
+    run(&mut game, 1.0);
+    // Off the end of the jetty, some time before a tide in daylight.
+    game.items[ball].stand(Vec3::new(2644.0, 0.0, 2600.0), Default::default());
+    run(&mut game, 14.0);
+    let afloat = game.items[ball].pos;
+    assert!(!game.flotsam.has(ball) && afloat.y > -0.3 && afloat.z > 2560.0, "not still floating there: {afloat}");
+    let light = |t: &f64| (9.5..16.0).contains(&(t.rem_euclid(86_400.0) / 3600.0));
+    game.clock = (0..40).map(tango_core::tide::high).find(|t| *t > game.clock && light(t)).unwrap() - 30.0;
+    run(&mut game, 2.0);
+    let at = game.items[ball].pos;
+    assert!(!game.flotsam.has(ball) && at.y > 0.0 && at.xz().distance(green) > 25.0, "ashore at {at}");
+    let soon = |game: &mut Game, what: &str, so: &dyn Fn(&Game) -> bool| {
+        let done = (0..120).any(|_| {
+            run(game, 1.0);
+            so(game)
+        });
+        assert!(done, "not {what}: the ball is at {}", game.items[ball].pos);
+    };
+    soon(&mut game, "fetched", &|g| g.people.iter().any(|p| p.young && p.carrying == Some(ball)));
+    soon(&mut game, "playing", &|g| g.people.iter().any(|p| p.doing == Doing::Football));
+}
+
+#[test]
+fn one_left_out_of_sight_stays_where_it_was_left() {
+    let (mut game, ball) = green(11.0);
+    let there = Vec3::new(2400.0, game.world.height(2400.0, 2400.0) + 0.12, 2400.0);
+    assert!(there.y > 1.0, "that is in the sea");
+    game.items[ball].stand(there, Default::default());
+    // It has a hill to roll down first.
+    run(&mut game, 40.0);
+    let lies = game.items[ball].pos;
+    game.clock += 2.0 * 86_400.0;
+    run(&mut game, 20.0);
+    assert!(game.items[ball].pos.distance(lies) < 1.0, "it went by itself to {}", game.items[ball].pos);
+}
+
+#[test]
 fn no_ball_no_game_until_it_comes_back() {
     let (mut game, ball) = green(15.4);
     run(&mut game, 5.0);
     assert!(game.people.iter().any(|p| p.doing == Doing::Football));
     // Onto the rack, and away.
-    let home = game.items[ball].home.0;
+    let spot = game.kickabouts.all[0].pitch.centre;
+    let home = Vec3::new(spot.x, game.world.height(spot.x, spot.y) + 0.12, spot.y);
     game.place_rover(home.xz() + Vec2::new(70.0, -5.0), 0.0);
     game.items[ball].pos = tango_core::cargo::rack_centre(&game.rover) + Vec3::Y * 0.12;
     game.items[ball].vel = Vec3::ZERO;

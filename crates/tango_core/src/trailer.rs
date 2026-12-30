@@ -387,10 +387,10 @@ impl Trailer {
         }
     }
 
-    /// Gone under for good, or somewhere there is no telling.
-    pub(crate) fn lost(&self, world: &World) -> bool {
-        let b = &self.body;
-        let fine = b.pos.is_finite() && b.vel.is_finite() && b.rot.is_finite();
-        !fine || !self.hitched && world.water_level(b.pos.x, b.pos.z) > b.pos.y + 1.0
+    /// Let go of and out of its depth, sunk or afloat. An empty one floats.
+    pub(crate) fn at_sea(&self, world: &World) -> bool {
+        let at = self.body.pos;
+        let water = world.water_level(at.x, at.z);
+        !self.hitched && water > world.height(at.x, at.z) + 1.0 && at.y < water
     }
 }

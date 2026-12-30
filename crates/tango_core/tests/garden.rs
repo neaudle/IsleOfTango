@@ -122,7 +122,7 @@ fn what_is_eaten_or_lost_comes_up_again() {
     let pulled: Vec<usize> = [0, 7].map(|k| game.garden.plants[k].item.unwrap()).to_vec();
     game.garden.plants[7].size = RIPE + 0.001;
     wait(&mut game, 0.3);
-    game.items[pulled[0]].stand(Vec3::new(2400.0, game.world.height(2400.0, 2500.0) + 0.12, 2500.0), Quat::IDENTITY);
+    game.items[pulled[0]].stand(Vec3::new(2400.0, game.world.height(2400.0, 2400.0) + 0.12, 2400.0), Quat::IDENTITY);
     wait(&mut game, 0.3);
     assert!(!game.garden.growing(pulled[0]));
     game.clock += 21.0 * 3600.0;

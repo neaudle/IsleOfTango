@@ -11,6 +11,7 @@ pub mod cargo;
 pub mod chompy;
 mod errand;
 pub mod fires;
+pub mod flotsam;
 pub mod garden;
 pub mod game;
 pub mod gesture;
