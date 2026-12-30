@@ -39,7 +39,7 @@ const CATCHES: f32 = 0.75;
 const EASY: f32 = 0.08;
 /// How quickly the body is eased towards the bend asked for, per second.
 const FOLLOWS: f32 = 3.5;
-/// With the pedal let go it slows by this much, m/s².
+/// Target deceleration on level ground and descents with the pedal up, m/s².
 const COASTS: f32 = 1.5;
 /// Slower than this with nobody on the pedal, the motor holds it, m/s.
 const PARKS: f32 = 0.4;
@@ -196,9 +196,6 @@ impl Rover {
     /// with this much pedal at this speed, N, and whether it is the brakes.
     fn asked(&self, pedal: f32, speed: f32) -> (f32, bool) {
         let spec = &self.spec;
-        if pedal.abs() < 0.02 {
-            return (-(speed / 0.5).clamp(-1.0, 1.0) * COASTS * spec.mass, false);
-        }
         if pedal * speed < 0.0 && speed.abs() > TURNS {
             return (pedal * spec.brakes, true);
         }
@@ -213,9 +210,10 @@ impl Rover {
     fn turn_wheels(&mut self, world: &World, input: &Controls, near: &[&Obstacle], sum: &mut Forces, bump: &mut Bump, wet: f32, dt: f32) {
         let spec = self.spec.clone();
         let (up, speed) = (self.up(), self.speed());
-        let (asked, stopping) = self.asked(self.throttle, speed);
+        let coasting = self.throttle.abs() < 0.02;
+        let (asked, stopping) = if coasting { (0.0, false) } else { self.asked(self.throttle, speed) };
         self.braking = speed.abs() > 0.2 && (stopping || input.handbrake);
-        let parked = speed.abs() < PARKS && (input.handbrake || (self.throttle.abs() < 0.02 && input.throttle == 0.0));
+        let parked = speed.abs() < PARKS && (input.handbrake || (coasting && input.throttle == 0.0));
         let steered = input.steer.abs().min(1.0);
         for (w, ws) in self.wheels.iter_mut().zip(&spec.wheels) {
             w.steer = if ws.steers { self.steer } else { 0.0 };
@@ -289,11 +287,20 @@ impl Rover {
             if !held {
                 f.y = f.y.clamp(-limit, limit);
                 f.x = asked * share;
-                if stopping {
+                if coasting {
+                    // On a descent the motor also resists gravity. Each tyre
+                    // takes its own share: load is normal to the slope, so
+                    // divide by its cosine to recover the supported weight.
+                    let downhill = (-along.y * v_along.signum()).max(0.0);
+                    let weight = load / n.y.max(CLIMBABLE);
+                    let drag = weight * (COASTS / GRAVITY + downhill);
+                    f.x = -(v_along / PARKS).clamp(-1.0, 1.0)
+                        * drag.min(spec.brakes * share).min(BRAKES * limit);
+                } else if stopping {
                     f.x = f.x.clamp(-BRAKES * limit, BRAKES * limit);
                 }
                 if lever {
-                    let drag = if ws.steers { 0.75 * (1.0 - steered) } else { 0.8 - 0.2 * steered };
+                    let drag = BRAKES * (1.0 - steered) + if ws.steers { 0.0 } else { 0.6 * steered };
                     f.x = -(v_along / 0.3).clamp(-1.0, 1.0) * drag * limit;
                     if !ws.steers {
                         // Steering with the lever up is how to bring the tail round.
