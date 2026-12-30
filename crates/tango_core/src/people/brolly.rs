@@ -472,7 +472,7 @@ impl Resident {
         let up = b.up > 0.95 && b.flip == 0.0 && self.rain > DRIZZLE;
         let left_out = rover.vel.length() < 0.2 && !rover.tipped() && !rover.flooded && self.level_with(rover);
         let idle = self.free() && self.job.is_none() && self.talk.is_none() && self.seat < 0.1 && self.wave == 0.0 && self.put_off == 0.0 && !self.travelling();
-        up && left_out && idle && lens.xz().distance(self.at()) < PITY && self.noticed() && self.cross == 0.0 && (b.owes || self.met && company::chance(me, b.item, clock, 93) < 0.6)
+        up && left_out && idle && lens.xz().distance(self.at()) < PITY && self.noticed() && self.cross == 0.0 && (b.owes || company::chance(me, b.item, clock, 93) < 0.6)
     }
 
     /// Where their umbrella is and which hand has it, if they are stood

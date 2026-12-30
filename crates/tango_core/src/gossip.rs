@@ -11,15 +11,13 @@
 //!
 //! A subject lasts four turns: it is brought up, answered, gone into, and
 //! let go. On the third they look round at whatever it is about, and an arm
-//! goes out to it. A rover standing by takes in what it hears. How it all
-//! reads, in pictures and in words, is in `gossip/lines.rs`.
+//! goes out to it. How it all reads, in pictures and in words, is in `gossip/lines.rs`.
 
 mod lines;
 mod tale;
 
 pub use tale::{CARRIES, Telling};
-use crate::game::events::ExplorationEvent::Overheard;
-use crate::game::{DAY, Event, Game};
+use crate::game::{DAY, Game};
 use crate::ledger::{Deed, Entry};
 use crate::people::Talk;
 use crate::roster::Remap;
@@ -223,20 +221,6 @@ impl Game {
         {
             n.knows.push((k, Some(i)));
         }
-        let by = self.people[i].pos.distance(self.rover.pos) < EARSHOT && !self.rover.flooded;
-        if let Topic::Place(j) | Topic::Wrack(_, j) = topic
-            && by
-            && !self.heard[j]
-            && self.found[j].is_none()
-        {
-            self.heard[j] = true;
-            for who in [i, k] {
-                if let Some(t) = &mut self.people[who].talk {
-                    t.noted = Some(t.round());
-                }
-            }
-            self.events.push(Event::Exploration(Overheard(i, j)));
-        }
     }
 
     /// What this one would bring up with that one.
@@ -272,8 +256,7 @@ impl Game {
             if !side(place.pos) || !(outing..3500.0).contains(&place.pos.distance(here)) {
                 continue;
             }
-            let fresh = self.found[j].is_none() && !self.heard[j];
-            all.push((if fresh { 0.6 } else { 0.1 }, Topic::Place(j)));
+            all.push((0.3, Topic::Place(j)));
         }
         let height = self.world.height(here.x, here.y).max(0.0);
         let wet = |hours: u32| self.weather.at(self.clock + hours as f64 * 3600.0, here, height).rain > weather::SHELTER;

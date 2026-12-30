@@ -9,15 +9,6 @@ use crate::Play;
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     match cmd.verb.as_str() {
-        "keepsakes" => {
-            // Everything anybody could have given it.
-            for what in tango_core::wear::KEEPSAKES {
-                if !play.game.wear.has(what) {
-                    play.game.wear.gifts.push(tango_core::wear::Gift { what, t: play.game.clock });
-                }
-            }
-            Some(Ok(("The rover wears every keepsake.".into(), 0.2)))
-        }
         "mud" => Some(mud(play, cmd)),
         // In the depot's bay, with the parts sheet up.
         "bay" => {

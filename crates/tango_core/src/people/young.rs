@@ -62,7 +62,7 @@ fn passing(pace: f32) -> bool {
 }
 
 /// Is a rover worth dropping everything for? `busy` is anything that
-/// comes first: a parcel of theirs on its rack, something to give it.
+/// comes first: a parcel of theirs on its rack.
 /// `taken` is where others already are round it.
 pub(super) fn notice(p: &mut Resident, a: &Around, busy: bool, taken: &mut Vec<i8>, dt: f32) {
     p.keen = (p.keen - dt).max(0.0);
@@ -154,11 +154,6 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events:
                 p.doing = Doing::Thanking(0.0);
             } else {
                 if t < 2.0 && t + dt >= 2.0 {
-                    if !p.met {
-                        p.met = true;
-                        p.greeted = a.clock;
-                        events.push(Event::People(Met(me)));
-                    }
                     events.push(Event::People(Peered(me)));
                 }
                 p.doing = Doing::Peering(t + dt);

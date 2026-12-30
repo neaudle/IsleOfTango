@@ -130,9 +130,7 @@ fn by_evening_there_is_company_and_everybody_gets_home() {
                 plight: None,
                 gesture: None,
                 chores: &[],
-                owed: &[],
                 tasks: &[],
-                sore: &[],
                 bogged: 0.0,
             };
             people::step(&mut game.people, around, dt, &mut Vec::new());
@@ -164,5 +162,4 @@ fn the_track_goes_all_the_way_up() {
     }
     let off = game.rover.pos.xz() - Vec2::new(2404.0, 2302.0);
     assert!(driver.arrived() && !game.rover.tipped(), "{off} away after {spent} s");
-    assert!(game.found[game.world.places.iter().position(|p| p.name == island::KETTLE_SPRING).unwrap()].is_some());
 }

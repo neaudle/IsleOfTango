@@ -10,7 +10,7 @@ use crate::shared_island as world;
 use tango_core::game::{DAY, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::inspect::{self, Subject};
-use tango_core::island::{self, HOLM, LIGHT, TIDE_CLOCK, VIGDIS};
+use tango_core::island::{self, LIGHT, TIDE_CLOCK, VIGDIS};
 use tango_core::rover::Controls;
 use tango_core::tide::{self, RANGE};
 use tango_core::weather::Sky;
@@ -86,9 +86,6 @@ fn over_the_sands_dry_and_caught_by_the_sea() {
     game.place_rover(way[0], heading(way[0], way[3]));
     assert!(drive(&mut game, &way, 150.0), "stopped at {}", game.rover.pos);
     assert!(!game.rover.flooded && !game.rover.drying());
-    let holm = game.world.place_named(HOLM).unwrap();
-    game.tick(&Controls::default(), 1.0);
-    assert!(game.found[holm].is_some(), "and it is somewhere it has been");
     // Six hours later there is no way back.
     let back: Vec<Vec2> = way.iter().rev().copied().collect();
     game.clock = LOW + tide::TURN * 0.5 - 1800.0;

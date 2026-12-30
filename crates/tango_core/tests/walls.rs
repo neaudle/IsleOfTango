@@ -60,7 +60,7 @@ fn lean_to(game: &Game, who: usize) -> (usize, u8) {
 }
 
 fn probe(ob: usize, face: u8) -> Hole {
-    Hole { ob, face, along: 0.0, t: 0.0, kmh: 0.0, keeper: None, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: 1 }
+    Hole { ob, face, along: 0.0, t: 0.0, kmh: 0.0, keeper: None, seen_by: None, known: None, looked: None, fix: Fix::Open, progress: 0.0, times: 1 }
 }
 
 /// A game with the rover set down `back` metres out from a wall, facing it.
@@ -122,35 +122,21 @@ fn a_cooler_at_speed_goes_through_the_boards_and_one_at_a_crawl_does_not() {
 }
 
 #[test]
-fn the_keeper_comes_to_look_and_has_an_arm_out_at_the_hole_instead_of_a_wave() {
+fn the_keeper_comes_to_look_and_still_waves() {
     let (mut game, ob, face) = facing_wall(island::MARO, 3.0);
     let h = game.break_wall(ob, face, 0.0, 20.0).unwrap();
     let hole = game.holes[h];
     assert_eq!(hole.keeper, Some(island::MARO));
     assert!(hole.known.is_some(), "it is on his own house: he saw it or heard it");
-    assert!(hole.sore());
-    let stand = hole.stand(&game.world).at;
-    let seen = {
-        let mut seen = Vec::new();
-        for _ in 0..(75.0 * 60.0) as usize {
-            game.tick(&IDLE, 1.0 / 60.0);
-            seen.append(&mut game.events);
-        }
-        seen
-    };
-    let _ = stand;
+    run(&mut game, IDLE, 75.0);
     assert!(game.holes[h].looked.is_some(), "Maro went and stood in front of it");
-    assert!(seen.contains(&Event::People(Answered(island::MARO, Answer::Blame))), "an arm out at the hole for the rover parked beside it");
-    assert!(!seen.iter().any(|e| matches!(e, Event::People(Answered(_, Answer::Wave)))));
-    // A hello gets the same, back at his own work.
+    // Back at his own work, a hello gets a hello.
     assert!(run_until(&mut game, 120.0, |g| matches!(g.people[island::MARO].doing, Doing::At(_)) && g.tasks[island::MARO].is_none()));
     let maro = game.people[island::MARO].at();
     game.place_rover(maro + Vec2::new(0.0, 3.0), 0.0);
     run(&mut game, IDLE, 4.5);
     let seen = crate::wiggle(&mut game, 3.0);
-    assert!(seen.contains(&Event::People(Answered(island::MARO, Answer::Blame))), "{seen:?}");
-    let card = inspect::card(&game, Subject::Person(island::MARO));
-    assert!(card.about.iter().any(|l| l.contains("no wave for you")), "{card:?}");
+    assert!(seen.contains(&Event::People(Answered(island::MARO, Answer::Wave))), "{seen:?}");
 }
 
 #[test]
@@ -159,7 +145,7 @@ fn left_to_it_the_keeper_walks_for_boards_the_next_morning_and_nails_them_up() {
     game.place_rover(island::START, 0.0);
     let h = game.break_wall(ob, face, 0.0, 20.0).unwrap();
     // Until the morning he goes on with his day, and the boards stay on the stack.
-    assert!(run_until(&mut game, 90.0, |g| g.holes[h].looked.is_some() && g.tasks[island::MARO].is_none()), "he has been to look, and looked his fill");
+    assert!(run_until(&mut game, 90.0, |g| g.holes[h].looked.is_some() && g.tasks[island::MARO].is_none_or(|(spot, _)| spot.act != Act::Stand)), "he has been to look, and looked his fill");
     run(&mut game, IDLE, 20.0);
     assert_eq!(game.holes[h].fix, Fix::Open);
     assert!(game.people[island::MARO].carrying.is_none());
@@ -168,21 +154,19 @@ fn left_to_it_the_keeper_walks_for_boards_the_next_morning_and_nails_them_up() {
     game.holes[h].known = Some(known - DAY);
     let bundles: Vec<usize> = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Boards).collect();
     assert!(run_until(&mut game, 240.0, |g| matches!(g.holes[h].fix, Fix::Boards { .. })), "he fetched a bundle: {:?}", game.people[island::MARO].doing);
-    assert!(!game.holes[h].brought);
     assert!(run_until(&mut game, 120.0, |g| g.people[island::MARO].doing == Doing::At(Act::Mend)), "{:?}", game.people[island::MARO].doing);
     assert!(run_until(&mut game, 120.0, |g| !g.holes[h].open()), "boarded over: {:.2}", game.holes[h].progress);
     assert!(game.ledger.entries.iter().any(|e| e.deed == Deed::Mended(island::MARO, h)));
     assert!(bundles.iter().all(|&i| game.items[i].pos.distance(game.items[i].home.0) < 0.3 && !game.items[i].carried), "the stack is made up again");
-    assert!(game.sore[island::MARO].is_none() || run_until(&mut game, 2.0, |g| g.sore[island::MARO].is_none()));
     let card = inspect::card(&game, Subject::Fixture(ob));
-    assert!(card.about.iter().any(|l| l.contains("Maro fetched the boards")), "{card:?}");
+    assert!(card.about.iter().any(|l| l.contains("Maro nailed the boards up")), "{card:?}");
     // Through the patch again, and it is a hole again.
     assert!(game.break_wall(ob, face, 0.0, 20.0).is_some());
     assert_eq!((game.holes.len(), game.holes[h].times), (1, 2));
 }
 
 #[test]
-fn boards_brought_on_the_rack_are_taken_at_once_and_end_the_grudge() {
+fn boards_brought_on_the_rack_are_taken_at_once() {
     let (mut game, ob, face) = facing_wall(island::MARO, 3.0);
     let h = game.break_wall(ob, face, 0.0, 20.0).unwrap();
     assert!(run_until(&mut game, 60.0, |g| matches!(g.people[island::MARO].doing, Doing::At(_)) && g.tasks[island::MARO].is_some()), "Maro is at the hole");
@@ -193,24 +177,11 @@ fn boards_brought_on_the_rack_are_taken_at_once_and_end_the_grudge() {
     assert!(game.aboard(bundle));
     assert_eq!(game.in_question(), Some(bundle));
     assert!(run_until(&mut game, 60.0, |g| matches!(g.holes[h].fix, Fix::Boards { .. })), "he took them off the rack and laid them at the wall: {:?}", game.people[island::MARO].doing);
-    assert!(game.holes[h].brought);
-    assert!(!game.holes[h].sore());
     assert!(run_until(&mut game, 150.0, |g| !g.holes[h].open()), "{:?} {:.2}", game.people[island::MARO].doing, game.holes[h].progress);
-    let card = inspect::card(&game, Subject::Fixture(ob));
-    assert!(card.about.iter().any(|l| l.contains("You brought the boards")), "{card:?}");
-    // A wave again, now, once he is back at his own work.
-    assert!(run_until(&mut game, 120.0, |g| matches!(g.people[island::MARO].doing, Doing::At(_)) && g.tasks[island::MARO].is_none()));
-    run(&mut game, IDLE, 4.5);
-    assert!(run_until(&mut game, 60.0, |g| matches!(g.people[island::MARO].doing, Doing::At(_))));
-    // Close by him, and stopped there: walking off, he would have his back to it.
-    game.place_rover(game.people[island::MARO].at() + Vec2::new(0.0, 3.0), 0.0);
-    run(&mut game, IDLE, 0.5);
-    let seen = crate::wiggle(&mut game, 3.0);
-    assert!(seen.contains(&Event::People(Answered(island::MARO, Answer::Wave))), "{seen:?}");
 }
 
 #[test]
-fn nobody_about_means_nobody_knows_and_the_rover_gets_the_blame() {
+fn nobody_about_means_nobody_knows_until_the_keeper_comes_across_it() {
     let mut game = Game::in_world(island(), island::START, 0.0);
     game.force_sky(Some(Sky::FAIR));
     // Two in the morning, at the far end of the village, out of earshot of every bed.
@@ -221,12 +192,10 @@ fn nobody_about_means_nobody_knows_and_the_rover_gets_the_blame() {
     let hole = game.holes[h];
     assert_eq!((hole.seen_by, hole.known), (None, None));
     assert!(hole.keeper.is_some(), "somebody minds even the empty houses");
-    assert!(!hole.sore(), "nobody is sore about what they do not know");
-    // Word gets to the keeper in the end, and with nobody to say otherwise it was the rover.
+    // Word gets to the keeper in the end.
     game.clock += 2.0 * DAY;
     run(&mut game, IDLE, 1.5);
     assert!(game.holes[h].known.is_some());
-    assert!(game.holes[h].sore(), "nobody saw it, and the rover is blamed all the same");
     let card = inspect::card(&game, Subject::Fixture(far));
     assert!(card.about.iter().any(|l| l.contains("Nobody saw")), "{card:?}");
 }

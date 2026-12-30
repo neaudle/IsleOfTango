@@ -3,18 +3,16 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! A child and a rover: a face in the lens of one that stands parked, gone
-//! the moment it moves, a race beside one that goes by, and a googly eye
-//! on its nose once she has had a proper look at it.
+//! the moment it moves, and a race beside one that goes by.
 
 use std::sync::Arc;
-use tango_core::game::events::PeopleEvent::{Bumped, Gifted, Peered};
+use tango_core::game::events::PeopleEvent::{Bumped, Peered};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::ledger::Deed;
 use tango_core::people::{self, Act, Doing, Plan, Spot};
 use tango_core::rover::Controls;
-use tango_core::wear::Keepsake;
 use tango_core::world::{Surface, World};
 
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
@@ -57,7 +55,6 @@ fn road(offset: Vec2) -> Game {
     p.doing = Doing::Walking;
     game.people.push(p);
     game.tasks.push(None);
-    game.sore.push(None);
     game
 }
 
@@ -127,27 +124,23 @@ fn she_races_a_rover_going_by_and_gives_up_within_the_block() {
 }
 
 #[test]
-fn on_saltgrass_she_finds_the_rover_in_the_yard_and_leaves_it_a_googly_eye() {
+fn on_saltgrass_she_finds_the_rover_in_the_yard() {
     let mut game = crate::new_game();
     let yrsa = island::YRSA;
     assert!(game.people[yrsa].young && game.people[yrsa].outdoors(), "she should be out in the yard when the game opens");
-    // Left parked where the game sets it down, it gets looked at, waved to
-    // and then improved.
+    // Left parked where the game sets it down, it gets looked at.
     let mut seen = Vec::new();
     for _ in 0..(90.0 * 60.0) as usize {
         game.tick(&IDLE, 1.0 / 60.0);
         seen.append(&mut game.events);
-        if game.wear.has(Keepsake::GooglyEye) {
+        if seen.contains(&Event::People(Peered(yrsa))) {
             break;
         }
     }
     assert!(seen.contains(&Event::People(Peered(yrsa))), "she never looked: {:?}", game.people[yrsa].doing);
-    assert!(seen.contains(&Event::People(Gifted(yrsa))), "nothing was stuck on: {:?}", game.people[yrsa].doing);
-    assert!(game.wear.has(Keepsake::GooglyEye));
     assert!(game.rover.pos.xz().distance(island::START) < 0.3, "the rover was shoved about");
-    // The book has both, and reads them back for her.
+    // The book has it.
     assert_eq!(game.ledger.count(|d| matches!(d, Deed::Peered(p) if *p == yrsa)), 1);
-    assert_eq!(game.ledger.count(|d| matches!(d, Deed::Gifted(p) if *p == yrsa)), 1);
 }
 
 /// The children of the east street are out together. A rover parked by them

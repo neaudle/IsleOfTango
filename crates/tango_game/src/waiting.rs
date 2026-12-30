@@ -11,7 +11,6 @@ use crate::{CamMode, Play};
 use std::time::{Duration, Instant};
 use tango_core::game::waiting::TURN;
 use tango_core::game::{DAY, DUSK, TIME_RATE, sun_height};
-use tango_core::people::Doing;
 use tango_core::rover::Controls;
 use tango_core::tide;
 
@@ -30,8 +29,6 @@ const SLOWEST: f64 = 240.0;
 /// The most of a frame the island may take. More than that and the picture
 /// would stutter, so on a slow machine a wait takes longer instead.
 const SHARE: Duration = Duration::from_millis(22);
-/// A visitor this close is worth stopping for, m.
-const NEAR: f32 = 12.0;
 /// With nothing in particular to wait for, a wait ends on one of these, island seconds.
 const NOTCH: f64 = 1800.0;
 
@@ -56,9 +53,6 @@ pub struct Going {
     pub until: Option<f64>,
     /// What there is to wait for then.
     pub why: Option<&'static str>,
-    /// Whoever was on the way over already when it began. The player has
-    /// seen them and would sooner wait.
-    known: Option<usize>,
     /// Real seconds it has been going.
     t: f32,
     /// Island seconds due that did not make up a whole turn.
@@ -117,14 +111,8 @@ pub fn span(seconds: f64) -> String {
     }
 }
 
-/// Somebody close by who is coming over with something for the rover.
-fn caller(play: &Play) -> Option<usize> {
-    let at = play.game.rover.pos;
-    play.game.people.iter().position(|p| p.doing == Doing::ToGift && p.pos.distance(at) < NEAR)
-}
-
 pub fn begin(play: &mut Play, until: Option<f64>) {
-    play.wait.going = Some(Going { from: play.game.clock, until, why: until.and_then(|at| named(play, at)), known: caller(play), t: 0.0, over: 0.0 });
+    play.wait.going = Some(Going { from: play.game.clock, until, why: until.and_then(|at| named(play, at)), t: 0.0, over: 0.0 });
 }
 
 impl Waiting {
@@ -176,13 +164,11 @@ pub fn pass(play: &mut Play, dt: f32) -> bool {
         play.wait.end(play.game.clock);
         return false;
     }
-    // Somebody has something for the rover, or something has got hold of it.
-    let come = caller(play).filter(|who| g.known != Some(*who));
-    if come.is_some() || !play.game.parked() {
+    // Something has got hold of it.
+    if !play.game.parked() {
         let clock = play.game.clock;
         play.wait.end(clock);
-        let why = come.map_or("SOMETHING HAS MOVED THE ROVER".to_owned(), |who| format!("{} WANTS YOU", play.game.people[who].name.to_uppercase()));
-        play.say(format!("{}  {why}", hhmm(clock)));
+        play.say(format!("{}  SOMETHING HAS MOVED THE ROVER", hhmm(clock)));
         return false;
     }
     g.t += dt;
@@ -199,7 +185,7 @@ pub fn pass(play: &mut Play, dt: f32) -> bool {
     } else {
         let start = Instant::now();
         // A playtest has no picture to keep up, and gets the same wait every time.
-        while g.over >= TURN && g.until.is_none_or(|until| play.game.clock + TURN < until) && play.game.parked() && caller(play).is_none_or(|who| g.known == Some(who)) {
+        while g.over >= TURN && g.until.is_none_or(|until| play.game.clock + TURN < until) && play.game.parked() {
             play.game.wait_turn();
             g.over -= TURN;
             if play.fixed_dt.is_none() && start.elapsed() > SHARE {

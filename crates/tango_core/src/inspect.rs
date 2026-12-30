@@ -16,7 +16,7 @@ use crate::ledger::{Deed, Entry};
 use crate::marks::{self, Maker};
 use crate::people::brolly::Keeping;
 use crate::people::shopping::Whereabouts;
-use crate::people::{Act, Doing, Extra, Kind, taproom};
+use crate::people::{Act, Doing, taproom};
 use crate::walls;
 use crate::world::{Look, Obstacle, Surface};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -111,26 +111,9 @@ pub fn whereabouts(game: &Game, at: Vec2) -> String {
     }
 }
 
-/// Somebody, as the rover knows them: by name once met, by looks before.
+/// What somebody is called.
 pub fn who(game: &Game, i: usize) -> String {
-    let p = &game.people[i];
-    if p.met {
-        return p.name.to_string();
-    }
-    let body = match p.build.kind {
-        Kind::Dragon => "a horned, long-tailed islander",
-        Kind::Canine => "a brush-tailed islander",
-        Kind::Bear => "a broad, round-eared islander",
-        Kind::Hare => "a slight, long-eared islander",
-    };
-    let wearing = match p.build.extra {
-        Extra::None => "",
-        Extra::Cap(_) => " in a cap",
-        Extra::Beanie(_) => " in a knitted hat",
-        Extra::Apron(_) => " in an apron",
-        Extra::Scarf(_) => " in a scarf",
-    };
-    format!("{body}{wearing}")
+    game.people[i].name.to_string()
 }
 
 /// A loose thing, as a neighbour would call it.
@@ -348,7 +331,7 @@ fn doing(game: &Game, i: usize) -> String {
     let carried = p.carrying.map(|item| thing(game, item));
     let under_way = game.ferry.berth.is_none();
     if let Some(q) = p.talk.filter(|t| !t.passing).and_then(|t| game.people.get(t.with)) {
-        let who = if q.met { q.name } else { "a neighbour" };
+        let who = q.name;
         let says = game.words(i).map_or(String::new(), |w| format!(" \u{201c}{w}\u{201d}"));
         return format!("{} with {who}.{says}", if p.seat > 0.5 { "Sat talking" } else { "Stopped to talk" });
     }
@@ -383,7 +366,6 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Sprawled(_) => "On the ground, thinking about it.".into(),
         Doing::Rising(_) => "Getting up.".into(),
         Doing::Answering(_) => "Answering your rover.".into(),
-        Doing::ToGift | Doing::Gifting(_) => "Fixing something of theirs onto your rover.".into(),
         Doing::ToCharge => "Bringing a crank pack over to your rover.".into(),
         Doing::Charging(_) => "Winding a crank pack down into your battery.".into(),
         Doing::ToPush => "Coming round to give your rover a push.".into(),
@@ -481,9 +463,6 @@ pub fn card(game: &Game, s: Subject) -> Card {
             } else if !wear.scuffs.is_empty() {
                 card.now.push("A few old scrapes in the paint, from before your time.".into());
             }
-            for g in &wear.gifts {
-                card.now.push(format!("{}: {}, {}.", cap(g.what.name()), game.people[g.what.who()].name, g.what.why()));
-            }
             card.about.push("An old logistics frame under an ice-box lid, with a claw where a handle used to be. It has no voice: the wheels, the lamps and the claw do the talking.".into());
             let mut tally = Vec::new();
             let mut count = |n: usize, one: &str, many: &str| {
@@ -503,24 +482,15 @@ pub fn card(game: &Game, s: Subject) -> Card {
         }
         Subject::Person(i) => {
             let p = &game.people[i];
-            if p.met {
-                card.title = p.name.into();
-                card.kind = cap(p.role);
-            } else {
-                card.title = "Somebody you have not met".into();
-                card.kind = cap(&who(game, i));
-            }
+            card.title = p.name.into();
+            card.kind = cap(p.role);
             card.now.push(doing(game, i));
-            if !p.met {
-                card.about.push("Come up slowly and stop where they can see you.".into());
-            } else {
-                if let Some(h) = game.hole_of(i).map(|h| game.holes[h]) {
-                    walls::keeper_lines(game, &h, &mut card.about);
-                }
-                let home = p.door;
-                if p.station.is_none() && p.at().distance(home) > 25.0 {
-                    card.about.push(format!("Home is {} to the {}, {}.", metres(p.at().distance(home)), compass(p.at(), home), whereabouts(game, home)));
-                }
+            if let Some(h) = game.hole_of(i).map(|h| game.holes[h]) {
+                walls::keeper_lines(game, &h, &mut card.about);
+            }
+            let home = p.door;
+            if p.station.is_none() && p.at().distance(home) > 25.0 {
+                card.about.push(format!("Home is {} to the {}, {}.", metres(p.at().distance(home)), compass(p.at(), home), whereabouts(game, home)));
             }
         }
         Subject::Item(i) => {
@@ -611,7 +581,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
             let Some(f) = &game.flock else { return card };
             let sheep = &f.sheep[i];
             card.title = if sheep.bold { "The dark ewe".into() } else if sheep.mother.is_some() { "A lamb".into() } else { "A ewe".into() };
-            card.kind = if f.met { "One of Sorrel's flock at Ramsfold".into() } else { "A sheep with a smudge of red on its rump".into() };
+            card.kind = "One of Sorrel's flock at Ramsfold".into();
             card.now.push(
                 match sheep.doing {
                     flock::Doing::Grazing => "Grazing.",
@@ -634,9 +604,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
             if sheep.bold {
                 card.about.push(if f.followed { "She wears the bell. Wheels do not worry her: go at a walk and she comes along behind.".into() } else { "She wears the bell, and does not start at things the way the others do.".into() });
             }
-            if f.met {
-                card.about.push("Sorrel lets them out a little before seven and calls them in after six.".into());
-            }
+            card.about.push("Sorrel lets them out a little before seven and calls them in after six.".into());
         }
         Subject::Otter(i) => {
             let Some(raft) = &game.otters else { return card };
@@ -685,7 +653,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
             card.about.push("Blink your lamps or wiggle your wheels at the roadside and it stops.".into());
         }
         Subject::Skiff => {
-            card.title = if game.people[island::TOVE].met { "Tove's skiff".into() } else { "A skiff".into() };
+            card.title = "Tove's skiff".into();
             card.kind = "Red from bow to stern".into();
             card.now.push(if game.skiff.crewed { "Out round the bay, Tove paddling.".into() } else { format!("Lying in the shallows west of the jetty. She takes it out about {} and again about {}.", ferry::hhmm(crate::skiff::OUTINGS[0].0 + 45.0), ferry::hhmm(crate::skiff::OUTINGS[1].0 + 45.0)) });
         }
@@ -793,11 +761,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             match tenant(game, ob) {
                 Some(i) => {
                     let p = &game.people[i];
-                    card.title = match (p.met, lamp_rooms) {
-                        (_, true) => island::LAMP_ROOMS.into(),
-                        (true, _) => format!("{}'s {}", p.name, if ob.look == Look::Bunker { "bunker" } else { "house" }),
-                        (false, _) => "Somebody's house".into(),
-                    };
+                    card.title = if lamp_rooms { island::LAMP_ROOMS.into() } else { format!("{}'s {}", p.name, if ob.look == Look::Bunker { "bunker" } else { "house" }) };
                     card.kind = if ob.look == Look::Bunker { "An old bunker, lived in".into() } else { crate::homes::Home::of(&game.world, ob).called().into() };
                     let name = cap(&who(game, i));
                     if p.doing == Doing::Indoors {
@@ -899,8 +863,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                         Surface::Gravel => "gravel",
                         _ => "rough track",
                     };
-                    let been = if game.found[f.place].is_some() { "" } else { "  (not been)" };
-                    card.now.push(format!("{}  \u{00b7}  {:.1} km to the {} by {road}{been}", game.world.places[f.place].name, f.metres / 1000.0, compass(at, game.world.places[f.place].pos)));
+                    card.now.push(format!("{}  \u{00b7}  {:.1} km to the {} by {road}", game.world.places[f.place].name, f.metres / 1000.0, compass(at, game.world.places[f.place].pos)));
                 }
             }
         }
@@ -924,10 +887,8 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         Look::Hut => {
             card.title = island::HUT.into();
             card.kind = "A rescue hut, kept for whoever needs it".into();
-            let place = game.world.place_named(island::HUT);
-            match place.filter(|&i| game.found[i].is_some()) {
-                Some(i) => card.about.push(game.world.places[i].note.into()),
-                None => card.now.push("You have not been up to it yet.".into()),
+            if let Some(i) = game.world.place_named(island::HUT) {
+                card.about.push(game.world.places[i].note.into());
             }
         }
         Look::Light => crate::light::tower_card(game, card),
@@ -943,7 +904,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                 card.now.push("Nobody lives here to burn it.".into());
                 return;
             };
-            card.title = if game.people[keeper].met { format!("{}'s woodpile", game.people[keeper].name) } else { "Somebody's woodpile".into() };
+            card.title = format!("{}'s woodpile", game.people[keeper].name);
             card.now = game.pile_lines(p);
             card.now.push(game.stove_line(game.hearths.piles[p].house).into());
             card.about.push("The stove burns a little of it morning and evening, and more in the wet. There are bundles at the depot and outside Stavewick mill for anybody who runs short.".into());
@@ -951,7 +912,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         Look::Brazier => {
             card.title = "The fire barrel".into();
             card.kind = "Half an oil drum with holes punched in it, and benches with no backs".into();
-            let round: Vec<&str> = game.people.iter().filter(|p| at_fire(p, at)).map(|p| if p.met { p.name } else { "a neighbour" }).collect();
+            let round: Vec<&str> = game.people.iter().filter(|p| at_fire(p, at)).map(|p| p.name).collect();
             card.now.push(match round.as_slice() {
                 [] => "Cold. Nobody is round it.".into(),
                 [one] => format!("Lit. {} has it to themselves.", cap(one)),

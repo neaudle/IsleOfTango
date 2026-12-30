@@ -47,8 +47,6 @@ pub struct Talk {
     pub(crate) topic: Option<(u32, Topic)>,
     /// Something they have both turned to look at. The one speaking points.
     pub(crate) look: Option<Vec3>,
-    /// The stretch of it that put somewhere new on the rover's map.
-    pub(crate) noted: Option<u32>,
 }
 
 impl Talk {
@@ -78,11 +76,6 @@ impl Talk {
 
     pub fn topic(&self) -> Option<Topic> {
         self.topic.filter(|(round, _)| *round == self.round()).map(|(_, topic)| topic)
-    }
-
-    /// Whether the rover has just learned of somewhere from this.
-    pub fn noted(&self) -> bool {
-        self.noted == Some(self.round())
     }
 
     /// Whether this one brought up the subject. They take it in turns.
@@ -255,7 +248,7 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
             // On the way somewhere there is time for one subject and no more.
             let lasts = if passing { 1.6 } else if settled { 14.0 + 16.0 * long } else { 13.2 + 1.2 * long };
             let quiet = if settled { 600.0 + 900.0 * long as f64 } else { 5400.0 };
-            let talk = Talk { with: k, t: 0.0, lasts, passing, first: long < 0.5, funny: chance(i, k, clock, 3) < 0.6, topic: None, look: None, noted: None };
+            let talk = Talk { with: k, t: 0.0, lasts, passing, first: long < 0.5, funny: chance(i, k, clock, 3) < 0.6, topic: None, look: None };
             let until = clock + lasts as f64 * crate::game::TIME_RATE + quiet;
             people[i].spoke.retain(|&(w, t)| w != k && t > clock);
             people[i].spoke.push((k, until));

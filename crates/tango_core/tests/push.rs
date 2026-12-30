@@ -40,7 +40,6 @@ fn bank_facing(offset: Vec2, heading: f32) -> Game {
     p.doing = Doing::Walking;
     game.people.push(p);
     game.tasks.push(None);
-    game.sore.push(None);
     run(&mut game, IDLE, 3.0);
     game
 }

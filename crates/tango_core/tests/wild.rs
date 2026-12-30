@@ -7,8 +7,7 @@
 //! halfway up the hill that is worth stopping at.
 
 use crate::shared_island as world;
-use tango_core::game::events::ExplorationEvent::Signpost;
-use tango_core::game::{Event, Game, SIGN_READ};
+use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::island::cover_in;
@@ -184,34 +183,6 @@ fn signposts_point_down_the_road_they_name() {
 }
 
 #[test]
-fn reading_a_signpost_is_remembered() {
-    let world = world();
-    let sign = &world.signs[1];
-    let hut = world.place_named(island::HUT).unwrap();
-    assert!(sign.fingers.iter().any(|f| f.place == hut), "the post at the foot of the Saddle Road should name the hut");
-    let mut game = Game::in_world(world.clone(), island::START, island::START_HEADING);
-    run(&mut game, IDLE, 2.0);
-    assert!(!game.heard[hut], "nobody has told the rover about the hut yet");
-    // Stop on the road beside the post.
-    let road = world.route(sign.pos, world.places[hut].pos)[0];
-    assert!(road.distance(sign.pos) < SIGN_READ, "the post stands {} m from its road", road.distance(sign.pos));
-    game.rover = tango_core::rover::Rover::parked(game.rover.spec.clone(), &world, road, 0.0);
-    game.events.clear();
-    run(&mut game, IDLE, 2.5);
-    assert!(game.events.contains(&Event::Exploration(Signpost(1))), "{:?}", game.events);
-    assert!(sign.fingers.iter().all(|f| game.heard[f.place]));
-    assert!(game.found[hut].is_none(), "hearing of a place is not having been there");
-    // Standing there longer says nothing new.
-    game.events.clear();
-    run(&mut game, IDLE, 2.5);
-    assert!(!game.events.iter().any(|e| matches!(e, Event::Exploration(Signpost(_)))));
-    let saved = game.save();
-    let mut again = Game::in_world(world.clone(), island::START, island::START_HEADING);
-    again.load(&saved).unwrap();
-    assert!(again.heard[hut]);
-}
-
-#[test]
 fn the_hut_yard_is_level_and_its_post_charges() {
     let world = world();
     let hut = world.place_named(island::HUT).unwrap();
@@ -226,7 +197,6 @@ fn the_hut_yard_is_level_and_its_post_charges() {
     let mut game = Game::in_world(world.clone(), place.pos, 0.0);
     game.rover.battery_wh = game.rover.spec.battery_wh * 0.4;
     run(&mut game, IDLE, 4.0);
-    assert!(game.found[hut].is_some());
     assert!(game.charging, "parked in the hut yard and not charging");
     let before = game.rover.battery_wh;
     run(&mut game, IDLE, 4.0);

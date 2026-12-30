@@ -218,12 +218,10 @@ impl View<'_> {
         }
     }
 
-    /// The ferry's line across the Narrows, once the rover knows of it.
+    /// The ferry's line across the Narrows.
     fn ferry(&mut self) {
         let play = self.play;
-        let slip = |name: &str| name == tango_core::island::WEST_SLIP || name == tango_core::island::EAST_SLIP;
-        let heard = play.game.world.places.iter().enumerate().any(|(i, p)| slip(p.name) && (play.game.found[i].is_some() || play.game.heard[i]));
-        let Some(deck) = play.game.world.deck.as_ref().filter(|_| heard) else { return };
+        let Some(deck) = play.game.world.deck.as_ref() else { return };
         self.painter.extend(egui::Shape::dashed_line(&[self.on(deck.west), self.on(deck.east)], Stroke::new(1.8_f32, WATER_INK), 6.0, 5.0));
         let at = self.on(deck.centre());
         // Seen from the side: a hull with a wheelhouse.
@@ -247,26 +245,22 @@ impl View<'_> {
         }
     }
 
-    /// The places the rover has been to or heard of.
+    /// Everywhere on the islands with a name.
     fn places(&mut self, pointer: Option<Pos2>) -> Option<usize> {
         let play = self.play;
-        let carrying = play.game.item_of(ItemKind::Battery).is_some_and(|i| play.game.aboard(i));
-        let mut known: Vec<_> = play.game.world.places.iter().enumerate().filter_map(|(i, place)| {
-            let been = play.game.found[i].is_some() || (carrying && place.name == JETTY);
-            (been || play.game.heard[i]).then(|| (self.on(place.pos), i, been))
-        }).collect();
+        let mut named: Vec<_> = play.game.world.places.iter().enumerate().map(|(i, place)| (self.on(place.pos), i)).collect();
         // The marks first, so that no name is written over one.
         let clip = self.painter.clip_rect();
-        for &(at, i, been) in &known {
+        for &(at, i) in &named {
             if clip.expand(20.0).contains(at) {
-                self.mark(at, play.game.world.places[i].kind, play.game.world.places[i].charger && been, been);
+                self.mark(at, play.game.world.places[i].kind, play.game.world.places[i].charger);
                 self.taken.push(Rect::from_center_size(at, V2::splat(13.0)));
             }
         }
         if let Some(pointer) = pointer {
-            known.sort_by(|a, b| a.0.distance(pointer).total_cmp(&b.0.distance(pointer)));
+            named.sort_by(|a, b| a.0.distance(pointer).total_cmp(&b.0.distance(pointer)));
         }
-        for &(at, i, _) in &known {
+        for &(at, i) in &named {
             let place = &play.game.world.places[i];
             let (size, ink, water) = match place.kind {
                 PlaceKind::Village | PlaceKind::Depot => (18.0, INK, false),
@@ -275,12 +269,12 @@ impl View<'_> {
             };
             self.name(at, 9.0, place.name, size, ink, water);
         }
-        known.first().filter(|k| pointer.is_some_and(|p| k.0.distance(p) < 13.0)).map(|k| k.1)
+        named.first().filter(|k| pointer.is_some_and(|p| k.0.distance(p) < 13.0)).map(|k| k.1)
     }
 
-    /// Hollow until the rover has been there. A bolt means a charging post.
-    fn mark(&self, at: Pos2, kind: PlaceKind, charger: bool, been: bool) {
-        let (fill, edge) = (if been { INK } else { HALO }, Stroke::new(1.6_f32, INK));
+    /// A bolt means a charging post.
+    fn mark(&self, at: Pos2, kind: PlaceKind, charger: bool) {
+        let (fill, edge) = (INK, Stroke::new(1.6_f32, INK));
         self.painter.circle_filled(at, 8.0, HALO.gamma_multiply(0.75));
         if charger {
             self.painter.rect(Rect::from_center_size(at, V2::splat(13.0)), 2.5, INK, Stroke::NONE, egui::StrokeKind::Middle);
@@ -299,7 +293,7 @@ impl View<'_> {
                 self.painter.rect(Rect::from_center_size(at, V2::splat(8.0)), 0.0, fill, edge, egui::StrokeKind::Middle);
             }
             PlaceKind::Water | PlaceKind::Shore => {
-                self.painter.circle(at, 4.2, if been { WATER_INK } else { HALO }, Stroke::new(1.6_f32, WATER_INK));
+                self.painter.circle(at, 4.2, WATER_INK, Stroke::new(1.6_f32, WATER_INK));
             }
         }
     }

@@ -9,7 +9,7 @@
 //! them morning and evening, and wants to be home when the light goes. A
 //! rover can therefore part them, drive them, lose one and bring it back.
 
-use crate::game::events::FlockEvent::{Followed, Herded, MetFlock};
+use crate::game::events::FlockEvent::{Followed, Herded};
 use crate::game::Event;
 use crate::island::{FOLD_ALONG, FOLD_SOUTH, PEN, PEN_HALF, SORREL};
 use crate::people::{Resident, heading_to};
@@ -104,14 +104,11 @@ pub struct SheepSave {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct FlockSave {
     pub sheep: Vec<SheepSave>,
-    pub met: bool,
     pub followed: bool,
 }
 
 pub struct Flock {
     pub sheep: Vec<Sheep>,
-    /// The rover has been close enough to have a look at them.
-    pub met: bool,
     /// The dark ewe has trailed after the rover at least once.
     pub followed: bool,
     carry: f32,
@@ -332,7 +329,7 @@ impl Flock {
         for s in &mut sheep {
             s.roll();
         }
-        let mut flock = Flock { sheep, met: false, followed: false, carry: 0.0 };
+        let mut flock = Flock { sheep, followed: false, carry: 0.0 };
         flock.settle(world, minute);
         flock
     }
@@ -369,11 +366,10 @@ impl Flock {
     }
 
     pub fn save(&self) -> FlockSave {
-        FlockSave { sheep: self.sheep.iter().map(|s| SheepSave { pos: s.at().to_array(), heading: s.heading }).collect(), met: self.met, followed: self.followed }
+        FlockSave { sheep: self.sheep.iter().map(|s| SheepSave { pos: s.at().to_array(), heading: s.heading }).collect(), followed: self.followed }
     }
 
     pub fn restore(&mut self, world: &World, save: &FlockSave) {
-        self.met = save.met;
         self.followed = save.followed;
         for (s, was) in self.sheep.iter_mut().zip(&save.sheep) {
             let at = Vec2::from(was.pos);
@@ -622,13 +618,6 @@ impl Flock {
                     events.push(Event::Flock(Herded(i)));
                 }
             }
-        }
-        if !self.met
-            && let Some(p) = player
-            && self.sheep.iter().any(|s| s.pos.distance(p) < 22.0)
-        {
-            self.met = true;
-            events.push(Event::Flock(MetFlock));
         }
         hit
     }

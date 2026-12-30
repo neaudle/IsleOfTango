@@ -61,5 +61,5 @@ fn main() {
             break;
         }
     }
-    println!("arrived: {}  after {t:.0} s, {:.0} m driven, found {:?}", driver.arrived(), game.rover.odometer, game.found.iter().flatten().count());
+    println!("arrived: {}  after {t:.0} s, {:.0} m driven", driver.arrived(), game.rover.odometer);
 }

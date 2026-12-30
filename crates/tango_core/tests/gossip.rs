@@ -3,11 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What people tell each other: it happened, they know it because they saw
-//! it or were told, and a rover beside them hears.
+//! it or were told.
 
 use tango_core::game::Game;
 use tango_core::glam::Vec2;
-use tango_core::gossip::Topic;
 use tango_core::ledger::Deed;
 use tango_core::rover::Controls;
 
@@ -61,42 +60,7 @@ fn news_belongs_to_who_saw_it_and_travels_by_being_told() {
     assert_eq!(known(&again), known(&game), "a load forgets who knows");
 }
 
-#[test]
-fn a_rover_standing_by_learns_of_a_place_and_one_further_off_does_not() {
-    let mut game = crate::new_game();
-    let place = game.world.place_named("Halfway Hut").unwrap();
-    // Two who are talking about it, wherever they are.
-    let mut heard_from = None;
-    for near in [false, true] {
-        game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
-        game.heard.fill(false);
-        for _ in 0..(900.0 / DT) as u32 {
-            game.tick(&Controls::default(), DT);
-            let about = game.people.iter().position(|p| p.outdoors() && p.talk.is_some_and(|t| t.beat() == 0 && t.opened() && matches!(t.topic(), Some(Topic::Place(_)))));
-            let Some(i) = about else { continue };
-            let Some(Topic::Place(j)) = game.people[i].talk.and_then(|t| t.topic()) else { continue };
-            if game.found[j].is_some() || game.heard[j] {
-                continue;
-            }
-            if near {
-                let at = game.people[i].at();
-                let clear = |v: &Vec2| game.people.iter().all(|p| p.at().distance(*v) > 1.5);
-                let spot = (0..16).map(|k| at + Vec2::from_angle(k as f32 * 0.4) * 5.0).find(clear).unwrap();
-                game.place_rover(spot, 0.0);
-            }
-            for _ in 0..(5.0 / DT) as u32 {
-                game.tick(&Controls::default(), DT);
-            }
-            assert_eq!(game.heard[j], near, "{} at {}", game.world.places[j].name, if near { "their side" } else { "a distance" });
-            heard_from = Some(i);
-            break;
-        }
-    }
-    assert!(heard_from.is_some(), "nobody spoke of anywhere, {place}");
-}
-
-/// Everything said in a day of talk can be put into words, and nobody gets
-/// a place out of a neighbour who would sooner show it themselves.
+/// Everything said in a day of talk can be put into words.
 #[test]
 fn there_is_always_something_to_say() {
     let mut game = crate::new_game();

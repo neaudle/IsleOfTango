@@ -146,8 +146,6 @@ pub struct Tale {
     pub t: f32,
     /// What it is about has turned up at the window.
     pub look: Option<Vec3>,
-    /// It put somewhere new on the rover's map.
-    pub noted: bool,
 }
 
 impl Tale {

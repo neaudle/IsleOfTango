@@ -113,6 +113,12 @@ fn todays_save_comes_back_exactly_as_it_was_written() {
     let wh = was.pointer_mut("/rover/battery_wh").unwrap();
     let expected = wh.as_f64().unwrap() as f32 / 240.0 * tango_core::power::OWN_WH;
     *wh = json(&serde_json::to_string(&expected).unwrap());
+    // Nobody keeps count of who has met whom, or gives the rover trinkets.
+    was["flock"].as_object_mut().unwrap().remove("met");
+    was["wear"].as_object_mut().unwrap().remove("gifts");
+    for p in was["people"].as_array_mut().unwrap() {
+        p.as_object_mut().unwrap().remove("met");
+    }
     // The tyres are what they are now, and nobody lets air out of them.
     was["rover"].as_object_mut().unwrap().remove("tyres");
     // Nor does it have gears.
@@ -156,7 +162,10 @@ fn an_absent_feature_keeps_its_section_only_for_the_loaded_island() {
 #[test]
 fn retired_deeds_leave_the_rest_of_the_story_intact() {
     let mut save = still_told();
+    let mut told = json(V5)["ledger"]["entries"][0].clone();
+    told["deed"] = serde_json::json!("Tipped");
     let entries = save["ledger"]["entries"].as_array_mut().unwrap();
+    entries.push(told);
     let original = entries.clone();
     for deed in [serde_json::json!("Retired"), serde_json::json!({"RetiredTrip": [2, 5]})] {
         let mut line = entries[0].clone();

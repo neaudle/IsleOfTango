@@ -139,7 +139,6 @@ fn looking_picks_whatever_is_in_the_middle_of_the_view() {
     // Somebody indoors cannot be looked at, but their house can.
     let mut night = game_at(island::START, 0.0);
     night.clock = 3.0 * 86_400.0 + 2.0 * 3600.0;
-    night.people[island::MARO].met = true;
     tango_core::people::settle(&mut night.people, &night.world, night.clock);
     assert!(inspect::place_of(&night, Subject::Person(island::MARO)).is_none());
     let home = night.world.obstacles.iter().position(|o| o.look == Look::House && inspect::tenant(&night, o) == Some(island::MARO)).unwrap();

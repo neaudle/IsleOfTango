@@ -180,7 +180,7 @@ testing whether a player can actually reach or perform it.
   `counted_kmh` for the speed the wheels count.
 - `motors N` makes the motors N times as strong (0.25 to 4) until `motors 1` or
   the next load. It is never saved.
-- `battery PERCENT`, `heat C`, `tip`, `mud V` (0–1) and `keepsakes`
+- `battery PERCENT`, `heat C`, `tip` and `mud V` (0–1)
   set conditions directly. For water recovery, place the rover in water
   with `at X Z` and inspect `flooded` and `drive_damp`. `bogged` tracks wheel spin.
   To see the voltage sag, try `battery 12`, Boost and `clock 23`, then drive:
@@ -190,8 +190,7 @@ testing whether a player can actually reach or perform it.
   `wait HOURS` lets time go by while parked, `wait` alone until `wait.usual`, as Tab does,
   and `wait MOMENT` until one of `wait.moments`, such as `wait first light` or, after `ferry`,
   `wait ferry lands`. `pad tap right` starts it as a player would, and a look
-  soon after is in the middle of it. Somebody coming over with something stops it; the same
-  again waits on regardless. `wait.last` has the real seconds it took. `weather SKY` accepts
+  soon after is in the middle of it. The rover being moved stops it. `wait.last` has the real seconds it took. `weather SKY` accepts
   `fair`, `overcast`, `drizzle`, `rain`, `wet`, `fog` or `auto`.
 
 ### Cameras, inspection and panels
@@ -221,7 +220,7 @@ testing whether a player can actually reach or perform it.
   time goes on.
 - `flag X Z` puts the flag down at world coordinates and says how far it is by
   road, and `flag off` takes it up. `map.flag` has what is left. Chompy looks
-  along the way only while a pad is in hand (`pad rt 0.5`). Compare `signposted` and `logged`.
+  along the way only while a pad is in hand (`pad rt 0.5`).
   Use `close` for panels, `pause` and `resume` for time. `save` saves and
   immediately reloads in `MAILBOX/session/`, separate from player saves.
 - `title` opens the title screen, dropping unsaved progress. `menu` opens the

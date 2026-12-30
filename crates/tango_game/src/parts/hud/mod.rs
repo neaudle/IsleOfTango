@@ -40,8 +40,6 @@ use crate::{Panel, Play};
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Stroke, Vec2 as V2};
-use tango_core::cargo::ItemKind;
-use tango_core::island::JETTY;
 use tango_core::world::{ Surface, WORLD_D, WORLD_W, World};
 
 const RED: Color32 = Color32::from_rgb(196, 58, 44);

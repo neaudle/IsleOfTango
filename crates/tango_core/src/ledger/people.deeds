@@ -3,9 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 |game, about, it, name, near| {
-    Met(p: usize => people)
-        => about == Subject::Person(p) || near(),
-        format!("you met {}", game.people[p].name);
     /// The rover ran into somebody.
     Bumped(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p) || near(),
@@ -30,13 +27,6 @@
     Directed(p: usize => people, place: usize => places)
         => about == Subject::Person(p),
         format!("{} pointed the way to {}", name(p), game.world.places[place].name);
-    /// Somebody fixed a keepsake to the rover: who.
-    Gifted(p: usize => people)
-        => about == Subject::Rover || about == Subject::Person(p),
-        match game.wear.gifts.iter().map(|g| g.what).find(|k| k.who() == p) {
-            Some(k) => format!("{} {}", name(p), k.deed()),
-            None => format!("{} fixed something of theirs to you", name(p)),
-        };
     /// Somebody wound charge into a rover that was running flat: who.
     Charged(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p),

@@ -587,8 +587,7 @@ pub struct Finger {
     pub kind: Surface,
 }
 
-/// A signpost at a junction. Coming up to one tells the rover where the
-/// roads go.
+/// A signpost at a junction.
 #[derive(Clone, Debug)]
 pub struct Sign {
     pub pos: Vec2,

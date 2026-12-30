@@ -81,17 +81,16 @@ impl Chart {
     }
 }
 
-/// Put the flag down, or take up the one that is there. Close to a place the rover
-/// knows, it goes on the place.
+/// Put the flag down, or take up the one that is there. Close to a place,
+/// it goes on the place.
 pub(crate) fn flag_at(play: &mut Play, at: Vec2) {
     let near = play.chart.near();
     if play.way.as_ref().is_some_and(|old| old.flag.distance(at) < near) {
         return play.plant_flag(None);
     }
     let game = &play.game;
-    let named = game.world.places.iter().enumerate()
-        .filter(|(i, _)| game.found[*i].is_some() || game.heard[*i])
-        .map(|(_, p)| p.pos)
+    let named = game.world.places.iter()
+        .map(|p| p.pos)
         .min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
         .filter(|p| p.distance(at) < near);
     let flag = named.unwrap_or(at);
@@ -151,14 +150,13 @@ pub(super) fn map_panel(ctx: &egui::Context, play: &mut Play, sheets: &mut Sheet
     });
 }
 
-/// What the rover knows of a place, beside its mark.
+/// What there is to know of a place, beside its mark.
 fn known(ui: &mut egui::Ui, play: &Play, rect: Rect, place: usize, at: Pos2) {
     const WIDE: f32 = 300.0;
     let place_ = &play.game.world.places[place];
-    let note = if play.game.found[place].is_some() { place_.note } else { "Only heard of so far." };
     let right = at.x + WIDE + 60.0 < rect.max.x;
     let left = if right { at.x + 22.0 } else { at.x - 48.0 - WIDE };
-    let job = ui.painter().layout(note.into(), FontId::proportional(14.0), INK, WIDE);
+    let job = ui.painter().layout(place_.note.into(), FontId::proportional(14.0), INK, WIDE);
     let title = ui.painter().layout_no_wrap(place_.name.into(), FontId::proportional(18.0), INK);
     let size = V2::new(job.size().x.max(title.size().x), title.size().y + 4.0 + job.size().y);
     let top = (at.y + 14.0).min(rect.max.y - size.y - 110.0).max(rect.min.y + 20.0);

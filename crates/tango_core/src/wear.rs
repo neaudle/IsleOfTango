@@ -3,12 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What the rover's own body says about where it has been: road dirt that
-//! builds up under way and comes off in rain or a ford, scrapes where it
-//! hit something hard, and the small things people have fixed to it in
-//! thanks. All of it is the same machine in every view and in the save.
+//! builds up under way and comes off in rain or a ford, and scrapes where it
+//! hit something hard. It is the same machine in every view and in the save.
 
-use crate::island;
-use crate::ledger::{Deed, Ledger};
 use crate::rover::{Rover, RoverSpec};
 use crate::world::Surface;
 use glam::{Vec2, Vec3};
@@ -26,86 +23,6 @@ pub struct Scuff {
     pub place: [f32; 2],
 }
 
-/// Something somebody fixed to the rover.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub enum Keepsake {
-    /// Sorrel's red flock mark, dabbed on the rump like one of her ewes.
-    Raddle,
-    /// A googly eye out of Yrsa's pocket, stuck on the nose beside the lens.
-    GooglyEye,
-    /// A wooden token good for one bath at Kettle Spring, on a red cord.
-    BathToken,
-}
-
-pub const KEEPSAKES: [Keepsake; 3] = [Keepsake::BathToken, Keepsake::Raddle, Keepsake::GooglyEye];
-
-impl Keepsake {
-    /// Whose it is to give.
-    pub fn who(self) -> usize {
-        match self {
-            Keepsake::Raddle => island::SORREL,
-            Keepsake::GooglyEye => island::YRSA,
-            Keepsake::BathToken => island::SANNA,
-        }
-    }
-
-    /// What it is, as it would be described on the rover.
-    pub fn name(self) -> &'static str {
-        match self {
-            Keepsake::Raddle => "a dab of red flock mark on the rump",
-            Keepsake::GooglyEye => "a googly eye stuck on the nose beside the lens",
-            Keepsake::BathToken => "a wooden bath token on a red cord, hung from the rack",
-        }
-    }
-
-    /// What they did to put it there, said to the rover.
-    pub fn deed(self) -> &'static str {
-        match self {
-            Keepsake::Raddle => "dabbed her red flock mark on your rump",
-            Keepsake::GooglyEye => "stuck a googly eye on your nose, beside the lens",
-            Keepsake::BathToken => "hung a wooden bath token from your rack, on a red cord",
-        }
-    }
-
-    /// Why they gave it.
-    pub fn why(self) -> &'static str {
-        match self {
-            Keepsake::Raddle => "the same mark her ewes carry",
-            Keepsake::GooglyEye => "so the lens has another eye to go with it",
-            Keepsake::BathToken => "good for one bath, at the spring you set running",
-        }
-    }
-
-    /// Where on the body it goes, in the rover's own frame: the spot a
-    /// hand reaches for to put it there.
-    pub fn mount(self, spec: &RoverSpec) -> Vec3 {
-        let h = spec.body_half;
-        spec.body_offset
-            + match self {
-                Keepsake::Raddle => Vec3::new(h.x * 0.68, h.y - 0.0225, h.z + 0.01),
-                Keepsake::GooglyEye => Vec3::new(-h.x + 0.055, h.y - 0.045, -h.z),
-                Keepsake::BathToken => Vec3::new(h.x, h.y + 0.03, -0.05),
-            }
-    }
-
-    /// Have they reason to give it yet?
-    pub fn earned(self, ledger: &Ledger) -> bool {
-        match self {
-            Keepsake::Raddle => ledger.count(|d| matches!(d, Deed::Herded(_))) > 0,
-            // Once they have had a proper look at it, it plainly needs one.
-            Keepsake::GooglyEye => ledger.count(|d| matches!(d, Deed::Peered(_))) > 0,
-            Keepsake::BathToken => ledger.count(|d| matches!(d, Deed::SpringFreed)) > 0,
-        }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
-pub struct Gift {
-    pub what: Keepsake,
-    /// Island time it was put on, seconds.
-    pub t: f64,
-}
-
 /// The most scrapes the paint keeps; after that the faintest goes.
 const ROOM: usize = 36;
 /// Knocks softer than this (m/s) leave no mark.
@@ -116,21 +33,8 @@ pub struct Wear {
     /// Road dirt on the tub and wheels, 0 clean .. 1 caked.
     pub mud: f32,
     pub scuffs: Vec<Scuff>,
-    /// One of a sort nobody gives any more is left out.
-    #[serde(deserialize_with = "known")]
-    pub gifts: Vec<Gift>,
 }
 
-fn known<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<Gift>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Any {
-        Known(Gift),
-        Gone(serde::de::IgnoredAny),
-    }
-    let all = Vec::<Any>::deserialize(from)?;
-    Ok(all.into_iter().filter_map(|g| if let Any::Known(g) = g { Some(g) } else { None }).collect())
-}
 
 /// How much of itself a surface leaves on whatever drives over it.
 fn dirt(surface: Surface, wet: f32) -> f32 {
@@ -158,17 +62,7 @@ impl Wear {
                 old(-h.x * 0.7, -h.y * 0.5, h.z, 11.0),
                 old(-h.x, h.y * 0.1, -h.z * 0.3, 10.0),
             ],
-            gifts: Vec::new(),
         }
-    }
-
-    pub fn has(&self, what: Keepsake) -> bool {
-        self.gifts.iter().any(|g| g.what == what)
-    }
-
-    /// The last thing somebody gave.
-    pub fn latest_from(&self, who: usize) -> Option<Keepsake> {
-        self.gifts.iter().rev().map(|g| g.what).find(|k| k.who() == who)
     }
 
     /// Dirt comes up off the wheels and goes again in the wet.

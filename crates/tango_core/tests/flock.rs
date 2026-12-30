@@ -7,7 +7,7 @@
 //! wandered gets home.
 
 use crate::shared_island as island;
-use tango_core::game::events::FlockEvent::{Followed, Herded, MetFlock};
+use tango_core::game::events::FlockEvent::{Followed, Herded};
 use tango_core::flock::{self, Doing, FOLD, WALK, WALK_REACH};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
@@ -43,7 +43,7 @@ fn pass(game: &mut Game, until_hour: f64, mut each: impl FnMut(&Game)) -> Vec<Ev
     let end = (game.clock / 86_400.0).floor() * 86_400.0 + until_hour * 3600.0;
     while game.clock < end {
         game.clock += dt as f64 * 30.0;
-        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0 };
+        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], tasks: &[], bogged: 0.0 };
         people::step(&mut game.people, around, dt, &mut events);
         let minute = game.minute_of_day();
         let mut flock = game.flock.take().unwrap();
@@ -115,7 +115,6 @@ fn a_rover_driven_at_them_parts_the_flock_and_they_gather_again() {
         }
     }
     assert!(game.rover.pos.xz().distance(start) > 45.0, "the rover never got up the hill: {}", game.rover.pos.xz());
-    assert!(seen.contains(&Event::Flock(MetFlock)));
     assert!(ran, "nobody ran");
     assert!(nearest > 0.75, "one of them stood there and was run into: {nearest}");
     let moved = game.flock.as_ref().unwrap().sheep.iter().zip(&before).filter(|(s, b)| s.at().distance(**b) > 3.0).count();
@@ -218,7 +217,6 @@ fn a_sheep_stops_a_rover_and_a_save_keeps_where_they_stood() {
     for (a, b) in game.flock.as_ref().unwrap().sheep.iter().zip(&later.flock.as_ref().unwrap().sheep) {
         assert!(a.at().distance(b.at()) < 0.01, "a sheep moved in the save");
     }
-    assert!(later.flock.as_ref().unwrap().met);
     // An old save without a flock in it stands them where the hour has them.
     let old: String = {
         let mut v: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -226,6 +224,5 @@ fn a_sheep_stops_a_rover_and_a_save_keeps_where_they_stood() {
         v.to_string()
     };
     later.load(&old).unwrap();
-    assert!(!later.flock.as_ref().unwrap().met, "the earlier island inherited a later meeting");
     assert_eq!(later.flock.as_ref().unwrap().penned(), later.flock.as_ref().unwrap().sheep.len());
 }

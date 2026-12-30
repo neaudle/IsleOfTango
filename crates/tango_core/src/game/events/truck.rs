@@ -8,8 +8,6 @@ use glam::{Vec2, Vec3Swizzles};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TruckEvent {
-    /// The rover saw the island truck close to for the first time.
-    Met,
     /// Its driver has seen the rover at the roadside and is pulling up.
     Stopping,
     /// Somebody tied its rope to the rover: who.
@@ -25,7 +23,7 @@ impl TruckEvent {
         let here = game.rover.pos.xz();
         match self {
             Self::Roped(who) => Some((Deed::Roped(who), here)),
-            Self::Met | Self::Stopping | Self::Unroped(_) | Self::LetGo => None,
+            Self::Stopping | Self::Unroped(_) | Self::LetGo => None,
         }
     }
 }

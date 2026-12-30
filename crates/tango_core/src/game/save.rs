@@ -13,8 +13,8 @@
 
 mod cargo;
 mod community;
-mod exploration;
 mod machine;
+mod places;
 mod walls;
 
 use super::Game;
@@ -81,7 +81,7 @@ struct Save {
     #[serde(default)]
     survey_timer: f32,
     #[serde(flatten)]
-    exploration: exploration::Saved,
+    places: places::Saved,
     #[serde(flatten)]
     machine: machine::Saved,
     #[serde(flatten)]
@@ -118,7 +118,7 @@ impl Game {
             clock: self.clock,
             carry: self.carry,
             survey_timer: self.survey_timer,
-            exploration: self.save_exploration(),
+            places: self.save_places(),
             machine: self.save_machine(),
             cargo: self.save_cargo(),
             community: self.save_community(),
@@ -156,7 +156,7 @@ impl Game {
         let mut now = Remap {
             people: remap(&residents, self.people.len(), &save.community.people, |p| &p.name),
             items: remap(&stock, fresh.len(), &save.cargo.items, |i| &i.tag),
-            places: self.load_exploration(&save.exploration),
+            places: self.match_places(&save.places),
             holes: Map::same(0),
         };
         // What it is made of comes first: the crane and the deck stand on it.
@@ -173,7 +173,6 @@ impl Game {
         let surveyed = !save.sections.ledger.last.is_empty();
         save.sections.load(self, &now);
         self.hitch.restore(&self.items);
-        self.owe();
         // Only the state of charge carries over from a bigger starter.
         let old = save.starter_capacity_wh.unwrap_or(240.0);
         let share = if old == OWN_WH { self.rover.battery_wh / OWN_WH } else { self.rover.battery_wh / old.max(1.0) };

@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What shows on the rover's body of where it has been: mud creeping up
-//! the tub from the wheels, pale scrapes where it met a wall, and the
-//! things people have fixed to it. All of it is drawn from the game's own
+//! the tub from the wheels and pale scrapes where it met a wall. All of it
+//! is drawn from the game's own
 //! record, so it is the same machine after a save and in every view.
 
 use crate::chassis_view::{LID, SLUNG, UPPER, cowl, flank, tub_front};
@@ -16,7 +16,6 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use std::f32::consts::FRAC_PI_2;
 use tango_core::noise::{noise, rand01};
 use tango_core::rover::RoverSpec;
-use tango_core::wear::{KEEPSAKES, Keepsake};
 
 const MUD: [f32; 3] = [0.33, 0.27, 0.2];
 
@@ -26,13 +25,6 @@ pub struct MudSkin;
 /// Where the scrapes hang: its children are redrawn when a new one lands.
 #[derive(Component)]
 pub struct ScuffRoot;
-#[derive(Component)]
-pub struct Token(Keepsake);
-/// The loose black disc in a googly eye, which goes wherever down is.
-#[derive(Component)]
-pub struct Pupil;
-/// How far the pupil can roll from the middle of its dome, m.
-const ROLL: f32 = 0.017;
 
 #[derive(Resource)]
 pub struct WearLook {
@@ -127,51 +119,6 @@ pub fn install(
     }
     commands.spawn((ChildOf(root), ScuffRoot, Transform::IDENTITY, Visibility::Visible));
 
-    // The keepsakes, each where the hand that gave it reached.
-    let token = |commands: &mut Commands, k: Keepsake, parent: Entity, at: Vec3| commands.spawn((ChildOf(parent), Token(k), Transform::from_translation(at), Visibility::Hidden)).id();
-    let mut piece = |commands: &mut Commands, parent: Entity, mesh: Mesh, material: &Handle<StandardMaterial>, at: Transform| {
-        commands.spawn((ChildOf(parent), Mesh3d(meshes.add(mesh)), MeshMaterial3d(material.clone()), at)).id()
-    };
-    let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
-    for k in KEEPSAKES {
-        let at = k.mount(spec);
-        match k {
-            Keepsake::BathToken => {
-                // A disc of cedar as big as a biscuit, with a wave cut in it.
-                let cedar = paint(materials, 0xd8a468, 0.8);
-                let burnt = paint(materials, 0x4a2c1a, 0.9);
-                let red = paint(materials, 0xc23b2e, 0.8);
-                let t = token(commands, k, root, at);
-                piece(commands, t, Cylinder::new(0.003, 0.06).into(), &red, Transform::from_xyz(0.018, -0.012, 0.0).with_rotation(Quat::from_rotation_z(0.6)));
-                let face = Quat::from_rotation_z(FRAC_PI_2);
-                piece(commands, t, Cylinder::new(0.036, 0.009).into(), &cedar, Transform::from_xyz(0.034, -0.072, 0.0).with_rotation(face));
-                for (y, z) in [(-0.066, -0.014), (-0.074, 0.0), (-0.066, 0.014)] {
-                    piece(commands, t, block(0.011, 0.005, 0.017), &burnt, Transform::from_xyz(0.034, y, z).with_rotation(Quat::from_rotation_x(if z == 0.0 { 0.0 } else { z.signum() * -0.5 })));
-                }
-            }
-            Keepsake::GooglyEye => {
-                // A white dome a good deal bigger than the lens beside it,
-                // stuck on a little crooked, with a pupil loose inside.
-                let white = paint(materials, 0xf6f4ec, 0.25);
-                let black = paint(materials, 0x0c0c0d, 0.3);
-                let t = token(commands, k, root, at + Vec3::new(0.0, 0.0, -0.004));
-                let flat = Quat::from_rotation_x(FRAC_PI_2);
-                piece(commands, t, Cylinder::new(0.04, 0.006).into(), &black, Transform::from_rotation(flat));
-                piece(commands, t, Sphere::new(0.037).into(), &white, Transform::from_xyz(0.0, 0.0, -0.004).with_scale(Vec3::new(1.0, 1.0, 0.3)));
-                let pupil = piece(commands, t, Cylinder::new(0.018, 0.004).into(), &black, Transform::from_xyz(0.0, -ROLL, -0.015).with_rotation(flat));
-                commands.entity(pupil).insert(Pupil);
-            }
-            Keepsake::Raddle => {
-                let raddle = paint(materials, 0xa6402f, 0.95);
-                // On the end of the lid, beside the stop lamp.
-                let t = token(commands, k, root, at + Vec3::new(0.0, 0.0, 0.0022));
-                let flat = Quat::from_rotation_x(FRAC_PI_2);
-                piece(commands, t, Cylinder::new(0.026, 0.003).into(), &raddle, Transform::from_rotation(flat).with_scale(Vec3::new(1.2, 1.0, 0.75)));
-                piece(commands, t, Cylinder::new(0.01, 0.003).into(), &raddle, Transform::from_xyz(0.032, 0.01, 0.0).with_rotation(flat));
-                piece(commands, t, Cylinder::new(0.007, 0.003).into(), &raddle, Transform::from_xyz(-0.034, -0.012, 0.0).with_rotation(flat));
-            }
-        }
-    }
     let streak = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
     let pale = paint(materials, 0xd6e3da, 0.9);
     let dark = paint(materials, 0x8a8474, 0.9);
@@ -184,34 +131,7 @@ fn towards(from: u32, to: [f32; 3], k: f32) -> Color {
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, (sync, roll).in_set(crate::Stage::Show));
-}
-
-/// The pupil of a googly eye lies wherever down is for the rover just now,
-/// and is thrown about by every bump on the way.
-fn roll(play: Res<crate::Play>, time: Res<Time>, mut pupils: Query<&mut Transform, With<Pupil>>, mut at: Local<(Vec2, Vec2, Vec3)>) {
-    if pupils.is_empty() || !play.game.wear.has(Keepsake::GooglyEye) {
-        return;
-    }
-    let dt = if play.paused || play.waiting { 0.0 } else { play.fixed_dt.unwrap_or(time.delta_secs()).min(0.05) };
-    let rover = &play.game.rover;
-    // What the eye feels, in its own frame: gravity, less however the nose is being thrown.
-    let (place, speed, last) = &mut *at;
-    let accel = if dt > 0.0 { (rover.vel - *last) / dt } else { Vec3::ZERO };
-    *last = rover.vel;
-    let felt = rover.rot.inverse() * (Vec3::NEG_Y * 9.8 - accel.clamp_length_max(30.0));
-    // A disc sliding in a shallow dish: pulled along, a little damped, kept in by the rim.
-    *speed += (Vec2::new(felt.x, felt.y) * 0.35 - *speed * 9.0) * dt;
-    *place += *speed * dt;
-    if place.length() > ROLL {
-        *place = place.normalize() * ROLL;
-        let out = place.normalize();
-        *speed -= out * speed.dot(out).max(0.0) * 1.5;
-    }
-    for mut pupil in &mut pupils {
-        pupil.translation.x = place.x;
-        pupil.translation.y = place.y;
-    }
+    app.add_systems(Update, sync.in_set(crate::Stage::Show));
 }
 
 /// Draw the rover as worn as the game says it is.
@@ -220,15 +140,11 @@ fn sync(
     look: Res<WearLook>,
     mut commands: Commands,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut skins: Query<&mut Visibility, (With<MudSkin>, Without<Token>)>,
-    mut tokens: Query<(&Token, &mut Visibility), Without<MudSkin>>,
+    mut skins: Query<&mut Visibility, With<MudSkin>>,
     scuffs: Single<(Entity, Option<&Children>), With<ScuffRoot>>,
     mut last: Local<(f32, usize, f64)>,
 ) {
     let wear = &play.game.wear;
-    for (token, mut seen) in &mut tokens {
-        seen.set_if_neq(if wear.has(token.0) { Visibility::Inherited } else { Visibility::Hidden });
-    }
     // Mud: only touch the materials when there is a visible step to take.
     let rebuilt = look.is_changed();
     if rebuilt || (wear.mud - last.0).abs() > 0.004 || (wear.mud == 0.0) != (last.0 == 0.0) {

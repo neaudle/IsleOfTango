@@ -37,7 +37,6 @@ fn meet_on(world: World, name: &str, act: Act, off: Vec2, pace: f32) -> Game {
     p.doing = Doing::Walking;
     game.people.push(p);
     game.tasks.push(None);
-    game.sore.push(None);
     game.rover.vel = game.rover.forward() * pace;
     for w in &mut game.rover.wheels {
         w.spin = pace / game.rover.spec.wheel_radius;
@@ -117,11 +116,11 @@ fn nobody_has_eyes_in_the_back_of_their_head() {
     // Parked behind him with nothing running, it might as well not be there.
     let mut game = meet("Maro", BEHIND * 5.0, 0.0);
     let tale = watch(&mut game, IDLE, 6.0);
-    assert!(tale.looked.is_none() && !game.people[0].noticed() && !game.people[0].met, "{tale:?}");
+    assert!(tale.looked.is_none() && !game.people[0].noticed(), "{tale:?}");
     // In front of him it is seen at once.
     let mut game = meet("Maro", AHEAD * 5.0, 0.0);
     let tale = watch(&mut game, IDLE, 1.0);
-    assert!(tale.looked.is_some() && game.people[0].met, "{tale:?}");
+    assert!(tale.looked.is_some(), "{tale:?}");
     // Rolled up on from behind with the motor off, he has no warning worth having.
     let ahead = watch(&mut meet("Maro", AHEAD * 6.0, 3.6), IDLE, 4.0);
     let behind = watch(&mut meet("Maro", BEHIND * 6.0, 3.6), IDLE, 4.0);
@@ -139,7 +138,7 @@ fn a_wall_between_them_hides_it() {
     world.add_obstacle(Obstacle { look: Look::House, centre: Vec3::new(at.x, floor + 1.5, at.y), half: Vec3::new(4.0, 1.5, 0.3), yaw: 0.0, tint: 0 });
     let mut game = meet_on(world, "Maro", Act::Sand, AHEAD * 7.0, 0.0);
     let tale = watch(&mut game, IDLE, 4.0);
-    assert!(tale.looked.is_none() && !game.people[0].met, "{tale:?}");
+    assert!(tale.looked.is_none(), "{tale:?}");
 }
 
 #[test]

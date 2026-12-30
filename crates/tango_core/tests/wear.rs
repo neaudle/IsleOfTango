@@ -2,21 +2,18 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What the rover's body shows of where it has been: dirt off the road,
-//! scrapes off walls, and what people fix to it in thanks.
+//! What the rover's body shows of where it has been: dirt off the road
+//! and scrapes off walls.
 
 use crate::shared_island as island;
 use tango_core::game::events::MotionEvent::{Knock, Scuffed};
-use tango_core::game::events::PeopleEvent::Gifted;
 use std::sync::Arc;
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::inspect::{self, Subject};
 use tango_core::island;
-use tango_core::ledger::Deed;
 use tango_core::people::heading_to;
 use tango_core::rover::Controls;
-use tango_core::wear::Keepsake;
 use tango_core::weather::Sky;
 use tango_core::world::{Look, Surface, World};
 
@@ -113,35 +110,4 @@ fn driving_into_a_house_leaves_a_scrape_on_the_nose_for_good() {
     let mut again = game_at(island::START, 0.0);
     again.load(&text).unwrap();
     assert_eq!(again.wear.scuffs, before);
-}
-
-#[test]
-fn everybody_with_a_keepsake_can_get_round_the_rover_to_put_it_on() {
-    // Parked on each side of each of them in turn, with their reason already in the book.
-    for k in tango_core::wear::KEEPSAKES {
-        for offset in [Vec2::new(0.0, -2.2), Vec2::new(2.2, 0.0), Vec2::new(0.0, 2.2), Vec2::new(-2.2, 0.0)] {
-            let mut game = game_at(island::START, 0.0);
-            game.clock = 13.0 * 3600.0 + 2.0 * 86_400.0;
-            game.sail();
-            tango_core::people::settle(&mut game.people, &game.world, game.clock);
-            let who = k.who();
-            if k == Keepsake::Raddle {
-                game.ledger.write(game.clock, Vec2::ZERO, Deed::Herded(0));
-            }
-            if k == Keepsake::BathToken {
-                game.ledger.write(game.clock, Vec2::ZERO, Deed::SpringFreed);
-            }
-            if k == Keepsake::GooglyEye {
-                game.ledger.write(game.clock, Vec2::ZERO, Deed::Peered(who));
-            }
-            let at = game.people[who].at() + offset;
-            if game.world.ground(at.x, at.y).water.is_some() || game.world.obstacles_near(at.x, at.y).any(|o| o.to_local(Vec3::new(at.x, o.centre.y, at.y)).abs().cmplt(o.half + 2.0).all()) {
-                continue;
-            }
-            game.place_rover(at, 0.7);
-            let seen = run(&mut game, IDLE, 45.0);
-            assert!(seen.contains(&Event::People(Gifted(who))), "{} from {offset}: {:?} at {} rover {} spot {}", game.people[who].name, game.people[who].doing, game.people[who].pos, game.rover.pos, game.rover.pos + game.rover.rot * k.mount(&game.rover.spec));
-            assert!(game.wear.has(k) && !game.rover.tipped());
-        }
-    }
 }

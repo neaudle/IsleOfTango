@@ -8,7 +8,6 @@
 //! The deck's place is part of the world it belongs to, so every test here
 //! builds an island of its own.
 
-use tango_core::game::events::ExplorationEvent::Found;
 use std::f32::consts::FRAC_PI_2;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::ferry::{self, CROSSING, Ferry, SAILINGS, TURNAROUND};
@@ -116,8 +115,6 @@ fn a_rover_drives_on_at_the_slip_rides_the_deck_over_and_drives_off_on_the_far_i
     seen.extend(run(&mut game, idle(), 2.0));
     let here = game.rover.pos;
     assert!(here.x > island::SLIP_EAST.x + 6.0 && !game.on_ferry() && !game.rover.flooded, "ashore on the east island at {here:?}");
-    let landing = game.world.place_named(island::EAST_SLIP).unwrap();
-    assert!(seen.contains(&Event::Exploration(Found(landing))), "the landing counts as found");
 }
 
 #[test]
@@ -180,7 +177,7 @@ fn the_skipper_keeps_to_the_deck_all_day_and_the_shepherd_meets_the_afternoon_bo
             over: 0.0,
             plight: None,
             gesture: None,
-            chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0,
+            chores: &[], tasks: &[], bogged: 0.0,
         };
         tango_core::people::step(&mut game.people, around, dt, &mut events);
         let minute = game.minute_of_day();

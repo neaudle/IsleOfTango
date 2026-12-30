@@ -279,7 +279,7 @@ impl Game {
         for k in 0..self.hearths.piles.len() {
             let p = &self.hearths.piles[k];
             // A hole in the wall comes before firewood, and so does the stall.
-            let free = |i: usize, q: &Resident| self.tasks.get(i).is_some_and(|t| t.is_none()) && self.sore.get(i).is_none_or(|s| s.is_none()) && q.spare() && !q.sheltering && !q.shopping_now(minute);
+            let free = |i: usize, q: &Resident| self.tasks.get(i).is_some_and(|t| t.is_none()) && q.spare() && !q.sheltering && !q.shopping_now(minute);
             if let Some((_, spot)) = p.block
                 && p.rounds > 0.0
                 && p.wood < FULL - 0.1

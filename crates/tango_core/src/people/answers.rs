@@ -6,7 +6,7 @@
 //! its lamps, and of the state they see it in, and how they let it know.
 
 use super::*;
-use crate::game::events::PeopleEvent::{Answered, Met};
+use crate::game::events::PeopleEvent::Answered;
 use crate::gesture::BODY_RANGE;
 
 /// What somebody does about a rover that hails them.
@@ -18,7 +18,7 @@ pub enum Answer {
     Point,
     /// No idea.
     Shrug,
-    /// An arm out at the hole in their wall, and a look back at the rover.
+    /// An arm out at what the rover has just broken, and a look back at it.
     Blame,
     /// A nod, and over they come with their crank pack.
     Charge,
@@ -42,7 +42,7 @@ pub struct Plight {
 /// How long an answer keeps them from their work, s.
 const ANSWER: f32 = 2.4;
 pub(super) const POINT: f32 = 3.6;
-/// How long it stays on their face when a rover has been through their wall, s.
+/// How long it stays on their face when a rover has broken something of theirs, s.
 const CROSS: f32 = 9.0;
 /// A rover with less than this in its battery is plainly running flat.
 pub const LOW: f32 = 0.3;
@@ -63,18 +63,13 @@ impl Asked {
 
 impl Resident {
     /// A nod can travel with a job. Only stop and face the rover when free.
-    fn answer(&mut self, me: usize, answer: Answer, clock: f64, events: &mut Vec<Event>) {
+    fn answer(&mut self, me: usize, answer: Answer, events: &mut Vec<Event>) {
         match answer {
             Answer::Wave => self.wave = 1.8,
             Answer::Nod | Answer::Charge => self.nod = 1.4,
             Answer::Shrug => self.shrug = 1.9,
             Answer::Blame => self.cross = CROSS,
             Answer::Point | Answer::Post(_) => {}
-        }
-        if !self.met {
-            self.met = true;
-            self.greeted = clock;
-            events.push(Event::People(Met(me)));
         }
         if self.free() {
             self.doing = if answer == Answer::Charge { Doing::ToCharge } else { Doing::Answering(0.0) };
@@ -84,48 +79,36 @@ impl Resident {
     }
 
     /// They saw the rover break something of theirs. An arm out at where it
-    /// was, and no wave for the next few hours. One breakage, one telling.
-    pub(crate) fn saw_broken(&mut self, me: usize, at: Vec3, clock: f64, events: &mut Vec<Event>) {
+    /// was. One breakage, one telling.
+    pub(crate) fn saw_broken(&mut self, me: usize, at: Vec3, events: &mut Vec<Event>) {
         let telling = self.cross > 0.0;
-        self.greeted = clock;
         self.wave = 0.0;
         if telling {
             self.cross = CROSS;
         } else {
             self.point = self.free().then_some(at);
-            self.answer(me, Answer::Blame, clock, events);
+            self.answer(me, Answer::Blame, events);
         }
     }
 }
 
 /// A wave for a rover that comes by, once every few hours.
-pub(super) fn greet(p: &mut Resident, me: usize, sore: Option<Vec3>, clock: f64, events: &mut Vec<Event>) {
+pub(super) fn greet(p: &mut Resident, clock: f64) {
     if clock - p.greeted <= 3.0 * 3600.0 {
         return;
     }
     p.greeted = clock;
-    if !p.met {
-        p.met = true;
-        events.push(Event::People(Met(me)));
-    }
-    if sore.is_some() {
-        // No wave for the machine that went through their wall.
-        p.point = sore;
-        p.cross = CROSS;
-        p.doing = Doing::Answering(0.0);
-        events.push(Event::People(Answered(me, Answer::Blame)));
-    } else if p.cross == 0.0 {
-        // Nor for one that has just run them down.
+    // None for one that has just run them down.
+    if p.cross == 0.0 {
         p.wave = 2.0;
     }
 }
 
 /// Take in whatever the rover is saying, and make up their mind about it.
-pub(super) fn attend(p: &mut Resident, me: usize, a: &Around, sore: Option<Vec3>, asked: &mut Asked, events: &mut Vec<Event>) {
+pub(super) fn attend(p: &mut Resident, me: usize, a: &Around, asked: &mut Asked, events: &mut Vec<Event>) {
     // Acknowledge a greeting on the way to or from a handoff. Leave
     // the hands and the route alone, and concentrate during the lift.
-    let on_job = sore.is_none()
-        && matches!(p.doing, Doing::Fetching | Doing::Carrying | Doing::ToGift | Doing::ToRover);
+    let on_job = matches!(p.doing, Doing::Fetching | Doing::Carrying | Doing::ToRover);
     let near = a.rover.pos.xz().distance(p.at());
     let Some((gesture, serial)) = a.gesture.filter(|&(g, serial)| serial != p.gestured && g.seen(a.rover, p.pos) && (p.free() || (on_job && near < BODY_RANGE))) else {
         return;
@@ -133,20 +116,14 @@ pub(super) fn attend(p: &mut Resident, me: usize, a: &Around, sore: Option<Vec3>
     p.gestured = serial;
     let far = near > BODY_RANGE;
     // Hailed from close by, they look the machine over and see what it is after.
-    let hailed = gesture != Gesture::Nod && !far && !on_job && sore.is_none() && p.cross == 0.0;
+    let hailed = gesture != Gesture::Nod && !far && !on_job && p.cross == 0.0;
     let seen = a.plight.filter(|_| hailed).and_then(|s| size_up(p, me, a, s, asked));
     let answer = match gesture {
         _ if seen.is_some() => seen,
         // Still cross. Rocking its way out of the wreckage is no hello either.
         _ if p.cross > 0.0 => None,
-        _ if sore.is_some() => {
-            p.point = sore;
-            Some(Answer::Blame)
-        }
         Gesture::Wiggle | Gesture::Flash => Some(if on_job { Answer::Nod } else { Answer::Wave }),
-        // A nod back is for a machine they know. A stranger only watches it rock.
-        Gesture::Nod if p.met => Some(Answer::Nod),
-        Gesture::Nod => None,
+        Gesture::Nod => Some(Answer::Nod),
     };
     match answer {
         // Lamps blinked from down the road: a wave, and back to work.
@@ -155,7 +132,7 @@ pub(super) fn attend(p: &mut Resident, me: usize, a: &Around, sore: Option<Vec3>
             p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
             events.push(Event::People(Answered(me, Answer::Wave)));
         }
-        Some(answer) => p.answer(me, answer, a.clock, events),
+        Some(answer) => p.answer(me, answer, events),
         None => {}
     }
 }

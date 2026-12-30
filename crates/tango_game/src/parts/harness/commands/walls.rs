@@ -54,7 +54,7 @@ fn wall_of(play: &Play, whose: &str) -> Result<(usize, u8, Vec3, Vec3), String> 
         .min_by(|&a, &b| world.obstacles[a].centre.xz().distance(door).total_cmp(&world.obstacles[b].centre.xz().distance(door)))
         .ok_or("they mind no lean-to")?;
     let o = &world.obstacles[ob];
-    let probe = |face: u8| Hole { ob, face, along: 0.0, t: 0.0, kmh: 0.0, keeper: None, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: 1 };
+    let probe = |face: u8| Hole { ob, face, along: 0.0, t: 0.0, kmh: 0.0, keeper: None, seen_by: None, known: None, looked: None, fix: Fix::Open, progress: 0.0, times: 1 };
     let clear = |face: u8| {
         let h = probe(face);
         let (sill, out) = (h.sill(o), h.facing(o).0);

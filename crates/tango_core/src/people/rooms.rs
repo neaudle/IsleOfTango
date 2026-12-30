@@ -544,23 +544,21 @@ impl Resident {
 }
 
 /// A rover outside the glass is worth a look, and once in a while a wave.
-/// True if this is the first they have seen of it.
-pub(super) fn notice(p: &mut Resident, rover: &Rover, world: &World, clock: f64) -> bool {
-    let Some(room) = p.room.as_ref().filter(|r| !r.upstairs) else { return false };
+pub(super) fn notice(p: &mut Resident, rover: &Rover, world: &World, clock: f64) {
+    let Some(room) = p.room.as_ref().filter(|r| !r.upstairs) else { return };
     let lens = rover.pos + Vec3::Y * 0.3;
     let face = company::face(p);
     if face.distance(lens) > NOTICE || rover.vel.length() > 3.0 || !sees_in(&world.obstacles[room.house], lens, face) {
-        return false;
+        return;
     }
     if p.talk.is_none_or(|t| !t.speaking()) {
         p.gaze = Some(lens);
     }
     if clock - p.greeted < 3.0 * 3600.0 || p.cross > 0.0 {
-        return false;
+        return;
     }
     p.greeted = clock;
     p.wave = 2.0;
-    !std::mem::replace(&mut p.met, true)
 }
 
 #[cfg(test)]
@@ -662,7 +660,7 @@ mod tests {
         let mut waved = false;
         for _ in 0..(60 * 20) {
             game.tick(&Controls::default(), 1.0 / 60.0);
-            waved |= game.people.iter().any(|p| p.room.is_some() && p.wave > 0.0 && p.met);
+            waved |= game.people.iter().any(|p| p.room.is_some() && p.wave > 0.0);
         }
         assert!(waved, "somebody in there saw it and waved");
     }

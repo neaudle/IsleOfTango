@@ -39,7 +39,6 @@ fn run_at(name: &str, surface: Surface, grade: f32, from: f32, pace: f32) -> Gam
     p.doing = Doing::Lifting(0.0);
     game.people.push(p);
     game.tasks.push(None);
-    game.sore.push(None);
     game.rover.vel = game.rover.forward() * pace;
     for w in &mut game.rover.wheels {
         w.spin = pace / game.rover.spec.wheel_radius;

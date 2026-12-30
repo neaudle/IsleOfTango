@@ -8,8 +8,6 @@ use glam::{Vec2, Vec3Swizzles};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FlockEvent {
-    /// The rover came close to the sheep for the first time.
-    MetFlock,
     /// The dark ewe took to trailing after the rover, the first time.
     Followed,
     /// A sheep that had strayed is back with the others, with the rover's help.
@@ -20,7 +18,6 @@ impl FlockEvent {
     pub(in crate::game) fn history(self, game: &Game) -> Option<(Deed, Vec2)> {
         let here = game.rover.pos.xz();
         Some(match self {
-            Self::MetFlock => (Deed::MetFlock, here),
             Self::Followed => (Deed::Followed, here),
             Self::Herded(i) => (Deed::Herded(i), here),
         })

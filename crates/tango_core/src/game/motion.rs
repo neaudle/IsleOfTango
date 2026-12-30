@@ -166,7 +166,6 @@ impl Game {
         } else {
             self.push_rover_and_cargo(input);
         }
-        // Milla's mat is under whatever is on the lid, once it is given.
         self.wear.step(&self.rover, if indoors { 0.0 } else { self.sky.rain }, self.sky.wet, self.beat);
     }
 

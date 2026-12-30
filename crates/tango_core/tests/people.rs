@@ -50,7 +50,7 @@ fn everybody_keeps_their_own_day_without_the_rover() {
     let dt = 1.0 / 20.0;
     while game.clock < 28.5 * 3600.0 {
         game.clock += dt as f64 * 30.0;
-        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0 };
+        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], tasks: &[], bogged: 0.0 };
         people::step(&mut game.people, around, dt, &mut events);
         for (i, p) in game.people.iter().enumerate() {
             if let Doing::At(act) = p.doing
@@ -135,7 +135,6 @@ fn a_load_rides_up_from_the_black_sand_to_the_saddle() {
     // last corner, which is the driver's lookout, not the road's.)
     use tango_core::game::Driver;
     let mut game = game_at(island::START, 0.0);
-    let strand = game.world.place_named("Cinder Strand").unwrap();
     let saddle = game.world.place_named("Windy Saddle").unwrap();
     // On the last of the gravel, nose to the hill: the sea is a dozen metres behind.
     game.place_rover(Vec2::new(2643.0, 601.6), 1.77);
@@ -150,7 +149,6 @@ fn a_load_rides_up_from_the_black_sand_to_the_saddle() {
         assert!(!game.rover.flooded && !game.rover.tipped(), "came to grief at {} after {seconds:.0} s", game.rover.pos);
     }
     assert!(driver.arrived(), "stopped at {} after {seconds:.0} s", game.rover.pos);
-    assert!(game.found[strand].is_some() && game.found[saddle].is_some());
     assert!(game.aboard(item), "the box fell off on the way: it is at {}", game.items[item].pos);
 }
 
@@ -226,7 +224,7 @@ fn a_rover_running_flat_can_ask_for_a_charge_and_be_wound_one() {
     game.rover.battery_wh = 0.05 * full;
     let seen = crate::wiggle(&mut game, 2.2);
     let [(_, people::Answer::Post(post))] = answers(&seen)[..] else { panic!("{:?}", answers(&seen)) };
-    assert!(game.world.places[post].charger && game.heard[post]);
+    assert!(game.world.places[post].charger);
     let p = &game.people[ibuki];
     assert!(p.arm_out() > 0.9 && p.forward().xz().dot((game.world.places[post].pos - p.at()).normalize()) > 0.95, "he is not pointing at the post");
     game.people[ibuki].cranked = Some(game.day().wrapping_sub(1));

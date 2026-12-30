@@ -10,13 +10,12 @@
 //! Nothing here knows about the player. A resident with a use for a thing
 //! takes it when it comes within reach, however it got there.
 
-use crate::game::events::PeopleEvent::{Bumped, Met};
+use crate::game::events::PeopleEvent::Bumped;
 use crate::arm::Arm;
 use crate::cargo::Item;
 use crate::game::Event;
 use crate::gesture::Gesture;
 use crate::rover::Rover;
-use crate::wear::Keepsake;
 use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
@@ -182,10 +181,6 @@ pub enum Doing {
     ToRope,
     /// Down at the end of it with the knot: seconds since.
     Roping(f32),
-    /// Going over to a parked rover with something for it.
-    ToGift,
-    /// Down beside it, fixing the thing on.
-    Gifting(f32),
     /// Going over to a rover that says it is running flat, crank pack in hand.
     ToCharge,
     /// Down beside it, winding charge into it: seconds at the crank.
@@ -271,8 +266,6 @@ pub struct Resident {
     /// Where they are pointing, while they answer a question.
     pub point: Option<Vec3>,
     pub carrying: Option<usize>,
-    /// The rover has been close enough to be greeted.
-    pub met: bool,
     /// Whether they know it is there now (see `notice`).
     noticed: notice::Noticed,
     path: Vec<Vec2>,
@@ -293,7 +286,7 @@ pub struct Resident {
     called_out: bool,
     /// Seconds before they try again to reach a rover they could not get round.
     put_off: f32,
-    /// Seconds spent on the way to the rover with a keepsake.
+    /// Seconds spent on the way to the rover.
     on_way: f32,
     /// The day they last wound their crank pack down into a rover. It is
     /// wound up again by the next morning.
@@ -386,7 +379,6 @@ pub struct PersonSave {
     pub name: String,
     pub pos: [f32; 2],
     pub heading: f32,
-    pub met: bool,
     #[serde(default)]
     pub cranked: Option<u32>,
 }
@@ -427,7 +419,6 @@ impl Resident {
             point: None,
             gestured: 0,
             carrying: None,
-            met: false,
             noticed: Default::default(),
             path: Vec::new(),
             target: None,
@@ -703,7 +694,6 @@ impl Resident {
             name: self.name.to_string(),
             pos: at.to_array(),
             heading,
-            met: self.met,
             cranked: self.cranked,
         }
     }
@@ -754,7 +744,6 @@ pub fn settle(people: &mut [Resident], world: &World, clock: f64) {
 impl Resident {
     /// Pick up the day where the save left this resident.
     pub fn restore(&mut self, world: &World, ferry: &crate::ferry::Ferry, population: usize, s: &PersonSave) {
-        self.met = s.met;
         self.cranked = s.cranked;
         let at = Vec2::from(s.pos);
         // Somebody left on the far side of the water is out there still.
@@ -802,24 +791,14 @@ pub struct Around<'a> {
     pub gesture: Option<(Gesture, u32)>,
     /// What there is to carry about today.
     pub chores: &'a [Chore],
-    /// Who has a keepsake for the rover that it does not wear yet.
-    pub owed: &'a [(usize, Keepsake)],
     /// Where a wall of theirs has each of them going, and whether it will
     /// not wait for the weather or the hour.
     pub tasks: &'a [Option<(Spot, bool)>],
-    /// Who is sore at the rover over a hole in their wall, and where it is.
-    pub sore: &'a [Option<Vec3>],
     /// Seconds the rover has spent spinning its wheels and getting nowhere.
     pub bogged: f32,
 }
 
-
 impl Around<'_> {
-    /// The rover is stood on its wheels with nothing the matter.
-    fn standing(&self) -> bool {
-        self.rover.vel.length() < 0.3 && !self.rover.tipped() && !self.rover.flooded && self.over == 0.0
-    }
-
     /// Which day of the island's it is.
     fn today(&self) -> u32 {
         (self.clock / 86_400.0) as u32
@@ -865,7 +844,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
         let p = &mut people[i];
         carry::follow(p, i, a.chores);
         let task = a.tasks.get(i).copied().flatten();
-        let sore = a.sore.get(i).copied().flatten();
         p.wave = (p.wave - dt).max(0.0);
         p.cross = (p.cross - dt).max(0.0);
         p.nod = (p.nod - dt).max(0.0);
@@ -879,9 +857,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
         if p.doing == Doing::Indoors {
             p.gaze = None;
             company::attend(p, other, None);
-            if rooms::notice(p, a.rover, a.world, a.clock) {
-                events.push(Event::People(Met(i)));
-            }
+            rooms::notice(p, a.rover, a.world, a.clock);
             if p.heed.is_some() {
                 p.gaze = p.heed;
             }
@@ -938,10 +914,10 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
         // On or off a bench: nobody drops onto one, or is off it at once.
         let sat = if p.doing == Doing::At(Act::Sit) && p.speed < 0.05 || soak::sits(p) { 1.0 } else { 0.0 };
         p.seat += (sat - p.seat).clamp(-1.7 * dt, 1.3 * dt);
-        if watching && near < 8.5 && (p.free() || p.soaking() && sore.is_none()) {
-            answers::greet(p, i, sore, a.clock, events);
+        if watching && near < 8.5 && (p.free() || p.soaking()) {
+            answers::greet(p, a.clock);
         }
-        answers::attend(p, i, &a, sore, &mut asked, events);
+        answers::attend(p, i, &a, &mut asked, events);
         // Flag it down, unless they are not on waving terms just now.
         if coming && p.cross == 0.0 && p.noticed() && p.free() {
             p.gaze = Some(face);
@@ -952,18 +928,11 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
             }
         }
         p.put_off = (p.put_off - dt).max(0.0);
-        // Something of theirs for a rover that helped, once it is standing
-        // still beside them with nothing else going on.
-        let gift = a.owed.iter().find(|(who, _)| *who == i).map(|(_, k)| *k);
-        if gift.is_some() && near < 9.0 && level && a.standing() && !coming && sore.is_none() && p.cross == 0.0 && p.free() && p.job.is_none() && !p.sheltering && p.put_off == 0.0 && carry::in_reach(p, i, &a).is_none() {
-            p.doing = Doing::ToGift;
-            p.on_way = 0.0;
-        }
         p.reach = None;
         // A child's ordinary way of getting about is half a skip.
         p.hurry = if p.young { 1.4 } else { 1.0 };
         if p.young {
-            let busy = sore.is_some() || p.cross > 0.0 || coming || gift.is_some();
+            let busy = p.cross > 0.0 || coming;
             young::notice(p, &a, busy, &mut taken, dt);
         }
         let crouch = match p.doing {
@@ -981,8 +950,8 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
                 0.0
             }
             Doing::Fetching | Doing::Lifting(_) | Doing::Carrying | Doing::Setting(_) => carry::step(p, i, &mut a, dt, events),
-            Doing::ToRover | Doing::Righting(_) | Doing::ToGift | Doing::Gifting(_) | Doing::ToCharge | Doing::Charging(_) | Doing::ToPush | Doing::Pushing(_) => {
-                help::step(p, i, &mut a, gift, dt, events)
+            Doing::ToRover | Doing::Righting(_) | Doing::ToCharge | Doing::Charging(_) | Doing::ToPush | Doing::Pushing(_) => {
+                help::step(p, i, &mut a, dt, events)
             }
             Doing::Choosing(_) | Doing::Lugging | Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) | Doing::Puffing(_) => shopping::step(p, &mut a, dt),
             Doing::Wrestling(_) | Doing::Shielding(_) => brolly::step(p, i, &mut a, dt, events),

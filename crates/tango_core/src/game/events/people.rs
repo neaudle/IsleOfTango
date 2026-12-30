@@ -9,8 +9,6 @@ use glam::{Vec2, Vec3Swizzles};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PeopleEvent {
-    /// The rover came close enough to a resident to be greeted, the first time.
-    Met(usize),
     /// A resident took a thing into their own hands: who, what.
     Handed(usize, usize),
     /// The rover ran into somebody hard enough to matter.
@@ -21,8 +19,6 @@ pub enum PeopleEvent {
     Righted(usize),
     /// The rover hailed a resident, who answered it: who, how.
     Answered(usize, Answer),
-    /// A resident fixed a keepsake of theirs to the rover: who.
-    Gifted(usize),
     /// A resident wound their crank pack down into the rover's battery: who.
     Charged(usize),
     /// A resident pushed the rover out of where it was spinning its wheels: who.
@@ -36,7 +32,6 @@ impl PeopleEvent {
         let here = game.rover.pos.xz();
         let person_at = |p: usize| game.people[p].pos.xz();
         Some(match self {
-            Self::Met(p) => (Deed::Met(p), person_at(p)),
             Self::Bumped(p) => (Deed::Bumped(p), person_at(p)),
             Self::Floored(p) => (Deed::Floored(p), person_at(p)),
             Self::Righted(p) => (Deed::Righted(p), here),
@@ -44,7 +39,6 @@ impl PeopleEvent {
                 Some(i) => (Deed::Pointed(p, i), person_at(p)),
                 None => return None,
             },
-            Self::Gifted(p) => (Deed::Gifted(p), here),
             Self::Charged(p) => (Deed::Charged(p), here),
             Self::Pushed(p) => (Deed::Pushed(p), here),
             Self::Peered(p) => (Deed::Peered(p), here),

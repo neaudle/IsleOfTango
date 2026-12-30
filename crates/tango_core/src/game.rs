@@ -2,14 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! One running game: the world, the player's rover, the clock and what the
-//! rover has found. The window feeds it controls and draws it. Tests and
+//! One running game: the world, the player's rover and the clock. The window feeds it controls and draws it. Tests and
 //! tools feed it the same controls with no window at all.
 
 mod community;
 pub mod events;
 pub use events::Event;
-mod exploration;
 mod hitch;
 mod history;
 mod motion;
@@ -27,10 +25,10 @@ use crate::island;
 use crate::people::{self, Chore, Resident, Spot};
 use crate::walls::Hole;
 use crate::rover::{Controls, Rover, RoverSpec, STEP};
-use crate::wear::{Keepsake, Wear};
+use crate::wear::Wear;
 use crate::weather::{self, Sky, Weather};
 use crate::world::World;
-use glam::{Vec2, Vec3, Vec3Swizzles};
+use glam::{Vec2, Vec3Swizzles};
 use std::sync::Arc;
 
 /// Sun height at which outdoor lamps switch on.
@@ -45,8 +43,6 @@ pub fn sun_height(minute: f32) -> f32 {
 /// Island seconds per real second: a day lasts 48 minutes.
 pub const TIME_RATE: f64 = 30.0;
 pub const DAY: f64 = 86_400.0;
-/// How close the rover has to come to a signpost to take in its boards, m.
-pub const SIGN_READ: f32 = 14.0;
 
 // Use the same file list for live fields and their saved counterparts.
 // Build each field before moving the world into Game. No section can
@@ -65,10 +61,6 @@ macro_rules! sections {
             pub people: Vec<Resident>,
             /// Island time in seconds since midnight of day 0.
             pub clock: f64,
-            /// For each place, the island time it was first reached.
-            pub found: Vec<Option<f64>>,
-            /// Places a signpost or resident has named, whether or not the rover has been.
-            pub heard: Vec<bool>,
             pub charging: bool,
             pub events: Vec<Event>,
             /// What the rover is saying with its body and its lamps.
@@ -86,12 +78,8 @@ macro_rules! sections {
             /// Where a wall has each keeper going right now, and whether it will
             /// not wait for the weather or the hour.
             pub tasks: Vec<Option<(Spot, bool)>>,
-            /// Who is sore at the rover over a hole, and where the hole is.
-            pub sore: Vec<Option<Vec3>>,
             /// What the rover's body shows of where it has been.
             pub wear: Wear,
-            /// Who has a keepsake to give the rover and has not given it yet.
-            owed: Vec<(usize, Keepsake)>,
             was_over: bool,
             jetty_power: bool,
             /// The rover was on the ferry's deck at the last step.
@@ -141,17 +129,13 @@ macro_rules! sections {
                     sky: Sky::FAIR,
                     holes: Vec::new(),
                     tasks: Vec::new(),
-                    sore: Vec::new(),
                     wear: Wear::worn(&rover.spec),
-                    owed: Vec::new(),
                     was_over: false,
                     ferry,
                     chores: Vec::new(),
                     people,
                     over: 0.0,
                     bogged: 0.0,
-                    found: vec![None; world.places.len()],
-                    heard: vec![false; world.places.len()],
                     items,
                     arm: Arm::stock(&rover),
                     world,
@@ -379,7 +363,6 @@ impl Game {
         if survey {
             self.check_jetty_power();
             self.step_scree();
-            self.survey();
             self.mend_ground();
         }
         self.service_rover();
@@ -429,9 +412,6 @@ impl Game {
         self.take_stock(true);
     }
 
-    pub fn found_count(&self) -> usize {
-        self.found.iter().flatten().count()
-    }
 }
 
 /// A stand-in driver that works the same controls a player has. Automated

@@ -30,13 +30,11 @@ const SECTIONS: &[(&str, Section)] = &[
     ("flock", flock),
     ("otters", otters),
     ("holes", holes),
-    ("logged", logged),
     ("look", look),
     ("wait", wait),
     ("pad", pad),
     ("map", map),
     ("people", people),
-    ("signposted", signposted),
     ("sky", sky),
     ("parts", parts),
     ("truck", truck),
@@ -103,7 +101,7 @@ pub fn summary(play: &Play, did: &str) -> String {
     let r = &play.game.rover;
     let under = r.wheels.iter().find(|w| w.grounded).map(|w| w.surface.name()).unwrap_or("AIR");
     format!(
-        "{did} {}. Rover at {:.1},{:.1} ({:.0} m up) heading {:.0} deg, {:.1} km/h on {under}, {} wheels down{}{}, battery {:.0}%. {} logged.",
+        "{did} {}. Rover at {:.1},{:.1} ({:.0} m up) heading {:.0} deg, {:.1} km/h on {under}, {} wheels down{}{}, battery {:.0}%.",
         crate::hud::clock_text(play),
         r.pos.x,
         r.pos.z,
@@ -114,7 +112,6 @@ pub fn summary(play: &Play, did: &str) -> String {
         if r.tipped() { ", OVER" } else { "" },
         if r.flooded { ", FLOODED" } else { "" },
         r.charge() * 100.0,
-        play.game.found_count(),
     )
 }
 
@@ -216,7 +213,7 @@ fn people(play: &Play) -> Value {
             }
             json!({
                 "says": play.game.words(i),
-                "name": p.name, "position": [p.pos.x, p.pos.y, p.pos.z], "doing": format!("{:?}", p.doing), "met": p.met,
+                "name": p.name, "position": [p.pos.x, p.pos.y, p.pos.z], "doing": format!("{:?}", p.doing),
                 "cross": p.cross,
                 "carrying": p.carrying.is_some(), "metres_away": away,
                 "sheltering": p.sheltering,
@@ -239,7 +236,7 @@ fn truck(play: &Play) -> Value {
     let game = &play.game;
     json!(game.truck.as_ref().map(|t| json!({
         "line": tango_core::truck::line(game), "position": t.pos.to_array(), "speed_kmh": t.speed * 3.6, "aside": t.aside,
-        "wants": t.wants(), "pause": t.pause.map(|p| format!("{p:?}")), "due_min": t.due(game.clock), "met": t.met,
+        "wants": t.wants(), "pause": t.pause.map(|p| format!("{p:?}")), "due_min": t.due(game.clock),
         "rope": t.rope.map(|r| json!({"nose": r.nose, "newtons": r.tension})),
         "seats": t.seats.iter().map(|s| s.map(|i| game.people[i].name)).collect::<Vec<_>>(), "metres_away": t.pos.distance(game.rover.pos),
     })))
@@ -248,7 +245,7 @@ fn truck(play: &Play) -> Value {
 fn flock(play: &Play) -> Value {
     let r = &play.game.rover;
     json!(play.game.flock.as_ref().map(|f| json!({
-        "met": f.met, "followed": f.followed, "penned": f.penned(), "astray": f.astray(),
+        "followed": f.followed, "penned": f.penned(), "astray": f.astray(),
         "centre": f.centre().to_array(), "metres_away": f.centre().distance(r.pos),
         "sheep": f.sheep.iter().filter(|s| s.astray || s.pos.distance(r.pos) < CLOSE).map(|s| json!({
             "position": [s.pos.x, s.pos.z], "doing": format!("{:?}", s.doing), "dark": s.bold, "lamb": s.mother.is_some(),
@@ -269,7 +266,7 @@ fn drift(play: &Play) -> Value {
 fn otters(play: &Play) -> Value {
     let r = &play.game.rover;
     json!(play.game.otters.as_ref().map(|o| json!({
-        "met": o.met, "came": o.came, "metres_away": o.cove.middle.distance(bevy::math::Vec2::new(r.pos.x, r.pos.z)),
+        "came": o.came, "metres_away": o.cove.middle.distance(bevy::math::Vec2::new(r.pos.x, r.pos.z)),
         "all": o.all.iter().map(|a| json!({"position": [a.pos.x, a.pos.y], "doing": format!("{:?}", a.doing), "bold": a.bold})).collect::<Vec<_>>(),
     })))
 }
@@ -308,24 +305,13 @@ fn look(play: &Play) -> Value {
     }))
 }
 
-fn signposted(play: &Play) -> Value {
-    let game = &play.game;
-    game.heard.iter().enumerate().filter(|(i, h)| **h && game.found[*i].is_none()).map(|(i, _)| game.world.places[i].name).collect()
-}
-
-fn logged(play: &Play) -> Value {
-    let game = &play.game;
-    game.found.iter().enumerate().filter(|(_, t)| t.is_some()).map(|(i, _)| game.world.places[i].name).collect()
-}
-
-/// What the rover's body shows: dirt, scrapes and keepsakes.
+/// What the rover's body shows: dirt and scrapes.
 fn wear(play: &Play) -> Value {
     let game: &Game = &play.game;
     let wear = &game.wear;
     json!({
         "mud": wear.mud,
         "scuffs": wear.scuffs.iter().map(|s| json!({"on": tango_core::wear::Wear::side(&game.rover.spec, s), "kmh": s.kmh})).collect::<Vec<_>>(),
-        "keepsakes": wear.gifts.iter().map(|g| json!({"from": game.people[g.what.who()].name, "what": g.what.name()})).collect::<Vec<_>>(),
     })
 }
 
@@ -337,7 +323,7 @@ fn holes(play: &Play) -> Value {
             json!({
                 "in": tango_core::walls::name(game, h.ob), "kmh": h.kmh,
                 "keeper": h.keeper.map(|k| game.people[k].name), "seen_by": h.seen_by.map(|k| game.people[k].name),
-                "known": h.known.is_some(), "looked": h.looked.is_some(), "sore": h.sore(), "brought": h.brought,
+                "known": h.known.is_some(), "looked": h.looked.is_some(),
                 "state": match h.fix { tango_core::walls::Fix::Open => "open", tango_core::walls::Fix::Boards { .. } => "boards", tango_core::walls::Fix::Mended { .. } => "mended" },
                 "progress": h.progress, "at": h.foot(&game.world).to_array(),
             })

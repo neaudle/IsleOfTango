@@ -3,9 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 |game, about, it, name, near| {
-    MetFlock
-        => about == Subject::Rover,
-        "you met Sorrel's flock".into();
     /// The dark ewe took to following the rover.
     Followed
         => about == Subject::Rover || matches!(about, Subject::Sheep(i) if game.flock.as_ref().is_some_and(|f| f.sheep[i].bold)),

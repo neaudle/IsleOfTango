@@ -7,9 +7,8 @@
 //! tests make real journeys.
 
 use crate::shared_island as island;
-use tango_core::game::events::ExplorationEvent::Found;
 use std::sync::Arc;
-use tango_core::game::{Driver, Event, Game};
+use tango_core::game::{Driver, Game};
 use tango_core::glam::Vec2;
 use tango_core::island;
 use tango_core::rover::{Controls, RoverSpec};
@@ -158,7 +157,7 @@ fn the_crane_pushes_a_fallen_rover_back_onto_its_wheels() {
 }
 
 #[test]
-fn the_drive_to_the_jetty_logs_it_and_a_save_brings_the_moment_back() {
+fn the_drive_to_the_jetty_and_a_save_brings_the_moment_back() {
     let mut game = Game::in_world(island(), island::START, island::START_HEADING);
     let jetty = game.world.place_named("Saltgrass Jetty").unwrap();
     let mut driver = Driver::to(&game.world, &game.rover, game.world.places[jetty].pos, 4.0);
@@ -179,8 +178,6 @@ fn the_drive_to_the_jetty_logs_it_and_a_save_brings_the_moment_back() {
         game.rover.wheels.iter().map(|w| (w.grounded, w.surface, w.spin)).collect::<Vec<_>>(),
         driver.path.get(driver.next)
     );
-    assert!(game.found[jetty].is_some(), "the jetty should count as found");
-    assert!(game.events.contains(&Event::Exploration(Found(jetty))));
     assert!(!game.rover.tipped());
 
     let saved = game.save();
@@ -190,9 +187,8 @@ fn the_drive_to_the_jetty_logs_it_and_a_save_brings_the_moment_back() {
     assert!(later.rover.pos.distance(pos) < 1e-3);
     assert_eq!(later.clock, clock);
     assert_eq!(later.rover.battery_wh, charge);
-    assert!(later.found[jetty].is_some());
     assert!(later.load("{}").is_err(), "rubbish must be refused");
-    assert!(later.found[jetty].is_some(), "a refused load changes nothing");
+    assert_eq!(later.clock, clock, "a refused load changes nothing");
 }
 
 #[test]
@@ -241,7 +237,6 @@ fn the_saddle_road_carries_a_stock_rover_up_the_mountain_and_costs_battery() {
         seconds += 1.0 / 60.0;
     }
     assert!(driver.arrived(), "stopped at {:?} after {seconds} s", game.rover.pos);
-    assert!(game.found[saddle].is_some());
     assert!(game.rover.pos.y - start > 100.0, "the saddle is a real climb");
     assert!(!game.rover.tipped());
     let used = full - game.rover.battery_wh;

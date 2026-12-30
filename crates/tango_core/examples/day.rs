@@ -38,7 +38,7 @@ fn main() {
         game.clock += dt as f64 * 30.0;
         game.sail();
         game.step_truck(&Default::default(), dt);
-        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0 };
+        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], tasks: &[], bogged: 0.0 };
         people::step(&mut game.people, around, dt, &mut events);
         let at = format!("{:02}:{:02}", (game.clock / 3600.0) as u32, (game.clock / 60.0) as u32 % 60);
         for (i, p) in game.people.iter().enumerate() {

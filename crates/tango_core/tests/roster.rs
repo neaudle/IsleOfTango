@@ -19,28 +19,24 @@ struct Told {
     game: Game,
     tote: usize,
     tote_at: Vec3,
-    tarn: usize,
     shed: usize,
 }
 
-/// A game with some history in it: a thing moved and ridden, somebody
-/// met, a place found and a hole in Tove's lean-to.
+/// A game with some history in it: a thing moved and ridden, directions
+/// and a hole in Tove's lean-to.
 fn told() -> Told {
     let mut game = Game::in_world(island(), island::START, island::START_HEADING);
     let tote = island::tagged(&game.items, "jetty-tote").unwrap();
     let box_a = island::tagged(&game.items, "yard-box-a").unwrap();
-    let tarn = game.world.place_named("Mirror Tarn").unwrap();
     let at = game.rover.pos + game.rover.forward() * 3.0;
     let tote_at = Vec3::new(at.x, game.world.height(at.x, at.z) + game.items[tote].half.y, at.z);
     game.items[tote].pos = tote_at;
     game.ledger.rides[tote] = 123.0;
-    game.people[island::KAEDE].met = true;
     let here = game.rover.pos.xz();
     for deed in [
         Deed::Lifted(tote),
         Deed::Handed(island::TOVE, box_a),
-        Deed::Found(tarn),
-        Deed::Met(island::KAEDE),
+        Deed::Directed(island::TOVE, game.world.place_named("Mirror Tarn").unwrap()),
         Deed::Tipped,
     ] {
         game.ledger.write(game.clock, here, deed);
@@ -56,7 +52,7 @@ fn told() -> Told {
         .0;
     game.break_wall(shed, 3, 0.3, 20.0).unwrap();
     assert!(game.ledger.entries.iter().any(|e| matches!(e.deed, Deed::Broke(0, _))));
-    Told { game, tote, tote_at, tarn, shed }
+    Told { game, tote, tote_at, shed }
 }
 
 fn same_story(was: &Told, text: &str) {
@@ -68,8 +64,6 @@ fn same_story(was: &Told, text: &str) {
     assert_eq!(later.ledger.entries, was.game.ledger.entries, "every line still names who and what it did");
     assert!(later.items[was.tote].pos.distance(was.tote_at) < 1e-3, "the tote is where it was left");
     assert_eq!(later.ledger.rides[was.tote], 123.0);
-    assert!(later.people[island::KAEDE].met && !later.people[island::BRAM].met);
-    assert!(later.found[was.tarn].is_none(), "a line in the book is not a visit");
     assert_eq!(later.holes.len(), 1);
     assert_eq!(later.holes[0].ob, was.shed, "the hole is in the wall it was made in");
     assert_eq!(later.holes[0].keeper, was.game.holes[0].keeper);
@@ -90,7 +84,7 @@ fn a_save_from_an_island_that_counted_differently_keeps_its_story_straight() {
     let mut save: Value = serde_json::from_str(&was.game.save()).unwrap();
     let front = |list: &mut Value, v: Value| list.as_array_mut().unwrap().insert(0, v);
     front(&mut save["items"], json!({"tag": "long-gone", "kind": "Parcel", "pos": [1.0, 2.0, 3.0], "rot": [0.0, 0.0, 0.0, 1.0], "vel": [0.0, 0.0, 0.0], "ang": [0.0, 0.0, 0.0]}));
-    front(&mut save["people"], json!({"name": "Nobody", "pos": [0.0, 0.0], "heading": 0.0, "met": true}));
+    front(&mut save["people"], json!({"name": "Nobody", "pos": [0.0, 0.0], "heading": 0.0}));
     front(&mut save["places"], json!("Nowhere"));
     // A hole in a shed that has since been pulled down.
     let mut hole = save["holes"][0].clone();
@@ -114,8 +108,7 @@ fn a_save_from_an_island_that_counted_differently_keeps_its_story_straight() {
             deed: match e.deed {
                 Deed::Lifted(i) => Deed::Lifted(i + 1),
                 Deed::Handed(p, i) => Deed::Handed(p + 1, i + 1),
-                Deed::Found(p) => Deed::Found(p + 1),
-                Deed::Met(p) => Deed::Met(p + 1),
+                Deed::Directed(p, place) => Deed::Directed(p + 1, place + 1),
                 Deed::Broke(h, kmh) => Deed::Broke(h + 1, kmh),
                 Deed::Noticed(p, h) => Deed::Noticed(p + 1, h + 1),
                 Deed::Tipped => Deed::Tipped,
@@ -126,7 +119,7 @@ fn a_save_from_an_island_that_counted_differently_keeps_its_story_straight() {
         .collect();
     // What that island remembered about its strangers.
     let about = |deed| Entry { deed, ..entries[0] };
-    for deed in [Deed::Lifted(0), Deed::Handed(0, 3), Deed::Handed(2, 0), Deed::Found(0), Deed::Broke(0, 30.0), Deed::Noticed(1, 0)] {
+    for deed in [Deed::Lifted(0), Deed::Handed(0, 3), Deed::Handed(2, 0), Deed::Directed(1, 0), Deed::Broke(0, 30.0), Deed::Noticed(1, 0)] {
         shifted.insert(2, about(deed));
     }
     save["ledger"]["entries"] = serde_json::to_value(&shifted).unwrap();

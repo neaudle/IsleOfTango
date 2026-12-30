@@ -14,7 +14,7 @@
 //! They are wild. Nobody keeps them, and nothing they do is for the driver.
 
 use crate::game::Event;
-use crate::game::events::OttersEvent::{Came, MetOtters};
+use crate::game::events::OttersEvent::Came;
 use crate::gesture::Gesture;
 use crate::people::heading_to;
 use crate::rover::Rover;
@@ -103,8 +103,6 @@ pub struct Otter {
 pub struct Otters {
     pub cove: Cove,
     pub all: Vec<Otter>,
-    /// The rover has been near enough to see them.
-    pub met: bool,
     /// One of them has been in to look at it.
     pub came: bool,
     /// Seconds a rover has stood quietly on their beach.
@@ -117,7 +115,6 @@ pub struct Otters {
 
 #[derive(Clone, Copy, Default, Serialize, Deserialize)]
 pub struct Saved {
-    met: bool,
     came: bool,
 }
 
@@ -135,15 +132,15 @@ impl Otters {
                 Otter { pos: at, heading, doing: Doing::Resting, left: 4.0 + 5.0 * i as f32, size, pup: i == 2, bold: i == 5, home: at, to: at, wary: false }
             })
             .collect();
-        Some(Otters { cove, all, met: false, came: false, still: 0.0, bored: 0.0, gestured: 0, seed: 77 })
+        Some(Otters { cove, all, came: false, still: 0.0, bored: 0.0, gestured: 0, seed: 77 })
     }
 
     pub fn save(&self) -> Saved {
-        Saved { met: self.met, came: self.came }
+        Saved { came: self.came }
     }
 
     pub fn restore(&mut self, was: Saved) {
-        (self.met, self.came) = (was.met, was.came);
+        self.came = was.came;
     }
 
     pub fn at(&self, i: usize) -> Vec3 {
@@ -171,10 +168,6 @@ impl Otters {
         let rover_at = rover.pos.xz();
         let gap = rover_at.distance(self.cove.middle);
         let pace = rover.vel.xz().length();
-        if !self.met && gap < 26.0 && !night {
-            self.met = true;
-            events.push(Event::Otters(MetOtters));
-        }
         self.bored = (self.bored - dt).max(0.0);
         let quiet = pace < 0.15 && gap < NOTICED && !rover.flooded && !rover.tipped();
         self.still = if quiet { self.still + dt } else { 0.0 };

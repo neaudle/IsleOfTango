@@ -78,7 +78,7 @@ pub(crate) fn hands_on(p: &Resident) -> bool {
     balance::loose(p)
         || p.with_truck()
         || p.carrying.is_some()
-        || matches!(p.doing, Doing::Kicking(_) | Doing::Lifting(_) | Doing::Setting(_) | Doing::Choosing(_) | Doing::Fumbling(_) | Doing::Scooping(_) | Doing::Righting(_) | Doing::Gifting(_) | Doing::Charging(_) | Doing::Pushing(_))
+        || matches!(p.doing, Doing::Kicking(_) | Doing::Lifting(_) | Doing::Setting(_) | Doing::Choosing(_) | Doing::Fumbling(_) | Doing::Scooping(_) | Doing::Righting(_) | Doing::Charging(_) | Doing::Pushing(_))
 }
 
 fn touching(p: &Resident, rover: &Rover) -> bool {

@@ -3,11 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What a neighbour does for a rover with their own two hands: tips it back
-//! onto its wheels, winds some charge into it, puts their weight behind it
-//! when it is stuck, and fixes something of theirs on it by way of thanks.
+//! onto its wheels, winds some charge into it, and puts their weight behind
+//! it when it is stuck.
 
 use super::*;
-use crate::game::events::PeopleEvent::{Charged, Gifted, Pushed, Righted};
+use crate::game::events::PeopleEvent::{Charged, Pushed, Righted};
 
 /// What one winding of a crank pack puts back, Wh, and the seconds at the
 /// crank it takes. Two fifths of a stock battery: enough to reach a post.
@@ -58,7 +58,7 @@ fn push_panel(rover: &Rover, way: f32) -> (Vec3, Vec2) {
 
 /// Busy with the machine itself, so nothing it does will be news to them.
 pub(super) fn hands_on(p: &Resident) -> bool {
-    matches!(p.doing, Doing::ToRover | Doing::Righting(_) | Doing::Gifting(_) | Doing::Charging(_) | Doing::Pushing(_))
+    matches!(p.doing, Doing::ToRover | Doing::Righting(_) | Doing::Charging(_) | Doing::Pushing(_))
 }
 
 /// Whoever is nearest goes to a rover that is lying over or spinning its wheels.
@@ -78,13 +78,13 @@ pub(super) fn call(people: &mut [Resident], a: &Around) {
         people[i].doing = Doing::ToRover;
     }
     // And one puts both hands to a rover that is spinning its wheels on the
-    // spot. Nobody who is sore at it over a wall, and not through the rain.
+    // spot, though not through the rain.
     let r = &*a.rover;
     let stuck = a.bogged > BOGGED && !r.tipped() && !r.flooded && a.arm.bite.is_none() && r.throttle.abs() > 0.3;
     if stuck
         && !people.iter().any(|p| matches!(p.doing, Doing::ToPush | Doing::Pushing(_)))
-        && let Some(i) = nearest(people, r.pos, &|i, p| {
-            !p.sheltering && p.put_off == 0.0 && (p.pos.y - r.pos.y).abs() < 4.0 && a.sore.get(i).copied().flatten().is_none()
+        && let Some(i) = nearest(people, r.pos, &|_, p| {
+            !p.sheltering && p.put_off == 0.0 && (p.pos.y - r.pos.y).abs() < 4.0
         })
     {
         let p = &mut people[i];
@@ -125,9 +125,8 @@ fn work_at(p: &mut Resident, spot: Vec3, dt: f32) -> (f32, bool) {
     (crouch, (p.crouch - crouch).abs() < 0.12)
 }
 
-/// One step of any of it, `gift` being what they mean to give it, if
-/// anything. Returns how far down they are.
-pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, gift: Option<Keepsake>, dt: f32, events: &mut Vec<Event>) -> f32 {
+/// One step of any of it. Returns how far down they are.
+pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events: &mut Vec<Event>) -> f32 {
     match p.doing {
         Doing::ToRover => {
             let r = &*a.rover;
@@ -150,41 +149,6 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, gift: Option<Kee
     let near = a.rover.pos.xz().distance(p.at());
     let steady = a.rover.vel.length() < 0.6 && !a.rover.flooded;
     match p.doing {
-        Doing::ToGift => {
-            p.on_way += dt;
-            match gift {
-                // Something is in the way that they cannot get round. Later, then.
-                Some(_) if p.on_way > 14.0 => {
-                    p.put_off = 25.0;
-                    p.doing = Doing::Pause(0.0);
-                }
-                Some(k) if a.standing() && near < 14.0 => {
-                    // Round to whichever side of it the thing goes on.
-                    let spot = a.rover.pos + a.rover.rot * k.mount(&a.rover.spec);
-                    if beside(p, a, spot, (spot - a.rover.pos).xz().normalize_or_zero(), dt) {
-                        p.doing = Doing::Gifting(0.0);
-                    }
-                }
-                // It drove off before they got there. Another time.
-                _ => p.doing = Doing::Pause(0.0),
-            }
-            0.0
-        }
-        Doing::Gifting(t) => {
-            p.speed = 0.0;
-            let Some(k) = gift.filter(|_| a.rover.vel.length() < 0.6 && near < 2.2) else {
-                p.doing = Doing::Pause(0.0);
-                return 0.0;
-            };
-            let (crouch, ready) = work_at(p, a.rover.pos + a.rover.rot * k.mount(&a.rover.spec), dt);
-            p.doing = Doing::Gifting(t + if ready { dt } else { 0.0 });
-            if t > 2.2 {
-                events.push(Event::People(Gifted(me)));
-                // Stand back and look at it.
-                p.doing = Doing::Thanking(0.0);
-            }
-            crouch
-        }
         Doing::ToCharge => {
             p.on_way += dt;
             let spot = a.rover.pos + a.rover.rot * socket(&a.rover.spec);

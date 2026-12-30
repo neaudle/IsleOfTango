@@ -8,15 +8,10 @@
 //! one of the old ones if not. Everybody leaves off talking to listen,
 //! somebody calls out in the middle, and it ends in a laugh. By the last
 //! line of a piece of news the whole room knows it, and takes it home.
-//!
-//! An old one is mostly about somewhere, and a rover at the window that has
-//! never heard of the place pencils it in on its map.
 
 use super::{Take, about_rover, draw, party, take};
-use crate::game::events::ExplorationEvent::Overheard;
-use crate::game::{Event, Game};
+use crate::game::Game;
 use crate::icon::Icon;
-use crate::island;
 use crate::ledger::Entry;
 use crate::people::{Tale, rooms};
 use glam::Vec3;
@@ -40,69 +35,56 @@ pub enum Telling {
 
 /// The third line is somebody else's.
 struct Yarn {
-    place: Option<&'static str>,
     lines: [&'static str; Tale::LINES as usize],
     icons: [Icon; Tale::LINES as usize],
 }
 
 const YARNS: [Yarn; 12] = [
     Yarn {
-        place: Some(island::SOUND),
         lines: ["I shouted my own name up the Long Sound.", "It came back off the mountain, clear as you like.", "They always do that.", "It said, \"She's not in.\"", "I left a message."],
         icons: [Icon::Water, Icon::Peak, Icon::Laugh, Icon::Exclaim, Icon::Heart],
     },
     Yarn {
-        place: Some(island::GANNET_NECK),
         lines: ["I had my sandwiches on Gannet Neck.", "One boot in the sound and one in the ocean.", "Nobody's legs are that long!", "They were by the time I'd finished.", "I've had to let my trousers down."],
         icons: [Icon::Water, Icon::Exclaim, Icon::Bang, Icon::Laugh, Icon::Heart],
     },
     Yarn {
-        place: Some(island::LONG_BAR),
         lines: ["You know the Long Bar, over past Ramsfold?", "I walked out there all day. Dying for a pint.", "Oh, you never.", "Four hundred metres of sand, and not a stool on it.", "Lovely view, mind. Terrible service."],
         icons: [Icon::Water, Icon::Question, Icon::Laugh, Icon::Bang, Icon::Heart],
     },
     Yarn {
-        place: Some("Mirror Tarn"),
         lines: ["I dropped my good spoon in Mirror Tarn once.", "So I leaned right out to look for it.", "You never went in!", "I'd say the tarn came up and got me.", "And I climbed out with two spoons."],
         icons: [Icon::Water, Icon::Exclaim, Icon::Laugh, Icon::Water, Icon::Heart],
     },
     Yarn {
-        place: Some("Lantern Point"),
         lines: ["There's a hum out at Lantern Point, under the old mast.", "I sat up a whole night to find out what it was.", "Was it the wind?", "It was me. I hum.", "Nobody had ever said."],
         icons: [Icon::Mast, Icon::Question, Icon::Rain, Icon::Exclaim, Icon::Laugh],
     },
     Yarn {
-        place: Some("Windy Saddle"),
         lines: ["I wore a new hat up to Windy Saddle.", "The wind had it before I'd sat down.", "Did you ever get it back?", "A fortnight on. It came down my chimney.", "Fits better than it did."],
         icons: [Icon::Peak, Icon::Bang, Icon::Question, Icon::Flame, Icon::Heart],
     },
     Yarn {
-        place: Some("Cinder Strand"),
         lines: ["I found a boot on Cinder Strand. Good boot.", "Next week, there's the other one. Same size.", "Did they fit?", "Lovely. Week after that, a bottle, with a note in it.", "\"Please send back boots.\""],
         icons: [Icon::Water, Icon::Exclaim, Icon::Question, Icon::Parcel, Icon::Laugh],
     },
     Yarn {
-        place: Some(island::HUT),
         lines: ["I got lost in the fog, and came on Halfway Hut.", "Burned the wood, so I split more for whoever was next.", "And who was next?", "Me. I'd gone round in a circle.", "Best laid stove I ever walked in on."],
         icons: [Icon::Hut, Icon::Flame, Icon::Question, Icon::Exclaim, Icon::Heart],
     },
     Yarn {
-        place: Some("The Kettle"),
         lines: ["My gran said you must never be rude to the Kettle.", "So I went up there and called it a bucket.", "You did not!", "Down came the cloud. I walked home backwards.", "I call it sir now."],
         icons: [Icon::Peak, Icon::Exclaim, Icon::Bang, Icon::Rain, Icon::Laugh],
     },
     Yarn {
-        place: Some(island::JETTY),
         lines: ["An otter had my lunch, down on the jetty.", "So the next day I took two lunches.", "Soft, that's what you are.", "It brought another otter.", "I'm making four now. I don't get any."],
         icons: [Icon::Jetty, Icon::Fish, Icon::Laugh, Icon::Exclaim, Icon::Heart],
     },
     Yarn {
-        place: None,
         lines: ["I gave up my seat on the ferry for a ewe.", "She sat down in it. I swear to you, she sat.", "What did they say on deck?", "\"Evening, madam.\" To her, mind, not me.", "I stood the whole way over."],
         icons: [Icon::Boat, Icon::Sheep, Icon::Question, Icon::Heart, Icon::Laugh],
     },
     Yarn {
-        place: Some("Windy Saddle"),
         lines: ["My cousin built a cooler with six wheels.", "Up Windy Saddle, loaded like a cart. Never even slowed.", "And down again?", "Down the Goat Track it came home on four.", "The other two are lying under the steep bit yet."],
         icons: [Icon::Rover, Icon::Peak, Icon::Question, Icon::Bang, Icon::Laugh],
     },
@@ -132,7 +114,7 @@ impl Game {
             told.remove(0);
         }
         told.push((teller, what));
-        self.people[teller].tale = Some(Tale { what, other, t: 0.0, look: None, noted: false });
+        self.people[teller].tale = Some(Tale { what, other, t: 0.0, look: None });
     }
 
     /// Who gets up next in a room of these people, and with what.
@@ -196,20 +178,7 @@ impl Game {
                     t.look = look;
                 }
             }
-            Telling::Yarn(y) => {
-                if let Some(j) = YARNS[y].place.and_then(|name| self.world.place_named(name))
-                    && by
-                    && tale.beat() > 0
-                    && !self.heard[j]
-                    && self.found[j].is_none()
-                {
-                    self.heard[j] = true;
-                    if let Some(t) = &mut self.people[i].tale {
-                        t.noted = true;
-                    }
-                    self.events.push(Event::Exploration(Overheard(i, j)));
-                }
-            }
+            Telling::Yarn(_) => {}
         }
     }
 
@@ -276,14 +245,6 @@ mod tests {
         game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
         let house = taproom::find(&game.world).expect("Saltgrass has a pub");
         (game, house)
-    }
-
-    #[test]
-    fn everywhere_an_old_story_happened_is_on_the_map() {
-        let game = Game::new(42);
-        for name in YARNS.iter().filter_map(|y| y.place) {
-            assert!(game.world.place_named(name).is_some(), "there is no {name}");
-        }
     }
 
     #[test]

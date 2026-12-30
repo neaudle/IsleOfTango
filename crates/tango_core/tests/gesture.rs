@@ -7,7 +7,7 @@
 //! and answered by whoever was placed to see.
 
 use crate::shared_island as island;
-use tango_core::game::events::PeopleEvent::{Answered, Met};
+use tango_core::game::events::PeopleEvent::Answered;
 use tango_core::game::{Event, Game};
 use tango_core::gesture::Gesture;
 use tango_core::glam::Vec2;
@@ -61,10 +61,9 @@ fn beside(name: &str, offset: Vec2, turn: f32) -> (Game, usize) {
 }
 
 #[test]
-fn a_rocked_rover_gets_a_nod_from_somebody_who_knows_it() {
+fn a_rocked_rover_gets_a_nod() {
     // Side on to Tove: a body can be read from any side.
     let (mut game, tove) = beside("Tove", Vec2::new(4.0, 0.0), 1.57);
-    assert!(game.people[tove].met, "she waved it in");
     let from = game.rover.pos;
     let seen = make(&mut game, Gesture::Nod);
     assert_eq!(game.body.last().map(|(g, _)| g), Some(Gesture::Nod));
@@ -73,16 +72,11 @@ fn a_rocked_rover_gets_a_nod_from_somebody_who_knows_it() {
 }
 
 #[test]
-fn a_stranger_only_watches_a_nod_but_waves_back_at_a_wiggle() {
+fn a_wiggle_gets_a_wave_from_across_the_yard() {
     let (mut game, tove) = beside("Tove", Vec2::new(10.5, 0.0), 1.57);
-    assert!(!game.people[tove].met, "too far off for the passing wave");
-    let seen = make(&mut game, Gesture::Nod);
-    assert_eq!(game.body.last().map(|(g, _)| g), Some(Gesture::Nod));
-    assert!(!seen.iter().any(|e| matches!(e, Event::People(Answered(..)))), "{seen:?}");
     let seen = make(&mut game, Gesture::Wiggle);
     assert_eq!(game.body.last().map(|(g, _)| g), Some(Gesture::Wiggle));
     assert!(seen.contains(&Event::People(Answered(tove, Answer::Wave))), "{seen:?}");
-    assert!(seen.contains(&Event::People(Met(tove))), "a hello is how they meet");
 }
 
 #[test]
@@ -92,7 +86,6 @@ fn blinked_lamps_carry_down_the_road_but_only_ahead() {
     assert_eq!(game.body.last().map(|(g, _)| g), Some(Gesture::Flash));
     assert!(seen.contains(&Event::People(Answered(tove, Answer::Wave))), "{seen:?}");
     assert!(game.people[tove].wave > 0.0 || seen.len() > 0);
-    assert!(!game.people[tove].met, "a wave across thirty metres is not a meeting");
     assert_eq!(game.lights_asked(), false, "two flicks leave the switch where it was");
 
     // Tail on to her, nobody is in the beam.

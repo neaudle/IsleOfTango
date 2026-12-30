@@ -3,20 +3,16 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use crate::game::events::FlockEvent::Herded;
-use crate::game::events::PeopleEvent::{Answered, Gifted};
 use super::{Event, Game};
 use crate::cargo::ItemKind;
 use crate::island;
-use crate::people::{self, Answer, Plight};
-use crate::wear::{self, Gift};
+use crate::people::{self, Plight};
 use glam::Vec3;
 
 impl Game {
     pub(super) fn step_community(&mut self, minute: f32) {
-        let encounters = self.events.len();
         self.step_kickabouts();
         self.step_residents();
-        self.receive_replies(encounters);
         self.step_flock(minute);
     }
 
@@ -47,8 +43,6 @@ impl Game {
         let around = people::Around {
             chores: &self.chores,
             tasks: &self.tasks,
-            sore: &self.sore,
-            owed: &self.owed,
             plight,
             gesture,
             world: &self.world,
@@ -108,25 +102,6 @@ impl Game {
         self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, self.beat, &mut self.events);
     }
 
-    fn receive_replies(&mut self, start: usize) {
-        let mut given = false;
-        for event in &self.events[start..] {
-            match *event {
-                Event::People(Answered(_, Answer::Post(j))) => self.heard[j] = true,
-                Event::People(Gifted(who)) => {
-                    if let Some(what) = self.owed.iter().find(|(w, _)| *w == who).map(|(_, k)| *k).filter(|&k| !self.wear.has(k)) {
-                        self.wear.gifts.push(Gift { what, t: self.clock });
-                    }
-                    given = true;
-                }
-                _ => {}
-            }
-        }
-        if given {
-            self.owe();
-        }
-    }
-
     fn step_flock(&mut self, minute: f32) {
         let start = self.events.len();
         if let Some(flock) = &mut self.flock {
@@ -144,17 +119,11 @@ impl Game {
         self.mind_walls();
         self.mind_works();
         self.mind_hearths();
-        self.owe();
     }
 
     pub(super) fn step_otters(&mut self) {
         let Some(otters) = &mut self.otters else { return };
         let night = super::sun_height((self.clock.rem_euclid(super::DAY) / 60.0) as f32) < super::DUSK;
         otters.step(&self.world, &self.rover, self.body.showing(), night, self.beat, &mut self.events);
-    }
-
-    /// Work out who has a keepsake for the rover that it does not wear yet.
-    pub(super) fn owe(&mut self) {
-        self.owed = wear::KEEPSAKES.into_iter().filter(|&k| k.who() < self.people.len() && !self.wear.has(k) && k.earned(&self.ledger)).map(|k| (k.who(), k)).collect();
     }
 }

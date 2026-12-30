@@ -392,7 +392,7 @@ impl Game {
                         let at = it.pos;
                         let Some(w) = self.drift.who else { continue };
                         if let Some(p) = self.people.get_mut(w).filter(|p| p.outdoors() && p.pos.distance(at) < 25.0) {
-                            p.saw_broken(w, at, self.clock, &mut self.events);
+                            p.saw_broken(w, at, &mut self.events);
                         }
                     } else if !it.planted {
                         let (at, rot, _) = yard.slot(&world, piece.part, it.half);
@@ -576,17 +576,12 @@ pub fn about(game: &Game, item: usize, card: &mut Card) {
     let piece = &PIECES[k];
     card.about.push(if piece.kind == ItemKind::Bottle { format!("The note says {}", piece.note) } else { piece.note.into() });
     let Some(w) = game.drift.who.filter(|_| game.drift.bits[k].fate != Fate::Built) else { return };
-    let seen = game.world.place_named(SANDS).is_some_and(|j| game.found[j].is_some());
-    card.about.push(if seen {
-        let part = match piece.part {
-            Part::Rib(..) => "It would make a rib for the whale.",
-            Part::Eye(_) => "It would make an eye for the whale.",
-            Part::Hung(_) => "There is room for it in the whale.",
-        };
-        format!("{part} Leave it anywhere near {} on {SANDS}.", who(game, w))
-    } else {
-        format!("Somebody at {SANDS}, below the Bay Road on the far side of the bay, is collecting these.")
-    });
+    let part = match piece.part {
+        Part::Rib(..) => "It would make a rib for the whale.",
+        Part::Eye(_) => "It would make an eye for the whale.",
+        Part::Hung(_) => "There is room for it in the whale.",
+    };
+    card.about.push(format!("{part} Leave it anywhere near {} on {SANDS}.", who(game, w)));
 }
 
 /// The thing on Wrack Sands.

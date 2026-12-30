@@ -340,7 +340,6 @@ pub struct Saved {
     pub along: Option<f32>,
     pub aside: f32,
     pub since: f64,
-    pub met: bool,
     pub rope: Option<Rope>,
     /// Who is in it, by name, and in which seat.
     pub riders: Vec<(String, usize)>,
@@ -390,7 +389,6 @@ pub struct Truck {
     pub flashing: f32,
     pub rope: Option<Rope>,
     braked: f32,
-    pub met: bool,
     /// Who is in each seat.
     pub seats: [Option<usize>; SEATS.len()],
     names: [&'static str; SEATS.len()],
@@ -437,7 +435,6 @@ impl Truck {
             flashing: 0.0,
             rope: None,
             braked: 0.0,
-            met: false,
             seats: [None; SEATS.len()],
             names: [""; SEATS.len()],
             waiting: Vec::new(),
@@ -479,7 +476,7 @@ impl Truck {
     pub fn save(&self) -> Saved {
         let mut riders: Vec<(String, usize)> = (0..SEATS.len()).filter(|&s| self.seats[s].is_some()).map(|s| (self.names[s].to_string(), s)).collect();
         riders.extend(self.waiting.iter().cloned());
-        Saved { from: self.from, along: self.along, aside: self.aside, since: self.since, met: self.met, rope: self.rope, riders }
+        Saved { from: self.from, along: self.along, aside: self.aside, since: self.since, rope: self.rope, riders }
     }
 
     pub fn restore(&mut self, world: &World, clock: f64, s: Saved) {
@@ -490,7 +487,6 @@ impl Truck {
         self.along = s.along.map(|a| a.clamp(0.0, self.lines[s.from].length()));
         self.aside = s.aside.clamp(-WIDE[1], WIDE[1]);
         self.since = s.since;
-        self.met = s.met;
         self.rope = s.rope;
         self.waiting = s.riders.into_iter().filter(|(_, seat)| *seat < SEATS.len()).collect();
         self.speed = 0.0;
@@ -738,10 +734,6 @@ impl Game {
         self.truck_meets(&mut truck);
         self.truck_tows(&mut truck, input, dt);
         people::lift::step(&mut self.people, &mut truck, &self.world, &mut self.rover, self.bogged, self.clock, dt, &mut self.events);
-        if !truck.met && truck.pos.distance(self.rover.pos) < 14.0 {
-            truck.met = true;
-            self.events.push(Event::Truck(TruckEvent::Met));
-        }
         self.truck = Some(truck);
     }
 

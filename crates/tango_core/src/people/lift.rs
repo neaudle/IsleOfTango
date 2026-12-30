@@ -268,11 +268,11 @@ fn aboard(people: &mut [Resident], i: usize, truck: &mut Truck, world: &World, r
         Doing::Aboard => {
             (p.pos, p.heading) = (sat, facing);
             p.seat = 1.0;
-            // A look at a rover going by, and a wave if they know it.
+            // A look at a rover going by, and a wave.
             let near = rover.pos.distance(p.pos);
             p.gaze = (near < 16.0).then_some(rover.pos + Vec3::Y * 0.2);
             p.wave = (p.wave - dt).max(0.0);
-            if near < 11.0 && p.met && clock - p.greeted > 3600.0 && p.cross == 0.0 {
+            if near < 11.0 && clock - p.greeted > 3600.0 && p.cross == 0.0 {
                 p.greeted = clock;
                 p.wave = 1.8;
             }

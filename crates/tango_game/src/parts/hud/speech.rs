@@ -16,8 +16,6 @@ use tango_core::icon::Icon;
 use tango_core::people::{PERCH, Resident, Tale, rooms};
 
 const CARD: Color32 = Color32::from_rgb(238, 232, 213);
-/// The map's pencil, for somewhere it has only heard of.
-const PENCIL: Color32 = Color32::from_rgb(168, 62, 44);
 /// A face smaller than this on the screen is too far off to follow, points.
 const FAINT: f32 = 5.0;
 /// And one this big is as good as standing beside them.
@@ -33,8 +31,6 @@ struct Said {
     tip: Pos2,
     pictures: Vec<Icon>,
     words: Option<String>,
-    /// It put somewhere new on the map.
-    noted: bool,
     shown: f32,
 }
 
@@ -90,10 +86,9 @@ pub(super) fn speech(ctx: &egui::Context, play: &Play, eye: Vec3, look: impl Fn(
                 return None;
             }
             let shown = ((t - 0.1) / 0.18).min((lasts - 0.1 - t) / 0.2).clamp(0.0, 1.0);
-            let noted = driving && (tale.is_some_and(|t| t.noted) || talk.is_some_and(|t| t.noted() && t.beat() == 2));
             // Sat down they are back over the bench, and taller in the back than a bent knee allows.
             let crown = head + Vec3::Y * (0.17 + 0.1 * p.seat) * p.build.height - p.forward() * (PERCH * p.seat);
-            Some(Said { away, noted, tip: look(crown)?, pictures, words, shown })
+            Some(Said { away, tip: look(crown)?, pictures, words, shown })
         })
         .collect();
     // What there are words for goes down first, and the rest fit round it.
@@ -120,11 +115,6 @@ fn card(ctx: &egui::Context, said: &Said, screen: Rect, taken: &[Rect]) -> Optio
     let row = if n > 0.0 { V2::new(n * one.x + (n - 1.0) * gap, one.y) } else { V2::ZERO };
     let words = said.words.as_ref().map(|w| ctx.fonts_mut(|f| f.layout(w.clone(), mono(14.0), ink, 250.0)));
     let text = words.as_ref().map_or(V2::ZERO, |g| g.size());
-    let note = said.noted.then(|| ctx.fonts_mut(|f| f.layout_no_wrap("on your map".into(), mono(11.0), PENCIL.gamma_multiply(said.shown))));
-    let mut text = text;
-    if let Some(note) = &note {
-        text = V2::new(text.x.max(note.size().x + 14.0), text.y + note.size().y + 5.0);
-    }
     let between = if n > 0.0 && close { 6.0 } else { 0.0 };
     let pad = V2::new(10.0, 8.0);
     let size = V2::new(row.x.max(text.x), row.y + between + text.y) + pad * 2.0;
@@ -158,12 +148,6 @@ fn card(ctx: &egui::Context, said: &Said, screen: Rect, taken: &[Rect]) -> Optio
     }
     if let Some(words) = words {
         paint.galley(Pos2::new(rect.center().x - words.size().x * 0.5, rect.min.y + pad.y + row.y + between), words, ink);
-    }
-    if let Some(note) = note {
-        let at = Pos2::new(rect.center().x - note.size().x * 0.5 + 7.0, rect.max.y - pad.y - note.size().y);
-        let ring = Stroke::new(1.5_f32, PENCIL.gamma_multiply(said.shown));
-        paint.circle_stroke(Pos2::new(at.x - 9.0, at.y + note.size().y * 0.5), 4.0, ring);
-        paint.galley(at, note, PENCIL);
     }
     Some(rect)
 }

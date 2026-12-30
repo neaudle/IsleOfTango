@@ -199,7 +199,6 @@ fn a_dry_lens_under_one_and_a_wet_one_without() {
         let mut us = std::mem::take(&mut game.umbrellas);
         us.hand(&mut game.people[p], c, held);
         game.umbrellas = us;
-        game.people[p].met &= held;
         if held {
             until(&mut game, 40.0, "over the lens", &mut Vec::new(), |g| g.umbrellas.over_lens);
         } else {

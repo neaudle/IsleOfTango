@@ -7,11 +7,9 @@
 //! tomorrow: nothing closes it but somebody nailing boards over it.
 //!
 //! Each of them has a keeper, the nearest neighbour with a house of their
-//! own. The keeper has to find out, and thinks what they have reason to
-//! think about who did it. They mend it with a bundle of boards from the
-//! nearest stack, which they will walk for themselves the morning after
-//! unless a bundle comes to them first. Until then they have no time for
-//! the rover they blame.
+//! own. The keeper has to find out, and mends it with a bundle of boards
+//! from the nearest stack, which they will walk for themselves the morning
+//! after unless a bundle comes to them first.
 
 use crate::game::events::WallEvent::{Broke, Mended, Noticed};
 use crate::cargo::ItemKind;
@@ -73,8 +71,6 @@ pub struct Hole {
     /// When the keeper first stood in front of it.
     #[serde(default)]
     pub looked: Option<f64>,
-    /// The boards that closed it rode there on the player's rover.
-    pub brought: bool,
     pub fix: Fix,
     /// How much of it is boarded over, 0 to 1.
     pub progress: f32,
@@ -181,11 +177,6 @@ impl Hole {
         !matches!(self.fix, Fix::Mended { .. })
     }
 
-    /// The keeper knows, and nothing has been done about it.
-    pub fn sore(&self) -> bool {
-        self.open() && self.known.is_some() && !self.brought
-    }
-
     /// When the keeper gives up waiting and goes for boards themselves:
     /// eight the next morning, or the one after if that is too soon.
     pub fn fetch_at(&self) -> Option<f64> {
@@ -225,7 +216,7 @@ impl Game {
             return None;
         }
         let keeper = keeper(&world, &self.people, building);
-        let mut hole = Hole { ob, face, along, t: self.clock, kmh, keeper, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: old.map_or(1, |h| self.holes[h].times + 1) };
+        let mut hole = Hole { ob, face, along, t: self.clock, kmh, keeper, seen_by: None, known: None, looked: None, fix: Fix::Open, progress: 0.0, times: old.map_or(1, |h| self.holes[h].times + 1) };
         let foot = hole.foot(&world);
         let near = |p: &Resident| p.at().distance(foot.xz());
         hole.seen_by = self
@@ -278,13 +269,11 @@ impl Game {
     }
 
     /// Work out what each keeper means to do about their wall this
-    /// instant: what to carry, where to go, and whether they are sore.
+    /// instant: what to carry and where to go.
     pub(crate) fn plan_walls(&mut self) {
         let n = self.people.len();
         self.tasks.clear();
         self.tasks.resize(n, None);
-        self.sore.clear();
-        self.sore.resize(n, None);
         if !self.holes.iter().any(Hole::open) {
             return;
         }
@@ -297,9 +286,6 @@ impl Game {
             let hole = self.holes[h];
             let known = hole.known.unwrap_or(self.clock);
             let stand = hole.stand(&world);
-            if hole.sore() {
-                self.sore[k] = Some(hole.sill(&world.obstacles[hole.ob]) + Vec3::Y * 0.4);
-            }
             // First they go and look at it, whatever the hour.
             if hole.looked.map_or(self.clock < known + SEEK, |t| self.clock < t + LOOK) {
                 self.tasks[k] = Some((stand, true));
@@ -367,13 +353,7 @@ impl Game {
                     });
                     if let Some(item) = set {
                         self.items[item].rot = lie;
-                        // Did the rover have a hand in getting them here?
-                        let brought = self.ledger.entries.iter().any(|e| e.t >= hole.t && matches!(e.deed, Deed::Lifted(i) | Deed::Stowed(i) if i == item));
-                        self.holes[h].brought = brought;
                         self.holes[h].fix = Fix::Boards { item };
-                        if brought {
-                            self.people[k].nod = 1.4;
-                        }
                     }
                 }
                 Fix::Boards { .. } => {
@@ -408,9 +388,6 @@ impl Game {
         self.events.push(Event::Wall(Mended(h)));
         let Some(k) = hole.keeper else { return };
         self.write_down(foot.xz(), Deed::Mended(k, h));
-        if hole.known.is_some() && hole.brought && self.rover.pos.distance(foot) < 14.0 {
-            self.people[k].wave = 2.0;
-        }
     }
 
     /// Once a second: who has found out about what, and boards nobody is
@@ -509,8 +486,7 @@ pub fn name(game: &Game, ob: usize) -> String {
     let o = &game.world.obstacles[ob];
     let sort = if o.look == Look::Leanto { "lean-to" } else { "shed" };
     match keeper(&game.world, &game.people, o).filter(|&k| own(&game.people, k, o)) {
-        Some(k) if game.people[k].met => format!("{}'s {sort}", game.people[k].name),
-        Some(_) => format!("somebody's {sort}"),
+        Some(k) => format!("{}'s {sort}", game.people[k].name),
         None if o.look == Look::Leanto => "the lean-to on an empty house".into(),
         None => "an old shed".into(),
     }
@@ -535,8 +511,7 @@ pub fn line(game: &Game, who: usize) -> Option<String> {
     })
 }
 
-/// How a hole stands with its keeper: what they know, what they think,
-/// and what happens next.
+/// How a hole stands with its keeper: what they know and what happens next.
 pub fn keeper_lines(game: &Game, hole: &Hole, out: &mut Vec<String>) {
     let Some(k) = hole.keeper else {
         out.push("Nobody lives near enough to mind it.".into());
@@ -551,7 +526,7 @@ pub fn keeper_lines(game: &Game, hole: &Hole, out: &mut Vec<String>) {
     out.push(match hole.seen_by {
         Some(w) if w == k => format!("{keeper} saw you go through {what}."),
         Some(w) => format!("{} saw you go through {what}, and {keeper} knows.", cap(&who(game, w))),
-        None => format!("Nobody saw who went through {what}. {keeper} takes it for your doing."),
+        None => format!("Nobody saw you go through {what}. {keeper} came across the hole."),
     });
     match hole.fix {
         Fix::Open => {
@@ -565,13 +540,9 @@ pub fn keeper_lines(game: &Game, hole: &Hole, out: &mut Vec<String>) {
             }
         }
         Fix::Boards { .. } => {
-            out.push(if hole.brought { "The boards came on your rack.".into() } else { format!("{keeper} carried the boards over.") });
             out.push(format!("About {:.0}% boarded over.", (hole.progress * 100.0).clamp(0.0, 99.0)));
         }
         Fix::Mended { .. } => {}
-    }
-    if hole.sore() {
-        out.push(format!("{keeper} has no wave for you until something is done about it."));
     }
 }
 
@@ -588,7 +559,7 @@ pub fn card(game: &Game, ob: usize, card: &mut Card) {
             Fix::Mended { t } => {
                 card.now.push(format!("Boarded over on the {} side, {}.", side(h), stamp(t)));
                 let by = h.keeper.map_or("Somebody".into(), |k| cap(&who(game, k)));
-                card.about.push(if h.brought { format!("You brought the boards and {by} nailed them up.") } else { format!("{by} fetched the boards and nailed them up.") });
+                card.about.push(format!("{by} nailed the boards up."));
             }
             _ => {
                 card.now.push(format!("A hole in the boards on the {} side, since {}.", side(h), stamp(h.t)));
