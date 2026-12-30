@@ -88,10 +88,10 @@ fn it_drives_in_works_at_the_bench_and_backs_out() {
     assert!((game.rover.pos.y - hall.floor).abs() < 0.5 && !game.rover.tipped());
     // Everything on the counter is in reach from there, and the lead is live.
     assert!(game.at_post());
-    let part = island::tagged(&game.items, "kit-meters").unwrap();
+    let part = island::tagged(&game.items, "kit-gauge").unwrap();
     game.stores.credit = game.owing(part).unwrap();
     game.bench_put(part, Spot::On).unwrap();
-    assert!(game.kit.has(Fitting::Meters));
+    assert!(game.kit.has(Fitting::Gauge));
     for _ in 0..600 {
         game.tick(&Controls { throttle: -0.45, ..IDLE }, 1.0 / 60.0);
         if hall.local(game.rover.pos.xz()).y > hall.half.y + 1.5 {

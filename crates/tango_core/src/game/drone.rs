@@ -69,7 +69,7 @@ impl Game {
         let it = &self.items[i];
         let fitting = Fitting::of(it.kind)?;
         // The rest are heavy, or go on under the body with the spanners.
-        let clips = matches!(fitting, Rack | Screen | Lamps | Pennant | Pump | Gauge | Meters | Relays | Controller | Crane | Winch | Blower);
+        let clips = matches!(fitting, Rack | Screen | Lamps | Pennant | Pump | Gauge | Controller | Crane | Winch | Blower);
         if !clips || self.kit.wears(it.tag) || r.vel.length() > 0.3 || r.tipped() {
             return None;
         }

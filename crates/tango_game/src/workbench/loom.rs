@@ -8,12 +8,15 @@
 //! for the wire that joins one supply to another. Where everything is lives
 //! here, for the picture of it (`hud/loom.rs`) and the pointer alike.
 
-use super::wiring::CARD;
 use crate::Play;
 use bevy::prelude::*;
 use tango_core::kit::Fitting;
 use tango_core::loom::{Feed, Loom, Wire};
 
+/// The size of the card, and how far it stands off the edge of the screen,
+/// in screen heights.
+pub const CARD: Vec2 = Vec2::new(0.6, 0.94);
+const MARGIN: f32 = 0.02;
 /// From one part to the next down the card, in screen heights.
 const PITCH: f32 = 0.07;
 /// Half the size of a supply's case.
@@ -78,13 +81,25 @@ impl Board {
 }
 
 impl Play {
-    /// The supplies' diagram is up, and not the panel's.
-    pub fn stringing(&self) -> bool {
+    /// The wiring diagram is up.
+    pub fn wiring(&self) -> bool {
         self.bench.is_some() && matches!(self.hand.angle, super::Angle::Supplies)
     }
 
+    /// There is a wire in hand.
+    pub fn wire_held(&self) -> bool {
+        self.hand.strand.is_some()
+    }
+
+    /// Leave the wire in hand as it was. False if there was none.
+    pub fn wire_drop(&mut self) -> bool {
+        self.hand.strand.take().is_some()
+    }
+
     pub fn board(&self) -> Board {
-        Board { corner: self.diagram().corner }
+        // Nothing has been drawn yet in the first frame.
+        let aspect = if self.hand.aspect > 0.0 { self.hand.aspect } else { 1.6 };
+        Board { corner: Vec2::new(aspect * 0.5 - MARGIN - CARD.x, -CARD.y * 0.5) }
     }
 
     pub fn loom_tip(&self) -> Option<End> {
@@ -92,7 +107,7 @@ impl Play {
     }
 
     /// The keys: down the wires of what is on the rover, or up them.
-    pub(super) fn loom_step(&mut self, by: i32) {
+    pub fn wiring_step(&mut self, by: i32) {
         let on: Vec<Wire> = Wire::ALL.into_iter().filter(|w| self.game.wire_live(*w)).collect();
         let at = on.iter().position(|w| *w == self.hand.tail).unwrap_or(0) as i32;
         self.hand.tail = on[(at + by).rem_euclid(on.len() as i32) as usize];
@@ -101,7 +116,7 @@ impl Play {
 
     /// The keys: this wire to the next supply that will have it, round by
     /// way of none at all.
-    pub(super) fn loom_move(&mut self, by: i32) {
+    pub fn wiring_move(&mut self, by: i32) {
         let wire = self.hand.tail;
         (self.hand.pointing, self.hand.strand) = (false, None);
         let mut stops = vec![None];
@@ -117,7 +132,7 @@ impl Play {
 
     /// Pick up the wire pointed at, or put down the end of the one in hand.
     /// Put down on nothing, it is left off.
-    pub(super) fn loom_click(&mut self) {
+    pub(super) fn wiring_click(&mut self) {
         match (self.hand.strand, self.loom_tip()) {
             // One that will not go there stays in hand.
             (Some(wire), Some(End::Feed(feed))) => {
@@ -162,7 +177,6 @@ impl Play {
             Wire::Blower => part(Fitting::Blower),
             Wire::Pump => part(Fitting::Pump),
             Wire::Winch => part(Fitting::Winch),
-            Wire::Relays => part(Fitting::Relays),
             Wire::Converter => crate::loom_view::converter(spec),
             Wire::Generator => part(Fitting::Generator),
             Wire::Pack => part(Fitting::Pack),
@@ -180,7 +194,7 @@ mod tests {
             play.game.tick(&Default::default(), 1.0 / 60.0);
         }
         play.toggle_bench();
-        while !play.stringing() {
+        while !play.wiring() {
             play.hand.change_view();
         }
         play

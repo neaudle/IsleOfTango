@@ -52,7 +52,6 @@ mod people;
 mod plots;
 mod power;
 mod push;
-mod relays;
 mod roster;
 mod runs;
 mod saves;

@@ -121,13 +121,13 @@ fn a_post_has_no_rack_and_an_unpaid_part_goes_back_on_the_counter() {
     assert!(!game.on_shelf(lamps) && game.items[lamps].pos.distance(game.rover.pos) < 2.0);
 
     go_to(&mut game, 0);
-    let meters = tagged(&game, "kit-meters");
-    let home = game.items[meters].home.0;
+    let gauge = tagged(&game, "kit-gauge");
+    let home = game.items[gauge].home.0;
     let away = game.rover.pos + game.rover.rot * Vec3::X * 0.8;
-    game.items[meters] = Item::on_ground(game.items[meters].kind, &game.world, away.x, away.z, 0.0).tagged("kit-meters");
-    game.items[meters].home.0 = home;
-    game.bench_put(meters, Spot::Ground).unwrap();
-    assert!(!game.on_shelf(meters) && game.items[meters].pos.distance(home) < 0.01);
+    game.items[gauge] = Item::on_ground(game.items[gauge].kind, &game.world, away.x, away.z, 0.0).tagged("kit-gauge");
+    game.items[gauge].home.0 = home;
+    game.bench_put(gauge, Spot::Ground).unwrap();
+    assert!(!game.on_shelf(gauge) && game.items[gauge].pos.distance(home) < 0.01);
 }
 
 #[test]

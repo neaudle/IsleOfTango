@@ -39,7 +39,6 @@ const SECTIONS: &[(&str, Section)] = &[
     ("pad", pad),
     ("map", map),
     ("panel", panel),
-    ("relays", relays),
     ("people", people),
     ("runs", runs),
     ("setup", setup),
@@ -61,8 +60,8 @@ fn osd(play: &Play) -> Value {
     json!({
         "open": play.osd.open,
         "leaf": format!("{:?}", play.osd.leaf),
-        "at": play.osd.at.label(play),
-        "tools": crate::osd::list(play).into_iter().map(|t| json!([t.label(play), t.state(play).0, t.cap(play)])).collect::<Vec<_>>(),
+        "at": play.osd.at.name(),
+        "tools": crate::osd::list(play).into_iter().map(|t| json!([t.name(),t.state(play).0, t.cap(play)])).collect::<Vec<_>>(),
     })
 }
 
@@ -83,32 +82,10 @@ fn map(play: &Play) -> Value {
     json!({"centre": play.chart.centre.to_array(), "across_m": play.chart.across, "owed": play.chart.owed, "pin": play.pin.map(|p| p.to_array())})
 }
 
-/// The driver's panel, hole by hole: what is wired to each and how it stands.
+/// What the driver has told the blower, the locks and the dusk relay. Null
+/// is left to itself.
 fn panel(play: &Play) -> Value {
-    let game = &play.game;
-    (0..game.panel.holes.len())
-        .map(|h| json!({
-            "wired": game.panel.holes[h].iter().map(|l| l.key()).collect::<Vec<_>>(),
-            "on": game.switch_on(h),
-            "reads": game.panel.meter(h).and_then(|l| game.reading(l)).map(|r| r.value),
-        }))
-        .collect()
-}
-
-/// The relay box, relay by relay.
-fn relays(play: &Play) -> Value {
-    let game = &play.game;
-    let one = |(k, r): (usize, &tango_core::panel::Relay)| json!({
-        "senses": r.sense.map(|l| l.key()),
-        "reads": r.sense.and_then(|l| game.reading(l)).map(|r| r.value),
-        "mark": r.mark(),
-        "below": r.below,
-        "works": r.works.iter().map(|l| l.key()).collect::<Vec<_>>(),
-        "off": r.off,
-        "shut": r.shut,
-        "trouble": game.relay_trouble(k),
-    });
-    game.panel.relays.iter().enumerate().map(one).collect()
+    json!(play.game.panel)
 }
 
 /// The generator, how far off it is heard, and whom it has got out of bed.

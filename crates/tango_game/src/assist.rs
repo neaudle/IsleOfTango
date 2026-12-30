@@ -164,7 +164,6 @@ impl Assist {
                     Fitting::Pack => "OVER PACK",
                     Fitting::Generator => "OVER GENERATOR",
                     Fitting::Motors => "OVER MOTOR",
-                    Fitting::Meters => "OVER METER BOX",
                     _ => "OVER BLOWER",
                 };
             }

@@ -11,7 +11,6 @@ use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::kit::{End, Fitting, Spot};
-use tango_core::panel::Lead;
 use tango_core::rover::{Controls, DriveMode};
 use tango_core::weather::Sky;
 use tango_core::world::{Surface, World};
@@ -97,24 +96,21 @@ fn an_open_differential_wastes_it_on_the_light_wheel_and_a_lock_does_not() {
 }
 
 #[test]
-fn the_locks_go_in_with_crawl_until_they_have_a_switch_of_their_own() {
+fn the_locks_go_in_with_crawl_until_the_driver_says_otherwise() {
     let mut game = bench(Surface::Asphalt, 0.0, &[Fitting::Locks]);
     run(&mut game, IDLE, 0.2);
     assert!(!game.rover.locked(), "open for the road");
     game.rover.drive.mode = DriveMode::Crawl;
     run(&mut game, IDLE, 0.2);
     assert!(game.rover.locked());
-    // On a switch they do as it says, whatever the drive is doing.
-    game.panel.wire(Lead::Volts, None).unwrap();
-    game.panel.wire(Lead::Lock, Some(1)).unwrap();
+    // Told one way or the other they stay there, whatever the drive is doing.
+    game.panel.locks = Some(false);
     run(&mut game, IDLE, 0.2);
     assert!(!game.rover.locked());
     game.rover.drive.mode = DriveMode::Normal;
-    assert!(game.flip_switch(1));
+    game.panel.locks = Some(true);
     run(&mut game, IDLE, 0.2);
     assert!(game.rover.locked());
-    let saved: serde_json::Value = serde_json::from_str(&game.save()).unwrap();
-    assert_eq!(saved["panel"]["lock"], true);
 }
 
 #[test]

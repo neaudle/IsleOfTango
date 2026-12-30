@@ -189,7 +189,7 @@ testing whether a player can actually reach or perform it.
 
 - Mailbox play starts fitted. Use `kit bare` to leave only the crane and what it
   runs on, with the rest in the depot workshop, `kit full` to refit, `kit blower` for the blower, `kit axle`
-  for six wheels, `kit pack` for the second battery, `kit generator`, `kit rear`, `kit motors`, `kit meters` and `kit relays`
+  for six wheels, `kit pack` for the second battery, `kit generator`, `kit rear` and `kit motors`
   for the parts that cost credit, `kit manual` or `kit auto` for a gearbox, `kit field` or `kit race` for a motor controller, `kit locks` for the diff locks, `kit tracks` for the rubber tracks (loose at `at 1080 1985.6 290`) and `load KIND` for loose cargo on the rack. Check `wear.fitted`, and `gears` for the gear (from 0), the motor's speed and the change under way. With a
   manual box, `pad tap lb` and `pad tap rb` shift, and `assist` hands the box over to itself until it is toggled off.
 - `credit N` sets what is in the stores book. Inspect `stores` for what has been
@@ -202,7 +202,7 @@ testing whether a player can actually reach or perform it.
   The depot takes up to 3 notches, the works any size.
   Inspect `setup.frame_cm`, `mass_kg` and `at_welder`.
   `bench` opens setup. `bench PART POSITION` takes `front`, `back`, `drive`, `battery`, `tracks`, `axle`, `crane`, `rack`,
-  `winch`, `blower`, `pack`, `generator`, `rear` (the second drive), `locks`, `motors`, `meters`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
+  `winch`, `blower`, `pack`, `generator`, `rear` (the second drive), `locks`, `motors`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
   In a workshop a removed part goes on the rack: inspect `stores.shelved`. `bench pick PART` selects a part and looks at it.
   The drive takes `front` or `back` for the axle it turns.
   The crane, winch, blower, pack and generator instead take `nose`, `tail` or
@@ -211,7 +211,7 @@ testing whether a player can actually reach or perform it.
   `bumper rear`. `bench point X Y`
   and `bench click` use the pointer coordinates above. Inspect `setup` for
   layout, rack bounds and reachable parts. `bench view` cycles through the
-  lid, wheels, power wiring, panel wiring and overview.
+  lid, wheels, power wiring and overview. In power wiring `bench point` and `bench click` work the diagram.
 - `feed PART SUPPLY` wires a part to its supply anywhere, without spanners: `camera`, `lamps`,
   `blower`, `pump`, `winch`, `generator`, `converter` or `pack` to `battery`, `converter`, `pack` or
   `off`. `feed depot` puts the wiring back. Inspect `loom` for how well each part is
@@ -222,13 +222,8 @@ testing whether a player can actually reach or perform it.
   Inspect `engine` for its watts, any fault, how far off it is heard and `kept_up`, whom
   it has got out of bed. To wake somebody: `clock 2`, `kit generator`,
   `at 5425.8 2426.6 262`, `engine full`, then observe 8 s at MAX. `at` stops the engine.
-- `wire LEAD HOLE` or `wire LEAD off` wires the panel at a charging post,
-  holes counted from 1. An unknown lead lists them all. `flip HOLE` throws
-  a switch anywhere. Inspect `panel`. In either wiring view, `bench point` and
-  `bench click` work the diagram.
-- `relay N SENSE over|under MARK LEAD [LEAD ...]` wires relay 1 or 2 of the relay box
-  (`kit relays`) anywhere: `relay 1 slip over 1.5 lock`, `relay 2 tilt under -8 crawl`.
-  Inspect `relays` for the reading, the mark, whether it has pulled in and any trouble.
+- Inspect `panel` for what the blower, diff locks and dusk relay have been told in the
+  rover's menu. Null is left to itself.
 - `battery PERCENT`, `heat C [auklet]`, `tip`, `mud V` (0–1) and `keepsakes`
   set conditions directly. For water recovery, place the rover in water
   with `at X Z` and inspect `flooded` and `drive_damp`. `bogged` tracks wheel spin.

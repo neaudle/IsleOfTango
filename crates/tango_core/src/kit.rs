@@ -38,7 +38,7 @@
 //! driven wheels behind the tail with a deck over it, so the lid is longer
 //! and there is more to turn.
 //!
-//! The haul motor, the second drive and the meter box are sold at the depot
+//! The haul motor and the second drive are sold at the depot
 //! (`game/stores.rs`). The motor pulls harder and takes the current that
 //! goes with it, so the drive heats faster when it is made to. The second drive
 //! shares the same pull between four wheels and not two: no stronger, but
@@ -304,7 +304,6 @@ pub enum Fitting {
     Axle,
     Pack,
     Motors,
-    Meters,
     Rear,
     Locks,
     Gauge,
@@ -320,8 +319,6 @@ pub enum Fitting {
     Tracks,
     /// Rides on a perch behind the tail (`drone.rs`).
     Drone,
-    /// Two relays that throw switches by themselves (`panel.rs`).
-    Relays,
     /// Makes current out of petrol, and a din (`engine.rs`).
     Generator,
 }
@@ -368,7 +365,6 @@ impl Fitting {
             ItemKind::Axle => Some(Fitting::Axle),
             ItemKind::SparePack => Some(Fitting::Pack),
             ItemKind::HaulMotors => Some(Fitting::Motors),
-            ItemKind::MeterBox => Some(Fitting::Meters),
             ItemKind::RearDrive => Some(Fitting::Rear),
             ItemKind::TyrePump => Some(Fitting::Pump),
             ItemKind::AirGauge => Some(Fitting::Gauge),
@@ -381,7 +377,6 @@ impl Fitting {
             ItemKind::FieldControl | ItemKind::RaceControl => Some(Fitting::Controller),
             ItemKind::Tracks => Some(Fitting::Tracks),
             ItemKind::Drone => Some(Fitting::Drone),
-            ItemKind::RelayBox => Some(Fitting::Relays),
             ItemKind::Generator => Some(Fitting::Generator),
             _ => None,
         }
@@ -399,7 +394,6 @@ impl Fitting {
             Fitting::Axle => "trailing axle",
             Fitting::Pack => "second pack",
             Fitting::Motors => "haul motor",
-            Fitting::Meters => "meter box",
             Fitting::Rear => "second drive",
             Fitting::Pump => "tyre pump",
             Fitting::Gauge => "air gauge",
@@ -412,7 +406,6 @@ impl Fitting {
             Fitting::Controller => "motor controller",
             Fitting::Tracks => "tracks",
             Fitting::Drone => "helper drone",
-            Fitting::Relays => "relay box",
             Fitting::Generator => "generator",
         }
     }
@@ -442,7 +435,6 @@ impl Fitting {
             Fitting::Axle => "Two more driven wheels and a longer lid. FIXED tracks straight. STEER turns tighter but swings the tail out.",
             Fitting::Pack => "A second battery: further on a charge, and the voltage holds up under boost, a winch or six wheels.",
             Fitting::Motors => "Half as much pull again, for as long as the tyres can hold it. Worked that hard, it heats the drive over twice as fast and draws far more.",
-            Fitting::Meters => "Room on the panel for three more meters. It takes no switches.",
             Fitting::Rear => "Turns the pair of wheels the drive leaves idle. No more pull, but twice the tyre to put it down with.",
             Fitting::Front => "Two sprung wheels that steer.",
             Fitting::Back => "Two sprung wheels that follow. The handbrake holds these.",
@@ -452,11 +444,10 @@ impl Fitting {
             Fitting::Controller => "Feeds the motor in place of the small controller in the drive's own case.",
             Fitting::Tracks => "A rubber belt round the wheels on each side. All of it pulls, and it rides over bog, snow and loose ground that swallows a tyre. It steers by dragging itself round, on the spot if need be. Slow on a road, and hungry.",
             Fitting::Drone => "Flies off its perch to fetch small things, set them on the lid, and clip light parts on the rover wherever it is parked. It fills itself from the battery.",
-            Fitting::Relays => "Two relays. Wire one a reading to go by and something to work, and set its dial: lamps that go out when the battery sags, locks that go in when the wheels slip.",
             Fitting::Generator => "Burns petrol and feeds the battery, parked or on the move: a tank is worth nearly two charges. It is heavy, high up, and on FULL half a village can hear it.",
             Fitting::Pump => "Change pressure on the move. Vent for mud, pump up for roads (65 W). Works without a gauge.",
-            Fitting::Gauge => "Feeds live tyre pressure to the AIR meter, even without a pump. Set pressure here in the workshop.",
-            Fitting::Locks => "Holds each driven pair of wheels together, so one that spins cannot rob the other. It fights the steering. Goes in with crawl, or wire it to a switch.",
+            Fitting::Gauge => "Puts live tyre pressure in the picture, even without a pump. Set pressure here in the workshop.",
+            Fitting::Locks => "Holds each driven pair of wheels together, so one that spins cannot rob the other. It fights the steering. Goes in with crawl, or when you say so on the rover's menu.",
         }
     }
 
@@ -473,7 +464,6 @@ impl Fitting {
             Fitting::Axle => "Four wheels, and the lid stops at the tail.",
             Fitting::Pack => "One battery, which sags when it is low and worked hard.",
             Fitting::Motors => "The motor it left the depot with.",
-            Fitting::Meters => "The panel has its own four holes and no more.",
             Fitting::Rear => "Only one pair of wheels pulls, whichever the drive is bolted to.",
             Fitting::Front => "Nothing under the nose but blocks.",
             Fitting::Back => "Nothing under the tail but blocks.",
@@ -483,10 +473,9 @@ impl Fitting {
             Fitting::Controller => "The small controller in the drive's own case.",
             Fitting::Tracks => "Bare wheels: quick on a road, and they steer.",
             Fitting::Drone => "An empty tail, and nothing to send where the wheels cannot go.",
-            Fitting::Relays => "Nothing on the panel goes on or off by itself.",
             Fitting::Generator => "Quiet, and only as far as a charge will take it.",
             Fitting::Pump => "Set pressure at a workshop.",
-            Fitting::Gauge => "No tyre reading on the panel.",
+            Fitting::Gauge => "No tyre reading in the picture.",
             Fitting::Locks => "Open differentials: they turn freely in a bend, and send the pull to whichever wheel slips.",
         }
     }
@@ -549,12 +538,6 @@ impl Fitting {
             Fitting::Axle => (o + Vec3::new(0.0, -0.02, spec.trailing()), Vec3::new(h.x + 0.10, 0.13, 0.13)),
             // On a perch behind the tail, level with the lid.
             Fitting::Drone => (Vec3::new(o.x, o.y + h.y + 0.02, o.z + spec.end(End::Tail) + 0.125), ItemKind::Drone.build().0),
-            // High on the right of the tail, across from the converter, where
-            // its lamps can be seen from behind.
-            Fitting::Relays => {
-                let b = ItemKind::RelayBox.build().0;
-                (o + Vec3::new(h.x - 0.046, h.y - 0.036, h.z + b.y), Vec3::new(b.x, b.z, b.y))
-            }
             // Low across the tail, on the end of the drive's case.
             Fitting::Motors => (o + Vec3::new(0.05, -0.022, h.z + 0.03), Vec3::new(0.06, 0.05, 0.04)),
             Fitting::Tracks => {
@@ -585,8 +568,6 @@ impl Fitting {
             }
             // In its niche in the right flank.
             Fitting::Battery => (o + Vec3::new(h.x - 0.029, -0.045, 0.015), Vec3::new(0.022, 0.055, 0.075)),
-            // Flat on the right flank, between the wheels.
-            Fitting::Meters => (o + Vec3::new(h.x + 0.0125, 0.03, 0.02), Vec3::new(0.0125, 0.035, 0.055)),
         }
     }
 
@@ -849,7 +830,6 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-axle" => Some(Fitting::Axle),
         "kit-pack" => Some(Fitting::Pack),
         "kit-motors" => Some(Fitting::Motors),
-        "kit-meters" => Some(Fitting::Meters),
         "kit-rear" => Some(Fitting::Rear),
         "kit-pump" => Some(Fitting::Pump),
         "kit-gauge" => Some(Fitting::Gauge),
@@ -862,7 +842,6 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-field" | "kit-race" => Some(Fitting::Controller),
         "kit-tracks" => Some(Fitting::Tracks),
         "kit-drone" =>Some(Fitting::Drone),
-        "kit-relays" => Some(Fitting::Relays),
         "kit-generator" => Some(Fitting::Generator),
         t if t.starts_with("pennant-") => Some(Fitting::Pennant),
         _ => None,

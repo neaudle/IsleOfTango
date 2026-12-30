@@ -328,7 +328,6 @@ const KEYS: &[(&str, &str)] = &[
     ("<Y>", "crawl / drive / boost"),
     ("<B>", "tyre pump (if fitted) · road / soft"),
     ("<H>", "headlamps until dawn or dusk"),
-    ("<4> <5> <6> <7>", "your panel's switches (wire them at a post)"),
     ("<1>", "mouse: look / move arm"),
     ("middle click", "claw view in chase camera"),
     ("<Q>", "pointer assist / manual arm / look"),
@@ -393,7 +392,7 @@ fn controls_list(ui: &mut egui::Ui, play: &Play, waiting: Option<KeyCode>, act: 
         // The player's own come before anything below.
         for tool in crate::osd::ALL {
             if let Some(slot) = play.settings.binds.slot(tool, by_pad) {
-                ui.label(RichText::new(format!("{}  {}, put there from the rover's menu", slot.cap(play), tool.label(play))).font(mono(14.0)).color(AMBER));
+                ui.label(RichText::new(format!("{}  {}, put there from the rover's menu", slot.cap(play), tool.name())).font(mono(14.0)).color(AMBER));
             }
         }
         for (keys, what) in if by_pad { &pad[..] } else { KEYS } {

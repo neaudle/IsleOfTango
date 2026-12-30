@@ -37,7 +37,6 @@ pub mod marks;
 mod net;
 pub mod noise;
 pub mod otters;
-pub mod panel;
 pub mod people;
 pub mod power;
 pub mod roster;

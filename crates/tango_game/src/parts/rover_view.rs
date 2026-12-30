@@ -373,13 +373,6 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         ))
         .id();
     commands.entity(whip).add_children(&[rod, pennant]);
-    // The meter box stands on edge on the right flank, its sockets outward.
-    let (at_flank, _) = Fitting::Meters.room(&spec);
-    let flank = commands
-        .spawn((Fitted(Fitting::Meters), Transform::from_translation(at_flank).with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)), Visibility::Hidden))
-        .id();
-    commands.entity(root).add_child(flank);
-    crate::things::meter_case(&mut commands, &mut meshes, &mut materials, flank);
     // The haul motor takes the old one's place on the end of the drive's
     // case, and stands out behind it.
     let (at_motor, _) = Fitting::Motors.room(&spec);

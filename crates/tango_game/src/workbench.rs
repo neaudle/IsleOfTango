@@ -13,18 +13,15 @@
 //! What may go where is the game's business (`tango_core::game::bench`).
 
 mod loom;
-mod wiring;
 
 use crate::{CamMode, Play};
 use bevy::prelude::*;
 use tango_core::frame::{Cut, Frame, STOCK};
 use tango_core::kit::{End, Fitting, HOLE, Mount, Spot, Turn};
 use tango_core::loom::Wire;
-use tango_core::panel::Lead;
 use tango_core::rover::RoverSpec;
 use tango_core::setup::Dial;
-pub use loom::{End as LoomEnd, SUPPLY};
-pub use wiring::{CARD, COIL, Knob, PLATE, Tip};
+pub use loom::{CARD, End as LoomEnd, SUPPLY};
 
 /// Shared by the workshop camera, pointer rays and fitting outlines.
 pub const FOV: f32 = 1.05;
@@ -64,15 +61,7 @@ pub struct Hand {
     pub marked: Option<Frame>,
     /// How many times the length of a standard rover this one is.
     size: f32,
-    /// The lead chosen in the wiring diagram, and the one whose wire is in hand.
-    pub lead: Lead,
-    pub wire: Option<Lead>,
-    /// The relay whose near side that wire is off, if it is one of those. It
-    /// stays wired until the end is put down.
-    pub pulled: Option<usize>,
-    /// The knob of a relay the keys are on, and not a lead.
-    pub knob: Option<(usize, Knob)>,
-    /// The same in the diagram of the supplies.
+    /// The part chosen in the wiring diagram, and the one whose wire is in hand.
     pub tail: Wire,
     pub strand: Option<Wire>,
     /// How many times as wide as it is high the screen was, last drawn.
@@ -90,8 +79,6 @@ pub enum Angle {
     Wheels,
     /// The diagram of what feeds what, beside the rover.
     Supplies,
-    /// And the panel's wiring.
-    Wiring,
 }
 
 impl Hand {
@@ -100,15 +87,14 @@ impl Hand {
             Angle::Quarter => Angle::Lid,
             Angle::Lid => Angle::Wheels,
             Angle::Wheels => Angle::Supplies,
-            Angle::Supplies => Angle::Wiring,
-            Angle::Wiring => Angle::Quarter,
+            Angle::Supplies => Angle::Quarter,
         });
     }
 
     pub fn look(&mut self, angle: Angle) {
         self.angle = angle;
-        (self.wire, self.strand, self.marked, self.pulled) = (None, None, None, None);
-        if matches!(self.angle, Angle::Supplies | Angle::Wiring) {
+        (self.strand, self.marked) = (None, None);
+        if matches!(self.angle, Angle::Supplies) {
             self.part = None;
         }
         self.frame();
@@ -119,7 +105,7 @@ impl Hand {
         // Nose up over the bolt pattern. Low enough to see the ride height, and
         // high enough to see a wider frame marked out.
         let (yaw, pitch, distance) = match self.angle {
-            Angle::Quarter | Angle::Supplies | Angle::Wiring => (-0.94, 0.68, 1.32),
+            Angle::Quarter | Angle::Supplies => (-0.94, 0.68, 1.32),
             Angle::Lid => (0.0, 1.55, 1.08),
             Angle::Wheels => (-1.15, 0.3, 1.4),
         };
@@ -740,7 +726,7 @@ mod tests {
         };
         let reading = |app: &App| {
             let game = &play(app).game;
-            game.panel.meter(3).and_then(|lead| game.reading(lead)).map(|r| r.value)
+            game.rover.spec.gauge.then(|| game.rover.tyres.pressure())
         };
         tap(&mut app, &[KeyB]);
         assert!(!play(&app).game.rover.tyres.soft && reading(&app).is_none());
@@ -749,7 +735,7 @@ mod tests {
         tap(&mut app, &[KeyW]);
         tap(&mut app, &[KeyA]);
         assert_eq!(play(&app).game.rover.tyres.pressure(), 30.0);
-        for _ in 0..3 { tap(&mut app, &[KeyV]); }
+        for _ in 0..2 { tap(&mut app, &[KeyV]); }
         choose(&mut app, "kit-gauge", KeyD);
         tap(&mut app, &[KeyU]);
         tap(&mut app, &[KeyB]);

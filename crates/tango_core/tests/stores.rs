@@ -11,7 +11,6 @@ use tango_core::game::{DAY, Game};
 use tango_core::glam::{Vec2, Vec3};
 use tango_core::island;
 use tango_core::kit::{Fitting, Spot};
-use tango_core::panel::{HOLES, Lead};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
@@ -53,7 +52,7 @@ fn a_harder_job_pays_more_and_every_job_pays() {
     let pays = |k: usize| game.pay(Job::Run(k));
     assert!(pays(island::FISH_RUN) < pays(island::FUEL_RUN));
     assert!(pays(island::FISH_RUN) < pays(island::OIL_RUN));
-    // The meter box is a few loads away, and the motors not many more.
+    // Most parts are a few loads away, and the motors not many more.
     let round: u32 = (0..game.runs.all.len()).map(pays).sum();
     assert!(round >= 8, "{round}");
 }
@@ -90,12 +89,12 @@ fn whoever_pays_says_so_if_the_rover_is_there_to_hear() {
 #[test]
 fn a_part_is_paid_for_as_it_goes_on_and_only_once() {
     let mut game = shop();
-    let i = tagged(&game, "kit-meters");
+    let i = tagged(&game, "kit-pump");
     assert!(game.bench_parts().contains(&i), "the spanners reach the counter");
     let price = game.owing(i).unwrap();
     game.stores.credit = price - 1;
     assert!(game.bench_put(i, Spot::On).is_err());
-    assert_eq!((game.kit.has(Fitting::Meters), game.stores.credit), (false, price - 1));
+    assert_eq!((game.kit.has(Fitting::Pump), game.stores.credit), (false, price - 1));
     game.stores.credit = price + 2;
     game.bench_put(i, Spot::On).unwrap();
     assert_eq!((game.stores.credit, game.owing(i)), (2, None));
@@ -103,23 +102,6 @@ fn a_part_is_paid_for_as_it_goes_on_and_only_once() {
     game.bench_put(i, Spot::Ground).unwrap();
     game.bench_put(i, Spot::On).unwrap();
     assert_eq!(game.stores.credit, 2);
-}
-
-#[test]
-fn a_meter_box_holds_three_more_meters_and_gives_them_up_with_it() {
-    let mut game = shop();
-    game.own_all();
-    let i = tagged(&game, "kit-meters");
-    assert!(game.wire(Lead::Watts, Some(HOLES)).is_err());
-    game.bench_put(i, Spot::On).unwrap();
-    game.wire(Lead::Watts, Some(HOLES)).unwrap();
-    assert!(game.wire(Lead::Boost, Some(HOLES + 1)).is_err(), "it takes no switches");
-    let mut again = crate::new_game();
-    again.load(&game.save()).unwrap();
-    run(&mut again, 0.5);
-    assert_eq!(again.panel.hole_of(Lead::Watts), Some(HOLES));
-    game.bench_put(i, Spot::Ground).unwrap();
-    assert_eq!((game.panel.holes.len(), game.panel.hole_of(Lead::Watts)), (HOLES, None));
 }
 
 /// How far two seconds flat out from a standstill gets a cooler, and

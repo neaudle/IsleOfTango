@@ -52,11 +52,9 @@ only while `Play::shifts`. Two kinds of thing can share one `Fitting`, as
 these and the pennants do: ask `Kit::tag` which it is.
 Check with `cargo test -p tango_core gearing::`.
 
-A relay box adds two `Relay`s to the panel: each goes by any reading (a `Lead` that is
-not `switched`) and throws any leads that are. It acts only on pulling in and letting go
-(`Game::mind_relays`), so a hand on the same control still counts. A new reading
-or switch works with them by itself once it is a `Lead` with a `scale` and a `figure`.
-Check with `cargo test -p tango_core relays::`.
+The blower, the diff locks and the dusk relay see to themselves until the driver says
+otherwise in the rover's menu. `Game::panel` (`game/save/sections/panel.rs`) keeps what was
+said, and `None` is left to itself. Check with `cargo test -p tango_core --test all panel::`.
 
 Each electrical part has one wire of its own to a supply, which the driver chooses:
 [`loom.rs`](../crates/tango_core/src/loom.rs) says what may hang on what, and
@@ -326,14 +324,12 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   [osd.rs](../crates/tango_game/src/osd.rs), with when it is fitted, its state
   and what working it does. It can then be bound to a button or key.
   Keep [printed help](../crates/tango_game/src/help.rs) current.
-- The driver wires their own panel. To make something switchable or
-  measurable, add a `Lead` in `tango_core/src/panel.rs` and answer for it
-  in `game/panel.rs`. `hud/panel.rs` draws the gauges, `hud/wiring.rs` the
-  workshop diagram, and `workbench/wiring.rs` holds its layout and clicks.
-  Power wiring is a page of its own: `hud/loom.rs` and `workbench/loom.rs`.
-  The panel has `HOLES`, and `EXTRA` for meters alone while the meter box is on.
+- The workshop has one wiring diagram. `hud/loom.rs` draws it and
+  `workbench/loom.rs` holds its layout and clicks. Only power is wired so far.
+  Put any other kind of wire in this diagram, not on a page of its own.
 - `hud/mod.rs` selects visible panels. `hud/osd.rs` letters the few
-  readings that are always there. The map is
+  readings that are always there. There are no other gauges or switches on
+  the screen: a control goes in the rover's menu. The map is
   in `hud/map/`: `sheet.rs` draws the ground from `World::survey` on threads of
   its own, at five scales, and `view.rs` rules and letters over it. New roads,
   burns and houses appear by themselves. A new kind of building needs a colour

@@ -31,7 +31,7 @@ fn line(words: impl Into<String>, ink: Color32) -> Line {
 fn tool_line(play: &Play, tool: Tool, chosen: bool, steps: bool) -> Line {
     let (state, bad) = tool.state(play);
     let state = if chosen && steps { format!("< {state} >") } else { state };
-    Line { words: tool.label(play), state, cap: tool.cap(play).unwrap_or_default(), ink: if bad { AMBER } else { GLOW }, chosen }
+    Line { words: tool.name().into(), state, cap: tool.cap(play).unwrap_or_default(), ink: if bad { AMBER } else { GLOW }, chosen }
 }
 
 /// Words broken to fit the width.
@@ -71,7 +71,7 @@ fn page(play: &Play) -> (Vec<Line>, String) {
             (out, pad.say("<ENTER> work  </> rebind  <BACKSPACE> back", "{A} work  {Y} rebind  {B} back"))
         }
         Leaf::Bind(asked) => {
-            let name = tool.label(play);
+            let name = tool.name();
             let what = if pad.active { "button" } else { "key" };
             out.push(tool_line(play, tool, true, false));
             match asked {
@@ -132,13 +132,8 @@ pub(in super::super) fn menu(ctx: &egui::Context, play: &Play) {
                 let (state, fault) = tool.state(play);
                 let ink = if fault { AMBER } else { GLOW };
                 p.rect_filled(cell, 1.0, if selected { ink } else { Color32::from_black_alpha(150) });
-                let label = match tool {
-                    Tool::Panel(i) => format!("SWITCH {}", i + 1),
-                    Tool::Relay(i) => format!("RELAY {}", i + 1),
-                    _ => tool.label(play),
-                };
                 let text = if selected { Color32::BLACK } else { ink };
-                p.text(cell.center(), Align2::CENTER_CENTER, label, mono(SIZE * s), text);
+                p.text(cell.center(), Align2::CENTER_CENTER, tool.name(),mono(SIZE * s), text);
                 if fault || state == "ON" {
                     p.circle_filled(cell.left_center() + V2::X * 5.0 * s, 2.5 * s, text);
                 }

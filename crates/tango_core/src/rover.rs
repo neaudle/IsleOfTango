@@ -107,10 +107,6 @@ pub struct RoverSpec {
     /// What stands between the battery and the wheels (`gearing.rs`).
     pub gearbox: Gearbox,
     pub controller: Controller,
-    /// The meter box is on the flank.
-    meters: bool,
-    /// The relay box is on the tail.
-    pub relays: bool,
     drone: bool,
     /// Where on the lid the crane, winch, blower and pack stand.
     pub layout: crate::kit::Layout,
@@ -210,8 +206,6 @@ impl RoverSpec {
             pump: false,
             gearbox: Gearbox::Fixed,
             controller: Controller::Own,
-            meters: false,
-            relays: false,
             drone: false,
             layout: crate::kit::Layout::default().carried(Frame::STOCK, frame),
             loom: Loom::default(),
@@ -299,7 +293,7 @@ impl RoverSpec {
     /// and keep the same diagonal inertia model as the chassis.
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
         use crate::kit::Fitting;
-        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, (s.pack, s.generator), s.axle, s.motors, s.relays, (s.meters, s.drone, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
+        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, (s.pack, s.generator), s.axle, s.motors, (s.drone, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
         let old = flags(self);
         self.layout = kit.layout;
         self.loom = kit.loom;
@@ -320,8 +314,6 @@ impl RoverSpec {
         self.axles = [kit.has(Fitting::Front), kit.has(Fitting::Back)];
         self.gearbox = Gearbox::of(kit.tag(Fitting::Gearbox));
         self.controller = Controller::of(kit.tag(Fitting::Controller));
-        self.meters = kit.has(Fitting::Meters);
-        self.relays = kit.has(Fitting::Relays);
         self.drone = kit.has(Fitting::Drone);
         self.own_pack = kit.has(Fitting::Battery);
         self.battery_wh = self.packs().iter().sum();
@@ -362,8 +354,6 @@ impl RoverSpec {
             (ItemKind::Generator, stock.generator, self.generator),
             (ItemKind::Axle, stock.axle, self.axle),
             (ItemKind::HaulMotors, stock.motors, self.motors),
-            (ItemKind::MeterBox, stock.meters, self.meters),
-            (ItemKind::RelayBox, stock.relays, self.relays),
             (ItemKind::Drone, stock.drone, self.drone),
             (ItemKind::RearDrive, stock.second, self.second),
             (ItemKind::FrontAxle, stock.axles[0], self.axles[0]),
@@ -779,16 +769,12 @@ pub struct Rover {
     pub tyres: Tyres,
     pub glass: crate::glass::Glass,
     pub(crate) head_override: Option<bool>,
-    /// The blower is on a switch, and which way that stands (`panel.rs`).
+    /// What the driver has told the blower. `None` leaves it to the heat.
     pub(crate) blower_switch: Option<bool>,
-    /// The same for the differential locks. Unwired, they go in with crawl.
+    /// The same for the differential locks. Left alone, they go in with crawl.
     pub(crate) lock_switch: Option<bool>,
     /// The lamps wait to be thrown, however dark it gets.
     pub(crate) no_dusk: bool,
-    /// Because they are on a relay (`panel::Relay`).
-    pub(crate) on_relay: bool,
-    /// How many relays have pulled in.
-    pub(crate) coils: u8,
     pub spec: RoverSpec,
     /// Fixed chassis origin, also used for saved position and velocity.
     pub pos: Vec3,
@@ -949,8 +935,6 @@ impl Rover {
             blower_switch: None,
             lock_switch: None,
             no_dusk: false,
-            on_relay: false,
-            coils: 0,
             battery_wh: spec.battery_wh,
             pos,
             rot,
@@ -1027,10 +1011,6 @@ impl Rover {
     pub fn heading(&self) -> f32 {
         let f = self.forward();
         f.x.atan2(-f.z)
-    }
-    /// How fast the worst of the driven tyres is sliding over the ground, m/s.
-    pub fn scrub(&self) -> f32 {
-        self.wheels.iter().zip(&self.spec.wheels).filter(|(_, s)| s.driven).map(|(w, _)| w.slip).fold(0.0, f32::max)
     }
     pub fn grounded_wheels(&self) -> usize {
         self.wheels.iter().filter(|w| w.grounded).count()
@@ -1329,9 +1309,6 @@ impl Rover {
         if spec.pump {
             let fed = fed(self, Wire::Pump);
             draws[Wire::Pump as usize] = self.tyres.step(dt / volume, fed);
-        }
-        if spec.relays && fed(self, Wire::Relays) > 0.0 {
-            draws[Wire::Relays as usize] = 0.5 + 2.0 * self.coils as f32;
         }
         let mut power_w = 0.0;
         let mut hub_torque = 0.0;
