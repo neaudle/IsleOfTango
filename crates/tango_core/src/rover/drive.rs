@@ -1,0 +1,380 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Driving: what the pedal, the wheel and the lever ask for, and how much of
+//! it the ground will give.
+//!
+//! Every tyre has one budget: its load times how well the ground holds. The
+//! motor, the brakes and the bend all spend from it. Ask for more and it
+//! slides, and there is a little less of it until it stops. All of the
+//! handling comes from that and from where the weight is, but for two helping
+//! hands: the front wheels swing into a slide by themselves (`CATCHES`), and
+//! the body is eased towards the bend it is being steered round (`FOLLOWS`).
+
+use super::body::{Bump, Forces};
+use super::{Controls, GRAVITY, Rover, Skid};
+use crate::world::{Look, Obstacle, Surface, World};
+use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
+
+/// How quickly pedal and rack follow the driver's hands: full travels a
+/// second, and rad/s.
+const PEDAL: f32 = 12.0;
+const RACK: f32 = 7.0;
+/// The angle off straight ahead at which a tyre holds all it can, radians.
+/// Paving bites early. Loose ground lets it hang out further before it does.
+fn bites(surface: Surface) -> f32 {
+    match surface {
+        Surface::Asphalt | Surface::Deck | Surface::Rock => 0.13,
+        Surface::Sand | Surface::Mud | Surface::Snow => 0.24,
+        _ => 0.19,
+    }
+}
+/// Rolling distance over which a tread forgets a bend, m.
+const RELAX: f32 = 0.12;
+/// How far the front wheels swing by themselves the way it is really going.
+const CATCHES: f32 = 0.75;
+/// Less of a slide than this is only the way tyres hold on a bend or a camber,
+/// and nothing to catch, radians.
+const EASY: f32 = 0.08;
+/// How quickly the body is eased towards the bend asked for, per second.
+const FOLLOWS: f32 = 3.5;
+/// With the pedal let go it slows by this much, m/s².
+const COASTS: f32 = 1.5;
+/// Slower than this with nobody on the pedal, the motor holds it, m/s.
+const PARKS: f32 = 0.4;
+/// Rolling the other way slower than this, the pedal is the motor and not the
+/// brakes: a rover sliding back down a bank digs for it, m/s.
+const TURNS: f32 = 1.2;
+/// Brakes stop short of locking a wheel by this much.
+const BRAKES: f32 = 0.92;
+/// What a wheel weighs to spin up, kg at the tread. The lower, the sooner a
+/// heavy foot shows.
+const TREAD_KG: f32 = 3.0;
+/// How far up from the ground to the balance point a tyre's sideways push
+/// acts. All the way down it would lean hard and go over in a tight bend.
+const LEANS: f32 = 0.12;
+/// The steepest edge a wheel will be lifted over: how much of the way it
+/// pushes has to be up along the strut.
+const CLIMBABLE: f32 = 0.15;
+/// The stop a strut comes up against, N/m and N s/m.
+const STOP: f32 = 60_000.0;
+const STOP_D: f32 = 300.0;
+/// What the wheels push with as paddles, N.
+const PADDLES: f32 = 55.0;
+/// Rocking itself back onto its wheels, N m, and what it leans on, N.
+const HEAVES: f32 = 120.0;
+const HEAVES_UP: f32 = 90.0;
+
+/// How much of its hold a surface loses once a tyre is sliding on it. Paving
+/// lets go; loose ground never quite stops pushing back.
+fn lets_go(surface: Surface) -> f32 {
+    match surface {
+        Surface::Asphalt | Surface::Deck | Surface::Rock => 0.16,
+        Surface::Sand | Surface::Mud => 0.05,
+        _ => 0.1,
+    }
+}
+
+/// Where one wheel stands this step.
+#[derive(Clone, Copy)]
+struct Footing {
+    at: Vec3,
+    normal: Vec3,
+    surface: Surface,
+    /// Standing on some thing, and not the ground.
+    on_thing: bool,
+    /// What wheels have made of this ground before: how much of its hold and
+    /// of its drag it has next to the same ground untouched.
+    trod: (f32, f32),
+    /// The top of the loose layer there.
+    top: f32,
+    /// How far the strut is pushed up, and how much further it would have to be.
+    comp: f32,
+    beyond: f32,
+}
+
+fn towards(from: f32, to: f32, most: f32) -> f32 {
+    from + (to - from).clamp(-most, most)
+}
+
+impl Rover {
+    /// Advance one physics step of `dt` seconds on ground this wet, 0..1.
+    pub fn step(&mut self, world: &World, input: &Controls, dt: f32, wet: f32) {
+        self.throttle = towards(self.throttle, input.throttle.clamp(-1.0, 1.0), PEDAL * dt);
+        self.turn_rack(input, dt);
+        let mut sum = Forces { force: std::mem::take(&mut self.push), torque: std::mem::take(&mut self.twist) };
+        let mut bump = Bump::default();
+        // What stands close enough for any part of it to touch.
+        let near: Vec<_> = world
+            .solids_near(self.pos.x, self.pos.z)
+            .filter(|ob| ob.to_local(self.pos).abs().cmple(ob.half * 1.1 + Vec3::splat(1.0)).all())
+            .collect();
+        self.turn_wheels(world, input, &near, &mut sum, &mut bump, wet, dt);
+        self.afloat = self.meet_ground(world, &mut sum, &mut bump, dt);
+        self.meet_things(&near, &mut sum, &mut bump, dt);
+        self.paddle(&mut sum);
+        self.heave(input, bump.scraping, &mut sum);
+        self.integrate(sum, dt);
+        self.odometer += self.vel.length() * dt;
+        (self.knock, self.struck, self.scraping) = (bump.knock, bump.struck, bump.scraping);
+    }
+
+    /// Where the driver's hands leave the front wheels. At a walk that is an
+    /// angle. At speed it is a share of what the tyres will hold.
+    fn turn_rack(&mut self, input: &Controls, dt: f32) {
+        let v = self.rot.inverse() * self.vel;
+        let speed = v.xz().length();
+        let quick = ((speed - 1.0) / 2.5).clamp(0.0, 1.0);
+        let grip = self.wheels[0].surface.grip().max(0.4) * self.spec.grip * GRAVITY;
+        let round = (grip * self.spec.wheelbase() / (speed * speed).max(0.01)).atan();
+        let lock = self.spec.lock.min(round + bites(self.wheels[0].surface));
+        let off = if v.z < 0.0 { v.x.atan2(-v.z) } else { 0.0 };
+        let sliding = (off - off.clamp(-EASY, EASY)) * CATCHES * quick;
+        let want = (input.steer.clamp(-1.0, 1.0) * lock + sliding).clamp(-self.spec.lock, self.spec.lock);
+        self.steer = towards(self.steer, want, RACK * dt);
+    }
+
+    /// What is under a wheel, if its strut reaches that far.
+    fn footing(&self, i: usize, world: &World, near: &[&Obstacle], wet: f32) -> Option<Footing> {
+        let spec = &self.spec;
+        let up = self.up();
+        let reach = spec.strut + spec.wheel_radius;
+        let top = self.pos + self.rot * spec.wheels[i].attach;
+        // Find where the strut's line meets firm ground.
+        let gap = |t: f32| {
+            let p = top - up * t;
+            p.y - world.footing(p.x, p.z).0
+        };
+        let (g0, g1) = (gap(0.0), gap(reach));
+        let ground = if g0 <= 0.0 {
+            Some(0.0)
+        } else if g1 > 0.0 {
+            None
+        } else {
+            let (mut a, mut ga, mut b, mut gb) = (0.0, g0, reach, g1);
+            for _ in 0..3 {
+                let t = a + (b - a) * ga / (ga - gb);
+                let g = gap(t);
+                if g > 0.0 { (a, ga) = (t, g) } else { (b, gb) = (t, g) }
+            }
+            Some(a + (b - a) * ga / (ga - gb))
+        };
+        // Or on something standing there, if the spring lets the wheel up
+        // over it. What it cannot get over is met by `body`.
+        let round = self.tread(self.wheels[i].steer);
+        let hub = |t: f32| top - up * (t - spec.wheel_radius);
+        let mut hit = ground.map(|t| (t, None));
+        for ob in near {
+            let (high, low) = (reach - spec.travel, hit.map_or(reach, |h| h.0));
+            if low > high
+                && let Some((t, n)) = round.rests(ob, hub(high), hub(low))
+                && n.dot(up) > CLIMBABLE
+            {
+                hit = Some((high + (low - high) * t, Some((n, ob.look))));
+            }
+        }
+        let (t, on) = hit?;
+        let squeeze = reach - t;
+        let comp = squeeze.min(spec.travel);
+        let at = on.map_or(top - up * t, |(n, _)| hub(t) - n * round.reach(n));
+        let ground = world.ground(at.x, at.z);
+        let (trod, worn) = (ground.footing(), ground.surface.worn(ground.worn, wet));
+        Some(Footing {
+            at,
+            normal: on.map_or_else(|| world.normal(at.x, at.z), |on| on.0),
+            surface: if on.is_some_and(|on| on.1 == Look::Rock) { Surface::Rock } else { ground.surface },
+            on_thing: on.is_some(),
+            trod: if on.is_some() { (1.0, 1.0) } else { (trod.0 * worn.0, trod.1 * worn.1) },
+            top: if on.is_some() { at.y } else { ground.height },
+            comp,
+            beyond: squeeze - comp,
+        })
+    }
+
+    /// What the motor (or the brakes, against the way it rolls) is asked for
+    /// with this much pedal at this speed, N, and whether it is the brakes.
+    fn asked(&self, pedal: f32, speed: f32) -> (f32, bool) {
+        let spec = &self.spec;
+        if pedal.abs() < 0.02 {
+            return (-(speed / 0.5).clamp(-1.0, 1.0) * COASTS * spec.mass, false);
+        }
+        if pedal * speed < 0.0 && speed.abs() > TURNS {
+            return (pedal * spec.brakes, true);
+        }
+        let top = if pedal > 0.0 { spec.top } else { spec.top_reverse };
+        let pace = speed.abs() / top;
+        let left = if pace < 1.0 { 1.0 - pace.powi(5) } else { (1.0 - pace) * 2.0 };
+        (pedal * spec.pull.min(spec.power / speed.abs().max(0.1)) * left.max(-1.0), false)
+    }
+
+    /// Every wheel's spring and tyre for a step.
+    #[allow(clippy::too_many_arguments)]
+    fn turn_wheels(&mut self, world: &World, input: &Controls, near: &[&Obstacle], sum: &mut Forces, bump: &mut Bump, wet: f32, dt: f32) {
+        let spec = self.spec.clone();
+        let (up, speed) = (self.up(), self.speed());
+        let (asked, stopping) = self.asked(self.throttle, speed);
+        self.braking = speed.abs() > 0.2 && (stopping || input.handbrake);
+        let parked = speed.abs() < PARKS && (input.handbrake || (self.throttle.abs() < 0.02 && input.throttle == 0.0));
+        let steered = input.steer.abs().min(1.0);
+        for (w, ws) in self.wheels.iter_mut().zip(&spec.wheels) {
+            w.steer = if ws.steers { self.steer } else { 0.0 };
+        }
+        let feet: [Option<Footing>; 4] = std::array::from_fn(|i| self.footing(i, world, near, wet));
+        let pushed = |i: usize| feet[i].map_or(0.0, |f| f.comp);
+        let height = spec.ride_height() + spec.balance.y;
+        for (i, ws) in spec.wheels.iter().enumerate() {
+            let mut w = self.wheels[i];
+            w.skid = None;
+            let share = 0.5
+                * match (ws.steers, stopping) {
+                    (true, false) => spec.front_share,
+                    (false, false) => 1.0 - spec.front_share,
+                    (true, true) => 0.62,
+                    (false, true) => 0.38,
+                };
+            let Some(foot) = feet[i] else {
+                // Off the ground it runs up to whatever the pedal says.
+                let free = self.throttle * if self.throttle > 0.0 { spec.top } else { spec.top_reverse } / spec.wheel_radius;
+                w.spin = if input.handbrake && !ws.steers { 0.0 } else { towards(w.spin, free, 120.0 * dt) };
+                w.compression = (w.compression - 1.5 * dt).max(0.0);
+                (w.load, w.slip, w.over, w.grounded, w.bend) = (0.0, 0.0, 0.0, false, Vec2::ZERO);
+                w.angle = (w.angle + w.spin * dt) % std::f32::consts::TAU;
+                self.wheels[i] = w;
+                continue;
+            };
+            let r = foot.at - self.pos;
+            let v = self.vel + self.ang.cross(r);
+            let n = foot.normal;
+            let vn = v.dot(n);
+
+            // The spring only pushes along its strut. The edge of a step
+            // pushes back square to itself, and harder the steeper it is.
+            let steep = if foot.on_thing { n.dot(up).max(0.5) } else { 1.0 };
+            let damper = if vn < 0.0 { spec.bump } else { spec.rebound };
+            let stop = if foot.beyond > 0.0 { STOP * foot.beyond - STOP_D * vn } else { 0.0 };
+            let level = spec.sway_bar * (foot.comp - pushed(i ^ 1));
+            let load = ((spec.spring * foot.comp + level + stop - damper * vn) / steep).clamp(0.0, spec.mass * GRAVITY * 12.0);
+            if foot.beyond > 0.0 && vn < -1.2 {
+                bump.knock = bump.knock.max(-vn * 0.5);
+            }
+
+            // The wheel's own axes on the ground, and how it goes over it.
+            let aim = self.rot * (Quat::from_rotation_y(-w.steer) * Vec3::NEG_Z);
+            let along = (aim - n * aim.dot(n)).normalize_or_zero();
+            let across = along.cross(n);
+            let (v_along, v_across) = (v.dot(along), v.dot(across));
+            let (slick, heavy) = foot.surface.wet();
+            let hold = foot.surface.grip() * spec.grip * (1.0 - slick * wet) * foot.trod.0;
+            let limit = load * hold * (1.0 - lets_go(foot.surface) * (1.0 - (-w.slip / 1.2).exp()));
+
+            // Hauled on the arm with nobody on the pedal, a wheel is a ratchet.
+            let held = parked && self.hauling.is_none_or(|way| input.handbrake || v_along * way < 0.0);
+            // The lever locks the back pair, and pulled straight brakes all four.
+            let lever = input.handbrake && !parked;
+
+            // A held wheel's tread is a spring in both directions and does not
+            // forget; a rolling one only bends sideways.
+            let drags = if held { v_along } else { 0.0 };
+            let rolled = if held { 0.0 } else { v_along.abs() * dt / RELAX };
+            w.bend = (w.bend + Vec2::new(drags, v_across) * dt) / (1.0 + rolled);
+            if !held {
+                w.bend.x = 0.0;
+            }
+            let bites = bites(foot.surface);
+            w.bend = w.bend.clamp_length_max(1.25 * RELAX * bites);
+            let stiff = limit / (RELAX * bites);
+            let damp = 1.1 * (stiff * spec.mass / 4.0).sqrt() / (1.0 + v_along.abs() / 0.8);
+            let mut f = -w.bend * stiff - Vec2::new(drags, v_across) * damp;
+            if !held {
+                f.y = f.y.clamp(-limit, limit);
+                f.x = asked * share;
+                if stopping {
+                    f.x = f.x.clamp(-BRAKES * limit, BRAKES * limit);
+                }
+                if lever {
+                    let drag = if ws.steers { 0.75 * (1.0 - steered) } else { 0.8 - 0.2 * steered };
+                    f.x = -(v_along / 0.3).clamp(-1.0, 1.0) * drag * limit;
+                    if !ws.steers {
+                        // Steering with the lever up is how to bring the tail round.
+                        f.y *= 1.0 - 0.5 * steered;
+                    }
+                }
+            }
+            // One budget for all of it. What the motor asks for beyond that
+            // only spins the wheel up.
+            let wanted = f.length();
+            let spare = if held || stopping || lever { 0.0 } else { (f.x.abs() - limit).max(0.0) };
+            f = f.clamp_length_max(limit);
+            w.over = if spare > 0.0 {
+                let cap = (self.throttle.abs() * spec.top - v_along.abs()).clamp(0.0, 7.0);
+                (w.over.abs() + spare / TREAD_KG * dt).min(cap) * asked.signum()
+            } else {
+                w.over * (-14.0 * dt).exp()
+            };
+            let locked = held || (lever && !ws.steers);
+            let turning = if locked { 0.0 } else { v_along + w.over };
+            let slide = Vec2::new(v_along - turning, if wanted > limit { v_across } else { 0.0 });
+            w.slip = if held && v.length() < 0.1 { 0.0 } else { slide.length() };
+            if w.slip > 0.05 {
+                w.skid = Some(Skid {
+                    surface_point: Vec3::new(foot.at.x, foot.top, foot.at.z),
+                    normal: n,
+                    velocity: along * slide.x + across * slide.y,
+                });
+            }
+
+            // Soft ground has to be pushed aside, whoever is doing the pushing.
+            let roll = load * foot.surface.rolling() * (1.0 + heavy * wet) * foot.trod.1 * 0.8;
+            f.x -= roll * (v_along / 0.25).clamp(-1.0, 1.0);
+            sum.push(r, n * load + along * f.x);
+            sum.push(r + up * (LEANS * height), across * f.y);
+            w.spin = turning / spec.wheel_radius;
+            w.angle = (w.angle + w.spin * dt) % std::f32::consts::TAU;
+            (w.compression, w.load, w.grounded, w.surface) = (foot.comp, load, true, foot.surface);
+            self.wheels[i] = w;
+        }
+        self.follow(input, sum);
+    }
+
+    /// Ease the body towards the bend it is being steered round, as far as the
+    /// ground would let any rover follow it.
+    fn follow(&self, input: &Controls, sum: &mut Forces) {
+        let speed = self.speed();
+        if self.grounded_wheels() < 3 || speed.abs() < 0.8 || (input.handbrake && input.steer != 0.0) {
+            return;
+        }
+        let grip = self.wheels.iter().map(|w| w.surface.grip()).sum::<f32>() * 0.25;
+        let tightest = speed.abs() * self.spec.lock.tan() / self.spec.wheelbase();
+        let bend = input.steer.clamp(-1.0, 1.0) * (grip * GRAVITY / speed.abs()).min(tightest) * speed.signum();
+        let up = self.up();
+        let turning = -self.ang.dot(up);
+        let firm = grip * ((speed.abs() - 0.8) / 2.0).min(1.0);
+        sum.torque -= up * ((bend - turning) * FOLLOWS * firm * self.spec.inertia().y);
+    }
+
+    /// Out of its depth it bobs, and the fat tyres turn into poor paddles.
+    fn paddle(&self, sum: &mut Forces) {
+        if self.afloat <= 0.2 {
+            return;
+        }
+        let ahead = self.forward();
+        sum.force += Vec3::new(ahead.x, 0.0, ahead.z) * (PADDLES * self.throttle * self.afloat);
+        sum.torque -= Vec3::Y * (self.steer * 9.0 * self.afloat);
+    }
+
+    /// Lying over, any go on the pedal or the wheel rocks it back up.
+    fn heave(&self, input: &Controls, down: bool, sum: &mut Forces) {
+        let up = self.up();
+        let trying = input.throttle.abs().max(input.steer.abs());
+        if !down || trying < 0.3 || up.y > 0.8 || self.grounded_wheels() > 2 {
+            return;
+        }
+        // Flat on its back there is no short way round: either side will do.
+        let round = up.cross(Vec3::Y);
+        let over = if round.length() > 0.2 { round.normalize() } else { self.forward() };
+        let left = if up.y > 0.0 { round.length() } else { 1.0 };
+        sum.torque += over * (HEAVES * left) - self.ang * (8.0 + 16.0 * (1.0 - left));
+        sum.force += Vec3::Y * (HEAVES_UP * left);
+    }
+}

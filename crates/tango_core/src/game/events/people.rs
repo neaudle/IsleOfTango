@@ -19,8 +19,6 @@ pub enum PeopleEvent {
     Righted(usize),
     /// The rover hailed a resident, who answered it: who, how.
     Answered(usize, Answer),
-    /// A resident wound their crank pack down into the rover's battery: who.
-    Charged(usize),
     /// A resident pushed the rover out of where it was spinning its wheels: who.
     Pushed(usize),
     /// A child got down in front of the rover's lens for a good look: who.
@@ -39,10 +37,8 @@ impl PeopleEvent {
                 Some(i) => (Deed::Pointed(p, i), person_at(p)),
                 None => return None,
             },
-            Self::Charged(p) => (Deed::Charged(p), here),
             Self::Pushed(p) => (Deed::Pushed(p), here),
             Self::Peered(p) => (Deed::Peered(p), here),
-            Self::Answered(p, Answer::Post(place)) => (Deed::Directed(p, place), person_at(p)),
             Self::Handed(..) | Self::Answered(..) => return None,
         })
     }

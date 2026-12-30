@@ -132,7 +132,7 @@ fn a_rover_in_the_way_saves_dinner() {
     // Side on across the way it is going, a little further down.
     let (pos, vel) = (game.items[c].pos.xz(), game.items[c].vel.xz());
     let on = vel.normalize();
-    game.place_rover(pos + on * 1.6, people::heading_to(on.perp()));
+    game.place_rover(pos + on * 1.1, people::heading_to(on.perp()));
     until(&mut game, 25.0, "got it back", &mut seen, |g| g.people[p].carrying == Some(c));
     until(&mut game, 1.0, "said so", &mut seen, |g| g.people[p].wave > 0.0);
     assert!(seen.contains(&Event::Shopping(Saved(p, c))), "nobody noticed");

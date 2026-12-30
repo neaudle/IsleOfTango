@@ -43,6 +43,8 @@ pub struct Play {
     pub rate: u32,
     /// Frame time to use instead of the real clock (windowless runs).
     pub fixed_dt: Option<f32>,
+    /// What the driver's hands are asking of the rover this frame.
+    pub controls: Controls,
     /// Frame duration shared by the controls, simulation and camera.
     pub frame_dt: f32,
     pub shot: Option<Shot>,
@@ -73,6 +75,7 @@ impl Play {
             mount: Default::default(),
             chase: Default::default(),
             rate: 1,
+            controls: Controls::default(),
             frame_dt: 1.0 / 60.0,
             fixed_dt: windowless.then_some(1.0 / 60.0),
             shot: None,
@@ -102,7 +105,6 @@ impl Play {
             _ => self.cinema = Some(tango_core::cinema::Director::new(&self.game)),
         }
     }
-
 }
 
 pub fn plugin(app: &mut App) {
@@ -122,7 +124,7 @@ pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) 
 
 fn drive(play: &mut Play, spray: &mut spray::Spray, dt: f32) {
     for _ in 0..play.rate {
-        let input = Controls::default();
+        let input = play.controls;
         play.game.tick_with(&input, dt, |rover| {
             spray.step(rover);
             play.mount.step(rover.rot);

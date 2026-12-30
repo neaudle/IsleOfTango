@@ -17,7 +17,7 @@ use tango_core::island;
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 
 fn green(hour: f64) -> (Game, usize) {
-    let mut game = crate::all_wheels(crate::new_game());
+    let mut game = crate::new_game();
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = 5.0 * 86_400.0 + hour * 3600.0;
     people::settle(&mut game.people, &game.world, game.clock);

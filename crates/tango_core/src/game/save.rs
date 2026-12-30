@@ -69,9 +69,6 @@ const VERSION: u32 = 5;
 struct Save {
     #[serde(deserialize_with = "current_version")]
     version: u32,
-    // Earlier saves recorded watt-hours alone, with a 240 Wh battery.
-    #[serde(default)]
-    starter_capacity_wh: Option<f32>,
     seed: u32,
     clock: f64,
     #[serde(default)]
@@ -112,7 +109,6 @@ impl Game {
     pub fn deferred_save(&self) -> impl FnOnce() -> String + Send + use<> {
         let save = Save {
             version: VERSION,
-            starter_capacity_wh: Some(self.rover.spec.battery_wh),
             seed: self.world.seed,
             clock: self.clock,
             carry: self.carry,
@@ -158,26 +154,16 @@ impl Game {
             places: self.match_places(&save.places),
             holes: Map::same(0),
         };
-        // What it is made of comes first: the crane and the deck stand on it.
-        self.parts = save.sections.parts.clone();
-        self.assemble();
         self.load_machine(save.machine);
         self.load_cargo(fresh, &save.cargo, &now);
         self.load_community(&save.community, &now);
         self.over = 0.0;
-        self.charging = false;
         self.events.clear();
         self.was_over = self.rover.tipped();
         now.holes = self.load_walls(save.walls, &now);
         let surveyed = !save.sections.ledger.last.is_empty();
         save.sections.load(self, &now);
-        self.put_away_fitted();
         self.hitch.restore(&self.items);
-        // Only the state of charge carries over from a different battery.
-        let old = save.starter_capacity_wh.unwrap_or(240.0);
-        let holds = self.rover.spec.battery_wh;
-        let left = if old == holds { self.rover.battery_wh } else { self.rover.battery_wh / old.max(1.0) * holds };
-        self.rover.battery_wh = left.clamp(0.0, holds);
         // Keep the last observation until the next survey. Taking a new
         // one here silently discards distance and changes of custody since
         // that observation. Saves without a survey need a baseline.

@@ -330,7 +330,7 @@ impl Game {
         }
         // A wave for a rover that has come down to the shore to look, once an outing.
         let near = tove.pos.xz().distance(rover_at);
-        if skiff.leg == Leg::UnderWay && near < 60.0 && skiff.waved != skiff.outing && !self.rover.flooded {
+        if skiff.leg == Leg::UnderWay && near < 60.0 && skiff.waved != skiff.outing && !self.rover.swimming() {
             skiff.waved = skiff.outing;
             skiff.resting = 2.6;
             tove.wave = 2.4;

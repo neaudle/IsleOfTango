@@ -10,14 +10,7 @@ use glam::{Vec2, Vec3Swizzles};
 pub enum MotionEvent {
     /// A hard knock, m/s.
     Knock(f32),
-    Flooded,
     Recovered,
-    /// Clear of the water, the drive has drained enough to run, badly.
-    Woke,
-    /// The last of the damp has left the drive.
-    Dried,
-    /// A hard knock left a mark in the paint.
-    Scuffed,
 }
 
 impl MotionEvent {
@@ -32,10 +25,8 @@ impl MotionEvent {
                 }
                 (Deed::Knock(v * 3.6), here)
             }
-            Self::Flooded => (Deed::Flooded, here),
             Self::Recovered => (Deed::Recovered, here),
-            Self::Woke => (Deed::DrainedOut, here),
-            Self::Knock(_) | Self::Scuffed | Self::Dried => return None,
+            Self::Knock(_) => return None,
         })
     }
 }

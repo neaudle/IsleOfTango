@@ -587,12 +587,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
         out.push((Bone::Tongue, if pulling { Transform::from_translation(tip).with_rotation(hang).with_scale(Vec3::splat(big)) } else { Transform::from_scale(Vec3::ZERO) }));
     }
     let pointing = p.arm_out();
-    // Winding a crank pack: where it is held against the rover, and how far round the handle is.
-    let pack = match (p.doing, p.reach) {
-        (Doing::Charging(_), Some(at)) => Some(local(at) + Vec3::new(0.0, 0.03, 0.07)),
-        _ => None,
-    };
-    let wind = if let Doing::Charging(spent) = p.doing { -spent * 9.0 } else { 0.0 };
 
     // At the table: a mug stood on it, and every so often a mouthful.
     let top = tango_core::people::rooms::TABLE.y;
@@ -646,10 +640,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
         } else if let (Some((at, half)), false) = (carried, s > 0 && p.wave > 0.0 && p.basket.is_some()) {
             grip.curl = 0.25;
             at + Vec3::new(sf * (half + 0.02), 0.0, 0.0)
-        } else if let Some(pack) = pack {
-            // One hand holds the pack to the flank, the other goes round with the crank.
-            grip.curl = 1.1;
-            if s < 0 { pack + Vec3::new(-0.07, 0.07, 0.0) } else { pack + Vec3::new(0.14, 0.0, 0.0) + Quat::from_rotation_x(wind) * Vec3::Y * 0.08 }
         } else if let Some(at) = p.reach {
             grip.curl = 0.35;
             local(at) + Vec3::new(sf * 0.1, 0.02, 0.0)
@@ -790,18 +780,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     out.push((Bone::Hammer, if act == Some(Act::Mend) { hammer } else { gone }));
     let axe = grips.filter(|_| act == Some(Act::Split)).map(|g| Transform::from_translation(hands[0]).with_rotation(lie(local(g[1]) - local(g[0]))));
     out.push((Bone::Axe, axe.unwrap_or(gone)));
-    // The pack swings from the right hand on the way over, then sits against the rover.
-    let (held, handle) = match (pack, p.doing) {
-        (Some(at), _) => (Transform::from_translation(at), Transform::from_translation(at + Vec3::X * 0.11).with_rotation(Quat::from_rotation_x(wind))),
-        (None, Doing::ToCharge) => {
-            let at = hands[1] + Vec3::new(0.0, -0.1, 0.0);
-            let side = Quat::from_rotation_y(FRAC_PI_2);
-            (Transform::from_translation(at).with_rotation(side), Transform::from_translation(at + Vec3::NEG_Z * 0.11).with_rotation(side))
-        }
-        _ => (gone, gone),
-    };
-    out.push((Bone::Pack, held));
-    out.push((Bone::Crank, handle));
     // The mug keeps its place on the table while they talk.
     let supper = matches!(p.act(), Some(Act::Eat | Act::Drink));
     out.push((Bone::Mug, if supper { Transform::from_translation(mug).with_rotation(Quat::from_rotation_x(0.5 * sip * (act.is_some() as u8 as f32))) } else { gone }));

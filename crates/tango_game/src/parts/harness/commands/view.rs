@@ -15,7 +15,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             Ok((cmd.verb.clone(), 0.2))
         }
         "cinema" => cinema(play, cmd),
-        "glance" | "wipe" => glance(play, cmd),
+        "glance" => glance(play, cmd),
         "clawcam" if play.cam == CamMode::Chase => {
             play.chase.close = !play.chase.close;
             Ok(("Toggled claw view.".into(), 0.6))
@@ -69,13 +69,9 @@ fn cinema(play: &mut Play, cmd: &Cmd) -> Reply {
 }
 
 fn glance(play: &mut Play, cmd: &Cmd) -> Reply {
-    let chase = play.cam == CamMode::Chase && cmd.verb == "glance";
+    let chase = play.cam == CamMode::Chase;
     if !chase && play.cam != CamMode::Mount {
         return Err("use cam mount first".into());
-    }
-    if cmd.verb == "wipe" {
-        play.game.rover.glass.wipe();
-        return Ok(("Wiper started.".into(), 0.2));
     }
     if cmd.word(1) == Some("off") {
         play.mount.release();

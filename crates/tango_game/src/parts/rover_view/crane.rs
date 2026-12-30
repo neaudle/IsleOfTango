@@ -68,14 +68,14 @@ impl Joint {
 }
 
 #[derive(Default)]
-struct Casting {
+pub(super) struct Casting {
     points: Vec<[f32; 3]>,
     colors: Vec<[f32; 4]>,
 }
 
 impl Casting {
     // Extrude a convex profile with flat facets. Local Z is the shaft axis.
-    fn prism(&mut self, rgb: u32, center: [f32; 3], rotation: Quat, depth: f32, profile: &[[f32; 2]]) {
+    pub(super) fn prism(&mut self, rgb: u32, center: [f32; 3], rotation: Quat, depth: f32, profile: &[[f32; 2]]) {
         let color = srgb(rgb).to_linear().to_f32_array();
         let vertex = |i: usize, side: f32| {
             let [x, y] = profile[i];
@@ -96,14 +96,14 @@ impl Casting {
         }
     }
 
-    fn case(&mut self, rgb: u32, center: [f32; 3], size: [f32; 3], bevel: f32) {
+    pub(super) fn case(&mut self, rgb: u32, center: [f32; 3], size: [f32; 3], bevel: f32) {
         let [w, h, d] = size;
         let (x, y) = (w * 0.5, h * 0.5);
         let (a, b) = (x - bevel, y - bevel);
         self.prism(rgb, center, Quat::IDENTITY, d, &[[-a, -y], [a, -y], [x, -b], [x, b], [a, y], [-a, y], [-x, b], [-x, -b]]);
     }
 
-    fn boss(&mut self, rgb: u32, center: [f32; 3], axis: Vec3, radius: f32, depth: f32) {
+    pub(super) fn boss(&mut self, rgb: u32, center: [f32; 3], axis: Vec3, radius: f32, depth: f32) {
         let ring: [_; 16] = std::array::from_fn(|i| {
             let (s, c) = (TAU * i as f32 / 16.0).sin_cos();
             [radius * c, radius * s]
@@ -121,7 +121,7 @@ impl Casting {
         self.prism(rgb, [0.0, 0.0, z], Quat::IDENTITY, depth, &outline);
     }
 
-    fn mesh(self) -> Mesh {
+    pub(super) fn mesh(self) -> Mesh {
         let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.points)
             .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors);
@@ -254,7 +254,7 @@ mod tests {
     #[test]
     fn moving_pads_track_the_simulated_grip_and_sleeves_overlap() {
         let island = Island::bench(Surface::Asphalt, 0.0, 0.0);
-        let rover = Rover::parked(RoverSpec::starter(), &island, Vec2::splat(1000.0), 0.0);
+        let rover = Rover::parked(RoverSpec::runabout(), &island, Vec2::splat(1000.0), 0.0);
         let mut arm = Arm::stock(&rover);
         arm.swing = 1.2;
         arm.wrist = -0.7;

@@ -2,62 +2,23 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The player's rover: where it stands and what its
-//! body shows of where it has been.
+//! The player's rover: where it stands and how it is moving.
 
 use crate::game::Game;
 use crate::rover::RoverSave;
-use crate::wear::Wear;
-use crate::world::STRAND;
-use glam::{Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Saved {
-    // Only old saves need the vanished-land migration.
-    #[serde(default, skip_serializing)]
-    safe: Option<([f32; 2], f32)>,
     pub(super) rover: RoverSave,
-    #[serde(default)]
-    wear: Wear,
 }
 
 impl Game {
     pub(super) fn save_machine(&self) -> Saved {
-        Saved {
-            safe: None,
-            rover: self.rover.save(),
-            wear: self.wear.clone(),
-        }
+        Saved { rover: self.rover.save() }
     }
 
     pub(super) fn load_machine(&mut self, saved: Saved) {
         self.rover.restore(&saved.rover);
-        self.wear = saved.wear;
-        self.wear.mud = if self.wear.mud.is_finite() { self.wear.mud.clamp(0.0, 1.0) } else { 0.0 };
-        self.wear.scuffs.retain(|s| Vec3::from(s.at).is_finite());
-        if let Some((at, _)) = saved.safe {
-            self.leave_lost_land(at.into());
-        }
-    }
-
-    /// The islands have been cut back since some journeys were saved. Where
-    /// the last safe ground is open sea now, the nearest road is, and a rover
-    /// that stood out there is on it too.
-    fn leave_lost_land(&mut self, lost: Vec2) {
-        let sea = |p: Vec2| self.world.height(p.x, p.y) < -4.0;
-        if !sea(lost) {
-            return;
-        }
-        let roads = self.world.roads.iter().filter(|r| r.name != STRAND).flat_map(|r| &r.pts).map(|p| Vec2::new(p.x, p.z));
-        let Some(road) = roads.min_by(|a, b| a.distance(lost).total_cmp(&b.distance(lost))) else { return };
-        let r = &mut self.rover;
-        let aboard = self.world.deck.as_ref().is_some_and(|d| d.covers(Vec2::new(r.pos.x, r.pos.z)));
-        if sea(Vec2::new(r.pos.x, r.pos.z)) && !aboard {
-            let heading = r.heading();
-            r.pos = Vec3::new(road.x, self.world.height(road.x, road.y) + r.spec.ride_height(), road.y);
-            r.rot = Quat::from_rotation_y(-heading);
-            r.vel = Vec3::ZERO;
-        }
     }
 }

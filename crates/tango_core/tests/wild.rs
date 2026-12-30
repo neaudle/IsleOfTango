@@ -196,32 +196,14 @@ fn signposts_point_down_the_road_they_name() {
 }
 
 #[test]
-fn the_hut_yard_is_level_and_its_post_charges() {
+fn the_hut_yard_is_level() {
     let world = world();
     let hut = world.place_named(island::HUT).unwrap();
     let place = &world.places[hut];
-    assert!(place.charger);
     let shed = world.obstacles.iter().find(|o| o.look == Look::Hut).expect("a hut");
     assert!(shed.centre.xz().distance(place.pos) < 14.0);
     // Somewhere flat to stop, on a hill that has none.
     let door = shed.centre.xz() + shed.dir_to_world(Vec3::Z).xz() * (shed.half.z + 3.0);
     let fall = (world.height(door.x, door.y) - world.height(place.pos.x, place.pos.y)).abs();
     assert!(fall < 0.35, "the hut yard falls {fall} m between the door and the middle");
-    let mut game = Game::in_world(world.clone(), place.pos, 0.0);
-    game.rover.battery_wh = game.rover.spec.battery_wh * 0.4;
-    run(&mut game, IDLE, 4.0);
-    assert!(game.charging, "parked in the hut yard and not charging");
-    let before = game.rover.battery_wh;
-    run(&mut game, IDLE, 4.0);
-    assert!(game.rover.battery_wh > before);
-
-    // Park on the side of the cabinet facing away from the yard.
-    let post = world.obstacles.iter().find(|o| o.look == Look::Charger && o.centre.xz().distance(place.pos) < 15.0).unwrap().centre.xz();
-    let outside = post + (post - place.pos).normalize();
-    game.place_rover(outside, heading_to(post - outside));
-    let before = game.rover.battery_wh;
-    run(&mut game, IDLE, 2.0);
-    assert!(game.charging_from(post));
-    assert!(!game.charging_from(island::JETTY_CRADLE));
-    assert!(game.rover.battery_wh > before);
 }

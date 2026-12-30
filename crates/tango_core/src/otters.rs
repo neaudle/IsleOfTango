@@ -169,7 +169,7 @@ impl Otters {
         let gap = rover_at.distance(self.cove.middle);
         let pace = rover.vel.xz().length();
         self.bored = (self.bored - dt).max(0.0);
-        let quiet = pace < 0.15 && gap < NOTICED && !rover.flooded && !rover.tipped();
+        let quiet = pace < 0.15 && gap < NOTICED && !rover.swimming() && !rover.tipped();
         self.still = if quiet { self.still + dt } else { 0.0 };
         // Each thing the rover says with its body is taken in once.
         let said = gesture.filter(|&(g, serial)| serial != self.gestured && self.all.iter().any(|o| g.seen(rover, Vec3::new(o.pos.x, rover.pos.y, o.pos.y))));

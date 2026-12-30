@@ -2,28 +2,22 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The rover as a physical machine: one rigid body on four sprung wheels.
-//! Nothing here knows about roads or errands. How it handles comes out of its
-//! weight, its shape, the parts it is made of and whatever is underneath.
+//! The player's rover: one rigid body on four sprung wheels.
 //!
-//! `spec` is what it is made of. `tyre`, `motor` and `power` are how those
-//! parts behave, `running` puts them to work at each wheel, and `body` is the
+//! `RoverSpec` is the whole machine as a table of plain numbers, and nothing
+//! else in the game knows any other. Change a number and it is a different
+//! rover to drive, to load, to push and to look at.
+//!
+//! `drive` is the pedal, the rack, the springs and the tyres. `body` is the
 //! box between them meeting the ground, the water and whatever stands about.
 
 mod body;
-pub mod motor;
-pub mod power;
-mod running;
-pub mod spec;
-pub mod tyre;
+mod drive;
 
-pub use motor::Drive;
-pub use spec::{Build, RoverSpec};
-
+use crate::cargo::RACK_FRONT;
 use crate::game::DUSK;
 use crate::touch::Tread;
-use crate::world::{Look, Surface, World};
-use body::{Bump, Forces};
+use crate::world::{Surface, World};
 use glam::{Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -36,12 +30,138 @@ pub struct WheelSpec {
     /// Top of the suspension strut, relative to the chassis origin.
     pub attach: Vec3,
     pub steers: bool,
-    pub driven: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct RoverSpec {
+    pub mass: f32,
+    /// Balance point relative to the chassis origin.
+    pub balance: Vec3,
+    /// Half size of the body box: x across, y up, z along.
+    pub body_half: Vec3,
+    /// Centre of the body box relative to the chassis origin.
+    pub body_offset: Vec3,
+    /// Front pair, then rear pair, the left one of each first.
+    pub wheels: [WheelSpec; 4],
+    pub wheel_radius: f32,
+    /// Half the width of a tyre.
+    pub tyre_half: f32,
+    /// From the top of the strut to the hub with the wheel hanging, and how
+    /// far up from there it can go, m.
+    pub strut: f32,
+    pub travel: f32,
+    /// N/m, and N s/m going up and coming back down.
+    pub spring: f32,
+    pub bump: f32,
+    pub rebound: f32,
+    /// How hard the bar between a pair holds the two level, N/m.
+    pub sway_bar: f32,
+    /// What the motor pushes with from a standstill, N, and the most power
+    /// it has once under way, W.
+    pub pull: f32,
+    pub power: f32,
+    /// Flat out forwards, and in reverse, m/s.
+    pub top: f32,
+    pub top_reverse: f32,
+    /// How much of the pull goes to the front pair, 0..1.
+    pub front_share: f32,
+    /// All four brakes together, N.
+    pub brakes: f32,
+    /// What its tyres hold, next to ordinary ones.
+    pub grip: f32,
+    /// Full lock, radians.
+    pub lock: f32,
+}
+
+impl RoverSpec {
+    /// The runabout everybody starts with: Chompy on the nose, a flat bed
+    /// behind, fat tyres at the corners and more go than it looks.
+    pub fn runabout() -> RoverSpec {
+        let wheel = |x: f32, z: f32| WheelSpec { attach: Vec3::new(x, 0.0, z), steers: z < 0.0 };
+        RoverSpec {
+            mass: 26.0,
+            balance: Vec3::new(0.0, -0.05, 0.01),
+            body_half: Vec3::new(0.20, 0.11, 0.36),
+            body_offset: Vec3::ZERO,
+            wheels: [wheel(-0.28, -0.24), wheel(0.28, -0.24), wheel(-0.28, 0.24), wheel(0.28, 0.24)],
+            wheel_radius: 0.14,
+            tyre_half: 0.065,
+            strut: 0.1,
+            travel: 0.1,
+            spring: 1750.0,
+            bump: 78.0,
+            rebound: 125.0,
+            sway_bar: 550.0,
+            pull: 215.0,
+            power: 760.0,
+            top: 12.5,
+            top_reverse: 5.0,
+            front_share: 0.45,
+            brakes: 260.0,
+            grip: 1.0,
+            lock: 0.62,
+        }
+    }
+
+    /// Optical centre of the wide-angle lens on the right cheek, in the
+    /// rover's own frame.
+    pub fn lens(&self) -> Vec3 {
+        let h = self.body_half;
+        self.body_offset + Vec3::new(h.x - 0.038, h.y - 0.045, -h.z - 0.063)
+    }
+
+    /// The body box: its middle, in the rover's own frame, and half its size.
+    pub fn hull(&self) -> (Vec3, Vec3) {
+        (self.body_offset, self.body_half)
+    }
+
+    /// Nothing of it reaches further than this from the chassis origin, but
+    /// for the wheels.
+    pub fn reach(&self) -> f32 {
+        self.body_half.length()
+    }
+
+    /// Where the bed starts and stops along the rover, from the middle of
+    /// the body: all of it behind the arm.
+    pub fn rack(&self) -> (f32, f32) {
+        (RACK_FRONT - self.body_half.z, self.body_half.z)
+    }
+
+    /// Whether a point in the rover's own frame is on the bed or in the
+    /// stack a load makes on it.
+    pub fn over_lid(&self, p: Vec3) -> bool {
+        let (o, h) = self.hull();
+        (p.x - o.x).abs() < h.x + 0.05 && (p.z - o.z).abs() < h.z + 0.05 && p.y > 0.0 && p.y < h.y + 0.5
+    }
+
+    pub fn wheelbase(&self) -> f32 {
+        self.wheels[2].attach.z - self.wheels[0].attach.z
+    }
+
+    pub fn inertia(&self) -> Vec3 {
+        // A flat box with its weight out at the edges, where the wheels are.
+        let half = self.body_half;
+        let (w, h, l) = (half.x * 2.75, half.y * 2.0, half.z * 2.3);
+        let k = self.mass / 12.0;
+        Vec3::new(k * (h * h + l * l), k * (w * w + l * l), k * (w * w + h * h))
+    }
+
+    /// Height of the chassis origin above flat ground when parked.
+    pub fn ride_height(&self) -> f32 {
+        let sag = self.mass * GRAVITY / self.wheels.len() as f32 / self.spring;
+        -self.wheels[0].attach.y + self.strut + self.wheel_radius - sag
+    }
+
+    /// How far the belly stands off flat ground, m.
+    pub fn clearance(&self) -> f32 {
+        self.ride_height() + self.body_offset.y - self.body_half.y
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Controls {
-    /// -1 full reverse .. 1 full forward.
+    /// -1 full reverse .. 1 full forward. Against the way it is rolling it
+    /// is the brake.
     pub throttle: f32,
     /// -1 full left .. 1 full right.
     pub steer: f32,
@@ -63,6 +183,7 @@ pub struct Skid {
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Wheel {
     /// Rad/s, positive rolling forward.
     pub spin: f32,
@@ -77,29 +198,10 @@ pub struct Wheel {
     pub skid: Option<Skid>,
     pub grounded: bool,
     pub surface: Surface,
-    /// How far a hard landing has knocked it out of true, radians. It
-    /// steers that much to one side whatever the driver wants.
-    #[serde(default)]
-    pub bent: f32,
-    tread: Vec2,
-}
-
-/// Coming down on a wheel faster than this bends it, m/s, and the worst it
-/// could ever get.
-const BENDS: f32 = 5.2;
-const BENT: f32 = 0.16;
-
-impl Wheel {
-    /// The ground came up at it this hard while it was going `aside`, m/s,
-    /// with this many others down to share it. The corner that lands alone
-    /// comes off worst.
-    fn take(&mut self, hard: f32, aside: f32, others: usize) {
-        let over = hard * (1.0 - 0.06 * others as f32) - BENDS;
-        let by = BENT * (1.0 - (-over / 7.0).exp());
-        if by > self.bent.abs() {
-            self.bent = by.copysign(aside);
-        }
-    }
+    /// How much faster the tread runs than the ground under it, m/s.
+    over: f32,
+    /// How far the tread is bent, along the wheel and across it, m.
+    bend: Vec2,
 }
 
 impl Default for Wheel {
@@ -114,86 +216,40 @@ impl Default for Wheel {
             skid: None,
             grounded: false,
             surface: Surface::Asphalt,
-            bent: 0.0,
-            tread: Vec2::ZERO,
+            over: 0.0,
+            bend: Vec2::ZERO,
         }
-    }
-}
-
-/// What the weather is doing to a machine this step.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Air {
-    /// Sun height less whatever cloud and fog take away: lamps go by it.
-    pub light: f32,
-    /// How wet the ground under it is, 0..1.
-    pub wet: f32,
-    /// How hard it is raining on it, 0..1.
-    pub rain: f32,
-}
-
-impl Air {
-    /// A dry day with the sun at this height.
-    pub fn dry(light: f32) -> Air {
-        Air { light, wet: 0.0, rain: 0.0 }
     }
 }
 
 #[derive(Clone, Debug)]
 pub struct Rover {
-    pub drive: Drive,
-    braking: bool,
-    pub glass: crate::glass::Glass,
-    pub(crate) head_override: Option<bool>,
     pub spec: RoverSpec,
     /// Fixed chassis origin, also used for saved position and velocity.
     pub pos: Vec3,
     pub rot: Quat,
     pub vel: Vec3,
     pub ang: Vec3,
-    pub wheels: Vec<Wheel>,
+    pub wheels: [Wheel; 4],
     /// Smoothed controls: what the machine is actually doing.
     pub throttle: f32,
     pub steer: f32,
-    /// The heading it is holding with nobody steering, radians.
-    line: Option<f32>,
-    pub battery_wh: f32,
-    // Carry sub-ULP energy between ticks, especially for small accessories.
-    energy_error_wh: f32,
-    /// Electrical power being drawn from the battery right now, W.
-    pub power_w: f32,
-    /// What the batteries stand at under the load, V (`power.rs`).
-    pub volts: f32,
-    /// How well the converter feeds what is on it, 0..1.
-    pub rail: f32,
+    pub braking: bool,
+    /// The lamp switch, if it has been set against what the dusk relay says.
+    pub(crate) head_override: Option<bool>,
     pub odometer: f32,
+    /// Share of the hull that is under water, 0..1.
+    pub afloat: f32,
     /// Hardest knock in the last step, m/s into something solid.
     pub knock: f32,
-    /// Where on the body that knock landed, in the rover's own frame, if
-    /// it was the body and not a wheel that took it.
-    pub knock_at: Option<Vec3>,
     /// The hardest blow against something built in the last step: where,
     /// which way the wall faces, and how fast the rover closed on it, m/s.
     pub struck: Option<(Vec3, Vec3, f32)>,
     /// The body is touching the ground or a wall.
     pub scraping: bool,
     /// The arm is hauling on a hold, forwards (1) or backwards (-1): the
-    /// motors let the wheels roll that way and hold them against the other.
+    /// wheels are let roll that way and held against the other.
     pub hauling: Option<f32>,
-    /// Water has reached the drive: nothing turns the wheels until it has
-    /// drained (`damp`). The arm's own box is potted and goes on working.
-    pub flooded: bool,
-    /// How much water is still in the drive box, 0 dry .. 1 full. It only
-    /// runs out with the tub mostly clear of the water. Above `Rover::WAKES`
-    /// the drive is dead; below it the drive runs, weak and missing beats,
-    /// until the last of the damp is gone.
-    pub damp: f32,
-    /// Water actually ran out of the flooded drive this step. A partial
-    /// drain can stop if the tub settles back into the water.
-    pub draining: bool,
-    /// The damp drive has dropped out this instant: no torque, no lamps.
-    pub coughing: bool,
-    /// Where the damp drive is in its stumbling, s.
-    cough: f32,
     /// What cargo and the arm are doing to the chassis this step: a force
     /// through the chassis origin, N, and a torque about it, N m.
     pub push: Vec3,
@@ -203,94 +259,55 @@ pub struct Rover {
 /// The part of the rover's state worth keeping between sessions.
 #[derive(Serialize, Deserialize)]
 pub struct RoverSave {
-    #[serde(default)]
-    pub drive: Drive,
-    #[serde(default)]
-    pub glass: crate::glass::Glass,
     pub(crate) head_override: Option<bool>,
     pub pos: [f32; 3],
     pub rot: [f32; 4],
     pub vel: [f32; 3],
     pub ang: [f32; 3],
-    pub battery_wh: f32,
     pub odometer: f32,
-    pub flooded: bool,
-    #[serde(default)]
-    pub damp: f32,
     #[serde(default)]
     motion: Motion,
 }
 
-// Wheel spin and tread deflection set the force on the next step. The
-// steering rack and motors also take time to follow the driver's hands.
+// The bend in the treads sets the force on the next step, and pedal and rack
+// take time to follow the driver's hands.
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 struct Motion {
     wheels: Vec<Wheel>,
     throttle: f32,
     steer: f32,
     braking: bool,
-    cough: f32,
-    energy_error_wh: f32,
-    volts: f32,
-    rail: f32,
     // Forces applied after the chassis stepped, e.g. a resident lifting it.
     push: Vec3,
     twist: Vec3,
 }
 
 impl Rover {
-    /// With this much water or less left in it the drive runs again, badly.
-    pub const WAKES: f32 = 0.5;
-    /// The drive box drains while less than this much of the tub is under.
-    pub const DRAINS: f32 = 0.55;
-    /// Seconds standing clear of the water before a drowned drive wakes.
-    pub const DRAIN_S: f32 = 24.0;
-    /// Seconds for a parked, woken drive to lose a whole boxful of damp:
-    /// it has half of one left when it wakes.
-    pub const DRY_S: f32 = 90.0;
-
-    /// The drive has had water in it and is not whole yet.
-    pub fn drying(&self) -> bool {
-        !self.flooded && self.damp > 0.0
-    }
-
     /// Parked on its wheels at a spot, facing `heading` (clockwise from north).
     pub fn parked(spec: RoverSpec, world: &World, at: Vec2, heading: f32) -> Rover {
         let n = world.normal(at.x, at.y);
         let rot = Quat::from_rotation_arc(Vec3::Y, n) * Quat::from_rotation_y(-heading);
         let pos = Vec3::new(at.x, world.height(at.x, at.y), at.y) + n * (spec.ride_height() + 0.02);
         Rover {
-            drive: Drive::default(),
-            glass: Default::default(),
-            head_override: None,
-            battery_wh: spec.battery_wh,
+            spec,
             pos,
             rot,
             vel: Vec3::ZERO,
             ang: Vec3::ZERO,
-            wheels: vec![Wheel::default(); spec.wheels.len()],
-            braking: false,
+            wheels: Default::default(),
             throttle: 0.0,
             steer: 0.0,
-            line: None,
-            energy_error_wh: 0.0,
-            power_w: 0.0,
-            volts: power::rested(1.0),
-            rail: 1.0,
+            braking: false,
+            head_override: None,
             odometer: 0.0,
+            afloat: 0.0,
             knock: 0.0,
-            knock_at: None,
             struck: None,
             scraping: false,
             hauling: None,
-            flooded: false,
-            damp: 0.0,
-            draining: false,
-            coughing: false,
-            cough: 0.0,
             push: Vec3::ZERO,
             twist: Vec3::ZERO,
-            spec,
         }
     }
 
@@ -329,57 +346,51 @@ impl Rover {
     pub fn grounded_wheels(&self) -> usize {
         self.wheels.iter().filter(|w| w.grounded).count()
     }
-    pub fn charge(&self) -> f32 {
-        (self.battery_wh / self.spec.battery_wh).clamp(0.0, 1.0)
-    }
     /// On its side or its back.
     pub fn tipped(&self) -> bool {
         self.up().y < 0.35
     }
-    /// The wheel furthest out of true, if any is enough to notice.
-    pub fn worst_wheel(&self) -> Option<usize> {
-        let bent = |i: usize| self.wheels[i].bent.abs();
-        (0..self.spec.wheels.len()).filter(|&i| bent(i) > 0.01).max_by(|&a, &b| bent(a).total_cmp(&bent(b)))
+    /// In over its axles, and at the mercy of the water.
+    pub fn swimming(&self) -> bool {
+        self.afloat > 0.35
     }
-    /// Bend the worst of the wheels back by this much, radians. True if that
-    /// was the last of what was wrong with it.
-    pub fn true_wheel(&mut self, by: f32) -> bool {
-        let Some(i) = self.worst_wheel() else { return false };
-        let w = &mut self.wheels[i];
-        w.bent = w.bent.signum() * (w.bent.abs() - by).max(0.0);
-        let done = w.bent.abs() <= 0.01;
-        if done {
-            w.bent = 0.0;
-        }
-        done
+    /// A wheel hub, in the rover's own frame.
+    pub fn hub_local(&self, i: usize) -> Vec3 {
+        self.spec.wheels[i].attach - Vec3::Y * (self.spec.strut - self.wheels[i].compression)
     }
-    /// World position of a wheel hub, for drawing.
+    /// The same in the world.
     pub fn hub(&self, i: usize) -> Vec3 {
         self.pos + self.rot * self.hub_local(i)
+    }
+    /// The shape of a tyre, turned as its wheel is.
+    fn tread(&self, steer: f32) -> Tread {
+        Tread { radius: self.spec.wheel_radius, half: self.spec.tyre_half, axle: self.rot * (Quat::from_rotation_y(-steer) * Vec3::X) }
+    }
+
+    /// The dusk relay says it is dark.
+    pub fn dusk(&self, sun: f32) -> bool {
+        sun < DUSK
+    }
+    /// Whether the headlamps and the reversing light burn.
+    pub fn lamps(&self, sun: f32) -> (bool, bool) {
+        let speed = self.speed();
+        let reverse = speed < -0.2 || (speed < 0.2 && self.throttle < -0.05);
+        (self.head_override.unwrap_or(self.dusk(sun)), reverse)
     }
 
     pub fn save(&self) -> RoverSave {
         RoverSave {
+            head_override: self.head_override,
             pos: self.pos.to_array(),
             rot: self.rot.to_array(),
             vel: self.vel.to_array(),
             ang: self.ang.to_array(),
-            drive: self.drive,
-            glass: self.glass.clone(),
-            head_override: self.head_override,
-            battery_wh: self.battery_wh,
             odometer: self.odometer,
-            flooded: self.flooded,
-            damp: self.damp,
             motion: Motion {
-                wheels: self.wheels.clone(),
+                wheels: self.wheels.to_vec(),
                 throttle: self.throttle,
                 steer: self.steer,
                 braking: self.braking,
-                cough: self.cough,
-                energy_error_wh: self.energy_error_wh,
-                volts: self.volts,
-                rail: self.rail,
                 push: self.push,
                 twist: self.twist,
             },
@@ -387,6 +398,7 @@ impl Rover {
     }
 
     pub fn restore(&mut self, s: &RoverSave) {
+        self.head_override = s.head_override;
         self.pos = Vec3::from(s.pos);
         // Like cargo, keep the exact orientation physics wrote. A second
         // normalization can round even a unit quaternion differently.
@@ -394,95 +406,14 @@ impl Rover {
         self.rot = if rot.is_normalized() { rot } else { rot.normalize() };
         self.vel = Vec3::from(s.vel);
         self.ang = Vec3::from(s.ang);
-        self.drive = s.drive;
-        self.glass = s.glass.clone();
-        self.head_override = s.head_override;
-        self.battery_wh = s.battery_wh;
         self.odometer = s.odometer;
-        self.flooded = s.flooded;
-        self.draining = false;
-        // A save from before the drive could dry out was simply drowned.
-        self.damp = if s.flooded { s.damp.max(Rover::WAKES + 0.01) } else { s.damp.clamp(0.0, Rover::WAKES) };
-        // A save from when there could be six had two more.
-        self.wheels = s.motion.wheels.clone();
-        self.wheels.resize(self.spec.wheels.len(), Wheel::default());
+        for (wheel, saved) in self.wheels.iter_mut().zip(&s.motion.wheels) {
+            *wheel = *saved;
+        }
         self.throttle = s.motion.throttle;
         self.steer = s.motion.steer;
         self.braking = s.motion.braking;
-        self.cough = s.motion.cough;
-        self.energy_error_wh = s.motion.energy_error_wh;
-        // A save from before the voltage could fall has none.
-        (self.volts, self.rail) = if s.motion.volts > 0.0 { (s.motion.volts, s.motion.rail) } else { (power::rested(self.charge()), 1.0) };
         self.push = s.motion.push;
         self.twist = s.motion.twist;
-    }
-
-    pub fn brake_lights(&self) -> bool {
-        self.braking && self.lit()
-    }
-
-    /// How fast the wheels are turning, km/h. It is all the rover knows of its
-    /// speed: it counts the pair the motor leaves idle, as that does not spin.
-    pub fn counted_kmh(&self) -> f32 {
-        let idle = if self.spec.wheels[0].driven { 2 } else { 0 };
-        (self.wheels[idle].spin + self.wheels[idle + 1].spin) * 0.5 * self.spec.wheel_radius * 3.6
-    }
-
-    /// How steeply the nose points up, degrees.
-    pub fn pitch(&self) -> f32 {
-        self.forward().y.clamp(-1.0, 1.0).asin().to_degrees()
-    }
-
-    /// Whether there is anything left in the battery.
-    pub fn powered(&self) -> bool {
-        self.battery_wh > 0.0
-    }
-
-    /// How well the converter feeds the camera and the lamps: 0 not at all, 1
-    /// as they were made to be.
-    pub fn fed(&self) -> f32 {
-        if self.powered() { self.rail } else { 0.0 }
-    }
-
-    /// Its lamps, front and back, would burn if they were switched on.
-    fn lit(&self) -> bool {
-        !self.flooded && !self.coughing && self.powered()
-    }
-
-    /// How brightly its lamps burn at this many seconds, 1 as they should.
-    /// Short of power they go dim and unsteady.
-    pub fn lamplight(&self, t: f32) -> f32 {
-        let fed = self.fed();
-        fed * (1.0 - 0.35 * (1.0 - fed) * (0.5 + 0.5 * (t * 11.0).sin() * (t * 4.3).sin()))
-    }
-
-    /// The most it can draw before the motors go weak, W.
-    pub fn budget(&self) -> f32 {
-        self.spec.build.pack.budget(self.charge())
-    }
-
-    /// The dusk relay says it is dark.
-    pub fn dusk(&self, sun: f32) -> bool {
-        sun < DUSK
-    }
-
-    /// Dusk switch and reverse contact. Opposite throttle first brakes
-    /// the rover. Keep the reversing light on while coasting backwards.
-    pub fn lamps(&self, sun: f32) -> (bool, bool) {
-        let live = self.lit();
-        let speed = self.speed();
-        let reverse = speed < -0.2 || (speed < 0.2 && self.throttle < -0.05);
-        (live && self.head_override.unwrap_or(self.dusk(sun)), live && reverse)
-    }
-
-    /// Advance one physics step of `dt` seconds.
-    pub fn step(&mut self, world: &World, input: &Controls, dt: f32, air: Air) {
-        self.advance(world, input, dt, air, false);
-    }
-
-    /// Stand where it is for `dt` seconds, as long as they like: what is on
-    /// goes on running, and what is warm or wet goes on cooling and drying.
-    pub(crate) fn rest(&mut self, world: &World, dt: f32, air: Air) {
-        self.advance(world, &Controls::default(), dt, air, true);
     }
 }

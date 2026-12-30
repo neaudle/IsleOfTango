@@ -11,9 +11,19 @@ usage: tango_game [SEED] [FLAGS...]
 Cinema Tango starts automatically. Sessions are temporary.
   A / D                  previous or next subject
   W                      automatic subject selection
-  N                      switch between Cinema Tango and Chompy
-  Left click             have Chompy fetch or put down an object in Chompy’s view
-  Escape                 pause or resume
+  N                      switch between Cinema Tango and driving
+
+Driving, with a controller's buttons in brackets:
+  W A S D or arrows      drive and steer [RT, LT, left stick]
+  Space                  handbrake [A]
+  Mouse, wheel           look round and zoom [right stick]
+  Left click             have Chompy fetch or put down an object [X or RB]
+  G                      hitch or drop a wagon [B]
+  F                      headlamps [Up]
+  C                      chase or driver's view [right stick click]
+  V                      free camera, and back [Left]
+  Hold R                 tow home [hold Down]
+  Escape                 pause or resume [Menu]
 
 Flags:
   -h, --help                 print this help and exit

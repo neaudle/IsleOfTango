@@ -19,9 +19,7 @@ fn main() {
         let at = game.world.places[i].pos;
         game.place_rover(at, 0.0);
     }
-    // Optional: kilograms of load strapped to the frame, and parts by key.
-    let parts: Vec<_> = args.iter().skip(5).map(|k| tango_core::kit::part(k).expect("unknown part")).collect();
-    game.rig(&parts);
+    // Optional: kilograms of load strapped to the frame.
     if let Some(kg) = args.get(4).and_then(|a| a.parse::<f32>().ok()) {
         game.rover.spec.mass += kg;
     }
@@ -41,7 +39,7 @@ fn main() {
             let r = &game.rover;
             let here = Vec2::new(r.pos.x, r.pos.z);
             println!(
-                "{t:6.0}s  at {:6.0},{:6.0} h {:5.1}  {:4.1} m/s  {:?}  slip {:.1}  up {:.2}  batt {:3.0}%  drive {:3.0} C {:4.0} W  to go {:5.0} m",
+                "{t:6.0}s  at {:6.0},{:6.0} h {:5.1}  {:4.1} m/s  {:?}  slip {:.1}  up {:.2}  to go {:5.0} m",
                 r.pos.x,
                 r.pos.z,
                 r.pos.y,
@@ -49,14 +47,11 @@ fn main() {
                 r.wheels[0].surface,
                 r.wheels.iter().map(|w| w.slip).fold(0.0, f32::max),
                 r.up().y,
-                r.charge() * 100.0,
-                r.drive.temperature(),
-                r.power_w,
                 here.distance(target),
             );
         }
-        if stuck > 8.0 || game.rover.tipped() || game.rover.flooded {
-            println!("gave up: stuck {stuck:.0}s tipped {} flooded {}", game.rover.tipped(), game.rover.flooded);
+        if stuck > 8.0 || game.rover.tipped() || game.rover.swimming() {
+            println!("gave up: stuck {stuck:.0}s tipped {} swimming {}", game.rover.tipped(), game.rover.swimming());
             break;
         }
     }

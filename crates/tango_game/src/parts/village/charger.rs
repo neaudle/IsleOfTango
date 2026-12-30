@@ -11,7 +11,6 @@ use tango_core::world::{Look, Obstacle};
 
 #[derive(Component)]
 pub(crate) struct Beacon {
-    at: Vec2,
     jetty: bool,
 }
 
@@ -23,16 +22,7 @@ pub(crate) fn signals(
     let game = &play.game;
     for (lamp, handle) in &lamps {
         let live = !lamp.jetty || game.jetty_powered();
-        // Charging includes the workshop inside the shed. Only the local
-        // station should show current flowing.
-        let busy = game.charging_from(lamp.at);
-        let (glass, glow) = if !live {
-            (0x493732, LinearRgba::BLACK)
-        } else if busy {
-            (0x36e9ff, LinearRgba::rgb(0.05, 2.6, 5.0))
-        } else {
-            (0xc8ff5a, LinearRgba::rgb(1.6, 3.2, 0.5))
-        };
+        let (glass, glow) = if live { (0xc8ff5a, LinearRgba::rgb(1.6, 3.2, 0.5)) } else { (0x493732, LinearRgba::BLACK) };
         if materials.get(&handle.0).is_some_and(|m| m.emissive != glow) {
             let m = materials.get_mut(&handle.0).unwrap();
             m.base_color = srgb(glass);
@@ -144,7 +134,7 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
     }
     bag.spawn(commands, meshes, root);
     commands.spawn((
-        Beacon { at: ob.centre.xz(), jetty: ob.look == Look::JettyCharger },
+        Beacon { jetty: ob.look == Look::JettyCharger },
         Mesh3d(meshes.add(shell(&[(0.987, 0.183, 0.053), (1.106, 0.183, 0.053)]))),
         MeshMaterial3d(materials.add(StandardMaterial { base_color: srgb(0x493732), ..default() })),
         Transform::IDENTITY, ChildOf(root),

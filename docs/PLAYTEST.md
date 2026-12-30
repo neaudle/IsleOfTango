@@ -20,8 +20,8 @@ cargo run -p tango_core --example burns
 cargo run -p tango_core --example story
 cargo run -p tango_core --example same -- 120 > before.txt
 cargo run -p tango_core --example cost
-cargo run --release -p tango_core --example roads -- "Saddle Road"
-cargo run --release -p tango_core --example handling -- rash
+cargo run --release -p tango_core --example feel
+cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example ledges
 cargo run --release -p tango_core --example grid -- 2260 1540 2420 1880 20
 ```
@@ -36,14 +36,11 @@ moving their code: equal output means those scenes played out the same. It
 counts the activities that came up, so check that yours is among them. `cost`
 times making the island, asking about the ground and a minute of play in
 several places. Run it before and after adding anything to the simulation.
-`roads` tries the rover as it is and with several sets of parts (`BUILDS`) on one road or
-on all of them. Run it after changing traction, tyres or a road's line.
-`handling` leans the rover flat out on every surface and slope, `corner` clips
-the depot's door, and `rash` makes 320 careless departures and lists the ones
-that went over, with what was near. `rash 27` tells one of them step by step.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
-surface, as it comes or with parts on (`feel hot-motor long-legs`): run it before and
-after touching the drive or the tyres.
+surface, and finds the steepest slope it climbs there. Run it before and after touching
+the rover. `feel road NAME [CRUISE]` drives one road both ways and says how fast it
+went, how often it went over and where it stuck. `feel road all` drives every road:
+run it after changing the rover or a road's line.
 `spots X,Z` lists level, clear places by a road near there, to leave a thing.
 `ledges` lists every place by a road where the ground drops with no width at all.
 Run it after changing any rule that digs or banks the land.
@@ -110,6 +107,7 @@ object. For example, send these as three separate requests.
 | `still` | Take a look. |
 | `observe` | Integer `seconds` from 1 to 12. Use `speed` of `1x` or `MAX` (4×). |
 | `watch-now` | Enter Cinema Tango. |
+| `forward`, `back` | Hold W or S for 2 s, in the chase view. |
 | `command`, `visit-town` | Put a typed command in `text` or `town`, respectively. |
 
 Time waits between requests. Check `status` (`observed` or `unavailable`) and
@@ -135,7 +133,12 @@ commands below are shown in individual code spans.
 - `cam chase`, `cam mount`, `cam free` select a camera. `clawcam` toggles
   the close view in chase. In chase or mounted view,
   `glance DX DY [WHEEL]` adjusts the view in pixels with optional
-  scroll steps. `glance off` releases the view. Use `wipe` when mounted.
+  scroll steps. `glance off` releases the view.
+- `keys` presses the player's own keys, which tests the controls themselves. Name
+  what is held, then for how many seconds, as often as you like up to 20 s:
+  `keys W 2 W D 1.5 SPACE 1`. Letters, `UP`, `DOWN`, `LEFT`, `RIGHT`, `SPACE`, `SHIFT`
+  and `ESC` are keys. `CLICK` is the left button, `LOOK300x-40` the mouse moving
+  that many pixels a second. A `watch` shot stays up while driving.
 - `cinema` enters Cinema Tango. `cinema NAME`,
   `cinema flock`, `cinema otters`, `cinema ferry` and
   `cinema rover` follow a subject. Use `cinema next`, `cinema prev`, `cinema auto` or `cinema off`.

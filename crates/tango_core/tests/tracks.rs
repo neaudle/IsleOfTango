@@ -18,7 +18,7 @@ use tango_core::world::{Surface, World};
 const HERE: Vec2 = Vec2::new(1000.0, 1000.0);
 
 fn bench(surface: Surface, grade: f32) -> Game {
-    let mut game = crate::all_wheels(Game::in_world(Arc::new(World::bench(surface, 0.0, -grade)), HERE, 0.0));
+    let mut game = Game::in_world(Arc::new(World::bench(surface, 0.0, -grade)), HERE, 0.0);
     drive(&mut game, 0.0, 1.0);
     game
 }

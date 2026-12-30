@@ -381,6 +381,8 @@ const RAILS: usize = WHEELS.end;
 /// How far the bumper loops hang below the rails, m. The nose lifts when it
 /// pulls away, and a parcel would go under it otherwise.
 pub const LOOP: f32 = 0.015;
+/// How far down the front loop gets hold of what it pushes, m.
+const HOOP: f32 = 0.04;
 /// The points of the rover that can knock into a loose thing: body corners,
 /// the middle of each bumper, the wheels, and the tops of the rails.
 pub(crate) fn rover_points(rover: &Rover) -> [Vec3; 38] {
@@ -424,15 +426,19 @@ pub(crate) fn rover_contact(rover: &Rover, at: usize, local: Vec3, solid: &Solid
         // and the short way out would be up and over it. It is a bumper: it
         // shoves.
         let nose = rover.forward();
+        // The loop is a hoop and not an edge. It takes hold of a load down to
+        // here, and does not trip it over its own feet and drive across it.
+        let low = |p: Vec3| Vec3::new(p.x, p.y.min(solid.centre.y.max(p.y - HOOP)), p.z);
         if n.y > 0.7 && depth > 0.012 && local.z < 0.0 && rover.point_vel(hub).dot(nose) > 2.0 {
             let inv = solid.rot.inverse();
             let (q, from) = (inv * (hub - solid.centre), (inv * (rover.pos - solid.centre)) / solid.half);
             let axis = if from.x.abs() > from.z.abs() { 0 } else { 2 };
             let mut n = Vec3::ZERO;
             n[axis] = from[axis].signum();
-            return Some((hub, solid.rot * n, (solid.half[axis] - n[axis] * q[axis]).min(0.05)));
+            return Some((low(hub), solid.rot * n, (solid.half[axis] - n[axis] * q[axis]).min(0.05)));
         }
-        return Some((hub, n, depth));
+        let front = local.z < 0.0 && local.y < 0.0 && n.y.abs() < 0.3;
+        return Some((if front { low(hub) } else { hub }, n, depth));
     }
     let wheel = rover.wheels.get(at - WHEELS.start)?;
     let radius = rover.spec.wheel_radius;
@@ -443,7 +449,7 @@ pub(crate) fn rover_contact(rover: &Rover, at: usize, local: Vec3, solid: &Solid
         return None;
     }
     let axle = solid.rot.inverse() * (rover.rot * (Quat::from_rotation_y(-wheel.steer) * Vec3::X));
-    let tyre = crate::touch::Tread { radius, half: rover.spec.tyre_half(), axle };
+    let tyre = crate::touch::Tread { radius, half: rover.spec.tyre_half, axle };
     let mut depth = f32::INFINITY;
     let mut normal = Vec3::ZERO;
     for axis in Vec3::AXES {

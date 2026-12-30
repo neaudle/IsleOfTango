@@ -76,7 +76,7 @@ impl Handoff {
                 p.pos.distance_squared(rover.pos) < 25.0 && match p.doing {
                     Fetching | Lifting(_) => p.after().is_some_and(|i|
                         game.aboard(i) || game.items[i].pos.distance_squared(rover.pos) < 2.25),
-                    ToRover | Righting(_) | Answering(_) | ToCharge | Charging(_) | Pushing(_) => true,
+                    ToRover | Righting(_) | Answering(_) | Pushing(_) => true,
                     _ => false,
                 }
             }).min_by_key(|(i, _)| Some(*i) != self.guest);
@@ -257,7 +257,7 @@ pub(crate) fn place(
     if focus.show(Spot::of(world, to.translation, look, fov), dt) {
         *cam.0 = to;
         set_lens(&mut cam.1, fov, near);
-    play.view = (cam.0.translation, cam.0.forward().as_vec3());
+        play.view = (cam.0.translation, cam.0.forward().as_vec3());
     }
 }
 

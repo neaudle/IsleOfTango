@@ -146,7 +146,7 @@ fn a_load_rides_up_from_the_black_sand_to_the_saddle() {
         let input = driver.controls(&game.rover);
         game.tick(&input, 1.0 / 60.0);
         seconds += 1.0 / 60.0;
-        assert!(!game.rover.flooded && !game.rover.tipped(), "came to grief at {} after {seconds:.0} s", game.rover.pos);
+        assert!(!game.rover.swimming() && !game.rover.tipped(), "came to grief at {} after {seconds:.0} s", game.rover.pos);
     }
     assert!(driver.arrived(), "stopped at {} after {seconds:.0} s", game.rover.pos);
     assert!(game.aboard(item), "the box fell off on the way: it is at {}", game.items[item].pos);
@@ -180,60 +180,4 @@ fn hailed_with_the_jetty_battery_aboard_they_point_the_way_to_the_jetty() {
     assert!(answers(&seen).contains(&(maro, people::Answer::Point)), "{seen:?}");
     let cradle = island::JETTY_CRADLE;
     assert!(game.people[maro].forward().xz().dot((cradle - game.people[maro].at()).normalize()) > 0.95);
-}
-
-#[test]
-fn a_rover_running_flat_can_ask_for_a_charge_and_be_wound_one() {
-    use tango_core::game::events::PeopleEvent::Charged;
-    use tango_core::ledger::Deed;
-    let (mut game, ibuki) = face_up_to("Ibuki", Vec2::new(0.0, -4.0), None);
-
-    // Nearly flat, he nods, comes round to the flank and winds his pack into it.
-    let full = game.rover.spec.battery_wh;
-    game.rover.battery_wh = 0.08 * full;
-    let seen = crate::wiggle(&mut game, 1.5);
-    assert_eq!(answers(&seen), vec![(ibuki, people::Answer::Charge)]);
-    assert_eq!(game.people[ibuki].doing, Doing::ToCharge);
-    let mut seen = Vec::new();
-    let mut crouched = 0.0f32;
-    for _ in 0..30 {
-        seen.extend(run(&mut game, Controls::default(), 1.0));
-        if matches!(game.people[ibuki].doing, Doing::Charging(_)) {
-            crouched = crouched.max(game.people[ibuki].crouch);
-            let hands = game.people[ibuki].reach.expect("his hands are on it");
-            assert!(hands.distance(game.rover.pos) < 0.6, "the pack is not against the rover");
-        }
-        if seen.contains(&Event::People(Charged(ibuki))) {
-            break;
-        }
-    }
-    assert!(seen.contains(&Event::People(Charged(ibuki))), "he never got to it: {:?}", game.people[ibuki].doing);
-    assert!(crouched > 0.3, "he has to get down to it: {crouched}");
-    let got = game.rover.charge();
-    let wound = 0.08 + people::CRANK_WH / full;
-    assert!((wound - 0.03..wound + 0.02).contains(&got), "one winding went in: {got}");
-    assert_eq!(game.ledger.count(|d| matches!(d, Deed::Charged(_))), 1);
-
-    // His pack is wound down for the day: now he can only point. It is
-    // remembered across a save, and wound again by the next day.
-    game.rover.battery_wh = 0.05 * full;
-    let mut later = game_at(island::START, 0.0);
-    later.load(&game.save()).unwrap();
-    assert_eq!(later.people[ibuki].cranked, Some(game.day()));
-    run(&mut game, Controls::default(), 7.0);
-    game.rover.battery_wh = 0.05 * full;
-    let seen = crate::wiggle(&mut game, 2.2);
-    let [(_, people::Answer::Post(post))] = answers(&seen)[..] else { panic!("{:?}", answers(&seen)) };
-    assert!(game.world.places[post].charger);
-    let p = &game.people[ibuki];
-    assert!(p.arm_out() > 0.9 && p.forward().xz().dot((game.world.places[post].pos - p.at()).normalize()) > 0.95, "he is not pointing at the post");
-    game.people[ibuki].cranked = Some(game.day().wrapping_sub(1));
-    run(&mut game, Controls::default(), 7.0);
-    let seen = crate::wiggle(&mut game, 1.5);
-    assert_eq!(answers(&seen), vec![(ibuki, people::Answer::Charge)]);
-
-    // Driving off as he comes over leaves him standing, with his pack still wound.
-    let seen = run(&mut game, Controls { throttle: 1.0, ..Controls::default() }, 6.0);
-    assert!(!seen.iter().any(|e| matches!(e, Event::People(Charged(_)))));
-    assert!(game.people[ibuki].cranked != Some(game.day()));
 }

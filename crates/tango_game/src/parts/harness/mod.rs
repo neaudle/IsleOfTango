@@ -7,7 +7,8 @@
 mod commands;
 mod report;
 
-use crate::{Play, Shot};
+use crate::input::{Finger, Fingers};
+use crate::{CamMode, Play, Shot};
 use bevy::asset::uuid_handle;
 pub use commands::command;
 use report::{state, summary};
@@ -258,7 +259,45 @@ fn shoot(commands: &mut Commands, windowless: bool, path: PathBuf, name: String,
     });
 }
 
-fn act(play: &mut Play, request: &Value) -> Result<(String, f32), String> {
+/// Hold these keys, one handful after another, each ended by how long, s:
+/// `W 2 W D 1.5 SPACE D 0.5`.
+fn keys(fingers: &mut Fingers, text: &str) -> Result<(String, f32), String> {
+    const HOW: &str = "keys takes keys and seconds: keys W 2 W D 1.5 SPACE 1";
+    let mut queue = std::collections::VecDeque::new();
+    let mut all = 0.0;
+    let mut held = Vec::new();
+    for word in text.split_whitespace() {
+        let Ok(seconds) = word.parse::<f32>() else {
+            held.push(Finger::named(word).ok_or(HOW)?);
+            continue;
+        };
+        if !(0.02..=12.0).contains(&seconds) {
+            return Err(HOW.into());
+        }
+        queue.push_back((std::mem::take(&mut held), seconds));
+        all += seconds;
+    }
+    if !held.is_empty() || queue.is_empty() {
+        return Err(HOW.into());
+    }
+    if all > 20.0 {
+        return Err("no more than 20 s of keys at once".into());
+    }
+    fingers.queue = queue;
+    Ok((format!("Held {text}."), all))
+}
+
+/// Back in the driver's seat, whatever was being looked at.
+fn sit_down(play: &mut Play) {
+    play.shot = None;
+    if play.cam == CamMode::Cinema {
+        play.toggle_cinema();
+    } else if play.cam == CamMode::Free {
+        play.cam = CamMode::Chase;
+    }
+}
+
+fn act(play: &mut Play, fingers: &mut Fingers, request: &Value) -> Result<(String, f32), String> {
     let text = |key: &str| request[key].as_str().map(str::to_owned);
     match request["action"].as_str() {
         Some("still") => Ok(("Looked.".into(), 0.0)),
@@ -267,14 +306,24 @@ fn act(play: &mut Play, request: &Value) -> Result<(String, f32), String> {
             play.rate = if request["speed"] == "MAX" { 4 } else { 1 };
             Ok((format!("Watched for {seconds} s at {}x.", play.rate), seconds as f32))
         }
-        Some("visit-town") | Some("command") => command(play, &text("town").or(text("text")).ok_or("missing command text")?),
+        Some(way @ ("forward" | "back")) => {
+            sit_down(play);
+            keys(fingers, if way == "forward" { "W 2" } else { "S 2" })
+        }
+        Some("visit-town") | Some("command") => {
+            let text = text("town").or(text("text")).ok_or("missing command text")?;
+            match text.trim().strip_prefix("keys ") {
+                Some(held) => keys(fingers, held),
+                None => command(play, &text),
+            }
+        }
         Some("watch-now") => command(play, "cinema"),
         _ => Err("Unsupported action.".into()),
     }
 }
 
 /// Reads the next playtest request, or lines up the next capture view.
-pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, target: Res<Target>, mut exit: MessageWriter<AppExit>) {
+pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, mut fingers: ResMut<Fingers>, target: Res<Target>, mut exit: MessageWriter<AppExit>) {
     session.frames += 1;
     let session = &mut *session;
     match &session.launch {
@@ -315,7 +364,7 @@ pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, target: Res<T
                 return;
             };
             let request: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-            match act(&mut play, &request) {
+            match act(&mut play, &mut fingers, &request) {
                 Ok((did, seconds)) => {
                     session.pace = Pace::default();
                     play.waiting = false;

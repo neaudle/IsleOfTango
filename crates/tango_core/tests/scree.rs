@@ -125,7 +125,7 @@ fn getting_a_stone_off_the_road_is_written_on_its_card() {
 }
 
 fn bench() -> Game {
-    crate::all_wheels(Game::in_world(Arc::new(World::bench(Surface::Gravel, 0.0, 0.0)), Vec2::new(1000.0, 1000.0), 0.0))
+    Game::in_world(Arc::new(World::bench(Surface::Gravel, 0.0, 0.0)), Vec2::new(1000.0, 1000.0), 0.0)
 }
 
 /// Something lying `ahead` metres up the road and `across` to the right.

@@ -61,11 +61,6 @@ pub fn stamp(t: f64) -> String {
     format!("DAY {} {:02}:{:02}", (t / 86_400.0) as u32, minute / 60, minute % 60)
 }
 
-/// A name off a sheet, where they are all in capitals, as it is said.
-fn sentence(name: &str) -> String {
-    cap(&name.to_lowercase())
-}
-
 pub(crate) fn cap(text: &str) -> String {
     let mut out = text.to_string();
     if let Some(first) = out.get_mut(..1) {
@@ -284,9 +279,6 @@ pub(crate) fn item_now(game: &Game, i: usize) -> String {
     if it.planted {
         return format!("Built into the whale on {}.", crate::drift::SANDS);
     }
-    if crate::kit::tagged(it.tag).is_some_and(|p| game.parts.has(p)) {
-        return "Fitted to the rover.".into();
-    }
     let at = it.pos.xz();
     if game.arm.held.is_some_and(|h| h.item == i) {
         return "In your claw.".into();
@@ -362,8 +354,6 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Sprawled(_) => "On the ground, thinking about it.".into(),
         Doing::Rising(_) => "Getting up.".into(),
         Doing::Answering(_) => "Answering your rover.".into(),
-        Doing::ToCharge => "Bringing a crank pack over to your rover.".into(),
-        Doing::Charging(_) => "Winding a crank pack down into your battery.".into(),
         Doing::ToPush => "Coming round to give your rover a push.".into(),
         Doing::Pushing(_) => "Both hands on your rover, pushing.".into(),
         Doing::ToPeer => "Running over to see what your rover is looking at.".into(),
@@ -405,60 +395,17 @@ pub fn card(game: &Game, s: Subject) -> Card {
             let r = &game.rover;
             card.title = "Your rover".into();
             card.kind = "An open frame on four fat tyres, with a small arm at the front".into();
-            card.now.push(format!("{:.1} km on the clock. Battery {:.0}%{}.", r.odometer / 1000.0, r.charge() * 100.0, if game.charging { ", charging" } else { "" }));
-            card.now.push(format!("Drive {:.0}\u{00b0}C. {:.1} V.", r.drive.temperature(), r.volts));
-            if r.volts < crate::rover::power::WEAK {
-                card.now.push("It is asking more of the battery than there is: the voltage has fallen and the motors are weak. Ease off, or switch something off.".into());
-            }
-            if r.drive.limited() {
-                card.now.push("The motor is too hot to give all it has. Ease off or park, and it comes back.".into());
-            } else if r.drive.temperature() > crate::rover::Drive::HAZE {
-                card.now.push("The air over the vent on the tail is wavering: the drive is working hard.".into());
-            }
+            card.now.push(format!("{:.1} km on the clock.", r.odometer / 1000.0));
             let belly = r.spec.clearance() * 100.0;
             card.now.push(format!("{belly:.0} cm under the belly."));
-            if r.flooded && r.damp < 1.0 {
-                card.now.push("Water is running out of the vent on the tail: the drive will wake when it has drained.".into());
-            } else if r.flooded {
-                card.now.push("Water in the drive. The wheels are dead until it stands clear and drains; the arm still works.".into());
-            } else if r.drying() {
-                card.now.push("The drive is damp and missing beats. It runs clean again once it has dried.".into());
+            if r.swimming() {
+                card.now.push("Afloat, just about. The wheels paddle, poorly.".into());
             }
             if r.tipped() {
                 card.now.push("On its side.".into());
             }
-            if let Some(i) = r.worst_wheel() {
-                let at = r.spec.wheels[i].attach;
-                let end = if at.z < -0.1 { "front" } else { "rear" };
-                let side = if at.x < 0.0 { "left" } else { "right" };
-                let pulls = if r.wheels[i].bent > 0.0 { "right" } else { "left" };
-                card.now.push(format!("The {end} {side} wheel is bent and pulls to the {pulls}. Park at a charging post and it is put right."));
-            }
             let load: Vec<String> = (0..game.items.len()).filter(|&i| game.aboard(i)).map(|i| format!("{} ({:.1} kg)", thing(game, i), game.items[i].mass)).collect();
             card.now.push(if load.is_empty() { "Nothing aboard.".into() } else { format!("Aboard: {}.", load.join(", ")) });
-            if !r.glass.spots.is_empty() {
-                card.now.push("The lens wants a wipe.".into());
-            }
-            let fitted = game.parts.names();
-            if !fitted.is_empty() {
-                card.now.push(format!("Fitted: {}.", fitted.join(", ").to_lowercase()));
-            }
-            let wear = &game.wear;
-            if let Some(grime) = wear.grime() {
-                card.now.push(grime.into());
-            }
-            // The newest mark in the paint, and how many there are behind it.
-            // Marks from before the driver's time have no story to tell here.
-            if let Some(last) = wear.scuffs.iter().filter(|s| s.t >= 0.0).max_by(|a, b| a.t.total_cmp(&b.t)) {
-                let more = match wear.scuffs.len() - 1 {
-                    0 => String::new(),
-                    1 => " One older mark besides.".into(),
-                    n => format!(" {n} older marks besides."),
-                };
-                card.now.push(format!("A scrape on {} from {:.0} km/h, {}.{more}", crate::wear::Wear::side(&r.spec, last), last.kmh, whereabouts(game, Vec2::from(last.place))));
-            } else if !wear.scuffs.is_empty() {
-                card.now.push("A few old scrapes in the paint, from before your time.".into());
-            }
             card.about.push("A small van that lost its back half and never missed it, with a claw where the driver ought to be. It has no voice: the wheels, the lamps and the claw do the talking.".into());
             let mut tally = Vec::new();
             let mut count = |n: usize, one: &str, many: &str| {
@@ -502,17 +449,6 @@ pub fn card(game: &Game, s: Subject) -> Card {
             card.about.extend(crate::scree::about(game, i));
             crate::drift::about(game, i, &mut card);
             crate::works::about(game, i, &mut card);
-            if let Some(part) = crate::kit::tagged(it.tag) {
-                card.title = sentence(part.name);
-                card.about.push(format!("{} {}", part.gives, part.takes));
-                card.about.push(if game.parts.has(part) {
-                    "It is on the rover.".into()
-                } else if game.on_hand(part) {
-                    "It is ready to fit. Park in here and open the parts sheet.".into()
-                } else {
-                    "It fits the rover. Bring it into any workshop.".into()
-                });
-            }
             match it.kind {
                 ItemKind::Battery => {
                     card.about.push("The pack that runs the Saltgrass Jetty charger. Set in the cradle beside the yellow post, it keeps the charger live for as long as it lies there.".into());
@@ -826,14 +762,13 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         Look::Charger => {
             card.title = "Charging post".into();
             card.kind = "Mains, from the settlement's own supply".into();
-            card.now.push(if game.charging_from(at) { "Charging you now.".into() } else { "Live. Park close and it tops you up.".into() });
-            card.about.push("Somebody looks a rover over while it is parked here: a bent wheel does not stay bent.".into());
+            card.now.push("Live.".into());
         }
         Look::JettyCharger => {
             card.title = "Saltgrass Jetty charger".into();
             card.kind = "A yellow post with a battery cradle beside it".into();
             if game.jetty_powered() {
-                card.now.push(if game.charging_from(at) { "Live, and charging you now.".into() } else { "Live: its battery is in the cradle.".into() });
+                card.now.push("Live: its battery is in the cradle.".into());
             } else {
                 card.now.push("Dark. There is no battery in its cradle.".into());
                 if let Some(b) = game.item_of(ItemKind::Battery) {

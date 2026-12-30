@@ -82,9 +82,6 @@ fn play(scene: u64) -> Option<(u64, String, Seen)> {
     if manner == 0 {
         game.rover.rot *= Quat::from_rotation_z(1.7);
     }
-    if manner == 1 {
-        game.rover.battery_wh *= 0.1;
-    }
     let mut hash = DefaultHasher::new();
     let mut hands = Controls::default();
     let mut gesture: Option<(Gesture, f32)> = None;
@@ -141,7 +138,7 @@ fn play(scene: u64) -> Option<(u64, String, Seen)> {
         }
         format!("{:?}", game.events).hash(&mut hash);
         game.events.clear();
-        (game.rover.pos.to_array().map(f32::to_bits), game.rover.battery_wh.to_bits()).hash(&mut hash);
+        game.rover.pos.to_array().map(f32::to_bits).hash(&mut hash);
     }
     let line = format!("{scene:3} {:<10} {manner} {:016x}", game.people[who].name, hash.finish());
     Some((scene, line, seen))

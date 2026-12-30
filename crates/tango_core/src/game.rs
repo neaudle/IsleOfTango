@@ -25,7 +25,6 @@ use crate::island;
 use crate::people::{self, Chore, Resident, Spot};
 use crate::walls::Hole;
 use crate::rover::{Controls, Rover, RoverSpec, STEP};
-use crate::wear::Wear;
 use crate::weather::{self, Sky, Weather};
 use crate::world::World;
 use glam::{Vec2, Vec3Swizzles};
@@ -61,7 +60,6 @@ macro_rules! sections {
             pub people: Vec<Resident>,
             /// Island time in seconds since midnight of day 0.
             pub clock: f64,
-            pub charging: bool,
             pub events: Vec<Event>,
             /// What the rover is saying with its body and its lamps.
             pub body: crate::gesture::Body,
@@ -78,8 +76,6 @@ macro_rules! sections {
             /// Where a wall has each keeper going right now, and whether it will
             /// not wait for the weather or the hour.
             pub tasks: Vec<Option<(Spot, bool)>>,
-            /// What the rover's body shows of where it has been.
-            pub wear: Wear,
             was_over: bool,
             jetty_power: bool,
             /// The rover was on the ferry's deck at the last step.
@@ -107,7 +103,7 @@ macro_rules! sections {
             /// on one island do not drive in each other's ruts.
             pub fn in_world(world: Arc<World>, at: Vec2, heading: f32) -> Game {
                 let world = Arc::new(world.apart());
-                let rover = Rover::parked(RoverSpec::starter(), &world, at, heading);
+                let rover = Rover::parked(RoverSpec::runabout(), &world, at, heading);
                 // Day 3, 12:20.
                 let clock: f64 = 5060.0 * 60.0;
                 world.set_tide(crate::tide::level(clock));
@@ -129,7 +125,6 @@ macro_rules! sections {
                     sky: Sky::FAIR,
                     holes: Vec::new(),
                     tasks: Vec::new(),
-                    wear: Wear::worn(&rover.spec),
                     was_over: false,
                     ferry,
                     chores: Vec::new(),
@@ -141,7 +136,6 @@ macro_rules! sections {
                     world,
                     rover,
                     clock,
-                    charging: false,
                     events: Vec::new(),
                     body: Default::default(),
                     jetty_power: false,
@@ -219,7 +213,7 @@ impl Game {
 
     pub fn parked(&self) -> bool {
         let r = &self.rover;
-        !r.flooded && r.vel.length() < 0.3 && r.grounded_wheels() >= 3 && r.up().y > 0.85
+        r.vel.length() < 0.3 && r.grounded_wheels() >= 3 && r.up().y > 0.85
     }
 
     /// Minutes since midnight today.
@@ -312,7 +306,6 @@ impl Game {
         self.beat = dt;
         let long = dt > STEP;
         let minute = self.minute_of_day();
-        let (was_flooded, was_damp) = (self.rover.flooded, self.rover.damp > 0.0);
         let start = self.events.len();
         self.move_ferry();
         if !long {
@@ -358,20 +351,18 @@ impl Game {
             self.look_up();
             self.take_stock(false);
         }
-        self.record_damage(was_flooded, was_damp);
+        self.record_knocks();
         if survey {
             self.check_jetty_power();
             self.step_scree();
             self.step_lid();
-            self.step_parts();
             self.mend_ground();
         }
-        self.service_rover();
         self.note_since(start);
     }
 
     /// Somebody fetches the rover back to the depot. It
-    /// costs half an hour of island time and dries the machine out.
+    /// costs half an hour of island time.
     pub fn recover(&mut self) {
         self.clock += 30.0 * 60.0;
         self.update_runoff();
@@ -380,16 +371,7 @@ impl Game {
         self.arm.open();
         // A wagon stays where the rover came to grief, like the load.
         self.hitch.let_go();
-        let battery = self.rover.battery_wh;
-        let odometer = self.rover.odometer;
-        let glass = std::mem::take(&mut self.rover.glass);
-        let head_override = self.rover.head_override;
-        // The drive has cooled during the tow.
-        self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
-        self.rover.glass = glass;
-        self.rover.head_override = head_override;
-        self.rover.battery_wh = if battery.is_finite() { battery } else { 0.0 };
-        self.rover.odometer = odometer;
+        self.set_rover(at, heading);
         self.record(Event::Motion(Recovered));
         // Whatever was on the rack stayed where the rover came to grief.
         self.take_stock(true);
@@ -399,20 +381,18 @@ impl Game {
     pub fn place_rover(&mut self, at: Vec2, heading: f32) {
         self.arm.open();
         self.hitch.let_go();
-        let battery = self.rover.battery_wh;
-        let drive = self.rover.drive;
-        let glass = std::mem::take(&mut self.rover.glass);
-        let head_override = self.rover.head_override;
-        self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
-        self.rover.drive = drive;
-        self.rover.glass = glass;
-        self.rover.head_override = head_override;
-        self.rover.battery_wh = battery;
+        self.set_rover(at, heading);
         self.body.settle(self.rover.lamps(self.light()).0);
         self.look_up();
         self.take_stock(true);
     }
 
+    /// The same machine, standing somewhere else.
+    fn set_rover(&mut self, at: Vec2, heading: f32) {
+        let (odometer, lamps) = (self.rover.odometer, self.rover.head_override);
+        self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
+        (self.rover.odometer, self.rover.head_override) = (odometer, lamps);
+    }
 }
 
 /// A stand-in driver that works the same controls a player has. Automated
@@ -459,11 +439,8 @@ impl Driver {
         let remaining = to.length() + (self.path.len() - self.next - 1) as f32 * 4.0;
         let ease_in = 0.8 + remaining * 0.6;
         let want = (self.cruise * (1.0 - 0.65 * off.abs().min(1.0))).min(ease_in);
-        // The pedal asks for a speed: as much as that takes, and a little
-        // more or less to make up what is missing.
-        let top = rover.spec.top_speed();
         Controls {
-            throttle: (want / top + (want - speed) * 0.5).clamp(-1.0, 1.0),
+            throttle: ((want - speed) * 0.9 + 0.03).clamp(-1.0, 1.0),
             steer: (off * 2.4).clamp(-1.0, 1.0),
             ..Default::default()
         }

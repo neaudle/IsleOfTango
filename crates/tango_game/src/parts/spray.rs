@@ -12,7 +12,7 @@ use tango_core::world::Surface;
 #[derive(Resource, Default)]
 pub struct Spray {
     elapsed: f32,
-    carry: [f32; 6],
+    carry: [f32; 4],
     seed: u32,
     launches: Vec<(Surface, Clod)>,
 }

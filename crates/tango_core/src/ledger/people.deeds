@@ -23,14 +23,6 @@
     Pointed(p: usize => people, i: usize => items)
         => about == Subject::Item(i) || about == Subject::Person(p),
         format!("{} pointed out where {} belongs", name(p), it(i));
-    /// Somebody pointed the way to a place: who, where.
-    Directed(p: usize => people, place: usize => places)
-        => about == Subject::Person(p),
-        format!("{} pointed the way to {}", name(p), game.world.places[place].name);
-    /// Somebody wound charge into a rover that was running flat: who.
-    Charged(p: usize => people)
-        => about == Subject::Rover || about == Subject::Person(p),
-        format!("{} wound a crank pack down into your battery when you were running flat", name(p));
     /// Somebody pushed a rover that was spinning its wheels: who.
     Pushed(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p) || near(),

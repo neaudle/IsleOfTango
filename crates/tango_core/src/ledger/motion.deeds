@@ -11,13 +11,6 @@
     Knock(v: f32)
         => about == Subject::Rover || near(),
         format!("a hard knock at {v:.0} km/h");
-    Flooded
-        => about == Subject::Rover,
-        "water got into your drive".into();
-    /// Clear of the water again without a tow, and the drive drained.
-    DrainedOut
-        => about == Subject::Rover,
-        "your drive drained and ran again".into();
     /// Carried back to safe ground.
     Recovered
         => about == Subject::Rover,

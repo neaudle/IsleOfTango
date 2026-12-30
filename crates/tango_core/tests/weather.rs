@@ -130,26 +130,6 @@ fn a_wet_road_takes_longer_to_stop_on_and_wet_sand_carries_better() {
 }
 
 #[test]
-fn rain_beads_on_the_lens_until_the_blade_or_the_sun_clears_it() {
-    let mut game = bench(Surface::Asphalt, SHOWER);
-    run(&mut game, IDLE, 8.0);
-    let parked = game.rover.glass.spots.len();
-    assert!(parked > 3, "{parked} beads after eight seconds parked in a downpour");
-    assert!(game.rover.glass.spots.iter().all(|s| s.rain));
-    game.rover.glass.wipe();
-    run(&mut game, IDLE, 0.9);
-    assert!(game.rover.glass.spots.len() < parked / 2 + 2, "the blade left {}", game.rover.glass.spots.len());
-    // Driving into it wets the glass faster than standing in it.
-    let mut driving = bench(Surface::Asphalt, SHOWER);
-    run(&mut driving, GO, 8.0);
-    assert!(driving.rover.glass.spots.len() > parked, "{} driving, {parked} parked", driving.rover.glass.spots.len());
-    // And it dries by itself when the shower has gone.
-    driving.force_sky(Some(Sky::FAIR));
-    run(&mut driving, IDLE, 16.0);
-    assert!(driving.rover.glass.spots.is_empty(), "{} beads never dried", driving.rover.glass.spots.len());
-}
-
-#[test]
 fn fog_at_noon_lights_the_lamps() {
     let mut game = bench(Surface::Asphalt, Sky::FAIR);
     run(&mut game, IDLE, 1.5);

@@ -16,9 +16,25 @@ cargo run --locked -p tango_game -- --help
 optimized build. With dependencies already cached or vendored, use
 `cargo build --locked --offline -p tango_game`.
 
-The game starts in Cinema Tango. Use A and D to change subjects, W for automatic
-selection, Escape to pause or resume, and N to switch to Chompy and back.
-Left-click in Chompy’s view to fetch or set down an object. Sessions are temporary.
+The game starts in Cinema Tango. Press N (Y on a controller) to take the wheel,
+and again to go back to watching. Sessions are temporary.
+
+| | Keyboard and mouse | Controller |
+|---|---|---|
+| Drive | W A S D or arrows | RT and LT, left stick |
+| Handbrake | Space | A |
+| Look round, zoom | Mouse, wheel | Right stick |
+| Chompy fetches or sets down | Left click | X or RB |
+| Hitch or drop a wagon | G | B |
+| Headlamps | F | Up |
+| Chase or driver's view | C | Right stick click |
+| Free camera, and back | V | Left |
+| Tow home when stuck | Hold R | Hold Down |
+| Pause or resume | Escape | Menu |
+
+In Cinema Tango, A and D (LB and RB) change subject and W (A) leaves the choice to
+the director. The free camera flies with W A S D, E up, Q down and Shift to hurry
+(left stick, RT, LT and LB).
 
 ## Test
 

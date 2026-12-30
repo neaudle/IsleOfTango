@@ -2,41 +2,392 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use crate::{CamMode, Play, Stage, chomp, harness};
-use bevy::prelude::*;
+//! The player's hands: keyboard, mouse and controller, all at once and with
+//! nothing to set up. Looking about never steers, and steering never takes
+//! the view out of the player's hand.
+//!
+//! Whichever camera is up decides what the hands are doing: driving, flying
+//! or changing channel. A playtest presses these same keys (`Fingers`).
 
-pub fn plugin(app: &mut App) {
-    app.add_systems(Update, hands.in_set(Stage::Input));
+use crate::camera::{Rig, wrap};
+use crate::pad::{Btn, Pad};
+use crate::{CamMode, Play, Stage, chomp};
+use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
+use bevy::prelude::*;
+use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+use tango_core::rover::Controls;
+
+/// How far a stick held right over turns the view, in mouse pixels a second.
+const STICK: f32 = 620.0;
+/// A glance aside is held this long before the view follows the road again, s.
+const GLANCE: f32 = 1.4;
+/// Held this long, the tow button sends for a tow, s.
+const TOW: f32 = 0.7;
+/// The free camera: how fast it flies, m/s, and how much faster in a hurry.
+const FLIES: f32 = 9.0;
+const HURRY: f32 = 6.0;
+
+/// What the hands remember from one frame to the next.
+#[derive(Default)]
+pub struct Habit {
+    /// Seconds a glance aside has left.
+    glance: f32,
+    /// How long the tow button has been down.
+    tow: f32,
 }
 
+/// Keys a playtest is holding, one handful after another, and for how long, s.
+#[derive(Resource, Default)]
+pub struct Fingers {
+    pub queue: std::collections::VecDeque<(Vec<Finger>, f32)>,
+    held: Vec<Finger>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Finger {
+    Key(KeyCode),
+    Click,
+    /// The mouse moving, in pixels a second.
+    Move(Vec2),
+}
+
+impl Finger {
+    /// As typed in a playtest: `W`, `SPACE`, `UP`, `CLICK`, `LOOK300x-40`.
+    pub fn named(word: &str) -> Option<Finger> {
+        use KeyCode::*;
+        let word = word.to_uppercase();
+        if let Some(by) = word.strip_prefix("LOOK") {
+            let (x, y) = by.split_once('X')?;
+            let by = Vec2::new(x.parse().ok()?, y.parse().ok()?);
+            return by.is_finite().then_some(Finger::Move(by));
+        }
+        Some(Finger::Key(match word.as_str() {
+            "CLICK" => return Some(Finger::Click),
+            "W" => KeyW,
+            "A" => KeyA,
+            "S" => KeyS,
+            "D" => KeyD,
+            "C" => KeyC,
+            "E" => KeyE,
+            "F" => KeyF,
+            "G" => KeyG,
+            "N" => KeyN,
+            "Q" => KeyQ,
+            "R" => KeyR,
+            "V" => KeyV,
+            "UP" => ArrowUp,
+            "DOWN" => ArrowDown,
+            "LEFT" => ArrowLeft,
+            "RIGHT" => ArrowRight,
+            "SPACE" => Space,
+            "SHIFT" => ShiftLeft,
+            "ESC" => Escape,
+            _ => return None,
+        }))
+    }
+}
+
+pub fn plugin(app: &mut App) {
+    app.init_resource::<Fingers>()
+        .add_systems(Update, (press.before(hands), hands).in_set(Stage::Input))
+        .add_systems(PostUpdate, hold_mouse);
+}
+
+/// A playtest's keys go down and come up like anybody's.
+fn press(mut fingers: ResMut<Fingers>, play: Res<Play>, mut keys: ResMut<ButtonInput<KeyCode>>, mut mouse: ResMut<ButtonInput<MouseButton>>, mut motion: ResMut<AccumulatedMouseMotion>) {
+    if play.waiting || (fingers.queue.is_empty() && fingers.held.is_empty()) {
+        return;
+    }
+    let dt = play.fixed_dt.unwrap_or(play.frame_dt);
+    let now = fingers.queue.front().map(|(held, _)| held.clone()).unwrap_or_default();
+    for f in fingers.held.iter().filter(|f| !now.contains(f)) {
+        match f {
+            Finger::Key(k) => keys.release(*k),
+            Finger::Click => mouse.release(MouseButton::Left),
+            Finger::Move(_) => {}
+        }
+    }
+    for f in &now {
+        match f {
+            Finger::Key(k) => keys.press(*k),
+            Finger::Click => mouse.press(MouseButton::Left),
+            Finger::Move(by) => motion.delta += *by * dt,
+        }
+    }
+    fingers.held = now;
+    if let Some((_, left)) = fingers.queue.front_mut() {
+        *left -= dt;
+        if *left <= 0.0 {
+            fingers.queue.pop_front();
+        }
+    }
+}
+
+/// The mouse belongs to the view while there is one to turn. The system can
+/// refuse, so what it shows is set by itself.
+fn hold_mouse(window: Option<Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>>, play: Res<Play>) {
+    let Some(window) = window else { return };
+    let (window, mut cursor) = window.into_inner();
+    let hold = window.focused && !play.paused && play.cam != CamMode::Cinema;
+    let grab = if hold { CursorGrabMode::Locked } else { CursorGrabMode::None };
+    if cursor.grab_mode != grab {
+        cursor.grab_mode = grab;
+    }
+    if cursor.visible == hold {
+        cursor.visible = !hold;
+    }
+}
+
+fn axis(plus: bool, minus: bool) -> f32 {
+    f32::from(plus) - f32::from(minus)
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn hands(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
+    motion: Res<AccumulatedMouseMotion>,
+    wheel: Res<AccumulatedMouseScroll>,
+    pad: Res<Pad>,
     time: Res<Time>,
-    target: Res<harness::Target>,
     mut play: ResMut<Play>,
+    mut rig: ResMut<Rig>,
+    mut habit: Local<Habit>,
 ) {
+    use KeyCode::*;
     let play = &mut *play;
     play.frame_dt = time.delta_secs();
-    if !target.windowless {
-        if keys.just_pressed(KeyCode::Escape) {
-            play.paused = !play.paused;
-        }
-        if keys.just_pressed(KeyCode::KeyN) {
+    let dt = play.fixed_dt.unwrap_or(play.frame_dt).min(0.1);
+    play.controls = Controls::default();
+    if play.waiting || play.still {
+        return chomp::look(play);
+    }
+    let tapped = |key, button| keys.just_pressed(key) || pad.tapped(button);
+    let resumed = play.paused && mouse.just_pressed(MouseButton::Left);
+    if tapped(Escape, Btn::Menu) || resumed {
+        play.paused = !play.paused;
+    }
+    if !play.paused {
+        if tapped(KeyN, Btn::Y) {
             play.toggle_cinema();
-        }
-        if play.cam == CamMode::Cinema && let Some(cinema) = &mut play.cinema {
-            let way = i32::from(keys.just_pressed(KeyCode::KeyD)) - i32::from(keys.just_pressed(KeyCode::KeyA));
-            if way != 0 {
-                cinema.step_channel(&play.game, way);
-            }
-            if keys.just_pressed(KeyCode::KeyW) {
-                cinema.release();
-            }
+        } else if tapped(KeyV, Btn::Left) && play.cam != CamMode::Cinema {
+            play.cam = if play.cam == CamMode::Free { CamMode::Chase } else { take_off(play, &mut rig) };
+        } else if tapped(KeyC, Btn::R3) {
+            play.mount.release();
+            play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
         }
     }
     chomp::look(play);
-    if play.at_the_wheel() && play.chomping() {
-        chomp::hands(play, mouse.just_pressed(MouseButton::Left), mouse.pressed(MouseButton::Left), play.frame_dt);
+    if play.paused {
+        return;
+    }
+    let ahead = axis(keys.any_pressed([KeyW, ArrowUp]), keys.any_pressed([KeyS, ArrowDown]));
+    let across = axis(keys.any_pressed([KeyD, ArrowRight]), keys.any_pressed([KeyA, ArrowLeft]));
+    let turn = motion.delta + pad.look() * STICK * dt;
+    let scroll = match wheel.unit {
+        MouseScrollUnit::Line => wheel.delta.y,
+        MouseScrollUnit::Pixel => wheel.delta.y / 40.0,
+    };
+    match play.cam {
+        CamMode::Cinema => {
+            let Some(cinema) = &mut play.cinema else { return };
+            let next = keys.any_just_pressed([KeyD, ArrowRight]) || pad.tapped(Btn::Right) || pad.tapped(Btn::Rb);
+            let last = keys.any_just_pressed([KeyA, ArrowLeft]) || pad.tapped(Btn::Left) || pad.tapped(Btn::Lb);
+            if next != last {
+                cinema.step_channel(&play.game, if next { 1 } else { -1 });
+            }
+            if keys.any_just_pressed([KeyW, ArrowUp]) || pad.tapped(Btn::A) {
+                cinema.release();
+            }
+        }
+        CamMode::Free => {
+            rig.free_yaw = wrap(rig.free_yaw + turn.x * 0.003);
+            rig.free_pitch = (rig.free_pitch - turn.y * 0.003).clamp(-1.5, 1.5);
+            let stick = pad.walk();
+            let way = Vec3::new(across + stick.x, 0.0, stick.y - ahead);
+            let rise = axis(keys.any_pressed([Space, KeyE]) || pad.down(Btn::Rt), keys.any_pressed([KeyQ, ControlLeft]) || pad.down(Btn::Lt));
+            let hurry = keys.any_pressed([ShiftLeft, ShiftRight]) || pad.down(Btn::Lb) || pad.down(Btn::Rb);
+            let facing = Quat::from_rotation_y(-rig.free_yaw) * Quat::from_rotation_x(rig.free_pitch);
+            let go = facing * way.clamp_length_max(1.0) + Vec3::Y * rise;
+            rig.free_eye += go * FLIES * dt * if hurry { HURRY } else { 1.0 };
+        }
+        CamMode::Chase | CamMode::Mount => {
+            play.controls = Controls {
+                throttle: (ahead + pad.pedals()).clamp(-1.0, 1.0),
+                steer: (across + pad.steer()).clamp(-1.0, 1.0),
+                handbrake: keys.pressed(Space) || pad.down(Btn::A),
+                ..default()
+            };
+            glance(play, &mut habit, turn, scroll, dt);
+            if tapped(KeyF, Btn::Up) {
+                play.game.toggle_lights();
+            }
+            if tapped(KeyG, Btn::B) {
+                play.game.work_hitch();
+            }
+            let was = habit.tow;
+            habit.tow = if keys.pressed(KeyR) || pad.down(Btn::Down) { was + dt } else { 0.0 };
+            if was < TOW && habit.tow >= TOW {
+                play.game.recover();
+            }
+            if play.chomping() {
+                let tap = !resumed && mouse.just_pressed(MouseButton::Left) || pad.tapped(Btn::X) || pad.tapped(Btn::Rb);
+                let down = mouse.pressed(MouseButton::Left) || pad.down(Btn::X) || pad.down(Btn::Rb);
+                chomp::hands(play, tap, down, dt);
+            }
+        }
+    }
+}
+
+/// Turn the driver's view. It stays where it is put while the rover stands,
+/// and comes back to the road a moment after the hand is off it on the move.
+fn glance(play: &mut Play, habit: &mut Habit, turn: Vec2, scroll: f32, dt: f32) {
+    let looking = turn != Vec2::ZERO || scroll != 0.0;
+    let parked = play.game.rover.vel.length() < 0.8;
+    habit.glance = if looking { GLANCE } else if parked { habit.glance } else { habit.glance - dt };
+    if play.cam == CamMode::Chase {
+        play.chase.adjust(habit.glance > 0.0, turn, scroll);
+    } else if looking {
+        play.mount.look(turn, scroll);
+    } else if habit.glance <= 0.0 {
+        play.mount.release();
+    }
+}
+
+/// The free camera leaves from where the player was looking.
+fn take_off(play: &Play, rig: &mut Rig) -> CamMode {
+    let (eye, to) = play.view;
+    rig.free_eye = eye;
+    rig.free_yaw = to.x.atan2(-to.z);
+    rig.free_pitch = to.y.atan2(to.xz().length());
+    CamMode::Free
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pad::Raw;
+
+    /// The real systems with nobody's window: keys in, rover out.
+    fn desk() -> App {
+        let mut app = App::new();
+        let mut play = Play::fresh(42);
+        play.fixed_dt = Some(1.0 / 60.0);
+        let rig = Rig::behind(&play.game.rover);
+        app.init_resource::<Time>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<AccumulatedMouseScroll>()
+            .init_resource::<Pad>()
+            .init_resource::<Fingers>()
+            .init_resource::<crate::spray::Spray>()
+            .insert_resource(play)
+            .insert_resource(rig)
+            .add_systems(Update, (press, hands, crate::play::simulate).chain());
+        app
+    }
+
+    fn hold(app: &mut App, words: &str, seconds: f32) {
+        let held = words.split_whitespace().map(|w| Finger::named(w).unwrap()).collect();
+        app.world_mut().resource_mut::<Fingers>().queue.push_back((held, seconds));
+        frames(app, (seconds * 60.0).ceil() as usize + 1);
+    }
+
+    fn frames(app: &mut App, n: usize) {
+        for _ in 0..n {
+            app.update();
+            app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
+            app.world_mut().resource_mut::<ButtonInput<MouseButton>>().clear();
+            app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ZERO;
+        }
+    }
+
+    fn play(app: &App) -> &Play {
+        app.world().resource::<Play>()
+    }
+
+    #[test]
+    fn keys_drive_steer_stop_and_reverse() {
+        let mut app = desk();
+        let from = play(&app).game.rover.pos;
+        hold(&mut app, "W", 1.0);
+        assert!(play(&app).game.rover.speed() > 3.0, "{} m/s", play(&app).game.rover.speed());
+        let heading = play(&app).game.rover.forward();
+        hold(&mut app, "UP RIGHT", 0.4);
+        assert!(heading.cross(play(&app).game.rover.forward()).y < -0.1, "D is not right");
+        hold(&mut app, "SPACE", 2.5);
+        assert!(play(&app).game.rover.vel.length() < 0.2 && play(&app).game.rover.pos.distance(from) > 2.0);
+        hold(&mut app, "S", 1.0);
+        assert!(play(&app).game.rover.speed() < -1.0);
+    }
+
+    #[test]
+    fn a_controller_does_the_same() {
+        let mut app = desk();
+        let mut raw = Raw { rt: 1.0, ..Raw::default() };
+        raw.left.x = -1.0;
+        app.world_mut().resource_mut::<Pad>().turn(Some(raw));
+        frames(&mut app, 1);
+        let c = play(&app).controls;
+        assert!(c.throttle == 1.0 && c.steer == -1.0 && !c.handbrake);
+        raw.set(Btn::A, true);
+        raw.set(Btn::Up, true);
+        let lit = play(&app).game.lights_asked();
+        app.world_mut().resource_mut::<Pad>().turn(Some(raw));
+        frames(&mut app, 1);
+        assert!(play(&app).controls.handbrake && play(&app).game.lights_asked() != lit);
+        app.world_mut().resource_mut::<Pad>().turn(None);
+        frames(&mut app, 1);
+        assert_eq!(play(&app).controls.throttle, 0.0, "unplugged, it lets go");
+    }
+
+    #[test]
+    fn looking_about_does_not_steer_and_comes_back_to_the_road() {
+        let mut app = desk();
+        hold(&mut app, "LOOK300x0", 1.0);
+        let orbit = play(&app).chase.orbit.x;
+        assert!(orbit > 1.0 && play(&app).game.rover.vel.length() < 0.1);
+        frames(&mut app, 200);
+        assert_eq!(play(&app).chase.orbit.x, orbit, "parked, it stays");
+        hold(&mut app, "W", 1.0);
+        assert!(play(&app).chase.held && play(&app).controls.steer == 0.0);
+        hold(&mut app, "W", 1.0);
+        assert!(!play(&app).chase.held, "on the move it is let go of after a moment");
+    }
+
+    #[test]
+    fn each_camera_has_its_own_use_for_the_keys() {
+        let mut app = desk();
+        hold(&mut app, "C", 0.1);
+        assert_eq!(play(&app).cam, CamMode::Mount);
+        hold(&mut app, "V", 0.1);
+        assert_eq!(play(&app).cam, CamMode::Free);
+        let (rover, eye) = (play(&app).game.rover.pos, app.world().resource::<Rig>().free_eye);
+        hold(&mut app, "W SPACE", 0.5);
+        assert!(app.world().resource::<Rig>().free_eye.distance(eye) > 3.0);
+        assert!(play(&app).game.rover.pos.distance(rover) < 0.05, "the rover stays put");
+        hold(&mut app, "V", 0.1);
+        hold(&mut app, "N", 0.1);
+        assert_eq!(play(&app).cam, CamMode::Cinema);
+        hold(&mut app, "W D", 0.3);
+        assert_eq!(play(&app).controls.throttle, 0.0);
+        hold(&mut app, "N", 0.1);
+        assert_eq!(play(&app).cam, CamMode::Chase);
+        hold(&mut app, "ESC", 0.1);
+        hold(&mut app, "W", 0.3);
+        assert!(play(&app).paused && play(&app).controls.throttle == 0.0);
+    }
+
+    #[test]
+    fn a_tow_has_to_be_meant() {
+        let mut app = desk();
+        hold(&mut app, "W", 2.0);
+        let out = play(&app).game.rover.pos;
+        hold(&mut app, "R", 0.3);
+        assert!(play(&app).game.rover.pos.distance(out) < 8.0);
+        let clock = play(&app).game.clock;
+        hold(&mut app, "R", 1.0);
+        assert!(play(&app).game.clock > clock + 1500.0);
     }
 }

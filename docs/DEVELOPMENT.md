@@ -26,6 +26,15 @@ is an `ItemKind` with wheels and boards: `cargo.rs` asks it for both. `Game::abo
 counts what is in a hitched one, `in_tow` tells it from the rack.
 Check with `cargo test -p tango_core wagon::`.
 
+The rover ([`rover/`](../crates/tango_core/src/rover)) is one small model. `RoverSpec` in
+`mod.rs` is every number about it, in one flat list: an upgrade is a changed copy of that
+list and nothing else, and `RoverSpec::runabout()` is where it starts. `drive.rs` is the feel: steering, motor,
+brakes and tyres, where each wheel has one budget of grip for all of them. `body.rs` is
+springs and what the hull knocks against. The player's hands reach it only as `Controls`.
+In the game, `parts/input.rs` turns keys, mouse and pad into those, and `parts/rover_view/body.rs`
+draws the truck from the same spec. Nothing about it runs flat, wears or breaks.
+Check with `cargo test -p tango_core driving::` and the `feel` example.
+
 The rover advances in fixed 240 Hz steps. Use the [presentation helpers](../crates/tango_core/src/game/motion.rs)
 `Game::shown`, `shown_pose`, `shown_rover` and `shown_person` to draw at the time
 of the frame. [Resident updates](../crates/tango_core/src/people/pace.rs)
@@ -103,7 +112,7 @@ before editing generated registrations.
   door, takes it out in the rain and stays out in showers that send others in.
   `Weather::gust` turns them inside out or carries them off, and `shopping` has
   the running after. One is up over whatever is under it: a neighbour being
-  talked to, or a parked rover's lens (`Umbrellas::over_lens`).
+  talked to, or a rover parked in the rain.
   Check with `cargo test -p tango_core umbrellas::`.
 - `island/towns.rs` is what makes a settlement: `Town` holds the streets, yard
   and evening fire of each. Anything there is one of per settlement takes a
@@ -134,8 +143,7 @@ before editing generated registrations.
   two: the depot and Ramsfold Works. To add another, list it in `island::halls`, furnish it in
   `island::furnish` from `Hall::boxes`, and draw it in
   `tango_game/src/parts/village/hall.rs`. Walls are `Look::Wall`; the roof is
-  `Look::Vault`, which has an underside. Indoors no rain falls and the charging
-  lead reaches.
+  `Look::Vault`, which has an underside. Indoors no rain falls.
   Ask `World::solids_near` for anything that can touch a roof (rover, cargo,
   arm, cameras) and `obstacles_near` for what stands on the ground.
   Check with `cargo test -p tango_core halls::`.
@@ -258,12 +266,11 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   cliffs for steep coast, craters for volcanoes. `world/landform.rs` puts them together in that order
   and then rains on them, which cuts the gullies. Prefer spines and troughs to
   more bumps. Every headland needs a road or somewhere to go: three that had
-  neither were taken off. Where land goes, `leave_lost_land` in
-  `game/save/machine.rs` puts old saves on a road. A road pulls the hillside toward itself (`meet`), so give its
+  neither were taken off. A road pulls the hillside toward itself (`meet`), so give its
   line in `roads` a height near the land's and expect the ground beside it to
   move a little. After a change run `cargo test -p tango_core island::` and
-  drive the road with the `roads` example. The steep tracks are where
-  the front shafts earn their keep.
+  drive the road with `feel road NAME`. Anything much over 45% on dirt or grass
+  only spins the wheels.
 - What grows where comes from `World::habitat` in `world/cover.rs`: water
   running downhill, shelter from the west wind, height and slope. Read it
   for anything that depends on bog, meadow, heath, fell or wood; do not

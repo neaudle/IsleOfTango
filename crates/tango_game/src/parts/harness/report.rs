@@ -14,7 +14,6 @@
 
 use crate::{CamMode, Play};
 use serde_json::{Value, json};
-use tango_core::game::Game;
 
 /// How far off somebody or something is still worth every detail, m.
 const CLOSE: f32 = 60.0;
@@ -32,24 +31,9 @@ const SECTIONS: &[(&str, Section)] = &[
     ("holes", holes),
     ("people", people),
     ("sky", sky),
-    ("parts", parts),
     ("cinema", cinema),
     ("wagon", wagon),
-    ("wear", wear),
 ];
-
-/// What is fitted.
-fn parts(play: &Play) -> Value {
-    let game = &play.game;
-    let fitted: Vec<_> = tango_core::kit::PARTS.iter().filter(|p| game.parts.has(p)).map(|p| p.key).collect();
-    // Where the rest of them are, for driving to one.
-    let lying: serde_json::Map<_, _> = tango_core::kit::PARTS
-        .iter()
-        .filter(|p| !game.parts.has(p))
-        .filter_map(|p| Some((p.key.to_string(), json!({"at": game.items[game.part_item(p)?].pos.to_array(), "on_hand": game.on_hand(p)}))))
-        .collect();
-    json!({"fitted": fitted, "lying": lying, "in_bay": game.in_bay(), "kg": game.rover.spec.mass})
-}
 
 pub fn state(play: &Play) -> Value {
     let mut state = rover(play);
@@ -78,7 +62,7 @@ pub fn summary(play: &Play, did: &str) -> String {
     let r = &play.game.rover;
     let under = r.wheels.iter().find(|w| w.grounded).map(|w| w.surface.name()).unwrap_or("AIR");
     format!(
-        "{did} {}. Rover at {:.1},{:.1} ({:.0} m up) heading {:.0} deg, {:.1} km/h on {under}, {} wheels down{}{}, battery {:.0}%.",
+        "{did} {}. Rover at {:.1},{:.1} ({:.0} m up) heading {:.0} deg, {:.1} km/h on {under}, {} wheels down{}{}.",
         clock_text(play),
         r.pos.x,
         r.pos.z,
@@ -87,8 +71,7 @@ pub fn summary(play: &Play, did: &str) -> String {
         r.vel.length() * 3.6,
         r.grounded_wheels(),
         if r.tipped() { ", OVER" } else { "" },
-        if r.flooded { ", FLOODED" } else { "" },
-        r.charge() * 100.0,
+        if r.swimming() { ", SWIMMING" } else { "" },
     )
 }
 
@@ -101,19 +84,14 @@ fn rover(play: &Play) -> Value {
         "speed_kmh": r.vel.length() * 3.6,
         "surface": r.wheels.iter().find(|w| w.grounded).map(|w| w.surface.name()),
         "wheels_down": r.grounded_wheels(),
-        "bent": r.wheels.iter().map(|w| w.bent).collect::<Vec<_>>(),
         "sliding_wheels": r.wheels.iter().filter(|w| w.slip > 0.35).count(),
         "upright": !r.tipped(),
-        "flooded": r.flooded,
-        "drive_damp": r.damp,
+        "swimming": r.swimming(),
+        "throttle": r.throttle, "steer": r.steer, "braking": r.braking,
+        "knock": r.knock, "headlamps": r.lamps(play.game.light()).0,
         // Seconds spent spinning its wheels and getting nowhere.
         "bogged": play.game.bogged,
-        "battery": r.charge(),
-        "power_w": r.power_w, "budget_w": r.budget(), "volts": r.volts, "rail": r.rail,
-        "counted_kmh": r.counted_kmh(),
         "odometer_m": r.odometer,
-        "drive": r.drive,
-        "charging": play.game.charging,
         "jetty_powered": play.game.jetty_powered(),
     })
 }
@@ -237,11 +215,11 @@ fn otters(play: &Play) -> Value {
 }
 
 fn sky(play: &Play) -> Value {
-    let (game, r) = (&play.game, &play.game.rover);
+    let game = &play.game;
     json!({
         "cover": game.sky.cover, "rain": game.sky.rain, "fog": game.sky.fog, "wet": game.sky.wet,
         "wind_ms": game.sky.wind.length(), "visibility_m": game.sky.visibility(), "word": game.sky.word(),
-        "forced": game.weather.forced.is_some(), "lens_beads": r.glass.spots.iter().filter(|s| s.rain).count(),
+        "forced": game.weather.forced.is_some(),
     })
 }
 
@@ -261,16 +239,6 @@ fn cinema(play: &Play) -> Value {
         "scene": cinema.now.as_ref().map(|s| format!("{:?}", s.scene)), "seconds_with": cinema.with_for,
         "on_offer": tango_core::cinema::stories(&play.game).iter().take(6).map(|s| json!({"subject": format!("{:?}", s.subject), "pull": s.pull})).collect::<Vec<_>>(),
     })))
-}
-
-/// What the rover's body shows: dirt and scrapes.
-fn wear(play: &Play) -> Value {
-    let game: &Game = &play.game;
-    let wear = &game.wear;
-    json!({
-        "mud": wear.mud,
-        "scuffs": wear.scuffs.iter().map(|s| json!({"on": tango_core::wear::Wear::side(&game.rover.spec, s), "kmh": s.kmh})).collect::<Vec<_>>(),
-    })
 }
 
 fn holes(play: &Play) -> Value {

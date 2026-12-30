@@ -42,8 +42,6 @@ fn half_an_hour_waited_is_half_an_hour_lived() {
     assert!((lived.clock - waited.clock).abs() < 0.6, "{} {}", lived.clock, waited.clock);
     let slid = lived.rover.pos.distance(waited.rover.pos);
     assert!(slid < 0.02, "the rover is {slid} m from where it would be");
-    let (a, b) = (lived.rover.battery_wh, waited.rover.battery_wh);
-    assert!((a - b).abs() < 0.3, "{a} Wh lived, {b} Wh waited");
     // Meetings on the road fall out differently, but the day is the same day.
     let same = lived.people.iter().zip(&waited.people).filter(|(p, q)| p.outdoors() == q.outdoors() && p.at().distance(q.at()) < 12.0).count();
     let all = lived.people.len();
@@ -92,12 +90,12 @@ fn the_tide_still_comes_in_on_whoever_waits_below_it() {
     for _ in 0..180 {
         game.tick(&IDLE, 1.0 / 60.0);
     }
-    assert!(game.parked() && !game.rover.flooded, "it starts on dry sand");
+    assert!(game.parked() && !game.rover.swimming(), "it starts on dry sand");
     let until = tide::high(k + 1);
-    while game.clock < until && !game.rover.flooded {
+    while game.clock < until && !game.rover.swimming() {
         game.wait_turn();
     }
-    assert!(game.rover.flooded, "the water came up round it");
+    assert!(game.rover.swimming(), "the water came up round it");
 }
 
 #[test]

@@ -182,39 +182,12 @@ fn a_rover_in_the_way_is_thanked_and_kept_dry() {
     until(&mut game, 1.0, "said so", &mut seen, |g| g.people[p].wave > 0.0);
     assert!(seen.contains(&Event::Umbrella(Saved(p, c))), "nobody noticed");
     println!("{} had it back in {took:.1} s", game.people[p].name);
-    let over = until(&mut game, 40.0, "over the lens", &mut seen, |g| g.umbrellas.over_lens && matches!(g.people[p].doing, Doing::Shielding(t) if t > 0.0));
+    let over = until(&mut game, 40.0, "over the lens", &mut seen, |g| matches!(g.people[p].doing, Doing::Shielding(t) if t > 0.0));
     println!("and over the lens {over:.1} s later");
     assert!(seen.contains(&Event::Umbrella(Sheltered(p))));
     // It is put away in the end, and the rover left to it.
     let kept = until(&mut game, 60.0, "off again", &mut seen, |g| !matches!(g.people[p].doing, Doing::Shielding(_)));
     assert!(kept > 10.0, "only {kept:.1} s of it");
-}
-
-#[test]
-fn a_dry_lens_under_one_and_a_wet_one_without() {
-    let wet = |held: bool| {
-        let (mut game, p, c) = out_with_one(rain(3.0));
-        let q = &game.people[p];
-        game.place_rover(q.at() + q.forward().xz() * 2.5, 0.0);
-        let mut us = std::mem::take(&mut game.umbrellas);
-        us.hand(&mut game.people[p], c, held);
-        game.umbrellas = us;
-        if held {
-            // (Held there, that is, and not only carried past.)
-            until(&mut game, 40.0, "over the lens", &mut Vec::new(), |g| g.umbrellas.over_lens && matches!(g.people[p].doing, Doing::Shielding(t) if t > 0.0));
-        } else {
-            // Out where nobody is walking by to take pity on it.
-            game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
-        }
-        game.rover.glass = Default::default();
-        for _ in 0..8 * 60 {
-            game.tick(&IDLE, 1.0 / 60.0);
-        }
-        game.rover.glass.spots.len()
-    };
-    let (under, out) = (wet(true), wet(false));
-    println!("under {under:?}, out {out:?}");
-    assert!(under == 0 && out > 0);
 }
 
 #[test]

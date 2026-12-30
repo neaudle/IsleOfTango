@@ -133,7 +133,7 @@ pub(super) fn forces(it: &mut Item, radius: f32, world: &World, rovers: &mut [&m
             let (fit, wheel) = (&rover.spec.wheels[i], &rover.wheels[i]);
             let hub = rover.pos + rover.rot * (fit.attach - Vec3::Y * (rover.spec.strut - wheel.compression));
             let axle = rover.rot * (glam::Quat::from_rotation_y(-wheel.steer) * Vec3::X);
-            tread(hub, axle, rover.spec.wheel_radius, rover.spec.tyre_half(), c, radius)
+            tread(hub, axle, rover.spec.wheel_radius, rover.spec.tyre_half, c, radius)
         });
         let mut bearing = Bearing::default();
         let touches: Vec<_> = solids.chain(wheels).collect();

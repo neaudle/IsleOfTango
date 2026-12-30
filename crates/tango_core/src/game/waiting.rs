@@ -15,7 +15,7 @@
 use super::{Game, TIME_RATE};
 use crate::cargo;
 use crate::people;
-use crate::rover::{Air, Controls, STEP};
+use crate::rover::{Controls, STEP};
 use glam::Vec3Swizzles;
 
 /// Fine steps in a long turn.
@@ -68,7 +68,7 @@ impl Game {
     }
 
     /// The rover's and the loose things' share of a long turn.
-    pub(super) fn rest_rover_and_cargo(&mut self, air: Air) {
+    pub(super) fn rest_rover_and_cargo(&mut self) {
         let r = &self.rover;
         let reach = r.spec.reach() + 0.35;
         // What lies against the rover or rides on it stays as it is with it.
@@ -81,7 +81,8 @@ impl Game {
                 cargo::integrate(&mut self.items, STEP);
             }
         }
-        self.rover.rest(&self.world, BEAT, air);
+        let still = &mut self.rover;
+        (still.vel, still.ang, still.push, still.twist) = Default::default();
     }
 
     /// How long the rover has stood where it is without a tremble.

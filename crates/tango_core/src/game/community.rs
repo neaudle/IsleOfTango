@@ -38,7 +38,7 @@ impl Game {
         let flat = |p: Vec3| glam::Vec2::new(p.x - lead.x, p.z - lead.z).length();
         let body = self.people.iter().any(|p| p.outdoors() && !matches!(p.doing, people::Doing::Pushing(_)) && flat(p.pos) < 0.75)
             || self.flock.as_ref().is_some_and(|f| f.sheep.iter().any(|s| flat(s.pos) < 0.8));
-        let trying = r.throttle.abs() > 0.4 && spinning && r.vel.length() < 0.35 && !r.tipped() && !r.flooded && !wall && !body;
+        let trying = r.throttle.abs() > 0.4 && spinning && r.vel.length() < 0.35 && !r.tipped() && !r.swimming() && !wall && !body;
         self.bogged = if trying { self.bogged + self.beat } else if r.vel.length() > 1.5 { 0.0 } else { (self.bogged - 0.25 * self.beat).max(0.0) };
         let around = people::Around {
             chores: &self.chores,
@@ -79,15 +79,7 @@ impl Game {
             let at = if p.outdoors() { p.pos } else { Vec3::new(p.door.x, self.world.height(p.door.x, p.door.y), p.door.y) };
             at + Vec3::Y * p.build.height * 0.6
         }));
-        // And the nearest post that works, for a rover running flat.
-        let flat = self.rover.charge() < people::LOW && !self.rover.flooded && !self.charging;
-        let here = glam::Vec2::new(self.rover.pos.x, self.rover.pos.z);
-        let live = |j: &usize| self.world.places[*j].charger || (self.world.places[*j].name == island::JETTY && self.jetty_power);
-        let post = (0..self.world.places.len())
-            .filter(|_| flat)
-            .filter(live)
-            .min_by(|&x, &y| self.world.places[x].pos.distance(here).total_cmp(&self.world.places[y].pos.distance(here)));
-        Plight { flat, belongs, whose, post }
+        Plight { belongs, whose }
     }
 
     fn step_kickabouts(&mut self) {

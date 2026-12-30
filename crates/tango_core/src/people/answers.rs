@@ -20,23 +20,15 @@ pub enum Answer {
     Shrug,
     /// An arm out at what the rover has just broken, and a look back at it.
     Blame,
-    /// A nod, and over they come with their crank pack.
-    Charge,
-    /// An arm out towards the nearest working charging post: this place.
-    Post(usize),
 }
 
 /// What anybody beside the rover can tell about it by looking.
 #[derive(Clone, Copy, Debug)]
 pub struct Plight {
-    /// It is running flat, and not on a charger.
-    pub flat: bool,
     /// Where the thing aboard goes, if somebody has a use for it.
     pub belongs: Option<Vec3>,
     /// And who that is, if it is anybody in particular.
     pub whose: Option<usize>,
-    /// The nearest charging post that works, for a rover running flat.
-    pub post: Option<usize>,
 }
 
 /// How long an answer keeps them from their work, s.
@@ -44,35 +36,18 @@ const ANSWER: f32 = 2.4;
 pub(super) const POINT: f32 = 3.6;
 /// How long it stays on their face when a rover has broken something of theirs, s.
 const CROSS: f32 = 9.0;
-/// A rover with less than this in its battery is plainly running flat.
-pub const LOW: f32 = 0.3;
-
-/// What all of them between them have to say to the rover in one step.
-pub(super) struct Asked {
-    /// One crank pack at a time is plenty.
-    charging: bool,
-}
-
-impl Asked {
-    pub(super) fn new(people: &[Resident]) -> Asked {
-        Asked {
-            charging: people.iter().any(|p| matches!(p.doing, Doing::ToCharge | Doing::Charging(_))),
-        }
-    }
-}
-
 impl Resident {
     /// A nod can travel with a job. Only stop and face the rover when free.
     fn answer(&mut self, me: usize, answer: Answer, events: &mut Vec<Event>) {
         match answer {
             Answer::Wave => self.wave = 1.8,
-            Answer::Nod | Answer::Charge => self.nod = 1.4,
+            Answer::Nod => self.nod = 1.4,
             Answer::Shrug => self.shrug = 1.9,
             Answer::Blame => self.cross = CROSS,
-            Answer::Point | Answer::Post(_) => {}
+            Answer::Point => {}
         }
         if self.free() {
-            self.doing = if answer == Answer::Charge { Doing::ToCharge } else { Doing::Answering(0.0) };
+            self.doing = Doing::Answering(0.0);
             self.on_way = 0.0;
         }
         events.push(Event::People(Answered(me, answer)));
@@ -105,7 +80,7 @@ pub(super) fn greet(p: &mut Resident, clock: f64) {
 }
 
 /// Take in whatever the rover is saying, and make up their mind about it.
-pub(super) fn attend(p: &mut Resident, me: usize, a: &Around, asked: &mut Asked, events: &mut Vec<Event>) {
+pub(super) fn attend(p: &mut Resident, me: usize, a: &Around, events: &mut Vec<Event>) {
     // Acknowledge a greeting on the way to or from a handoff. Leave
     // the hands and the route alone, and concentrate during the lift.
     let on_job = matches!(p.doing, Doing::Fetching | Doing::Carrying | Doing::ToRover);
@@ -117,7 +92,7 @@ pub(super) fn attend(p: &mut Resident, me: usize, a: &Around, asked: &mut Asked,
     let far = near > BODY_RANGE;
     // Hailed from close by, they look the machine over and see what it is after.
     let hailed = gesture != Gesture::Nod && !far && !on_job && p.cross == 0.0;
-    let seen = a.plight.filter(|_| hailed).and_then(|s| size_up(p, me, a, s, asked));
+    let seen = a.plight.filter(|_| hailed).and_then(|s| size_up(p, me, s));
     let answer = match gesture {
         _ if seen.is_some() => seen,
         // Still cross. Rocking its way out of the wreckage is no hello either.
@@ -138,20 +113,7 @@ pub(super) fn attend(p: &mut Resident, me: usize, a: &Around, asked: &mut Asked,
 }
 
 /// What they can do for a rover in this state. None if a hello is all it is after.
-fn size_up(p: &mut Resident, me: usize, a: &Around, s: Plight, asked: &mut Asked) -> Option<Answer> {
-    // Running flat, and it shows. Whoever has a wound pack brings it over;
-    // anybody else knows where the nearest post is.
-    if s.flat {
-        if p.free() && !p.young && p.cranked != Some(a.today()) && !asked.charging {
-            asked.charging = true;
-            return Some(Answer::Charge);
-        }
-        return Some(s.post.map_or(Answer::Shrug, |j| {
-            let at = a.world.places[j].pos;
-            p.point = Some(Vec3::new(at.x, a.world.height(at.x, at.y) + 1.0, at.y));
-            Answer::Post(j)
-        }));
-    }
+fn size_up(p: &mut Resident, me: usize, s: Plight) -> Option<Answer> {
     // Their own: they will have it off the rack as soon as it stops.
     if s.whose == Some(me) {
         return None;

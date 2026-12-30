@@ -30,7 +30,7 @@ fn bank(offset: Vec2) -> Game {
 
 fn bank_facing(offset: Vec2, heading: f32) -> Game {
     let world = Arc::new(World::bench(Surface::Mud, 0.0, -GRADE));
-    let mut game = crate::all_wheels(Game::in_world(world, START, heading));
+    let mut game = Game::in_world(world, START, heading);
     let people = island::people(&crate::shared_island());
     let mut p = people.into_iter().find(|p| p.name == "Tove").unwrap();
     let at = START + offset;

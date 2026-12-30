@@ -108,21 +108,14 @@ fn todays_save_comes_back_exactly_as_it_was_written() {
     let mut changed = Vec::new();
     let mut was = still_told();
     was.as_object_mut().unwrap().remove("safe");
-    // The rover had a single 240 Wh battery. Compare the same fill
-    // fraction in today's cells, keeping the original fixture intact.
-    let wh = was.pointer_mut("/rover/battery_wh").unwrap();
-    let expected = wh.as_f64().unwrap() as f32 / 240.0 * tango_core::rover::RoverSpec::starter().battery_wh;
-    *wh = json(&serde_json::to_string(&expected).unwrap());
+    // It is another rover altogether now.
+    was.as_object_mut().unwrap().remove("rover");
     // Nobody keeps count of who has met whom, or gives the rover trinkets.
     was["flock"].as_object_mut().unwrap().remove("met");
-    was["wear"].as_object_mut().unwrap().remove("gifts");
+    was.as_object_mut().unwrap().remove("wear");
     for p in was["people"].as_array_mut().unwrap() {
         p.as_object_mut().unwrap().remove("met");
     }
-    // The tyres are what they are now, and nobody lets air out of them.
-    was["rover"].as_object_mut().unwrap().remove("tyres");
-    // Nor does it have gears.
-    was["rover"]["drive"].as_object_mut().unwrap().remove("mode");
     let again = json(&loaded(&island(), V5).save());
     lost(&was, &as_counted_by(&was, &again), "", &mut changed);
     assert!(changed.is_empty(), "loading and saving again changed the story:\n{}", changed.join("\n"));
@@ -196,29 +189,6 @@ fn a_kind_of_thing_the_island_no_longer_has_does_not_spoil_the_save() {
     assert_eq!(at(&odd, "jetty-tote"), at(&fresh, "jetty-tote"), "the tote is not moved to where a harpoon lay");
     assert_eq!(at(&odd, "jetty-battery"), at(&plain, "jetty-battery"), "everything else is where it was saved");
     assert_eq!(odd.ledger.entries, plain.ledger.entries);
-}
-
-/// Three hills were taken off the ends of the islands. Whoever saved on one
-/// comes back on the nearest road, and a tow does not put them in the sea.
-#[test]
-fn a_rover_saved_on_land_that_has_gone_comes_back_on_a_road() {
-    for (x, z) in [(700.0f32, 1720.0f32), (3980.0, 1230.0), (7720.0, 1880.0)] {
-        let mut save = json(V5);
-        save["safe"] = serde_json::json!([[x, z], 0.0]);
-        save["rover"]["pos"] = serde_json::json!([x, 150.0, z]);
-        let mut game = loaded(&island(), &save.to_string());
-        let dry = |game: &mut Game| {
-            for _ in 0..180 {
-                game.tick(&Controls::default(), 1.0 / 60.0);
-            }
-            let p = game.rover.pos;
-            assert!(!game.rover.flooded && !game.rover.tipped() && game.rover.grounded_wheels() == 4 && p.y > 0.0, "from {x},{z}: {p}");
-            assert!(game.world.ground(p.x, p.z).water.is_none());
-        };
-        dry(&mut game);
-        game.recover();
-        dry(&mut game);
-    }
 }
 
 #[test]

@@ -4,15 +4,15 @@
 
 use crate::game::events::CargoEvent::{FishedOut, Slipped};
 use crate::game::events::FerryEvent::{Boarded, Landed, Sailed};
-use crate::game::events::MotionEvent::{Dried, Flooded, Knock, Scuffed, Woke};
-use super::{Event, Game, sun_height};
+use crate::game::events::MotionEvent::Knock;
+use super::{Event, Game};
 use crate::arm::ClawEvent;
 use crate::cargo;
 use crate::chompy::{self, Task};
 use crate::ferry::{self, Ferry};
 use crate::ledger::Deed;
 use crate::people::{Bearing, Resident};
-use crate::rover::{Air, Controls, STEP};
+use crate::rover::{Controls, STEP};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
 impl Game {
@@ -148,25 +148,12 @@ impl Game {
         self.arm.drive(&self.world, &self.rover, input, load, STEP);
     }
 
-    /// What the weather is to the rover where it stands.
-    fn air(&self) -> Air {
-        let sun = sun_height(self.minute_of_day());
-        let mut air = Air { light: sun - self.sky.gloom(), wet: self.sky.wet, rain: self.sky.rain };
-        // Under a roof, or an umbrella and whoever has hold of it.
-        if self.umbrellas.over_lens || self.world.hall_at(self.rover.pos.xz()).is_some() {
-            air.rain = 0.0;
-        }
-        air
-    }
-
     pub(super) fn move_rover_and_cargo(&mut self, input: &Controls) {
-        let indoors = self.world.hall_at(self.rover.pos.xz()).is_some();
         if self.beat > STEP {
-            self.rest_rover_and_cargo(self.air());
+            self.rest_rover_and_cargo();
         } else {
             self.push_rover_and_cargo(input);
         }
-        self.wear.step(&self.rover, if indoors { 0.0 } else { self.sky.rain }, self.sky.wet, self.beat);
     }
 
     fn push_rover_and_cargo(&mut self, input: &Controls) {
@@ -176,12 +163,11 @@ impl Game {
             Some(ClawEvent::Slipped(i)) => self.events.push(Event::Cargo(Slipped(i))),
             Some(ClawEvent::Took(_) | ClawEvent::Tore) | None => {}
         }
-        let air = self.air();
         self.rover.hauling = self.arm.bite.filter(|_| input.reach != 0.0).map(|b| {
             let ahead = (Vec3::from(b.at) - self.rover.pos).dot(self.rover.forward());
             (-ahead * input.reach).signum()
         });
-        self.rover.step(&self.world, input, STEP, air);
+        self.rover.step(&self.world, input, STEP, self.sky.wet);
         self.strike();
         cargo::integrate(&mut self.items, STEP);
         self.hitch.trundle(&self.items, &self.world);
@@ -221,24 +207,12 @@ impl Game {
         }
     }
 
-    pub(super) fn record_damage(&mut self, was_flooded: bool, was_damp: bool) {
-        let r = &self.rover;
+    pub(super) fn record_knocks(&mut self) {
+        let knock = self.rover.knock;
         self.knock_quiet -= self.beat;
-        if r.knock > 1.8 && self.knock_quiet <= 0.0 {
-            self.events.push(Event::Motion(Knock(r.knock)));
+        if knock > 1.8 && self.knock_quiet <= 0.0 {
+            self.events.push(Event::Motion(Knock(knock)));
             self.knock_quiet = 0.4;
-            if let Some(at) = r.knock_at
-                && self.wear.knock(&r.spec, at, r.knock, self.clock, r.pos.xz())
-            {
-                self.events.push(Event::Motion(Scuffed));
-            }
-        }
-        if r.flooded && !was_flooded {
-            self.events.push(Event::Motion(Flooded));
-        } else if was_flooded && !r.flooded && r.damp > 0.0 {
-            self.events.push(Event::Motion(Woke));
-        } else if was_damp && !was_flooded && r.damp == 0.0 {
-            self.events.push(Event::Motion(Dried));
         }
     }
 }

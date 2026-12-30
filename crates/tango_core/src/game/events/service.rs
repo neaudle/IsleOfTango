@@ -9,8 +9,6 @@ use glam::Vec2;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ServiceEvent {
-    ChargerOn,
-    ChargerOff,
     /// The jetty charger gained or lost its battery.
     JettyPower(bool),
 }
@@ -19,7 +17,6 @@ impl ServiceEvent {
     pub(in crate::game) fn history(self, _: &Game) -> Option<(Deed, Vec2)> {
         Some(match self {
             Self::JettyPower(on) => (Deed::Cradle(on), island::JETTY_CRADLE),
-            Self::ChargerOn | Self::ChargerOff => return None,
         })
     }
 }

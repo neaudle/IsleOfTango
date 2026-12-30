@@ -8,7 +8,6 @@
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::{self, kettle};
-use tango_core::kit;
 use tango_core::ledger::Deed;
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
@@ -35,7 +34,7 @@ fn the_lid_is_seen_from_the_village() {
 
 #[test]
 fn a_nudge_sends_the_lid_down_the_mountain_and_people_talk() {
-    let mut game = crate::all_wheels(crate::new_game());
+    let mut game = crate::new_game();
     game.force_sky(Some(Sky::FAIR));
     let i = lid(&game);
     let seat = game.items[i].pos;
@@ -64,30 +63,6 @@ fn a_nudge_sends_the_lid_down_the_mountain_and_people_talk() {
     let mut again = crate::new_game();
     again.load(&game.save()).unwrap();
     assert!(again.lid.down && again.items[lid(&again)].pos.distance(at) < 0.01);
-}
-
-#[test]
-fn the_crag_track_wants_all_four_wheels() {
-    let world = crate::shared_island();
-    let climbs = |parts: &[&str]| {
-        let road = world.roads.iter().find(|r| r.name == "Crag Track").unwrap();
-        let path: Vec<Vec2> = road.pts.iter().skip(8).take(14).map(|p| p.xz()).collect();
-        let d = path[2] - path[0];
-        let mut game = Game::in_world(world.clone(), path[1], d.x.atan2(-d.y));
-        game.force_sky(Some(Sky::FAIR));
-        game.rig(&parts.iter().map(|k| kit::part(k).unwrap()).collect::<Vec<_>>());
-        let mut driver = tango_core::game::Driver::along(path, 3.0);
-        for _ in 0..60 * 40 {
-            let input = driver.controls(&game.rover);
-            game.tick(&input, 1.0 / 60.0);
-            if driver.arrived() {
-                return true;
-            }
-        }
-        false
-    };
-    assert!(climbs(&["front-shafts"]), "nothing gets up there at all");
-    assert!(!climbs(&[]), "a rover straight from the depot walks up it");
 }
 
 /// A long fall is a tumble, and nothing in the air can make it spin faster.

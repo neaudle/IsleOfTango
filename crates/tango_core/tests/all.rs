@@ -16,9 +16,7 @@ mod burns;
 mod cargo;
 mod chompy;
 mod drift;
-mod drivetrain;
 mod driving;
-mod drowned;
 mod ferry;
 mod flock;
 mod football;
@@ -29,7 +27,6 @@ mod hearths;
 mod inspect;
 mod island;
 mod kettle;
-mod kit;
 mod land;
 mod neighbours;
 mod notice;
@@ -38,7 +35,6 @@ mod passage;
 mod paving;
 mod people;
 mod plots;
-mod power;
 mod push;
 mod roster;
 mod saves;
@@ -56,7 +52,6 @@ mod umbrellas;
 mod wagon;
 mod waiting;
 mod walls;
-mod wear;
 mod weather;
 mod wild;
 mod works;
@@ -84,15 +79,6 @@ fn wiggle(game: &mut Game, seconds: f32) -> Vec<tango_core::game::Event> {
         seen.append(&mut game.events);
     }
     seen
-}
-
-/// The same rover with its back wheels driven as well, for checks of what
-/// four pulling wheels can do and not of the drive itself (`drivetrain.rs`).
-fn all_wheels(mut game: Game) -> Game {
-    for wheel in &mut game.rover.spec.wheels {
-        wheel.driven = true;
-    }
-    game
 }
 
 /// The short way of asking what is underfoot is the same ground: on a road,

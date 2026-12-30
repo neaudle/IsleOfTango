@@ -67,7 +67,7 @@ fn cross_at(world: &Arc<World>, name: &str, sky: Sky, back: bool, cruise: f32) -
             break;
         }
     }
-    let over = (game.rover.pos.xz() - at).dot(along) > 6.0 && !game.rover.tipped() && !game.rover.flooded;
+    let over = (game.rover.pos.xz() - at).dot(along) > 6.0 && !game.rover.tipped() && !game.rover.swimming();
     // Shown with `--nocapture`, for tuning a ford.
     println!(
         "{name}{}, rain {}: over {over}, carried {carried:.2} m, ends {:.1} m along, tipped {}, flooded {}; water up to {deepest:.2} m deep and {fastest:.1} m/s, in it {wet_for:.1} s; wheels {:?}, nose {:.2}, throttle {:.2}",
@@ -75,7 +75,7 @@ fn cross_at(world: &Arc<World>, name: &str, sky: Sky, back: bool, cruise: f32) -
         sky.rain,
         (game.rover.pos.xz() - at).dot(along),
         game.rover.tipped(),
-        game.rover.flooded,
+        game.rover.swimming(),
         game.rover.wheels.iter().map(|w| (w.surface, w.load as i32, w.spin as i32)).collect::<Vec<_>>(),
         game.rover.forward().y,
         game.rover.throttle,
@@ -191,12 +191,12 @@ fn a_cooler_left_standing_in_a_spate_goes_with_it_and_one_in_low_water_stays() {
         for _ in 0..60 * 6 {
             game.tick(&Default::default(), 1.0 / 60.0);
         }
-        ((game.rover.pos.xz() - at).dot(down), game.rover.flooded)
+        (game.rover.pos.xz() - at).dot(down)
     };
-    let (dry, _) = parked(Sky::FAIR);
+    let dry = parked(Sky::FAIR);
     assert!(dry.abs() < 0.1, "low water moved a parked cooler {dry} m");
-    let (wet, flooded) = parked(DOWNPOUR);
-    assert!(wet > 4.0 && !flooded, "six seconds in a spate carried it {wet} m, flooded {flooded}");
+    let wet = parked(DOWNPOUR);
+    assert!(wet > 4.0, "six seconds in a spate carried it {wet} m");
 }
 
 #[test]

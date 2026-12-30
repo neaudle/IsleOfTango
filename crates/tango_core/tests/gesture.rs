@@ -97,22 +97,11 @@ fn blinked_lamps_carry_down_the_road_but_only_ahead() {
 
 #[test]
 fn driving_and_parking_say_nothing() {
-    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
-    // Off down the yard, a hard stop, back a little, and on again.
+    let world = tango_core::world::World::bench(tango_core::world::Surface::Gravel, 0.0, 0.0);
+    let mut game = Game::in_world(std::sync::Arc::new(world), Vec2::splat(1000.0), 0.0);
+    // Off down the road, a hard stop, back a little, and on again.
     for (throttle, steer, seconds) in [(1.0, 0.0, 2.0), (-1.0, 0.0, 1.6), (1.0, 0.6, 2.0), (1.0, -0.6, 2.0), (0.0, 0.0, 1.0)] {
         run(&mut game, Controls { throttle, steer, ..Default::default() }, seconds);
     }
-    assert_eq!(game.body.last(), None);
-}
-
-#[test]
-fn a_rover_on_its_side_cannot_nod() {
-    let (mut game, _) = beside("Tove", Vec2::new(4.0, 0.0), 1.57);
-    game.rover.rot = tango_core::glam::Quat::from_rotation_z(1.5) * game.rover.rot;
-    game.rover.pos.y += 0.1;
-    run(&mut game, Controls::default(), 1.5);
-    assert!(game.rover.tipped());
-    make(&mut game, Gesture::Nod);
-    make(&mut game, Gesture::Wiggle);
     assert_eq!(game.body.last(), None);
 }

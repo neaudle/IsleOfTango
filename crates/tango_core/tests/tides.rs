@@ -42,7 +42,7 @@ fn drive(game: &mut Game, way: &[Vec2], seconds: f32) -> bool {
         if way[way.len() - 1].distance(at) < 4.0 {
             return true;
         }
-        if game.rover.flooded {
+        if game.rover.swimming() {
             return false;
         }
         let to = way[k] - at;
@@ -85,13 +85,13 @@ fn over_the_sands_dry_and_caught_by_the_sea() {
     assert!(game.strand_bare());
     game.place_rover(way[0], heading(way[0], way[3]));
     assert!(drive(&mut game, &way, 150.0), "stopped at {}", game.rover.pos);
-    assert!(!game.rover.flooded && !game.rover.drying());
+    assert!(!game.rover.swimming());
     // Six hours later there is no way back.
     let back: Vec<Vec2> = way.iter().rev().copied().collect();
     game.clock = LOW + tide::TURN * 0.5 - 1800.0;
     game.place_rover(back[0], heading(back[0], back[3]));
     assert!(!game.strand_bare());
-    assert!(!drive(&mut game, &back, 150.0) && game.rover.flooded, "the sea had it at {}", game.rover.pos);
+    assert!(!drive(&mut game, &back, 150.0) && game.rover.swimming(), "the sea had it at {}", game.rover.pos);
 }
 
 #[test]

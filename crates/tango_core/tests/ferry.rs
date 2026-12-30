@@ -100,7 +100,7 @@ fn a_rover_drives_on_at_the_slip_rides_the_deck_over_and_drives_off_on_the_far_i
     // Twenty minutes to wait and seventy under way: three real minutes.
     seen.extend(run(&mut game, idle(), (20.0 + CROSSING + 4.0) * 2.0));
     assert_eq!(game.ferry.berth, Some(true), "the ferry is at the east slip");
-    assert!(game.on_ferry() && !game.rover.flooded && game.rover.up().y > 0.95, "the rover crossed dry and upright at {:?}", game.rover.pos);
+    assert!(game.on_ferry() && !game.rover.swimming() && game.rover.up().y > 0.95, "the rover crossed dry and upright at {:?}", game.rover.pos);
     assert!(game.rover.pos.xz().distance(island::SLIP_EAST) < 12.0);
     assert!(game.aboard(1), "the parcel is still on the rack");
     assert!(ferry::aboard(game.world.deck.as_ref().unwrap(), game.items[2].pos), "the loose parcel is still on the deck");
@@ -114,7 +114,7 @@ fn a_rover_drives_on_at_the_slip_rides_the_deck_over_and_drives_off_on_the_far_i
     seen.extend(run(&mut game, Controls { throttle: 0.7, ..idle() }, 9.0));
     seen.extend(run(&mut game, idle(), 2.0));
     let here = game.rover.pos;
-    assert!(here.x > island::SLIP_EAST.x + 6.0 && !game.on_ferry() && !game.rover.flooded, "ashore on the east island at {here:?}");
+    assert!(here.x > island::SLIP_EAST.x + 6.0 && !game.on_ferry() && !game.rover.swimming(), "ashore on the east island at {here:?}");
 }
 
 #[test]
@@ -126,7 +126,7 @@ fn the_raised_ramps_and_bulwarks_keep_a_careless_rover_aboard_under_way() {
         let world = game.world.clone();
         game.place_rover(world.deck.as_ref().unwrap().centre(), heading);
         run(&mut game, Controls { throttle: 1.0, steer, ..idle() }, 8.0);
-        assert!(game.on_ferry() && !game.rover.flooded, "heading {heading} steer {steer}: still aboard at {:?}", world.deck.as_ref().unwrap().local(game.rover.pos.xz()));
+        assert!(game.on_ferry() && !game.rover.swimming(), "heading {heading} steer {steer}: still aboard at {:?}", world.deck.as_ref().unwrap().local(game.rover.pos.xz()));
     }
 }
 
@@ -144,7 +144,7 @@ fn a_save_made_in_mid_crossing_comes_back_on_the_deck() {
     game.load(&text).unwrap();
     assert_eq!(game.clock, clock);
     run(&mut game, idle(), 2.0);
-    assert!(game.on_ferry() && game.rover.pos.distance(pos) < 30.0 && !game.rover.flooded, "back aboard at {:?}", game.rover.pos);
+    assert!(game.on_ferry() && game.rover.pos.distance(pos) < 30.0 && !game.rover.swimming(), "back aboard at {:?}", game.rover.pos);
     // Halla is standing at her place by the rail again, not trotting after
     // it for the rest of the crossing.
     let at = game.world.deck.as_ref().unwrap().local(game.people[HALLA].at());

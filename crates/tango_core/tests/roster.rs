@@ -36,7 +36,6 @@ fn told() -> Told {
     for deed in [
         Deed::Lifted(tote),
         Deed::Handed(island::TOVE, box_a),
-        Deed::Directed(island::TOVE, game.world.place_named("Mirror Tarn").unwrap()),
         Deed::Tipped,
     ] {
         game.ledger.write(game.clock, here, deed);
@@ -108,7 +107,6 @@ fn a_save_from_an_island_that_counted_differently_keeps_its_story_straight() {
             deed: match e.deed {
                 Deed::Lifted(i) => Deed::Lifted(i + 1),
                 Deed::Handed(p, i) => Deed::Handed(p + 1, i + 1),
-                Deed::Directed(p, place) => Deed::Directed(p + 1, place + 1),
                 Deed::Broke(h, kmh) => Deed::Broke(h + 1, kmh),
                 Deed::Noticed(p, h) => Deed::Noticed(p + 1, h + 1),
                 Deed::Tipped => Deed::Tipped,
@@ -119,7 +117,7 @@ fn a_save_from_an_island_that_counted_differently_keeps_its_story_straight() {
         .collect();
     // What that island remembered about its strangers.
     let about = |deed| Entry { deed, ..entries[0] };
-    for deed in [Deed::Lifted(0), Deed::Handed(0, 3), Deed::Handed(2, 0), Deed::Directed(1, 0), Deed::Broke(0, 30.0), Deed::Noticed(1, 0)] {
+    for deed in [Deed::Lifted(0), Deed::Handed(0, 3), Deed::Handed(2, 0), Deed::Broke(0, 30.0), Deed::Noticed(1, 0)] {
         shifted.insert(2, about(deed));
     }
     save["ledger"]["entries"] = serde_json::to_value(&shifted).unwrap();

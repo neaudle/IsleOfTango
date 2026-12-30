@@ -146,8 +146,15 @@ fn charge(speed: f32, hour: f64) -> (Game, bool) {
     run_until(&mut game, IDLE, 1.0, |_, _| false);
     game.events.clear();
     game.rover.vel = tango_core::glam::Vec3::new(0.0, game.rover.vel.y, speed);
-    let push = Controls { throttle: if speed > 1.0 { 1.0 } else { 0.04 }, handbrake: false, ..IDLE };
-    let loose = run_until(&mut game, push, 2.5, |_, seen| seen.iter().any(|e| matches!(e, DriftEvent::Dislodged(_))));
+    // Foot down for a ram, and otherwise just enough to keep it at that.
+    let mut loose = false;
+    for _ in 0..60 * 6 {
+        let throttle = if speed > 1.0 { 1.0 } else { (speed - game.rover.speed()).clamp(-1.0, 1.0) };
+        loose |= run_until(&mut game, Controls { throttle, handbrake: false, ..IDLE }, 0.017, |_, seen| seen.iter().any(|e| matches!(e, DriftEvent::Dislodged(_))));
+        if loose {
+            break;
+        }
+    }
     (game, loose)
 }
 

@@ -88,7 +88,7 @@ fn wheels(marks: &Marks, rover: &Rover, last: &mut [Option<Vec2>], digging: &mut
             *last = None;
             continue;
         };
-        let half = rover.spec.tyre_half();
+        let half = rover.spec.tyre_half;
         let weight = (w.load / EMPTY).clamp(0.3, 2.5);
         // A wheel that spins or slides digs, however little it gets anywhere.
         if w.slip > 0.4 {

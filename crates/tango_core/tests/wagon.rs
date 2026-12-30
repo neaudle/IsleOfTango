@@ -108,11 +108,8 @@ fn backed_up_to_it_takes_the_hook_and_follows_loaded() {
 
 #[test]
 fn a_load_is_felt_uphill() {
-    let climb = |loaded: bool, rear: bool| {
+    let climb = |loaded: bool| {
         let mut game = bench(Surface::Gravel, -0.12);
-        if rear {
-            game = crate::all_wheels(game);
-        }
         let w = behind(&mut game, 0.3, 0.0);
         if loaded {
             for z in [-0.2, 0.1] {
@@ -124,9 +121,7 @@ fn a_load_is_felt_uphill() {
         run(&mut game, drive(1.0), 6.0);
         game.rover.speed()
     };
-    let (empty, full) = (climb(false, true), climb(true, true));
-    let front = climb(true, false);
-    assert!(full > front + 0.2, "loaded: {front:.2} m/s on front drive, {full:.2} m/s on all four");
+    let (empty, full) = (climb(false), climb(true));
     assert!(full > 0.4, "it still gets up: {full:.2} m/s");
     assert!(full < empty - 0.2, "{empty:.2} m/s empty, {full:.2} m/s loaded");
 }
@@ -190,7 +185,12 @@ fn let_go_it_stands_on_its_brakes_until_wanted_again() {
     run(&mut game, stop(), 1.5);
     assert!(game.items[w].pos.distance(left) < 0.05, "the rover drives away without it, on a hill");
     assert!(!game.work_hitch(), "too far off to hitch");
-    let seen = run(&mut game, drive(-0.1), 12.0);
+    // Back to it at a crawl.
+    let mut seen = Vec::new();
+    for _ in 0..60 * 14 {
+        let pedal = (-0.5 - game.rover.speed()).clamp(-1.0, 1.0);
+        seen.extend(run(&mut game, drive(pedal), 1.0 / 60.0));
+    }
     let off = game.items[w].rot.inverse() * (wagon::hook(&game.rover) - wagon::ring(&game.items[w]));
     assert!(seen.contains(&Event::Hitch(HitchEvent::Hitched(w))), "hook {off:.2} from the ring, {:.0} degrees, {:.1} m/s", bend(&game, w), game.rover.speed());
 }

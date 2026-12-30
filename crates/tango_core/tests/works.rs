@@ -70,7 +70,7 @@ fn drive_over(game: &mut Game, back: bool) -> (bool, f32, f32) {
             break;
         }
     }
-    (game.rover.pos.xz().distance(end) < 2.0 && !game.rover.tipped() && !game.rover.flooded, low, off)
+    (game.rover.pos.xz().distance(end) < 2.0 && !game.rover.tipped() && !game.rover.swimming(), low, off)
 }
 
 #[test]
@@ -146,7 +146,7 @@ fn a_rover_goes_over_dry_in_the_worst_of_the_rain() {
     for back in [false, true] {
         let (over, low, off) = drive_over(&mut game, back);
         assert!(over && low > 0.05 && off < spans::HALF, "back {back}: over {over}, lowest {low:.2}, {off:.2} off the middle");
-        assert_eq!(game.rover.damp, 0.0, "it never touched the water");
+        assert_eq!(game.rover.afloat, 0.0, "it never touched the water");
     }
 }
 

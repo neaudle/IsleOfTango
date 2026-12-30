@@ -104,8 +104,8 @@ fn take(deed: &Deed) -> Option<Take> {
         Deed::BroughtWrack(..) | Deed::WhaleWhole(_) | Deed::BroughtWood(_) | Deed::BroughtTimber(_) | Deed::BuiltBridge(..) => Take::Good,
         Deed::Fell(_, v) if *v > 4.0 => Take::Funny,
         Deed::Knock(v) if *v > 14.0 => Take::Bad,
-        Deed::Flooded | Deed::Bumped(_) | Deed::StoneFell(_) | Deed::SpringStopped => Take::Bad,
-        Deed::SpringFreed | Deed::Righted(_) | Deed::Pushed(_) | Deed::Charged(_) | Deed::Herded(_) | Deed::Fed | Deed::StoneCleared(_) | Deed::Cradle(true) => Take::Good,
+        Deed::Bumped(_) | Deed::StoneFell(_) | Deed::SpringStopped => Take::Bad,
+        Deed::SpringFreed | Deed::Righted(_) | Deed::Pushed(_) | Deed::Herded(_) | Deed::Fed | Deed::StoneCleared(_) | Deed::Cradle(true) => Take::Good,
         _ => return None,
     })
 }
@@ -113,7 +113,7 @@ fn take(deed: &Deed) -> Option<Take> {
 /// Whoever a thing happened to, or who did it.
 fn party(deed: &Deed) -> Option<usize> {
     match *deed {
-        Deed::Floored(p) | Deed::Bumped(p) | Deed::Righted(p) | Deed::Pushed(p) | Deed::Charged(p) | Deed::BroughtWrack(p, _) | Deed::WhaleWhole(p) | Deed::BroughtWood(p) | Deed::BroughtTimber(p) | Deed::BuiltBridge(p, _) => Some(p),
+        Deed::Floored(p) | Deed::Bumped(p) | Deed::Righted(p) | Deed::Pushed(p) | Deed::BroughtWrack(p, _) | Deed::WhaleWhole(p) | Deed::BroughtWood(p) | Deed::BroughtTimber(p) | Deed::BuiltBridge(p, _) => Some(p),
         _ => None,
     }
 }

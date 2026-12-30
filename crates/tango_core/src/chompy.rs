@@ -272,7 +272,7 @@ fn head_for(arm: &mut Arm, rover: &Rover, target: Vec3, wrist: Option<f32>, clea
 
 /// One step of whatever it is doing. The joints move after this.
 pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32) -> Does {
-    if !arm.chompy.on || arm.bite.is_some() || rover.tipped() || rover.flooded {
+    if !arm.chompy.on || arm.bite.is_some() || rover.tipped() || rover.swimming() {
         if arm.quick {
             arm.hand_over();
         }

@@ -76,7 +76,7 @@ fn the_floor_is_level_and_flush_with_the_yard() {
 }
 
 #[test]
-fn it_drives_in_charges_and_backs_out() {
+fn it_drives_in_and_backs_out() {
     let mut game = at(0.0, 9.5, true);
     let hall = game.world.plots.halls[0];
     run(&mut game, Controls { throttle: 0.45, ..IDLE }, 4.0);
@@ -84,8 +84,6 @@ fn it_drives_in_charges_and_backs_out() {
     let q = hall.local(game.rover.pos.xz());
     assert!(hall.covers(game.rover.pos.xz()), "it stopped at {q}");
     assert!((game.rover.pos.y - hall.floor).abs() < 0.5 && !game.rover.tipped());
-    // The lead is live in there.
-    assert!(game.at_post());
     for _ in 0..600 {
         game.tick(&Controls { throttle: -0.45, ..IDLE }, 1.0 / 60.0);
         if hall.local(game.rover.pos.xz()).y > hall.half.y + 1.5 {
@@ -156,13 +154,4 @@ fn whoever_works_in_it_finds_the_door() {
         }
     }
     assert!(out.is_some(), "he never came out: {:?} at {}", game.people[MARO].doing, hall.local(game.people[MARO].at()));
-}
-
-#[test]
-fn it_does_not_rain_in_there() {
-    let mut game = at(0.0, 0.0, true);
-    game.weather.forced = Some(tango_core::weather::Sky { rain: 1.0, cover: 1.0, ..game.sky });
-    run(&mut game, IDLE, 6.0);
-    assert!(game.sky.rain > 0.5);
-    assert_eq!(game.rover.glass.spots.iter().filter(|s| s.rain).count(), 0);
 }

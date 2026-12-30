@@ -2,21 +2,34 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What the rover does when you drive it, checked through the same controls
-//! the player has. Bench worlds isolate one surface and slope; the island
-//! tests make real journeys.
+//! How the rover drives, through the same controls the player has. The bench
+//! is one surface on one slope for ever; the island tests make real trips.
+//! `examples/feel.rs` prints the numbers behind these.
 
 use crate::shared_island as island;
 use std::sync::Arc;
-use tango_core::game::{Driver, Game};
-use tango_core::glam::Vec2;
+use tango_core::game::{Driver, Game, sun_height};
+use tango_core::glam::{Quat, Vec2, Vec3};
 use tango_core::island;
-use tango_core::rover::{Controls, RoverSpec};
+use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
+const GO: Controls = Controls { throttle: 1.0, ..IDLE };
+const STOP: Controls = Controls { throttle: -1.0, ..IDLE };
+const LEVER: Controls = Controls { handbrake: true, ..IDLE };
+
+/// Heading 0 faces north: a negative `grade_z` rises ahead of the nose.
 fn bench(surface: Surface, grade_x: f32, grade_z: f32) -> Game {
-    // Heading 0 faces north: a negative `grade_z` rises ahead of the nose.
-    Game::in_world(Arc::new(World::bench(surface, grade_x, grade_z)), Vec2::new(1000.0, 1000.0), 0.0)
+    let mut game = Game::in_world(Arc::new(World::bench(surface, grade_x, grade_z)), Vec2::splat(1000.0), 0.0);
+    run(&mut game, IDLE, 1.0);
+    game
+}
+
+fn at_the_depot() -> Game {
+    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
+    run(&mut game, IDLE, 1.0);
+    game
 }
 
 fn run(game: &mut Game, input: Controls, seconds: f32) {
@@ -25,432 +38,235 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
     }
 }
 
-const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
-
-#[test]
-fn parked_rover_sits_still_on_its_wheels() {
-    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
-    run(&mut game, IDLE, 2.0);
-    let settled = game.rover.pos;
-    run(&mut game, IDLE, 6.0);
-    assert_eq!(game.rover.grounded_wheels(), 4);
-    assert!(game.rover.up().y > 0.97, "leaning: {}", game.rover.up().y);
-    assert!(game.rover.pos.distance(settled) < 0.02, "crept {} m", game.rover.pos.distance(settled));
-}
-
-#[test]
-fn parked_rover_holds_on_a_side_slope() {
-    // 25 % cross slope on grass: well inside the tyres' grip.
-    let mut game = bench(Surface::Grass, 0.25, 0.0);
-    run(&mut game, IDLE, 2.0);
-    let settled = game.rover.pos;
-    run(&mut game, IDLE, 6.0);
-    assert!(game.rover.pos.distance(settled) < 0.03, "slid {} m", game.rover.pos.distance(settled));
-}
-
-#[test]
-fn asphalt_launch_is_brisk_and_straight_and_it_stops_when_released() {
-    let mut game = bench(Surface::Asphalt, 0.0, 0.0);
-    run(&mut game, IDLE, 1.0);
-    let start = game.rover.pos;
-    run(&mut game, GO, 4.0);
-    let speed = game.rover.speed();
-    assert!((8.0..11.0).contains(&speed), "top speed {speed}");
-    assert!((game.rover.pos.x - start.x).abs() < 0.3, "wandered sideways");
-    assert!(game.rover.battery_wh < game.rover.spec.battery_wh, "driving costs charge");
-    run(&mut game, IDLE, 5.0);
-    assert!(game.rover.vel.length() < 0.05, "still rolling at {}", game.rover.vel.length());
-}
-
-#[test]
-fn mud_spins_the_wheels_and_covers_less_ground_than_asphalt() {
-    let mut far = Vec::new();
-    let mut slipped = Vec::new();
-    for surface in [Surface::Asphalt, Surface::Mud] {
-        let mut game = bench(surface, 0.0, 0.0);
-        run(&mut game, IDLE, 1.0);
-        let start = game.rover.pos;
-        let mut slip = 0.0f32;
-        for _ in 0..90 {
-            game.tick(&GO, 1.0 / 60.0);
-            slip = slip.max(game.rover.wheels.iter().map(|w| w.slip).fold(0.0, f32::max));
+/// Foot down until it is going this fast.
+fn up_to(game: &mut Game, speed: f32) {
+    for _ in 0..600 {
+        if game.rover.speed() >= speed {
+            return;
         }
-        far.push(game.rover.pos.distance(start));
-        slipped.push(slip);
+        game.tick(&GO, 1.0 / 60.0);
     }
-    // A chirp as it leaves the line, and then it is away.
-    assert!(slipped[0] < 1.5, "asphalt should hook up, slid {}", slipped[0]);
-    assert!(slipped[1] > 1.0, "mud should spin, slid {}", slipped[1]);
-    assert!(far[1] < far[0] * 0.6, "mud {} m vs asphalt {} m", far[1], far[0]);
-}
-
-#[test]
-fn a_hill_the_road_climbs_defeats_the_same_rover_on_snow() {
-    // 30 % grade, nose uphill.
-    let climb = |surface| {
-        let mut game = crate::all_wheels(bench(surface, 0.0, -0.3));
-        run(&mut game, IDLE, 1.0);
-        let start = game.rover.pos.y;
-        run(&mut game, GO, 5.0);
-        game.rover.pos.y - start
-    };
-    let (asphalt, snow) = (climb(Surface::Asphalt), climb(Surface::Snow));
-    assert!(asphalt > 2.0, "asphalt climbed only {asphalt} m");
-    assert!(snow < 0.3, "snow should not be climbable at 30 %: gained {snow} m");
-}
-
-#[test]
-fn turning_hard_at_speed_slides_before_it_rolls_but_a_top_heavy_build_goes_over() {
-    let swerve = |spec: RoverSpec| {
-        let mut game = crate::all_wheels(bench(Surface::Asphalt, 0.0, 0.0));
-        game.rover.spec = spec;
-        run(&mut game, IDLE, 1.0);
-        // Eased up to speed, or the tall one goes over backwards on the spot.
-        for step in 1..=20 {
-            run(&mut game, Controls { throttle: step as f32 / 20.0, ..GO }, 0.25);
-        }
-        let before = game.rover.heading();
-        let mut over = false;
-        for _ in 0..90 {
-            run(&mut game, Controls { steer: 1.0, ..GO }, 1.0 / 60.0);
-            over |= game.rover.up().y < 0.7;
-        }
-        (over,(game.rover.heading() - before).abs())
-    };
-    let (tipped, turned) = swerve(RoverSpec::starter());
-    assert!(!tipped, "the stock rover should stay on its wheels");
-    assert!(turned > 0.5, "it should actually turn: {turned} rad");
-    // Stack the load high: the mass sits far above the axles.
-    let mut tall = RoverSpec::starter();
-    tall.body_offset.y = -0.55;
-    for w in &mut tall.wheels {
-        // Driven by all four, or it would rear up before it got going.
-        w.driven = true;
-        w.attach.y -= 0.62;
-    }
-    let (tipped, turned) = swerve(tall);
-    assert!(tipped, "a tall, top-heavy build should roll in the same swerve, and it turned {turned} rad");
-}
-
-#[test]
-fn the_crane_pushes_a_fallen_rover_back_onto_its_wheels() {
-    let mut game = bench(Surface::Grass, 0.0, 0.0);
-    run(&mut game, IDLE, 1.0);
-    game.rover.rot = tango_core::glam::Quat::from_rotation_z(1.6) * game.rover.rot;
-    game.rover.pos.y += 0.2;
-    run(&mut game, IDLE, 3.0);
-    assert!(game.rover.tipped(), "it should lie where it fell");
-    // Boom up and run out, then swung against the ground.
-    for swing in [0.0, -0.05] {
-        for _ in 0..180 {
-            if game.rover.grounded_wheels() < 4 {
-                let lift = (1.0 - game.arm.elev).clamp(-0.03, 0.03);
-                game.arm.nudge(swing, lift);
-            }
-            game.tick(&Controls { reach: 1.0, ..IDLE }, 1.0 / 60.0);
-        }
-    }
-    run(&mut game, IDLE, 2.0);
-    assert!(game.rover.up().y > 0.9, "still down: up.y {}", game.rover.up().y);
-    assert_eq!(game.rover.grounded_wheels(), 4);
-}
-
-#[test]
-fn the_drive_to_the_jetty_and_a_save_brings_the_moment_back() {
-    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
-    let jetty = game.world.place_named("Saltgrass Jetty").unwrap();
-    let mut driver = Driver::to(&game.world, &game.rover, game.world.places[jetty].pos, 4.0);
-    let mut seconds = 0.0;
-    while !driver.arrived() && seconds < 240.0 {
-        let input = driver.controls(&game.rover);
-        game.tick(&input, 1.0 / 60.0);
-        seconds += 1.0 / 60.0;
-    }
-    run(&mut game, IDLE, 3.0);
-    assert!(
-        driver.arrived(),
-        "never got there: at {:?} after {seconds} s, up {:?}, speed {}, throttle {}, wheels {:?}, next {:?}",
-        game.rover.pos,
-        game.rover.up(),
-        game.rover.speed(),
-        game.rover.throttle,
-        game.rover.wheels.iter().map(|w| (w.grounded, w.surface, w.spin)).collect::<Vec<_>>(),
-        driver.path.get(driver.next)
-    );
-    assert!(!game.rover.tipped());
-
-    let saved = game.save();
-    let (pos, clock, charge) = (game.rover.pos, game.clock, game.rover.battery_wh);
-    let mut later = Game::in_world(island(), island::START, island::START_HEADING);
-    later.load(&saved).unwrap();
-    assert!(later.rover.pos.distance(pos) < 1e-3);
-    assert_eq!(later.clock, clock);
-    assert_eq!(later.rover.battery_wh, charge);
-    assert!(later.load("{}").is_err(), "rubbish must be refused");
-    assert_eq!(later.clock, clock, "a refused load changes nothing");
-}
-
-#[test]
-fn deep_water_floods_the_rover_and_recovery_returns_it_to_dry_ground() {
-    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
-    run(&mut game, IDLE, 2.0);
-    let home = game.rover.pos;
-    // Dropped off the end of the jetty, well out in the bay.
-    game.rover.pos = tango_core::glam::Vec3::new(2646.0, 0.5, 2640.0);
-    run(&mut game, IDLE, 12.0);
-    assert!(game.rover.flooded, "should have flooded at depth {}", game.rover.pos.y);
-    run(&mut game, GO, 2.0);
-    assert!(game.rover.wheels.iter().all(|w| w.spin.abs() < 0.5), "flooded motors must not drive");
-    let before = game.clock;
-    game.recover();
-    run(&mut game, IDLE, 2.0);
-    assert!(!game.rover.flooded);
-    assert!(game.rover.pos.distance(home) < 1.0, "recovered to {:?}", game.rover.pos);
-    assert!(game.clock - before >= 1800.0, "recovery costs island time");
-}
-
-#[test]
-fn the_yard_charger_refills_a_parked_rover() {
-    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
-    game.rover.battery_wh = 100.0;
-    let depot = game.world.place_named("Saltgrass Depot").unwrap();
-    let mut driver = Driver::to(&game.world, &game.rover, game.world.places[depot].pos, 2.0);
-    for _ in 0..60 * 30 {
-        let input = driver.controls(&game.rover);
-        game.tick(&input, 1.0 / 60.0);
-    }
-    assert!(game.charging, "parked at {:?}", game.rover.pos);
-    assert!(game.rover.battery_wh > 105.0);
-}
-
-#[test]
-fn the_saddle_road_carries_a_stock_rover_up_the_mountain_and_costs_battery() {
-    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
-    let saddle = game.world.place_named("Windy Saddle").unwrap();
-    let mut driver = Driver::to(&game.world, &game.rover, game.world.places[saddle].pos, 4.0);
-    let (start, full) = (game.rover.pos.y, game.rover.battery_wh);
-    let mut seconds = 0.0;
-    while !driver.arrived() && seconds < 600.0 {
-        let input = driver.controls(&game.rover);
-        game.tick(&input, 1.0 / 60.0);
-        seconds += 1.0 / 60.0;
-    }
-    assert!(driver.arrived(), "stopped at {:?} after {seconds} s", game.rover.pos);
-    assert!(game.rover.pos.y - start > 100.0, "the saddle is a real climb");
-    assert!(!game.rover.tipped());
-    let used = full - game.rover.battery_wh;
-    assert!(used > 8.0 && used < 60.0, "the climb used {used} Wh");
-}
-
-#[test]
-fn lamps_follow_dusk_and_actual_direction_and_draw_power() {
-    use tango_core::game::sun_height;
-    let mut game = bench(Surface::Asphalt, 0.0, 0.0);
-    let dark = sun_height(0.0);
-    let noon = sun_height(780.0);
-    game.clock = 0.0;
-    let start = game.rover.battery_wh;
-    run(&mut game, IDLE, 1.0);
-    assert_eq!(game.rover.lamps(dark), (true, false));
-    assert_eq!(game.rover.lamps(noon), (false, false));
-    assert!((start - game.rover.battery_wh - 21.0 / 3600.0).abs() < 0.0001);
-    let reverse = Controls { throttle: -1.0, ..IDLE };
-    run(&mut game, GO, 2.0);
-    run(&mut game, reverse, 0.2);
-    assert!(game.rover.speed() > 0.2 && game.rover.throttle < 0.0);
-    assert!(game.rover.brake_lights());
-    assert_eq!(game.rover.lamps(dark), (true, false));
-    run(&mut game, reverse, 2.0);
-    assert_eq!(game.rover.lamps(noon), (false, true));
-    assert!(!game.rover.brake_lights());
-    run(&mut game, IDLE, 0.25);
-    assert!(game.rover.brake_lights() && game.rover.lamps(noon).1);
-    game.rover.flooded = true;
-    assert!(!game.rover.brake_lights());
-    assert_eq!(game.rover.lamps(dark), (false, false));
-}
-
-#[test]
-fn headlight_switch_survives_loading_until_daylight_changes() {
-    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
-    game.clock = 0.0;
-    game.toggle_lights();
-    let saved = game.save();
-    game.toggle_lights();
-    game.load(&saved).unwrap();
-    run(&mut game, IDLE, 0.5);
-    assert_eq!(game.rover.power_w, 9.0);
-    game.clock = 43200.0;
-    run(&mut game, IDLE, 0.5);
-    game.clock = 86400.0;
-    run(&mut game, IDLE, 0.5);
-    assert_eq!(game.rover.power_w, 21.0);
-}
-
-#[test]
-fn hard_stops_on_a_camber_leave_room_to_steer() {
-    for surface in [Surface::Asphalt, Surface::Gravel, Surface::Grass] {
-        for brake in [Controls { handbrake: true, ..IDLE }, Controls { throttle: -1.0, ..IDLE }] {
-            let mut game = bench(surface, 0.08, 0.0);
-            run(&mut game, IDLE, 1.0);
-            run(&mut game, GO, 3.0);
-            let heading = game.rover.heading();
-            let start = game.rover.pos;
-            assert!(game.rover.speed() > 4.0);
-            for _ in 0..180 {
-                game.tick(&brake, 1.0 / 60.0);
-                let turn = (game.rover.heading() - heading).to_degrees();
-                assert!(turn.abs() < 10.0, "{surface:?} swung {turn} degrees");
-                if game.rover.speed() < 0.1 {
-                    break;
-                }
-            }
-            assert!(game.rover.vel.length() < 0.3, "{surface:?} still moving");
-            assert!(game.rover.pos.distance(start) < 7.0, "{surface:?} ran long: {} m", game.rover.pos.distance(start));
-        }
-    }
-}
-
-#[test]
-fn brake_lights_distinguish_braking_from_parking() {
-    let mut game = bench(Surface::Asphalt, 0.0, 0.0);
-    run(&mut game, GO, 2.0);
-    assert!(!game.rover.brake_lights());
-    let stop = Controls { handbrake: true, ..IDLE };
-    run(&mut game, stop, 0.1);
-    assert!(game.rover.brake_lights());
-    run(&mut game, stop, 4.0);
-    assert!(!game.rover.brake_lights());
-}
-
-#[test]
-fn wheelspin_marks_the_camera_until_the_blade_passes() {
-    for surface in [Surface::Asphalt, Surface::Mud, Surface::Snow] {
-        // It is the front pair that throws it up there.
-        let mut g = crate::all_wheels(bench(surface, 0.0, 0.0));
-        run(&mut g, IDLE, 1.0);
-        assert!(g.rover.glass.spots.is_empty());
-        run(&mut g, GO, 8.0);
-        run(&mut g, IDLE, 5.0);
-        let count = g.rover.glass.spots.len();
-        if surface == Surface::Asphalt {
-            assert_eq!(count, 0);
-            continue;
-        }
-        assert!(count > 2, "{surface:?}: {count}");
-        g.rover.glass.wipe();
-        run(&mut g, IDLE, 0.30);
-        let left = g.rover.glass.spots.len();
-        assert!(left < count, "{surface:?}: {left} of {count} left");
-        let save = g.save();
-        run(&mut g, IDLE, 1.0);
-        assert!(g.rover.glass.spots.is_empty());
-        g.load(&save).unwrap();
-        assert_eq!(g.rover.glass.spots.len(), left);
-        run(&mut g, IDLE, 0.7);
-        assert!(g.rover.glass.angle().is_none());
-        assert!(g.rover.glass.spots.is_empty());
-    }
-}
-
-#[test]
-fn a_light_foot_parks_within_a_wheel_radius_of_release() {
-    let mut game = bench(Surface::Asphalt, 0.0, 0.0);
-    for sign in [1.0, -1.0] {
-        let start = game.rover.pos;
-        run(&mut game, Controls { throttle: 0.08 * sign, ..GO }, 1.0);
-        let release = game.rover.pos;
-        assert!((0.4..0.65).contains(&((start.z - release.z) * sign)));
-        run(&mut game, IDLE, 1.0);
-        assert!(release.distance(game.rover.pos) < game.rover.spec.wheel_radius);
-    }
-}
-
-/// Heat takes the pull out of the motor. The brakes are not the motor.
-#[test]
-fn a_hot_motor_still_brakes_downhill() {
-    let slowing = |hot: bool| {
-        let mut game = bench(Surface::Asphalt, 0.0, 0.12);
-        run(&mut game, GO, 3.0);
-        if hot {
-            game.rover.drive.heat_to(98.0);
-        }
-        let before = game.rover.speed();
-        run(&mut game, Controls { throttle: -1.0, ..GO }, 0.6);
-        before - game.rover.speed()
-    };
-    let cold = slowing(false);
-    assert!(cold > 1.0 && slowing(true) >= cold - 0.1);
-}
-
-/// It goes weak a little at a time, and comes back the same way.
-#[test]
-fn a_motor_kept_at_it_goes_weak_and_cools_when_parked() {
-    let climb = |celsius: f32| {
-        let mut game = crate::all_wheels(bench(Surface::Asphalt, 0.0, -0.43));
-        game.rover.drive.heat_to(celsius);
-        let from = game.rover.pos.y;
-        run(&mut game, GO, 4.0);
-        (game.rover.pos.y - from, game)
-    };
-    let [cold, warm, hot] = [climb(20.0), climb(95.0), climb(110.0)];
-    println!("{:.1} m cold, {:.1} at 95 and {:.1} at 110", cold.0, warm.0, hot.0);
-    assert!(cold.0 > warm.0 && warm.0 > hot.0);
-    let mut game = hot.1;
-    assert!(game.rover.drive.limited());
-    let was = game.rover.drive.temperature();
-    let save = game.save();
-    game.rover.drive.heat_to(20.0);
-    game.load(&save).unwrap();
-    assert_eq!(game.rover.drive.temperature(), was);
-    run(&mut game, IDLE, 30.0);
-    assert!(game.rover.speed().abs() < 0.1, "rolled away while cooling");
-    assert!(!game.rover.drive.limited());
+    panic!("it only got to {} m/s", game.rover.speed());
 }
 
 /// How far the nose is from the way it is going, degrees.
 fn slide(game: &Game) -> f32 {
     let r = &game.rover;
-    if r.vel.length() < 1.5 { 0.0 } else { r.vel.angle_between(r.forward()).to_degrees() }
+    if r.vel.length() < 1.0 { 0.0 } else { r.vel.angle_between(r.forward()).to_degrees() }
 }
 
-/// Paving holds, and gravel lets the tail out as far as the driver asks and
-/// keeps it there. Let go of the wheel and it straightens up by itself.
 #[test]
-fn gravel_drifts_and_holds_the_drift_and_gives_it_back() {
-    let bend = |surface| {
-        let mut game = bench(surface, 0.0, 0.0);
-        run(&mut game, IDLE, 1.0);
-        run(&mut game, GO, 3.0);
-        let mut most = 0.0f32;
-        for _ in 0..240 {
-            game.tick(&Controls { steer: 1.0, ..GO }, 1.0 / 60.0);
-            most = most.max(slide(&game));
+fn left_alone_it_stays_where_it_was_left() {
+    let mut yard = at_the_depot();
+    let mut bank = bench(Surface::Grass, 0.25, 0.0);
+    let mut hill = bench(Surface::Gravel, 0.0, -0.3);
+    for game in [&mut yard, &mut bank, &mut hill] {
+        run(game, IDLE, 1.0);
+        let settled = game.rover.pos;
+        run(game, IDLE, 6.0);
+        assert_eq!(game.rover.grounded_wheels(), 4);
+        assert!(game.rover.pos.distance(settled) < 0.03, "crept {} m", game.rover.pos.distance(settled));
+    }
+}
+
+#[test]
+fn it_jumps_off_the_line_runs_straight_and_stops_short() {
+    let mut game = bench(Surface::Asphalt, 0.0, 0.0);
+    let from = game.rover.pos;
+    run(&mut game, GO, 1.0);
+    assert!(game.rover.speed() > 4.5, "a second gets it to {} m/s", game.rover.speed());
+    run(&mut game, GO, 6.0);
+    assert!((11.0..13.0).contains(&game.rover.speed()), "flat out is {} m/s", game.rover.speed());
+    assert!((game.rover.pos.x - from.x).abs() < 0.3, "it wandered off sideways");
+    let from = game.rover.pos;
+    run(&mut game, Controls { throttle: -1.0, ..IDLE }, 1.6);
+    let stopped = game.rover.pos.distance(from);
+    assert!(stopped < 14.0, "it took {stopped} m to stop");
+    // The same pedal, held, is reverse.
+    run(&mut game, STOP, 2.5);
+    assert!((-5.5..-3.5).contains(&game.rover.speed()), "backwards at {} m/s", game.rover.speed());
+    run(&mut game, IDLE, 5.0);
+    assert!(game.rover.vel.length() < 0.05, "still rolling at {}", game.rover.vel.length());
+}
+
+#[test]
+fn a_dab_of_the_pedal_is_a_small_move() {
+    for sign in [1.0, -1.0] {
+        let mut game = bench(Surface::Gravel, 0.0, 0.0);
+        let from = game.rover.pos;
+        run(&mut game, Controls { throttle: sign, ..IDLE }, 0.15);
+        run(&mut game, IDLE, 2.0);
+        let moved = (from.z - game.rover.pos.z) * sign;
+        assert!((0.03..0.6).contains(&moved), "a dab moved it {moved} m");
+    }
+}
+
+#[test]
+fn hard_round_at_full_speed_it_keeps_its_wheels_down() {
+    for surface in [Surface::Asphalt, Surface::Gravel, Surface::Dirt, Surface::Grass] {
+        for steer in [1.0, -1.0] {
+            let mut game = bench(surface, 0.0, 0.0);
+            run(&mut game, GO, 5.0);
+            let before = game.rover.forward();
+            let (mut lean, mut out) = (1.0f32, 0.0f32);
+            for _ in 0..90 {
+                game.tick(&Controls { steer, ..GO }, 1.0 / 60.0);
+                lean = lean.min(game.rover.up().y);
+                out = out.max(slide(&game));
+            }
+            let turned = before.angle_between(game.rover.forward()).to_degrees();
+            assert!(lean > 0.95, "{surface:?}: it leant to {lean}");
+            assert!(turned > 35.0, "{surface:?}: it only came round {turned} degrees");
+            assert!(out < 30.0, "{surface:?}: it spun, {out} degrees");
+            // And from one lock to the other.
+            for _ in 0..90 {
+                game.tick(&Controls { steer: -steer, ..GO }, 1.0 / 60.0);
+                assert!(game.rover.up().y > 0.95, "{surface:?}: over on the way back");
+            }
         }
-        run(&mut game, Controls { throttle: 0.6, ..GO }, 1.5);
-        (most, slide(&game))
-    };
-    let (paving, gravel) = (bend(Surface::Asphalt), bend(Surface::Gravel));
-    println!("paving {paving:?}, gravel {gravel:?}");
-    assert!(paving.0 < 12.0, "on paving it stays behind the nose: {paving:?}");
-    assert!((15.0..45.0).contains(&gravel.0), "a slide and not a spin: {gravel:?}");
-    assert!(gravel.1 < 5.0, "it does not come straight again: {gravel:?}");
+    }
 }
 
 #[test]
-fn the_handbrake_brings_the_tail_round_but_not_right_round() {
+fn it_goes_where_it_is_pointed_again_as_soon_as_the_wheel_is_let_go() {
+    for surface in [Surface::Asphalt, Surface::Gravel, Surface::Snow] {
+        let mut game = bench(surface, 0.0, 0.0);
+        up_to(&mut game, 5.5);
+        run(&mut game, Controls { steer: 1.0, throttle: 0.7, ..IDLE }, 1.0);
+        run(&mut game, Controls { throttle: 0.5, ..IDLE }, 0.6);
+        let heading = game.rover.forward();
+        run(&mut game, Controls { throttle: 0.5, ..IDLE }, 1.0);
+        let wandered = heading.angle_between(game.rover.forward()).to_degrees();
+        assert!(wandered < 8.0 && slide(&game) < 6.0, "{surface:?}: {wandered} degrees on, {} sideways", slide(&game));
+    }
+}
+
+#[test]
+fn the_lever_brings_the_tail_round_and_the_pedal_gathers_it_up() {
     for surface in [Surface::Asphalt, Surface::Gravel, Surface::Dirt] {
         let mut game = bench(surface, 0.0, 0.0);
-        run(&mut game, IDLE, 1.0);
-        run(&mut game, GO, 3.0);
-        run(&mut game, Controls { handbrake: true, steer: 1.0, throttle: 0.5, ..IDLE }, 0.6);
-        let mut most = slide(&game);
-        for _ in 0..150 {
-            game.tick(&Controls { throttle: 0.6, ..GO }, 1.0 / 60.0);
-            most = most.max(slide(&game));
+        up_to(&mut game, 8.0);
+        let mut out = 0.0f32;
+        for _ in 0..30 {
+            game.tick(&Controls { steer: 1.0, ..LEVER }, 1.0 / 60.0);
+            out = out.max(slide(&game));
         }
-        assert!((20.0..75.0).contains(&most), "{surface:?}: {most}");
-        assert!(slide(&game) < 6.0, "{surface:?} is still sideways: {}", slide(&game));
+        for _ in 0..90 {
+            game.tick(&Controls { throttle: 0.5, ..IDLE }, 1.0 / 60.0);
+            out = out.max(slide(&game));
+        }
+        assert!((25.0..100.0).contains(&out), "{surface:?}: the tail came out {out} degrees");
+        assert!(slide(&game) < 6.0, "{surface:?}: still {} degrees sideways", slide(&game));
+        assert!(!game.rover.tipped());
     }
+    // Pulled with the wheel straight, it is only a brake.
+    let mut game = bench(Surface::Asphalt, 0.08, 0.0);
+    up_to(&mut game, 8.0);
+    let (from, nose) = (game.rover.pos, game.rover.forward());
+    run(&mut game, LEVER, 3.0);
+    assert!(game.rover.vel.length() < 0.1 && game.rover.pos.distance(from) < 9.0);
+    assert!(nose.angle_between(game.rover.forward()).to_degrees() < 10.0, "it swapped ends on a camber");
+}
+
+#[test]
+fn soft_ground_is_slower_and_a_steep_bank_of_it_is_too_much() {
+    let far = |surface, grade: f32| {
+        let mut game = bench(surface, 0.0, -grade);
+        let from = game.rover.pos;
+        run(&mut game, GO, 4.0);
+        assert!(!game.rover.tipped());
+        ((from.z - game.rover.pos.z).max(0.0), game.rover.wheels.iter().map(|w| w.slip).fold(0.0, f32::max))
+    };
+    let (road, mud, snow) = (far(Surface::Asphalt, 0.0), far(Surface::Mud, 0.0), far(Surface::Snow, 0.0));
+    assert!(mud.0 < road.0 * 0.5 && snow.0 < road.0 * 0.5, "road {road:?}, mud {mud:?}, snow {snow:?}");
+    assert!(mud.0 > 6.0 && snow.0 > 6.0, "slower, but it gets there: mud {mud:?}, snow {snow:?}");
+    assert!(road.1 < 0.5 && mud.1 > 2.0, "it is grip that runs out: road {road:?}, mud {mud:?}");
+    assert!(far(Surface::Asphalt, 0.4).0 > 12.0 && far(Surface::Dirt, 0.3).0 > 8.0);
+    let (mud, snow) = (far(Surface::Mud, 0.35), far(Surface::Snow, 0.35));
+    assert!(mud.0 < 2.0 && snow.0 < 2.0, "up a bank: mud {mud:?}, snow {snow:?}");
+}
+
+#[test]
+fn lying_on_its_side_or_its_back_it_rocks_itself_up() {
+    for over in [1.6, -1.6, std::f32::consts::PI] {
+        for try_it in [GO, STOP, Controls { steer: 1.0, ..IDLE }] {
+            let mut game = bench(Surface::Grass, 0.0, 0.0);
+            game.rover.rot = Quat::from_rotation_z(over) * game.rover.rot;
+            game.rover.pos.y += 0.2;
+            run(&mut game, IDLE, 2.0);
+            assert!(game.rover.tipped(), "it lies where it fell until somebody asks");
+            run(&mut game, try_it, 2.5);
+            run(&mut game, IDLE, 1.5);
+            assert!(game.rover.up().y > 0.95 && game.rover.grounded_wheels() == 4, "from {over}, up.y {}", game.rover.up().y);
+        }
+    }
+}
+
+#[test]
+fn in_deep_water_it_floats_and_paddles_and_a_tow_brings_it_home() {
+    let mut game = at_the_depot();
+    let home = game.rover.pos;
+    // Off the end of the jetty, well out in the bay.
+    game.rover.pos = Vec3::new(2646.0, 0.5, 2640.0);
+    run(&mut game, IDLE, 6.0);
+    assert!(game.rover.swimming() && game.rover.up().y > 0.8, "at {} and {}", game.rover.pos.y, game.rover.up().y);
+    let from = game.rover.pos;
+    run(&mut game, GO, 6.0);
+    assert!(game.rover.pos.distance(from) > 2.0, "it paddled {} m", game.rover.pos.distance(from));
+    assert!(game.rover.swimming());
+    game.recover();
+    run(&mut game, IDLE, 2.0);
+    assert!(!game.rover.swimming() && game.rover.pos.distance(home) < 1.0, "towed to {}", game.rover.pos);
+    run(&mut game, GO, 1.0);
+    assert!(game.rover.speed() > 3.0, "none the worse for it");
+}
+
+#[test]
+fn it_runs_up_the_saddle_road_and_down_to_the_jetty_and_a_save_keeps_the_moment() {
+    let trip = |to: &str, cruise: f32| {
+        let mut game = at_the_depot();
+        let place = game.world.place_named(to).unwrap();
+        let mut driver = Driver::to(&game.world, &game.rover, game.world.places[place].pos, cruise);
+        let mut seconds = 0.0;
+        while !driver.arrived() && seconds < 400.0 {
+            let input = driver.controls(&game.rover);
+            game.tick(&input, 1.0 / 60.0);
+            seconds += 1.0 / 60.0;
+            assert!(!game.rover.tipped(), "over at {}", game.rover.pos);
+        }
+        assert!(driver.arrived(), "stopped at {} after {seconds} s", game.rover.pos);
+        game
+    };
+    let top = trip("Windy Saddle", 8.0);
+    assert!(top.rover.pos.y - island().height(island::START.x, island::START.y) > 100.0, "the saddle is a real climb");
+
+    // Saved in the middle of a bend, it carries on round it.
+    let mut game = trip("Saltgrass Jetty", 5.0);
+    run(&mut game, Controls { throttle: 0.3, steer: 1.0, ..IDLE }, 0.7);
+    let mut later = Game::in_world(island(), island::START, island::START_HEADING);
+    later.load(&game.save()).unwrap();
+    assert!(later.rover.pos == game.rover.pos && later.rover.vel == game.rover.vel && later.rover.steer == game.rover.steer);
+    for g in [&mut game, &mut later] {
+        run(g, Controls { throttle: 0.3, steer: 0.5, ..IDLE }, 0.5);
+    }
+    assert!(later.rover.pos.distance(game.rover.pos) < 0.02, "{} and {}", later.rover.pos, game.rover.pos);
+    let clock = later.clock;
+    assert!(later.load("{}").is_err() && later.clock == clock, "a refused save changes nothing");
+}
+
+#[test]
+fn the_lamps_say_what_it_is_doing() {
+    let (dark, noon) = (sun_height(0.0), sun_height(780.0));
+    let mut game = bench(Surface::Asphalt, 0.0, 0.0);
+    assert_eq!((game.rover.lamps(dark), game.rover.lamps(noon)), ((true, false), (false, false)));
+    run(&mut game, GO, 2.0);
+    assert!(!game.rover.braking);
+    run(&mut game, STOP, 0.2);
+    assert!(game.rover.braking && !game.rover.lamps(noon).1, "slowing down");
+    run(&mut game, STOP, 2.5);
+    assert!(!game.rover.braking && game.rover.lamps(noon).1, "backing up");
+    run(&mut game, LEVER, 0.1);
+    assert!(game.rover.braking);
+    run(&mut game, LEVER, 3.0);
+    assert!(!game.rover.braking, "parked is not braking");
 }

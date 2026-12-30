@@ -43,7 +43,7 @@ pub struct Chomp {
 impl Play {
     /// Chompy has the arm: nobody is working it by hand.
     pub fn chomping(&self) -> bool {
-        self.game.arm.bite.is_none() && !self.game.rover.tipped() && !self.game.rover.flooded
+        self.game.arm.bite.is_none() && !self.game.rover.tipped() && !self.game.rover.swimming()
     }
 }
 

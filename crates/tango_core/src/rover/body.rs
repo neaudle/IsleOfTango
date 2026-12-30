@@ -13,8 +13,11 @@ use glam::{Mat3, Quat, Vec3};
 const HARD: f32 = 30_000.0;
 const HARD_D: f32 = 260.0;
 const WATER_DENSITY: f32 = 1000.0;
-/// Fraction of the body's volume that keeps water out.
-const SEALED: f32 = 0.22;
+/// Fraction of the body's volume that keeps water out. Enough that it floats
+/// with its deck awash, and goes lower for every load on it.
+const SEALED: f32 = 0.78;
+/// How much shorter its underside is than its deck.
+const TUCKED: f32 = 0.7;
 /// How much of a motion one contact of the body may take away in one step.
 /// Several can bear on the same corner at once.
 const SETTLES: f32 = 0.4;
@@ -40,7 +43,6 @@ impl Forces {
 #[derive(Clone, Copy, Default)]
 pub(super) struct Bump {
     pub knock: f32,
-    pub at: Option<Vec3>,
     pub struck: Option<(Vec3, Vec3, f32)>,
     pub scraping: bool,
 }
@@ -93,13 +95,15 @@ impl Rover {
 
     /// Corners, belly and hubs against the ground, and the corners in water.
     /// Gives back how much of the body is under.
-    pub(super) fn meet_ground(&mut self, world: &World, sum: &mut Forces, bump: &mut Bump, dt: f32) -> f32 {
+    pub(super) fn meet_ground(&self, world: &World, sum: &mut Forces, bump: &mut Bump, dt: f32) -> f32 {
         let (o, h) = self.spec.hull();
         let mut wet = 0.0;
         for sx in [-1.0, 1.0] {
             for sy in [-1.0, 1.0] {
                 for sz in [-1.0, 1.0] {
-                    wet += self.touch_down(world, o + Vec3::new(sx, sy, sz) * h, None, sum, bump, dt);
+                    // Its underside is cut away at both ends, to get at a step.
+                    let long = if sy < 0.0 { TUCKED } else { 1.0 };
+                    wet += self.touch_down(world, o + Vec3::new(sx, sy, sz * long) * h, None, sum, bump, dt);
                 }
             }
         }
@@ -114,7 +118,7 @@ impl Rover {
 
     /// One point of it, or the hub of a wheel. How much of its share of the
     /// body is under water, if it has one.
-    fn touch_down(&mut self, world: &World, local: Vec3, wheel: Option<usize>, sum: &mut Forces, bump: &mut Bump, dt: f32) -> f32 {
+    fn touch_down(&self, world: &World, local: Vec3, wheel: Option<usize>, sum: &mut Forces, bump: &mut Bump, dt: f32) -> f32 {
         let (o, h) = self.spec.hull();
         let r = self.rot * local;
         let p = self.pos + r;
@@ -132,21 +136,13 @@ impl Rover {
                 let vn = v.dot(n);
                 let load = (HARD * firm - HARD_D * vn).clamp(0.0, self.spec.mass * GRAVITY * 20.0);
                 if vn < -KNOCKS {
-                    match wheel {
-                        Some(i) => {
-                            let aside = v.dot(self.rot * Vec3::X);
-                            self.wheels[i].take(-vn, aside, 0);
-                        }
-                        None if -vn > bump.knock => bump.at = Some(local - self.rot.inverse() * n * 0.5),
-                        None => {}
-                    }
                     bump.knock = bump.knock.max(-vn);
                 }
                 sum.push(r, n * load + self.rub(p, v - n * vn, ground.surface.grip() * 0.8, load, dt));
             } else {
                 // Ploughing through the soft top layer. Wheels following in
                 // a track are spared it: one that rolls presses it down.
-                let thick = if wheel.is_some() { 14.0 } else { 70.0 };
+                let thick = if wheel.is_some() { 5.0 } else { 70.0 };
                 sum.push(r, -v * thick * (depth / ground.surface.sink().max(0.01)).min(1.0));
             }
         }
@@ -206,10 +202,6 @@ impl Rover {
             let damping = (2.0 * SETTLES * self.heft_along(p, n) / dt).min(900.0);
             let load = (40_000.0 * depth - damping * vn).clamp(0.0, self.spec.mass * GRAVITY * 25.0);
             if vn < -KNOCKS {
-                if -vn > bump.knock {
-                    // Towards whatever it hit: the mark goes on that face.
-                    bump.at = Some(local - self.rot.inverse() * n * 0.5);
-                }
                 bump.knock = bump.knock.max(-vn);
                 if n.y < 0.5 && bump.struck.is_none_or(|s| -vn > s.2) {
                     bump.struck = Some((p, n, -vn));
@@ -217,24 +209,6 @@ impl Rover {
             }
             sum.push(r, n * load + self.rub(p, v - n * vn, 0.5, load, dt));
             bump.scraping = true;
-        }
-    }
-
-    /// Water over the bed gets into the drive, and runs out of the drain
-    /// holes once the body stands mostly clear. The rest dries: slower in
-    /// rain, quicker with air moving through the vent.
-    pub(super) fn soak(&mut self, wet: f32, rain: f32, dt: f32) {
-        self.draining = false;
-        if wet > 0.92 {
-            self.flooded = true;
-            self.damp = 1.0;
-        } else if self.damp > 0.0 && wet < Rover::DRAINS {
-            self.draining = self.flooded;
-            let pace = if self.flooded { 1.0 / Rover::DRAIN_S } else { (1.0 + 0.25 * self.speed().abs().min(4.0)) / Rover::DRY_S };
-            self.damp = (self.damp - dt * pace * (1.0 - 0.5 * rain)).max(0.0);
-            if self.damp <= Rover::WAKES {
-                self.flooded = false;
-            }
         }
     }
 

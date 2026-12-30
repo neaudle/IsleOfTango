@@ -115,8 +115,6 @@ pub struct Umbrella {
 #[derive(Clone, Debug, Default)]
 pub struct Umbrellas {
     pub all: Vec<Umbrella>,
-    /// One of them is between the rain and the rover's lens.
-    pub over_lens: bool,
 }
 
 /// What a save keeps of it. Where it lies is its own business.
@@ -179,7 +177,7 @@ struct Blowing<'a> {
 impl Umbrellas {
     pub fn new() -> Umbrellas {
         let fresh = |&(name, tag): &(&'static str, &'static str)| Umbrella { tag, name, who: None, item: None, at: Keeping::Door, up: 0.0, flip: 0.0, day: 0, rode: false, touched: f32::MAX, astray: 60.0, fresh: true };
-        Umbrellas { all: OWNERS.iter().map(fresh).collect(), over_lens: false }
+        Umbrellas { all: OWNERS.iter().map(fresh).collect() }
     }
 
     pub fn save(&self) -> BTreeMap<String, UmbrellaSave> {
@@ -226,7 +224,6 @@ impl Umbrellas {
     pub fn step(&mut self, world: &World, weather: &Weather, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, clock: f64, dt: f32, events: &mut Vec<Event>) {
         let air = Blowing { weather, wind: weather.wind(clock), clock, dt };
         let lens = young::lens(rover);
-        self.over_lens = false;
         let mut shielded = people.iter().any(|p| matches!(p.doing, Doing::Shielding(_)));
         for u in &mut self.all {
             if u.item.is_none_or(|k| items.get(k).is_none_or(|it| it.tag != u.tag)) {
@@ -248,9 +245,6 @@ impl Umbrellas {
                 p.path.clear();
                 p.on_way = 0.0;
             }
-            // Whoever is holding it, or if nobody is.
-            let it = &items[k];
-            self.over_lens |= u.up > 0.7 && u.flip < 0.5 && (0.0..3.0).contains(&(it.pos.y - lens.y)) && it.pos.xz().distance(lens.xz()) < SPAN - 0.08 && (it.rot * Vec3::Y).y > 0.5;
         }
     }
 }
@@ -469,7 +463,7 @@ impl Resident {
     fn takes_pity(&self, rover: &Rover, lens: Vec3, me: usize, clock: f64) -> bool {
         let Some(b) = self.brolly else { return false };
         let up = b.up > 0.95 && b.flip == 0.0 && self.rain > DRIZZLE;
-        let left_out = rover.vel.length() < 0.2 && !rover.tipped() && !rover.flooded && self.level_with(rover);
+        let left_out = rover.vel.length() < 0.2 && !rover.tipped() && !rover.swimming() && self.level_with(rover);
         let idle = self.free() && self.job.is_none() && self.talk.is_none() && self.seat < 0.1 && self.wave == 0.0 && self.put_off == 0.0 && !self.travelling();
         up && left_out && idle && lens.xz().distance(self.at()) < PITY && self.noticed() && self.cross == 0.0 && (b.owes || company::chance(me, b.item, clock, 93) < 0.6)
     }
@@ -559,7 +553,7 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events:
             let near = if (p.at() - r.pos.xz()).dot(side) < 0.0 { -0.84 } else { 0.84 };
             let to = lens.xz() + side * near + ahead * 0.1;
             let done = t > if b.owes { OWED } else { SHIELD };
-            let gone = r.vel.length() > 1.7 || r.tipped() || r.flooded || lens.xz().distance(p.at()) > PITY + 1.5;
+            let gone = r.vel.length() > 1.7 || r.tipped() || r.swimming() || lens.xz().distance(p.at()) > PITY + 1.5;
             p.on_way += dt;
             if done || gone || p.rain < DRIZZLE * 0.4 || b.flip > 0.0 || p.cross > 0.0 || t == 0.0 && p.on_way > 14.0 {
                 if done {

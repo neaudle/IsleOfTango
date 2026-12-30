@@ -41,11 +41,11 @@ mod way;
 mod young;
 use answers::POINT;
 use way::path;
-pub use answers::{Answer, LOW, Plight};
+pub use answers::{Answer, Plight};
 pub use build::{Build, Cut, Extra, Features, Hair, Kind, Marking};
 pub use carry::{Chore, Put};
 pub use company::Talk;
-pub use help::{BOGGED, CRANK, CRANK_WH, PUSH, PUSH_RANGE, socket};
+pub use help::{BOGGED, PUSH, PUSH_RANGE};
 pub use pace::Bearing;
 pub(crate) use passage::BENCH_OUT;
 pub use taproom::Tale;
@@ -170,10 +170,6 @@ pub enum Doing {
     Answering(f32),
     /// Out on the water in a boat, which takes them where it goes (see `skiff`).
     Rowing,
-    /// Going over to a rover that says it is running flat, crank pack in hand.
-    ToCharge,
-    /// Down beside it, winding charge into it: seconds at the crank.
-    Charging(f32),
     /// Going round behind a rover that is spinning its wheels and getting nowhere.
     ToPush,
     /// Both hands on the end of it, leaning in: seconds since they set them there.
@@ -277,9 +273,6 @@ pub struct Resident {
     put_off: f32,
     /// Seconds spent on the way to the rover.
     on_way: f32,
-    /// The day they last wound their crank pack down into a rover. It is
-    /// wound up again by the next morning.
-    pub cranked: Option<u32>,
     /// The rover they have put their weight behind (see `help`).
     pub push: help::Push,
     /// A child: small, quick, and not able to leave a rover alone (see `young`).
@@ -364,8 +357,6 @@ pub struct PersonSave {
     pub name: String,
     pub pos: [f32; 2],
     pub heading: f32,
-    #[serde(default)]
-    pub cranked: Option<u32>,
 }
 
 fn dir(heading: f32) -> Vec2 {
@@ -416,7 +407,6 @@ impl Resident {
             called_out: false,
             put_off: 0.0,
             on_way: 0.0,
-            cranked: None,
             push: Default::default(),
             young: false,
             hurry: 1.0,
@@ -675,7 +665,6 @@ impl Resident {
             name: self.name.to_string(),
             pos: at.to_array(),
             heading,
-            cranked: self.cranked,
         }
     }
 }
@@ -721,7 +710,6 @@ pub fn settle(people: &mut [Resident], world: &World, clock: f64) {
 impl Resident {
     /// Pick up the day where the save left this resident.
     pub fn restore(&mut self, world: &World, ferry: &crate::ferry::Ferry, population: usize, s: &PersonSave) {
-        self.cranked = s.cranked;
         let at = Vec2::from(s.pos);
         // Somebody left on the far side of the water is out there still.
         let over = self.station.is_none() && (passage::east(at) != passage::east(self.door) || world.deck.as_ref().is_some_and(|deck| deck.covers(at)));
@@ -774,20 +762,12 @@ pub struct Around<'a> {
     pub bogged: f32,
 }
 
-impl Around<'_> {
-    /// Which day of the island's it is.
-    fn today(&self) -> u32 {
-        (self.clock / 86_400.0) as u32
-    }
-}
-
 /// One step of everybody's life. Whatever has hold of somebody this instant
 /// has a file of its own beside this one; here is only who gets asked first.
 pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Event>) {
     let minute = (a.clock.rem_euclid(86_400.0) / 60.0) as f32;
     help::call(people, &a);
     pace::share(people, &a, dt);
-    let mut asked = answers::Asked::new(people);
     // Somebody on the ground is worth looking up for.
     let spills: Vec<Vec3> = people.iter().filter(|p| matches!(p.doing, Doing::Sprawled(_) | Doing::Rising(_))).filter_map(|p| p.body.map(|b| b.head())).collect();
     // So is a game of football.
@@ -892,7 +872,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
         if watching && near < 8.5 && (p.free() || p.soaking()) {
             answers::greet(p, a.clock);
         }
-        answers::attend(p, i, &a, &mut asked, events);
+        answers::attend(p, i, &a, events);
         // Flag it down, unless they are not on waving terms just now.
         if coming && p.cross == 0.0 && p.noticed() && p.free() {
             p.gaze = Some(face);
@@ -924,7 +904,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
                 0.0
             }
             Doing::Fetching | Doing::Lifting(_) | Doing::Carrying | Doing::Setting(_) => carry::step(p, i, &mut a, dt, events),
-            Doing::ToRover | Doing::Righting(_) | Doing::ToCharge | Doing::Charging(_) | Doing::ToPush | Doing::Pushing(_) => {
+            Doing::ToRover | Doing::Righting(_) | Doing::ToPush | Doing::Pushing(_) => {
                 help::step(p, i, &mut a, dt, events)
             }
             Doing::Choosing(_) | Doing::Lugging | Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) | Doing::Puffing(_) => shopping::step(p, &mut a, dt),

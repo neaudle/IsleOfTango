@@ -162,11 +162,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             with = Some(game.rover.pos);
             0.7
         }
-        Doing::Charging(_) => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos);
-            0.93
-        }
         Doing::Pushing(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
@@ -223,7 +218,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         }
         Doing::Puffing(_) => 0.9,
         // On their way over to the rover, or stood at it, about something.
-        Doing::ToCharge | Doing::ToPush | Doing::ToPeer => {
+        Doing::ToPush | Doing::ToPeer => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
             match p.doing {
@@ -382,8 +377,6 @@ fn rover(game: &Game) -> Story {
         0.6
     } else if moving {
         0.45
-    } else if game.charging {
-        0.12
     } else {
         0.1
     };

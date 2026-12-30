@@ -69,7 +69,7 @@ pub(super) fn notice(p: &mut Resident, a: &Around, busy: bool, taken: &mut Vec<i
     let r = &*a.rover;
     let near = r.pos.xz().distance(p.at());
     let level = (r.pos.y - p.pos.y).abs() < 4.0;
-    let fit = !r.tipped() && !r.flooded && a.over == 0.0;
+    let fit = !r.tipped() && !r.swimming() && a.over == 0.0;
     let pace = r.vel.length();
     let quiet = fit && level && p.noticed() && near < SEE && pace < 0.3 && !a.arm.busy();
     p.parked = if quiet { p.parked + dt } else { 0.0 };
@@ -99,7 +99,7 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events:
     let rover_at = r.pos.xz();
     let near = rover_at.distance(p.at());
     let pace = r.vel.length();
-    let fit = !r.tipped() && !r.flooded && (r.pos.y - p.pos.y).abs() < 4.0;
+    let fit = !r.tipped() && !r.swimming() && (r.pos.y - p.pos.y).abs() < 4.0;
     let glass = lens(r);
     p.target = None;
     p.gaze = Some(glass);
