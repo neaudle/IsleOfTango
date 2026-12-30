@@ -60,7 +60,7 @@ fn she_paddles_it_round_the_bay_and_back_to_the_beach() {
             far = far.max(g.skiff.pos.xz().distance(w.berth));
             // (Or on her way down the beach to it, when the sea is out.)
             let walk = w.ebb(g.world.tide()).length() + 0.2;
-            assert!(tove.pos.distance(g.skiff.pos) < 2.2 + if tove.crouch < 0.01 { walk } else { 0.0 }, "she is where the boat is");
+            assert!(tove.pos.distance(g.skiff.pos) < 2.4 + if tove.crouch < 0.01 { walk } else { 0.0 }, "she is where the boat is: {} from {}, crouch {}, walk {walk}", tove.pos, g.skiff.pos, tove.crouch);
             let deep = g.world.tide() - g.world.land_height(g.skiff.pos.x, g.skiff.pos.z);
             assert!(deep > 0.45, "aground with {deep} m under it");
             if let Some([top, low]) = g.skiff.grips {

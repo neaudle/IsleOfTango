@@ -10,7 +10,7 @@ use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::homes::{Home, Roof};
 use tango_core::people::heading_to;
 use tango_core::rover::Controls;
-use tango_core::world::plots::{CLIMB, LANDING, STEPS};
+use tango_core::world::plots::{Plot, CLIMB, LANDING, STEPS};
 use tango_core::world::{Look, Surface, World};
 
 fn islands() -> &'static [World] {
@@ -102,7 +102,12 @@ fn a_porch_is_open_at_its_steps_and_railed_everywhere_else() {
 #[test]
 fn a_rover_can_be_driven_up_to_a_low_front_door() {
     let world = &islands()[0];
-    let low = world.plots.all.iter().filter(|p| p.railed() && p.run > p.rise() * 1.8).min_by(|a, b| a.rise().total_cmp(&b.rise())).expect("a low porch");
+    // Off a street, that is. A house on the steps between is for feet.
+    let level = |p: &Plot| [-1.0, 1.0].iter().all(|side| {
+        let at = p.out(Vec2::new(side * 1.5, p.half.y + LANDING + p.run + 2.0));
+        (world.height(at.x, at.y) - p.foot).abs() < 0.25
+    });
+    let low = world.plots.all.iter().filter(|p| p.railed() && p.run > p.rise() * 1.8 && level(p)).min_by(|a, b| a.rise().total_cmp(&b.rise())).expect("a low porch");
     let mut game = crate::all_wheels(crate::new_game());
     let out = low.out(Vec2::Y) - low.centre;
     game.place_rover(low.out(Vec2::new(0.0, low.half.y + LANDING + low.run + 1.2)), heading_to(-out));
@@ -110,7 +115,7 @@ fn a_rover_can_be_driven_up_to_a_low_front_door() {
         game.tick(&Controls { throttle: if i < 60 { 0.0 } else { 1.0 }, ..Default::default() }, 1.0 / 60.0);
     }
     let q = low.local(game.rover.pos.xz());
-    assert!(q.x.abs() < STEPS && (0.0..LANDING).contains(&(q.y - low.half.y)), "it got to {q}");
+    assert!(q.x.abs() < STEPS && (0.0..LANDING).contains(&(q.y - low.half.y)), "it got to {q} at {}, which is {} m up", low.name, low.rise());
     assert!((game.rover.rot * Vec3::Y).y > 0.95 && game.rover.pos.y > low.floor, "not up on the boards");
 }
 

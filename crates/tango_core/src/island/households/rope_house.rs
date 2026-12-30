@@ -8,9 +8,9 @@
 use super::*;
 
 pub(super) fn household(world: &World) -> Vec<Resident> {
-    let home = Home::at(world, 2674.0, 2402.5);
-    let drying = Home::at(world, 2713.1, 2412.7);
-    let dinghy = Home::at(world, 2747.5, 2435.5);
+    let home = Home::named(world, "Rope House");
+    let drying = Home::named(world, "Drying House");
+    let next_door = Home::named(world, "Long Yard");
     vec![
         home.person(
             "Aud",
@@ -38,7 +38,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 (hm(8.0, 30.0), 45.0, vec![home.step(-1.0, "unpicking yesterday's splice")]),
                 (hm(10.0, 35.0), 500.0, vec![day_out(28.0, Act::Fish, "fishing, and meant to be splicing")]),
                 (hm(17.0, 25.0), 60.0, vec![home.step(-1.0, "unpicking the same splice again")]),
-                (hm(20.0, 20.0), 60.0, vec![dinghy.call(1.0, "hearing how the boat is coming on")]),
+                (hm(20.0, 20.0), 60.0, vec![next_door.call(1.0, "hearing what Fen is building now")]),
                 indoors(hm(21.0, 10.0)),
             ],
         ),

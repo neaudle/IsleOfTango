@@ -2,14 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Gorm has the last house on the street and the best view of the bay. Lalla
+//! Gorm has the last house before the brae and all of the bay under it. Lalla
 //! is staying with him until the boat goes.
 
 use super::*;
 
 pub(super) fn household(world: &World) -> Vec<Resident> {
-    let home = Home::at(world, 2769.8, 2434.5);
-    let dinghy = Home::at(world, 2747.5, 2435.5);
+    let home = Home::named(world, "Last House");
+    let dinghy = Home::named(world, "Dinghy House");
     vec![
         home.person(
             "Gorm",
@@ -35,7 +35,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 (hm(11.0, 30.0), 120.0, vec![football(world, Town::Saltgrass, 3)]),
                 indoors(hm(13.0, 20.0)),
                 (hm(14.0, 50.0), 130.0, vec![football(world, Town::Saltgrass, 3)]),
-                (hm(17.0, 0.0), 26.0, vec![knot(2736.0, 2464.0, 4, "finding out who can stand on one leg"), knot(2712.0, 2434.0, 4, "looking at something in the grass"), knot(2760.0, 2446.0, 4, "deciding what the game is")]),
+                (hm(17.0, 0.0), 26.0, about(4)),
                 indoors(hm(19.0, 20.0)),
             ],
         )

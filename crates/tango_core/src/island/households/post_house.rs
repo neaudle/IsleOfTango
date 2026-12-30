@@ -8,7 +8,7 @@
 use super::*;
 
 pub(super) fn household(world: &World) -> Vec<Resident> {
-    let home = Home::at(world, 2687.2, 2431.0);
+    let home = Home::named(world, "Post House");
     vec![
         home.person(
             "Linnea",
@@ -18,22 +18,19 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Coat, 0xe8c860),
             vec![
                 (hm(8.0, 25.0), 24.0, vec![
-                    Home::at(world, 2650.2, 2423.4).call(1.0, "seeing if there is anything for Tove"),
-                    Home::at(world, 2674.0, 2402.5).call(0.0, "bringing Aud a letter"),
-                    Home::at(world, 2713.1, 2412.7).call(0.0, "bringing round the letters"),
-                    Home::at(world, 2723.8, 2442.4).call(0.0, "bringing round the letters"),
-                    Home::at(world, 2747.5, 2435.5).call(0.0, "bringing round the letters"),
-                    Home::at(world, 2769.8, 2434.5).call(0.0, "reading Gorm his letter"),
+                    // Down the brae and along the Quay.
+                    Home::named(world, "Last House").call(0.0, "reading Gorm his letter"),
+                    Home::named(world, "Skiff House").call(1.0, "seeing if there is anything for Tove"),
+                    Home::named(world, "Washing House").call(0.0, "bringing round the letters"),
+                    Home::named(world, "Line House").call(0.0, "bringing round the letters"),
                 ]),
                 // The Ramsfold bag comes in on the truck.
                 (hm(10.0, 45.0), 130.0, vec![knot(2603.0, 2390.5, 3, "changing letter bags with Mattis")]),
                 (hm(13.0, 0.0), 24.0, vec![
-                    Home::at(world, 2612.8, 2420.0).call(0.0, "bringing round the letters"),
-                    Home::at(world, 2574.2, 2406.4).call(0.0, "bringing round the letters"),
-                    Home::at(world, 2554.3, 2409.2).call(1.0, "swapping news with Dagny"),
-                    Home::at(world, 2538.3, 2427.5).call(0.0, "bringing round the letters"),
-                    Home::at(world, 2513.5, 2408.2).call(0.0, "bringing round the letters"),
-                    Home::at(world, 2497.1, 2423.3).call(0.0, "bringing round the letters"),
+                    // Up the steps, and back along the Bay Road.
+                    Home::named(world, "Rope House").call(0.0, "bringing Aud a letter"),
+                    Home::named(world, "Long Yard").call(1.0, "swapping news with Dagny"),
+                    Home::named(world, "Bench House").call(0.0, "bringing round the letters"),
                 ]),
                 indoors(hm(15.0, 30.0)),
                 (hm(17.0, 20.0), 70.0, vec![home.step(1.0, "resting her feet")]),

@@ -187,7 +187,7 @@ fn nobody_about_means_nobody_knows_until_the_keeper_comes_across_it() {
     // Two in the morning, at the far end of the village, out of earshot of every bed.
     game.clock = 4.0 * DAY + 2.0 * 3600.0;
     tango_core::people::settle(&mut game.people, &game.world, game.clock);
-    let far = game.world.obstacles.iter().position(|o| o.look == Look::Leanto && game.people.iter().all(|p| p.door.distance(o.centre.xz()) > 30.0) && o.centre.x < 4500.0).unwrap();
+    let far = game.world.obstacles.iter().position(|o| o.look == Look::Leanto && game.people.iter().all(|p| p.door.distance(o.centre.xz()) > 42.0) && o.centre.x < 4500.0).unwrap();
     let h = game.break_wall(far, 0, 0.0, 22.0).unwrap();
     let hole = game.holes[h];
     assert_eq!((hole.seen_by, hole.known), (None, None));

@@ -96,6 +96,44 @@ impl Crater {
     }
 }
 
+/// A hill somebody has built a town up: so high at each distance from the sea,
+/// in shelves with banks between them. The land it was cut from still shows a
+/// little through it.
+pub struct Hillside {
+    pub centre: Vec2,
+    /// It is all this shape so far out from the middle, and none past `foot`.
+    pub reach: f32,
+    pub foot: f32,
+    /// How far north the shore has gone at `reach` either side, m.
+    pub bow: f32,
+    /// Up from the sea: z, and how high the ground is there.
+    pub up: Vec<(f32, f32)>,
+}
+
+/// How much of what was there before a hillside keeps, and the most that can come to, m.
+const KEPT: f32 = 0.2;
+const LUMP: f32 = 1.8;
+
+impl Hillside {
+    pub(super) fn shape(&self, p: Vec2, land: f32) -> f32 {
+        let much = 1.0 - smoothstep(self.reach, self.foot, p.distance(self.centre));
+        if much <= 0.0 {
+            return land;
+        }
+        let z = p.y + self.bow * ((p.x - self.centre.x) / self.reach).powi(2);
+        let (lowest, highest) = (self.up[0], self.up[self.up.len() - 1]);
+        let between = self.up.windows(2).find(|w| z <= w[0].0 && z > w[1].0);
+        let h = match between {
+            Some(w) => mix(w[0].1, w[1].1, (w[0].0 - z) / (w[0].0 - w[1].0)),
+            None if z > lowest.0 => lowest.1,
+            None => highest.1,
+        };
+        // The shore stays where it was put.
+        let lump = ((land - h) * KEPT).clamp(-LUMP, LUMP) * smoothstep(3.0, 14.0, h);
+        mix(land, h + lump, much)
+    }
+}
+
 /// Country made of old lava, one flow lying on another. Wherever the land
 /// climbs it goes up in steps: a long green tread, then a scarp where the
 /// edge of the next flow stands bare. The whole pile has been tipped, so

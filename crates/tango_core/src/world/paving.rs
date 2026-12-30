@@ -127,7 +127,7 @@ impl World {
 
     /// No other road, and no ford, near enough to share this bit of this one.
     fn alone(&self, road: usize, p: Vec2) -> bool {
-        let mut hits = [None, None, None];
+        let mut hits = [const { None }; super::MEETING];
         self.road_hits(p.x, p.y, self.base_at(p.x, p.y), &mut hits);
         hits.iter().flatten().all(|h| h.road == road || h.d > self.roads[h.road].half_width + 2.0)
             && self.burns.iter().flat_map(|b| &b.fords).all(|f| f.0.distance(p) > 16.0)

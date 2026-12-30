@@ -104,6 +104,15 @@ before editing generated registrations.
   Use generated identifiers such as `island::MARO`.
   Adding a file can change list order. Never store a position as permanent
   identity or choose an item just because it comes first.
+- `island/saltgrass.rs` is the harbour village: its hill (`Hillside`, heights
+  up a slope that streets and houses then sit on), its streets, and every
+  house by name, street, side and distance along. Look a house up with
+  `Home::named(world, "Rope House")`, never by coordinates, so it can move.
+  List what a household works at in `keeps` or its yard may not have one.
+  Many houses are empty and ready for somebody. Walking 100 m takes half an
+  island hour, so house people near their day. The other villages still use
+  `Home::at`. After moving a street run the `roads` example and
+  `cargo test -p tango_core --test all -- island:: land:: plots::`.
 - `island/households/` describes household schedules. Check yard chores,
   doorstep visits (`home.call`), gathering positions (`knot`) and fire seats
   (0–6, one occupant per seat). `cargo test -p tango_core neighbours::`

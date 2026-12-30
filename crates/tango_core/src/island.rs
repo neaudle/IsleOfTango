@@ -17,6 +17,7 @@ mod households;
 pub mod kettle;
 mod lots;
 mod residents;
+mod saltgrass;
 pub mod stair;
 mod stavewick;
 mod stock;
@@ -253,7 +254,7 @@ pub fn layout() -> Layout {
         cliff(6480.0, 1270.0, 480.0, 118.0),
         cliff(6920.0, 3320.0, 380.0, 64.0),
     ];
-    Layout { flows: vec![stair::flows()], bumps, spines, troughs, cliffs, craters: vec![kettle::crater()], lakes, roads: roads().into_iter().chain(stavewick::roads()).chain(kettle::roads()).chain([lamb_back()]).chain(stair::roads()).collect(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0), (SPRING.pool, 33.0), (stair::TOP, 55.0)], kept: vec![(STAVEWICK + Vec2::new(20.0, 25.0), 105.0), ((KELP_EAST + KELP_WEST) * 0.5, 15.0)], spring: Some(SPRING), spans: vec![SpanPlan { name: "Kelp Bridge", from: KELP_EAST, to: KELP_WEST }] }
+    Layout { hills: vec![saltgrass::hill()], flows: vec![stair::flows()], bumps, spines, troughs, cliffs, craters: vec![kettle::crater()], lakes, roads: roads().into_iter().chain(saltgrass::roads()).chain(stavewick::roads()).chain(kettle::roads()).chain([lamb_back()]).chain(stair::roads()).collect(), burns: burns(), places: places(), pads: vec![(RAMSFOLD, 120.0), (SPRING.pool, 33.0), (stair::TOP, 55.0)], kept: vec![(VILLAGE, 190.0),(STAVEWICK + Vec2::new(20.0, 25.0), 105.0), ((KELP_EAST + KELP_WEST) * 0.5, 15.0)], spring: Some(SPRING), spans: vec![SpanPlan { name: "Kelp Bridge", from: KELP_EAST, to: KELP_WEST }] }
 }
 
 /// A short, hard pull over the knoll. The long way round by
@@ -324,7 +325,7 @@ fn roads() -> Vec<RoadPlan> {
             kind: Surface::Gravel,
             half_width: 2.2,
             max_grade: 0.16,
-            through: vec![(2622.0, 2404.0), (2632.0, 2440.0), (2640.0, 2500.0), (2644.0, 2570.0)],
+            through: vec![(2640.0, 2489.0), (2641.0, 2505.0), (2642.0, 2530.0), (2644.0, 2570.0)],
         },
         // The level ground on the shoulder. It comes before the Saddle Road, which
         // then meets it level instead of being banked up to it.
@@ -617,8 +618,8 @@ fn roads() -> Vec<RoadPlan> {
             half_width: 1.6,
             max_grade: 0.26,
             through: vec![
-                (2465.0, 2443.0),
-                (2467.5, 2425.0),
+                (2465.5, 2430.0),
+                (2468.5, 2417.0),
                 (2473.0, 2398.0),
                 (2478.0, 2355.0),
                 (2487.0, 2322.0),
@@ -697,7 +698,7 @@ fn places() -> Vec<Place> {
             kind: PlaceKind::Depot,
             pos: Vec2::new(2594.0, 2364.0),
             radius: 9.0,
-            note: "Home. The yard charger works if you park close. Behind the shed are logs, humps and banks to try the rover on before the hills do. The Bay Road runs both ways round the water, and the gravel behind the houses climbs towards the notch in the skyline.",
+            note: "Home. The yard charger works if you park close. Behind the shed are logs, humps and banks to try the rover on before the hills do. The Bay Road runs both ways round the water. The Jetty Brae drops from it to the Quay, and the Saddle Road climbs towards the notch in the skyline.",
             charger: true,
         },
         place(
@@ -932,7 +933,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     stand(Look::Crate, 2589.5, 2374.5, Vec3::new(0.45, 0.4, 0.6), 0.5, 1);
     stand(Look::Crate, 2589.2, 2376.2, Vec3::new(0.4, 0.3, 0.4), 1.1, 2);
     let clear_of_roads = |c: Vec2, reach: f32| clear_of_roads(world, c, reach);
-    let Lots { houses, sheds, taken: mut plots } = lots;
+    let Lots { houses, names, sheds, taken: mut plots } = lots;
     let mut afloat: Vec<Obstacle> = Vec::new();
     for (spot, yaw, tint) in sheds {
         stand(Look::Shed, spot.x, spot.y, Vec3::new(2.0, 1.1, 1.5), yaw, tint);
@@ -976,6 +977,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
                 && world.slope_at(spot.x, spot.y) < 0.35
                 && plots.iter().all(|(c, r)| *c == centre || c.distance(spot) > r + reach + 0.4)
         };
+        let keeps = names.iter().find(|n| n.0 == centre).map_or(&[][..], |n| saltgrass::keeps(n.1));
         let side = if pick(1) < 0.5 { -1.0 } else { 1.0 };
         let (hx, hz) = (half.x, half.y);
         // The yard things each house might have: look, spot in the house's
@@ -994,7 +996,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         }
         for (k, (look, lx, lz, size, turn, chance)) in yard.into_iter().enumerate() {
             let spot = at(lx, lz);
-            if pick(20 + k as u32) > chance || !free(spot, size.x.max(size.z)) {
+            if (pick(20 + k as u32) > chance && !keeps.contains(&look)) || !free(spot, size.x.max(size.z)) {
                 continue;
             }
             // A lean-to remembers which side its house is on.
@@ -1263,7 +1265,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
 }
 
 /// About where the vegetable stalls go, west and east.
-const STALLS: [Vec2; 2] = [Vec2::new(2734.0, 2420.0), Vec2::new(5350.0, 2418.0)];
+const STALLS: [Vec2; 2] = [Vec2::new(2557.0, 2396.0), Vec2::new(5350.0, 2418.0)];
 
 fn stall(world: &World, east: bool) -> Option<&Obstacle> {
     world.obstacles.iter().find(|o| o.look == Look::Stall && o.tint == east as u8)
@@ -1290,7 +1292,7 @@ fn stall_front(world: &World, east: bool, slot: usize) -> Option<Spot> {
 pub fn pitches(world: &World) -> Vec<Pitch> {
     let mut all = Vec::new();
     if world.place_named(JETTY).is_some() {
-        all.push(Pitch { ball: "saltgrass-ball", centre: Vec2::new(2656.0, 2444.0), along: Vec2::from_angle(PI / 8.0) });
+        all.push(Pitch { ball: "saltgrass-ball", centre: saltgrass::GREEN, along: Vec2::X });
     }
     if world.deck.is_some() {
         all.push(Pitch { ball: "ramsfold-ball", centre: Vec2::new(5452.0, 2417.0), along: Vec2::from_angle(7.0 * PI / 8.0) });
@@ -1429,6 +1431,11 @@ fn door(world: &World, near: Vec2, look: Look) -> Vec2 {
         .min_by(|a, b| a.centre.xz().distance(near).total_cmp(&b.centre.xz().distance(near)))
         .map(|o| o.centre.xz() + o.dir_to_world(Vec3::Z).xz() * (o.half.z + 0.9))
         .unwrap_or(near)
+}
+
+/// Just outside the front door of the house that is called this.
+fn door_of(world: &World, name: &str) -> Vec2 {
+    world.plot_named(name).map_or(START, |p| p.out(Vec2::new(0.0, p.half.y + 0.9)))
 }
 
 /// The top of the crate nearest a spot, where a parcel can be set down.

@@ -15,6 +15,9 @@ use tango_core::{inspect, island, ledger::Deed};
 
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 
+/// Open grass on the way down from the Bay Road to the Quay.
+const HILL: Vec2 = Vec2::new(2604.0, 2432.0);
+
 fn day(hour: f64) -> Game {
     let mut game = crate::new_game();
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
@@ -82,7 +85,7 @@ fn trip(name: &str, hour: f64) -> (usize, Whereabouts) {
     let mut game = day(hour);
     let (p, c) = (who(&game, name), island::tagged(&game.items, tag).unwrap());
     let (mut drops, mut farthest, mut was, mut said) = (0, 0.0f32, Doing::Indoors, String::new());
-    for k in 0..150 * 60 {
+    for k in 0..240 * 60 {
         game.tick(&IDLE, 1.0 / 60.0);
         let doing = game.people[p].doing;
         if std::mem::discriminant(&was) != std::mem::discriminant(&doing) {
@@ -107,7 +110,7 @@ fn trip(name: &str, hour: f64) -> (usize, Whereabouts) {
 fn a_dropped_one_rolls_and_is_run_after() {
     let (mut game, p, c) = on_the_way("Runa", "runa-cabbage", 10.2);
     // She is put on the hill below the stall, with it in her arms.
-    let hill = Vec2::new(2752.0, 2443.0);
+    let hill = HILL;
     game.people[p].pos = Vec3::new(hill.x, game.world.height(hill.x, hill.y), hill.y);
     game.people[p].slip();
     let let_go = until(&mut game, 20.0, "dropped it", &mut Vec::new(), |g| matches!(g.people[p].doing, Doing::Fumbling(_)));
@@ -121,7 +124,7 @@ fn a_dropped_one_rolls_and_is_run_after() {
 #[test]
 fn a_rover_in_the_way_saves_dinner() {
     let (mut game, p, c) = on_the_way("Runa", "runa-cabbage", 10.2);
-    let hill = Vec2::new(2752.0, 2443.0);
+    let hill = HILL;
     game.people[p].pos = Vec3::new(hill.x, game.world.height(hill.x, hill.y), hill.y);
     game.people[p].slip();
     let mut seen = Vec::new();
@@ -145,7 +148,8 @@ fn one_brought_back_to_the_door_is_fetched_in() {
     game.people[p].slip();
     let mut seen = Vec::new();
     until(&mut game, 60.0, "dropped it", &mut seen, |g| matches!(g.people[p].doing, Doing::Fumbling(_)));
-    game.items[c].pos = Vec3::new(2600.0, game.world.height(2600.0, 2372.0) + 0.12, 2372.0);
+    let lost = Vec2::new(2400.0, 2500.0);
+    game.items[c].pos = Vec3::new(lost.x, game.world.height(lost.x, lost.y) + 0.12, lost.y);
     game.items[c].kick(Vec3::ZERO);
     until(&mut game, 200.0, "gone home", &mut seen, |g| g.people[p].doing == Doing::Indoors);
     assert_eq!(at(&game, c), Whereabouts::Loose);

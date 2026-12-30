@@ -9,7 +9,7 @@
 //! For another one, add it here, lay its streets in `island::roads`, stand
 //! its work in `island::furnish` and give its houses people in `households/`.
 
-use super::{FOLD_ALONG, RAMSFOLD, START, VILLAGE, stavewick::yard};
+use super::{FOLD_ALONG, RAMSFOLD, START, VILLAGE, saltgrass, stavewick::yard};
 use crate::world::{Road, World};
 use glam::Vec2;
 
@@ -55,7 +55,7 @@ impl Town {
     /// from it the houses go.
     pub(super) fn streets(self) -> (&'static [&'static str], Vec2, f32) {
         match self {
-            Town::Saltgrass => (&["Bay Road"], VILLAGE, 175.0),
+            Town::Saltgrass => (&saltgrass::STREETS, VILLAGE, 175.0),
             Town::Ramsfold => (&["Fold Road"], RAMSFOLD, 96.0),
             Town::Stavewick => (&[LOW_STREET, HIGH_STREET], STAVEWICK, 120.0),
         }

@@ -7,7 +7,7 @@
 use super::*;
 
 /// The box her tools live in, on the green.
-pub(in crate::island) const TOOL_BOX: Vec2 = Vec2::new(2639.4, 2455.4);
+pub(in crate::island) const TOOL_BOX: Vec2 = Vec2::new(2626.0, 2504.0);
 
 pub(super) const OUTINGS: &[&str] = &["Mirror Tarn", JETTY];
 
@@ -31,7 +31,7 @@ pub(super) fn resident(world: &World) -> Resident {
         build(Kind::Dragon, 2.2, 0.95, 0.62, 0.6, [0x8fa7b5, 0xe9e4d6, 0x3c4650, 0x2f3e5c, 0xc9a23a, 0x3d5468], Extra::Apron(0xd8cfb8))
             .with_face(Features { iris: 0x35b8a6, marking: Marking::Mask, mark: 0x5d7a8e, hair: Hair::Sweep, rest: 0.25, wry: 0.3, fang: false })
             .wearing(Cut::Smock, 0x2f6f86),
-        door(world, Vec2::new(2649.8, 2427.0), Look::House),
+        door_of(world, "Skiff House"),
         day(world),
     )
 }

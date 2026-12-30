@@ -27,7 +27,7 @@ pub mod spans;
 pub mod spring;
 mod tint;
 
-pub use landform::{Bump, Cliff, Crater, Flows, Spine, Trough};
+pub use landform::{Bump, Cliff, Crater, Flows, Hillside, Spine, Trough};
 
 /// World extent in metres. X runs east, Z runs south, Y is up.
 pub const WORLD_W: f32 = 8192.0;
@@ -48,6 +48,10 @@ pub const STRAND_CROWN: f32 = -0.85;
 const SHOULDER: f32 = 5.0;
 /// The widest a cut or fill bank may spread from the road's edge.
 const BANK: f32 = 32.0;
+/// How many roads can shape one spot. Where more than this come within reach of
+/// each other the ground creases along the line between them, so it has to be
+/// as many as meet anywhere in a village.
+const MEETING: usize = 6;
 /// Anything with more than this to each side of its middle is a yard, m.
 const YARD: f32 = 3.0;
 /// Beside a road, stretches of it this much further off than the nearest no
@@ -659,6 +663,8 @@ pub struct Layout {
     pub roads: Vec<RoadPlan>,
     pub burns: Vec<BurnPlan>,
     pub places: Vec<Place>,
+    /// Hills shaped for a town to go up.
+    pub hills: Vec<Hillside>,
     /// Flat pads to level under settlements: centre, radius.
     pub pads: Vec<(Vec2, f32)>,
     /// Kept and drained like those, but left on the slope it is on.
@@ -736,6 +742,15 @@ impl World {
 
     pub fn build(seed: u32, layout: Layout) -> World {
         let mut base = landform::raise(&layout, seed);
+        for hill in &layout.hills {
+            let (from, to) = ((hill.centre - hill.foot).max(Vec2::ZERO) / CELL, (hill.centre + hill.foot) / CELL);
+            for iz in from.y as usize..=(to.y as usize + 1).min(GD - 1) {
+                for ix in from.x as usize..=(to.x as usize + 1).min(GW - 1) {
+                    let h = &mut base[iz * GW + ix];
+                    *h = hill.shape(Vec2::new(ix as f32, iz as f32) * CELL, *h);
+                }
+            }
+        }
         // Level a pad under each settlement so buildings have somewhere to stand.
         for &(c, r) in &layout.pads {
             let centre_h = sample_grid(&base, c.x, c.y).max(2.5);
@@ -1068,7 +1083,7 @@ impl World {
         })
     }
 
-    fn road_hits(&self, x: f32, z: f32, land: f32, out: &mut [Option<RoadHit>; 3]) {
+    fn road_hits(&self, x: f32, z: f32, land: f32, out: &mut [Option<RoadHit>; MEETING]) {
         if !(0.0..WORLD_W).contains(&x) || !(0.0..WORLD_D).contains(&z) {
             return;
         }
@@ -1092,8 +1107,8 @@ impl World {
                 h: mix(a.y, b.y, t),
                 road: r as usize,
             };
-            // One best hit per road, up to three roads at a junction: the
-            // three nearest, whatever order they come in.
+            // One best hit per road, and only the nearest roads, whatever
+            // order they come in.
             let past = |o: &RoadHit| o.d - self.roads[o.road].half_width;
             let slot = out
                 .iter()
@@ -1159,7 +1174,7 @@ impl World {
     /// burn through it.
     fn core(&self, x: f32, z: f32) -> Core {
         let b = self.base_at(x, z);
-        let mut hits = [None, None, None];
+        let mut hits = [const { None }; MEETING];
         self.road_hits(x, z, b, &mut hits);
         let (mut wsum, mut hsum, mut blend) = (0.0, 0.0, 0.0f32);
         // How much of a carriageway or its verge this is.
