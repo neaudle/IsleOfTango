@@ -28,34 +28,6 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
         // The hand starts over on every page.
         ui.push_id(std::mem::discriminant(&play.page), |ui| match &play.page {
             Page::Top => top(ui, play, &mut act),
-            Page::Wait(minutes) => {
-                heading(ui, "WAIT UNTIL");
-                note(ui, &format!("Now  {}", clock_text(play)));
-                if play.can_wait() {
-                    let end = (play.game.clock / 300.0).floor() * 300.0 + *minutes as f64 * 60.0;
-                    let time = island_clock(end);
-                    ui.horizontal(|ui| {
-                        for (label, delta) in [("-1 H", -60), ("-5 MIN", -5), ("+5 MIN", 5), ("+1 H", 60)] {
-                            if strip(ui, label) {
-                                let next = minutes.saturating_add_signed(delta).clamp(5, 1440);
-                                act = Some(Box::new(move |play| play.page = Page::Wait(next)));
-                            }
-                        }
-                    });
-                    if strip(ui, &format!("WAIT TO {time}")) {
-                        act = Some(Box::new(move |play| {
-                            play.page = Page::Top;
-                            play.back();
-                            play.cruise = None;
-                            play.wait_until = Some(end);
-                        }));
-                    }
-                    note(ui, "Time runs faster until you take the controls.");
-                } else {
-                    note(ui, "Park on firm ground and finish using the arm first.");
-                }
-                back(ui, &mut act);
-            }
             Page::Games(games) => {
                 heading(ui, "SAVED GAMES");
                 if games.is_empty() {
@@ -188,9 +160,6 @@ fn top(ui: &mut egui::Ui, play: &Play, act: &mut Act) {
     }
     if play.slot.is_some() && strip(ui, "LOAD") {
         *act = Some(Box::new(Play::list_games));
-    }
-    if !play.title && strip(ui, "WAIT UNTIL") {
-        turn_to(act, || Page::Wait(15));
     }
     let trying = play.trial.is_some();
     if (play.settings.playtest || trying) && strip(ui, if trying { "TRY SOMETHING ELSE" } else { "PLAYTEST" }) {

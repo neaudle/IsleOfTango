@@ -59,6 +59,30 @@ pub(crate) fn driving_desk() -> App {
 }
 
 #[test]
+fn hold_tab_to_pass_time_on_land_and_aboard() {
+    let mut app = driving_desk();
+    for aboard in [false, true] {
+        if aboard {
+            let game = &mut app.world_mut().resource_mut::<Play>().game;
+            game.clock = 5.0 * 86_400.0 + 6.5 * 3600.0;
+            game.sail();
+            game.place_rover(game.world.deck.as_ref().unwrap().centre(), std::f32::consts::FRAC_PI_2);
+        }
+        for _ in 0..90 { app.update(); }
+        let start = play(&app).game.clock;
+        for _ in 0..12 { hold(&mut app, &[KeyCode::Tab]); }
+        let game = &play(&app).game;
+        assert!((game.clock - start - 60.0).abs() < 0.2, "aboard={aboard}, elapsed={}", game.clock - start);
+        assert_eq!(game.on_ferry(), aboard);
+        assert!(game.parked());
+        tap(&mut app, &[]);
+        tap(&mut app, &[KeyCode::KeyW]);
+        assert_eq!(play(&app).rate, 1);
+        assert!(play(&app).held.throttle > 0.5);
+    }
+}
+
+#[test]
 fn quicksave_and_resume_mid_turn_follow_the_uninterrupted_drive() {
     use KeyCode::*;
     let dir = std::env::temp_dir().join(format!("tango-turn-{}", std::process::id()));

@@ -44,7 +44,6 @@ pub enum Panel {
 pub enum Page {
     #[default]
     Top,
-    Wait(u32),
     Games(Vec<storage::Saved>),
     /// Asked to delete this one: is the player sure?
     Deleting(storage::Saved),
@@ -100,7 +99,6 @@ pub struct Play {
     pub acting: Option<(tango_core::gesture::Gesture, f32)>,
     /// Simulation steps per frame: 1 normally.
     pub rate: u32,
-    pub wait_until: Option<f64>,
     pub banner: Option<(String, f32)>,
     /// A pin dropped on the map to steer by.
     pub pin: Option<Vec2>,
@@ -183,7 +181,6 @@ impl Play {
             driver: None,
             acting: None,
             rate: 1,
-            wait_until: None,
             banner: None,
             pin: None,
             chart: Default::default(),
@@ -470,11 +467,6 @@ impl Play {
         }
     }
 
-    pub fn can_wait(&self) -> bool {
-        self.game.parked() && self.driver.is_none() && self.acting.is_none()
-            && self.reach.is_none() && self.bench.is_none()
-    }
-
     /// Back a page, or out of the menu. The title has nothing behind it.
     pub fn back(&mut self) {
         match std::mem::take(&mut self.page) {
@@ -576,11 +568,6 @@ fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
             play.banner = None;
         }
     }
-    if play.wait_until.is_some() && (play.panel != Panel::None || play.paused || !play.can_wait()
-        || play.held.throttle != 0.0 || play.held.steer != 0.0
-        || play.held.reach != 0.0 || play.held.wrist != 0.0) {
-        play.wait_until = None;
-    }
     if play.paused || play.waiting || play.unseen() {
         return;
     }
@@ -591,34 +578,13 @@ fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     if play.bench.is_some() {
         play.game.true_wheels(dt);
     }
-    if let Some(end) = play.wait_until {
-        wait(&mut play, &mut spray, end);
-    } else {
-        drive(&mut play, &mut spray, dt);
-    }
+    drive(&mut play, &mut spray, dt);
     {
         let play = &mut *play;
         play.supply.step(&play.game, dt);
     }
     // What happens is there to be seen, and the ledger has kept it already.
     play.game.events.clear();
-}
-
-// Spend a bounded slice of wall time on the island, independent of
-// display refresh. Cap each slice at one island minute. Scripted runs
-// use the cap alone so that their inputs land on reproducible steps.
-fn wait(play: &mut Play, spray: &mut spray::Spray, end: f64) {
-    use std::time::{Duration, Instant};
-    use tango_core::{game::TIME_RATE, rover::STEP};
-
-    let deadline = play.fixed_dt.is_none().then(|| Instant::now() + Duration::from_millis(24));
-    let mut steps = (60.0 / (TIME_RATE * STEP as f64)).round() as u32;
-    play.wait_until = play.game.wait_parked(&play.held, end, |rover| {
-        spray.step(rover);
-        play.mount.step(rover.rot);
-        steps -= 1;
-        steps == 0 || deadline.is_some_and(|at| Instant::now() >= at)
-    });
 }
 
 fn drive(play: &mut Play, spray: &mut spray::Spray, dt: f32) {

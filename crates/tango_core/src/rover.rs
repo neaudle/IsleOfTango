@@ -1281,10 +1281,6 @@ impl Rover {
 
     /// Advance one physics step of `dt` seconds.
     pub fn step(&mut self, world: &World, input: &Controls, dt: f32, air: Air) {
-        self.step_on(&mut crate::world::Terrain::new(world), input, dt, air);
-    }
-
-    pub(crate) fn step_on(&mut self, world: &mut crate::world::Terrain, input: &Controls, dt: f32, air: Air) {
         let sun = air.light;
         let spec = self.spec.clone();
         let strength = self.drive.strength();
@@ -1358,7 +1354,7 @@ impl Rover {
         let mut scraping = false;
         let reach = spec.strut + spec.wheel_radius;
         // What stands close enough for any part of it to touch.
-        let near: Vec<_> = world.island()
+        let near: Vec<_> = world
             .solids_near(self.pos.x, self.pos.z)
             .filter(|ob| ob.to_local(self.pos).abs().cmple(ob.half * 1.1 + Vec3::splat(1.0)).all())
             .collect();
@@ -1389,7 +1385,7 @@ impl Rover {
             w.steer = w.bent + if !ws.steers || (belted && i < 4) { 0.0 } else if i >= 4 { rear_lock } else { self.steer };
             let top = self.pos + self.rot * ws.attach;
             // Find where the strut's line meets firm ground.
-            let mut gap = |t: f32| {
+            let gap = |t: f32| {
                 let p = top - up * t;
                 let (firm, surface, worn) = world.footing(p.x, p.z);
                 let (lift, _, _) = self.tyres.contact(spec.tyre_scale, belted && i < 4, surface, air.wet, worn);

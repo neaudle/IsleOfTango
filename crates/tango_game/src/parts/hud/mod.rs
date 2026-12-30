@@ -61,11 +61,7 @@ fn mono(size: f32) -> FontId {
 }
 
 pub fn clock_text(play: &Play) -> String {
-    island_clock(play.game.clock)
-}
-
-fn island_clock(clock: f64) -> String {
-    let minute = clock as u64 / 60;
+    let minute = play.game.clock as u64 / 60;
     format!("DAY {} {:02}:{:02}", minute / 1440, minute / 60 % 24, minute % 60)
 }
 
@@ -177,13 +173,8 @@ fn draw(
     }
     let mini = play.bench.is_none() && !inspecting && play.minimap && play.look.is_none()
         && matches!(play.cam, crate::CamMode::Mount | crate::CamMode::Chase);
-    let timer = play.wait_until.map(|end| {
-        let stop = if play.pad.active { "Steer" } else { "Tap a key" };
-        format!("{}  »  {}\n{stop} to stop", clock_text(&play), island_clock(end))
-    });
     if let Some((text, left)) = play.storage_error.as_ref().map(|e| (e, 1.0))
-        .or_else(|| play.banner.as_ref().map(|(text, left)| (text, *left)))
-        .or_else(|| timer.as_ref().map(|text| (text, 1.0))) {
+        .or_else(|| play.banner.as_ref().map(|(text, left)| (text, *left))) {
         let (camera, pose) = *cam;
         let faces = heads.iter().filter_map(|(head, visible, radius)| {
             if !visible.get() {

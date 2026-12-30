@@ -42,40 +42,6 @@ fn unevenness(game: &mut Game, hz: f32) -> (f32, f32) {
 }
 
 #[test]
-fn waiting_in_slices_keeps_the_same_island_and_fractional_frame() {
-    use tango_core::{game::TIME_RATE, rover::STEP};
-
-    let hands = Controls::default();
-    let settle = || {
-        let mut game = crate::new_game();
-        for _ in 0..240 {
-            game.tick(&hands, STEP);
-        }
-        // A binary fraction that survives adding and subtracting STEP exactly.
-        game.tick(&hands, 1.0 / 1024.0);
-        assert!(game.parked());
-        game
-    };
-    let mut ordinary = settle();
-    let mut waiting = settle();
-    let end = waiting.clock + 59.97;
-    let lead = waiting.lead();
-    while ordinary.clock < end {
-        ordinary.tick(&hands, STEP);
-    }
-    let mut steps = 0;
-    while waiting.wait_parked(&hands, end, |_| {
-        steps += 1;
-        steps % 71 == 0
-    }).is_some() {}
-    assert!((0.0..STEP as f64 * TIME_RATE).contains(&(waiting.clock - end)));
-    assert_eq!(waiting.lead(), lead);
-    assert_eq!(waiting.clock, ordinary.clock);
-    // The entire saved state includes residents, cargo, the ferry and log.
-    assert!(waiting.save() == ordinary.save());
-}
-
-#[test]
 fn a_cruising_rover_is_drawn_covering_even_ground_at_any_frame_rate() {
     for hz in [50.0, 60.0, 75.0, 144.0, 165.0] {
         let mut game = bench();

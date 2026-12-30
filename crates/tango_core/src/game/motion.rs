@@ -157,7 +157,7 @@ impl Game {
         self.arm.drive(&self.world, &self.rover, input, load, STEP);
     }
 
-    pub(super) fn move_rovers_and_cargo(&mut self, input: &Controls, round: Load, terrain: Option<&mut crate::world::Terrain>) {
+    pub(super) fn move_rovers_and_cargo(&mut self, input: &Controls, round: Load) {
         match &mut self.bot {
             Some(bot) => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover, &mut bot.rover], STEP),
             None => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP),
@@ -201,10 +201,7 @@ impl Game {
         }
         // The tank is the kit's: a rover put down somewhere afresh has nothing in its own.
         self.rover.engine.fuel_ml = self.kit.fuel_ml;
-        match terrain {
-            Some(t) => self.rover.step_on(t, input, STEP, air),
-            None => self.rover.step(&self.world, input, STEP, air),
-        }
+        self.rover.step(&self.world, input, STEP, air);
         // A second pack wired apart is the kit's to keep count of.
         if self.rover.spec.pack_apart() {
             self.kit.pack_wh = self.rover.apart_wh;

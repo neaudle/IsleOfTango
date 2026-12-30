@@ -726,47 +726,6 @@ fn from_the_title_to_the_wheel_leaves_the_save_as_it_was() {
 }
 
 #[test]
-fn wait_to_a_chosen_time_and_take_the_wheel_early() {
-    use Btn::*;
-    let mut app = driving_desk();
-    let (shown, push) = menu_controls();
-    for _ in 0..90 { app.update(); }
-    let start = |app: &mut App| {
-        push(app, Menu);
-        for _ in 0..3 { shown(app); }
-        for _ in 0..2 { push(app, Down); }
-        push(app, A);
-        for _ in 0..3 { shown(app); }
-        assert!(matches!(play(app).page, Page::Wait(15)));
-        push(app, Right);
-        push(app, A);
-        assert!(matches!(play(app).page, Page::Wait(10)));
-        push(app, Down);
-        push(app, A);
-        play(app).wait_until.expect("waiting with the menu closed")
-    };
-    let end = start(&mut app);
-    assert_eq!(end % 300.0, 0.0);
-    let at = play(&app).game.rover.pos;
-    // At most ten island minutes, one per scripted frame. A high
-    // refresh rate must not slow the wait down.
-    app.world_mut().resource_mut::<Play>().fixed_dt = Some(1.0 / 144.0);
-    for _ in 0..10 {
-        if play(&app).wait_until.is_none() { break; }
-        app.update();
-    }
-    assert!(play(&app).wait_until.is_none());
-    assert!((0.0..0.126).contains(&(play(&app).game.clock - end)));
-    assert!(play(&app).game.rover.pos.distance(at) < 0.3);
-    start(&mut app);
-    let before = play(&app).game.clock;
-    tap(&mut app, &[KeyCode::KeyW]);
-    assert!(play(&app).wait_until.is_none());
-    assert!(play(&app).game.clock - before < 1.0);
-    assert!(play(&app).held.throttle > 0.5);
-}
-
-#[test]
 fn walk_the_menu_to_a_button_and_press_it() {
     let mut app = driving_desk();
     let (shown, push) = menu_controls();

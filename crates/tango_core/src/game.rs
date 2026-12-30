@@ -384,28 +384,13 @@ impl Game {
         self.carry += dt.min(0.25);
         while self.carry >= STEP {
             self.carry -= STEP;
-            self.step(input, None);
+            self.step(input);
             after_step(&self.rover);
         }
     }
 
-    /// Run whole steps while waiting. Leave the fractional frame in carry
-    /// untouched. The caller can yield after any step to draw and read input.
-    /// Returns the remaining target, or None on arrival or loss of footing.
-    pub fn wait_parked(&mut self, input: &Controls, until: f64, mut yield_now: impl FnMut(&Rover) -> bool) -> Option<f64> {
-        let world = self.world.clone();
-        let mut terrain = crate::world::Terrain::stationary(&world);
-        while self.clock < until && self.parked() {
-            self.step(input, Some(&mut terrain));
-            if yield_now(&self.rover) {
-                return (self.clock < until && self.parked()).then_some(until);
-            }
-        }
-        None
-    }
-
     // Fixed-step order is shared by driving, watching and fast-forward.
-    fn step(&mut self, input: &Controls, terrain: Option<&mut crate::world::Terrain>) {
+    fn step(&mut self, input: &Controls) {
         let minute = self.minute_of_day();
         let (was_flooded, was_damp) = (self.rover.flooded, self.rover.damp > 0.0);
         let start = self.events.len();
@@ -418,7 +403,7 @@ impl Game {
         self.plan_spring();
         self.plan_wrack();
         self.plan_hearths();
-        self.move_rovers_and_cargo(input, round, terrain);
+        self.move_rovers_and_cargo(input, round);
 
         // Residents see the result of the move. The flock follows the same
         // time of day as the vehicles, even across a timetable boundary.

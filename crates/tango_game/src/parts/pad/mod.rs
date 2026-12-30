@@ -309,9 +309,6 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
     // Any hand on the controls stops the clock running on.
     let stirred = pad_stirred(&play.pad, &was, &now) || !play.game.parked();
     play.pad.passing &= !stirred;
-    if stirred {
-        play.wait_until = None;
-    }
 
     for (k, b) in Btn::ALL.into_iter().enumerate() {
         match (was.down(b), now.down(b)) {

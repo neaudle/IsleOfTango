@@ -54,7 +54,6 @@ Driving:
   3                      line winch: pay out / stop. Standing still, that drops the hook
   Enter                  let the wagon on the tail hook go, or take it again (back up to a
                          wagon's nose and its bar drops on the hook by itself)
-  Esc > Wait Until       while parked, choose a time. Take the controls to stop early.
   Tab (hold)             let time pass while parked or riding the ferry
 
 The arm (Chompy, unless Settings turns it off for the plain crane):
