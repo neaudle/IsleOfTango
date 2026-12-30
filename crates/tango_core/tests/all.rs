@@ -51,7 +51,6 @@ mod stair;
 mod tides;
 mod towns;
 mod tracks;
-mod truck;
 mod turns;
 mod umbrellas;
 mod wagon;

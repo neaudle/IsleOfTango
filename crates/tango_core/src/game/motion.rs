@@ -181,10 +181,6 @@ impl Game {
             let ahead = (Vec3::from(b.at) - self.rover.pos).dot(self.rover.forward());
             (-ahead * input.reach).signum()
         });
-        // Behind the truck on its rope, the wheels go round with it.
-        if self.rover.hauling.is_none() {
-            self.rover.hauling = self.truck.as_ref().and_then(crate::truck::Truck::hauls);
-        }
         self.rover.step(&self.world, input, STEP, air);
         self.strike();
         cargo::integrate(&mut self.items, STEP);

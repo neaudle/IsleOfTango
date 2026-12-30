@@ -36,7 +36,6 @@ const SECTIONS: &[(&str, Section)] = &[
     ("people", people),
     ("sky", sky),
     ("parts", parts),
-    ("truck", truck),
     ("cinema", cinema),
     ("wagon", wagon),
     ("wear", wear),
@@ -228,16 +227,6 @@ fn face(play: &Play) -> Value {
         // What its body last said (Nod, Wiggle or Flash) and how many seconds ago.
         "gesture": game.body.last().map(|(g, ago)| json!({"made": format!("{g:?}"), "seconds_ago": ago})),
     })
-}
-
-fn truck(play: &Play) -> Value {
-    let game = &play.game;
-    json!(game.truck.as_ref().map(|t| json!({
-        "line": tango_core::truck::line(game), "position": t.pos.to_array(), "speed_kmh": t.speed * 3.6, "aside": t.aside,
-        "wants": t.wants(), "pause": t.pause.map(|p| format!("{p:?}")), "due_min": t.due(game.clock),
-        "rope": t.rope.map(|r| json!({"nose": r.nose, "newtons": r.tension})),
-        "seats": t.seats.iter().map(|s| s.map(|i| game.people[i].name)).collect::<Vec<_>>(), "metres_away": t.pos.distance(game.rover.pos),
-    })))
 }
 
 fn flock(play: &Play) -> Value {

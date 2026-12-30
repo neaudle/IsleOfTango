@@ -25,8 +25,6 @@ pub enum Subject {
     /// The sea otters in the crook of the bay.
     Otters,
     Ferry,
-    /// The island truck, meeting the boats.
-    Truck,
     /// The player's own rover, seen from outside.
     Rover,
     /// Nobody: a place, for when the island is quiet.
@@ -163,15 +161,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
             0.7
-        }
-        Doing::Boarding(_) | Doing::Aboard | Doing::Alighting(_) => {
-            scene = Scene::Travel;
-            if p.climbing() { 0.55 } else { 0.4 }
-        }
-        Doing::ToRope | Doing::Roping(_) => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos);
-            0.9
         }
         Doing::Charging(_) => {
             scene = Scene::Pair;
@@ -385,31 +374,6 @@ fn boat(game: &Game) -> Option<Story> {
     })
 }
 
-fn truck(game: &Game) -> Option<Story> {
-    let t = game.truck.as_ref()?;
-    let riders = t.seats.iter().skip(1).flatten().count();
-    let moving = t.speed > 0.3;
-    let pull = if t.rope.is_some() {
-        0.7
-    } else if t.pause.is_some() {
-        0.6
-    } else if moving {
-        0.4 + 0.05 * riders as f32
-    } else {
-        0.12
-    };
-    Some(Story {
-        subject: Subject::Truck,
-        pull,
-        scene: if moving { Scene::Travel } else { Scene::Still },
-        at: t.to_world(Vec3::new(0.0, 1.2, -1.0)),
-        vel: if moving { Vec3::new(t.vel.x, 0.0, t.vel.z) } else { Vec3::ZERO },
-        facing: flat(t.rot * Vec3::NEG_Z),
-        size: 3.4,
-        with: None,
-    })
-}
-
 fn rover(game: &Game) -> Story {
     let r = &game.rover;
     let moving = r.vel.length() > 0.3;
@@ -459,7 +423,6 @@ pub fn story(game: &Game, subject: Subject) -> Option<Story> {
         Subject::Flock => sheep(game),
         Subject::Otters => raft(game),
         Subject::Ferry => boat(game),
-        Subject::Truck => truck(game),
         Subject::Rover => Some(rover(game)),
         Subject::Place(i) => place(game, i),
     }
@@ -476,9 +439,6 @@ pub fn channels(game: &Game) -> Vec<Subject> {
     }
     if game.world.deck.is_some() {
         all.push(Subject::Ferry);
-    }
-    if game.truck.is_some() {
-        all.push(Subject::Truck);
     }
     all.push(Subject::Rover);
     all

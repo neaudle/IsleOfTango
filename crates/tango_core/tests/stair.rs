@@ -29,7 +29,6 @@ fn drives(path: Vec<Vec2>, limit: f32) -> Result<Game, String> {
     let d = path[3] - path[0];
     let mut game = Game::in_world(crate::shared_island(), path[1], d.x.atan2(-d.y));
     game.force_sky(Some(Sky::FAIR));
-    game.truck = None;
     // It starts on the second point: the first is behind it.
     let mut driver = Driver::along(path[2..].to_vec(), 3.0);
     for _ in 0..(limit * 60.0) as usize {

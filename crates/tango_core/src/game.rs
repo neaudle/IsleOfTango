@@ -332,7 +332,6 @@ impl Game {
         self.world.set_tide(crate::tide::level(self.clock));
         self.track_tip();
         self.track_rest();
-        self.step_truck(input, dt);
         self.step_community(minute);
         self.step_gossip();
         self.step_skiff();

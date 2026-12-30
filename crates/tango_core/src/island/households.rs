@@ -273,12 +273,30 @@ fn slip(east: bool, place: usize, line: &'static str) -> Job {
     (Spot { at, face: heading_to(to - at), act: Act::Stand }, line)
 }
 
-/// Down on the Narrows Slip for the day, which from Saltgrass means by the
-/// truck: with a line over its seaward edge, or sorting something out in
-/// company, `along` metres from the end.
-fn day_out(along: f32, act: Act, line: &'static str) -> Job {
-    let (at, to) = if act == Act::Fish { (on_slip(false, along, 3.1), on_slip(false, along, 9.0)) } else { (on_slip(false, along, 2.5), on_slip(false, 32.0, 2.0)) };
-    (Spot { at, face: heading_to(to - at), act }, line)
+/// Off the gravel of the Saltgrass jetty, abreast of `z`, on its east side
+/// (1) or its west (-1), so that wheels have the road to themselves: out at
+/// the brink with a line over it, or on the verge sorting something out in
+/// company, facing whoever else is along there.
+fn on_jetty(world: &World, z: f32, side: f32, act: Act, line: &'static str) -> Job {
+    let out = |far: f32| Vec2::new(2640.0 + (z - 2500.0) * 4.0 / 70.0 + far * side, z);
+    let height = |far: f32| world.height(out(far).x, z);
+    let (far, to) = if act == Act::Fish {
+        // As far as the grass goes before it falls away.
+        let level = |far: &f32| height(*far) - height(far + 1.0) < 1.0 && world.dry(out(far + 1.0).x, z);
+        ((12..60).map(|k| k as f32 * 0.25).take_while(level).last().unwrap_or(3.0), Vec2::X * side)
+    } else {
+        (3.0, Vec2::Y * (2546.0 - z))
+    };
+    (Spot { at: out(far), face: heading_to(to), act }, line)
+}
+
+/// Down beside the charging post nearest a spot, seeing to it.
+fn charger(world: &World, look: Look, x: f32, z: f32) -> Option<Job> {
+    let far = |o: &Obstacle| o.centre.xz().distance(Vec2::new(x, z));
+    let post = world.obstacles.iter().filter(|o| o.look == look).min_by(|a, b| far(a).total_cmp(&far(b)))?.centre.xz();
+    let ways = [Vec2::NEG_Y, Vec2::X, Vec2::NEG_X, Vec2::Y];
+    let at = ways.into_iter().map(|way| post + way * 0.8).find(|&at| world.dry(at.x, at.y) && clear_of_things(world, at, 0.42))?;
+    Some((Spot { at, face: heading_to(post - at), act: Act::Tinker }, "seeing to the charging post"))
 }
 
 /// Passing the time in the corner of a settlement's yard, `side` metres

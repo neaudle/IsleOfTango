@@ -30,7 +30,6 @@ pub mod crowd;
 mod feet;
 mod help;
 pub mod kickabout;
-pub mod lift;
 mod notice;
 pub(crate) mod pace;
 mod passage;
@@ -171,16 +170,6 @@ pub enum Doing {
     Answering(f32),
     /// Out on the water in a boat, which takes them where it goes (see `skiff`).
     Rowing,
-    /// Climbing up on the truck: how far through it, 0 to 1 (see `lift`).
-    Boarding(f32),
-    /// Sat in it, going where it goes.
-    Aboard,
-    /// Getting down again.
-    Alighting(f32),
-    /// Down from the wheel and over to a rover, about a rope.
-    ToRope,
-    /// Down at the end of it with the knot: seconds since.
-    Roping(f32),
     /// Going over to a rover that says it is running flat, crank pack in hand.
     ToCharge,
     /// Down beside it, winding charge into it: seconds at the crank.
@@ -360,10 +349,6 @@ pub struct Resident {
     pub outings: &'static [&'static str],
     /// Their way over to the other island, or back (see `passage`).
     trip: Option<passage::Trip>,
-    /// Their ride on the truck or their wait for it, and that they are the
-    /// one who drives it (see `lift`).
-    pub lift: Option<lift::Lift>,
-    pub drives: bool,
     /// Who they are waving to across the water, as the boat comes or goes.
     hail: Option<Vec3>,
     /// When they next get to do anything (see `pace`).
@@ -468,11 +453,15 @@ impl Resident {
             lines: Vec::new(),
             outings: &[],
             trip: None,
-            lift: None,
-            drives: false,
             hail: None,
             turn: Default::default(),
         }
+    }
+
+    /// Island minutes it takes them to walk this far, near enough.
+    fn on_foot(&self, metres: f32) -> f32 {
+        let pace = 0.66 * self.build.height * if self.young { 1.4 } else { 1.0 };
+        metres * 1.15 / pace * crate::game::TIME_RATE as f32 / 60.0
     }
 
     /// Somebody who stays at their work whatever the sky does.
@@ -575,7 +564,7 @@ impl Resident {
 
     /// Nothing they have on would be let down by their doing something else.
     pub(crate) fn spare(&self) -> bool {
-        self.station.is_none() && !self.drives && !self.keeps_bar && !self.travelling() && self.lift.is_none() && self.carrying.is_none() && self.job.is_none()
+        self.station.is_none() && !self.keeps_bar && !self.travelling() && self.carrying.is_none() && self.job.is_none()
     }
 
     /// It is their time for the stall, and they have not been yet.
@@ -634,14 +623,6 @@ impl Resident {
     /// theirs has them elsewhere. That keeps to their working hours and
     /// out of the rain unless it will not wait.
     fn wanted(&self, minute: f32, task: Option<(Spot, bool)>) -> Target {
-        match self.lift {
-            Some(lift) => Target::Spot(lift.spot),
-            None => self.bound(minute, task),
-        }
-    }
-
-    /// The same, wherever they mean to catch the truck on the way.
-    fn bound(&self, minute: f32, task: Option<(Spot, bool)>) -> Target {
         if let Some(trip) = self.trip {
             return Target::Spot(trip.spot);
         }
@@ -719,10 +700,6 @@ pub fn settle(people: &mut [Resident], world: &World, clock: f64) {
         p.job = None;
         p.body = None;
         p.after = None;
-        // The truck seats whoever ought to be on it.
-        if p.lift.is_some_and(|l| l.seat.is_some()) {
-            p.doing = Doing::Walking;
-        }
         p.game = None;
         p.basket = None;
         p.brolly = None;
@@ -757,7 +734,6 @@ impl Resident {
             if self.station.is_none() {
                 self.doing = Doing::Walking;
                 self.target = None;
-                self.lift = None;
                 // The timetable may have put a late passenger in a chair at home.
                 self.room = None;
                 self.take_leave();
@@ -877,9 +853,8 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
             }
             continue;
         }
-        // Out in a boat: the boat has them, and nothing ashore can call them
-        // in. The truck looks after its own as well.
-        if p.doing == Doing::Rowing || p.with_truck() {
+        // Out in a boat: the boat has them, and nothing ashore can call them in.
+        if p.doing == Doing::Rowing {
             continue;
         }
         if balance::loose(p) {
@@ -937,7 +912,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
         }
         let crouch = match p.doing {
             Doing::Indoors | Doing::Rowing | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => 0.0,
-            Doing::Boarding(_) | Doing::Aboard | Doing::Alighting(_) | Doing::ToRope | Doing::Roping(_) => 0.0,
             Doing::ToPeer | Doing::Peering(_) | Doing::Scattering(_) | Doing::Racing(_) => young::step(p, i, &mut a, dt, events),
             Doing::Soaking(t) => {
                 let stays = matches!(p.wanted(minute, task), Target::Spot(s) if s.act == Act::Soak && s.at.distance(p.dip) < 1.0);

@@ -30,8 +30,6 @@ pub enum Subject {
     Sheep(usize),
     Otter(usize),
     Ferry,
-    /// The island truck.
-    Truck,
     /// Tove's, wherever it floats.
     Skiff,
     /// Something standing on the ground: an index into the world's obstacles.
@@ -146,9 +144,6 @@ fn worth_a_look(look: Look) -> bool {
     )
 }
 
-/// The middle of the truck, in its own frame.
-const TRUCK_MIDDLE: Vec3 = Vec3::new(0.0, 1.05, -1.0);
-
 /// Where a subject is and roughly how big, if it is out where it can be seen.
 pub fn place_of(game: &Game, s: Subject) -> Option<(Vec3, f32)> {
     match s {
@@ -162,7 +157,6 @@ pub fn place_of(game: &Game, s: Subject) -> Option<(Vec3, f32)> {
             let c = d.centre();
             (Vec3::new(c.x, d.height + 1.0, c.y), 9.0)
         }),
-        Subject::Truck => game.truck.as_ref().map(|t| (t.to_world(TRUCK_MIDDLE), 2.4)),
         Subject::Skiff => game.skiff.afloat().then(|| (game.skiff.pos + Vec3::Y * 0.2, 2.4)),
         // All of the whale, whichever foot of it was pointed at.
         Subject::Fixture(k) if game.drift.yard.is_some() && game.world.obstacles.get(k).is_some_and(|o| o.look == Look::Whale) => game.drift.yard.map(|yard| (yard.middle(&game.world), 2.6)),
@@ -199,7 +193,7 @@ fn entry(origin: Vec3, dir: Vec3, half: Vec3) -> Option<f32> {
 /// Everything worth looking closely at from where the eye is, the thing
 /// nearest the middle of the view first.
 pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
-    let mut all = vec![Subject::Rover, Subject::Ferry, Subject::Truck, Subject::Skiff];
+    let mut all = vec![Subject::Rover, Subject::Ferry, Subject::Skiff];
     all.extend((0..game.people.len()).map(Subject::Person));
     all.extend((0..game.items.len()).map(Subject::Item));
     all.extend((0..game.flock.as_ref().map_or(0, |f| f.sheep.len())).map(Subject::Sheep));
@@ -237,11 +231,6 @@ pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
                     let it = &game.items[i];
                     let local = it.rot.inverse();
                     (local * -to, local * forward, it.half)
-                }
-                Subject::Truck => {
-                    // Up to the sides of the bed: whoever is sat in it is their own subject.
-                    let local = game.truck.as_ref()?.rot.inverse();
-                    (local * -to, local * forward, Vec3::new(0.9, 0.95, 2.1))
                 }
                 Subject::Person(_) => (-to, forward, Vec3::new(0.38, 1.0, 0.38) * radius),
                 Subject::Ferry => {
@@ -369,7 +358,6 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::ToRover | Doing::Righting(_) => "Setting a tipped rover back on its wheels.".into(),
         Doing::Pause(_) => "Stopped to look.".into(),
         Doing::Rowing => "Out on the bay in her skiff.".into(),
-        Doing::Boarding(_) | Doing::Aboard | Doing::Alighting(_) | Doing::ToRope | Doing::Roping(_) => format!("{}.", cap(&p.lift_line().unwrap_or("on the truck".into()))),
         Doing::Reeling(_) => "Trying to keep their feet.".into(),
         Doing::Sprawled(_) => "On the ground, thinking about it.".into(),
         Doing::Rising(_) => "Getting up.".into(),
@@ -663,21 +651,6 @@ pub fn card(game: &Game, s: Subject) -> Card {
             }
             card.about.push(format!("{} is the skipper and rides every crossing.", cap(&who(game, island::HALLA))));
             card.about.push("Leaves the west side at 06:00, 10:00, 14:00 and 18:00, comes back two hours later each time, and lies at the west slip overnight.".into());
-        }
-        Subject::Truck => {
-            let Some(t) = &game.truck else { return card };
-            card.title = "The island truck".into();
-            card.kind = "A small pickup, older than it looks and not much better".into();
-            card.now.push(format!("{}.", cap(&crate::truck::line(game))));
-            let bed: Vec<String> = t.seats.iter().skip(1).flatten().map(|&i| who(game, i)).collect();
-            if !bed.is_empty() {
-                card.now.push(format!("Along for the ride: {}.", bed.join(", ")));
-            }
-            if t.rope.is_some() {
-                card.now.push("You are on its rope. Hold the brake and the knot lets go.".into());
-            }
-            card.about.push(crate::truck::hours());
-            card.about.push("Blink your lamps or wiggle your wheels at the roadside and it stops.".into());
         }
         Subject::Skiff => {
             card.title = "Tove's skiff".into();

@@ -165,15 +165,15 @@ commands below are shown in individual code spans.
   `glance DX DY [WHEEL]` simulates an Alt drag in pixels with optional
   scroll steps. `glance off` releases Alt. Use `wipe` when mounted.
 - `cinema` enters Cinema Tango. `cinema NAME`,
-  `cinema flock`, `cinema otters`, `cinema ferry`, `cinema truck` and
+  `cinema flock`, `cinema otters`, `cinema ferry` and
   `cinema rover` follow a subject. Use `cinema next`, `cinema prev`, `cinema auto` or `cinema off`.
   The `cinema` report identifies the subject, framing and alternatives.
 - `watch SUBJECT [DISTANCE] [DEGREES]` sets a test camera. Use a resident's
-  name, `rover`, `ferry`, `truck`, `flock`, `ewe`, `otters`, `smoke`
+  name, `rover`, `ferry`, `flock`, `ewe`, `otters`, `smoke`
   or `hole`. Some shots choose their own angle. `watch off` clears the shot.
 - `look` inspects the current target. `look off` clears the card.
   `look TARGET` accepts a resident, cargo kind, `rover`, `ferry`,
-  `truck`, `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
+  `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
   `relay`, `signpost`, `timetable`, `shelter`, `pub`, `engine`, `hut`, `mast`,
   `light`, `tide clock` or `lean-to` (also `leanto`). The `look` report contains the card text.
 - Use `close` for panels, `pause` and `resume` for time. `save` saves and

@@ -162,7 +162,7 @@ pub fn loose(p: &Resident) -> bool {
 
 /// Anybody on their own two feet, who could be knocked off them.
 fn standing(p: &Resident) -> bool {
-    !loose(p) && !p.in_truck() && !matches!(p.doing, Doing::Indoors | Doing::Rowing)
+    !loose(p) && !matches!(p.doing, Doing::Indoors | Doing::Rowing)
 }
 
 fn flat(v: Vec2) -> Vec3 {

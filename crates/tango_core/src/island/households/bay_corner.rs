@@ -33,9 +33,8 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Vest, 0x2f3a52),
             vec![
                 (hm(8.0, 20.0), 35.0, home.chores(&[Look::Woodpile, Look::Tank])),
-                // The nets are at the slip, and so is the company: out on the
-                // midday truck with Aud and Joss and home on the evening one.
-                (hm(10.0, 50.0), 500.0, vec![day_out(33.4, Act::Sort, "going over a net on the slip")]),
+                // On the jetty, for the company: Aud and Joss are there.
+                (hm(10.0, 50.0), 500.0, vec![on_jetty(world, 2547.4, -1.0, Act::Sort, "going over a net on the jetty")]),
                 (hm(17.0, 25.0), 60.0, vec![fire(world, Town::Saltgrass, 1)]),
                 inn(world, hm(20.0, 36.0)),
                 indoors(hm(22.0, 40.0)),

@@ -14,9 +14,8 @@ use glam::Vec2;
 /// Make up the number to `n`, with everybody where this minute has them.
 pub fn fill(game: &mut Game, n: usize) {
     let today = game.people.len();
-    // Only one skipper can stand at the wheel, and only one driver sit at
-    // the truck's: a second would run after it all day long.
-    let ashore: Vec<_> = (0..today).filter(|&i| game.people[i].station.is_none() && !game.people[i].drives).collect();
+    // Only one skipper can stand at the wheel.
+    let ashore: Vec<_> = (0..today).filter(|&i| game.people[i].station.is_none()).collect();
     if ashore.is_empty() || n <= today {
         return;
     }
@@ -46,10 +45,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_crowd_leaves_those_already_here_alone_and_has_one_skipper_and_one_driver() {
+    fn a_crowd_leaves_those_already_here_alone_and_has_one_skipper() {
         let mut game = Game::new(42);
         let names: Vec<_> = game.people.iter().map(|p| p.name).collect();
-        let jobs = |game: &Game| (game.people.iter().filter(|p| p.station.is_some()).count(), game.people.iter().filter(|p| p.drives).count());
+        let jobs = |game: &Game| game.people.iter().filter(|p| p.station.is_some()).count();
         let before = jobs(&game);
         fill(&mut game, 3);
         assert_eq!(game.people.len(), names.len(), "nobody is ever sent away");

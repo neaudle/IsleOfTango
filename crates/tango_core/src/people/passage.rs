@@ -16,7 +16,6 @@
 use super::*;
 use crate::ferry::{self, CROSSING, Ferry, SAILINGS, TURNAROUND};
 use crate::island::{EAST_SLIP, WEST_SLIP, at_shelter, on_slip};
-use crate::truck;
 
 /// Where passengers stand on the deck, in its own frame: along the rail on
 /// the side away from the wheelhouse, and then behind and before it. The
@@ -108,9 +107,6 @@ impl Resident {
 
     /// What a neighbour would say of somebody who is between islands.
     pub fn passage_line(&self) -> Option<String> {
-        if let Some(line) = self.lift_line() {
-            return Some(line);
-        }
         let trip = self.trip?;
         let there = self.doing != Doing::Walking;
         let to = match trip.eastward {
@@ -133,21 +129,6 @@ impl Resident {
             Some((_, Plan::Round { spots, .. })) if !spots.is_empty() => spots[0].at,
             _ => self.door,
         }
-    }
-
-    /// Between one part of their day and the next by the truck, at this
-    /// minute: from which stop, and when it goes.
-    fn on_the_road(&self, minute: f32) -> Option<(usize, f32)> {
-        if self.drives || self.sheltering {
-            return None;
-        }
-        let k = self.day.iter().rposition(|(start, _)| *start <= minute)?;
-        let start = self.day[k].0;
-        let from = if k == 0 { self.door } else { self.due_at(self.day[k - 1].0) };
-        let to = self.due_at(start);
-        let (goes, there) = truck::catch(start, from, to, |far| self.on_foot(far))?;
-        let sooner = there < self.on_foot(from.distance(to));
-        (sooner && minute < start + goes + truck::RIDE).then_some((truck::between(from, to)?, start + goes))
     }
 
     /// Island minutes until their day brings them back to their own side.
@@ -241,7 +222,7 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
     let hailing = quay.is_some() && people.iter().any(Resident::riding) && people.iter().any(ashore);
     for i in 0..people.len() {
         let p = &people[i];
-        if p.turn.lives == 0.0 || p.station.is_some() || p.doing == Doing::Rowing || p.with_truck() {
+        if p.turn.lives == 0.0 || p.station.is_some() || p.doing == Doing::Rowing {
             continue;
         }
         let at = if p.outdoors() { p.at() } else { p.threshold() };
@@ -255,10 +236,10 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
             Some((true, bound))
         } else if goal == here {
             None
-        } else if here == home && !going && !p.worth_going(minute, p.reach(minute, at, foot(here))) {
+        } else if here == home && !going && !p.worth_going(minute, p.on_foot(at.distance(foot(here)))) {
             None
         } else {
-            let in_time = down == Some(here) && (going || ferry.leaves_in > p.reach(minute, at, deck.to_world(PLACES[0])) + SPARE);
+            let in_time = down == Some(here) && (going || ferry.leaves_in > p.on_foot(at.distance(deck.to_world(PLACES[0]))) + SPARE);
             Some((in_time, !here))
         };
         let next = next.map(|(aboard, eastward)| reserve(people, i, deck, &ferry, aboard, eastward, on));
@@ -325,19 +306,11 @@ enum Leg {
     Afloat(f32, bool),
 }
 
-fn passage_side(leg: &Leg) -> bool {
-    match *leg {
-        Leg::Ashore(side, _) => side,
-        Leg::Afloat(_, eastward) => eastward,
-    }
-}
-
 /// Put everybody whose day crosses the water where it would have got them to
 /// by now: waiting, on the deck, or arrived.
 pub(super) fn settle(people: &mut [Resident], world: &World, minute: f32) {
     for p in people.iter_mut() {
         p.trip = None;
-        p.lift = None;
         p.hail = None;
         if p.station.is_none() {
             p.pos = Vec3::new(p.door.x, 0.0, p.door.y);
@@ -345,38 +318,19 @@ pub(super) fn settle(people: &mut [Resident], world: &World, minute: f32) {
     }
     let Some(deck) = &world.deck else { return };
     let ferry = Ferry::at(minute);
-    let mut rows = [0, 0];
     for i in 0..people.len() {
         let p = &people[i];
         let home = east(p.door);
         if p.station.is_some() || p.day.iter().all(|(start, _)| east(p.due_at(*start)) == home) {
-            // No boats for them, but there may be the truck.
-            if let Some((stop, goes)) = p.on_the_road(minute) {
-                let place = rows[stop];
-                rows[stop] += 1;
-                people[i].settle_lift(place, stop, minute >= goes);
-            }
             continue;
         }
         let mut leg = Leg::Ashore(home, None);
         let mut from = p.door;
-        // The last time any of it was by the truck: from which stop, when
-        // it left and when they would be there by it.
-        let mut ride: Option<(usize, f32, f32)> = None;
-        let by_truck = |m: f32, from: Vec2, to: Vec2| {
-            let (goes, there) = truck::catch(m, from, to, |far| p.on_foot(far)).filter(|_| !p.drives)?;
-            (there < p.on_foot(from.distance(to))).then_some((truck::between(from, to)?, m + goes, m + there))
-        };
         for m in 0..=minute as u32 {
             let m = m as f32;
             let goal = east(p.due_at(m));
             leg = match leg {
-                Leg::Afloat(lands, to) if m >= lands => {
-                    if goal == to {
-                        ride = by_truck(m, on_slip(to, 0.0, 0.0), p.due_at(m));
-                    }
-                    Leg::Ashore(to, None)
-                }
+                Leg::Afloat(lands, to) if m >= lands => Leg::Ashore(to, None),
                 Leg::Ashore(side, _) if side == goal => {
                     from = p.due_at(m);
                     Leg::Ashore(side, None)
@@ -384,26 +338,14 @@ pub(super) fn settle(people: &mut [Resident], world: &World, minute: f32) {
                 Leg::Ashore(side, ready) => {
                     let start = if east(from) == side { from } else { on_slip(side, 0.0, 0.0) };
                     let ready = ready.or_else(|| {
-                        let walk = p.reach(m, start, foot(side));
-                        let goes = side != home || p.worth_going(m, walk);
-                        if goes {
-                            ride = by_truck(m, start, foot(side));
-                        }
-                        goes.then_some(m + walk)
+                        let walk = p.on_foot(start.distance(foot(side)));
+                        (side != home || p.worth_going(m, walk)).then_some(m + walk)
                     });
                     let sails = SAILINGS.iter().any(|w| w + if side { TURNAROUND } else { 0.0 } == m);
                     if sails && ready.is_some_and(|r| r <= m) { Leg::Afloat(m + CROSSING, !side) } else { Leg::Ashore(side, ready) }
                 }
                 afloat => afloat,
             };
-        }
-        // Between the slip and the village they are on the truck, or stood
-        // waiting for it. Off it again, the walk is neither here nor there.
-        let riding = ride.filter(|&(_, goes, _)| matches!(leg, Leg::Ashore(false, _)) && minute < goes + truck::RIDE);
-        if let Some((stop, goes, _)) = riding.filter(|_| !(p.sheltering && home == passage_side(&leg))) {
-            let place = rows[stop];
-            rows[stop] += 1;
-            people[i].settle_lift(place, stop, minute >= goes);
         }
         let p = &people[i];
         let (aboard, side) = match leg {

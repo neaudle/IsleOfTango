@@ -28,8 +28,6 @@ pub const TURN: f64 = BEAT as f64 * TIME_RATE;
 const STOOD: f32 = 0.5;
 /// Somebody this near with their hands full may be about to touch it, m.
 const HANDS: f32 = 6.0;
-/// The truck this near may give it a shove, m.
-const TRUCK: f32 = 9.0;
 
 impl Game {
     /// Let one [`TURN`] of island time go by with nobody at the controls.
@@ -65,7 +63,6 @@ impl Game {
             && r.throttle == 0.0
             && !self.arm.busy()
             && self.world.ground(r.pos.x, r.pos.z).water.is_none()
-            && self.truck.as_ref().is_none_or(|t| t.rope.is_none() && !near(t.pos, TRUCK))
             && !self.people.iter().any(|p| p.outdoors() && near(p.pos, HANDS) && people::pace::hands_on(p))
             && !self.items.iter().any(|it| !it.carried && !it.asleep && near(it.pos, reach + it.half.length()) && it.vel.length() > 0.1)
     }

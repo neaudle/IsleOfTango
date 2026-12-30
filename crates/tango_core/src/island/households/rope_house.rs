@@ -21,8 +21,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 (hm(7.0, 50.0), 40.0, home.chores(&[Look::Woodpile, Look::Tank])),
                 (hm(9.0, 0.0), 60.0, vec![home.step(1.0, "splicing an eye into a mooring line")]),
-                // Rope for the ferry gets spliced where the ferry is.
-                (hm(10.0, 30.0), 500.0, vec![day_out(30.6, Act::Sort, "splicing a new line for the ferry")]),
+                (hm(10.0, 30.0), 500.0, vec![on_jetty(world, 2544.8, -1.0, Act::Sort, "splicing a new line for the ferry")]),
                 (hm(17.0, 25.0), 70.0, vec![drying.call(-1.0, "leaning on Osk's wall")]),
                 inn(world, hm(20.0, 2.0)),
                 indoors(hm(22.0, 5.0)),
@@ -36,7 +35,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Jumper, 0xe0c48a),
             vec![
                 (hm(8.0, 30.0), 45.0, vec![home.step(-1.0, "unpicking yesterday's splice")]),
-                (hm(10.0, 35.0), 500.0, vec![day_out(28.0, Act::Fish, "fishing, and meant to be splicing")]),
+                (hm(10.0, 35.0), 500.0, vec![on_jetty(world, 2545.0, 1.0, Act::Fish, "fishing, and meant to be splicing")]),
                 (hm(17.0, 25.0), 60.0, vec![home.step(-1.0, "unpicking the same splice again")]),
                 (hm(20.0, 20.0), 60.0, vec![dinghy.call(1.0, "hearing how the boat is coming on")]),
                 indoors(hm(21.0, 10.0)),

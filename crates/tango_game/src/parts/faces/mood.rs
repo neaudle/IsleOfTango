@@ -46,10 +46,6 @@ pub fn mood(p: &Resident) -> Mood {
         // The landing knocks the breath out of them; then they think about it.
         Doing::Sprawled(t) if t < 1.1 => return Mood::Shocked,
         Doing::Scattering(_) | Doing::Racing(_) => return Mood::Wild,
-        Doing::Boarding(_) => return Mood::Straining,
-        // Out in the air with somebody else doing the driving.
-        Doing::Aboard if !p.drives && p.brolly.is_none() => return Mood::Warm,
-        Doing::Roping(_) => return Mood::Intent,
         Doing::Thanking(_) => return Mood::Delighted,
         Doing::Cheering(_) => return Mood::Delighted,
         Doing::Wrestling(t) => return if t < 0.7 { Mood::Shocked } else { Mood::Straining },

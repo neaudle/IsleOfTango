@@ -335,7 +335,7 @@ impl Umbrella {
                 (self.rode, self.touched, self.astray) = (false, f32::MAX, 0.0);
             } else if !p.outdoors() {
                 self.at = Keeping::Door;
-            } else if p.free() || p.in_truck() {
+            } else if p.free() {
                 p.brolly = Some(Brolly::of(k, 0.8));
             }
             return;
@@ -363,8 +363,7 @@ impl Umbrella {
         }
         b.blow = air.wind * (0.62 + 0.78 * air.weather.gust(air.clock, p.at()));
         let blow = b.blow.length();
-        // Up in the bed of the truck, but there is no room for one in the cab.
-        let wants = p.rain > if b.up > 0.5 { DRIZZLE * 0.4 } else { DRIZZLE } && !p.in_the_cab();
+        let wants = p.rain > if b.up > 0.5 { DRIZZLE * 0.4 } else { DRIZZLE };
         b.up = toward(b.up, if wants || b.flip > 0.0 { 1.0 } else { 0.0 }, 1.6 * dt);
         b.calm = (b.calm - dt).max(0.0);
         b.strain = if b.up < 0.9 || b.calm > 0.0 { 0.0 } else { (b.strain + if blow > TURNS { (blow - TURNS) * 0.6 * dt } else { -0.5 * dt }).max(0.0) };

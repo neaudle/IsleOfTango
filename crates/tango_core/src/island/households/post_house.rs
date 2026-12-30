@@ -25,8 +25,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                     Home::at(world, 2747.5, 2435.5).call(0.0, "bringing round the letters"),
                     Home::at(world, 2769.8, 2434.5).call(0.0, "reading Gorm his letter"),
                 ]),
-                // The Ramsfold bag comes in on the truck.
-                (hm(10.0, 45.0), 130.0, vec![knot(2603.0, 2390.5, 3, "changing letter bags with Mattis")]),
+                (hm(10.0, 45.0), 130.0, vec![home.step(1.0, "sorting the second round")]),
                 (hm(13.0, 0.0), 24.0, vec![
                     Home::at(world, 2612.8, 2420.0).call(0.0, "bringing round the letters"),
                     Home::at(world, 2574.2, 2406.4).call(0.0, "bringing round the letters"),

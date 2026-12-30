@@ -68,7 +68,6 @@ fn drive(world: Arc<World>, name: &str, path: Vec<Vec2>, back: bool, build: &[&s
     let d = path[3] - path[0];
     let mut game = Game::in_world(world, path[1], d.x.atan2(-d.y));
     game.force_sky(Some(Sky::FAIR));
-    game.truck = None;
     game.rig(&build.iter().map(|k| kit::part(k).unwrap()).collect::<Vec<_>>());
     let long: f32 = path.windows(2).map(|p| p[0].distance(p[1])).sum();
     // It starts on the second point: the first is behind it.
