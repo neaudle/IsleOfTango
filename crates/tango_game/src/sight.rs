@@ -9,20 +9,6 @@ use bevy::prelude::*;
 use tango_core::rover::Rover;
 use tango_core::{arm::Held, cargo, chompy::askew, game::Game};
 
-#[derive(Clone, Copy)]
-pub struct Landing {
-    pub corners: [Vec3; 4],
-    pub caution: bool,
-    /// It would hang on the rail or the bare edge.
-    pub over: bool,
-}
-
-pub struct Aim {
-    /// None on the open ground.
-    pub landing: Option<Landing>,
-    pub point: Vec3,
-}
-
 /// Test the projected boxes along each edge normal. Two diagonal
 /// parcels can fit beside each other even when their bounds overlap.
 fn overlap(delta: Vec2, a: Quat, ha: Vec3, b: Quat, hb: Vec3) -> bool {
@@ -63,7 +49,7 @@ impl Deck {
 
 /// Predict the box at the end of the swing. The wrist turns with the
 /// boom, and the fingers need not have caught the centre of the box.
-fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim {
+fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Option<Vec3> {
     let r = &game.rover;
     let Deck { centre, rot: frame, floor, rim, behind } = deck;
     let half = game.items[held.item].half;
@@ -105,7 +91,7 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim 
     let at = grip.xz() - offset.xz();
     let over = (at.abs() + span.xz()).cmpgt(inside).any();
     let mut height = if over { rim.y } else { 0.0 };
-    let mut under = None;
+    let mut stacked = false;
     for &i in load {
         let other = &game.items[i];
         let p = frame.inverse() * (other.pos - centre);
@@ -113,30 +99,19 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim 
         let top = p.y + (Mat3::from_quat(other_rot).abs() * other.half).y;
         if top > height && overlap(p.xz() - at, rot, half, other_rot, other.half) {
             height = top;
-            under = Some(i);
+            stacked = true;
         }
     }
     let bottom = centre + frame * Vec3::new(at.x, height, at.y);
-    const ROUND: [(f32, f32); 4] = [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)];
-    let corners = ROUND.map(|(x, z)| bottom + frame * (Vec3::Y * span.y + rot * (half * Vec3::new(x, -1., z))));
     let point = bottom + frame * (offset + Vec3::Y * (span.y + 0.035));
-    // A bundle can overhang the bare edge and still lie flat when its
-    // centre is supported. A rail or a stack lifts it off the lid.
-    let supported = height == 0.0 && at.abs().cmplt(floor).all();
-    // A parcel with only a couple of millimetres to spare can catch
-    // on the rail as it drops. Turning the wrist can free up room.
-    let tight = supported && !over && (span.xz() + margin).cmpgt(available).any();
-    let across = (rot * Vec3::Z).x.abs() > 0.95 && at.length() < 0.08;
-    let on = |i: usize| game.items[i].spans_rack() && (frame.inverse() * (game.items[i].pos - centre)).xz().distance(at) < 0.08;
-    let spans = board && across && under.is_none_or(on);
-    let caution = !spans && (tight || !supported || over);
-    Aim { point, landing: Some(Landing { corners, caution, over: over && under.is_none() }) }
+    // Boards span the rails. Other loads must clear them or rest on cargo.
+    (!over || stacked || board).then_some(point)
 }
 
 /// What a line of sight from anywhere comes to first, and where the claw
 /// would go to leave its load there. None with nothing in the claw, or with
 /// something in the way.
-pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Aim> {
+pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Vec3> {
     let r = &game.rover;
     let held = game.arm.held?;
     // Intersect the three pairs of faces in each object's local frame.
@@ -175,14 +150,7 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Aim> {
     // An existing load can be aimed through to the bed it lies on.
     let there = |i: usize| if behind { game.on_trailer(i) } else { game.on_rover(i) };
     let load: Vec<usize> = if deck.is_some() { (0..game.items.len()).filter(|&i| i != held.item && there(i)).collect() } else { Vec::new() };
-    let mut aim = deck.map(|d| place(game, held, d, eye + dir * best, &load));
-    // Boards lie across the top of its rails.
-    if behind
-        && game.items[held.item].spans_rack()
-        && let Some(landing) = aim.as_mut().and_then(|a| a.landing.as_mut())
-    {
-        (landing.over, landing.caution) = (false, false);
-    }
+    let mut aim = deck.and_then(|d| place(game, held, d, eye + dir * best, &load));
     for (i, item) in game.items.iter().enumerate() {
         if held.item == i || load.contains(&i) {
             continue;
@@ -211,7 +179,7 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Aim> {
     let mut point = eye + dir * best;
     let it = &game.items[held.item];
     point.y += 0.035 + it.half.y;
-    Some(Aim { landing: None, point })
+    Some(point)
 }
 
 #[cfg(test)]

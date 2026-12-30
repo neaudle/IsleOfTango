@@ -7,9 +7,7 @@
 //! there is no mode to enter and no lining up. One button does it all:
 //!
 //! - empty, a press sends it out for the thing and back over the rack;
-//! - loaded, a tap sets the load down, where the view points if that is in
-//!   reach and otherwise in the first free place on the rack or the trailer, or
-//!   on the ground the way the view faces if it came off either;
+//! - loaded, a tap sets the load down where the view points if in reach;
 //! - with a board, by a bridge with planks missing, a tap lays it in the nearest
 //!   place, so that the rover goes out over the last one to lay the next;
 //! - loaded with a part for the rover, where it can be fitted, a tap puts it on
@@ -46,8 +44,6 @@ pub struct Chomp {
     pub cast: Option<(Vec3, End)>,
     /// Where the load would go.
     pub spot: Option<Vec3>,
-    /// The load came off the rack, so it is wanted somewhere else.
-    unloading: bool,
     pressed: Option<f32>,
     /// Pressed again before the jaws were home, and still down.
     again: bool,
@@ -86,9 +82,7 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
     Some((i, chompy::would_balk(&game.arm, &game.world, &game.rover, &game.items, i)))
 }
 
-/// Where the load would go: where the view points, or a place on the rack. One
-/// being unloaded goes on the ground if it can.
-fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Vec3> {
+fn place(game: &Game, view: (Vec3, Vec3)) -> Option<Vec3> {
     let held = game.arm.held?.item;
     let reachable = |p: Vec3| chompy::cannot_reach(&game.arm, &game.world, &game.rover, &game.items, Some(held), p).is_none();
     // Nobody holding a board over a hole in a bridge means anything else.
@@ -102,46 +96,7 @@ fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Vec3> {
             return near;
         }
     }
-    let pointed = sight(game, view).filter(|a| a.landing.is_none_or(|l| !l.over) && reachable(a.point));
-    if let Some(aim) = pointed {
-        return Some(aim.point);
-    }
-    let r = &game.rover;
-    let ground = |(turn, far): (f32, f32)| {
-        let way = Quat::from_rotation_y(turn) * view.1.with_y(0.0).normalize_or_zero();
-        let over = r.pos + r.rot * game.arm.spec.base + way * far + Vec3::Y;
-        let aim = sight(game, (over, Vec3::NEG_Y)).filter(|a| a.landing.is_none() && reachable(a.point))?;
-        Some(aim.point)
-    };
-    let turns = [0.0, 0.4, -0.4, 0.8, -0.8].into_iter().flat_map(|turn| [(turn, 0.7), (turn, 0.55)]);
-    if unloading && let Some(spot) = { turns }.find_map(ground) {
-        return Some(spot);
-    }
-    // Looking straight down on the rack, all over it, from the crane outwards.
-    let up = r.up();
-    let (front, back) = r.spec.rack();
-    let top = r.spec.body_offset.y + r.spec.body_half.y;
-    let from = game.arm.spec.base.z;
-    let rack = (0..21)
-        .filter_map(|k| {
-            let (x, z) = ((k % 3) as f32 - 1.0, (k / 3) as f32 / 6.0);
-            let at = Vec3::new(r.spec.body_offset.x + x * r.spec.body_half.x * 0.5, top + 1.2, front + (back - front) * (0.04 + 0.92 * z));
-            let aim = sight(game, (r.pos + r.rot * at, -up))?;
-            let landing = aim.landing.filter(|l| !l.caution)?;
-            let middle = r.rot.inverse() * (landing.corners.iter().sum::<Vec3>() * 0.25 - r.pos);
-            let spot = aim.point;
-            game.arm.solve(r, aim.point).map(|_| (spot, (middle.z - from).abs() + middle.x.abs() * 0.5))
-        })
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(spot, _)| spot);
-    // With no room left there, on the trailer, if that is stood close by.
-    let trailer = || {
-        let bed = game.trailer.as_ref().map(|t| &t.body).filter(|b| b.pos.distance(shoulder) < 2.0)?;
-        let over = |k: usize| bed.pos + bed.rot * Vec3::new((k % 3) as f32 * 0.14 - 0.14, 1.2, (k / 3) as f32 * 0.15 - 0.3);
-        let down = |k| sight(game, (over(k), -bed.up())).filter(|a| a.landing.is_some_and(|l| !l.over) && reachable(a.point));
-        (0..15).filter_map(down).map(|a| a.point).min_by(|a, b| a.y.total_cmp(&b.y))
-    };
-    rack.or_else(trailer)
+    sight(game, view).filter(|&point| reachable(point))
 }
 
 /// Once a frame, before the hands: what is in sight.
@@ -151,7 +106,7 @@ pub fn look(play: &mut Play) {
     let looking_out = play.at_the_wheel() && play.shot.is_none();
     let looking = on && looking_out;
     play.chomp.item = if looking && play.game.arm.held.is_none() { meant(&play.game, play.view) } else { None };
-    play.chomp.spot = if looking && play.game.arm.chompy.task == Task::Carry { place(&play.game, play.view, play.chomp.unloading) } else { None };
+    play.chomp.spot = if looking && play.game.arm.chompy.task == Task::Carry { place(&play.game, play.view) } else { None };
     // Nothing on the ground beside it: something further off, then.
     let within = play.chomp.item.is_some_and(|(_, balk)| !matches!(balk, Some(Balk::Far)));
     let game = &play.game;
@@ -174,9 +129,7 @@ pub fn look(play: &mut Play) {
 fn cast(play: &mut Play) {
     let (eye, way) = play.view;
     let to = play.chomp.cast.map_or(eye + way * (REACH + 2.0), |(at, _)| at);
-    if play.game.cast(to) {
-        play.chomp.unloading = false;
-    }
+    play.game.cast(to);
 }
 
 /// The button is no longer in anybody's hand.
@@ -225,7 +178,6 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
         if play.game.arm.held.is_none() {
             match play.chomp.item {
                 Some((i, None | Some(Balk::Heavy))) => {
-                    play.chomp.unloading = play.game.on_rover(i) || play.game.on_trailer(i);
                     play.game.arm.chompy.start(Task::Fetch(i));
                 }
                 Some((i, Some(Balk::Blocked | Balk::Wide))) if !matches!(task, Task::Fetch(_)) => {
@@ -300,7 +252,7 @@ mod tests {
             wait(&mut game, 2.5, 0.0);
             assert_eq!(game.arm.chompy.task, Task::Carry, "board {k}");
             let view = (game.rover.pos + Vec3::Y, game.rover.forward());
-            let spot = place(&game, view, true).expect("nowhere to put it");
+            let spot = place(&game, view).expect("nowhere to put it");
             assert!(spot.distance(places[k].at) < 0.45, "board {k} would go to {spot}, not {}", places[k].at);
             game.arm.chompy.start(Task::Lay(spot));
             wait(&mut game, 3.0, 0.0);
@@ -331,7 +283,7 @@ mod tests {
             wait(&mut game, 2.5, 0.0);
             // As the driver sees it, from behind.
             let view = (game.rover.pos + Vec3::Y - out * 2.4, (out - Vec3::Y * 0.19).normalize());
-            let spot = place(&game, view, false).expect("nowhere to put it");
+            let spot = place(&game, view).expect("nowhere to put it");
             game.arm.chompy.start(Task::Lay(spot));
             wait(&mut game, 4.0, 0.0);
             assert_eq!(game.works[gap].board(0, &game.items), Some(i), "{short} short, put at {spot}: it is at {}", game.items[i].pos);
@@ -366,7 +318,7 @@ mod tests {
         // Looking at the trailer from behind the wheel.
         let eye = game.rover.pos + Vec3::Y - game.rover.forward();
         let floor = tango_core::cargo::rack_centre(&game.trailer.as_ref().unwrap().body);
-        let spot = place(&game, (eye, (floor - eye).normalize()), false).expect("nowhere to put it");
+        let spot = place(&game, (eye, (floor - eye).normalize())).expect("nowhere to put it");
         game.arm.chompy.start(Task::Lay(spot));
         wait(&mut game, 3.0, 0.0);
         assert!(game.arm.held.is_none() && game.on_trailer(i), "it is at {}, not on the trailer at {}", game.items[i].pos, floor);
@@ -394,7 +346,9 @@ mod tests {
             assert_eq!(game.arm.chompy.task, Task::Carry);
             // Looking out ahead, over the top of everything.
             let view = (game.rover.pos + Vec3::Y, game.rover.forward());
-            let spot = place(&game, view, false).expect("nowhere to put a board");
+            assert!(place(&game, view).is_none());
+            let rack = tango_core::cargo::rack_centre(&game.rover);
+            let spot = place(&game, (view.0, (rack - view.0).normalize())).expect("nowhere to put a board");
             game.arm.chompy.start(Task::Lay(spot));
             wait(&mut game, 2.5, 0.0);
             assert!(game.arm.held.is_none() && game.aboard(i));
