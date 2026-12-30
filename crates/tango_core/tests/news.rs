@@ -79,6 +79,36 @@ fn with_nothing_to_tell_nobody_makes_conversation() {
 }
 
 #[test]
+fn the_listener_breaks_first_then_the_teller_joins_in() {
+    use tango_core::people::{Talk, news::News};
+    let mut game = field(&[Vec2::ZERO, Vec2::new(1.6, 0.0)]);
+    let tale = Some(News { who: 0, deed: Deed::Blown, at: game.people[0].pos, when: game.clock });
+    for (i, p) in game.people.iter_mut().enumerate() {
+        p.talk = Some(Talk { with: 1 - i, t: 0.0, tale, mine: i == 0 });
+    }
+    let mut alone = 0;
+    let mut together = 0;
+    let mut replied = false;
+    run(&mut game, 14.0, |g| {
+        let (Some(a), Some(b)) = (g.people[0].talk, g.people[1].talk) else { return };
+        if a.laughing() || b.laughing() {
+            assert!(!a.speaking() && !b.speaking());
+            assert!(g.people.iter().all(|p| p.nod <= 0.0));
+            if a.laughing() {
+                assert!(alone > 0 && b.laughing());
+                together += 1;
+            } else {
+                alone += 1;
+            }
+        } else if together > 0 && b.speaking() {
+            replied = true;
+        }
+    });
+    assert!(alone > 10 && together > 60 && replied);
+    assert!(knows(&game, 1, Deed::Blown));
+}
+
+#[test]
 fn a_knock_is_seen_told_and_held_against_the_rover() {
     // One close by, and one too far off to see it.
     let mut game = field(&[Vec2::ZERO, Vec2::new(6.0, 0.0), Vec2::new(45.0, 0.0)]);

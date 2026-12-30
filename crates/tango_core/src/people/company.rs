@@ -24,6 +24,8 @@ const TURN: f32 = 3.2;
 const BEATS: u32 = 4;
 /// And so this long, s.
 const TELLING: f32 = BEATS as f32 * TURN + 0.4;
+const PUNCHLINE: f32 = (BEATS - 1) as f32 * TURN;
+const LAUGH: f32 = 2.0;
 /// A nod lasts this long, s, and is enough for so long, island seconds.
 const NOD: f32 = 1.6;
 const NODDED: f64 = 5400.0;
@@ -68,12 +70,26 @@ impl Talk {
 
     /// Whether this one has the floor just now.
     pub fn speaking(&self) -> bool {
-        !self.passing() && !self.laughing() && self.beat().is_multiple_of(2) == self.mine
+        !self.passing() && !self.punchline() && self.beat().is_multiple_of(2) == self.mine
     }
 
-    /// The end of a good one: both of them, at the same moment.
+    // The listener's last turn starts with a laugh instead of words.
+    fn punchline(&self) -> bool {
+        (PUNCHLINE..PUNCHLINE + LAUGH).contains(&self.t) && self.tale.is_some_and(|n| n.deed.comic())
+    }
+
+    /// Progress through one's own laugh. The teller catches it a beat later.
+    pub fn laugh(&self) -> Option<f32> {
+        if !self.punchline() {
+            return None;
+        }
+        let delay = if self.mine { 0.32 } else { 0.0 };
+        let elapsed = self.t - PUNCHLINE - delay;
+        (elapsed >= 0.0).then_some(elapsed / (LAUGH - delay))
+    }
+
     pub fn laughing(&self) -> bool {
-        self.tale.is_some_and(|n| n.deed.comic()) && (1.6..3.6).contains(&(self.lasts() - self.t))
+        self.laugh().is_some()
     }
 
     /// Where it happened, while the one shows it and then the other looks.
@@ -84,7 +100,7 @@ impl Talk {
 
     /// Time for a look at whatever is going on nearby.
     fn idle(&self) -> bool {
-        !self.speaking() && self.beat() == BEATS - 1
+        self.beat() == BEATS - 1 && !self.punchline() && !self.speaking()
     }
 }
 
@@ -155,7 +171,7 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
         }
         // Nodding along to somebody else's story.
         let turn = (talk.t / TURN) as u32;
-        if turn != before && !talk.passing() && !talk.speaking() {
+        if turn != before && !talk.passing() && !talk.speaking() && !talk.punchline() {
             people[i].nod = 1.4;
         }
         people[i].talk = Some(talk);
