@@ -26,6 +26,8 @@ const WARY: f32 = 1.5;
 const PATIENCE: f32 = 1.6;
 /// One rock of a load being swung, there and back, s.
 pub const ROCK: f32 = 1.15;
+/// How long it takes over putting a part on, s.
+const FITS: f32 = 0.62;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Task {
@@ -42,6 +44,8 @@ pub enum Task {
     Lay(Vec3),
     /// Rocking it towards a bearing (clockwise from north), to be let go of.
     Swing(f32),
+    /// Putting it on the rover: up, a waggle, and down hard.
+    Fit,
     /// Reaching for what it cannot have, and snapping at the air.
     Miss(Vec3),
 }
@@ -59,6 +63,10 @@ pub struct Chompy {
     pub balked: bool,
     /// The driver has turned the load by hand: leave it as they have it.
     pub turned: bool,
+    /// What it is holding could go on the rover, here and now.
+    pub eager: bool,
+    /// What it is holding has just come off the rover, and is to be set down.
+    pub took_off: bool,
 }
 
 impl Chompy {
@@ -78,6 +86,7 @@ pub enum Does {
     Nothing,
     Close,
     Open,
+    Fit,
 }
 
 /// Why it cannot fetch something.
@@ -282,7 +291,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
     arm.chompy.since += dt;
     // The load may be gone, or have come from somewhere else.
     let task = match (arm.chompy.task, arm.held) {
-        (Task::Draw | Task::Carry | Task::Lay(_) | Task::Swing(_), None) => Task::Rest,
+        (Task::Draw | Task::Carry | Task::Lay(_) | Task::Swing(_) | Task::Fit, None) => Task::Rest,
         (Task::Rest | Task::Fetch(_) | Task::Miss(_), Some(_)) => Task::Draw,
         (task, _) => task,
     };
@@ -360,6 +369,13 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
                 (arm.want_elev, arm.want_len) = (1.0, Some(arm.spec.min_len));
                 true
             });
+            if task == Task::Carry && arm.chompy.eager {
+                // Two quick bobs and a wait: this goes on, and it goes on here.
+                let beat = since.rem_euclid(1.5);
+                if beat < 0.5 {
+                    arm.want_elev += 0.28 * (beat * TAU * 2.0).sin().max(0.0);
+                }
+            }
             if task == Task::Draw && there {
                 arm.chompy.start(Task::Carry);
             } else if task == Task::Draw && since > PATIENCE {
@@ -379,6 +395,15 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
                 arm.chompy.balked = true;
             }
         },
+        Task::Fit => {
+            let down = since > FITS * 0.7;
+            arm.aim(0.0, if down { 0.05 } else { 1.0 });
+            (arm.want_len, arm.want_bow) = (Some(if down { 0.32 } else { 0.42 }), [0.0; 2]);
+            arm.want_wrist = Some(arm.wrist - wrap(arm.wrist) + if down { 0.0 } else { 0.35 * (since * 26.0).sin() });
+            if since > FITS {
+                does = Does::Fit;
+            }
+        }
         Task::Swing(bearing) => {
             // Drawn in close, then flung up and out. Let go on the way out
             // and it flies; at the end of the reach it only drops.

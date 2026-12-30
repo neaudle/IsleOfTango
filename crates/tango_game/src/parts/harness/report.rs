@@ -88,6 +88,7 @@ fn rover(play: &Play) -> Value {
         // Seconds spent spinning its wheels and getting nowhere.
         "bogged": play.game.bogged,
         "odometer_m": r.odometer,
+        "parts": tango_core::rover::parts::fitted(&play.game.items).map(|(_, kind)| kind.name()).collect::<Vec<_>>(),
     })
 }
 
@@ -112,6 +113,8 @@ fn cargo(play: &Play) -> Value {
     game.items
         .iter()
         .enumerate()
+        // What is bolted on is under "parts".
+        .filter(|(_, it)| !it.fitted)
         .map(|(i, it)| {
             if it.pos.distance(r.pos) > CLOSE {
                 return json!({"kind": it.kind.name(), "position": it.pos.to_array()});

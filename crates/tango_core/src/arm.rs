@@ -533,6 +533,7 @@ impl Arm {
     pub fn open(&mut self) -> Option<usize> {
         self.closed = false;
         self.bite = None;
+        self.chompy.took_off = false;
         self.held.take().map(|h| h.item)
     }
 

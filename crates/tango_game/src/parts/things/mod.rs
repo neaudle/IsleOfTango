@@ -77,16 +77,25 @@ pub fn plugin(app: &mut App) {
 }
 
 fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+    let mut finish = None;
     for (index, item) in play.game.items.iter().enumerate() {
         let root = commands.spawn((ItemView(index), Transform::from_translation(item.pos).with_rotation(item.rot), Visibility::Visible)).id();
+        // What goes on the rover is drawn there, lying about or not.
+        if let Some(mesh) = crate::rover_view::fittings::lying(item.kind, item.half) {
+            let finish = finish.get_or_insert_with(|| materials.add(StandardMaterial { perceptual_roughness: 0.65, ..default() })).clone();
+            part(&mut commands, &mut meshes, root, mesh, finish, Transform::IDENTITY);
+            continue;
+        }
         draw(item.kind, &mut commands, &mut meshes, &mut materials, root, &Thing { index, half: item.half, tag: item.tag });
     }
 }
 
 /// Each thing is drawn where the game has it this frame.
-fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform)>) {
-    for (view, mut t) in &mut views {
+fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform, &mut Visibility)>) {
+    for (view, mut t, mut seen) in &mut views {
         if let Some(item) = play.game.items.get(view.0) {
+            // On the rover it is the rover's to draw.
+            seen.set_if_neq(if item.fitted { Visibility::Hidden } else { Visibility::Visible });
             // Something held or lying still is where the last step left it.
             let (translation, rotation) = if item.carried || item.asleep {
                 (play.game.shown(item.pos, Vec3::ZERO), item.rot)

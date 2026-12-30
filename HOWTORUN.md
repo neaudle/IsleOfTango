@@ -24,7 +24,7 @@ and again to go back to watching. Sessions are temporary.
 | Drive | W A S D or arrows | RT and LT, left stick |
 | Handbrake | Space | A |
 | Look round, zoom | Mouse, wheel | Right stick |
-| Chompy fetches or sets down | Left click | X or RB |
+| Chompy fetches, sets down or fits a part | Left click | X or RB |
 | Headlamps | F | Up |
 | Chase or driver's view | C | Right stick click |
 | Free camera, and back | V | Left |
@@ -48,6 +48,10 @@ The map opens at any time, over driving or Cinema Tango. The rover stands still 
 In Cinema Tango, A and D (LB and RB) change subject and W (A) leaves the choice to
 the director. The free camera flies with W A S D, E up, Q down and Shift to hurry
 (left stick, RT, LT and LB).
+
+Orange pennants mark parts for the rover. Bring one back to the depot yard: when Chompy
+bobs with it, click to fit it. What comes off is in Chompy's mouth, to keep or put back.
+Hats go on anywhere.
 
 ## Test
 

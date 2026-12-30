@@ -1,0 +1,205 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The rover's parts (`tango_core/src/rover/parts.rs`), lying about and fitted.
+//! The same castings do for both, so what Chompy picks up is what goes on.
+
+use super::body::{AMBER, BRASS, CREAM, DARK, IRON, OAK, RUBBER, RUST, STEEL, TEAL, TREAD};
+use super::crane::Casting;
+use bevy::prelude::*;
+use std::f32::consts::{FRAC_PI_2, TAU};
+use tango_core::cargo::ItemKind;
+
+const YELLOW: u32 = 0xf6c21c;
+const STRAW: u32 = 0xe3bd6d;
+const PALE: u32 = 0xf2d797;
+const CRIMSON: u32 = 0xb7322c;
+/// The long springs, so that they show from across a yard.
+const FLAME: u32 = 0xe2502a;
+
+/// A tyre on its rim, axle along X and its outside to `side`. Millimetres.
+pub(super) fn wheel(kind: ItemKind, r: f32, half: f32, side: f32) -> Casting {
+    let mut c = Casting::default();
+    let bush = kind == ItemKind::BushTyres;
+    // Round shoulders on a fat tyre.
+    c.boss(RUBBER, [0.0; 3], Vec3::X, r - 7.0, half * 1.5);
+    c.boss(RUBBER, [0.0; 3], Vec3::X, r - 22.0, half * 2.0);
+    // Lugs that run in from both edges: a neat row of them for the road, and
+    // great paddles with daylight between for the hill.
+    let (lugs, tall, thick, lean) = if bush { (8, 26.0, 9.0, 0.42) } else { (13, 15.0, 5.0, 0.3) };
+    let sink = tall * 0.5 - 2.5;
+    for k in 0..lugs * 2 {
+        let s = if k % 2 == 0 { 1.0 } else { -1.0 };
+        let turn = Quat::from_rotation_x(TAU * k as f32 / (lugs * 2) as f32);
+        let lug = |x: f32, y: f32| [[-x, -y], [x, -y], [x, y], [-x, y]];
+        let at = turn * Vec3::new(s * half * 0.44, r - sink, 0.0);
+        c.prism(TREAD, at.to_array(), turn * Quat::from_rotation_y(s * lean) * Quat::from_rotation_x(FRAC_PI_2), tall, &lug(half * 0.52, thick));
+        let shoulder = turn * Vec3::new(s * half * 0.9, r - 17.0, 0.0);
+        c.prism(TREAD, shoulder.to_array(), turn * Quat::from_rotation_z(s * -0.85) * Quat::from_rotation_x(FRAC_PI_2), 13.0, &lug(half * 0.26, thick * 0.8));
+    }
+    // A rim dished inside it, and a cap over the hub.
+    let (rim, cap) = if bush { (RUST, AMBER) } else { (CREAM, TEAL) };
+    let out = |x: f32| [side * x, 0.0, 0.0];
+    c.boss(rim, out(half - 5.0), Vec3::X, r * 0.60, 14.0);
+    c.boss(DARK, out(half - 1.5), Vec3::X, r * 0.48, 9.0);
+    for k in 0..5 {
+        let turn = Quat::from_rotation_x(TAU * k as f32 / 5.0);
+        let at = turn * Vec3::new(side * (half + 1.0), r * 0.30, 0.0);
+        c.prism(rim, at.to_array(), turn, 20.0, &[[-5.0, -r * 0.2], [5.0, -r * 0.2], [5.0, r * 0.2], [-5.0, r * 0.2]]);
+        let nut = turn * Vec3::new(side * (half + 7.0), r * 0.24, 0.0);
+        c.boss(STEEL, nut.to_array(), Vec3::X, 4.0, 4.0);
+    }
+    c.boss(cap, out(half + 3.0), Vec3::X, r * 0.17, 16.0);
+    c.boss(IRON, out(-half + 4.0), Vec3::X, r * 0.5, 14.0);
+    c
+}
+
+/// Paint on the coils of the springs that are on it.
+pub(super) fn coils(kinds: &[ItemKind]) -> u32 {
+    if kinds.contains(&ItemKind::LongSprings) { FLAME } else { AMBER }
+}
+
+/// A motor, its shaft along Z.
+fn motor(kind: ItemKind) -> Casting {
+    let mut c = Casting::default();
+    if kind == ItemKind::StockMotor {
+        c.boss(IRON, [0.0; 3], Vec3::Z, 62.0, 150.0);
+        c.boss(TEAL, [0.0, 0.0, 78.0], Vec3::Z, 58.0, 24.0);
+        c.case(CREAM, [0.0, 60.0, 0.0], [54.0, 14.0, 80.0], 4.0);
+        c.case(IRON, [0.0, -58.0, 0.0], [120.0, 14.0, 90.0], 3.0);
+        c.boss(STEEL, [0.0, 0.0, -88.0], Vec3::Z, 13.0, 24.0);
+        return c;
+    }
+    // Ribbed from end to end to keep it cool, with a pair of trumpets.
+    c.boss(DARK, [0.0; 3], Vec3::Z, 58.0, 226.0);
+    for k in 0..9 {
+        c.boss(if k % 4 == 0 { CRIMSON } else { STEEL }, [0.0, 0.0, -96.0 + 24.0 * k as f32], Vec3::Z, 78.0, 10.0);
+    }
+    c.case(CRIMSON, [0.0, 74.0, 0.0], [70.0, 20.0, 190.0], 6.0);
+    for z in [-60.0, 0.0, 60.0] {
+        c.boss(BRASS, [0.0, 84.0, z], Vec3::Y, 9.0, 4.0);
+    }
+    c.boss(BRASS, [0.0, 0.0, 124.0], Vec3::Z, 34.0, 20.0);
+    c.boss(BRASS, [0.0, 0.0, -124.0], Vec3::Z, 34.0, 20.0);
+    c
+}
+
+/// The motor where it hangs on the tail, under the lamps. The little one is
+/// inside, and only its cap shows.
+pub(super) fn tail(kinds: &[ItemKind], half: Vec3) -> Casting {
+    let mut c = Casting::default();
+    let (h, l) = (half.y * 1000.0, half.z * 1000.0);
+    if !kinds.contains(&ItemKind::RallyMotor) {
+        c.boss(IRON, [0.0, -h * 0.55, l + 2.0], Vec3::Z, 34.0, 14.0);
+        c.boss(TEAL, [0.0, -h * 0.55, l + 10.0], Vec3::Z, 26.0, 8.0);
+        return c;
+    }
+    c.set(motor(ItemKind::RallyMotor), Quat::from_rotation_y(FRAC_PI_2), Vec3::new(0.0, -h * 0.72, l + 44.0));
+    for s in [-1.0, 1.0] {
+        // What it hangs by, and a pipe up each side with a lip on it.
+        c.case(IRON, [s * 70.0, -h * 0.35, l + 14.0], [14.0, 90.0, 40.0], 3.0);
+        let pipe = Quat::from_rotation_x(0.5) * Vec3::Y;
+        let foot = Vec3::new(s * 172.0, -h * 0.6, l + 34.0);
+        c.boss(STEEL, (foot + pipe * 60.0).to_array(), pipe, 15.0, 150.0);
+        c.boss(BRASS, (foot + pipe * 138.0).to_array(), pipe, 21.0, 14.0);
+        c.boss(DARK, (foot + pipe * 144.0).to_array(), pipe, 14.0, 6.0);
+        c.boss(STEEL, [s * 140.0, foot.y, foot.z], Vec3::X, 12.0, 70.0);
+    }
+    c
+}
+
+/// A hat the right way up on the ground, its front to -Z.
+fn hat(kind: ItemKind) -> Casting {
+    let mut c = Casting::default();
+    if kind == ItemKind::HardHat {
+        c.set(Casting::round(YELLOW, &[(0.0, -32.0), (50.0, -32.0), (50.0, -27.0), (43.0, -24.0), (42.0, -6.0), (37.0, 10.0), (27.0, 22.0), (12.0, 28.0), (0.0, 29.0)]), Quat::IDENTITY, Vec3::ZERO);
+        c.case(YELLOW, [0.0, -28.5, -46.0], [62.0, 6.0, 32.0], 2.5);
+        for x in [-14.0, 0.0, 14.0] {
+            c.case(PALE, [x, 25.0 - x.abs() * 0.3, 0.0], [6.0, 9.0, 52.0], 2.5);
+        }
+        c.case(DARK, [0.0, -10.0, -42.0], [20.0, 14.0, 5.0], 2.0);
+        return c;
+    }
+    // A brim you could serve soup in, a band, and a crown with a dent.
+    c.set(Casting::round(STRAW, &[(0.0, -45.0), (70.0, -45.0), (98.0, -36.0), (115.0, -16.0), (110.0, -13.0), (94.0, -28.0), (68.0, -37.0), (46.0, -37.0), (44.0, -24.0)]), Quat::IDENTITY, Vec3::ZERO);
+    c.set(Casting::round(CRIMSON, &[(46.0, -37.0), (47.0, -20.0), (43.0, -19.0)]), Quat::IDENTITY, Vec3::ZERO);
+    c.set(Casting::round(PALE, &[(43.0, -20.0), (36.0, 12.0), (27.0, 36.0), (15.0, 45.0), (0.0, 40.0)]), Quat::IDENTITY, Vec3::ZERO);
+    for k in 0..18 {
+        let a = TAU * k as f32 / 18.0;
+        c.boss(CRIMSON, [a.cos() * 112.0, -14.0, a.sin() * 112.0], Vec3::Y, 5.0, 8.0);
+    }
+    c
+}
+
+/// A hat on Chompy: on the brow of the upper jaw, whose outside is its +X and
+/// whose teeth point down its -Y.
+pub(super) fn worn(kind: ItemKind) -> Casting {
+    let up = if kind == ItemKind::HardHat { 26.0 } else { 38.0 };
+    // Tipped back a little, so that the eyes show under it.
+    let turn = Quat::from_mat3(&Mat3::from_cols(Vec3::Z, Vec3::X, Vec3::Y)) * Quat::from_rotation_x(0.12);
+    let mut c = Casting::default();
+    c.set(hat(kind), turn, Vec3::new(44.0 + up, 62.0, 0.0));
+    c
+}
+
+/// A part lying loose, this half size, if it is one.
+pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
+    let mut c = Casting::default();
+    let half = half * 1000.0;
+    match kind {
+        ItemKind::RoadTyres | ItemKind::BushTyres => {
+            // Four in a row on one strap, each turned a little from the last.
+            let each = half.z / 4.0;
+            for k in 0..4 {
+                let at = Vec3::new(0.0, 0.0, -half.z + each * (2.0 * k as f32 + 1.0));
+                let side = if k < 2 { 1.0 } else { -1.0 };
+                c.set(wheel(kind, half.y, each * 0.92, side), Quat::from_rotation_y(FRAC_PI_2) * Quat::from_rotation_x(k as f32 * 0.17), at);
+            }
+            for x in [-1.0, 1.0] {
+                c.case(OAK, [x * half.x * 0.62, -half.y + 9.0, 0.0], [20.0, 18.0, half.z * 2.0], 2.0);
+            }
+            c.case(AMBER, [0.0, half.y + 1.0, 0.0], [30.0, 4.0, half.z * 2.0 + 10.0], 1.0);
+            for z in [-1.0, 1.0] {
+                c.case(AMBER, [0.0, 0.0, z * (half.z + 6.0)], [30.0, half.y * 2.0, 4.0], 1.0);
+            }
+        }
+        ItemKind::StockMotor | ItemKind::RallyMotor => c = motor(kind),
+        ItemKind::StockSprings | ItemKind::LongSprings => {
+            let paint = coils(&[kind]);
+            for z in [-1.0, 1.0] {
+                c.case(OAK, [0.0, -half.y + 14.0, z * (half.z - 12.0)], [half.x * 2.0, 28.0, 24.0], 3.0);
+            }
+            for k in 0..4 {
+                let x = (k as f32 - 1.5) * half.x * 0.5;
+                c.boss(STEEL, [x, 4.0, 0.0], Vec3::Z, 6.0, half.z * 2.0 - 8.0);
+                let turns = (half.z / 11.0) as i32;
+                for t in 0..turns {
+                    let z = (t as f32 + 0.5) / turns as f32 * 2.0 - 1.0;
+                    c.boss(paint, [x, 4.0, z * (half.z - 24.0)], Vec3::new(0.0, 0.25, 1.0).normalize(), 19.0, 8.0);
+                }
+            }
+        }
+        ItemKind::HardHat | ItemKind::Sombrero => c = hat(kind),
+        _ => return None,
+    }
+    Some(c.mesh())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_part_is_drawn_the_size_it_is() {
+        for kind in ItemKind::ALL.iter().filter(|k| k.slot().is_some()) {
+            let half = kind.build().0;
+            let mesh = lying(*kind, half).unwrap_or_else(|| panic!("{kind:?} is not drawn"));
+            let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
+            for axis in 0..3 {
+                let far = points.iter().map(|p| p[axis].abs()).fold(0.0, f32::max);
+                assert!((far - half[axis]).abs() < 0.022, "{kind:?} is {far} along {axis}, not {}", half[axis]);
+            }
+        }
+    }
+}

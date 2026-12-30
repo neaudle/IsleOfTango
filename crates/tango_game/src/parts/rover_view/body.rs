@@ -10,28 +10,29 @@
 //! the bed stands on these boards and leans on these rails.
 
 use super::crane::Casting;
+use super::{ItemKind, Slot, fittings};
 use crate::rest::Settle;
 use crate::scene::srgb;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::f32::consts::{FRAC_PI_2, PI};
 use tango_core::cargo::{LOOP, RAIL_H, RAIL_T};
 use tango_core::rover::{Rover, RoverSpec};
 
-const TEAL: u32 = 0x1f7f7c;
+pub(super) const TEAL: u32 = 0x1f7f7c;
 const DEEP: u32 = 0x145a5c;
-const CREAM: u32 = 0xf1e3c0;
+pub(super) const CREAM: u32 = 0xf1e3c0;
 const WORN: u32 = 0xc9b990;
-const IRON: u32 = 0x343c40;
-const DARK: u32 = 0x1b2023;
-const RUBBER: u32 = 0x25272a;
-const TREAD: u32 = 0x303338;
-const STEEL: u32 = 0x9aa5a3;
-const OAK: u32 = 0xa9794a;
+pub(super) const IRON: u32 = 0x343c40;
+pub(super) const DARK: u32 = 0x1b2023;
+pub(super) const RUBBER: u32 = 0x25272a;
+pub(super) const TREAD: u32 = 0x303338;
+pub(super) const STEEL: u32 = 0x9aa5a3;
+pub(super) const OAK: u32 = 0xa9794a;
 const PINE: u32 = 0xbd8d5a;
-const RUST: u32 = 0x8b4b2b;
-const AMBER: u32 = 0xf39a1f;
-const BRASS: u32 = 0xc99a4b;
+pub(super) const RUST: u32 = 0x8b4b2b;
+pub(super) const AMBER: u32 = 0xf39a1f;
+pub(super) const BRASS: u32 = 0xc99a4b;
 
 /// How far a headlamp throws, m, and how bright it is.
 const THROW: f32 = 42.0;
@@ -187,39 +188,6 @@ fn chassis(spec: &RoverSpec) -> Casting {
     c
 }
 
-fn wheel(spec: &RoverSpec, side: f32) -> Casting {
-    let mut c = Casting::default();
-    let (r, half) = (spec.wheel_radius * 1000.0, spec.tyre_half * 1000.0);
-    // Round shoulders on a fat tyre, with lugs that run in from both edges.
-    c.boss(RUBBER, [0.0; 3], Vec3::X, r - 7.0, half * 1.5);
-    c.boss(RUBBER, [0.0; 3], Vec3::X, r - 22.0, half * 2.0);
-    let lugs = 13;
-    for k in 0..lugs * 2 {
-        let a = TAU * k as f32 / (lugs * 2) as f32;
-        let s = if k % 2 == 0 { 1.0 } else { -1.0 };
-        let turn = Quat::from_rotation_x(a);
-        let lug = |y: f32, z: f32| [[-half * 0.52, -y], [half * 0.52, -y], [half * 0.52, y], [-half * 0.52, y]].map(|[px, py]| [px, py * z]);
-        let at = turn * Vec3::new(s * half * 0.44, r - 5.0, 0.0);
-        c.prism(TREAD, at.to_array(), turn * Quat::from_rotation_y(s * 0.3), 15.0, &lug(5.0, 1.0));
-        let shoulder = turn * Vec3::new(s * half * 0.9, r - 17.0, 0.0);
-        c.prism(TREAD, shoulder.to_array(), turn * Quat::from_rotation_z(s * -0.85), 13.0, &lug(4.0, 1.0).map(|[x, y]| [x * 0.5, y]));
-    }
-    // A cream rim dished inside it, and a teal cap over the hub.
-    let out = |x: f32| [side * x, 0.0, 0.0];
-    c.boss(CREAM, out(half - 5.0), Vec3::X, r * 0.60, 14.0);
-    c.boss(DARK, out(half - 1.5), Vec3::X, r * 0.48, 9.0);
-    for k in 0..5 {
-        let turn = Quat::from_rotation_x(TAU * k as f32 / 5.0);
-        let at = turn * Vec3::new(side * (half + 1.0), r * 0.30, 0.0);
-        c.prism(CREAM, at.to_array(), turn, 20.0, &[[-5.0, -r * 0.2], [5.0, -r * 0.2], [5.0, r * 0.2], [-5.0, r * 0.2]]);
-        let nut = turn * Vec3::new(side * (half + 7.0), r * 0.24, 0.0);
-        c.boss(STEEL, nut.to_array(), Vec3::X, 4.0, 4.0);
-    }
-    c.boss(TEAL, out(half + 3.0), Vec3::X, r * 0.17, 16.0);
-    c.boss(IRON, out(-half + 4.0), Vec3::X, r * 0.5, 14.0);
-    c
-}
-
 /// Where a wheel's arm is hung on the body.
 fn pivot(spec: &RoverSpec, i: usize) -> Vec3 {
     let at = spec.wheels[i].attach;
@@ -259,14 +227,17 @@ impl Piece {
     }
 }
 
-pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, spec: &RoverSpec) {
+pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, spec: &RoverSpec, kinds: &[ItemKind]) {
     let paint = materials.add(StandardMaterial { perceptual_roughness: 0.62, metallic: 0.05, ..default() });
     let mut add = |casting: Casting, piece: Piece| {
         commands.spawn((Mesh3d(meshes.add(casting.mesh())), MeshMaterial3d(paint.clone()), Transform::IDENTITY, piece, ChildOf(root)));
     };
-    add(chassis(spec), Piece::Body);
+    let mut whole = chassis(spec);
+    whole.set(fittings::tail(kinds, spec.body_half), Quat::IDENTITY, Vec3::ZERO);
+    add(whole, Piece::Body);
+    let tyres = *kinds.iter().find(|k| k.slot() == Some(Slot::Tyres)).unwrap_or(&ItemKind::RoadTyres);
     for (i, ws) in spec.wheels.iter().enumerate() {
-        add(wheel(spec, ws.attach.x.signum()), Piece::Wheel(i));
+        add(fittings::wheel(tyres, spec.wheel_radius * 1000.0, spec.tyre_half * 1000.0, ws.attach.x.signum()), Piece::Wheel(i));
         // Both of these are a metre long, to be drawn as long as they are.
         let mut link = Casting::default();
         link.case(IRON, [0.0, 0.0, -500.0], [20.0, 26.0, 1000.0], 5.0);
@@ -274,7 +245,7 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
         let mut coil = Casting::default();
         coil.case(STEEL, [0.0, 0.0, -500.0], [9.0, 9.0, 1000.0], 2.0);
         for k in 0..7 {
-            coil.boss(AMBER, [0.0, 0.0, -150.0 - 110.0 * k as f32], Vec3::Z, 15.0, 48.0);
+            coil.boss(fittings::coils(kinds),[0.0, 0.0, -150.0 - 110.0 * k as f32], Vec3::Z, 15.0, 48.0);
         }
         add(coil, Piece::Coil(i));
     }

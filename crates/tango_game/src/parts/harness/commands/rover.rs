@@ -1,0 +1,66 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Putting the rover, and what goes on it, where a playtest wants them.
+
+use super::{Cmd, Reply};
+use crate::Play;
+use tango_core::glam::{Vec2, Vec3Swizzles};
+
+pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
+    Some(match cmd.verb.as_str() {
+        "at" => at(play, cmd),
+        "bring" => bring(play, cmd),
+        "fit" => fit(play, cmd),
+        _ => return None,
+    })
+}
+
+/// `at X Z [HEADING]` stands the rover there.
+fn at(play: &mut Play, cmd: &Cmd) -> Reply {
+    let spot = Vec2::new(cmd.number(1).ok_or("at X Z [HEADING]")?, cmd.number(2).ok_or("at X Z [HEADING]")?);
+    if !(spot.is_finite() && spot.min_element() > 0.0 && spot.max_element() < 5000.0) {
+        return Err("that is off the map".into());
+    }
+    let heading = cmd.number(3).map_or(play.game.rover.heading(), f32::to_radians);
+    play.game.place_rover(spot, heading);
+    Ok((format!("Rover at {:.0},{:.0}.", spot.x, spot.y), 1.0))
+}
+
+fn tagged(play: &Play, cmd: &Cmd) -> Result<usize, String> {
+    let tag = cmd.word(1).unwrap_or_default();
+    tango_core::island::tagged(&play.game.items, tag).ok_or_else(|| {
+        let tags: Vec<_> = play.game.items.iter().filter(|it| !it.fitted).map(|it| it.tag).filter(|tag| !tag.is_empty()).collect();
+        format!("name one of {}", tags.join(", "))
+    })
+}
+
+/// `bring TAG` lays a loose thing on the ground just off the rover's nose.
+fn bring(play: &mut Play, cmd: &Cmd) -> Reply {
+    let item = tagged(play, cmd)?;
+    let game = &mut play.game;
+    if game.items[item].carried {
+        return Err("somebody has that".into());
+    }
+    let to = game.rover.pos.xz() + game.rover.forward().xz().normalize_or_zero() * 0.95;
+    let laid = tango_core::cargo::Item::on_ground(game.items[item].kind, &game.world, to.x, to.y, game.rover.heading());
+    game.items[item].stand(laid.pos, laid.rot);
+    Ok((format!("Brought {}.", game.items[item].kind.facts().called), 0.5))
+}
+
+/// `fit TAG` puts a part straight on, wherever the rover is. What comes off is
+/// laid beside it.
+fn fit(play: &mut Play, cmd: &Cmd) -> Reply {
+    let item = tagged(play, cmd)?;
+    let game = &mut play.game;
+    if game.items[item].kind.slot().is_none() {
+        return Err("that does not go on a rover".into());
+    }
+    if let Some(old) = game.fit(item) {
+        let to = game.rover.pos.xz() + (game.rover.rot * tango_core::glam::Vec3::X).xz().normalize_or_zero() * 0.9;
+        let laid = tango_core::cargo::Item::on_ground(game.items[old].kind, &game.world, to.x, to.y, 0.0);
+        game.items[old].stand(laid.pos, laid.rot);
+    }
+    Ok((format!("Fitted {}.", game.items[item].kind.facts().called), 1.0))
+}

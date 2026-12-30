@@ -37,6 +37,9 @@ surface, and finds the steepest slope it climbs there. Run it before and after t
 the rover. `feel road NAME [CRUISE]` drives one road both ways and says how fast it
 went, how often it went over and where it stuck. `feel road all` drives every road:
 run it after changing the rover or a road's line.
+`feel way X,Z X,Z` plans a way across country for each lot of parts and drives it, to see
+which arrive. `feel pedal X,Z HEADING` holds the pedal down there with nobody steering.
+Put `with BushTyres,RallyMotor` first to do the others on those parts.
 `spots X,Z` lists level, clear places by a road near there, to leave a thing.
 `ledges` lists every place by a road where the ground drops with no width at all.
 Run it after changing any rule that digs or banks the land.
@@ -146,6 +149,10 @@ commands below are shown in individual code spans.
   driving, or takes it away. The `map` report has the flags and what the journey comes to.
 - `watch SUBJECT [DISTANCE] [DEGREES]` sets a test camera. Use a resident's
   name, `rover`, or `otters`. Some shots choose their own angle. `watch off` clears the shot.
+- `at X Z [HEADING]` puts the rover there. `bring TAG` lays a tagged item by its nose and
+  `fit TAG` puts a part straight on, wherever it is: `bush-tyres`, `rally-motor`,
+  `long-springs`, `hard-hat`, `sombrero`, `road-tyres`, `stock-motor`, `stock-springs`.
+  The `parts` report lists what is on it.
 - Use `pause` and `resume` to stop and restart time.
 
 ## Interpreting results

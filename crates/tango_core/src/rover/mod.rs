@@ -13,6 +13,7 @@
 
 mod body;
 mod drive;
+pub mod parts;
 
 use crate::cargo::RACK_FRONT;
 use crate::game::DUSK;
@@ -66,8 +67,10 @@ pub struct RoverSpec {
     pub front_share: f32,
     /// All four brakes together, N.
     pub brakes: f32,
-    /// What its tyres hold, next to ordinary ones.
+    /// What its tyres hold next to ordinary ones, on paving and on anything
+    /// looser than that.
     pub grip: f32,
+    pub loose: f32,
     /// Full lock, radians.
     pub lock: f32,
 }
@@ -98,6 +101,7 @@ impl RoverSpec {
             front_share: 0.45,
             brakes: 260.0,
             grip: 1.0,
+            loose: 1.0,
             lock: 0.62,
         }
     }
@@ -131,6 +135,11 @@ impl RoverSpec {
     pub fn over_lid(&self, p: Vec3) -> bool {
         let (o, h) = self.hull();
         (p.x - o.x).abs() < h.x + 0.05 && (p.z - o.z).abs() < h.z + 0.05 && p.y > 0.0 && p.y < h.y + 0.5
+    }
+
+    /// How well its tyres hold on this when it is dry, as a share of their load.
+    pub fn holds(&self, on: Surface) -> f32 {
+        on.grip() * if matches!(on, Surface::Asphalt | Surface::Deck) { self.grip } else { self.loose }
     }
 
     pub fn wheelbase(&self) -> f32 {

@@ -303,6 +303,8 @@ pub enum Look {
     Signpost,
     /// A marker pole on the verge of a gravel road.
     Post,
+    /// An orange pennant on a whip, by something somebody left on a hill.
+    Pennant,
     Bench,
     /// The solid part of a landing or its steps at a front door (`plots`).
     Porch,

@@ -121,6 +121,38 @@ impl Casting {
         self.prism(rgb, [0.0, 0.0, z], Quat::IDENTITY, depth, &outline);
     }
 
+    /// Something turned on a lathe: how far out and how high, from the bottom
+    /// up, round Y.
+    pub(super) fn round(rgb: u32, profile: &[(f32, f32)]) -> Casting {
+        let mut c = Casting::default();
+        let color = srgb(rgb).to_linear().to_f32_array();
+        const ROUND: usize = 20;
+        let at = |(r, y): (f32, f32), k: usize| {
+            let (s, c) = (TAU * k as f32 / ROUND as f32).sin_cos();
+            [r * c * 0.001, y * 0.001, r * s * 0.001]
+        };
+        for (low, high) in profile.iter().zip(&profile[1..]) {
+            for k in 0..ROUND {
+                // On the axis there is nothing to one of the two halves.
+                if low.0 > 0.0 {
+                    c.points.extend([at(*low, k), at(*high, k), at(*low, k + 1)]);
+                    c.colors.extend([color; 3]);
+                }
+                if high.0 > 0.0 {
+                    c.points.extend([at(*high, k), at(*high, k + 1), at(*low, k + 1)]);
+                    c.colors.extend([color; 3]);
+                }
+            }
+        }
+        c
+    }
+
+    /// Fix another casting to this one, turned and moved.
+    pub(super) fn set(&mut self, other: Casting, turn: Quat, at: Vec3) {
+        self.points.extend(other.points.into_iter().map(|p| (turn * Vec3::from(p) + at * 0.001).to_array()));
+        self.colors.extend(other.colors);
+    }
+
     pub(super) fn mesh(self) -> Mesh {
         let mut mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.points)
