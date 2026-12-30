@@ -16,6 +16,7 @@ cargo run -p tango_core --example airtime -- 3
 cargo run -p tango_core --example forecast -- 3
 cargo run -p tango_core --example cost
 cargo run -p tango_core --example fireside -- 16 8
+cargo run -p tango_core --example patch -- 8 10 6
 cargo run -p tango_core --example strand -- 2560 2960 2500 2600
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
@@ -45,6 +46,8 @@ Run it after changing any rule that digs or banks the land.
 `relief 100` prints how each road goes up and down, every 100 m of it.
 `fireside HOUR HOURS [LENGTHS]` prints how much wood the evening fire has and who is
 round it (`*` for those it drew out or kept), with that many more lengths delivered first.
+`patch HOUR HOURS [HANKS]` follows the cabbages from the beds to the tables, with that many
+hanks of kelp laid on the beds first. In the ground `+` means fed and `gone` means picked.
 `strand` lists places along the shore, X from and to, then Z, where a thing could wash up.
 `grid` prints how high the bare land is (from X Z to X Z, step), to lay a road by.
 

@@ -2,7 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Kaede grows salad under lamps in the back room, the whole year round.
+//! Kaede grows salad under lamps in the back room, the whole year round, and
+//! cabbages out of doors behind the stall (`garden.rs`). Salad needs lamps.
+//! Cabbages need kelp.
 
 use super::*;
 

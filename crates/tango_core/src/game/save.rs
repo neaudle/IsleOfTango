@@ -32,7 +32,7 @@ struct Out<'a>(#[serde(with = "Game")] &'a Game);
 #[derive(Deserialize)]
 struct In(#[serde(with = "Game")] Game);
 
-const HEADER: &str = "Tango island 8\n";
+const HEADER: &str = "Tango island 9\n";
 
 pub fn snapshot(game: &Game) -> Result<String, String> {
     let body = ron::to_string(&Out(game)).map_err(|e| e.to_string())?;
@@ -54,7 +54,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
     // them from the island, then check that every identity still matches.
     let people = island::people(world);
     let items = island::stock(world);
-    let shopping = Shopping::new();
+    let shopping = Shopping::new(world);
     let umbrellas = Umbrellas::new();
     let matches = Kickabouts::new(world);
     if people.len() != game.people.len()
@@ -73,7 +73,6 @@ pub fn resume(data: &str) -> Result<Game, String> {
     }
     for (purchase, original) in game.shopping.all.iter_mut().zip(shopping.all) {
         purchase.name = original.name;
-        purchase.tag = original.tag;
     }
     for (umbrella, original) in game.umbrellas.all.iter_mut().zip(umbrellas.all) {
         umbrella.name = original.name;
@@ -81,6 +80,10 @@ pub fn resume(data: &str) -> Result<Game, String> {
     }
     for (play, original) in game.kickabouts.all.iter_mut().zip(matches.all) {
         play.pitch.ball = original.pitch.ball;
+    }
+    if let Some(site) = crate::garden::Site::of(&game.world) {
+        game.shopping.stand_at(site.shelf.clone());
+        game.garden.site = Some(Arc::new(site));
     }
     game.see_what_is_laid();
     if snapshot(&game)? != data {

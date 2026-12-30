@@ -565,6 +565,10 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         let c = level.expect("level ground for a stall");
         let road = world.roads.iter().flat_map(|r| &r.pts).map(|p| p.xz()).min_by(|a, b| a.distance(c).total_cmp(&b.distance(c))).unwrap_or(c + Vec2::Y);
         stand(Look::Stall, c.x, c.y, Vec3::new(0.72, 0.4, 0.3), facing(road - c), 0);
+        // And the patch they come out of, up the hill behind it.
+        for (look, at, half, yaw, tint) in crate::garden::beds(c, facing(road - c)) {
+            stand(look, at.x, at.y, half, yaw, tint);
+        }
     }
     out.extend(nab::built(world));
     // The frame of a roof over the benches at the fire, waiting for its boards.
@@ -578,13 +582,6 @@ const STALL: Vec2 = Vec2::new(2557.0, 2396.0);
 
 fn stall(world: &World) -> Option<&Obstacle> {
     world.obstacles.iter().find(|o| o.look == Look::Stall)
-}
-
-/// The middle of a cabbage in one of the four places on a stall.
-fn stall_place(world: &World, slot: usize) -> Option<Vec3> {
-    let ob = stall(world)?;
-    let r = ItemKind::Cabbage.build().0.y;
-    Some(ob.centre + ob.dir_to_world(Vec3::new(-0.45 + 0.3 * slot as f32, 0.0, 0.06)) + Vec3::Y * (ob.half.y + r))
 }
 
 /// In front of a stall by the cabbage in this place, with elbow room for

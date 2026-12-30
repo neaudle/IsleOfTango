@@ -162,7 +162,7 @@ pub(super) fn against(ball: &mut Item, radius: f32, other: &mut Item, dt: f32) {
     };
     let delta = ball.pos - other.pos;
     let distance = delta.length();
-    if let Some(r) = other.kind.round() {
+    if let Some(r) = other.round() {
         // A rolling ball has no corners. Neither its orientation nor
         // which ball came first in the list should steer a collision.
         let depth = radius + r - distance;

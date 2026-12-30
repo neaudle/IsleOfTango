@@ -96,6 +96,8 @@ pub enum Balk {
     Blocked,
     Wide,
     Heavy,
+    /// Not ripe, and still holding on to the ground.
+    Rooted,
 }
 
 fn wrap(a: f32) -> f32 {
