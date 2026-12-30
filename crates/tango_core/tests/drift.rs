@@ -146,7 +146,7 @@ fn charge(speed: f32, hour: f64) -> (Game, bool) {
     run_until(&mut game, IDLE, 1.0, |_, _| false);
     game.events.clear();
     game.rover.vel = tango_core::glam::Vec3::new(0.0, game.rover.vel.y, speed);
-    let push = Controls { throttle: if speed > 1.0 { 1.0 } else { 0.1 }, handbrake: false, ..IDLE };
+    let push = Controls { throttle: if speed > 1.0 { 1.0 } else { 0.04 }, handbrake: false, ..IDLE };
     let loose = run_until(&mut game, push, 2.5, |_, seen| seen.iter().any(|e| matches!(e, DriftEvent::Dislodged(_))));
     (game, loose)
 }

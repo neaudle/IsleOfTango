@@ -214,8 +214,13 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
     let holding = arm.held.is_some();
     let (gripping, bite) = (arm.held.is_some() || arm.bite.is_some() || arm.closed, arm.bite.is_some());
     let chomping = play.chomping();
+    // Nobody turns a load over in the claw on the move, and anybody might
+    // want to go faster.
+    let turning = chomping && holding && play.game.rover.vel.length() < 1.0;
     // The shoulders work whatever is in hand: the hold, the claw or the
-    // boom. With nothing there the left one, held, calls for a tow.
+    // boom. With nothing there the right one is boost, and the left one,
+    // held, calls for a tow. A stick is easily clicked by a hand that is
+    // steering, so nothing is on the left one.
     match b {
         Btn::A => Act::Mouse(if gripping && !chomping { MouseButton::Right } else { MouseButton::Left }),
         Btn::B if play.look.is_some() && play.game.rover.vel.length() < 0.3 => Act::Key(Escape),
@@ -225,20 +230,20 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
         Btn::Lb if bite => Act::Key(KeyF),
         Btn::Rb if bite => Act::Key(KeyR),
         Btn::Lb if chomping && holding => Act::Key(KeyZ),
-        Btn::Rb if chomping && holding => Act::Key(KeyX),
+        Btn::Rb if turning => Act::Key(KeyX),
         Btn::Lb if play.mouse_arm => Act::Key(KeyF),
         Btn::Rb if play.mouse_arm => Act::Key(KeyR),
         Btn::Lb => Act::Key(Backspace),
-        Btn::Rb if play.cam == CamMode::Mount => Act::Key(KeyK),
+        Btn::Rb => Act::Key(ShiftLeft),
         Btn::View => Act::Key(KeyM),
-        Btn::L3 => Act::Key(KeyV),
+        Btn::R3 if play.cam == CamMode::Mount => Act::Key(KeyK),
         Btn::R3 => Act::Mouse(MouseButton::Middle),
         Btn::Left if play.mouse_arm => Act::Key(KeyZ),
         Btn::Right if play.mouse_arm => Act::Key(KeyX),
         Btn::Up => Act::Key(KeyH),
         Btn::Down if play.game.rover.tipped() || play.game.rover.flooded => Act::Key(Backspace),
         Btn::Down => Act::Key(Enter),
-        Btn::Left => Act::Key(KeyY),
+        Btn::Left => Act::Key(KeyV),
         Btn::Right => Act::Key(Tab),
         _ => Act::None,
     }
@@ -381,6 +386,7 @@ impl Pad {
             ("{RB}", "RB", "R1"),
             ("{LT}", "LT", "L2"),
             ("{RT}", "RT", "R2"),
+            ("{R3}", "RS", "R3"),
             ("{VIEW}", "VIEW", "CREATE"),
             ("{MENU}", "MENU", "OPTIONS"),
         ]

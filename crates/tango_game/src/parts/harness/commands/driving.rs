@@ -30,10 +30,11 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             play.game.toggle_lights();
             Ok(("Lamp switch pressed.".into(), 0.2))
         }
-        "gear" => {
-            let drive = &mut play.game.rover.drive;
-            drive.cycle();
-            Ok((format!("Drive set to {:?}.", drive.mode), 0.2))
+        "boost" => {
+            // Held down, or let go again with `boost off`.
+            let held = cmd.word(1) != Some("off");
+            play.game.rover.drive.boost = held;
+            Ok((format!("Boost {}.", if held { "held" } else { "let go" }), 0.2))
         }
         "battery" => {
             // A tool: the pack run down (or up) to this many percent.

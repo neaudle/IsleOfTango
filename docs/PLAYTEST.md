@@ -42,11 +42,13 @@ moving their code: equal output means those scenes played out the same. It
 counts the activities that came up, so check that yours is among them. `cost`
 times making the island, asking about the ground and a minute of play in
 several places. Run it before and after adding anything to the simulation.
-`roads` tries front drive and all four wheels on one road or on all of
-them. Run it after changing traction, tyres or a road's line.
+`roads` tries the rover as it is and with all four wheels driven on one road or
+on all of them. Run it after changing traction, tyres or a road's line.
 `handling` leans the rover flat out on every surface and slope, `corner` clips
 the depot's door, and `rash` makes 320 careless departures and lists the ones
 that went over, with what was near. `rash 27` tells one of them step by step.
+`feel` times getting away, stopping and turning on each surface, with and
+without boost: run it before and after touching the drive or the tyres.
 `ledges` lists every place by a road where the ground drops with no width at all.
 Run it after changing any rule that digs or banks the land.
 
@@ -151,7 +153,7 @@ testing whether a player can actually reach or perform it.
 - `throttle V`, `steer V` hold values from −1 to 1. `brake` applies the
   handbrake. `stop` releases controls and cancels the driver.
   `recover` requests recovery.
-- `lights` and `gear` work the lamps and the drive mode.
+- `lights` works the lamps. `boost` holds boost on and `boost off` lets it go.
   `nod`, `wiggle`, `flash` perform gestures. Check `face.gesture` in the rover report.
 - `arm SWING LIFT` uses degrees. `boom V` and `wrist V` use −1 to 1.
   These take the arm in hand, away from
@@ -167,7 +169,7 @@ testing whether a player can actually reach or perform it.
   While a pad is connected it has the throttle: `forward` and `throttle` do
   nothing, so drive with `pad rt 1`.
   Buttons are `a b x y lb rb view menu l3 r3 up down left right`.
-  At the wheel `up` works the lamps, `down` the hitch, `left` the drive mode and `right` waits.
+  At the wheel `up` works the lamps, `down` the hitch, `left` the camera and `right` waits. `rb` is boost while it is held.
   With nothing in the claw, `pad hold lb` calls for recovery.
 
 ### Equipment and test conditions

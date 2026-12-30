@@ -7,8 +7,8 @@
 //! (`<Q>`), wherever the player has put it since. Keys are swapped here,
 //! before anything reads them, so nothing else needs to know.
 //!
-//! Shift, Ctrl, Alt and Escape stay where they are: they are the way back
-//! out, or are held along with other keys.
+//! Alt and Escape stay where they are: one is held along with the mouse, and
+//! the other is the way back out.
 
 use bevy::prelude::*;
 
@@ -21,7 +21,7 @@ const NAMES: &[(KeyCode, &str)] = {
         (KeyJ, "J"), (KeyK, "K"), (KeyL, "L"), (KeyM, "M"), (KeyN, "N"), (KeyO, "O"), (KeyP, "P"), (KeyQ, "Q"), (KeyR, "R"),
         (KeyS, "S"), (KeyT, "T"), (KeyU, "U"), (KeyV, "V"), (KeyW, "W"), (KeyX, "X"), (KeyY, "Y"), (KeyZ, "Z"),
         (Digit0, "0"), (Digit1, "1"), (Digit2, "2"), (Digit3, "3"), (Digit4, "4"), (Digit5, "5"), (Digit6, "6"), (Digit7, "7"), (Digit8, "8"), (Digit9, "9"),
-        (Space, "SPACE"), (Enter, "ENTER"), (Tab, "TAB"), (Backspace, "BACKSPACE"),
+        (Space, "SPACE"), (ShiftLeft, "SHIFT"), (ControlLeft, "CTRL"), (Enter, "ENTER"), (Tab, "TAB"), (Backspace, "BACKSPACE"),
         (Minus, "-"), (Equal, "+"), (BracketLeft, "["), (BracketRight, "]"), (Semicolon, ";"), (Quote, "'"), (Backquote, "`"),
         (Backslash, "\\"), (IntlBackslash, "ISO\\"), (Comma, ","), (Period, "."), (Slash, "/"),
         (ArrowUp, "UP"), (ArrowDown, "DOWN"), (ArrowLeft, "LEFT"), (ArrowRight, "RIGHT"),
@@ -34,10 +34,10 @@ const NAMES: &[(KeyCode, &str)] = {
 };
 
 /// The controls that can be moved, by the keys they are on to begin with.
-pub(crate) const CONTROLS: [KeyCode; 25] = {
+pub(crate) const CONTROLS: [KeyCode; 26] = {
     use KeyCode::*;
     [
-        KeyW, KeyA, KeyS, KeyD, Space, KeyY, KeyH, KeyQ, KeyR, KeyF, KeyZ, KeyX,
+        KeyW, KeyA, KeyS, KeyD, ShiftLeft, ControlLeft, Space, KeyH, KeyQ, KeyR, KeyF, KeyZ, KeyX,
         Backspace, Enter, KeyV, KeyC, KeyJ, KeyK, KeyI, KeyN, KeyM, Tab, KeyP, F6, F9,
     ]
 };
@@ -186,7 +186,7 @@ mod tests {
         assert!(map.put(F6, Backquote));
         assert_eq!((map.does(Backquote), map.does(F6)), (Some(F6), None), "the key it left does nothing");
         assert_eq!(map.print("<Q> <F>  [<F6>] <9 m <ESC>"), "F Q  [`] <9 m <ESC>");
-        for fixed in [Escape, ShiftLeft, ControlLeft] {
+        for fixed in [Escape, AltLeft] {
             assert!(!map.put(KeyQ, fixed) && !map.put(fixed, KeyQ) && map.does(fixed) == Some(fixed));
         }
         assert!(map.put(KeyQ, KeyQ) && map.put(F6, F6));

@@ -145,7 +145,7 @@ fn a_wall_between_them_hides_it() {
 #[test]
 fn crept_up_against_they_give_ground_a_step_at_a_time() {
     let mut game = meet("Maro", BEHIND * 1.1, 0.5);
-    let tale = watch(&mut game, Controls { throttle: 0.12, ..IDLE }, 5.0);
+    let tale = watch(&mut game, Controls { throttle: 0.06, ..IDLE }, 5.0);
     assert!(tale.steps >= 1 && tale.moved > 0.1 && !tale.fell && !tale.hit, "{tale:?}");
     assert!(tale.slid < 0.05, "{tale:?}");
     assert!(game.people[0].at().distance(game.rover.pos.xz()) > 0.35, "it went through him");

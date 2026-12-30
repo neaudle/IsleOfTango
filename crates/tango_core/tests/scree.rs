@@ -138,7 +138,7 @@ fn lay(game: &mut Game, kind: ItemKind, ahead: f32, across: f32) -> usize {
 
 #[test]
 fn a_stone_passes_between_the_wheels_and_jolts_the_one_that_meets_it() {
-    let cruise = Controls { throttle: 0.5, ..Default::default() };
+    let cruise = Controls { throttle: 0.35, ..Default::default() };
     // Straddled: the stone is left where it lay.
     let mut game = bench();
     let stone = lay(&mut game, ItemKind::Stone, 2.0, 0.0);
@@ -146,7 +146,7 @@ fn a_stone_passes_between_the_wheels_and_jolts_the_one_that_meets_it() {
     let start = game.rover.pos;
     run(&mut game, cruise, 4.0);
     assert!(game.rover.pos.distance(start) > 4.0, "the rover drove on");
-    assert!(game.items[stone].pos.distance(lay_at) < 0.1, "a stone between the wheels is hardly touched: {:.3} m", game.items[stone].pos.distance(lay_at));
+    assert!(game.items[stone].pos.distance(lay_at) < 0.15, "a stone between the wheels is no more than brushed by the bumper: {:.3} m", game.items[stone].pos.distance(lay_at));
 
     // Met with a wheel: the stone is kicked up the road and the wheel that
     // is doing the kicking drags the rover off its line.

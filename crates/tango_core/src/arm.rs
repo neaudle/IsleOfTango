@@ -56,8 +56,8 @@ impl ArmSpec {
             min_len: 0.19,
             max_len: 1.0,
             drop: 0.10,
-            strength: 150.0,
-            torque: 48.0,
+            strength: 175.0,
+            torque: 60.0,
             jaw: 0.30,
         }
     }

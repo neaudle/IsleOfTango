@@ -434,7 +434,7 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Carrying => carried.map_or("Carrying something.".to_string(), |c| format!("Carrying {c}.")),
         Doing::Setting(_) => carried.map_or("Setting something down.".to_string(), |c| format!("Setting {c} down.")),
         Doing::Thanking(_) => "Pleased with what just arrived.".into(),
-        Doing::ToRover | Doing::Righting(_) => "Setting a tipped cooler back on its wheels.".into(),
+        Doing::ToRover | Doing::Righting(_) => "Setting a tipped rover back on its wheels.".into(),
         Doing::Pause(_) => "Stopped to look.".into(),
         Doing::Rowing => "Out on the bay in the skiff, with the paddle that came back from the tarn.".into(),
         Doing::Boarding(_) | Doing::Aboard | Doing::Alighting(_) | Doing::ToRope | Doing::Roping(_) => format!("{}.", cap(&p.lift_line().unwrap_or("on the truck".into()))),
@@ -491,7 +491,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
         Subject::Rover => {
             let r = &game.rover;
             card.title = "Your rover".into();
-            card.kind = "A cooler on four wheels with a small arm".into();
+            card.kind = "An open frame on four fat tyres, with a small arm at the front".into();
             card.now.push(format!("{:.1} km on the clock. Battery {:.0}%{}.", r.odometer / 1000.0, r.charge() * 100.0, if game.charging { ", charging" } else { "" }));
             card.now.push(format!("Drive {:.0}\u{00b0}C. {:.1} V.", r.drive.temperature(), r.volts));
             if r.volts < crate::power::WEAK {
@@ -1153,7 +1153,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             };
             card.now.push(format!("{:.0} cm at the ford {trend}", burn.ford_depth(ford) * 100.0));
             let belly = game.rover.spec.ride_height() - game.rover.spec.body_half.y + game.rover.spec.body_offset.y;
-            card.now.push(format!("Your cooler's belly rides {:.0} cm off the ground", belly * 100.0));
+            card.now.push(format!("Your rover's belly rides {:.0} cm off the ground", belly * 100.0));
             card.about.push("Water under the belly only wets the wheels. Water over it pushes on the tub, and pushes harder the faster it runs.".into());
         }
         Look::Mast => {

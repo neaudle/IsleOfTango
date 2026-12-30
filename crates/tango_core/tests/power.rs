@@ -8,7 +8,7 @@ use std::sync::Arc;
 use tango_core::game::Game;
 use tango_core::glam::Vec2;
 use tango_core::power::{OWN_WH, WEAK};
-use tango_core::rover::{Controls, DriveMode};
+use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
 const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
@@ -21,9 +21,9 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
 }
 
 /// At the foot of a steep grass bank, nose uphill.
-fn hill(charge: f32, mode: DriveMode) -> Game {
+fn hill(charge: f32, boost: bool) -> Game {
     let mut game = crate::all_wheels(Game::in_world(Arc::new(World::bench(Surface::Grass, 0.0, -0.25)), Vec2::splat(1000.0), 0.0));
-    game.rover.drive.mode = mode;
+    game.rover.drive.boost = boost;
     game.rover.battery_wh = charge * game.rover.spec.battery_wh;
     game
 }
@@ -36,8 +36,8 @@ fn climbed(game: &mut Game) -> f32 {
 
 #[test]
 fn an_ordinary_drive_on_a_fair_charge_never_notices_the_voltage() {
-    let mut full = hill(1.0, DriveMode::Normal);
-    let mut half = hill(0.5, DriveMode::Normal);
+    let mut full = hill(1.0, false);
+    let mut half = hill(0.5, false);
     let (a, b) = (climbed(&mut full), climbed(&mut half));
     assert!((a - b).abs() < 0.02 * a, "{a} m up on a full battery, {b} on half");
     assert_eq!(half.rover.rail, 1.0);
@@ -45,8 +45,8 @@ fn an_ordinary_drive_on_a_fair_charge_never_notices_the_voltage() {
 
 #[test]
 fn boost_on_a_low_battery_sags_until_it_eases_off() {
-    let mut fresh = hill(1.0, DriveMode::Boost);
-    let mut low = hill(0.15, DriveMode::Boost);
+    let mut fresh = hill(1.0, true);
+    let mut low = hill(0.1, true);
     let [best, worst] = [&mut fresh, &mut low].map(climbed);
     assert!(low.rover.volts < WEAK && low.rover.power_w > low.rover.budget(), "{} V", low.rover.volts);
     assert!(worst < 0.8 * best, "{best} m fresh, {worst} low");
@@ -57,20 +57,21 @@ fn boost_on_a_low_battery_sags_until_it_eases_off() {
 
 #[test]
 fn boost_by_lamplight_on_a_low_battery_dims_the_lamps_with_nothing_else_running() {
-    let fed = |mode| {
-        let mut game = hill(0.12, mode);
+    let fed = |boost, throttle| {
+        let mut game = hill(0.12, boost);
         game.clock = 0.0;
-        run(&mut game, GO, 3.0);
+        let go = Controls { throttle, ..GO };
+        run(&mut game, go, 3.0);
         assert!(game.rover.lamps(game.light()).0);
         let lit = game.rover.rail;
         game.toggle_lights();
-        run(&mut game, GO, 1.0);
+        run(&mut game, go, 1.0);
         (lit, game.rover.rail)
     };
-    let (lit, dark) = fed(DriveMode::Boost);
+    let (lit, dark) = fed(true, 1.0);
     assert!(lit < 0.85 && dark > 0.97, "fed {lit} with the lamps on, {dark} off");
-    // Crawl leaves enough for both.
-    assert_eq!(fed(DriveMode::Crawl), (1.0, 1.0));
+    // A light foot leaves enough for both.
+    assert_eq!(fed(false, 0.15), (1.0, 1.0));
 }
 
 #[test]

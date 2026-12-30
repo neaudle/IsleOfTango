@@ -205,9 +205,23 @@ fn the_d_pad_and_a_shoulder_work_the_rest_of_the_rover() {
     let lit = play(&app).game.lights_asked();
     press(&mut app, Btn::Up);
     assert_ne!(play(&app).game.lights_asked(), lit);
-    let mode = play(&app).game.rover.drive.mode;
-    press(&mut app, Btn::Left);
-    assert_ne!(play(&app).game.rover.drive.mode, mode);
+    press(&mut app, Btn::L3);
+    assert!(play(&app).cam == CamMode::Chase, "a thumb that leans on the stick changes nothing");
+    for cam in [CamMode::Mount, CamMode::Chase] {
+        press(&mut app, Btn::Left);
+        assert!(play(&app).cam == cam);
+    }
+    let boost = |app: &App| play(app).game.rover.drive.boost;
+    with(&mut app, 2, |raw| {
+        raw.rt = 1.0;
+        raw.set(Btn::Rb, true);
+    });
+    assert!(boost(&app));
+    with(&mut app, 2, |raw| {
+        raw.rt = 0.0;
+        raw.set(Btn::Rb, false);
+    });
+    assert!(!boost(&app));
     let clock = play(&app).game.clock;
     with(&mut app, 120, |raw| raw.set(Btn::Lb, true));
     assert!(play(&app).game.clock - clock > 1800.0, "held, it calls for a tow");

@@ -101,7 +101,8 @@ fn a_cooler_at_speed_goes_through_the_boards_and_one_at_a_crawl_does_not() {
             break;
         }
     }
-    assert_eq!(game.holes.len(), 1, "flat out from fifteen metres takes the boards out (reached {:.1} m/s)", fastest);
+    let end = game.world.obstacles[ob].to_local(game.rover.pos);
+    assert_eq!(game.holes.len(), 1, "flat out from fifteen metres takes the boards out (reached {fastest:.1} m/s, ended {end:.1} from the middle of it, {:.1})", game.world.obstacles[ob].half);
     let hole = game.holes[0];
     assert_eq!((hole.ob, hole.face), (ob, face));
     assert!(hole.kmh >= walls::BREAK * 3.6, "{}", hole.kmh);

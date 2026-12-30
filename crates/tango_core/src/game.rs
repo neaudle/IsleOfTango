@@ -129,7 +129,7 @@ macro_rules! sections {
             /// on one island do not drive in each other's ruts.
             pub fn in_world(world: Arc<World>, at: Vec2, heading: f32) -> Game {
                 let world = Arc::new(world.apart());
-                let rover = Rover::parked(RoverSpec::cooler(), &world, at, heading);
+                let rover = Rover::parked(RoverSpec::starter(), &world, at, heading);
                 // Day 3, 12:20.
                 let clock: f64 = 5060.0 * 60.0;
                 world.set_tide(crate::tide::level(clock));
@@ -423,11 +423,10 @@ impl Game {
         self.hitch.let_go();
         let battery = self.rover.battery_wh;
         let odometer = self.rover.odometer;
-        let drive = self.rover.drive;
         let glass = std::mem::take(&mut self.rover.glass);
         let head_override = self.rover.head_override;
+        // The drive has cooled during the tow.
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
-        self.rover.drive.mode = drive.mode; // Cooled during the tow.
         self.rover.glass = glass;
         self.rover.head_override = head_override;
         self.rover.battery_wh = if battery.is_finite() { battery } else { 0.0 };
@@ -519,8 +518,11 @@ impl Driver {
         let remaining = to.length() + (self.path.len() - self.next - 1) as f32 * 4.0;
         let ease_in = if self.precise { 0.25 + remaining * 0.9 } else { 0.8 + remaining * 0.6 };
         let want = (self.cruise * (1.0 - 0.65 * off.abs().min(1.0))).min(ease_in);
+        // The pedal asks for a speed: as much as that takes, and a little
+        // more or less to make up what is missing.
+        let top = rover.spec.free_speed * rover.spec.wheel_radius;
         Controls {
-            throttle: ((want - speed) * 0.9).clamp(-1.0, 1.0),
+            throttle: (want / top + (want - speed) * 0.5).clamp(-1.0, 1.0),
             steer: (off * 2.4).clamp(-1.0, 1.0),
             ..Default::default()
         }

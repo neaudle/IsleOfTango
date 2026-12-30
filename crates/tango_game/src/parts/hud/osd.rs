@@ -7,7 +7,7 @@
 //! The speed is counted at the wheels. A reading turns amber as it means trouble.
 
 use super::*;
-use tango_core::rover::{Drive, DriveMode, Rover};
+use tango_core::rover::{Drive, Rover};
 
 /// How far the readings reach from the corner, before scaling.
 const SIZE: V2 = V2::new(270.0, 84.0);
@@ -56,21 +56,18 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
         items.iter().fold(0.0, |x, (text, warn)| word(x, y, 15.0, text, *warn) + 16.0);
     };
 
-    let crawl = rover.drive.mode == DriveMode::Crawl;
     // A rover at rest still trembles on its springs.
-    let kmh = Some(rover.counted_kmh()).filter(|kmh| kmh.abs() >= 0.05).unwrap_or(0.0);
-    let speed = if crawl { format!("{kmh:.1}") } else { format!("{:>2}", kmh.round() as i32) };
-    word(0.0, 40.0, 32.0, &speed, false);
+    let kmh = Some(rover.counted_kmh()).filter(|kmh| kmh.abs() >= 0.5).unwrap_or(0.0);
+    word(0.0, 40.0, 32.0, &format!("{:>2}", kmh.round() as i32), false);
     // Clear of three figures, so it never moves.
     word(66.0, 36.0, 15.0, "km/h", false);
-    let limited = rover.drive.limited();
-    let mode = match rover.drive.mode {
-        _ if limited => "LIMIT",
-        DriveMode::Crawl => "CRAWL",
-        DriveMode::Normal => "DRIVE",
-        DriveMode::Boost => "BOOST",
-    };
-    row(62.0, &[(mode.to_owned(), limited), (footing(rover), false)]);
+    // Beside the speed, and only while there is something to say.
+    if rover.drive.limited() {
+        word(112.0, 36.0, 15.0, "TOO HOT TO BOOST", true);
+    } else if rover.drive.boosting() {
+        word(112.0, 36.0, 15.0, "BOOST", false);
+    }
+    row(62.0, &[(footing(rover), false)]);
 
     let (charge, hot) = (rover.charge() * 100.0, rover.drive.temperature());
     let state = [
@@ -84,7 +81,7 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
 #[test]
 fn a_verge_reads_as_both_its_surfaces() {
     use tango_core::{rover::RoverSpec, world::Surface};
-    let mut rover = Rover::parked(RoverSpec::cooler(), &World::bench(Surface::Mud, 0.0, 0.0), Vec2::splat(1000.0), 0.0);
+    let mut rover = Rover::parked(RoverSpec::starter(), &World::bench(Surface::Mud, 0.0, 0.0), Vec2::splat(1000.0), 0.0);
     for w in &mut rover.wheels {
         (w.grounded, w.surface) = (true, Surface::Mud);
     }

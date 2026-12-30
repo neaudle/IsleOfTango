@@ -162,7 +162,8 @@ pub(crate) fn roll(it: &Item, grip: &mut [Vec3; 4], world: &World, dt: f32, mut 
 /// The hook under the rover's tail, in its own frame.
 pub fn hook_local(rover: &Rover) -> Vec3 {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
-    o + Vec3::new(0.0, -h.y + 0.025, h.z + 0.05)
+    // On a drop plate, as far off the road as a wagon's ring is.
+    Vec3::new(o.x, 0.115 - rover.spec.ride_height(), o.z + h.z + 0.05)
 }
 
 pub fn hook(rover: &Rover) -> Vec3 {

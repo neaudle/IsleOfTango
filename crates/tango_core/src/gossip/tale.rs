@@ -254,7 +254,7 @@ impl Game {
             3 if funny => one_of(&["Didn't make a fuss. It never does.", "And you know what? Off it goes again.", "I didn't know where to look."]),
             3 => one_of(&["Never says a word about it, either.", "You'd miss it if it wasn't there.", "And nobody even had to ask twice."]),
             _ if tale.look.is_some() => "And there it is! Look! At the window!".into(),
-            _ if about_rover(&e.deed) => "So here's to that little cooler.".into(),
+            _ if about_rover(&e.deed) => "So here's to that little rover.".into(),
             _ => "So here's to that.".into(),
         })
     }

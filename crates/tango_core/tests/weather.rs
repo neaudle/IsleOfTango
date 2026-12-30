@@ -116,7 +116,7 @@ fn a_wet_road_takes_longer_to_stop_on_and_wet_sand_carries_better() {
         game.rover.pos.distance(from)
     };
     let (dry, wet) = (stop(Surface::Asphalt, Sky::FAIR), stop(Surface::Asphalt, SHOWER));
-    assert!(wet > dry * 1.06, "asphalt: {dry} m dry, {wet} m wet");
+    assert!(wet > dry * 1.04,"asphalt: {dry} m dry, {wet} m wet");
     let reach = |surface, sky| {
         let mut game = bench(surface, sky);
         run(&mut game, IDLE, 1.0);

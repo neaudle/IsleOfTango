@@ -71,7 +71,6 @@ fn glance(play: &Play, desk: &Desk, working: bool, habit: &mut Habit) -> bool {
 
 /// Everything on the rover that is thrown, clicked or let go with one tap.
 fn switches(play: &mut Play, desk: &Desk) {
-    if desk.tapped(KeyCode::KeyY) { play.game.rover.drive.cycle(); }
     if desk.tapped(KeyCode::KeyH) { play.game.toggle_lights(); }
     // The pin of the tail hook.
     if desk.tapped(KeyCode::Enter) {
@@ -94,6 +93,9 @@ fn look(play: &mut Play, desk: &Desk, working: bool, looking: bool, mounted: boo
     }
 }
 
+/// How far down the pedal goes with the key for going gently: a brisk walk.
+const GENTLY: f32 = 0.2;
+
 /// What is held down for as long as it is wanted.
 fn pedals(play: &mut Play, desk: &Desk, working: bool) {
     // On the open map the driving keys are the map's.
@@ -103,8 +105,12 @@ fn pedals(play: &mut Play, desk: &Desk, working: bool) {
     }
     // In a panel the sticks are busy with the panel.
     let (steer, gas, brake) = if working { (play.pad.steer, play.pad.gas, play.pad.brake) } else { (0.0, 0.0, 0.0) };
+    // A key is all or nothing, so one beside it stands in for a light foot.
+    let foot = if desk.either(KeyCode::ControlLeft, KeyCode::ControlRight) { GENTLY } else { 1.0 };
+    let throttle = (desk.ahead() * foot + gas - brake).clamp(-1.0, 1.0);
+    play.game.rover.drive.boost = working && throttle != 0.0 && desk.either(KeyCode::ShiftLeft, KeyCode::ShiftRight);
     play.held = Controls {
-        throttle: (desk.ahead() + gas - brake).clamp(-1.0, 1.0),
+        throttle,
         steer: (desk.across() + steer).clamp(-1.0, 1.0),
         handbrake: desk.keys.pressed(KeyCode::Space),
         wrist: desk.axis(KeyCode::KeyX, KeyCode::KeyZ),

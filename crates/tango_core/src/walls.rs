@@ -604,6 +604,6 @@ pub fn card(game: &Game, ob: usize, card: &mut Card) {
         if let Some(k) = keeper(&game.world, &game.people, o) {
             card.about.push(format!("{} looks after it.", cap(&who(game, k))));
         }
-        card.about.push("The boards are thin and old. They would not stop a cooler going at any speed.".into());
+        card.about.push("The boards are thin and old. They would not stop a rover going at any speed.".into());
     }
 }

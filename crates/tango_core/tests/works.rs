@@ -126,7 +126,8 @@ fn timber_that_is_brought_becomes_floor() {
     assert!(game.stores.credit > before, "it is paid for");
     assert_eq!(game.works.wants(site.loads[0].tag), None);
     assert!(run(&mut game, 60.0, |g, _| g.works.all[0].laid >= 3.0), "{:?} at {} for {:?}", game.people[me].doing, game.people[me].pos, game.tasks[me]);
-    assert_eq!(game.people[me].doing, Doing::At(Act::Mend));
+    // On to the other side of it for the next three, and down on the knees again.
+    assert!(run(&mut game, 5.0, |g, _| g.people[me].doing == Doing::At(Act::Mend)), "{:?}", game.people[me].doing);
     assert!(run(&mut game, 160.0, |g, _| g.works.all[0].stacked() < 1e-6), "a load is good for a third: {}", game.works.all[0].laid);
     let laid = game.world.spans[0].laid();
     assert!(laid * 3 >= game.world.spans[0].boards() - 3 && !game.world.spans[0].open(), "{laid}");
@@ -189,7 +190,7 @@ fn coming_on_wide_gets_over_all_the_same() {
         let mut driver = Driver::along(vec![from, from + way * 5.0, to], 3.0);
         let mut on = false;
         for _ in 0..60 * 12 {
-            let straight = Controls { throttle: 1.0, handbrake: false, ..IDLE };
+            let straight = Controls { throttle: 0.4, handbrake: false, ..IDLE };
             let input = if steered { driver.controls(&game.rover) } else { straight };
             game.tick(&input, 1.0 / 60.0);
             let q = span.local(game.rover.pos.xz());

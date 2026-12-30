@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Which roads a rover can drive end to end by itself with its drive on the
-//! front axle, on the back one, and with the second drive on as well.
+//! Which roads a rover can drive end to end by itself, both ways, as it comes
+//! and with all four wheels driven.
 //!
 //! cargo run --release --offline -p tango_core --example roads -- [road] [from m] [length m]
 //!
@@ -45,7 +45,7 @@ fn main() {
                 }
             }
             for back in [false, true] {
-                for turns in ["front", "all four"] {
+                for turns in ["stock", "all four"] {
                     let world = world.clone();
                     let mut path = cut.clone();
                     if back {

@@ -254,7 +254,7 @@ mod tests {
     #[test]
     fn moving_pads_track_the_simulated_grip_and_sleeves_overlap() {
         let island = Island::bench(Surface::Asphalt, 0.0, 0.0);
-        let rover = Rover::parked(RoverSpec::cooler(), &island, Vec2::splat(1000.0), 0.0);
+        let rover = Rover::parked(RoverSpec::starter(), &island, Vec2::splat(1000.0), 0.0);
         let mut arm = Arm::stock(&rover);
         arm.swing = 1.2;
         arm.wrist = -0.7;

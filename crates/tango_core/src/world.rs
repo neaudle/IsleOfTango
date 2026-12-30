@@ -98,7 +98,7 @@ impl Surface {
             Surface::Sand => 0.16,
             Surface::Rock => 0.03,
             Surface::Snow => 0.12,
-            Surface::Water => 0.2,
+            Surface::Water => 0.14,
             Surface::Deck => 0.02,
         }
     }

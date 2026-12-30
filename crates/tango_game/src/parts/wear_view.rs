@@ -7,13 +7,13 @@
 //! things people have fixed to it. All of it is drawn from the game's own
 //! record, so it is the same machine after a save and in every view.
 
-use crate::chassis_view::{BAY, WAIST, DECK, LID, cowl, flank, tub_front};
+use crate::chassis_view::{LID, SLUNG, UPPER, cowl, flank, tub_front};
 use crate::scene::srgb;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::FRAC_PI_2;
 use tango_core::noise::{noise, rand01};
 use tango_core::rover::RoverSpec;
 use tango_core::wear::{KEEPSAKES, Keepsake};
@@ -99,31 +99,23 @@ pub fn install(
         perceptual_roughness: 0.97,
         ..default()
     });
-    // One sheet a hair off each panel below the lid: the tray, the cowl
-    // and the flanks between the wheels, right down to the sills.
-    let tall = h.y * 2.0 - LID - DECK;
-    let y = o.y + (DECK - LID) * 0.5;
+    // One sheet a hair off whatever catches it: the upper rails, the sides of
+    // the cowl, and the battery and the box slung between the wheels.
+    let [out, thick, tall] = UPPER;
+    let rail = out + thick * 0.5 + 0.0025;
+    let y = o.y + h.y - LID - tall * 0.5;
     let front = tub_front(spec);
-    let off = 0.0048;
-    let sheets = [
-        (h.z - front, Vec3::new(h.x + off, y, BAY * 0.5), FRAC_PI_2),
-        (h.z - front, Vec3::new(-h.x - off, y, BAY * 0.5), -FRAC_PI_2),
-        (h.x * 2.0, Vec3::new(0.0, y, h.z + off), 0.0),
-    ];
-    let (wide, [fore, aft], side) = (cowl(spec), WAIST, flank(spec));
-    let cowl = h.y * 2.0 - DECK - 0.006;
-    let up = o.y - h.y + DECK + cowl * 0.5;
-    let (nose, middle) = (front + h.z - 0.016, (fore + aft) * 0.5);
-    let flank = DECK - 0.012;
-    let low = o.y - h.y + 0.012 + flank * 0.5;
-    let sheets = sheets.map(|(wide, at, turn)| (wide, tall, at, turn)).into_iter().chain([
-        (wide * 2.0, cowl, Vec3::new(0.0, up, -h.z - 0.001), PI),
-        (nose, cowl, Vec3::new(wide + off, up, front - 0.012 - nose * 0.5), FRAC_PI_2),
-        (nose, cowl, Vec3::new(-wide - off, up, front - 0.012 - nose * 0.5), -FRAC_PI_2),
-        // On the right it lies on the battery, inside its niche.
-        (aft - fore - 0.032, flank - 0.022, Vec3::new(side - 0.0055, low, middle), FRAC_PI_2),
-        (aft - fore, flank, Vec3::new(-side - 0.0065, low, middle), -FRAC_PI_2),
-    ]);
+    let (wide, [fore, aft], side) = (cowl(spec) + 0.0025, SLUNG, flank(spec) + 0.004);
+    let nose = front + h.z - 0.05;
+    let (up, low) = (o.y + h.y - 0.047, o.y - h.y + 0.068);
+    let sheets = [-1.0, 1.0].into_iter().flat_map(|sx| {
+        let turn = sx * FRAC_PI_2;
+        [
+            (h.z - front, tall, Vec3::new(sx * rail, y, (h.z + front) * 0.5), turn),
+            (nose, 0.066, Vec3::new(sx * wide, up, front - 0.008 - nose * 0.5), turn),
+            (aft - fore - 0.02, 0.09, Vec3::new(sx * side, low, (fore + aft) * 0.5), turn),
+        ]
+    });
     for (wide, tall, at, turn) in sheets {
         commands.spawn((
             ChildOf(root),
@@ -343,13 +335,13 @@ fn sync(
             let dir = (along * tilt.cos() + across * tilt.sin()).normalize();
             let centre = at + normal * 0.0056 + across * ((k as f32 - 1.0) * 0.014 + (r(3) - 0.5) * 0.006) + along * (r(4) - 0.5) * 0.03;
             // Keep it on the panel it belongs to. At the nose what gets
-            // hit first is the bumper across the rails.
+            // hit first is the low bar of the bumper.
             let centre = if normal.z < 0.0 {
-                Vec3::new(centre.x.clamp(o.x - h.x, o.x + h.x), o.y - h.y + 0.02 + (k as f32 - 1.0) * 0.01, o.z - h.z - 0.051)
+                Vec3::new(centre.x.clamp(o.x - 0.1, o.x + 0.1), o.y - h.y - 0.005 + (k as f32 - 1.0) * 0.006, o.z - h.z - 0.0345)
             } else {
                 Vec3::new(
                     centre.x.clamp(o.x - h.x - 0.006, o.x + h.x + 0.006),
-                    centre.y.clamp(o.y - h.y + DECK + 0.008, o.y + h.y + 0.006),
+                    centre.y.clamp(o.y + h.y - LID, o.y + h.y + 0.006),
                     centre.z.clamp(o.z + tub_front(spec) + 0.03, o.z + h.z + 0.006),
                 )
             };
