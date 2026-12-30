@@ -5,8 +5,8 @@
 //! The animal under the clothes: slim above, heavy in the haunch, up on its
 //! toes, with fur that pales underneath and darkens towards the paws.
 
-use super::{Follows, NAPE, PELVIS, Rest, SPINE, dress, tail_radius};
-use crate::faces::sculpt::{Rgb, Skin, ball, carve, ease, hex, join, lock, taper};
+use super::{FAN, Follows, NAPE, PELVIS, Rest, SPINE, dress, tail_radius};
+use crate::faces::sculpt::{Rgb, Skin, ball, carve, ease, fin, hex, join, lock, taper};
 use crate::people_view::TAIL;
 use bevy::prelude::*;
 use std::f32::consts::TAU;
@@ -87,7 +87,7 @@ impl<'a> Form<'a> {
         let kind = match self.b.kind {
             Kind::Bear => 1.08,
             Kind::Canine => 1.0,
-            Kind::Dragon | Kind::Hare => 0.92,
+            Kind::Dragon | Kind::Hare | Kind::Fish => 0.92,
         };
         kind * if self.young { 1.12 } else { 1.0 }
     }
@@ -148,6 +148,11 @@ impl<'a> Form<'a> {
         let f = self.down_tail(p);
         let r = tail_radius(self.b, f);
         let off = p - self.r.tail - self.r.along_tail * self.r.trail * f;
+        if self.b.kind == Kind::Fish {
+            // Deeper than it is wide, the more so towards the fan.
+            let thin = 1.0 + 0.6 * f;
+            return ((off * Vec3::new(thin, 1.0, 1.0)).length() - r) * 0.8 / thin;
+        }
         let mut d = off.length() - r;
         if self.b.kind == Kind::Dragon {
             // Keeled along the back and nearly flat beneath.
@@ -195,7 +200,24 @@ impl<'a> Form<'a> {
         } else {
             0.0
         };
+        if b.kind == Kind::Fish {
+            // Dark over the back, a flush of colour along the side, pale beneath.
+            let f = self.down_tail(p);
+            let high = (p - r.tail - r.along_tail * r.trail * f).dot(self.ridge()) / tail_radius(b, f) + 0.06 * rough;
+            let flank = pale.lerp(mark, ease(-0.5, -0.38, high)).lerp(fur, ease(-0.05, 0.07, high));
+            colour = colour.lerp(flank, on_tail);
+        }
         let marked = match b.face.marking {
+            // Bars and flecks on a fish are dark, and stop short of the belly.
+            Marking::Stripes | Marking::Spots if b.kind == Kind::Fish => {
+                let on = if b.face.marking == Marking::Stripes {
+                    ease(0.2, 0.5, (self.down_tail(p) * 44.0 + 0.8 * rough).cos())
+                } else {
+                    ease(0.4, 0.5, ((p.x * 7.1 + p.z * 2.3).sin() * (p.y * 6.7 + p.x).sin() * (p.z * 7.3 - p.y * 2.1).sin()).abs())
+                };
+                colour = colour.lerp(paws, 0.85 * on * on_tail * ease(-0.25, 0.15, n.y));
+                0.0
+            }
             Marking::Stripes => {
                 let limb = ease(0.15, 0.5, (down * 15.0 + rough).cos()) * ease(1.0, 1.25, down);
                 let tail = ease(0.1, 0.45, (self.down_tail(p) * 38.0 + 1.6 * n.y).cos()) * on_tail * ease(-0.2, 0.2, n.y);
@@ -256,6 +278,9 @@ impl<'a> Form<'a> {
         skin.add(paws.copy().mirrored());
         skin.add(paws);
         skin.add(self.plume());
+        if b.kind == Kind::Fish {
+            skin.add(self.fins());
+        }
         // Whatever is well under the clothes is never seen.
         skin.without(|p| dress::top(self, p).min(dress::trousers(self, p)) < -0.05)
     }
@@ -270,6 +295,8 @@ impl<'a> Form<'a> {
             Kind::Bear => 0.9,
             Kind::Hare => 0.75,
             Kind::Dragon => 0.6,
+            // Scales.
+            Kind::Fish => return skin,
         };
         let sleeve = dress::sleeve(b);
         // Round the back of the wrist, lying along the hand.
@@ -331,15 +358,40 @@ impl<'a> Form<'a> {
                     skin.add(lock(root, root + r.along_tail * 0.45 + out * w * 0.8, root + r.along_tail * 1.15 + out * w * 0.5, 0.2, 0.5, out, hair * 0.7, hair));
                 }
             }
-            Kind::Bear | Kind::Hare => {}
+            Kind::Bear | Kind::Hare | Kind::Fish => {}
         }
         // A ruff that spills over the collar.
-        if b.kind != Kind::Dragon {
+        if !matches!(b.kind, Kind::Dragon | Kind::Fish) {
             for (j, x) in [-0.36f32, -0.13, 0.13, 0.36].into_iter().enumerate() {
                 let root = Vec3::new(x, 8.75, -0.44 + 0.5 * x * x);
                 let long = 0.5 + 0.16 * (j % 2) as f32;
                 skin.add(lock(root, root + Vec3::new(x * 0.3, -0.16, -0.24), root + Vec3::new(x * 0.4, -long, -0.3), 0.2, 0.5, Vec3::NEG_Z, pale, pale));
             }
+        }
+        skin
+    }
+
+    /// The fan on the end of a fish's tail, and the small fins before it.
+    fn fins(&self) -> Skin {
+        let (r, b, k) = (&self.r, self.b, self.k);
+        let mut skin = Skin::default();
+        let (up, on) = (self.ridge(), r.along_tail);
+        let (dark, bright) = (hex(b.fur).lerp(hex(b.paws), 0.6), hex(b.face.mark));
+        let end = r.tail + on * r.trail;
+        // Two broad lobes, shallowly forked.
+        let fan = |v: f32| {
+            let s = 2.0 * v - 1.0;
+            end + (on * (1.15 + 0.85 * s.abs().powf(1.6)) + up * s * FAN) * k
+        };
+        skin.add(fin(|v| end + (up * (v - 0.5) * 0.44 - on * 0.45) * k, fan, Vec3::X, 0.11 * k, 9, dark, bright));
+        // One on its back and one beneath, both raked towards the fan.
+        for (s, f, long, high) in [(1.0, 0.52, 0.8, 0.8), (-1.0, 0.6, 0.65, 0.7)] {
+            let line = |v: f32| {
+                let f = f + v * long * k / r.trail;
+                r.tail + on * r.trail * f + up * s * tail_radius(b, f) * 0.8
+            };
+            let edge = |v: f32| line(v) + (up * s * high * (1.0 - 0.45 * v) + on * (0.75 - 0.2 * v)) * k;
+            skin.add(fin(line, edge, Vec3::X, 0.07 * k, 4, dark, bright));
         }
         skin
     }

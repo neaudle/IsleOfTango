@@ -16,6 +16,8 @@ pub enum Kind {
     Bear,
     /// Slight and very long in the ear.
     Hare,
+    /// Scales, fins for ears and a great sweeping tail with a fan on the end.
+    Fish,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

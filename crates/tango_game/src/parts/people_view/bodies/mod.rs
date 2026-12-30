@@ -71,7 +71,8 @@ impl Rest {
             arm,
             palm: Vec3::new(arm.y, -arm.x, 0.0),
             tail: Vec3::new(0.0, 4.9, 0.62 * k),
-            along_tail: Vec3::new(0.0, -0.35, 0.94).normalize(),
+            // A fish's is held up, or its fan would be sculpted into the floor.
+            along_tail: Vec3::new(0.0, if b.kind == Kind::Fish { -0.08 } else { -0.35 }, 0.94).normalize(),
             trail: b.tail * 10.0,
         }
     }
@@ -107,7 +108,20 @@ pub fn tail_radius(b: &Build, f: f32) -> f32 {
         Kind::Canine => k * (0.3 + 0.5 * (std::f32::consts::PI * f.powf(0.85)).sin().max(0.0) - 0.2 * f * f),
         Kind::Bear => k * 0.42,
         Kind::Hare => k * (0.36 - 0.14 * f + 0.34 * (-((f - 0.86) / 0.14).powi(2)).exp()),
+        // Nearly as heavy as the hips, down to a narrow wrist for the fan. It
+        // leaves the clothes no thicker than they are cut for.
+        Kind::Fish => k * (0.24 + 0.76 * (1.0 - f).max(0.0).powf(0.9)) * (0.82 + 0.18 * crate::faces::sculpt::ease(0.04, 0.24, f)),
     }
+}
+
+/// How far a fish's tail fan reaches above and below it, in tenths.
+const FAN: f32 = 2.05;
+
+/// How far the middle of the tail has to stay off the ground, `f` of the way
+/// down it, m: a fish's rests on the edge of its fan.
+pub fn tail_clear(b: &Build, f: f32) -> f32 {
+    let fan = if b.kind == Kind::Fish { FAN * b.bulk * crate::faces::sculpt::ease(0.45, 1.0, f) } else { 0.0 };
+    tail_radius(b, f).max(fan) * 0.1 * b.height + 0.02
 }
 
 /// The bones that bend a body, in the order its mesh counts them.

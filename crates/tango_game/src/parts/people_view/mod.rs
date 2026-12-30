@@ -16,7 +16,7 @@ mod momentum;
 use crate::rest::{Settle, in_detail, unseen};
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
-use bodies::{PALM, Rest, tail_radius};
+use bodies::{PALM, Rest, tail_clear};
 use figures::{Figure, ROUGH, Sitter};
 use momentum::{FLOURISH, GRASP, Momentum, cycle};
 use std::f32::consts::{PI, TAU};
@@ -291,7 +291,7 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Tr
         let lash = if upright { (t * 9.0 - f * 3.0).sin() * 0.35 * f } else { (t * 0.9 - f * 2.0).sin() * 0.06 * f };
         let away = hips * Vec3::new(lash, -0.5 + f, 1.0) - lean * (0.9 * f) - pace * (0.12 * f) - Vec3::Y * if upright { 0.0 } else { 0.5 };
         let mut next = at + away.normalize_or(Vec3::Z) * (b.tail * h / TAIL as f32);
-        next.y = next.y.max(tail_radius(b, (i + 1) as f32 / TAIL as f32) * 0.1 * h + 0.02);
+        next.y = next.y.max(tail_clear(b, (i + 1) as f32 / TAIL as f32));
         out.push((Bone::Tail(i), Transform::from_translation(at).with_rotation(turned(rest.along_tail, next - at))));
         at = next;
     }
@@ -509,21 +509,25 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     }
 
     // The tail hangs off the hips, swings against the stride, and comes up
-    // to balance the body when it leans right over.
+    // to balance the body when it leans right over. A fish carries theirs
+    // high and sculls with it.
+    let (root, curl, scull) = if b.kind == Kind::Fish { (-0.55, 1.5, 0.4) } else { (-0.8, 1.15, 0.24) };
     let mut at = pelvis + Vec3::new(0.0, -0.01 * h, 0.062 * h * k);
     for i in 0..TAIL {
         let f = i as f32 / TAIL as f32;
-        let pitch =-0.8 + 1.15 * f + 0.55 * c + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
-        let yaw = (ph - i as f32 * 0.7).sin() * 0.24 * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist - 0.12 * onto;
+        let pitch = root + curl * f + 0.55 * c + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
+        let yaw = (ph - i as f32 * 0.7).sin() * scull * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist - 0.12 * onto;
         let along = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
         let mut next = at + along * (b.tail * h / TAIL as f32);
-        next.y = next.y.max(tail_radius(b, (i + 1) as f32 / TAIL as f32) * 0.1 * h + 0.02);
+        next.y = next.y.max(tail_clear(b, (i + 1) as f32 / TAIL as f32));
         out.push((Bone::Tail(i), Transform::from_translation(at).with_rotation(turned(rest.along_tail, next - at))));
         at = next;
     }
 
     let neck = chest + torso * Vec3::new(0.0, 0.05 * h, -0.008 * h);
-    let skull = neck + Vec3::new(0.0, 0.085 * h, -0.02 * h - 0.03 * h * c);
+    // Running, or looking down, the chin goes out over the chest and not into it.
+    let crane = 0.1 * (-head.y).clamp(0.0, 1.0) * (1.0 - 0.6 * c) + 0.025 * run;
+    let skull = neck + Vec3::new(0.0, 0.085 + 0.2 * crane, -0.02 - 0.03 * c) * h + Quat::from_rotation_y(-head.x) * Vec3::NEG_Z * crane * h;
     // The neck goes some of the way round with the head.
     out.push((Bone::Nape, Transform::from_translation(neck).with_rotation(Quat::from_rotation_y(-head.x * 0.5) * Quat::from_rotation_x(head.y * 0.4))));
     // A nod: two dips of the muzzle.
@@ -649,7 +653,7 @@ fn settle_ends(p: &Resident, gait: &mut Momentum, turn: Quat, dt: f32, out: &mut
             _ => {}
         }
     }
-    let thick = |i: usize| tail_radius(b, i as f32 / TAIL as f32) * 0.1 * b.height + 0.02;
+    let thick = |i: usize| tail_clear(b, i as f32 / TAIL as f32);
     gait.trail(&mut tail, turn, Rest::new(b).along_tail, b.tail * b.height / TAIL as f32, thick, dt);
     for (bone, at) in out.iter_mut() {
         if let Bone::Tail(i) = bone {
@@ -771,7 +775,7 @@ mod tests {
     fn a_foot_that_is_down_stays_where_it_was_put_and_only_a_run_leaves_the_ground() {
         let game = tango_core::game::Game::new(42);
         // One of each sort of animal and a child, up a hill.
-        for kind in [Kind::Dragon, Kind::Canine, Kind::Bear, Kind::Hare] {
+        for kind in [Kind::Dragon, Kind::Canine, Kind::Bear, Kind::Hare, Kind::Fish] {
             for young in [false, true] {
                 let Some(p) = game.people.iter().find(|p| p.build.kind == kind && p.young == young) else { continue };
                 let h = p.build.height;

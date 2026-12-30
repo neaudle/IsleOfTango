@@ -12,8 +12,8 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
     vec![
         home.person(
             "Osk",
-            build(Kind::Dragon, 2.12, 1.34, 0.62, 0.6, [0x4a6a62, 0xd6e2d0, 0x2a3e3a, 0x22302e, 0xb08a4a, 0x40403a], Extra::Apron(0xd8ccb0))
-                .with_face(face(0xf0c050, Marking::Stripes, 0x2f4a44, Hair::Bare, 0.1, 0.3, true))
+            build(Kind::Fish, 2.12, 1.3, 0.6, 0.6, [0x3f6650, 0xe6ead6, 0x1f342e, 0x22302e, 0xb08a4a, 0x40403a], Extra::Apron(0xd8ccb0))
+                .with_face(face(0xf0c050, Marking::Stripes, 0xd2553c, Hair::Crest, 0.1, 0.3, true))
                 .wearing(Cut::Overalls, 0xd8ccb0),
         ),
         home.person(

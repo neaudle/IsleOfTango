@@ -23,7 +23,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 use mood::{Look, Mood, blink, glance, take};
-use sculpt::{Leaf, Rgb, Skin, ball, carve, ease, hex, join, leaf, lock, meet, scoop, taper};
+use sculpt::{Leaf, Rgb, Skin, ball, carve, ease, fin, hex, join, leaf, lock, meet, scoop, taper};
 use tango_core::people::{Build, Extra, Hair, Kind, Marking};
 
 const SHADER: Handle<Shader> = bevy::asset::uuid_handle!("0b6b3f4e-8a52-4a57-9b0e-6d2f1c7a9e31");
@@ -108,6 +108,7 @@ impl Cast {
             Kind::Canine => (1.12, 0.54, 0.26, 0.33, 0.18),
             Kind::Bear => (0.78, 0.6, 0.38, 0.27, 0.02),
             Kind::Hare => (0.74, 0.55, 0.32, 0.36, 0.1),
+            Kind::Fish => (1.2, 0.58, 0.3, 0.32, 0.2),
         };
         Cast {
             // A short muzzle has less to grow into.
@@ -118,7 +119,7 @@ impl Cast {
             out: Vec3::new(if b.kind == Kind::Hare { 0.72 } else { 0.6 }, 0.12, -0.78).normalize(),
             size: size * if young { 1.2 } else { 1.0 },
             tilt,
-            pad: b.kind != Kind::Dragon,
+            pad: !matches!(b.kind, Kind::Dragon | Kind::Fish),
             kind: b.kind,
         }
     }
@@ -187,6 +188,8 @@ fn coat(c: &Cast, b: &Build, p: Vec3, n: Vec3) -> Rgb {
     let (tip, muzzle) = (c.tip(), ((-0.5 - p.z) / c.long).clamp(0.0, 1.0));
     // Pale from the lips down, up over the cheeks and away behind the jaw.
     let line = -0.16 - 0.1 * muzzle - 0.5 * ease(0.0, 0.7, p.z) + 0.1 * ease(0.45, 0.8, x) * (1.0 - ease(-0.2, 0.3, p.z));
+    // A fish is dark right down to the lips, and pale again at the cheek.
+    let line = if c.kind == Kind::Fish { line.lerp(c.lips(p.z) + 0.04, ease(-0.35, -0.75, p.z)) } else { line };
     let mut colour = pale.lerp(fur, ease(line - 0.035, line + 0.035, p.y));
     let above = ease(line, line + 0.06, p.y);
     let top = ease(0.25, 0.55, n.y);
@@ -209,7 +212,7 @@ fn coat(c: &Cast, b: &Build, p: Vec3, n: Vec3) -> Rgb {
             (1.0 - ease(wide - 0.03, wide + 0.03, x)) * ease(0.0, 0.3, -p.z) * ease(-0.1, 0.15, n.y - 0.6 * n.z)
         }
         Marking::Spots => {
-            let mut near = 1.0f32;
+            let mut near = f32::MAX;
             for (sx, sm, r) in [(0.0, 0.18, 0.075), (0.2, 0.3, 0.06), (0.17, 0.02, 0.07), (0.1, 0.52, 0.055), (0.36, 0.12, 0.055), (0.3, -0.35, 0.09), (0.08, -0.5, 0.09), (0.55, -0.55, 0.08)] {
                 near = near.min(Vec2::new(x - sx, (-0.5 - p.z) / c.long - sm).length() / r);
             }
@@ -217,6 +220,12 @@ fn coat(c: &Cast, b: &Build, p: Vec3, n: Vec3) -> Rgb {
         }
     };
     colour = colour.lerp(mark, amount * above);
+    if c.kind == Kind::Fish {
+        // Two gills behind the cheek.
+        let bow = p.z - 0.18 + 0.5 * (p.y + 0.12).powi(2);
+        let slit = 1.0 - ease(0.028, 0.05, bow.abs().min((bow - 0.19).abs()));
+        colour = colour.lerp(mark * 0.8, slit * ease(0.55, 0.7, x) * ease(-0.55, -0.45, p.y) * (1.0 - ease(0.2, 0.3, p.y)));
+    }
     // A little warmth in the cheeks.
     let cheek = (Vec3::new(x, p.y, p.z) - Vec3::new(0.78, -0.14, -0.5)).length();
     colour = colour.lerp(colour * Vec3::new(1.15, 0.72, 0.68), 0.45 * (1.0 - ease(0.05, 0.32, cheek)));
@@ -350,6 +359,15 @@ fn crown(b: &Build, young: bool, grain: f32) -> Skin {
                 strand(v(x * 0.8, 0.5, 0.84), v(x * 1.2, -0.2, 1.42), v(x * 1.08, -1.75 + 0.4 * x.abs(), 1.05), 0.28);
             }
         }
+        Hair::Crest if b.kind == Kind::Fish => {
+            // A sail, from the brow over the crown and down the back of the head.
+            let arc = |u: f32, far: f32| {
+                let a = 1.2 + 2.2 * u;
+                v(0.0, 0.15 + 0.92 * far * a.sin(), 0.14 - far * a.cos())
+            };
+            let edge = |u: f32| arc(u, 1.2 + 0.5 * (u * 2.6).sin()) + Vec3::Z * 0.3;
+            skin.add(fin(|u| arc(u, 0.9), edge, Vec3::X, 0.07, 8, fur.lerp(hex(b.paws), 0.6), hex(b.face.mark)));
+        }
         Hair::Crest => {
             for k in 0..8 {
                 let t = k as f32 / 7.0;
@@ -416,6 +434,12 @@ fn crown(b: &Build, young: bool, grain: f32) -> Skin {
                 both(v(x, y, z), v(x + 0.18, y - 0.12, z), v(x + 0.24, y - d, z + 0.05), 0.2, fur, pale);
             }
         }
+        Kind::Fish => {
+            // Short spines along the back of the jaw.
+            for (y, long) in [(0.0, 0.34), (-0.24, 0.42), (-0.46, 0.32)] {
+                both(v(0.72, y, 0.42), v(0.95, y - 0.03, 0.62), v(0.92 + 0.3 * long, y - 0.12, 0.62 + long), 0.15, fur, fur * 0.6);
+            }
+        }
         Kind::Hare => {
             for (y, long) in [(-0.1, 0.3), (-0.34, 0.36)] {
                 both(v(0.76, y, 0.0), v(0.98, y - 0.05, 0.08), v(0.86 + long, y - 0.24, 0.22), 0.18, pale, pale);
@@ -463,6 +487,16 @@ fn ear(b: &Build, young: bool) -> (Skin, Transform) {
         Kind::Dragon => (Leaf { long: 1.5, wide: 0.4, cup: 0.6, round: false, back: 0.4 }, Vec3::new(0.86, 0.4, 0.22), 1.05, hex(b.hair).lerp(fur, 0.3)),
         Kind::Bear => (Leaf { long: 0.6, wide: 0.36, cup: 0.5, round: true, back: 0.02 }, Vec3::new(0.72, 0.66, 0.1), 0.6, fur),
         Kind::Hare => (Leaf { long: 2.7, wide: 0.36, cup: 0.75, round: false, back: 0.7 }, Vec3::new(0.46, 0.82, 0.16), 0.2, fur * 0.4),
+        Kind::Fish => {
+            // A fin, swept back from low on the side of the head.
+            let edge = |u: f32| {
+                let s = 2.0 * u - 1.0;
+                Vec3::new(0.78 * s, 1.5 - 0.3 * s - 0.55 * s * s, 0.0)
+            };
+            let web = fin(|u| Vec3::X * 0.2 * (2.0 * u - 1.0), edge, Vec3::Z, 0.05, 6, fur.lerp(hex(b.paws), 0.5), hex(b.face.mark));
+            let turn = Quat::from_rotation_y(-0.65) * Quat::from_rotation_z(-1.2) * Quat::from_rotation_y(-0.3);
+            return (web, Transform::from_xyz(0.84, 0.18, 0.3).with_rotation(turn).with_scale(Vec3::splat(big)));
+        }
     };
     let at = if hat && b.kind != Kind::Dragon { at + Vec3::new(0.06, 0.1, 0.06) } else { at };
     let turn = Quat::from_rotation_z(-out) * Quat::from_rotation_y(-0.35);
