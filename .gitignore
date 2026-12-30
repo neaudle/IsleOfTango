@@ -1,6 +1,7 @@
 /target
 *.sqlite*
 *.save
+*.save.lock
 /evidence
 /rehearse.txt
 /screening.txt
