@@ -176,6 +176,7 @@ fn rewiring_the_pack_loses_no_charge_and_is_saved() {
     game.bench_put(i, Spot::At(tango_core::kit::Mount::new(0, 0, tango_core::kit::Turn::Nose))).unwrap();
     let all = game.rover.battery_wh;
     assert!((all - 100.0 - FOUND_WH).abs() < 0.1);
+    game.route_motor(tango_core::loom::MotorLead::Direct).unwrap();
     game.feed(Wire::Pack, None).unwrap();
     game.feed(Wire::Winch, Some(Feed::Pack)).unwrap();
     assert_eq!(game.rover.spec.battery_wh, OWN_WH);
@@ -196,6 +197,7 @@ fn rewiring_the_pack_loses_no_charge_and_is_saved() {
     // Away from a post there is nothing to do it with.
     game.place_rover(Vec2::new(2700.0, 2330.0), 0.0);
     assert!(game.feed(Wire::Lamps, None).is_err());
+    assert!(game.route_motor(tango_core::loom::MotorLead::Auto).is_err());
 }
 
 #[test]

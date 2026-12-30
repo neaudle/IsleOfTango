@@ -82,7 +82,10 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
     }
 
     let limited = rover.drive.limited();
+    let disconnected = rover.spec.drive_controller().is_none();
     let mode = match rover.drive.mode {
+        _ if !rover.spec.motor_on => "NO MOTOR",
+        _ if disconnected => "NO ESC",
         _ if limited => "LIMIT",
         DriveMode::Crawl => "CRAWL",
         DriveMode::Normal => "DRIVE",
@@ -103,7 +106,7 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
             p.rect_filled(bar, 0.0, if lit { ink } else { ink.gamma_multiply(0.18) });
         }
     }
-    let mut drive = vec![(mode.to_owned(), limited)];
+    let mut drive = vec![(mode.to_owned(), limited || disconnected)];
     if rover.locked() {
         drive.push(("LOCK".to_owned(), false));
     }

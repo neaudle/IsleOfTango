@@ -63,6 +63,7 @@ pub struct Hand {
     size: f32,
     /// The part chosen in the wiring diagram, and the one whose wire is in hand.
     pub tail: Wire,
+    pub motor_focus: bool,
     pub strand: Option<Wire>,
     /// How many times as wide as it is high the screen was, last drawn.
     pub aspect: f32,

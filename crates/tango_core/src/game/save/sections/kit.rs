@@ -4,7 +4,7 @@
 
 use super::Remap;
 use crate::kit::{Ends, Layout};
-use crate::loom::{Feed, Loom, Wire};
+use crate::loom::{Feed, Loom, MotorLead, Wire};
 use crate::world::World;
 use std::collections::BTreeMap;
 
@@ -70,7 +70,8 @@ pub(in crate::game) fn new(_: &World, _: f64) -> State {
 }
 
 pub(super) fn save(kit: &State) -> Saved {
-    let loom = Wire::ALL.map(|w| (w.key().to_owned(), kit.loom.feed(w).map(|f| f.key().to_owned()))).into();
+    let mut loom: BTreeMap<_, _> = Wire::ALL.map(|w| (w.key().to_owned(), kit.loom.feed(w).map(|f| f.key().to_owned()))).into();
+    loom.insert("motor".into(), Some(kit.loom.motor.key().into()));
     Some(Bolted::Laid { fitted: kit.fitted.clone(), layout: Laid::Holes(kit.layout), pack_wh: kit.pack_wh, rear_apart: true, frame_apart: true, own_wh: kit.own_wh, fuel_ml: kit.fuel_ml, loom })
 }
 
@@ -79,6 +80,10 @@ pub(super) fn save(kit: &State) -> Saved {
 fn strung(saved: &BTreeMap<String, Option<String>>) -> Loom {
     let mut loom = Loom::default();
     for (wire, end) in saved {
+        if wire == "motor" {
+            loom.motor = MotorLead::ALL.into_iter().find(|m| Some(m.key()) == end.as_deref()).unwrap_or_default();
+            continue;
+        }
         let feed = end.as_deref().map(Feed::of);
         if let (Some(wire), None | Some(Some(_))) = (Wire::of(wire), feed) {
             _ = loom.wire(wire, feed.flatten());

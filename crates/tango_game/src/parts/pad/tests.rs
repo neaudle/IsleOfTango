@@ -836,6 +836,54 @@ fn move_and_remove_the_crane_then_reopen_the_spanners_without_an_arm() {
 }
 
 #[test]
+fn motor_command_on_the_workshop_board_changes_the_launch() {
+    use tango_core::{gearing::Controller, loom::MotorLead};
+    let launch = |fit: bool, lead: MotorLead| {
+        let mut app = driving_desk();
+        {
+            let game = &mut app.world_mut().resource_mut::<Play>().game;
+            let hall = game.world.plots.halls[0];
+            game.place_rover(hall.centre, hall.yaw);
+            game.stores.credit = 100;
+        }
+        with(&mut app, 90, |_| {});
+        choose(&mut app, Tool::Spanners);
+        press(&mut app, Btn::A);
+        if fit {
+            for _ in 0..play(&app).bench_rows() {
+                if play(&app).bench_on("kit-race") { break; }
+                press(&mut app, Btn::Down);
+            }
+            assert!(play(&app).bench_on("kit-race"));
+            press(&mut app, Btn::Right);
+            assert_eq!(play(&app).game.rover.spec.controller, Controller::Race);
+        }
+        for _ in 0..3 { press(&mut app, Btn::Y); }
+        assert!(play(&app).wiring());
+        press(&mut app, Btn::Up);
+        assert!(play(&app).hand.motor_focus);
+        match lead {
+            MotorLead::Direct => press(&mut app, Btn::Left),
+            MotorLead::Esc => press(&mut app, Btn::Right),
+            MotorLead::Auto => {}
+        }
+        assert_eq!(play(&app).game.rover.spec.loom.motor, lead);
+        press(&mut app, Btn::B);
+        assert!(play(&app).bench.is_none());
+        with(&mut app, 12, |raw| raw.rt = 1.0);
+        let speed = play(&app).game.rover.speed();
+        eprintln!("Race fitted {fit}, {lead:?}, 0.2 s: {speed:.3} m/s");
+        speed
+    };
+    let stock = launch(false, MotorLead::Auto);
+    let open = launch(false, MotorLead::Esc);
+    let direct = launch(true, MotorLead::Direct);
+    let race = launch(true, MotorLead::Auto);
+    assert!(stock > 0.1 && open.abs() < 0.05);
+    assert!(race > direct * 1.1);
+}
+
+#[test]
 fn fit_oversize_flotation_tyres_and_drive_out_of_the_depot() {
     use tango_core::setup::Dial;
     let mut app = driving_desk();
