@@ -65,6 +65,14 @@ fn on_the_way(name: &str, hour: f64) -> (Game, usize, usize) {
     (game, p, c)
 }
 
+/// A rover comes down the hill into the back of somebody.
+fn knock(game: &mut Game, p: usize) {
+    let at = game.people[p].at();
+    let down = game.world.normal(at.x, at.y).xz().normalize_or(Vec2::Y);
+    game.place_rover(at - down * 1.8, people::heading_to(down));
+    game.rover.vel = game.rover.forward() * 4.0;
+}
+
 #[test]
 fn an_empty_stall_brings_nobody_out_and_a_full_one_does() {
     let mut game = day(10.0);
@@ -90,16 +98,13 @@ fn an_empty_stall_brings_nobody_out_and_a_full_one_does() {
 }
 
 #[test]
-fn everybody_gets_their_cabbage_home_or_loses_it_trying() {
+fn left_alone_everybody_gets_their_cabbage_home() {
     // Everybody's trip by itself, side by side, with the clock at the start of it.
     let trips = [("Gorm", 13.95), ("Marit", 15.3), ("Runa", 10.1), ("Torvi", 16.3), ("Alma", 11.2), ("Birger", 12.4), ("Sten", 9.6), ("Vigdis", 14.7)];
     assert_eq!(trips.len(), SHOPPERS.len());
     let ends: Vec<(usize, Whereabouts)> = std::thread::scope(|s| trips.map(|(name, hour)| s.spawn(move || trip(name, hour))).map(|t| t.join().unwrap()).to_vec());
-    let home = ends.iter().filter(|(_, end)| *end == Whereabouts::Home).count();
-    let away: usize = ends.iter().map(|(drops, _)| drops).sum();
-    assert!(home >= SHOPPERS.len() - 3, "only {home} got home");
-    // Which ones slip is luck. The next test sees to what happens when one does.
-    assert!(away <= 14, "{away} got away");
+    // Nothing knocked into anybody, so nobody dropped one.
+    assert!(ends.iter().all(|end| *end == (0, Whereabouts::Home)), "{ends:?}");
 }
 
 /// One person's trip: how often it got away from them, and where it ended up.
@@ -131,14 +136,15 @@ fn trip(name: &str, hour: f64) -> (usize, Whereabouts) {
 }
 
 #[test]
-fn a_dropped_one_rolls_and_is_run_after() {
+fn one_knocked_loose_rolls_and_is_run_after() {
     let (mut game, p, c) = on_the_way("Runa", 10.2);
     // She is put on the hill below the stall, with it in her arms.
     let hill = HILL;
     game.people[p].pos = Vec3::new(hill.x, game.world.height(hill.x, hill.y), hill.y);
-    game.people[p].slip();
-    let let_go = until(&mut game, 20.0, "dropped it", |g| matches!(g.people[p].doing, Doing::Fumbling(_)));
+    knock(&mut game, p);
+    let let_go = until(&mut game, 20.0, "dropped it", |g| !g.items[c].carried);
     let from = game.items[c].pos.xz();
+    until(&mut game, 20.0, "after it", |g| g.people[p].doing == Doing::Chasing);
     let took = until(&mut game, 90.0, "got it back or gave up", |g| matches!(g.people[p].doing, Doing::Puffing(_) | Doing::Lugging | Doing::Walking));
     let went = game.items[c].pos.xz().distance(from);
     println!("let go after {let_go:.1} s, {went:.0} m and {took:.0} s later {:?}", game.people[p].doing);
@@ -150,8 +156,8 @@ fn a_rover_in_the_way_saves_dinner() {
     let (mut game, p, c) = on_the_way("Runa", 10.2);
     let hill = HILL;
     game.people[p].pos = Vec3::new(hill.x, game.world.height(hill.x, hill.y), hill.y);
-    game.people[p].slip();
-    until(&mut game, 20.0, "dropped it", |g| matches!(g.people[p].doing, Doing::Chasing));
+    knock(&mut game, p);
+    until(&mut game, 20.0, "after it", |g| g.people[p].doing == Doing::Chasing);
     // Side on across the way it is going, a little further down.
     let (pos, vel) = (game.items[c].pos.xz(), game.items[c].vel.xz());
     let on = vel.normalize();
@@ -166,8 +172,8 @@ fn one_brought_back_to_the_door_is_fetched_in() {
     let (mut game, p, c) = on_the_way("Gorm", 14.1);
     // Lost, and he has gone home without it.
     let door = game.people[p].door;
-    game.people[p].slip();
-    until(&mut game, 60.0, "dropped it", |g| matches!(g.people[p].doing, Doing::Fumbling(_)));
+    knock(&mut game, p);
+    until(&mut game, 20.0, "dropped it", |g| !g.items[c].carried);
     let lost = Vec2::new(2400.0, 2500.0);
     game.items[c].pos = Vec3::new(lost.x, game.world.height(lost.x, lost.y) + 0.12, lost.y);
     game.items[c].kick(Vec3::ZERO);

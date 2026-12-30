@@ -176,13 +176,6 @@ impl Cast {
     }
 }
 
-/// Where a tongue comes out, in the head's own metres.
-pub fn tongue_root(b: &Build, young: bool) -> Vec3 {
-    let c = Cast::new(b, young);
-    let z = c.tip().z - c.end * 0.2;
-    Vec3::new(0.0, c.lips(z) - 0.12, z) * skull(b)
-}
-
 /// Half the width of a head, m, before `people_view` draws it large.
 fn skull(b: &Build) -> f32 {
     0.08 * b.height

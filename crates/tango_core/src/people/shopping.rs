@@ -8,9 +8,8 @@
 //! (`Act::Shop`), takes the one they like the look of, carries it home in both
 //! arms and puts it on the kitchen table. An empty stall brings nobody out.
 //!
-//! A cabbage is round (`cargo/round.rs`). Now and then one gets out of
-//! somebody's arms on a slope, and a rover against the shins shakes it loose
-//! anywhere. Where it goes then is up to the hill. Its owner runs after it.
+//! A cabbage is round (`cargo/round.rs`). A knock shakes it out of somebody's
+//! arms. Where it goes then is up to the hill. Its owner runs after it.
 //! A rover in the way stops it as well as a wall does, and one that turns up
 //! at the door with it later is as welcome.
 //!
@@ -29,10 +28,6 @@ const EATEN: f64 = 5.0 * 3600.0;
 const PLENTY: usize = 3;
 /// Hours of the day that anybody goes for one.
 const OPEN: std::ops::Range<f64> = 9.0..18.0;
-/// How often one gets away from somebody with a slope to cross.
-const SLIPS: f32 = 0.45;
-/// Steeper than this and it rolls off by itself, as a gradient.
-const STEEP: f32 = 0.17;
 /// Seconds of looking them over before taking one.
 const CHOOSING: f32 = 2.2;
 /// Seconds of clutching at the air.
@@ -100,8 +95,6 @@ pub struct Shopping {
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Basket {
     pub item: usize,
-    /// It will get away from them on the first steep bit.
-    slips: bool,
     /// Seconds they have been after it, and how far they have come with it,
     /// or without.
     after: f32,
@@ -110,7 +103,7 @@ pub struct Basket {
 
 impl Basket {
     pub(super) fn of(item: usize) -> Basket {
-        Basket { item, slips: false, after: 0.0, ran: 0.0 }
+        Basket { item, after: 0.0, ran: 0.0 }
     }
 }
 
@@ -165,9 +158,8 @@ impl Shopping {
                 let gap = |k: usize| items[k].pos.xz().distance(people[i].at());
                 let sale = self.on_sale(people, items);
                 if let Some(k) = sale.iter().map(|s| s.0).filter(|&k| gap(k) < 2.0).min_by(|&a, &b| gap(a).total_cmp(&gap(b))) {
-                    let slips = company::chance(i, k, clock, 77) < SLIPS;
                     self.all[n].item = Some(k);
-                    people[i].basket = Some(Basket { slips, ..Basket::of(k) });
+                    people[i].basket = Some(Basket::of(k));
                     people[i].doing = Doing::Choosing(0.0);
                 }
             } else if let Some(k) = self.at_the_door(world, &people[i], items, rover, clock) {
@@ -351,19 +343,10 @@ pub(super) fn drop(p: &mut Resident, items: &mut [Item], vel: Vec3) {
     it.carried = false;
     it.kick(vel);
     if let Some(b) = &mut p.basket {
-        (b.slips, b.after, b.ran) = (false, 0.0, 0.0);
+        (b.after, b.ran) = (0.0, 0.0);
     }
     p.path.clear();
     p.doing = Doing::Fumbling(0.0);
-}
-
-impl Resident {
-    /// Whatever they are carrying home, the next steep bit will have it.
-    pub fn slip(&mut self) {
-        if let Some(b) = &mut self.basket {
-            b.slips = true;
-        }
-    }
 }
 
 /// One step of getting it home. Returns how far down they are.
@@ -395,7 +378,7 @@ pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
         Doing::Lugging => {
             b.ran += p.speed * dt;
             p.basket = Some(b);
-            lug(p, b.slips && b.ran > 5.0, a, dt);
+            lug(p, a, dt);
             return 0.0;
         }
         Doing::Fumbling(t) => {
@@ -508,7 +491,7 @@ fn puff(p: &mut Resident, t: f32, dt: f32) -> f32 {
 }
 
 /// Home with it, by the way they would walk anyway.
-fn lug(p: &mut Resident, slips: bool, a: &mut Around, dt: f32) {
+fn lug(p: &mut Resident, a: &mut Around, dt: f32) {
     if p.carrying.is_none() {
         p.doing = Doing::Chasing;
         return;
@@ -528,10 +511,5 @@ fn lug(p: &mut Resident, slips: bool, a: &mut Around, dt: f32) {
     let next = p.path.first().copied().unwrap_or(door);
     if p.walk(a.world, next, p.corner(a.world), dt) && !p.path.is_empty() {
         p.path.remove(0);
-    }
-    let n = a.world.normal(p.pos.x, p.pos.z);
-    if slips && p.speed > 0.6 && n.xz().length() > STEEP * n.y && p.at().distance(door) > 4.0 {
-        let down = n.xz().normalize_or_zero() * 1.1 + dir(p.heading) * p.speed;
-        drop(p, a.items, Vec3::new(down.x, 1.4, down.y));
     }
 }

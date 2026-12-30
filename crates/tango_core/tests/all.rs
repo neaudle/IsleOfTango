@@ -46,7 +46,6 @@ mod weather;
 mod wild;
 mod woodpiles;
 mod works;
-mod young;
 
 /// The island everybody plays on, made once. A `Game` on it has tides
 /// and tracks of its own (`World::apart`).

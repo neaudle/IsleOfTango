@@ -133,6 +133,9 @@ before editing generated registrations.
   out of the way of, `balance.rs` staying upright, `feet.rs`
   and `way.rs` walking. For a new activity add `Doing` variants, a file with a `step`
   and one arm in `step`. Ask `noticed()` before anybody reacts to the rover.
+  Never write an encounter: no timer, dice or pose that plays out one scene with the rover.
+  Children pulling faces at its lens or racing it, and umbrellas held over it, were that and
+  were taken out. Something like them should come of a rule that holds between anybody and anything.
 - `cinema.rs` picks what Cinema Tango shows by each story's `pull`. Homes are
   private: it goes into one only behind a resident the viewer follows, and never to the
   window. Dances, stirring an empty pan and pub stories came round on a timer and were taken out.
@@ -147,7 +150,7 @@ before editing generated registrations.
 - `people/shopping.rs` is dinner fetched on foot. Everybody in `SHOPPERS` wants a
   cabbage a day and takes whichever is on the stall. Whoever has gone longest without
   goes first. With an empty stall nobody goes, and some go without. One brought to
-  their door will do as well. A steep step or a knock can send it rolling, and
+  their door will do as well. A knock can send it rolling, and
   they run after it. Check with `cargo test -p tango_core shopping::`.
 - `garden.rs` is where those cabbages come from: eight plants in two beds behind the stall.
   They grow slowly unless there is kelp on the bed, and an eaten one is a seedling again
@@ -161,9 +164,8 @@ before editing generated registrations.
 - `people/brolly.rs` is umbrellas. Each name in `OWNERS` keeps one by the front
   door, takes it out in the rain and stays out in showers that send others in.
   `Weather::gust` turns them inside out or carries them off, and `shopping` has
-  the running after. One is up over whatever is under it: a neighbour being
-  talked to, or a rover parked in the rain.
-  Check with `cargo test -p tango_core umbrellas::`.
+  the running after. A neighbour being talked to gets half of one.
+  Still to do: umbrellas for anybody, not a list of names. Check with `cargo test -p tango_core umbrellas::`.
 - `island/lots.rs` chooses where houses stand. [World plots](../crates/tango_core/src/world/plots.rs)
   set each floor height, dig the hill out round it and lay the landing, steps
   and worn path. `homes.rs` picks a roof, walls and footing for each house.

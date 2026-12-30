@@ -36,10 +36,6 @@ pub enum Mood {
     Doubtful,
     /// Rain in the face, or a long day.
     Glum,
-    /// Pulling the worst face they can.
-    Gurning,
-    /// Running, for the fun of it.
-    Wild,
     /// In the middle of a word.
     Telling,
 }
@@ -56,11 +52,9 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Sprawled(_) | Doing::Rising(_) if p.young => return Mood::Warm,
         Doing::Sprawled(_) | Doing::Rising(_) if p.body.as_ref().is_some_and(|b| b.blames()) => return Mood::Cross,
         Doing::Sprawled(_) | Doing::Rising(_) => return Mood::Doubtful,
-        Doing::Scattering(_) | Doing::Racing(_) => return Mood::Wild,
         Doing::Thanking(_) => return Mood::Delighted,
         Doing::Cheering(_) => return Mood::Delighted,
         Doing::Wrestling(t) => return if t < 0.7 { Mood::Shocked } else { Mood::Straining },
-        Doing::Shielding(_) => return Mood::Warm,
         Doing::Puffing(_) if p.brolly.is_some() => return if p.wave > 0.0 { Mood::Delighted } else { Mood::Straining },
         Doing::Fumbling(_) => return Mood::Shocked,
         Doing::Chasing => return if p.speed > 1.2 { Mood::Shocked } else { Mood::Glum },
@@ -73,7 +67,6 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Football if p.shrug <= 0.0 => return if p.speed > 1.5 { Mood::Intent } else { Mood::Warm },
         // That is better.
         Doing::Righting(_) | Doing::Pushing(_) => return Mood::Straining,
-        Doing::Peering(t) => return if t > 1.4 && (t - 1.4).rem_euclid(3.4) < 2.1 { Mood::Gurning } else { Mood::Curious },
         _ => {}
     }
     if p.shrug > 0.0 {
@@ -152,8 +145,6 @@ impl Look {
             Mood::Intent => Look { open: own.open * 0.82, squint: 0.35, slant: 0.3, brow: -0.15, curl: own.curl * 0.4 - 0.1, ears: 0.35, ..own },
             Mood::Doubtful => Look { open: own.open * 0.75, squint: 0.2, slant: -0.2, brow: 0.45, wry: own.wry.max(0.9), curl: -0.45, ears: -0.35, ..own },
             Mood::Glum => Look { open: own.open * 0.7, squint: 0.3, slant: -0.4, brow: 0.0, curl: -0.4, ears: -0.75, ..own },
-            Mood::Gurning => Look { open: 0.0, squint: 1.0, slant: 0.7, joy: SCREWED, brow: -0.2, wry: 0.0, jaw: 0.4, curl: 0.8, ears: -0.4, ..own },
-            Mood::Wild => Look { open: 1.15, squint: 0.15, slant: 0.1, brow: 0.7, wry: 0.0, pupil: 1.1, jaw: 0.36, curl: 1.0, ears: -0.2, ..own },
         }
     }
 

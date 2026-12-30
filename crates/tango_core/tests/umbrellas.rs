@@ -175,7 +175,7 @@ fn one_that_gets_away_is_run_after() {
 }
 
 #[test]
-fn a_rover_in_the_way_is_thanked_and_kept_dry() {
+fn a_rover_in_the_way_is_thanked() {
     let (mut game, p, c) = out_with_one(rain(7.0));
     // Nobody else about to see to the rover first.
     for (_, q) in game.people.iter_mut().enumerate().filter(|(q, _)| *q != p) {
@@ -196,10 +196,5 @@ fn a_rover_in_the_way_is_thanked_and_kept_dry() {
     assert!(game.items[c].pos.distance(game.rover.pos) < 3.0, "it went by");
     until(&mut game, 1.0, "said so", |g| g.people[p].wave > 0.0);
     println!("{} had it back in {took:.1} s", game.people[p].name);
-    let over = until(&mut game, 40.0, "over the lens", |g| matches!(g.people[p].doing, Doing::Shielding(t) if t > 0.0));
-    println!("and over the lens {over:.1} s later");
-    // It is put away in the end, and the rover left to it.
-    let kept = until(&mut game, 60.0, "off again", |g| !matches!(g.people[p].doing, Doing::Shielding(_)));
-    assert!(kept > 10.0, "only {kept:.1} s of it");
 }
 
