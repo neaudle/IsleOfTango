@@ -516,9 +516,17 @@ impl Resident {
     }
 
     fn usual(&self, minute: f32) -> Target {
+        if self.sheltering && self.visiting.is_none() && !self.called_out { Target::Home } else { self.planned(minute) }
+    }
+
+    /// Where their day has them, if that is anywhere but home, whatever the weather.
+    pub(crate) fn due(&self, minute: f32) -> Option<Vec2> {
+        if let Target::Spot(s) = self.planned(minute) { Some(s.at) } else { None }
+    }
+
+    fn planned(&self, minute: f32) -> Target {
         let plan = self.day.iter().rev().find(|(start, _)| *start <= minute).or(self.day.last()).map(|(start, plan)| (*start, plan));
         match plan {
-            _ if self.sheltering && self.visiting.is_none() && !self.called_out => Target::Home,
             Some((start, Plan::Round { spots, dwell })) if !spots.is_empty() => {
                 let since = (minute - start).rem_euclid(1440.0);
                 let turn = (since / dwell) as usize;
@@ -761,7 +769,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
         if let (Doing::Carrying | Doing::Lugging | Doing::Puffing(_), Some(item)) = (p.doing, p.carrying) {
             let it = &mut a.items[item];
             it.pos = it.pos.lerp(p.hands(), 1.0 - (-10.0 * dt).exp());
-            it.rot = it.rot.slerp(Quat::from_rotation_y(-p.heading), 1.0 - (-10.0 * dt).exp());
+            it.rot = it.rot.slerp(carry::held(p.heading, it), 1.0 - (-10.0 * dt).exp());
         }
         if help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) {
             continue;

@@ -15,6 +15,8 @@ pub struct Put {
     pub at: Vec3,
     pub stand: Vec2,
     pub lie: Quat,
+    /// How long they hold it there and knock nails into it, s.
+    pub fix: f32,
 }
 
 /// A thing somebody moves as part of their own day whenever it is within
@@ -24,6 +26,12 @@ pub struct Chore {
     pub who: usize,
     pub item: usize,
     pub to: Put,
+}
+
+/// How a thing lies in somebody's arms: a long one across them.
+pub(super) fn held(heading: f32, it: &Item) -> Quat {
+    let across = if it.half.z > crate::cargo::LONG { std::f32::consts::FRAC_PI_2 } else { 0.0 };
+    Quat::from_rotation_y(across - heading)
 }
 
 /// On the rover, or in its claw.
@@ -194,7 +202,7 @@ fn set_down(p: &mut Resident, a: &mut Around, t: f32, dt: f32) -> f32 {
         return 0.0;
     };
     // Where it ends up and which way it lies there.
-    let Some(Chore { to: Put { at: bench, lie, .. }, .. }) = p.job else {
+    let Some(Chore { to: Put { at: bench, lie, fix, .. }, .. }) = p.job else {
         p.doing = Doing::Carrying;
         p.path.clear();
         return 0.0;
@@ -204,13 +212,23 @@ fn set_down(p: &mut Resident, a: &mut Around, t: f32, dt: f32) -> f32 {
     let it = &mut a.items[item];
     let k = (t / 0.8).clamp(0.0, 1.0);
     it.pos = p.hands().lerp(bench, k);
-    it.rot = Quat::from_rotation_y(-p.heading).slerp(lie, k);
-    if t > 1.0 {
+    it.rot = held(p.heading, it).slerp(lie, k);
+    if fix > 0.0 {
+        // Hands to the near end of it, and going at the nails.
+        let long = it.rot * Vec3::Z * it.half.z;
+        let end = it.pos + if long.dot(p.pos - it.pos) > 0.0 { long } else { -long };
+        let knock = if t > 0.9 { 0.05 * (t * 15.0).sin() } else { 0.0 };
+        p.gaze = Some(end);
+        p.reach = Some(end - Vec3::Y * (0.05 + knock));
+    }
+    if t > 1.0 + fix {
         it.pos = bench;
         it.rot = lie;
         p.carrying = None;
         p.job = None;
-        p.doing = Doing::Pause(0.9);
+        // Whoever stood by while it went up gets a wave.
+        let stayed = fix > 0.0 && a.rover.pos.distance(p.pos) < 15.0;
+        p.doing = if stayed { Doing::Thanking(0.0) } else { Doing::Pause(0.9) };
     }
     crouch
 }

@@ -352,6 +352,9 @@ pub enum Look {
     Vault,
     /// A bench for working at, along the wall of one.
     Workbench,
+    /// A post of something being built, and a beam across the top of two (`works`).
+    Upright,
+    Beam,
 }
 
 /// One board on a signpost.
@@ -708,7 +711,7 @@ impl World {
 
     /// What stands on the ground and might touch a point near `(x, z)`.
     pub fn obstacles_near(&self, x: f32, z: f32) -> impl Iterator<Item = &Obstacle> {
-        self.solids_near(x, z).filter(|o| o.look != Look::Vault)
+        self.solids_near(x, z).filter(|o| !matches!(o.look, Look::Vault | Look::Beam))
     }
 
     /// The same with any roof overhead, for whatever goes by height as well.

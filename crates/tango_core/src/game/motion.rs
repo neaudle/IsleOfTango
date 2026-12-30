@@ -6,7 +6,7 @@ use crate::game::events::CargoEvent::{FishedOut, Slipped, Took};
 use crate::game::events::MotionEvent::Knock;
 use super::{Event, Game};
 use crate::arm::ClawEvent;
-use crate::cargo;
+use crate::cargo::{self, Item};
 use crate::chompy::{self, Task};
 use crate::people::{Bearing, Resident};
 use crate::rover::{Controls, STEP};
@@ -64,7 +64,7 @@ impl Game {
             chompy::Does::Fit => self.fit_held(),
             chompy::Does::Nothing => {}
         }
-        let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, |it| it.mass);
+        let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, Item::unwieldy);
         self.arm.drive(&self.world, &self.rover, input, load, STEP);
     }
 

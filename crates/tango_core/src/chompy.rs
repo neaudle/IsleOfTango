@@ -136,10 +136,12 @@ pub fn grip_on(arm: &Arm, rover: &Rover, item: &Item) -> Vec3 {
 }
 
 /// Turn of the claw that has its load square with the rover once the boom
-/// stands at `swing`: a long one lengthways, anything else the nearest way.
+/// stands at `swing`: a long one lengthways, a board across the side rails and
+/// clear of the crane, anything else the nearest way.
 fn square(arm: &Arm, items: &[Item], swing: f32) -> Option<f32> {
     let held = arm.held.filter(|_| !arm.chompy.turned)?;
-    let half = items.get(held.item)?.half;
+    let item = items.get(held.item)?;
+    let half = item.half;
     let rel = Quat::from_array(held.rel);
     // The two of its axes that lie flattest, the longer one first.
     let mut flat = [Vec3::X * half.x, Vec3::Y * half.y, Vec3::Z * half.z];
@@ -147,7 +149,8 @@ fn square(arm: &Arm, items: &[Item], swing: f32) -> Option<f32> {
     let (long, short) = if flat[0].length() >= flat[1].length() { (flat[0], flat[1]) } else { (flat[1], flat[0]) };
     let along = Quat::from_rotation_y(-swing - arm.wrist) * (rel * long);
     let step = if long.length() > short.length() * 1.3 { PI } else { PI * 0.5 };
-    let off = (along.x.atan2(-along.z) + step * 0.5).rem_euclid(step) - step * 0.5;
+    let across = if item.spans_rack() { PI * 0.5 } else { 0.0 };
+    let off = (along.x.atan2(-along.z) - across + step * 0.5).rem_euclid(step) - step * 0.5;
     Some(arm.wrist - off)
 }
 
@@ -279,6 +282,23 @@ fn head_for(arm: &mut Arm, rover: &Rover, target: Vec3, wrist: Option<f32>, clea
     Some(arm.at(rover, target, 0.03) && twist.abs() < 0.15)
 }
 
+/// A board lying end on has its near end under the bumper. It is run out until
+/// that is clear, turned across, and only then drawn in and brought round.
+fn clear_the_nose(arm: &mut Arm, rover: &Rover, it: &Item, wrist: Option<f32>) {
+    let boom = rover.rot * Quat::from_rotation_y(-arm.swing) * Vec3::Z;
+    let need = ((it.rot.inverse() * boom).abs().dot(it.half) + 0.13).min(arm.spec.max_len);
+    if need > arm.want_len.unwrap_or(arm.len) {
+        arm.want_len = Some(need);
+        arm.want_swing = arm.swing;
+        if arm.len < need - 0.04 {
+            arm.want_elev = arm.elev;
+        }
+    }
+    if wrist.is_some_and(|w| wrap(w - arm.wrist).abs() > 0.4) {
+        arm.want_swing = arm.swing;
+    }
+}
+
 /// One step of whatever it is doing. The joints move after this.
 pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32) -> Does {
     if !arm.chompy.on || arm.bite.is_some() || rover.tipped() || rover.swimming() {
@@ -318,6 +338,18 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
         .fold(RAIL_H, |top, (p, h)| top.max(p.y + h - lid))
         .min(0.4);
     let clear = half + stacked + 0.05;
+    // It swings a board round with some care.
+    let patience = if load.is_some_and(Item::spans_rack) { PATIENCE * 2.0 } else { PATIENCE };
+    // A board off a slope is brought level with the rack, or the low end of it
+    // would sweep off whatever is there already.
+    if let Some(held) = &mut arm.held
+        && load.is_some_and(Item::spans_rack)
+    {
+        let rel = Quat::from_array(held.rel);
+        let up = rel * Vec3::Y;
+        let level = Quat::from_rotation_arc(up, Vec3::Y * up.y.signum());
+        held.rel = (Quat::IDENTITY.slerp(level, 1.0 - (-10.0 * dt).exp()) * rel).normalize().to_array();
+    }
     let shoulder = rover.pos + rover.rot * arm.spec.base;
     // Mouth ajar at rest and wide for the job.
     arm.mouth = 0.035;
@@ -369,6 +401,13 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
                 (arm.want_elev, arm.want_len) = (1.0, Some(arm.spec.min_len));
                 true
             });
+            if task == Task::Draw
+                && let Some(it) = load.filter(|it| it.spans_rack())
+                && let Some((swing, ..)) = arm.solve(rover, over)
+                && wrap(swing - arm.swing).abs() > 0.6
+            {
+                clear_the_nose(arm, rover, it, wrist);
+            }
             if task == Task::Carry && arm.chompy.eager {
                 // Two quick bobs and a wait: this goes on, and it goes on here.
                 let beat = since.rem_euclid(1.5);
@@ -378,7 +417,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             }
             if task == Task::Draw && there {
                 arm.chompy.start(Task::Carry);
-            } else if task == Task::Draw && since > PATIENCE {
+            } else if task == Task::Draw && since > patience {
                 // More than it can lift.
                 arm.chompy.balked = true;
                 does = Does::Open;
@@ -389,7 +428,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             head_for(arm, rover, at, wrist, clear, 0.08)
         }) {
             Some(true) => does = Does::Open,
-            Some(false) if since < PATIENCE => {}
+            Some(false) if since < patience => {}
             _ => {
                 arm.chompy.start(Task::Draw);
                 arm.chompy.balked = true;

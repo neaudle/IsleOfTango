@@ -103,6 +103,8 @@ pub struct Item {
     pub fitted: bool,
     /// How far each corner's footing has been dragged from where it gripped.
     stick: [Vec3; 8],
+    /// The same for either end of a long load riding on the rover.
+    ride: [Vec3; 2],
     quiet: f32,
     force: Vec3,
     torque: Vec3,
@@ -135,6 +137,7 @@ impl Item {
             carried: false,
             fitted: false,
             stick: [Vec3::ZERO; 8],
+            ride: [Vec3::ZERO; 2],
             quiet: 0.0,
             force: Vec3::ZERO,
             torque: Vec3::ZERO,
@@ -178,7 +181,22 @@ impl Item {
         if matches!(self.kind, ItemKind::RoadTyres | ItemKind::BushTyres) {
             return 2.0 * (across.truncate().length() * self.half.x + across.z.abs() * self.half.z) - 0.03;
         }
+        if self.spans_rack() {
+            // The fingers go across it somewhere, and never as far as its ends.
+            let through = across.abs().max(Vec3::splat(1e-3));
+            return 2.0 * (self.half / through).min_element() + 0.05 * across.z.abs();
+        }
         2.0 * self.kind.round().unwrap_or((across.abs() * self.half).element_sum())
+    }
+    /// How heavy it is to swing about in a claw, kg. A board takes far more
+    /// turning end for end than its weight alone would say.
+    pub fn unwieldy(&self) -> f32 {
+        self.mass + if self.spans_rack() { 50.0 * self.inertia().max_element() } else { 0.0 }
+    }
+    /// Long and broad enough to lie steady right across the rack from rail to
+    /// rail, or on another like it.
+    pub fn spans_rack(&self) -> bool {
+        self.half.z > LONG && self.half.x > BROAD
     }
     /// Moment of inertia about each of its own axes.
     pub fn inertia(&self) -> Vec3 {
@@ -201,6 +219,12 @@ impl Item {
     }
 
 }
+
+/// Anything with more than this to either side of its middle is a long thing:
+/// taken hold of across, and carried across somebody's arms, m.
+pub const LONG: f32 = 0.3;
+/// And one this broad lies flat on the rack. A paddle is half way to rolling off it.
+const BROAD: f32 = 0.1;
 
 /// A solid box, somewhere in the world.
 #[derive(Clone, Copy, Debug)]
@@ -439,6 +463,32 @@ pub(crate) fn footing(anchor: &mut Vec3, slip: Vec3, kt: f32, limit: f32) -> Vec
     f
 }
 
+/// What keeps a long load on the rack. It lies across two thin rails, or on
+/// another like it, and touches at no corner that could take hold; so either
+/// end of it is held where it lies in the rover's own frame, as hard as
+/// friction would and no harder. A knock or a steep hill still has it off.
+/// Returns the force and the turn on the load.
+fn rides(it: &Item, ends: &mut [Vec3; 2], rover: &mut Rover, dt: f32) -> (Vec3, Vec3) {
+    const HOLD: f32 = 0.6 * GRAVITY * 0.5;
+    let local = rover.rot.inverse() * (it.pos - rover.pos);
+    let lying = (rover.rot.inverse() * (it.rot * Vec3::Y)).y.abs() > 0.9;
+    if !lying || !rover.spec.over_lid(local) || it.vel.distance(rover.point_vel(it.pos)) > 1.0 {
+        *ends = [Vec3::ZERO; 2];
+        return (Vec3::ZERO, Vec3::ZERO);
+    }
+    let (mut force, mut torque) = (Vec3::ZERO, Vec3::ZERO);
+    for (anchor, end) in ends.iter_mut().zip([-0.5, 0.5]) {
+        let p = it.pos + it.rot * Vec3::Z * it.half.z * end;
+        let slip = (it.point_vel(p) - rover.point_vel(p)).reject_from_normalized(rover.up());
+        *anchor = (*anchor + slip * dt).reject_from_normalized(rover.up());
+        let f = footing(anchor, slip, it.mass * 750.0, it.mass * HOLD);
+        rover.shove(p, -f);
+        force += f;
+        torque += (p - it.pos).cross(f);
+    }
+    (force, torque)
+}
+
 /// A load squeezed between bumper and wall can transmit much more force
 /// than it takes to accelerate the load alone. Resolve that extra reaction
 /// once per rover at the centre of pressure, through to the fixed wall.
@@ -501,6 +551,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         let mut force = Vec3::new(0.0, -it.mass * GRAVITY, 0.0);
         let mut torque = Vec3::ZERO;
         let mut stick = it.stick;
+        let mut ride = it.ride;
         let volume = it.half.x * it.half.y * it.half.z * 8.0;
         let by_rover = rovers.iter().zip(&bodies).any(|(r, b)| it.pos.distance(r.pos) < b.2 + it.half.length());
         let free = by_rover &&!(0..8).any(|ci| {
@@ -600,10 +651,16 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                     torque -= (p - it.pos).cross(f);
                 }
             }
+            if it.spans_rack() {
+                let (force_on, torque_on) = rides(&it, &mut ride, rover, dt);
+                force += force_on;
+                torque += torque_on;
+            }
             bearing.brace(rover, it.pos, wall, dt);
         }
         let item = &mut items[i];
         item.stick = stick;
+        item.ride = ride;
         item.force += force;
         item.torque += torque;
     }

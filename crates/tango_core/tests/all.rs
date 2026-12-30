@@ -39,6 +39,7 @@ mod turns;
 mod umbrellas;
 mod weather;
 mod wild;
+mod works;
 mod young;
 
 /// The island everybody plays on, made once. A `Game` on it has tides

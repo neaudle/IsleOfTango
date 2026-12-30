@@ -182,3 +182,43 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
         _ => {}
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use tango_core::cargo::{Item, ItemKind};
+    use tango_core::{island::tagged, rover::Controls, world::World};
+
+    fn wait(game: &mut Game, seconds: f32, throttle: f32) {
+        for _ in 0..(seconds * 60.0) as usize {
+            game.tick(&Controls { throttle, ..default() }, 1.0 / 60.0);
+        }
+    }
+
+    #[test]
+    fn a_tap_stacks_boards_on_the_rack() {
+        let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2600.0, 2404.0), 1.57);
+        wait(&mut game, 0.5, 0.0);
+        game.arm.chompy.on = true;
+        let boards = ["board-f", "board-g", "board-h"].map(|t| tagged(&game.items, t).unwrap());
+        // Across the way, end on, and anyhow.
+        for (i, lies) in boards.into_iter().zip([1.4, 0.0, 0.7]) {
+            let at = game.rover.pos.xz() + game.rover.forward().xz() * 0.95;
+            let laid = Item::on_ground(ItemKind::Plank, &game.world, at.x, at.y, game.rover.heading() + lies);
+            game.items[i].stand(laid.pos, laid.rot);
+            wait(&mut game, 0.3, 0.0);
+            game.arm.chompy.start(Task::Fetch(i));
+            wait(&mut game, 3.0, 0.0);
+            assert_eq!(game.arm.chompy.task, Task::Carry);
+            // Looking out ahead, over the top of everything.
+            let view = (game.rover.pos + Vec3::Y, game.rover.forward());
+            let spot = place(&game, view, false).expect("nowhere to put a board");
+            game.arm.chompy.start(Task::Lay(spot));
+            wait(&mut game, 2.5, 0.0);
+            assert!(game.arm.held.is_none() && game.aboard(i));
+        }
+        wait(&mut game, 2.0, 0.4);
+        assert!(boards.iter().all(|&i| game.aboard(i)), "shed on pulling away");
+    }
+}

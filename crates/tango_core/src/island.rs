@@ -79,7 +79,7 @@ const FINDS: [Find; 5] = [
 ];
 
 /// How far from an evening fire's barrel the benches stand, m.
-const HEARTH: f32 = 1.8;
+pub(crate) const HEARTH: f32 = 1.8;
 /// The shoulder above the village that the Saddle Road climbs to, and the
 /// road down the far side of it.
 pub const SHOULDER: &str = "The Shoulder";
@@ -675,6 +675,9 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         stand(Look::Stall, c.x, c.y, Vec3::new(0.72, 0.4, 0.3), facing(road - c), 0);
     }
     out.extend(afloat);
+    // The frame of a roof over the benches at the fire, waiting for its boards.
+    let roof = out.iter().find(|o| o.look == Look::Brazier).map(crate::works::frame);
+    out.extend(roof.into_iter().flatten());
     out
 }
 

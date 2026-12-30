@@ -54,6 +54,9 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim 
     let margin = Vec2::splat(0.006);
     // A little play at centre makes a balanced load easy to pick.
     let wanted = cursor.map(|v| v.signum() * (v.abs() - 0.02).max(0.0));
+    // Boards go straight across the middle, one on another.
+    let board = game.items[held.item].spans_rack();
+    let wanted = if board { Vec2::ZERO } else { wanted };
     // The boom turns in rover space, while clearance is measured
     // in the deck frame, which can yaw and pitch independently.
     let origin = r.rot.inverse() * (centre - r.pos) - game.arm.spec.base;
@@ -87,6 +90,7 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim 
         (true, true) => "OVER RAIL",
         (true, false) => "OVER EDGE",
     };
+    let mut under = None;
     for &i in load {
         let other = &game.items[i];
         let p = frame.inverse() * (other.pos - centre);
@@ -95,6 +99,7 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim 
         if top > height && overlap(p.xz() - at, rot, half, other_rot, other.half) {
             height = top;
             name = "STACK";
+            under = Some(i);
         }
     }
     let bottom = centre + frame * Vec3::new(at.x, height, at.y);
@@ -108,7 +113,10 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim 
     // on the rail as it drops. Turning the wrist can free up room.
     let tight = supported && !over && (span.xz() + margin).cmpgt(available).any();
     if tight { name = "TIGHT FIT"; }
-    let caution = tight || !supported || over;
+    let across = (rot * Vec3::Z).x.abs() > 0.95 && at.length() < 0.08;
+    let on = |i: usize| game.items[i].spans_rack() && (frame.inverse() * (game.items[i].pos - centre)).xz().distance(at) < 0.08;
+    let spans = board && across && under.is_none_or(on);
+    let caution = !spans && (tight || !supported || over);
     Aim { point, name, landing: Some(Landing { corners, caution }) }
 }
 

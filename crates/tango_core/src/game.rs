@@ -60,6 +60,9 @@ pub struct Game {
     pub body: crate::gesture::Body,
     /// What there is for anybody to carry about right now.
     pub chores: Vec<Chore>,
+    /// What the village is building (`works.rs`). What is up is in `items`.
+    pub works: Vec<crate::works::Work>,
+    pub(crate) works_timer: f32,
     /// The weather over the whole map, and the sky over the rover as of
     /// the last second.
     pub weather: Weather,
@@ -102,6 +105,8 @@ impl Game {
             weather: Weather::new(world.seed),
             sky: Sky::FAIR,
             chores: Vec::new(),
+            works: crate::works::all(&world),
+            works_timer: 0.0,
             people,
             over: 0.0,
             bogged: 0.0,
@@ -197,15 +202,18 @@ impl Game {
     pub fn look_up(&mut self) {
         self.sky = self.sky_at(self.rover.pos.xz());
         self.follow_tide();
+        let minute = self.minute_of_day();
         for i in 0..self.people.len() {
             let p = &self.people[i];
             let at = if p.outdoors() { p.at() } else { p.threshold() };
-            // It rains on nobody who is under the depot's roof.
-            let rain = if self.world.hall_at(at).is_some() { 0.0 } else { self.sky_at(at).rain };
+            // It rains on nobody who is under the depot's roof, or a board of the village's.
+            let rain = if self.world.hall_at(at).is_some() || self.roofed(at) { 0.0 } else { self.sky_at(at).rain };
+            // With a roof to sit under where they are going, a wet walk there is no matter.
+            let dry_there = p.due(minute).is_some_and(|there| self.roofed(there));
             let p = &mut self.people[i];
             // In at a real shower, out again when it has all but stopped.
             // Anybody with an umbrella can stand a good deal more of it.
-            let covered = p.brolly.is_some() || p.keeps_brolly && !p.outdoors();
+            let covered = dry_there || p.brolly.is_some() || p.keeps_brolly && !p.outdoors();
             let (most, ease) = if covered { (people::brolly::DOWNPOUR, 0.85) } else { (weather::SHELTER, 0.4) };
             p.rain = rain;
             p.sheltering = !p.hardy && rain > if p.sheltering { most * ease } else { most };
@@ -247,7 +255,7 @@ impl Game {
 
     fn turn(&mut self, input: &Controls) {
         self.drive_arm(input);
-        self.chores.clear();
+        self.step_works();
         self.move_rover_and_cargo(input);
 
         // Residents see the result of the move.

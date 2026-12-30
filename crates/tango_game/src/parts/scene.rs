@@ -121,6 +121,11 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
     }
     match ob.look {
         Look::Rock | Look::Willow | Look::Spruce | Look::Alder | Look::Signpost | Look::Post | Look::Pennant | Look::Bench => {}
+        Look::Upright | Look::Beam => {
+            // Off a wreck or up off the beach: squared once, by somebody else.
+            let wood = paint(materials, [0x8d8271, 0x7f7565, 0x998c76][tint % 3], 0.95);
+            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), wood, Transform::IDENTITY);
+        }
         Look::GoalPost => {
             // Driftwood off the beach, a band of whatever paint was going so
             // you know which end it is, and a net float jammed on the top.

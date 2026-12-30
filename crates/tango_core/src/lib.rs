@@ -26,6 +26,7 @@ pub mod tide;
 pub mod touch;
 pub mod cinema;
 pub mod weather;
+pub mod works;
 pub mod world;
 
 pub use glam;

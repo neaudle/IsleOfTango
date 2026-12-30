@@ -159,6 +159,18 @@ before editing generated registrations.
   to a box of the specified size. Place individual items through
   `island/stock/`. Give each a unique tag and
   look it up with `island::tagged`.
+- [`works.rs`](../crates/tango_core/src/works.rs) is what the village is building: a list of
+  places for boards, posts to hold them and somebody whose job it is. A board within 30 m
+  goes up in the next place as a `Chore`, and `Put.fix` is how long it takes to nail. The board
+  that is up is the item that was brought (`carried`, at its place), so there is no other state
+  to keep. The first work is a roof by the evening fire: `Game::roofed` keeps rain off whoever
+  is under a board, and they stay out for it. Loose boards are in `island/stock/planks.rs`.
+  Another work goes in `works::all`. Still to do: more than one builder, boards that a gale
+  loosens, and rain that is not drawn under a roof.
+- A load that is `Item::spans_rack` (a board) lies across the side rails, clear of the crane,
+  and stacks. Chompy clears the bumper with it, levels it and swings it slowly; `sight.rs`
+  says where it goes. `cargo::rides` holds it on until a knock or a steep hill. Check with
+  the `works::` tests and `a_tap_stacks_boards_on_the_rack` in `chomp.rs`.
 
 ## Events
 
