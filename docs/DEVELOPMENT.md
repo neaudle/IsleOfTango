@@ -168,6 +168,10 @@ before editing generated registrations.
   the order of `PLACES`. `gossip/tale.rs` holds the stories told in it: news
   somebody has heard, or one of the `YARNS`, whose place goes on the player's
   map. Check with `cargo test -p tango_core slack_tide::`.
+- `cinema.rs` picks what Cinema Tango shows by each story's `pull`. Homes are
+  private: it goes into one for a dance, for somebody the rover has woken, or behind a
+  resident the viewer follows, and never to the window. Give a new activity its pull in
+  `person`, then see what the day looks like with the `airtime` example.
 - `people/kickabout.rs` is football on the greens. `island::pitches` marks
   them out and `island/stock/balls.rs` puts a ball on each. Put
   `football(world, town, place)` in a schedule and whoever turns up picks sides.

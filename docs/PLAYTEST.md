@@ -16,6 +16,7 @@ cargo run -p tango_core --example round -- 8
 cargo run -p tango_core --example houses
 cargo run -p tango_core --example day -- Pell
 cargo run -p tango_core --example crowd -- 18 300
+cargo run -p tango_core --example airtime -- 3
 cargo run -p tango_core --example forecast -- 3
 cargo run -p tango_core --example tides -- 3
 cargo run -p tango_core --example burns
@@ -33,7 +34,8 @@ cargo run --release -p tango_core --example ledges
 [Examples](../crates/tango_core/examples) include a whole or cropped map
 (output, X, Z, span), a road drive, Auklet's round in hours, households,
 a resident's day, crowd timing at an island hour for as many people as you
-say (today's number, 100 and 300 if you do not), a forecast in days,
+say (today's number, 100 and 300 if you do not), what Cinema Tango chooses to
+show at each hour, watched for so many minutes, a forecast in days,
 high and low water with the hours Holm Strand lies bare, streams and fords, a guided walk by sight index, a save printed to stdout, and
 a fingerprint of what residents do in staged scenes. Run `same` before and after
 moving their code: equal output means those scenes played out the same. It
