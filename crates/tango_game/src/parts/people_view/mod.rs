@@ -373,6 +373,36 @@ fn arms_back(p: &Resident) -> bool {
     p.young && p.build.kind == Kind::Hare
 }
 
+#[derive(Default)]
+pub(crate) struct Laugh {
+    lean: f32,
+    pitch: f32,
+    clutch: f32,
+    pub jaw: f32,
+}
+
+/// Catch a breath, tip back, then fold over in diminishing bursts. Use
+/// conversation time so the jaw and shoulders agree even when joining mid-laugh.
+pub(crate) fn laugh(p: &Resident) -> Option<Laugh> {
+    let talk = p.talk?;
+    let u = talk.laugh()?;
+    let rise = |a: f32, b: f32| {
+        let x = ((u - a) / (b - a)).clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    let back = rise(0.0, 0.09) - rise(0.16, 0.29);
+    let clutch = rise(0.12, 0.31) - rise(0.72, 1.0);
+    let burst = |a: f32| rise(a, a + 0.06) - rise(a + 0.07, a + 0.18);
+    let shakes = burst(0.24) + 0.76 * burst(0.44) + 0.5 * burst(0.69);
+    let size = if talk.mine { 0.68 } else { 1.0 };
+    Some(Laugh {
+        lean: size * (0.23 * clutch + 0.17 * shakes - 0.17 * back),
+        pitch: size * (0.36 * back - 0.14 * clutch - 0.21 * shakes),
+        clutch,
+        jaw: 0.1 + size * (0.38 * back + 0.35 * shakes),
+    })
+}
+
 /// Where every bone is, in the figure's own space: feet at the origin,
 /// facing -z.
 fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &mut Momentum, dt: f32, out: &mut Vec<(Bone, Transform)>) {
@@ -413,7 +443,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     // Having a word with somebody, on their feet or off them.
     let chat = p.talk.filter(|t| !t.passing());
     let telling = chat.is_some_and(|t| t.speaking());
-    let laughing = chat.is_some_and(|t| t.laughing());
+    let laugh = laugh(p).unwrap_or_default();
 
     // Vaulting over a stiff leg at a walk; at a run, down into it and off again.
     let bob = (2.0 * under).cos() * walk * (0.012 * (1.0 - run) - 0.038 * run) - 0.02 * run - 0.012 * slouch.abs();
@@ -430,7 +460,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let pelvis = pelvis.lerp(Vec3::new(0.0, SEAT + 0.05 * h, PERCH - 0.02 * h), seat);
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.05 + heave + 0.9 * c + 0.07 * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + 0.55 * halfway + 0.06 * seat + if laughing { 0.12 + 0.05 * (t * 17.0).sin() } else { 0.0 } - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
+    let lean = 0.05 + heave + 0.9 * c + 0.07 * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + 0.55 * halfway + 0.06 * seat + laugh.lean - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
     // Shoulders against the hips, and round first into a turn.
     let twist = (0.1 + 0.12 * run) * walk * ph.cos() + boot.map_or(0.0, |b| 0.3 * b.out) - (0.07 * gait.turning).clamp(-0.3, 0.3);
     // A shrug: shoulders up, palms out, head on one side. It rises and settles.
@@ -505,7 +535,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let nod = if p.nod > 0.0 { -0.32 * ((1.4 - p.nod) * TAU / 0.6).sin().max(0.0) * (p.nod / 0.3).min(1.0) } else { 0.0 };
     let big = head_scale(p.young);
     let face = Transform::from_translation(skull + Vec3::Y * 0.012 * h * shrug)
-        .with_rotation(Quat::from_rotation_y(-head.x) * Quat::from_rotation_x(head.y + nod) * Quat::from_rotation_z(cock - 0.5 * tilt.x))
+        .with_rotation(Quat::from_rotation_y(-head.x) * Quat::from_rotation_x(head.y + nod + laugh.pitch) * Quat::from_rotation_z(cock - 0.5 * tilt.x))
         .with_scale(Vec3::splat(big));
     out.push((Bone::Head, face));
 
@@ -580,6 +610,16 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             pole = Vec3::new(0.6, -0.9, 0.3);
             grip = Grip::new(Vec3::NEG_Y, 0.15);
             shoulder + (way * 0.27 + Vec3::Y * 0.03) * h
+        } else if laugh.clutch > 0.0 && s > 0 {
+            // Bring a free paw across the belly as the shoulders come over.
+            let reach = laugh.clutch;
+            pole = pole.lerp(Vec3::new(sf, -0.8, 0.2), reach);
+            grip = Grip::new(inwards.lerp(Vec3::Z, reach).normalize(), 0.5 - 0.15 * reach);
+            let belly = chest + torso * Vec3::new(0.018, -0.13, -0.13 * k) * h;
+            let rest = hang.lerp(Vec3::new(0.085 * h * k, SEAT + 0.13 * h, PERCH - 0.2 * h), seat);
+            // Sweep around the sweater instead of cutting through the waist.
+            let arc = 4.0 * reach * (1.0 - reach);
+            rest.lerp(belly, reach) + Vec3::new(0.055, 0.0, -0.085) * h * arc
         } else if telling {
             // Both hands help tell it: up from the sides, palms open, never quite together.
             let beat = t * 2.6 + sf * 0.9 + p.pos.x;

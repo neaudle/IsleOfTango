@@ -627,7 +627,10 @@ fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &
         } else if !frozen {
             head.since += dt;
         }
-        let want = Look::wearing(b, mood);
+        let mut want = Look::wearing(b, mood);
+        if mood == Mood::Delighted && let Some(laugh) = crate::people_view::laugh(p) {
+            want.jaw = laugh.jaw;
+        }
         let now = if frozen && head.sent.is_none() { want } else { head.now.towards(want, if frozen { 0.0 } else { dt }) };
         let (t, who) = (puppet.clock, puppet.who);
         // By where the head is being taken.
