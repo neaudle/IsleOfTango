@@ -4,7 +4,7 @@
 
 //! The workshops' stores. Every workshop draws on the one stock: a part put
 //! by in one can be fitted in the other. A part in the stores is nowhere in
-//! the world. It becomes a thing again when it goes on the rover.
+//! the world. It becomes a thing again when dispensed or fitted.
 //!
 //! Work off the job boards is paid into the stores book as credit, more for
 //! a long haul, a climb, the ferry or the sands, and the credit buys the
