@@ -191,7 +191,8 @@ impl Roads {
                 stretches.push(Stretch { a: leg[0], b: leg[1], worn: Vec2::ZERO, half_width, along: 0.0, kind: 0, first: 0, last: 0, yard: 0 });
             }
         }
-        for road in &world.roads {
+        // A bar of sand looks like the sand it is.
+        for road in world.roads.iter().filter(|r| r.kind != Surface::Sand) {
             let mut from = vec![holes.len() as u32];
             for found in &road.flaws {
                 holes.extend(found.iter().map(|f| Hole { at: f.at, way: f.way, half: f.half, depth: f.depth, turn: f.turn }));

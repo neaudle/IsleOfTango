@@ -143,6 +143,10 @@ before editing generated registrations.
   now. Anything built, planted or walked to must stay above 0, which is high
   water, or ask `dry`, which never changes. Boats and other floating things follow
   `world.tide`. Check with `cargo test -p tango_core tides::`.
+- A `Surface::Sand` road is the exception: `lay_road` lays it below high water
+  (`world::STRAND`), so the tide covers and clears it. The Strand out to the Lamp
+  is one (`island/lamp.rs`). `Journey::lowest` is how low a planned drive goes, and
+  the map card uses it to say when the way is clear. Routes don't avoid a covered one.
 - In `island::roads`, order matters: a yard listed before a road is laid at the
   height of the hill, and the road meets it there. Listed after, it takes the
   road's height.

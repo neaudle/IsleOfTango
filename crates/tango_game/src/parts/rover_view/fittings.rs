@@ -15,6 +15,8 @@ const YELLOW: u32 = 0xf6c21c;
 const STRAW: u32 = 0xe3bd6d;
 const PALE: u32 = 0xf2d797;
 const CRIMSON: u32 = 0xb7322c;
+const OILSKIN: u32 = 0xffb400;
+const SEAM: u32 = 0xf2a000;
 /// The long springs, so that they show from across a yard.
 const FLAME: u32 = 0xe2502a;
 
@@ -121,6 +123,27 @@ fn hat(kind: ItemKind) -> Casting {
         c.case(DARK, [0.0, -10.0, -42.0], [20.0, 14.0, 5.0], 2.0);
         return c;
     }
+    if kind == ItemKind::SouWester {
+        // A round crown, and a brim that is short in front and runs down a
+        // long way behind, where the rain comes off it.
+        c.set(Casting::round(OILSKIN, &[(48.0, -26.0), (47.0, -6.0), (41.0, 14.0), (28.0, 31.0), (12.0, 39.0), (0.0, 40.0)]), Quat::IDENTITY, Vec3::ZERO);
+        c.set(Casting::round(DARK, &[(49.0, -26.0), (49.0, -17.0), (46.0, -17.0)]), Quat::IDENTITY, Vec3::ZERO);
+        const GORES: usize = 16;
+        for k in 0..GORES {
+            let a = TAU * k as f32 / GORES as f32;
+            // 0 in front, 1 behind.
+            let back = 0.5 - 0.5 * a.cos();
+            let long = 22.0 + 24.0 * back * back;
+            // Down all the way round, from the foot of the crown.
+            let droop: f32 = 0.42;
+            let turn = Quat::from_rotation_y(a) * Quat::from_rotation_x(-droop);
+            let at = turn * Vec3::NEG_Z * (46.0 + long * 0.5) + Vec3::Y * (46.0 * droop.sin() - 22.0);
+            let (near, far) = (9.6, 9.6 + long * 0.21);
+            let gore = [[-near, -long * 0.5], [near, -long * 0.5], [far, long * 0.5], [-far, long * 0.5]];
+            c.prism(if k % 2 == 0 { OILSKIN } else { SEAM }, at.to_array(), turn * Quat::from_rotation_x(-FRAC_PI_2), 4.0, &gore);
+        }
+        return c;
+    }
     // A brim you could serve soup in, a band, and a crown with a dent.
     c.set(Casting::round(STRAW, &[(0.0, -45.0), (70.0, -45.0), (98.0, -36.0), (115.0, -16.0), (110.0, -13.0), (94.0, -28.0), (68.0, -37.0), (46.0, -37.0), (44.0, -24.0)]), Quat::IDENTITY, Vec3::ZERO);
     c.set(Casting::round(CRIMSON, &[(46.0, -37.0), (47.0, -20.0), (43.0, -19.0)]), Quat::IDENTITY, Vec3::ZERO);
@@ -135,7 +158,11 @@ fn hat(kind: ItemKind) -> Casting {
 /// A hat on Chompy: on the brow of the upper jaw, whose outside is its +X and
 /// whose teeth point down its -Y.
 pub(super) fn worn(kind: ItemKind) -> Casting {
-    let up = if kind == ItemKind::HardHat { 26.0 } else { 38.0 };
+    let up = match kind {
+        ItemKind::HardHat => 26.0,
+        ItemKind::SouWester => 24.0,
+        _ => 38.0,
+    };
     // Tipped back a little, so that the eyes show under it.
     let turn = Quat::from_mat3(&Mat3::from_cols(Vec3::Z, Vec3::X, Vec3::Y)) * Quat::from_rotation_x(0.12);
     let mut c = Casting::default();
@@ -180,7 +207,7 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
                 }
             }
         }
-        ItemKind::HardHat | ItemKind::Sombrero => c = hat(kind),
+        ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester => c = hat(kind),
         _ => return None,
     }
     Some(c.mesh())

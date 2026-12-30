@@ -47,6 +47,10 @@ pub struct Journey {
     /// How much of it is off the road, m.
     pub rough: f32,
     pub water: bool,
+    /// The lowest ground on it, m. Below 0 the tide has a say in it (`tide::bare`).
+    pub lowest: f32,
+    /// Water on this route that the tide cannot clear.
+    pub crosses_lake: bool,
 }
 
 /// The way from one stop to the next.
@@ -74,8 +78,11 @@ impl Journey {
         if line.len() < 2 {
             return all;
         }
+        all.lowest = f32::MAX;
         let mut put = |at: Vec2, along: f32| {
             let ground = world.ground(at.x, at.y);
+            all.lowest = all.lowest.min(ground.height);
+            all.crosses_lake |= ground.water.is_some() && world.lake_at(at.x, at.y).is_some();
             let road = !world.off_road(at.x, at.y, 0.0);
             all.steps.push(Step { at, height: ground.height.max(ground.water.unwrap_or(f32::MIN)), along, grade: 0.0, road, water: ground.water.is_some() });
         };

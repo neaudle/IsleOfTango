@@ -14,7 +14,9 @@ use super::sheet::{INK, PAPER, on_the_map};
 use crate::Play;
 use bevy::math::Vec3Swizzles;
 use bevy::prelude::*;
+use tango_core::game::DAY;
 use tango_core::journey::{Journey, SHEER, STEEP, Step};
+use tango_core::tide;
 
 type Drawn = Option<(String, Ink)>;
 
@@ -134,8 +136,9 @@ pub fn margin(play: &Play) -> Drawn {
     let aspect = chart.glass.x / chart.glass.y;
     let place = chart.place(&play.game.world, aspect);
     let bar = scale(pose.metres());
+    let sea = sea(&chart.way, play.game.clock);
     let what = format!(
-        "{} {} {:.2} {:.0} {} {place:?} {} {} {aspect:.3}",
+        "{} {} {:.2} {:.0} {} {place:?} {} {} {aspect:.3} {sea:?}",
         chart.edition, chart.by_pad, pose.yaw, bar.0 / pose.metres(), rules(pose.metres()), chart.finds_rover, chart.pointer.is_none()
     );
 
@@ -168,7 +171,7 @@ pub fn margin(play: &Play) -> Drawn {
         }
     }
 
-    journey(&mut ink, corner(1.0, -1.0), &chart.way, chart.stops.len());
+    journey(&mut ink, corner(1.0, -1.0), &chart.way, chart.stops.len(), sea);
     hints(&mut ink, corner(0.0, -1.0), chart.by_pad, chart.finds_rover, chart.stops.is_empty());
     // Without a pointer it is the middle that is meant.
     if chart.pointer.is_none() {
@@ -207,8 +210,23 @@ fn north(ink: &mut Ink, on: On, at: Vec2, size: f32, yaw: f32) {
     ink.centred(on, p(0.0, 0.76) - Vec2::Y * n.cap * 0.5, "N", n);
 }
 
+/// What the sea has to say about a journey: when it is off the lowest of it,
+/// or when it next will be.
+fn sea(way: &Journey, clock: f64) -> Option<String> {
+    if way.crosses_lake || way.lowest <= -tide::RANGE {
+        return Some("Through water".to_owned());
+    }
+    if way.lowest >= 0.0 {
+        return None;
+    }
+    let (from, to) = tide::bare(clock, way.lowest);
+    let (until, what) = if from <= clock { (to, "Clear of the tide until") } else { (from, "Under the tide until") };
+    let minute = (until.rem_euclid(DAY) / 60.0) as u32;
+    Some(format!("{what} {}:{:02}", minute / 60, minute % 60))
+}
+
 /// What the journey comes to, and its ups and downs from the side.
-fn journey(ink: &mut Ink, on: On, way: &Journey, stops: usize) {
+fn journey(ink: &mut Ink, on: On, way: &Journey, stops: usize, sea: Option<String>) {
     const WIDE: f32 = 316.0;
     const HIGH: f32 = 62.0;
     let left = -18.0 - WIDE - 28.0;
@@ -225,9 +243,7 @@ fn journey(ink: &mut Ink, on: On, way: &Journey, stops: usize) {
     if way.rough > 25.0 {
         beware.push(format!("{} off the road", metres(way.rough)));
     }
-    if way.water {
-        beware.push("Through water".to_owned());
-    }
+    beware.extend(sea);
     let more = if beware.is_empty() { 0.0 } else { 16.0 };
     card(ink, on, Vec2::new(left, 18.0), Vec2::new(-18.0, 18.0 + HIGH + 66.0 + more));
     let top = 18.0 + HIGH + 42.0 + more;
@@ -278,6 +294,17 @@ fn hints(ink: &mut Ink, on: On, by_pad: bool, found: bool, unplanned: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn low_tide_does_not_clear_a_lake() {
+        let mut way = Journey { lowest: -0.95, ..default() };
+        let high = tide::high(0);
+        let low = high + tide::TURN / 2.0;
+        assert!(sea(&way, high).unwrap().starts_with("Under the tide"));
+        assert!(sea(&way, low).unwrap().starts_with("Clear of the tide"));
+        way.crosses_lake = true;
+        assert_eq!(sea(&way, low).as_deref(), Some("Through water"));
+    }
 
     #[test]
     fn the_scale_is_a_round_number_that_fits() {

@@ -8,9 +8,11 @@
 //! Saltgrass is on its southern bay, with a loop of road up over the Shoulder
 //! behind. From there the Far Road goes on through Wind Gap to a beach on the
 //! other side, and a track climbs off it to the lake in the old volcano.
+//! West along the bay is the Lamp, an island at high water (`lamp`).
 
 mod growth;
 mod households;
+pub mod lamp;
 mod lots;
 mod residents;
 mod saltgrass;
@@ -122,10 +124,10 @@ pub fn layout() -> Layout {
             Lake { centre: KETTLE, r: 128.0, level: BRIM, deep: 26.0 },
             Lake { centre: HALFWAY, r: 48.0, level: 98.0, deep: 5.0 },
         ],
-        bumps,
-        roads: roads().into_iter().chain(saltgrass::roads()).collect(),
-        places: places(),
-        kept: vec![(VILLAGE, 190.0), (FAR_HOUSE, 30.0)],
+        bumps: bumps.into_iter().chain(lamp::bumps()).collect(),
+        roads: roads().into_iter().chain(saltgrass::roads()).chain(lamp::roads()).collect(),
+        places: places().into_iter().chain(lamp::places()).collect(),
+        kept: vec![(VILLAGE, 190.0), (FAR_HOUSE, 30.0), lamp::KEPT],
     }
 }
 
@@ -626,6 +628,9 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     for find in FINDS.iter().filter(|f| f.pennant) {
         stand(Look::Pennant, find.at.x, find.at.y, Vec3::new(0.02, 1.7, 0.02), find.yaw, 0);
     }
+    for (look, at, half, yaw, tint) in lamp::things(world) {
+        stand(look, at.x, at.y, half, yaw, tint);
+    }
     // A bench wherever a road was worth driving for what there is to see: over
     // the bay, down the valley, across the lake and out to sea.
     for (seat, view) in [
@@ -736,6 +741,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2950.0, 2262.0, &[WIND_GAP, KETTLE_LAKE, FARSIDE]),
         (2850.0, 1796.0, &[KETTLE_LAKE, FARSIDE, SHOULDER]),
         (2858.0, 2484.0, &[SHOULDER, "Saltgrass Depot", WRACK_SANDS]),
+        // The west end of the village, where the road leaves for the headland.
+        (2432.0, 2440.0, &[lamp::LAMP, lamp::STRAND_END, "Saltgrass Depot"]),
     ];
     let mut signs = Vec::new();
     let mut posts = Vec::new();

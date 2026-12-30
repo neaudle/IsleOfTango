@@ -44,6 +44,8 @@ const BANK: f32 = 32.0;
 /// each other the ground creases along the line between them, so it has to be
 /// as many as meet anywhere in a village.
 const MEETING: usize = 6;
+/// How high a road of sand lies, m: bare for nearly half of every tide.
+const STRAND: f32 = -0.95;
 /// Anything with more than this to each side of its middle is a yard, m.
 const YARD: f32 = 3.0;
 /// Beside a road, stretches of it this much further off than the nearest no
@@ -327,6 +329,10 @@ pub enum Look {
     Barrel,
     /// A lamp on a pole by the road.
     StreetLamp,
+    /// A lighthouse. `tint` 0 is the box that is drawn (`island::lamp`).
+    Lighthouse,
+    /// A tall post that says where the way is when the sea is over it.
+    Withy,
     /// A mooring post on the jetty.
     Bollard,
     /// A timber pile at the water's edge.
@@ -627,8 +633,10 @@ impl World {
 
     fn lay_road(&mut self, plan: RoadPlan) {
         let flat = course(&plan.through, 4.0);
-        // Follow the ground, never below the tide, then ease the grades.
-        let ground: Vec<f32> = flat.iter().map(|p| self.core(p.x, p.y).h.max(1.2)).collect();
+        // Follow the ground, never below the tide, then ease the grades. Only a
+        // bar of sand lies where the sea goes over it.
+        let least = if plan.kind == Surface::Sand { STRAND } else { 1.2 };
+        let ground: Vec<f32> = flat.iter().map(|p| self.core(p.x, p.y).h.max(least)).collect();
         // Where this road crosses or joins one already built, it takes that
         // road's height exactly, so the crossing is flush.
         let mut pinned: Vec<bool> = flat.iter().map(|p| self.core(p.x, p.y).road.is_some()).collect();

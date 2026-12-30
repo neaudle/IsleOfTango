@@ -82,7 +82,7 @@ impl World {
                 })
                 .collect();
             let mut flaws: Vec<Vec<Flaw>> = vec![Vec::new(); flat.len().saturating_sub(1)];
-            if !landing && kind != Surface::Dirt {
+            if !landing && !matches!(kind, Surface::Dirt | Surface::Sand) {
                 for (s, found) in flaws.iter_mut().enumerate() {
                     let (a, b) = (flat[s], flat[s + 1]);
                     let long = a.distance(b);

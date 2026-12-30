@@ -84,7 +84,7 @@ pub fn lots(world: &World) -> Lots {
     taken.extend(inn.map(|h| (h.centre, h.half.length())));
     // Saltgrass is set out house by house.
     let mut names = Vec::new();
-    for (k, lot) in saltgrass::lots().into_iter().enumerate() {
+    for (k, lot) in saltgrass::lots().into_iter().chain(super::lamp::lots()).enumerate() {
         let Some(street) = world.roads.iter().find(|r| r.name == lot.street) else { continue };
         let Some(leg) = street.pts.windows(2).min_by(|a, b| lot.off(a[0].xz()).total_cmp(&lot.off(b[0].xz()))) else { continue };
         let (a, b) = (leg[0].xz(), leg[1].xz());

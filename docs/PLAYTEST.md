@@ -150,7 +150,8 @@ commands below are shown in individual code spans.
   name, `rover`, or `otters`. Some shots choose their own angle. `watch off` clears the shot.
 - `at X Z [HEADING]` puts the rover there. `bring TAG` lays a tagged item by its nose and
   `fit TAG` puts a part straight on, wherever it is: `bush-tyres`, `rally-motor`,
-  `long-springs`, `hard-hat`, `sombrero`, `road-tyres`, `stock-motor`, `stock-springs`.
+  `long-springs`, `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,
+  `stock-motor`, `stock-springs`.
   The `parts` report lists what is on it.
 - Use `pause` and `resume` to stop and restart time.
 

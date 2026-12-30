@@ -174,6 +174,19 @@ fn built(world: &World) -> Mesh {
                 house(&mut card, ob, foot, walls, home.rise, home.roof, home.paint, home.tin);
             }
             Look::Depot => house(&mut card, ob, foot, 0.6, ob.half.x, Roof::Round, 0x9aa19c, 0x9aa19c),
+            // Twice life size: it is there to be found by.
+            Look::Lighthouse if ob.tint == 0 => {
+                let at = Vec3::new(ob.centre.x, foot, ob.centre.z);
+                let ring = |r: f32, y: f32| -> Vec<Vec3> { (0..8).map(|k| at + Quat::from_rotation_y(k as f32 * std::f32::consts::FRAC_PI_4) * Vec3::X * r + Vec3::Y * y).collect() };
+                let rings = [(4.2, 0.0), (3.8, 7.0), (3.4, 13.0), (3.0, 19.0), (2.7, 24.0), (2.2, 28.0), (0.1, 32.0)].map(|(r, y)| ring(r, y));
+                for (n, pair) in rings.windows(2).enumerate() {
+                    for k in 0..8 {
+                        let next = (k + 1) % 8;
+                        let middle = at + Vec3::Y * pair[0][k].y.midpoint(pair[1][k].y) - Vec3::Y * at.y;
+                        card.face(&[pair[0][k], pair[0][next], pair[1][next], pair[1][k]], middle, if n % 2 == 0 { 0xf0ebdc } else { 0xb23a2c });
+                    }
+                }
+            }
             Look::Spruce | Look::Alder => {
                 let (r, tall, rgb) = if ob.look == Look::Spruce { (2.0, 7.5, 0x3f6b4c) } else { (2.3, 5.0, 0x7f9a55) };
                 let at = Vec3::new(ob.centre.x, foot, ob.centre.z);
