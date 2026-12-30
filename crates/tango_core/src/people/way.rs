@@ -29,7 +29,7 @@ fn close(girth: f32) -> f32 {
 }
 
 /// Nothing standing here that they would have to go round.
-pub(super) fn free(world: &World, p: Vec2, room: f32) -> bool {
+fn free(world: &World, p: Vec2, room: f32) -> bool {
     // A porch is walked up onto, and only its sides are in the way.
     !world.railing(p, room) && world.obstacles_near(p.x, p.y).filter(|ob| ob.look != crate::world::Look::Porch).all(|ob| {
         let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();

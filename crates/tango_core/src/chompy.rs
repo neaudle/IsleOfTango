@@ -9,9 +9,6 @@
 //! so weight, reach, balance and what the claw can hold are the arm's own. One
 //! segment of the boom can bend, enough to get round a post. While Chompy
 //! is minding it the whole boom is solid to the island, not just the claw.
-//!
-//! Nothing here is saved. A game opened with a load in the claw carries on
-//! holding it.
 
 use crate::arm::{APEX, Arm, ELEV_MAX, FLEX};
 use crate::cargo::{self, Item, RAIL_H, Solid};

@@ -60,8 +60,6 @@ pub struct Play {
     pub view: (Vec3, Vec3),
     /// The map, spread out or folded away, and the journey planned on it.
     pub chart: crate::chart::Chart,
-    /// Where the island is kept between sittings.
-    pub shelf: crate::shelf::Shelf,
 }
 
 impl Play {
@@ -89,7 +87,6 @@ impl Play {
             chomp: Default::default(),
             cinema: None,
             view: (Vec3::ZERO, Vec3::NEG_Z),
-            shelf: Default::default(),
         }
     }
 

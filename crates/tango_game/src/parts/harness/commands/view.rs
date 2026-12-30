@@ -14,9 +14,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             play.paused = cmd.verb == "pause";
             Ok((cmd.verb.clone(), 0.2))
         }
-        // Kept in the mailbox, unless `--island` says where.
-        "save" => play.put_away_now().map(|()| ("Saved the island.".into(), 0.1)),
-        "load" => play.take_out().map(|()| ("Back to the last save.".into(), 0.5)),
         "cinema" => cinema(play, cmd),
         "glance" => glance(play, cmd),
         "clawcam" if play.cam == CamMode::Chase => {

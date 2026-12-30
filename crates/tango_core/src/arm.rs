@@ -187,34 +187,7 @@ pub const ELEV_MAX: f32 = 1.35;
 /// Stowed: held up over the nose, clear of the rack.
 const STOW: (f32, f32) = (0.0, 0.55);
 
-/// How it was held when the island was put away (`save.rs`).
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Kept {
-    swing: f32,
-    wrist: f32,
-    elev: f32,
-    len: f32,
-    /// What it has hold of had just come off the rover.
-    pub(crate) took_off: bool,
-}
-
 impl Arm {
-    pub(crate) fn keep(&self) -> Kept {
-        Kept { swing: self.swing, wrist: self.wrist, elev: self.elev, len: self.len, took_off: self.chompy.took_off }
-    }
-
-    /// Held as it was, and at rest.
-    pub(crate) fn resume(&mut self, kept: &Kept) {
-        if ![kept.swing, kept.wrist, kept.elev, kept.len].iter().all(|v| v.is_finite()) {
-            return;
-        }
-        (self.swing, self.wrist) = (kept.swing, kept.wrist);
-        self.elev = kept.elev.clamp(ELEV_MIN, ELEV_MAX);
-        self.len = kept.len.clamp(self.spec.min_len, self.spec.max_len);
-        (self.want_swing, self.want_elev) = (self.swing, self.elev);
-        self.last_grip = self.grip_local();
-    }
-
     /// At work: something in the claw, or the boom on the move.
     pub fn busy(&self) -> bool {
         self.held.is_some() || self.bite.is_some() || self.rates.iter().any(|r| r.abs() > 0.05)
