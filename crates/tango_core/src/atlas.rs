@@ -4,23 +4,20 @@
 
 //! What the driver has written on the map. The land and the roads come printed
 //! on it. The names of places go in as they are learned, from a signpost read in
-//! passing or by going there, and a pennant once it has been seen, from however
-//! far away. The stops of a journey are theirs to put in, and each is rubbed
-//! out on arrival. How to get there is for them to work out.
+//! passing or by going there. The stops of a journey are theirs to put in, and
+//! each is rubbed out on arrival. What there is to find out there, and how to
+//! get to it, is for them to work out: nothing they have only seen writes
+//! itself down.
 
-use crate::hearing::hidden;
 use crate::rover::Rover;
-use crate::world::{Look, World};
-use glam::{Vec2, Vec3, Vec3Swizzles};
-use std::collections::{BTreeMap, BTreeSet};
+use crate::world::World;
+use glam::{Vec2, Vec3Swizzles};
+use std::collections::BTreeSet;
 
 /// From how far a signpost can be read, m.
 const READS: f32 = 9.0;
 /// How far outside a place still counts as having seen what it is, m.
 const NEARBY: f32 = 12.0;
-/// From how far a pennant is made out against the hill, m, and how close is there.
-const SPOTS: f32 = 320.0;
-const REACHED: f32 = 9.0;
 /// Near enough to a stop to have arrived, m.
 const ARRIVED: f32 = 12.0;
 /// The most stops in one journey.
@@ -31,18 +28,8 @@ pub const STOPS: usize = 8;
 pub struct Atlas {
     /// Places by name.
     known: BTreeSet<String>,
-    /// Pennants seen, by their order on the island, and whether the rover has
-    /// been up to them.
-    pennants: BTreeMap<usize, bool>,
-    /// Which pennant to look for next.
-    next: usize,
     /// Where to, in the order they were marked.
     pub stops: Vec<Vec2>,
-}
-
-/// The top of every pennant on the island, always in the same order.
-pub fn pennants(world: &World) -> impl Iterator<Item = Vec3> {
-    world.obstacles.iter().filter(|o| o.look == Look::Pennant).map(|o| o.centre + Vec3::Y * o.half.y)
 }
 
 impl Atlas {
@@ -52,12 +39,7 @@ impl Atlas {
 
     /// How much there is on it: it only ever goes up.
     pub fn learned(&self) -> usize {
-        self.known.len() + self.pennants.len() + self.pennants.values().filter(|&&been| been).count()
-    }
-
-    /// The pennants on it, and whether each has been reached.
-    pub fn sighted(&self, world: &World) -> Vec<(Vec3, bool)> {
-        pennants(world).enumerate().filter_map(|(k, at)| Some((at, *self.pennants.get(&k)?))).collect()
+        self.known.len()
     }
 
     /// Look about from the rover. Once a second is plenty.
@@ -69,19 +51,6 @@ impl Atlas {
         for sign in world.signs.iter().filter(|s| s.pos.distance(here) < READS) {
             for finger in &sign.fingers {
                 self.learn(world.places[finger.place].name);
-            }
-        }
-        // A line of sight over the hills costs something, so one at a time.
-        let count = pennants(world).count();
-        if count > 0 {
-            self.next = (self.next + 1) % count;
-        }
-        for (k, top) in pennants(world).enumerate() {
-            let far = top.xz().distance(here);
-            if far < REACHED {
-                self.pennants.insert(k, true);
-            } else if k == self.next && far < SPOTS && !self.pennants.contains_key(&k) && !hidden(world, rover.pos + Vec3::Y * 0.8, top) {
-                self.pennants.insert(k, false);
             }
         }
         self.stops.retain(|s| s.distance(here) >= ARRIVED);

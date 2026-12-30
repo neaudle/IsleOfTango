@@ -3,9 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Old carriers from when the island was a supply base, each where it last
-//! stopped, with a pennant by it. Their cells still hold a charge. The first is
-//! in sight of the village. The rest are further off and harder to get to and
-//! home from, and there are just enough for every lamp and the rover's two.
+//! stopped. Their cells still hold a charge. The first is on a hilltop by the
+//! village, where only its pennant shows from the road. The rest are further
+//! off and harder to get to and home from, and are left to be noticed: each can
+//! be seen from a road. There are just enough for every lamp and the rover's two.
 
 use super::*;
 
@@ -44,12 +45,11 @@ impl Hulk {
     }
 }
 
-/// The hulks themselves, and a pennant by the tail of each.
+/// The hulks themselves, and the first one's pennant.
 pub(super) fn things() -> impl Iterator<Item = (Look, Vec2, Vec3, f32, u8)> {
-    HULKS.iter().enumerate().flat_map(|(k, h)| {
-        let whip = h.out(-0.3, HALF.z + 0.3);
-        [(Look::Hulk, h.at, HALF, h.yaw, k as u8), (Look::Pennant, whip, Vec3::new(0.02, 1.7, 0.02), h.yaw, 0)]
-    })
+    let first = &HULKS[0];
+    let whip = (Look::Pennant, first.out(-0.3, HALF.z + 0.3), Vec3::new(0.02, 1.7, 0.02), first.yaw, 0);
+    HULKS.iter().enumerate().map(|(k, h)| (Look::Hulk, h.at, HALF, h.yaw, k as u8)).chain([whip])
 }
 
 /// The cells that have come out of them, clear enough of the side to be driven up to.

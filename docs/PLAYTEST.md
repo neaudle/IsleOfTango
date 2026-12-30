@@ -120,8 +120,8 @@ object. For example, send these as three separate requests.
 Time waits between requests. Check `status` (`observed` or `unavailable`) and
 `summary`. On success, inspect `images` and `frame-N-1.png` alongside
 `presentation` and [the rover report](../crates/tango_game/src/parts/harness/report.rs).
-Residents and cargo more than 60 m from the rover get a short entry or
-none.
+Cargo more than 60 m from the rover is left out, as are residents that far
+away who are indoors. Other distant or indoor residents get a short entry.
 To end a raw session, rename the mailbox directory after the last response.
 The game exits when the original directory disappears.
 
@@ -180,7 +180,7 @@ commands below are shown in individual code spans.
 - `map` opens the map and `map off` puts it away. `map at X Z SPAN` looks at a place, SPAN metres
   from top to bottom. `map to PLACE` marks a stop there and `map clear` rubs them all out.
   `keys TAB 0.1` keeps it in the corner, which only shows while driving. The `map` report has the
-  names learned, the pennants sighted and the stops.
+  names learned and the stops.
 - Use `pause` and `resume` to stop and restart time.
 
 ## Interpreting results

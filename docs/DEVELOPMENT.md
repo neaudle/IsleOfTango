@@ -373,9 +373,9 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   from the `World`, so new land and roads are on it without being added. `margin.rs` has what does
   change. Each layer there gives a string saying what it was drawn for, and is only drawn again when
   that differs. `view.rs` is where the map is looked at from and what hands do to it.
-  What the driver knows is `Game::atlas` (`tango_core/src/atlas.rs`): names from signposts and visits,
-  pennants from seeing them. Finding the way is part of the game, so never print a place nobody has
-  learned, and never draw the way to a stop or say what is in it. `net.rs` is for residents and signposts.
+  What the driver knows is `Game::atlas` (`tango_core/src/atlas.rs`): names from signposts and visits.
+  Finding the way is part of the game, so never print a place nobody has learned or a thing to be
+  found there, and never draw the way to a stop or say what is in it. `net.rs` is for residents and signposts.
   Check with `cargo test -p tango_core atlas::` and `cargo test -p tango_game chart`.
 - Animals are carved, not put together from balls: see `carve`, `join` and
   `tuft` in `faces/sculpt.rs`.

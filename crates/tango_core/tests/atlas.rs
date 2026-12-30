@@ -5,10 +5,9 @@
 //! What gets written on the map, by the driver and on the way.
 
 use crate::{new_game, shared_island};
-use tango_core::atlas::pennants;
 use tango_core::game::Game;
 use tango_core::game::save::{resume, snapshot};
-use tango_core::glam::{Vec2, Vec3Swizzles};
+use tango_core::glam::Vec2;
 use tango_core::island::{self, spill};
 
 fn place(game: &Game, name: &str) -> Vec2 {
@@ -28,26 +27,6 @@ fn names_are_learned_from_signposts_and_by_going_there() {
     game.place_rover(place(&game, spill::THE_WARM) + Vec2::X * 14.0, 0.0);
     game.atlas.look(&game.world, &game.rover);
     assert!(game.atlas.knows(spill::THE_WARM));
-}
-
-#[test]
-fn a_pennant_goes_on_the_map_when_it_comes_in_sight() {
-    let mut game = new_game();
-    let all: Vec<_> = pennants(&game.world).collect();
-    // The one by the tyres, up at the Shoulder.
-    let tyres = Vec2::new(2941.6, 2276.8);
-    let top = *all.iter().min_by(|a, b| a.xz().distance(tyres).total_cmp(&b.xz().distance(tyres))).unwrap();
-    let mut seen_from = |off: Vec2| {
-        game.place_rover(top.xz() + off, 0.0);
-        for _ in 0..all.len() {
-            game.atlas.look(&game.world, &game.rover);
-        }
-        game.atlas.sighted(&game.world).into_iter().find(|s| s.0 == top).map(|s| s.1)
-    };
-    assert_eq!(seen_from(Vec2::new(0.0, 700.0)), None);
-    assert_eq!(seen_from(Vec2::new(-24.0, -6.0)), Some(false));
-    assert_eq!(seen_from(Vec2::new(-4.0, 0.0)), Some(true));
-    assert_eq!(seen_from(Vec2::new(0.0, 700.0)), Some(true), "it stays written down");
 }
 
 /// Whichever of them the driver comes to first.

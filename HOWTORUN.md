@@ -63,11 +63,11 @@ north back at the top. Click or Space (A) marks a stop, and X (X) rubs out the l
 stop also goes once you reach it. The way there is yours to find from the hills, the water
 and the roads. Names come from signposts and from going there.
 
-Orange pennants mark parts for the rover. Bring one back to the depot yard: when Chompy
+Orange pennants stand by some of the parts for the rover. Bring one back to the depot yard: when Chompy
 bobs with it, click to fit it. What comes off is in Chompy's mouth, to keep or put back.
 Hats go on anywhere.
 
-They also mark wrecked carriers, each with a heavy power cell or two beside it. A cell goes on the
+Old wrecked carriers lie about the hills, the first under a pennant, each with a heavy power cell or two beside it. A cell goes on the
 rover anywhere, two at most, for a surge up a bank or along a road. The windows on its lid show
 what is left. Standing still fills it slowly, braking and rolling faster. Or it goes in a street
 lamp that has none: stop by the pole and click with the cell in his mouth. With nothing in his

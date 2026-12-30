@@ -8,9 +8,10 @@
 //! a named section with a function of its own: a new feature adds a function
 //! and one line to `SECTIONS`.
 //!
-//! Whatever is close to the rover is told in full. Everybody and everything
-//! further off than `CLOSE` gets a short line saying what and where, so that
-//! the report stays readable however many people come to live here.
+//! Whatever is close to the rover is told in full. Further off than `CLOSE`,
+//! people out of doors get a short line, and people indoors and things lying
+//! about are left out, so that the report stays readable however many people
+//! come to live here.
 
 use crate::{CamMode, Play};
 use serde_json::{Value, json};
@@ -40,7 +41,6 @@ fn map(play: &Play) -> Value {
     json!({
         "open": chart.open, "in_the_corner": chart.folded,
         "names": world.places.iter().map(|p| p.name).filter(|n| atlas.knows(n)).collect::<Vec<_>>(),
-        "pennants": atlas.sighted(world).iter().map(|(at, been)| json!({"position": [at.x, at.z], "reached": been})).collect::<Vec<_>>(),
         "stops": atlas.stops.iter().map(|s| s.to_array()).collect::<Vec<_>>(),
     })
 }
@@ -131,13 +131,9 @@ fn cargo(play: &Play) -> Value {
     game.items
         .iter()
         .enumerate()
-        // What is bolted on is under "parts", what is up in a fence is under "fences",
-        // and what is out at sea is nowhere.
-        .filter(|&(i, it)| !it.fitted && !nailed[i] && it.pos.y > -20.0)
+        // What is bolted on is under "parts", and what is up in a fence is under "fences".
+        .filter(|&(i, it)| !it.fitted && !nailed[i] && it.pos.distance(r.pos) < CLOSE)
         .map(|(i, it)| {
-            if it.pos.distance(r.pos) > CLOSE {
-                return json!({"kind": it.kind.name(), "position": it.pos.to_array()});
-            }
             json!({
                 "kind": it.kind.name(), "kg": it.mass, "position": [it.pos.x, it.pos.y, it.pos.z], "aboard": game.aboard(i),
                 "reach": game.arm.solve(r, it.pos).map(|s| s.2),
@@ -193,9 +189,10 @@ fn people(play: &Play) -> Value {
     play.game
         .people
         .iter()
+        .filter(|p| p.outdoors() || p.pos.distance(r.pos) < CLOSE)
         .map(|p| {
             let away = p.pos.distance(r.pos);
-            if away > CLOSE {
+            if away > CLOSE || !p.outdoors() {
                 return json!({"name": p.name, "doing": format!("{:?}", p.doing), "metres_away": away.round()});
             }
             json!({

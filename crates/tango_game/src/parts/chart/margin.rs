@@ -23,7 +23,6 @@ type Drawn = Option<(String, Ink)>;
 const EARTH: u32 = 0x7a4a28;
 const PENCIL: u32 = 0x4b3a8f;
 const WATER: u32 = 0x2d5f74;
-const PENNANT: u32 = 0xe2661c;
 
 /// The Strand as the sea leaves it, and the bridge as far as it goes.
 pub fn comes_and_goes(play: &Play) -> Drawn {
@@ -51,8 +50,7 @@ pub fn comes_and_goes(play: &Play) -> Drawn {
     Some((what, ink))
 }
 
-/// The names that have been learned, a ring for whatever else is there, and
-/// the pennants that have been seen.
+/// The names that have been learned, and a ring for every other place.
 pub fn written(play: &Play) -> Drawn {
     let (world, atlas) = (&play.game.world, &play.game.atlas);
     let halo = Some(PAPER);
@@ -75,22 +73,6 @@ pub fn written(play: &Play) -> Drawn {
         }
         if known {
             ink.write(on, Vec2::new(11.0, -4.2), place.name, Hand { halo, spread: 0.5, shows, ..Hand::plain(8.4, rgb) });
-        }
-    }
-    for (top, been) in atlas.sighted(world) {
-        let on = On::Over(on_the_map(world, top.xz()));
-        let rgb = if been { 0x8d8578 } else { PENNANT };
-        let pole = [Vec2::ZERO, Vec2::new(1.5, 17.0)];
-        let fly = [pole[1], Vec2::new(12.0, 13.0), Vec2::new(1.0, 9.5)];
-        for (more, rgb) in [(3.2, PAPER), (0.0, rgb)] {
-            ink.stroke(on, pole[0], pole[1], 1.8 + more, colour(rgb), ALWAYS);
-            for side in fly.windows(2) {
-                ink.stroke(on, side[0], side[1], 2.0 + more, colour(rgb), ALWAYS);
-            }
-            // Coloured in until somebody has been to see.
-            if !been {
-                ink.stroke(on, Vec2::new(2.5, 13.2), Vec2::new(8.0, 13.0), 3.6 + more, colour(rgb), ALWAYS);
-            }
         }
     }
     Some((atlas.learned().to_string(), ink))

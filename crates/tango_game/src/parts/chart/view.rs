@@ -180,9 +180,8 @@ impl Chart {
         if let Some(k) = stops.iter().position(near) {
             stops.remove(k);
         } else if stops.len() < STOPS {
-            // Close to anything marked, that is what is meant.
-            let marked = game.world.places.iter().map(|p| p.pos).chain(game.atlas.sighted(&game.world).into_iter().map(|s| s.0.xz())).filter(near);
-            let on = marked.min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)));
+            // Close to a place, that is what is meant.
+            let on = game.world.places.iter().map(|p| p.pos).filter(near).min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)));
             game.atlas.stops.push(on.unwrap_or(at).clamp(Vec2::ZERO, Vec2::new(WORLD_W, WORLD_D)));
         }
     }
