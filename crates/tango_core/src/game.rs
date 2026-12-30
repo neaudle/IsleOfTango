@@ -19,7 +19,6 @@ mod history;
 mod kit;
 mod loom;
 mod motion;
-mod panel;
 mod save;
 mod service;
 pub mod shelves;
@@ -456,7 +455,7 @@ impl Game {
         let minute = self.minute_of_day();
         let (was_flooded, was_damp) = (self.rover.flooded, self.rover.damp > 0.0);
         let start = self.events.len();
-        self.feed_panel();
+        (self.rover.blower_switch, self.rover.lock_switch, self.rover.no_dusk) = (self.panel.fan, self.panel.locks, self.panel.no_dusk);
         self.move_ferry();
         self.drive_arm(input);
         let round = self.plan_chores();

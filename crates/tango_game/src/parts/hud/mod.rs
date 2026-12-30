@@ -20,15 +20,12 @@ mod loom;
 mod map;
 mod menu;
 mod osd;
-mod panel;
 mod pointer;
 mod signal;
 mod speech;
-mod wiring;
 mod cinema;
 
 pub(crate) use menu::what_key_does;
-pub(crate) use panel::{relay_label, switch_label};
 pub use signal::Supply;
 
 use bench::bench;
@@ -103,7 +100,6 @@ pub fn plugin(app: &mut App) {
 pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
     osd(ctx, play);
     osd::menu::menu(ctx, play);
-    panel::panel(ctx, play);
     instrument(ctx, play);
     controls(ctx, play);
 }
@@ -182,7 +178,6 @@ fn draw(
         } else if play.bench.is_none() {
             osd(ctx, &play);
             osd::menu::menu(ctx, &play);
-            panel::panel(ctx, &play);
             instrument(ctx, &play);
         }
         if play.panel == Panel::None {

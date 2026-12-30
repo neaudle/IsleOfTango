@@ -18,7 +18,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
     let mut lines: Vec<(String, Color32)> = Vec::new();
     let calling = play.recover_hold > 0.0 && play.recover_hold < 1.0;
     // Where a tool is on the controller: a button, or only in the menu.
-    let on = |tool: Tool| tool.cap(play).map_or_else(|| format!("D-PAD, {}", tool.label(play)), |cap| format!("[{cap}]"));
+    let on = |tool: Tool| tool.cap(play).map_or_else(|| format!("D-PAD, {}", tool.name()), |cap| format!("[{cap}]"));
     let warning = if calling {
         Some("TOW  30 min  ·  rover only")
     } else if rover.flooded && rover.draining {

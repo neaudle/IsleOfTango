@@ -188,4 +188,22 @@ fn it_takes_the_back_of_the_rack_and_weighs_on_the_rear_wheels() {
     assert_eq!(cargo::rover_solids(&bare.rover)[6].half, Vec3::ZERO);
 }
 
+#[test]
+fn it_does_as_the_driver_says_and_otherwise_goes_by_the_heat() {
+    let mut game = Game::in_world(Arc::new(World::bench(Surface::Asphalt, 0.0, 0.0)), Vec2::splat(1000.0), 0.0);
+    fit(&mut game);
+    game.rover.drive.heat_to(60.0);
+    run(&mut game, IDLE, 2.0);
+    assert!(game.rover.drive.fan() > 0.3, "left alone, it sees to itself");
+    game.panel.fan = Some(false);
+    run(&mut game, IDLE, 4.0);
+    assert_eq!(game.rover.drive.fan(), 0.0, "off, however hot");
+    game.rover.drive.heat_to(20.0);
+    game.panel.fan = Some(true);
+    run(&mut game, IDLE, 3.0);
+    assert!(game.rover.drive.fan() > 0.95, "on, however cold");
+    game.panel.fan = None;
+    run(&mut game, IDLE, 4.0);
+    assert_eq!(game.rover.drive.fan(), 0.0);
+}
 

@@ -932,7 +932,7 @@ fn work_the_menu_with_the_arrows_while_driving_with_the_other_hand() {
     arrow(&mut app, ArrowDown);
     frame(&app);
     let cells = frame(&app);
-    let pos = |tool: Tool| cells.iter().find(|(s, ..)| *s == tool.label(play(&app))).unwrap().1;
+    let pos = |tool: Tool| cells.iter().find(|(s, ..)| *s == tool.name()).unwrap().1;
     let (drive, speed, sign) = (pos(Tool::Drive), pos(Tool::Speed), pos(Tool::Sign));
     arrow(&mut app, ArrowRight);
     assert_eq!(play(&app).osd.at, Tool::Speed);

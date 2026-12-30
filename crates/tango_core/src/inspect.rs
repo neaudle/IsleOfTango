@@ -571,7 +571,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 card.now.push(format!("It flies the {colour} pennant."));
             }
             if game.kit.has(crate::kit::Fitting::Blower) {
-                card.now.push(if r.drive.fan() > 0.05 { "The blower on the lid is running to cool the drive.".into() } else if r.blower_switch.is_some() { "A drive blower on the lid, switched off at the panel.".into() } else { format!("A drive blower on the lid, still until the drive passes {:.0}\u{00b0}C.", crate::kit::blower::ON) });
+                card.now.push(if r.drive.fan() > 0.05 { "The blower on the lid is running to cool the drive.".into() } else if r.blower_switch == Some(false) { "A drive blower on the lid, switched off.".into() } else { format!("A drive blower on the lid, still until the drive passes {:.0}\u{00b0}C.", crate::kit::blower::ON) });
             }
             if r.spec.generator {
                 let (e, tank) = (&r.engine, r.engine.fuel() * 100.0);
@@ -804,7 +804,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         } else if fitting == crate::kit::Fitting::Axle {
                             card.about.push(format!("Off somebody's six-wheeled cooler that did not make it down the Goat Track. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Get it to a charging post, on the lid or in a wagon, and take the spanners down.", it.mass));
-                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Meters | crate::kit::Fitting::Relays | crate::kit::Fitting::Generator | crate::kit::Fitting::Rear | crate::kit::Fitting::Gearbox | crate::kit::Fitting::Controller | crate::kit::Fitting::Drone) {
+                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Generator | crate::kit::Fitting::Rear | crate::kit::Fitting::Gearbox | crate::kit::Fitting::Controller | crate::kit::Fitting::Drone) {
                             if let Some(price) = game.owing(i) {
                                 card.now.push(format!("For sale: {price} from the stores book. You have {}.", game.stores.credit));
                             }

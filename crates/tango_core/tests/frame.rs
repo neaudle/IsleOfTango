@@ -117,7 +117,7 @@ fn everything_that_bolts_on_goes_on_the_biggest_and_comes_down_to_the_smallest()
     let mut game = shop(0);
     game.own_all();
     game.weld(BARGE).unwrap();
-    for f in [Fitting::Axle, Fitting::Winch, Fitting::Blower, Fitting::Rear, Fitting::Locks, Fitting::Motors, Fitting::Meters] {
+    for f in [Fitting::Axle, Fitting::Winch, Fitting::Blower, Fitting::Rear, Fitting::Locks, Fitting::Motors] {
         game.fit(f);
     }
     run(&mut game, Controls::default(), 1.0);

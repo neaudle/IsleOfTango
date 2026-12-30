@@ -145,8 +145,6 @@ impl Game {
             self.rover.engine = Default::default();
             self.rover.engine.fuel_ml = self.kit.fuel_ml;
         }
-        self.panel.fit(self.kit.has(Fitting::Meters));
-        self.panel.fit_relays(self.kit.has(Fitting::Relays));
         for it in &mut self.items {
             let Some(fitting) = Fitting::of(it.kind) else { continue };
             if !self.kit.wears(it.tag) { continue; }

@@ -3,9 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Plain telemetry lettered over the bottom left of the picture, the way a
-//! cheap camera board does it: how fast, on what, how much charge and what
-//! time it is. The rest is up to the driver, who wires it to the panel
-//! beside this (`panel.rs`).
+//! cheap camera board does it: how fast, on what, how much charge at what
+//! voltage, how hot the drive is and what time it is, with the tyres'
+//! pressure once there is a gauge for it. One turns amber as it becomes
+//! trouble. What can be worked is in the menu (`osd/menu.rs`).
 
 pub(super) mod menu;
 mod traction;
@@ -13,7 +14,7 @@ mod traction;
 use super::*;
 use tango_core::face::Sign;
 use tango_core::gearing::Gearbox;
-use tango_core::rover::{DriveMode, Rover};
+use tango_core::rover::{Drive, DriveMode, Rover};
 
 /// How far the readings reach from the corner, before scaling.
 const SIZE: V2 = V2::new(330.0, 84.0);
@@ -111,8 +112,13 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
 
     let mut state = vec![
         (format!("{:.0}%", rover.charge() * 100.0), rover.charge() < 0.2),
-        (tango_core::ferry::hhmm(play.game.minute_of_day()), false),
+        (format!("{:.1}V", rover.volts), play.supply.sagging()),
+        (format!("{:.0}\u{b0}C", rover.drive.temperature()), limited || rover.drive.temperature() > Drive::TRIP - 10.0),
     ];
+    if rover.spec.gauge {
+        state.push((format!("{:.0}kPa", rover.tyres.pressure()), false));
+    }
+    state.push((tango_core::ferry::hhmm(play.game.minute_of_day()), false));
     if rover.tripped() {
         state.push(("BREAKER OUT".to_owned(), true));
     }

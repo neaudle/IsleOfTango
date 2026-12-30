@@ -336,16 +336,22 @@ fn the_menu_works_what_the_rover_has_while_it_is_driven() {
     choose(&mut app, Tool::Winch);
     press(&mut app, Btn::A);
     assert!(!play(&app).game.winch.stowed());
-    // The blower does as its wiring lets it: nothing by hand until it is on a switch.
+    // The blower sees to itself until it is told: round by the button, or
+    // off, auto and on by left and right.
     app.world_mut().resource_mut::<Play>().game.fit(Fitting::Blower);
     choose(&mut app, Tool::Blower);
-    press(&mut app, Btn::A);
-    assert!(!play(&app).game.panel.blower);
-    let mut session = app.world_mut().resource_mut::<Play>();
-    session.game.panel.wire(tango_core::panel::Lead::Volts, None).unwrap();
-    session.game.panel.wire(tango_core::panel::Lead::Blower, Some(1)).unwrap();
-    press(&mut app, Btn::A);
-    assert!(play(&app).game.panel.blower);
+    let fan = |app: &App| (play(app).game.panel.fan, Tool::Blower.state(play(app)).0);
+    assert_eq!(fan(&app), (None, "AUTO OFF".into()));
+    for told in [Some(true), Some(false), None] {
+        press(&mut app, Btn::A);
+        assert_eq!(fan(&app).0, told);
+    }
+    press(&mut app, Btn::X);
+    for (b, told) in [(Btn::Left, Some(false)), (Btn::Left, Some(false)), (Btn::Right, None), (Btn::Right, Some(true)), (Btn::Right, Some(true)), (Btn::Left, None)] {
+        press(&mut app, b);
+        assert_eq!(fan(&app).0, told);
+    }
+    press(&mut app, Btn::B);
     // Shut, the buttons are the claw and the brake again. The press that
     // shut it is not the brake.
     with(&mut app, 2, |raw| raw.set(Btn::B, true));

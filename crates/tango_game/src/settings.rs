@@ -110,14 +110,14 @@ mod tests {
         let mut mine = Settings { autosave: true, fullscreen: true, look_speed: 1.0, inverted: true, playtest: true, chompy: false, ..Default::default() };
         assert!(mine.keys.put(KeyCode::F6, KeyCode::Backquote) && mine.keys.put(KeyCode::KeyR, KeyCode::KeyE));
         mine.binds.put(crate::osd::Tool::Lamps, crate::osd::Slot::Pad(crate::pad::Btn::Rb));
-        mine.binds.put(crate::osd::Tool::Panel(2), crate::osd::Slot::Key(KeyCode::KeyL));
+        mine.binds.put(crate::osd::Tool::Blower, crate::osd::Slot::Key(KeyCode::KeyL));
         mine.turn_speed(true);
         mine.write(&slot).unwrap();
         assert_eq!(Settings::read(&slot), mine);
         assert_eq!(mine.look(Vec2::ONE), Vec2::new(1.25, -1.25));
         for _ in 0..20 { mine.turn_speed(false); }
         assert_eq!(mine.look_speed, 0.25);
-        assert_eq!(Settings::parse("look_speed NaN\nautosave\n\nwings on\nbutton A lamps\nbutton Rb wings\nshortcut\nlook_speed"), Settings::default());
+        assert_eq!(Settings::parse("look_speed NaN\nautosave\n\nwings on\nbutton A lamps\nbutton Rb wings\nshortcut L panel3\nshortcut\nlook_speed"), Settings::default());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

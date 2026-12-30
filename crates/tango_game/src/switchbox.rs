@@ -2,11 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use bevy::prelude::KeyCode;
 use tango_core::{game::Game, rover::DriveMode};
-
-/// The keys for the holes of the driver's own panel, in order.
-pub const PANEL_KEYS: [KeyCode; 4] = [KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6, KeyCode::Digit7];
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Control {

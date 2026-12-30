@@ -23,11 +23,8 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
     if play.bench.is_none() {
         return;
     }
-    if play.stringing() {
-        return super::loom::loom(ctx, play);
-    }
     if play.wiring() {
-        return super::wiring::wiring(ctx, play);
+        return super::loom::loom(ctx, play);
     }
     let game = &play.game;
     outlines(ctx, play);
@@ -39,8 +36,7 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
                 crate::workbench::Angle::Quarter => "lid",
                 crate::workbench::Angle::Lid => "settings",
                 crate::workbench::Angle::Wheels => "power wiring",
-                crate::workbench::Angle::Supplies => "panel",
-                crate::workbench::Angle::Wiring => "overview",
+                crate::workbench::Angle::Supplies => "overview",
             };
             let key = play.pad.say("<V>", "{Y}");
             ui.horizontal(|ui| {

@@ -6,7 +6,7 @@
 //! pedals and the spanners.
 
 use super::{Cruise, Desk, Habit, axis};
-use crate::switchbox::{Control, PANEL_KEYS};
+use crate::switchbox::Control;
 use crate::{CamMode, Panel, Play};
 use bevy::prelude::*;
 use tango_core::rover::Controls;
@@ -120,7 +120,6 @@ fn glance(play: &Play, desk: &Desk, working: bool, habit: &mut Habit) -> bool {
 /// and the mouse points at the parts themselves.
 fn spanners(play: &mut Play, desk: &Desk) {
     play.cruise = None;
-    panel_switches(play, desk);
     let wiring = play.wiring();
     // With a part held over the lid the same keys move and turn that.
     let holding = play.bench_held().is_some();
@@ -162,18 +161,8 @@ fn spanners(play: &mut Play, desk: &Desk) {
     play.recover_hold = 0.0;
 }
 
-/// The switches the driver has wired up. They work at the bench too, to try them.
-fn panel_switches(play: &mut Play, desk: &Desk) {
-    for (hole, key) in PANEL_KEYS.into_iter().enumerate() {
-        if desk.tapped(key) {
-            play.game.flip_switch(hole);
-        }
-    }
-}
-
 /// Everything on the rover that is thrown, clicked or let go with one tap.
 fn switches(play: &mut Play, desk: &Desk) {
-    panel_switches(play, desk);
     for (key, control) in [(KeyCode::KeyH, Control::Lamps), (KeyCode::KeyY, Control::Drive), (KeyCode::KeyB, Control::Tyres)] {
         if desk.tapped(key) {
             control.click(&mut play.game);

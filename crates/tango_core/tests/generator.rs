@@ -12,7 +12,6 @@ use tango_core::game::{DAY, Event, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::hearing;
 use tango_core::loom::{Feed, Wire};
-use tango_core::panel::Lead;
 use tango_core::people::{self, heading_to, rooms};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
@@ -106,22 +105,6 @@ fn what_it_feeds_is_what_its_wire_runs_to() {
     let (pack, fuel) = (game.kit.pack_wh, game.kit.fuel_ml);
     run(&mut game, IDLE, 20.0);
     assert!(game.kit.pack_wh <= pack && game.kit.fuel_ml < fuel);
-}
-
-#[test]
-fn on_a_relay_it_minds_the_battery_by_itself() {
-    let mut game = field(0.0, 0.9);
-    add(&mut game, ItemKind::RelayBox, "kit-relays");
-    run(&mut game, IDLE, 0.5);
-    let (low, high) = Lead::Volts.scale();
-    let r = &mut game.panel.relays[0];
-    (r.sense, r.below, r.dial) = (Some(Lead::Volts), true, ((22.0 - low) / (high - low) * 20.0).round() as u8);
-    game.panel.wire_relay(Lead::Generator, 0).unwrap();
-    run(&mut game, IDLE, 4.0);
-    assert!(!game.rover.engine.on);
-    game.rover.battery_wh = 0.1 * game.rover.spec.battery_wh;
-    run(&mut game, IDLE, 4.0);
-    assert!(game.rover.engine.running(), "{} V", game.rover.volts);
 }
 
 #[test]

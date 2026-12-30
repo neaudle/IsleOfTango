@@ -48,10 +48,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         }
         "setup" => setup(play, cmd),
         "bench" => bench(play, cmd),
-        "wire" => wire(play, cmd),
         "feed" => feed(play, cmd),
-        "flip" => flip(play, cmd),
-        "relay" => relay(play, cmd),
         "dial" => dial(play, cmd),
         // Its lever, wherever the rover is, and what is in its tank.
         "engine" if !play.game.rover.spec.generator => Err("there is no generator on the rover: try kit generator".into()),
@@ -207,11 +204,8 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
         Some("point") => {
             let (x, y) = (cmd.number(2).ok_or("bench point needs X Y")?, cmd.number(3).ok_or("bench point needs X Y")?);
             play.bench_point(Vec2::new(x, y));
-            if play.stringing() {
-                return Ok((format!("Pointing at {:?}.", play.loom_tip()), 0.2));
-            }
             if play.wiring() {
-                return Ok((format!("Pointing at {:?}.", play.wiring_tip()), 0.2));
+                return Ok((format!("Pointing at {:?}.", play.loom_tip()), 0.2));
             }
             let over = play.bench_over().map_or("nothing".into(), |m| format!("{} ({})", named(play, m.item), m.spot.name()));
             Ok((format!("Pointing at {over}."), 0.2))
@@ -224,11 +218,8 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
         }
         Some("click") => {
             play.bench_click();
-            if play.stringing() {
-                return Ok((format!("Wire in hand: {:?}.", play.hand.strand), 0.4));
-            }
             if play.wiring() {
-                return Ok((format!("Wire in hand: {:?}.", play.hand.wire), 0.4));
+                return Ok((format!("Wire in hand: {:?}.", play.hand.strand), 0.4));
             }
             Ok((play.hand.part.map_or("Nothing in hand.".into(), |i| format!("Holding {}.", named(play, i))), 0.4))
         }
@@ -268,50 +259,6 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
     }
 }
 
-/// `wire LEAD HOLE` runs a wire to a hole of the panel, counted from 1;
-/// `wire LEAD off` takes it off.
-fn wire(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::panel::Lead;
-    let lead = cmd.word(1).and_then(Lead::of).ok_or_else(|| format!("wire needs one of {}", Lead::ALL.map(Lead::key).join(", ")))?;
-    let hole = match (cmd.word(2), cmd.number(2)) {
-        (Some("off"), _) => None,
-        (_, Some(n)) if n >= 1.0 => Some(n as usize - 1),
-        _ => return Err("wire LEAD needs a hole from 1, or off".into()),
-    };
-    if !play.wiring_put(lead, hole) {
-        return Err("it would not go there: see the line across the top".into());
-    }
-    let place = hole.map_or("off the panel".into(), |h| format!("in hole {}", h + 1));
-    Ok((format!("The {} wire is {place}.", lead.key()), 0.2))
-}
-
-/// `relay N SENSE over|under MARK LEAD [LEAD ...]` wires a relay and sets its
-/// dial, the mark in whatever it senses. A tool: it does not ask for spanners.
-fn relay(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::panel::{CLICKS, Lead, Relay};
-    const HOW: &str = "relay needs 1 or 2, a reading, over or under, a mark, and what it works";
-    let k = cmd.number(1).filter(|n| *n >= 1.0).ok_or(HOW)? as usize - 1;
-    let panel = &mut play.game.panel;
-    if k >= panel.relays.len() {
-        return Err("there is no such relay on the rover: try kit relays".into());
-    }
-    let sense = cmd.word(2).and_then(Lead::of).filter(|l| !l.switched()).ok_or(HOW)?;
-    let below = match cmd.word(3) {
-        Some("over") => false,
-        Some("under") => true,
-        _ => return Err(HOW.into()),
-    };
-    let mark = cmd.number(4).ok_or(HOW)?;
-    let (low, high) = sense.scale();
-    let dial = ((mark - low) / (high - low) * CLICKS as f32).round().clamp(0.0, CLICKS as f32) as u8;
-    let works = (5..).map_while(|n| cmd.word(n)).map(|w| Lead::of(w).ok_or(format!("no lead called {w}"))).collect::<Result<Vec<_>, _>>()?;
-    panel.relays[k] = Relay { sense: Some(sense), dial, below, ..Relay::default() };
-    for lead in works {
-        panel.wire_relay(lead, k)?;
-    }
-    Ok((format!("Relay {}: {}.", k + 1, crate::hud::relay_label(&play.game, k)), 0.2))
-}
-
 /// `feed PART SUPPLY` wires a part to what is to feed it, `feed PART off`
 /// to nothing, and `feed depot` puts the lot back as the depot has it.
 fn feed(play: &mut Play, cmd: &Cmd) -> Reply {
@@ -329,14 +276,6 @@ fn feed(play: &mut Play, cmd: &Cmd) -> Reply {
     // A tool: it does not ask for spanners.
     play.game.kit.loom.wire(wire, to)?;
     Ok((format!("The {} is on {}.", wire.name(), to.map_or("nothing", Feed::key)), 0.2))
-}
-
-/// `flip HOLE` is the key for that switch on the panel, counted from 1.
-fn flip(play: &mut Play, cmd: &Cmd) -> Reply {
-    let hole = cmd.number(1).filter(|n| *n >= 1.0).ok_or("flip needs a hole from 1")? as usize - 1;
-    play.game.flip_switch(hole);
-    let on = play.game.switch_on(hole).ok_or("there is no switch in that hole")?;
-    Ok((format!("Switch {} is {}.", hole + 1, if on { "on" } else { "off" }), 0.2))
 }
 
 /// The same clicks the E and G keys give.

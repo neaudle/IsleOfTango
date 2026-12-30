@@ -7,9 +7,9 @@
 //! a part that gets nothing has a dead lamp. `workbench/loom.rs` has where
 //! everything is and what a click does.
 
-use super::wiring::hang;
 use super::*;
 use crate::workbench::{CARD, LoomEnd as End, SUPPLY, project};
+use egui::epaint::CubicBezierShape;
 use tango_core::loom::{Feed, Loom, Wire};
 use tango_core::power::{BREAKER_W, CONVERTER_W, PACK_WH};
 
@@ -24,6 +24,21 @@ fn colour(feed: Option<Feed>) -> Color32 {
         let [_, r, g, b] = crate::loom_view::wire_hex(f).to_be_bytes();
         Color32::from_rgb(r, g, b)
     })
+}
+
+/// The way a wire hangs from one end to the other: with slack enough to
+/// sag, but not to curl up when the ends are close.
+fn hang(start: Pos2, end: Pos2, u: f32) -> [Pos2; 4] {
+    let reach = V2::new((end.x - start.x).abs() * 0.5, 0.0);
+    let sag = V2::new(0.0, (start.distance(end) * 0.2).min(26.0 * u));
+    [start, start + reach + sag, end - reach + sag, end]
+}
+
+fn cable(p: &egui::Painter, points: [Pos2; 4], ink: Color32, u: f32) {
+    for (wide, ink) in [(7.0, Color32::BLACK), (3.5, ink)] {
+        p.add(CubicBezierShape::from_points_stroke(points, false, Color32::TRANSPARENT, Stroke::new(wide * u, ink)));
+    }
+    p.circle(points[3], 4.5 * u, ink, Stroke::new(1.5 * u, Color32::BLACK));
 }
 
 pub(super) fn loom(ctx: &egui::Context, play: &Play) {
@@ -55,7 +70,7 @@ pub(super) fn loom(ctx: &egui::Context, play: &Play) {
     p.rect(card, 5.0, CASE, Stroke::new(2.0_f32, Color32::from_rgb(56, 56, 54)), egui::StrokeKind::Inside);
     let left = card.left() + 18.0 * u;
     text(Pos2::new(left, card.top() + 16.0 * u), Align2::LEFT_TOP, 16.0, "POWER WIRING", GLOW);
-    let view = play.pad.say("<V> panel   Alt + mouse orbit", "{Y} panel   right stick orbit");
+    let view = play.pad.say("<V> overview   Alt + mouse orbit", "{Y} overview   right stick orbit");
     text(Pos2::new(left, card.top() + 40.0 * u), Align2::LEFT_TOP, 12.0, &view, PAPER);
 
     for feed in Feed::ALL {
@@ -144,7 +159,7 @@ pub(super) fn loom(ctx: &egui::Context, play: &Play) {
         } else {
             hang(start, end, u)
         };
-        super::wiring::cable(&p, points, ink, u);
+        cable(&p, points, ink, u);
     }
 
     // What is pointed at, or what is wrong with it.
