@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The rover you can see: a scuffed, flat picnic cooler let down into an old
-//! olive logistics frame, with its arm on the steel cowl at the nose. It is
+//! The rover you can see: Chompy on a round teal nose, at the front of an open
+//! ladder frame with a slatted deck, on four fat tyres. It is
 //! assembled from the same `RoverSpec` the physics uses, so the wheels sit
 //! where the forces act, and each wheel shows its own spin, steer and
 //! suspension travel.
@@ -42,7 +42,6 @@ pub fn plugin(app: &mut App) {
 fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
     let spec: RoverSpec = play.game.rover.spec.clone();
     let teal = paint(&mut materials, 0x2c8a86, 0.55, 0.0);
-    let teal_worn = paint(&mut materials, 0x3f9a92, 0.8, 0.0);
     let cream = paint(&mut materials, 0xe6dcc3, 0.6, 0.0);
     let olive = paint(&mut materials, 0x4b5340, 0.75, 0.3);
     let steel = paint(&mut materials, 0x2b2d30, 0.5, 0.6);
@@ -57,27 +56,13 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
     let at = |x: f32, y: f32, z: f32| Transform::from_xyz(o.x + x, o.y + y, o.z + z);
 
-    // The hull: teal, with a cream lid, behind an olive cowl (`chassis_view.rs`).
-    let lid = crate::chassis_view::LID;
-    let mid = crate::chassis_view::BAY * 0.5;
-    let deck = crate::chassis_view::DECK;
-    let gear = crate::chassis_view::Look::new(&mut materials, 0x4b5340, 0xd9a520, 0xc9622f);
+    // `chassis_view.rs` has the frame, the deck, the nose and the running gear.
+    let gear = crate::chassis_view::Look::new(&mut materials, 0x46504f, 0xd9a520, 0xc9622f);
+    let planks = [0x9b7a52, 0x8a6b48, 0xa88a62].map(|wood| paint(&mut materials, wood, 0.9, 0.0));
     crate::chassis_view::install(&mut commands, &mut meshes, root, &play.game.rover, &gear);
-    crate::chassis_view::bay(&mut commands, &mut meshes, root, &spec, &gear);
-    crate::chassis_view::tub(&mut commands, &mut meshes, root, &spec, &gear, &teal, &cream);
-    // Lid hinges down the left side, a latch on the right, a drain bung on the tail.
-    for z in [-0.15, 0.15] {
-        part(&mut commands, &mut meshes, root, block(0.01, 0.03, 0.05), &steel, at(-(h.x + 0.011), h.y - lid, mid + z));
-    }
-    part(&mut commands, &mut meshes, root, block(0.016, 0.036, 0.04), &cream, at(h.x + 0.01, h.y - lid, mid));
-    part(&mut commands, &mut meshes, root, block(0.014, 0.012, 0.05), &steel, at(h.x + 0.014, h.y - lid + 0.01, mid));
-    part(&mut commands, &mut meshes, root, Cylinder::new(0.012, 0.012).into(), &cream, at(-0.11, -h.y + deck + 0.018, h.z + 0.005).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)));
-    // Moulded grips to lift it by, over the wheels.
-    let edge = -h.y + deck + 0.018;
-    for (sx, z) in [(-1.0, -0.12), (1.0, -0.12), (1.0, 0.24)] {
-        part(&mut commands, &mut meshes, root, block(0.02, 0.022, 0.08), &teal_worn, at(sx * (h.x + 0.007), edge, z));
-    }
-    // The lid rack: a low welded rail that keeps a load from sliding off.
+    crate::chassis_view::bay(&mut commands, &mut meshes, root, &spec, &gear, &teal, &cream);
+    crate::chassis_view::deck(&mut commands, &mut meshes, root, &spec, &gear, &planks);
+    // The deck's rack: a low welded rail that keeps a load from sliding off.
     {
         use tango_core::cargo::{RACK_FRONT, RAIL_H, RAIL_T};
         // The lugs the rails were dropped onto.
@@ -98,8 +83,6 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
             part(&mut commands, &mut meshes, root, block(h.x * 2.0, bar, bar), &steel, at(0.0, h.y + RAIL_H - bar * 0.5, z));
             part(&mut commands, &mut meshes, root, block(bar, RAIL_H, bar), &steel, at(0.0, h.y + RAIL_H * 0.5, z));
         }
-        // A worn rubber mat on the rack floor.
-        part(&mut commands, &mut meshes, root, block(h.x * 2.0 - 0.05, 0.004, len - 0.04), &rubber, at(0.0, h.y + 0.002, mid));
     }
     // The arm: a removable pedestal, a telescoping boom and a claw.
     {
@@ -108,35 +91,28 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         commands.entity(root).add_child(foot);
         crane::build(&mut commands, &mut meshes, &mut materials, foot, Some(arm));
     }
-    // Years of use: tape folded over a split in the lid's edge, a faded
-    // panel, a sticker somebody chose.
-    part(&mut commands, &mut meshes, root, block(0.054, 0.003, 0.05), &tape, at(h.x - 0.015, h.y + 0.0045, h.z - 0.1));
-    part(&mut commands, &mut meshes, root, block(0.003, 0.034, 0.05), &tape, at(h.x + 0.0115, h.y - 0.011, h.z - 0.1));
-    part(&mut commands, &mut meshes, root, block(0.004, 0.034, 0.15), &teal_worn, at(-(h.x + 0.001), edge, 0.2));
-    part(&mut commands, &mut meshes, root, block(0.004, 0.034, 0.034), &sticker, at(h.x + 0.011, h.y - 0.0225, -0.12).with_rotation(Quat::from_rotation_x(0.2)));
+    // Years of use: tape over a split plank, and a sticker somebody chose.
+    part(&mut commands, &mut meshes, root, block(0.07, 0.003, 0.05), &tape, at(h.x - 0.06, h.y + 0.001, h.z - 0.1));
+    part(&mut commands, &mut meshes, root, block(0.002, 0.034, 0.034), &sticker, at(-crate::chassis_view::cowl(&spec) - 0.001, h.y - 0.05, 0.05 - h.z).with_rotation(Quat::from_rotation_x(0.2)));
 
-    // Bumpers across the ends of the old logistics frame's rails.
+    // The bar across the tail that the rear lamps are on.
     let belly = -h.y;
-    for sz in [-1.0, 1.0] {
-        part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.1, 0.035, 0.03), &olive, at(0.0, belly + 0.02, sz * (h.z + 0.035)));
-    }
-    // A pair of low driving lights and split red/clear rear lenses.
+    part(&mut commands, &mut meshes, root, block(h.x * 1.4 + 0.07, 0.03, 0.03), &olive, at(0.0, belly + 0.02, h.z + 0.03));
+    // Two big round lamps in the face of the nose, and split red/clear rear lenses.
     let warm = paint(&mut materials, 0xffefc4, 0.25, 0.1);
     let rear = RearLenses::install(&mut commands, &mut meshes, &mut materials, root, &rubber, h, o);
     commands.insert_resource(Lenses { warm: warm.clone(), rear });
-    part(&mut commands, &mut meshes, root, block(h.x * 1.4 + 0.086, 0.012, 0.012), &steel, at(0.0, belly + 0.02, -(h.z + 0.05)));
+    let forward = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
     for sx in [-1.0, 1.0] {
-        let x = sx * h.x * 0.7;
-        let y = belly + 0.02;
-        let z = h.z + 0.058;
-        part(&mut commands, &mut meshes, root, block(0.086, 0.046, 0.018), &rubber, at(x, y, -(z - 0.005)));
-        part(&mut commands, &mut meshes, root, block(0.072, 0.034, 0.012), &warm, at(x, y, -z));
-        // The bare bracket the bar bolts to.
-        part(&mut commands, &mut meshes, root, block(0.03, 0.03, 0.008), &steel, at(x, y, -(h.z + 0.054)));
+        let lamp = Vec3::new(sx * 0.098, 0.058, -(h.z + 0.006));
+        for (radius, out, material) in [(0.036, 0.0, &cream), (0.0295, 0.004, &rubber), (0.0265, 0.0065, &warm)] {
+            let ring = Cylinder::new(radius, 0.034).mesh().resolution(28).build();
+            part(&mut commands, &mut meshes, root, ring, material, at(lamp.x, lamp.y, lamp.z - out).with_rotation(forward));
+        }
         for rear in [false, true] {
             let side = if rear { 1.0 } else { -1.0 };
-            let origin = at(if rear { x - sx * 0.023 } else { x }, y, side * (z + 0.012));
-            let aim = Vec3::new(sx * 0.12, if rear { -0.14 } else { 0.06 }, side);
+            let origin = if rear { at(sx * (h.x * 0.7 - 0.023), belly + 0.02, h.z + 0.07) } else { at(lamp.x, lamp.y, lamp.z - 0.03) };
+            let aim = Vec3::new(sx * 0.12, if rear { -0.14 } else { -0.03 }, side);
             commands.spawn((
                 ChildOf(root),
                 Beam { rear },
@@ -184,8 +160,8 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
 
     // Wheels: cream hubs, on the carriers the wishbones hold.
     let r = spec.wheel_radius;
-    let tyres = crate::tyre_view::Tyres::new(&mut meshes, r);
-    let cap = meshes.add(Cylinder::new(r * 0.5, 0.076));
+    let tyres = crate::tyre_view::Tyres::new(&mut meshes, r, spec.tyre_half());
+    let cap = meshes.add(Cylinder::new(r * 0.5, spec.tyre_half() * 1.75));
     let bolt = meshes.add(block(0.012, 0.03, 0.03));
     for (i, w) in spec.wheels.iter().enumerate() {
         let (wheel, hub) = tyres.install(&mut commands, root, i, &tyre_paint);
@@ -202,7 +178,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
                     .spawn((
                         Mesh3d(bolt.clone()),
                         MeshMaterial3d(olive.clone()),
-                        Transform::from_xyz(w.attach.x.signum() * 0.036, a.cos() * r * 0.3, a.sin() * r * 0.3).with_rotation(Quat::from_rotation_x(a)),
+                        Transform::from_xyz(w.attach.x.signum() * 0.05, a.cos() * r * 0.3, a.sin() * r * 0.3).with_rotation(Quat::from_rotation_x(a)),
                     ))
                     .id(),
             );

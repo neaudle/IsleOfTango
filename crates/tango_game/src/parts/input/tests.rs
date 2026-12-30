@@ -683,12 +683,31 @@ fn ask_again(app: &mut App, control: KeyCode) {
 fn escape_leaves_a_control_where_it_was() {
     let mut app = driving_desk();
     ask_for_a_key(&mut app, KeyCode::KeyQ);
-    tap(&mut app, &[KeyCode::ControlLeft]);
-    assert!(matches!(play(&app).page, Page::Controls(Some(_))), "nothing goes on Ctrl");
+    tap(&mut app, &[KeyCode::AltLeft]);
+    assert!(matches!(play(&app).page, Page::Controls(Some(_))), "nothing goes on Alt");
     tap(&mut app, &[KeyCode::Escape]);
     assert!(matches!(play(&app).page, Page::Controls(None)));
     assert_eq!(play(&app).panel, Panel::Menu);
     assert_eq!(play(&app).settings.keys, keys::Keymap::default());
+}
+
+#[test]
+fn one_key_held_goes_harder_and_another_goes_gently() {
+    let mut app = driving_desk();
+    let asked = |app: &App| (play(app).held.throttle, play(app).game.rover.drive.boost);
+    hold(&mut app, &[KeyCode::KeyW]);
+    assert_eq!(asked(&app), (1.0, false));
+    hold(&mut app, &[KeyCode::KeyW, KeyCode::ShiftLeft]);
+    assert_eq!(asked(&app), (1.0, true));
+    tap(&mut app, &[]);
+    hold(&mut app, &[KeyCode::KeyS, KeyCode::ControlLeft]);
+    let (back, boost) = asked(&app);
+    assert!((-0.4..-0.05).contains(&back) && !boost, "{back}");
+    tap(&mut app, &[]);
+    // Neither lasts longer than the finger on it, or into the menu.
+    hold(&mut app, &[KeyCode::KeyW, KeyCode::ShiftLeft]);
+    tap(&mut app, &[KeyCode::Escape]);
+    assert_eq!(asked(&app), (0.0, false));
 }
 
 #[test]

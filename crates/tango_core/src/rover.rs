@@ -7,12 +7,13 @@
 //! grip, slide or spin. Nothing here knows about roads or missions: handling
 //! comes out of mass, geometry, the drive and whatever ground is underneath.
 //!
-//! One motor turns the front wheels through an open differential: both get
+//! One motor turns the back wheels through an open differential: both get
 //! the same torque, so one that spins takes the pull off the other. Every
 //! wheel has a brake.
 //!
-//! The build is data (`RoverSpec`), so a different chassis, a higher load or
-//! a terrible idea is a different spec, not different code.
+//! The build is data: a `Frame` makes a `RoverSpec`, so a longer chassis, a
+//! second driven pair or a terrible idea is a different spec, not different
+//! code.
 
 use crate::cargo::RACK_FRONT;
 use crate::game::DUSK;
@@ -85,8 +86,29 @@ pub struct RoverSpec {
     pub sealed: f32,
 }
 
+/// The two rails everything is bolted to, and where the axles go across them.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Frame {
+    /// From the nose to the tail, m.
+    pub length: f32,
+    /// Between the two axles, m, the same way from the middle.
+    pub wheelbase: f32,
+    /// Between the middles of a pair of tyres, m.
+    pub track: f32,
+    /// Whether the motor turns the front pair, and the back pair.
+    pub driven: [bool; 2],
+}
+
+impl Default for Frame {
+    /// The back pair drives. Pulling away, going uphill and a load on the
+    /// deck all press it harder onto the road.
+    fn default() -> Frame {
+        Frame { length: 0.70, wheelbase: 0.44, track: 0.54, driven: [false, true] }
+    }
+}
+
 impl RoverSpec {
-    /// What a cooler weighs, kg.
+    /// What the starter weighs, kg.
     pub(crate) const STOCK_KG: f32 = 26.0;
 
     /// Optical centre of the wide-angle lens on the right cheek, in the
@@ -96,34 +118,44 @@ impl RoverSpec {
         self.body_offset + Vec3::new(h.x - 0.038, h.y - 0.045, -h.z - 0.063)
     }
 
-    /// The stock machine: a flat cooler let down between the rails of an old
-    /// four-wheel logistics frame.
-    pub fn cooler() -> RoverSpec {
-        let wheel = |sx: f32, sz: f32| WheelSpec { attach: Vec3::new(sx * 0.25, -0.02, sz * 0.22), steers: sz < 0.0, driven: sz < 0.0 };
+    /// The machine everybody starts with: Chompy on the nose of an open ladder
+    /// frame, a slatted deck behind for whatever it picks up, and big soft
+    /// tyres at the corners.
+    pub fn starter() -> RoverSpec {
+        Self::on(&Frame::default())
+    }
+
+    /// The machine a frame of this size makes. Everything else goes by the
+    /// spec, so a longer frame or a second driven pair is only another `Frame`.
+    pub fn on(frame: &Frame) -> RoverSpec {
+        let (x, z) = (frame.track * 0.5, frame.wheelbase * 0.5);
+        let wheel = |sx: f32, front: bool| WheelSpec {
+            attach: Vec3::new(sx * x, 0.0, if front { -z } else { z }),
+            steers: front,
+            driven: frame.driven[!front as usize],
+        };
         RoverSpec {
-            mass: Self::STOCK_KG,
-            // Two fingers forward, over the wheels that pull.
-            balance: Vec3::new(0.0, 0.0, -0.035),
-            // Low and long: the lid is a hand above the tyres, and what is
-            // heavy (batteries, drive, pump) is down between them, so the
-            // centre of mass is in the middle of the box, not up in it.
-            body_half: Vec3::new(0.20, 0.11, 0.32),
+            mass: Self::STOCK_KG * (0.6 + 0.4 * frame.length / Frame::default().length),
+            // The wheels, the axles and the battery between the rails are the
+            // heavy things, and hang below the deck.
+            balance: Vec3::new(0.0, -0.03, 0.0),
+            // Deck to battery tray. The nose stands just ahead of the tyres
+            // and a hand off the road: what lies in the way is shoved along,
+            // not driven up on.
+            body_half: Vec3::new(0.20, 0.11, frame.length * 0.5),
             body_offset: Vec3::ZERO,
-            wheels: vec![
-                wheel(-1.0, -1.0),
-                wheel(1.0, -1.0),
-                wheel(-1.0, 1.0),
-                wheel(1.0, 1.0),
-            ],
+            wheels: vec![wheel(-1.0, true), wheel(1.0, true), wheel(-1.0, false), wheel(1.0, false)],
             matting: false,
-            wheel_radius: 0.11,
-            wheel_inertia: 0.012,
+            wheel_radius: 0.13,
+            wheel_inertia: 0.017,
             strut: 0.10,
-            travel: 0.08,
+            travel: 0.09,
             spring: 2100.0,
-            damper: 105.0,
-            stall_torque: 3.4,
-            free_speed: 68.0,
+            damper: 115.0,
+            // Four tenths more pull at the road than the first one had, once
+            // the bigger wheel is allowed for.
+            stall_torque: 3.4 * 1.4 * 0.13 / 0.11,
+            free_speed: 66.0,
             drag_brake: 0.45,
             max_steer: 0.62,
             battery_wh: power::OWN_WH,
@@ -157,7 +189,7 @@ impl RoverSpec {
 
     /// Allow for the bulge of the loaded sidewall.
     pub fn tyre_half(&self) -> f32 {
-        0.05
+        0.06
     }
 
     pub fn inertia(&self) -> Vec3 {
@@ -242,7 +274,7 @@ pub struct Wheel {
 
 /// Coming down on a wheel faster than this bends it, m/s, and the worst it
 /// could ever get.
-const BENDS: f32 = 6.0;
+const BENDS: f32 = 5.2;
 const BENT: f32 = 0.16;
 
 impl Wheel {
@@ -284,6 +316,10 @@ const COUPLED: f32 = 7.0;
 /// and full of cold grease.
 const STIFF: f32 = 0.45;
 
+/// The tyre the ground's rolling resistance is given for: its radius times
+/// half its width, m².
+const EASY: f32 = 0.11 * 0.05;
+
 /// How well a tyre holds on this ground, and how hard it is to roll along it.
 fn contact(surface: Surface, wet: f32, worn: f32) -> (f32, f32) {
     let (slick, heavy) = surface.wet();
@@ -309,20 +345,22 @@ impl Air {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum DriveMode {
-    #[default]
-    Normal,
-    Crawl,
-    Boost,
-}
-
+/// The motor and what governs it. The pedal asks for a speed, and the motor
+/// gives whatever it takes to get there: a light foot creeps and holds the
+/// rover on a hill, and a heavy one has all of the torque until it is nearly
+/// there. There are no gears and no modes to choose between.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Drive {
-    pub mode: DriveMode,
+    /// The driver is asking for everything the motor has. It is held, never
+    /// left on, so a save does not keep it.
+    #[serde(skip)]
+    pub boost: bool,
+    /// And is getting it.
+    #[serde(skip)]
+    boosting: bool,
     // Shared drive electronics, degrees above a nominal 20 C.
     rise: f32,
-    // Keep the converter off through cooldown, even across mode changes.
+    // Too hot for boost, until it has cooled a good way down again.
     #[serde(default)]
     tripped: bool,
     // A tool's setting, never saved: how much stronger than their own the
@@ -331,16 +369,28 @@ pub struct Drive {
     stronger: f32,
 }
 
-/// The most torque it gives in boost, against drive.
-const BOOST: f32 = 1.55;
+/// What boost adds: torque, and speed at the top.
+const BOOST: f32 = 1.45;
+const BOOST_SPEED: f32 = 1.3;
+/// How hard it goes after the speed it is asked for: all of its torque until
+/// it is within one part in this many of top speed.
+const EAGER: f32 = 8.0;
+/// All of its torque up to this share of its free speed, and from there on as
+/// much as the same power comes to.
+const BASE: f32 = 0.27;
+/// The brakes on a wheel, against the motor's share for one.
+const STOPS: f32 = 1.3;
+/// What being driven past its rating puts into the windings, W, on top of the
+/// ordinary losses: boost is for a hill or a dash, not for a journey.
+const OVERDRIVEN: f32 = 150.0;
 /// How much heat it takes to warm the drive, J per degree.
 const WARMS: f32 = 28.0;
 /// How quickly it follows the pedal, full travels a second.
-const FOLLOWS: f32 = 7.0;
+const FOLLOWS: f32 = 12.0;
+/// How quickly the wheels go over, rad/s.
+const STEERS: f32 = 4.5;
 
 impl Drive {
-    pub const CRAWL_REDUCTION: f32 = 13.0;
-
     /// How strong the motors are against what they should be, for trying a
     /// change out. They run no hotter for it: it stands for a better motor,
     /// not a harder-driven one.
@@ -349,14 +399,6 @@ impl Drive {
     }
     pub fn set_strength(&mut self, times: f32) {
         self.stronger = times.clamp(0.25, 4.0) - 1.0;
-    }
-
-    pub fn cycle(&mut self) {
-        self.mode = match self.mode {
-            DriveMode::Crawl => DriveMode::Normal,
-            DriveMode::Normal => DriveMode::Boost,
-            DriveMode::Boost => DriveMode::Crawl,
-        };
     }
 
     pub fn temperature(self) -> f32 {
@@ -390,24 +432,25 @@ impl Drive {
         ((self.temperature() - Self::TRIP) / 20.0).clamp(0.0, 1.0)
     }
 
-    fn boosting(self) -> bool {
-        self.mode == DriveMode::Boost && !self.limited()
+    /// Boost is on: asked for, and to be had.
+    pub fn boosting(self) -> bool {
+        self.boosting
     }
 
-    fn torque(self, throttle: f32, relative_speed: f32) -> f32 {
-        // Crawl regulates wheel speed in either direction. Keep braking
-        // available during thermal cutback and when switching at speed.
-        let demand = match self.mode {
-            DriveMode::Normal | DriveMode::Boost => throttle - relative_speed,
-            DriveMode::Crawl => (throttle - Self::CRAWL_REDUCTION * relative_speed).clamp(-0.65, 0.65),
-        };
-        let peak = if self.mode == DriveMode::Boost { BOOST } else { 1.0 };
-        if demand * relative_speed < 0.0 {
-            return (peak * demand).clamp(-1.0, 1.0);
+    /// What share of its standstill torque the motor gives, with this much
+    /// pedal and turning at this share of its free speed.
+    fn torque(self, throttle: f32, turning: f32) -> f32 {
+        let (peak, top) = if self.boosting { (BOOST, BOOST_SPEED) } else { (1.0, 1.0) };
+        let demand = throttle * top - turning;
+        // Easing off a little is not standing on the brakes, but the other
+        // way on the pedal is.
+        if demand * turning < 0.0 {
+            let hard = if throttle * turning < 0.0 { 1.0 } else { 0.35 };
+            return (demand * EAGER * hard).clamp(-hard, hard);
         }
-        let peak = if self.boosting() { peak } else { 1.0 };
         let limit = peak + (0.35 - peak) * self.cutback();
-        (peak * demand).clamp(-limit, limit)
+        let limit = limit * (BASE * top / turning.abs().max(1e-3)).min(1.0);
+        (demand * EAGER).clamp(-limit, limit)
     }
 }
 
@@ -716,7 +759,8 @@ impl Rover {
     /// How fast the wheels are turning, km/h. It is all the rover knows of its
     /// speed: it counts the pair the motor leaves idle, as that does not spin.
     pub fn counted_kmh(&self) -> f32 {
-        (self.wheels[2].spin + self.wheels[3].spin) * 0.5 * self.spec.wheel_radius * 3.6
+        let idle = if self.spec.wheels[0].driven { 2 } else { 0 };
+        (self.wheels[idle].spin + self.wheels[idle + 1].spin) * 0.5 * self.spec.wheel_radius * 3.6
     }
 
     /// How steeply the nose points up, degrees.
@@ -833,11 +877,12 @@ impl Rover {
         let want = input.throttle.clamp(-1.0, 1.0);
         self.throttle += (want - self.throttle).clamp(-FOLLOWS * dt, FOLLOWS * dt);
         // Less lock at speed, so a keyboard tap is not a spin.
-        let lock = spec.max_steer / (1.0 + (speed / 3.5).powi(2));
+        let lock = spec.max_steer / (1.0 + (speed / 4.0).powi(2));
         let want = input.steer.clamp(-1.0, 1.0) * lock;
-        self.steer += (want - self.steer).clamp(-3.0 * dt, 3.0 * dt);
+        self.steer += (want - self.steer).clamp(-STEERS * dt, STEERS * dt);
 
         let live = !self.flooded;
+        self.drive.boosting = self.drive.boost && live && !self.drive.limited() && self.battery_wh > 0.0;
         // A drive that has had water in it comes back weak and misses
         // beats, fewer and shorter as the last of the damp leaves it.
         let wetness = (self.damp / Rover::WAKES).min(1.0);
@@ -852,8 +897,7 @@ impl Rover {
         } else {
             (1.0 - 0.4 * wetness) * power::vigour(self.volts)
         };
-        // Crawl holds a wheel speed well inside what any voltage can do.
-        let free_speed = spec.free_speed * if self.drive.mode == DriveMode::Crawl { 1.0 } else { power::pace(self.volts) };
+        let free_speed = spec.free_speed * power::pace(self.volts);
         // Parked: the motors hold the wheels.
         let slow = speed.abs() < 0.35;
         let parked = slow && (input.handbrake || (self.hauling.is_none() && self.throttle.abs() < 0.03 && input.throttle == 0.0));
@@ -890,7 +934,6 @@ impl Rover {
         // Through an open differential the motor turns at the average of its wheels.
         let (sum, n) = self.wheels.iter().zip(&spec.wheels).filter(|(_, ws)| ws.driven).fold((0.0, 0.0f32), |(sum, n), (w, _)| (sum + w.spin, n + 1.0));
         let shaft = sum / n.max(1.0);
-        let crawling = self.drive.mode == DriveMode::Crawl;
         for (i, ws) in spec.wheels.iter().copied().enumerate().filter(|_| !still) {
             let mut w = self.wheels[i];
             w.steer = w.bent + if ws.steers { self.steer } else { 0.0 };
@@ -945,18 +988,17 @@ impl Rover {
                     braked = true;
                     let rel = w.spin / free_speed;
                     let hold = self.drive.torque(self.throttle, rel);
-                    if hold * rel < 0.0 { spec.stall_torque * hold * strength } else { 0.0 }
+                    if hold * rel < 0.0 { spec.stall_torque * hold * strength * STOPS } else { 0.0 }
                 }
             } else {
                 -spec.drag_brake * spec.stall_torque * (w.spin / 5.0).clamp(-1.0, 1.0)
             };
-            // In short gears a single pulse can spin the wheels past the
-            // requested crawl speed and put the brakes on next step. Limit
-            // the impulse at the shaft, leaving tyre forces to act below.
-            if crawling && !braked && ws.driven && self.throttle.abs() > 0.02 {
-                let target = self.throttle * free_speed / Drive::CRAWL_REDUCTION;
-                let error = target - shaft;
-                let limit = error.abs() * spec.wheel_inertia / dt;
+            // A single pulse can spin the wheels past the speed that is asked
+            // for and put the brakes on next step. Limit the impulse at the
+            // shaft, leaving tyre forces to act below.
+            if !braked && ws.driven && self.throttle.abs() > 0.02 {
+                let target = self.throttle * free_speed * if self.drive.boosting { BOOST_SPEED } else { 1.0 };
+                let limit = (target - shaft).abs() * spec.wheel_inertia / dt;
                 drive = drive.clamp(-limit, limit);
             }
             // The handbrake works the rear wheels: locking the fronts at
@@ -1002,7 +1044,9 @@ impl Rover {
                 let mut f = -(w.tread * TREAD_K + slide * TREAD_D);
                 let (grip, rolling) = contact(surface, air.wet, if on.is_some() { 0.0 } else { ground.worn });
                 let (firm, heavy) = if on.is_some() { (1.0, 1.0) } else { ground.footing() };
-                let (grip, rolling) = (grip * firm, rolling * heavy);
+                // A bigger wheel rolls out of its own rut more easily, and a
+                // wider one does not sink so far into it.
+                let (grip, rolling) = (grip * firm, rolling * heavy * EASY / (spec.wheel_radius * spec.tyre_half()));
                 let limit = grip * load;
                 // Braking unloads the back wheels. If they lock, even a
                 // slight camber can swing the tail right round. Share the
@@ -1014,6 +1058,17 @@ impl Rover {
                     let budget = 0.95 * (limit * limit - lateral * lateral).sqrt() * spec.wheel_radius;
                     drive = direction * (drive * direction).max(-budget);
                     resist = resist.min(budget + drive * direction);
+                }
+                // Back wheels that spin let the tail go. Once under way the
+                // motor eases off short of that and keeps the rover on its
+                // line. Bogged down it digs, unless something like a current
+                // is pushing it sideways, and boost lets the tail swing.
+                if ws.driven && !braked && !self.drive.boosting {
+                    let lateral = f.y.clamp(-limit, limit);
+                    let holds = 0.82 * (limit * limit - lateral * lateral).sqrt() * spec.wheel_radius;
+                    let pushed = (3.0 * lateral.abs() / limit.max(1.0)).min(1.0);
+                    let spare = 1.0 + 4.0 * (1.0 - pushed) * (1.0 - (speed.abs() - 0.3) / 0.6).clamp(0.0, 1.0);
+                    drive = drive.clamp(-holds * spare, holds * spare);
                 }
                 hub_torque += drive;
                 let len = f.length();
@@ -1059,7 +1114,7 @@ impl Rover {
                 // up to half free speed, losing up to 18 W per 100 W
                 // delivered. Near stall, current losses dominate instead.
                 let duty = (w.spin.abs() / (0.5 * spec.free_speed)).min(1.0);
-                if self.drive.boosting() {
+                if self.drive.boosting {
                     losses += motor_w * 0.18 * duty;
                 }
                 power_w += motor_w;
@@ -1092,7 +1147,8 @@ impl Rover {
         }
         power_w += losses;
         let shed = 0.032 + 0.008 * speed.abs();
-        self.drive.exchange_heat(losses, shed, dt);
+        let over = if self.drive.boosting && !still { OVERDRIVEN * self.throttle.abs() } else { 0.0 };
+        self.drive.exchange_heat(losses + over, shed, dt);
         // The wiper is part of the camera.
         converter_w += self.glass.step(&self.wheels, fed > 0.0, dt, air.rain, speed.max(0.0));
         // Sense retarding torque at grounded hubs, including lift-off braking.
@@ -1162,7 +1218,9 @@ impl Rover {
                     } else {
                         // Ploughing through the soft top layer.
                         // Wheels following in a track are spared it.
-                        let drag = -v * 70.0 * (depth / ground.surface.sink().max(0.01)).min(1.0);
+                        // One that rolls presses it down instead.
+                        let thick = if is_wheel { 14.0 } else { 70.0 };
+                        let drag = -v * thick *(depth / ground.surface.sink().max(0.01)).min(1.0);
                         force += drag;
                         torque += r.cross(drag);
                     }
@@ -1174,12 +1232,14 @@ impl Rover {
                     let under = ((level - p.y) / (h.y * 2.0)).clamp(0.0, 1.0);
                     if under > 0.0 && k < 8 {
                         wet += under / 8.0;
-                        // Running water carries the tub with it: it pushes
-                        // on as much of the side as is under, and harder
-                        // by the square of how fast it is going past.
+                        // Running water carries it along: it pushes on as
+                        // much of it as is under and faces that way, and
+                        // harder by the square of how fast it is going past.
+                        // A quarter of the frame is open and lets it through.
                         let current = Vec3::new(ground.flow.x, 0.0, ground.flow.y);
                         let past = current - Vec3::new(v.x, 0.0, v.z);
-                        let side = h.y * h.z;
+                        let ends = past.normalize_or_zero().dot(self.rot * Vec3::NEG_Z).abs().min(1.0);
+                        let side = h.y * (h.x * ends + h.z * (1.0 - ends * ends).sqrt()) * 0.75;
                         let shove = if current == Vec3::ZERO { Vec3::ZERO } else { past * (0.5 * WATER_DENSITY * 1.05 * side * under * past.length()) };
                         let v = v - current;
                         // The deeper the hull, the more of it there is to drag.

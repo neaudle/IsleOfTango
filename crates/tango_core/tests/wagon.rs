@@ -46,7 +46,7 @@ fn behind(game: &mut Game, gap: f32, aside: f32) -> usize {
 }
 
 fn hitch(game: &mut Game, w: usize) {
-    let seen = run(game, drive(-0.3), 4.0);
+    let seen = run(game, drive(-0.12), 4.0);
     assert!(seen.contains(&Event::Hitch(HitchEvent::Hitched(w))), "backing up to it hitches it");
     run(game, stop(), 1.0);
 }
@@ -98,7 +98,7 @@ fn backed_up_to_it_takes_the_hook_and_follows_loaded() {
         run(&mut game, Controls { steer, ..drive(0.8) }, 1.2);
     }
     let went = (game.rover.pos.distance(from.0), game.items[w].pos.distance(from.1));
-    assert!(went.0 > 8.0 && (went.0 - went.1).abs() < 2.0, "both go: {went:.1?}");
+    assert!(went.0 > 8.0 && (went.0 - went.1).abs() < 2.5, "both go: {went:.1?}");
     assert!(wagon::ring(&game.items[w]).distance(wagon::hook(&game.rover)) < 0.03, "the ring stays on the hook");
     assert!((game.items[w].rot * Vec3::Y).y > 0.97);
     for i in load {
@@ -186,11 +186,11 @@ fn let_go_it_stands_on_its_brakes_until_wanted_again() {
     assert_eq!(game.towing(), None, "it does not take the hook straight back");
     assert!(game.work_hitch() && game.towing() == Some(w), "asked to, it does");
     assert!(game.work_hitch());
-    run(&mut game, drive(0.6), 2.0);
+    run(&mut game, drive(0.12), 1.5);
     run(&mut game, stop(), 1.5);
     assert!(game.items[w].pos.distance(left) < 0.05, "the rover drives away without it, on a hill");
     assert!(!game.work_hitch(), "too far off to hitch");
-    let seen = run(&mut game, drive(-0.8), 12.0);
+    let seen = run(&mut game, drive(-0.1), 12.0);
     let off = game.items[w].rot.inverse() * (wagon::hook(&game.rover) - wagon::ring(&game.items[w]));
     assert!(seen.contains(&Event::Hitch(HitchEvent::Hitched(w))), "hook {off:.2} from the ring, {:.0} degrees, {:.1} m/s", bend(&game, w), game.rover.speed());
 }

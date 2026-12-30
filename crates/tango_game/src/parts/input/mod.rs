@@ -124,6 +124,8 @@ pub fn hands(
     if target.windowless && (play.waiting || play.pad.script.is_none()) {
         return;
     }
+    // Held or not at all: whatever takes the wheel away lets go of it too.
+    play.game.rover.drive.boost = false;
     // Count wheel steps, even if different devices report in the same frame.
     // Consume gestures while menus are open too, so closing one can't move the lens.
     let scale = window.as_ref().map_or(1.0, |w| w.scale_factor());

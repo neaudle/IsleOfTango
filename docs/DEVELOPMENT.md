@@ -10,16 +10,22 @@ the session, input, cameras, interface, rendering and playtest harness.
 Test physical and world rules in the core. Check input paths and visible
 results in the game.
 
-There is one rover, `RoverSpec::cooler`, complete from the first minute. The parts,
-workshop, frame cutting, gearboxes, tracks, generator, winch, washer, tool bin and the
-rover's own menu were removed in turn 165 to be thought out again. Nothing can be fitted
-or bought, so nothing may ask for a part. Take sizes from `RoverSpec` (`hull`, `over_lid`,
-`body_half`), not from numbers of your own: a frame that takes parts is meant to come back.
+There is one rover, `RoverSpec::starter()`: Chompy on the nose of an open ladder frame.
+It is made from a `Frame` (length, wheelbase, track and which pairs are driven) by
+`RoverSpec::on(&frame)`, and `chassis_view.rs` draws whatever that comes to. A longer frame
+or a second driven pair is another `Frame`, not another rover. Nothing can be fitted or
+bought yet, so nothing may ask for a part. Take sizes from `RoverSpec` (`hull`, `over_lid`,
+`body_half`, `tyre_half()`), not from numbers of your own.
 
-One motor turns the front pair through an open differential, so the wheel with least
-grip limits both. Do not assume the rover can climb what four driven wheels can: every
-made road must suit it. Going up, Spring Track and Neck Track are the exceptions, and are
-out of reach until something drives the back pair.
+The pedal asks for a speed, and the motor gives all it has until the rover is doing it.
+There are no modes. Boost is `rover.drive.boost`, true only while its key is held. It heats
+the drive, is never saved and is not in `Controls`.
+
+One motor turns the back pair through an open differential, so the wheel with least grip
+limits both. The motor eases off before those wheels lose their sideways hold, except bogged
+down, when they dig, and in boost, when the tail may swing. Do not assume the rover can
+climb what four driven wheels can: every made road must suit it. Run the `roads` example
+to see which tracks still turn it back.
 
 [`power.rs`](../crates/tango_core/src/power.rs) says what the supplies can give. The motor
 draws on the battery. The camera and lamps share the converter, and run short together when

@@ -669,7 +669,7 @@ fn burns() -> Vec<BurnPlan> {
             through: vec![(2000.0, 2300.0), (2018.0, 2344.0), (2045.0, 2384.0), (2049.0, 2429.0), (2048.0, 2475.0), (2057.0, 2520.0), (2074.0, 2562.0), (2090.0, 2580.0), (2110.0, 2594.0), (2146.0, 2626.0), (2170.0, 2648.0)],
             ford: Some((
                 "Kelp Ford",
-                "The burn off the west ridge goes through the Point Road here on its last run down to the bay. In a dry spell it is a splash. After a day of rain it is the whole reason people ask before setting out for the Point. The staff in the stream shows the depth; a cooler riding low takes the current on its side.",
+                "The burn off the west ridge goes through the Point Road here on its last run down to the bay. In a dry spell it is a splash. After a day of rain it is the whole reason people ask before setting out for the Point. The staff in the stream shows the depth; a rover riding low takes the current on its side.",
             )),
         },
         // Round the foot of the Table and away south to the long bay.
@@ -678,7 +678,7 @@ fn burns() -> Vec<BurnPlan> {
             through: vec![(6062.0, 1878.0), (6042.0, 1955.0), (6030.0, 2024.0), (6052.0, 2095.0), (6125.0, 2150.0), (6150.0, 2215.0), (6128.0, 2290.0), (6148.0, 2350.0), (6150.0, 2450.0), (6152.0, 2520.0), (6158.0, 2600.0), (6163.0, 2700.0)],
             ford: Some((
                 "Fold Wath",
-                "The slow water round the foot of the Table lies across the Fold Road on its way to the grow rooms. Sheep will not cross it. The staff in the stream shows whether a cooler should.",
+                "The slow water round the foot of the Table lies across the Fold Road on its way to the grow rooms. Sheep will not cross it. The staff in the stream shows whether a rover should.",
             )),
         },
     ]

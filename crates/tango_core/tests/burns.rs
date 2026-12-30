@@ -28,25 +28,33 @@ fn ford(world: &World, name: &str) -> (usize, Vec2, Vec2, Vec2) {
 
 /// Drive through a ford from 9 m short of it to 9 m beyond. Says whether
 /// the rover got there, and how far downstream the water carried it.
-fn cross(world: &Arc<World>, name: &str, sky: Sky) -> (bool, f32) {
-    cross_from(world, name, sky, false)
+///
+/// The other way if `back`, at a careful walk.
+fn cross_from(world: &Arc<World>, name: &str, sky: Sky, back: bool) -> (bool, f32) {
+    cross_at(world, name, sky, back, 1.6)
 }
 
-/// The same, coming back the other way if `back`.
-fn cross_from(world: &Arc<World>, name: &str, sky: Sky, back: bool) -> (bool, f32) {
+/// Flat out, however wet it looks.
+const RUN: f32 = f32::MAX;
+
+/// The same, at this speed, m/s.
+fn cross_at(world: &Arc<World>, name: &str, sky: Sky, back: bool, cruise: f32) -> (bool, f32) {
     let (_, at, along, down) = ford(world, name);
     let along = if back { -along } else { along };
     let from = at - along * 9.0;
     let mut game = Game::in_world(world.clone(), from, along.x.atan2(-along.y));
     game.force_sky(Some(sky));
     game.place_rover(from, along.x.atan2(-along.y));
-    let mut driver = Driver::along(vec![at - along * 4.0, at, at + along * 4.0, at + along * 9.0], 1.6);
+    let mut driver = Driver::along(vec![at - along * 4.0, at, at + along * 4.0, at + along * 9.0], cruise);
     // Off the line of the road, on the side the water is going.
     let side = (down - along * down.dot(along)).normalize();
     let mut carried = 0.0f32;
     let (mut deepest, mut fastest, mut wet_for) = (0.0f32, 0.0f32, 0.0f32);
     for _ in 0..60 * 40 {
-        let input = driver.controls(&game.rover);
+        let mut input = driver.controls(&game.rover);
+        if cruise == RUN {
+            (input.throttle, input.handbrake) = (1.0, false);
+        }
         game.tick(&input, 1.0 / 60.0);
         carried = carried.max((game.rover.pos.xz() - at).dot(side));
         let g = game.world.ground(game.rover.pos.x, game.rover.pos.z);
@@ -62,12 +70,15 @@ fn cross_from(world: &Arc<World>, name: &str, sky: Sky, back: bool) -> (bool, f3
     let over = (game.rover.pos.xz() - at).dot(along) > 6.0 && !game.rover.tipped() && !game.rover.flooded;
     // Shown with `--nocapture`, for tuning a ford.
     println!(
-        "{name}{}, rain {}: over {over}, carried {carried:.2} m, ends {:.1} m along, tipped {}, flooded {}; water up to {deepest:.2} m deep and {fastest:.1} m/s, in it {wet_for:.1} s",
+        "{name}{}, rain {}: over {over}, carried {carried:.2} m, ends {:.1} m along, tipped {}, flooded {}; water up to {deepest:.2} m deep and {fastest:.1} m/s, in it {wet_for:.1} s; wheels {:?}, nose {:.2}, throttle {:.2}",
         if back { " coming back" } else { "" },
         sky.rain,
         (game.rover.pos.xz() - at).dot(along),
         game.rover.tipped(),
-        game.rover.flooded
+        game.rover.flooded,
+        game.rover.wheels.iter().map(|w| (w.surface, w.load as i32, w.spin as i32)).collect::<Vec<_>>(),
+        game.rover.forward().y,
+        game.rover.throttle,
     );
     (over && carried < 3.0, carried)
 }
@@ -204,8 +215,9 @@ fn a_spate_carries_a_cooler_off_the_ford() {
         // be what stops it.)
         assert!(!over && carried > 2.5, "Kelp Burn in spate let a cooler by: over {over}, carried {carried} m");
     }
-    // Half full, the big one lets a stock cooler through, a little sideways.
+    // Half full, the big one lets a stock rover through, a little sideways,
+    // if it takes a run at it.
     let showers = Sky { cover: 0.9, rain: 0.5, wet: 0.8, ..Sky::FAIR };
-    let (over, carried) = cross(&world, "Kelp Burn", showers);
+    let (over, carried) = cross_at(&world, "Kelp Burn", showers, false, RUN);
     assert!(over, "Kelp Burn half full: carried {carried} m");
 }

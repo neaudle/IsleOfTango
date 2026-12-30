@@ -62,13 +62,13 @@ impl Glass {
                 s.radius > 0.004
             });
         }
-        // The near front tyre throws more onto the right cheek. Spinning
-        // in place can cake the glass even without much forward travel.
+        // The near front tyre throws more onto the right cheek: some of what
+        // it rolls through at speed, and all it slides in.
         for (w, exposure) in wheels[..2].iter().zip([0.25, 0.75]) {
             if w.load <= 0.0 || !matches!(w.surface, Surface::Mud | Surface::Snow) {
                 continue;
             }
-            let spray = (w.slip - 0.35).clamp(0.0, 6.0) * (w.load / 60.0).min(1.0);
+            let spray = (w.slip.max(speed * 0.35) - 0.35).clamp(0.0, 6.0) * (w.load / 60.0).min(1.0);
             self.buildup += dt * exposure * spray * 0.85;
             if self.buildup >= 1.0 {
                 self.buildup -= 1.0;

@@ -6,12 +6,12 @@
 //! and slopes of every sort, and out of the depot's door as a new player
 //! would leave it. Run it after changing tyres, springs, weight or motors.
 //!
-//! cargo run --release -p tango_core --example handling [corner|rash [DRIVE]|lie X Z]
+//! cargo run --release -p tango_core --example handling [feel [MOTORS]|corner|rash [DRIVE]|lie X Z]
 
 use std::sync::Arc;
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
-use tango_core::rover::{Controls, DriveMode};
+use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
 #[derive(Default)]
@@ -69,11 +69,99 @@ fn lie() {
 
 fn main() {
     match std::env::args().nth(1).as_deref() {
+        Some("feel") => feel(),
         Some("corner") => corner(),
         Some("rash") => rash(),
         Some("lie") => lie(),
         _ => open_ground(),
     }
+}
+
+/// What a driver feels in the first minute: how it gets away, tops out, stops,
+/// answers the wheel, whether its tail stays behind it and what it climbs.
+fn feel() {
+    let motors: f32 = std::env::args().nth(2).map_or(1.0, |a| a.parse().expect("how many times as strong"));
+    let start = |surface, grade: f32| {
+        let mut game = Game::in_world(Arc::new(World::bench(surface, 0.0, -grade)), Vec2::splat(1000.0), 0.0);
+        game.rover.drive.set_strength(motors);
+        watch(&mut game, &mut Seen::default(), go(0.0, 0.0), 1.0);
+        game
+    };
+    let dt = 1.0 / 60.0;
+    println!("{:<14}{:>8}{:>9}{:>9}{:>9}{:>9}{:>11}{:>9}{:>9}", "", "0-10 s", "0-20 s", "top", "stop m", "hot s", "90 deg s", "drift", "lean");
+    for surface in [Surface::Asphalt, Surface::Gravel, Surface::Dirt, Surface::Grass, Surface::Mud] {
+        for boost in [false, true] {
+            let mut game = start(surface, 0.0);
+            let (mut to10, mut to20) = (f32::NAN, f32::NAN);
+            for k in 0..60 * 8 {
+                floor_it(&mut game, boost, 1.0, 0.0);
+                let kmh = game.rover.speed() * 3.6;
+                if to10.is_nan() && kmh > 10.0 {
+                    to10 = k as f32 * dt;
+                }
+                if to20.is_nan() && kmh > 20.0 {
+                    to20 = k as f32 * dt;
+                }
+            }
+            let top = game.rover.speed() * 3.6;
+            // Hard over with the foot still down: how long until it has gone
+            // round by a right angle, and how far the nose gets ahead of where it is going.
+            let (from, mut round, mut drift, mut lean) = (game.rover.heading(), f32::NAN, 0.0f32, 0.0f32);
+            for k in 0..60 * 4 {
+                floor_it(&mut game, boost, 1.0, 1.0);
+                let r = &game.rover;
+                let turned = (r.heading() - from).rem_euclid(std::f32::consts::TAU);
+                if round.is_nan() && (1.57..4.0).contains(&turned) {
+                    round = k as f32 * dt;
+                }
+                lean = lean.max(r.up().angle_between(Vec3::Y).to_degrees());
+                if r.vel.length() > 1.0 {
+                    drift = drift.max(r.vel.angle_between(r.forward()).to_degrees());
+                }
+            }
+            let mut game = start(surface, 0.0);
+            for _ in 0..240 {
+                floor_it(&mut game, boost, 1.0, 0.0);
+            }
+            let from = game.rover.pos;
+            for _ in 0..360 {
+                if game.rover.speed() < 0.1 {
+                    break;
+                }
+                floor_it(&mut game, boost, -1.0, 0.0);
+            }
+            let stop = from.distance(game.rover.pos);
+            // How long it can be held flat out before the drive cuts back.
+            let mut game = start(surface, 0.0);
+            let hot = (0..60 * 60).find(|_| {
+                floor_it(&mut game, boost, 1.0, 0.0);
+                game.rover.drive.limited()
+            });
+            let hot = hot.map_or(f32::NAN, |k| k as f32 * dt);
+            println!("{:<9}{:<5}{to10:>8.2}{to20:>9.2}{top:>9.1}{stop:>9.1}{hot:>9.1}{round:>11.2}{drift:>9.0}{lean:>9.0}", surface.name(), if boost { "boost" } else { "" });
+        }
+    }
+    println!("\nMetres up in six seconds, from standing:");
+    let grades = [0.1, 0.15, 0.2, 0.25, 0.3, 0.4];
+    println!("{:<14}{}", "", grades.map(|g| format!("{g:>8.2}")).concat());
+    for surface in [Surface::Asphalt, Surface::Gravel, Surface::Dirt, Surface::Grass] {
+        for boost in [false, true] {
+            let cells = grades.map(|grade| {
+                let mut game = start(surface, grade);
+                let from = game.rover.pos.y;
+                for _ in 0..360 {
+                    floor_it(&mut game, boost, 1.0, 0.0);
+                }
+                format!("{:>8.1}", game.rover.pos.y - from)
+            });
+            println!("{:<9}{:<5}{}", surface.name(), if boost { "boost" } else { "" }, cells.concat());
+        }
+    }
+}
+
+fn floor_it(game: &mut Game, boost: bool, throttle: f32, steer: f32) {
+    game.rover.drive.boost = boost;
+    game.tick(&go(throttle, steer), 1.0 / 60.0);
 }
 
 /// Every moment and every amount of lock there is to turn left by the door.
@@ -88,7 +176,7 @@ fn corner() {
                 scope.spawn(move || {
                     let after = tenths as f32 / 10.0;
                     let cells = [-0.25, -0.5, -0.75, -1.0].map(|steer| {
-                        let mut game = outside(world, DriveMode::Normal);
+                        let mut game = outside(world, false);
                         let mut seen = Seen::default();
                         watch(&mut game, &mut seen, go(1.0, 0.0), after);
                         watch(&mut game, &mut seen, go(1.0, steer), 3.0);
@@ -135,7 +223,7 @@ fn rash() {
 }
 
 fn rash_drive(world: &Arc<World>, k: u32, trace: bool) -> (u32, Option<String>, f32, f32) {
-    let mut game = outside(world, if k % 2 == 0 { DriveMode::Normal } else { DriveMode::Boost });
+    let mut game = outside(world, k % 2 == 1);
     let mut dice = k.wrapping_mul(0x9e37_79b9) ^ 0x5bd1_e995;
     let mut roll = || {
         dice ^= dice << 13;
@@ -208,7 +296,7 @@ fn open_ground() {
                 let after = fifths as f32 / 5.0;
                 let world = &world;
                 scope.spawn(move || {
-                    let cells = [DriveMode::Normal, DriveMode::Boost].map(|mode| leave(world, mode, after));
+                    let cells = [false, true].map(|boost| leave(world, boost, after));
                     format!("  {after:.1} s{}", cells.concat())
                 })
             })
@@ -221,18 +309,18 @@ fn open_ground() {
 }
 
 /// Standing in the depot, nose to the door.
-fn outside(world: &Arc<World>, mode: DriveMode) -> Game {
+fn outside(world: &Arc<World>, boost: bool) -> Game {
     let mut game = Game::in_world(world.clone(), Vec2::ZERO, 0.0);
     let hall = world.plots.halls[0];
     let way = hall.door() - hall.centre;
     game.place_rover(hall.centre, way.x.atan2(-way.y));
-    game.rover.drive.mode = mode;
+    game.rover.drive.boost = boost;
     watch(&mut game, &mut Seen::default(), go(0.0, 0.0), 1.0);
     game
 }
 
-fn leave(world: &Arc<World>, mode: DriveMode, after: f32) -> String {
-    let mut game = outside(world, mode);
+fn leave(world: &Arc<World>, boost: bool, after: f32) -> String {
+    let mut game = outside(world, boost);
     let mut seen = Seen::default();
     watch(&mut game, &mut seen, go(1.0, 0.0), after);
     let (at, kmh) = (game.rover.pos.xz(), game.rover.vel.length() * 3.6);

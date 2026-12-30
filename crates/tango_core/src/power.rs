@@ -8,7 +8,7 @@
 //! the lamps and the camera runs short, and both suffer until something is
 //! switched off.
 //!
-//! A cooler on a decent charge never gets there. Boost up a hill on a low
+//! A rover on a decent charge never gets there. Boost up a hill on a low
 //! battery does.
 
 /// What the battery holds, Wh.
@@ -35,7 +35,7 @@ pub fn rested(charge: f32) -> f32 {
 }
 
 /// Resistance of the battery, ohm.
-const RESISTANCE: f32 = 0.16;
+const RESISTANCE: f32 = 0.076;
 
 /// What they stand at while giving this many watts, V.
 pub fn under(charge: f32, watts: f32) -> f32 {

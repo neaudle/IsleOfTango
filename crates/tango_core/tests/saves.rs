@@ -114,6 +114,8 @@ fn todays_save_comes_back_exactly_as_it_was_written() {
     *wh = json(&serde_json::to_string(&expected).unwrap());
     // The tyres are what they are now, and nobody lets air out of them.
     was["rover"].as_object_mut().unwrap().remove("tyres");
+    // Nor does it have gears.
+    was["rover"]["drive"].as_object_mut().unwrap().remove("mode");
     let again = json(&loaded(&island(), V5).save());
     lost(&was, &as_counted_by(&was, &again), "", &mut changed);
     assert!(changed.is_empty(), "loading and saving again changed the story:\n{}", changed.join("\n"));

@@ -148,7 +148,7 @@ impl Drawn for View {
                 part(commands, meshes, wheel, block(0.034, 0.012, r * 1.1), steel.clone(), Transform::IDENTITY);
                 continue;
             }
-            part(commands, meshes, wheel, crate::tyre_view::casing(r, 0.0), rubber.clone(), Transform::IDENTITY);
+            part(commands, meshes, wheel, crate::tyre_view::casing(r, 0.041, 0.0), rubber.clone(), Transform::IDENTITY);
             for k in 0..LUGS {
                 part(commands, meshes, wheel, block(0.074, 0.012, 0.024), rubber.clone(), crate::tyre_view::tread(TAU * k as f32 / LUGS as f32, r, 0.0));
             }

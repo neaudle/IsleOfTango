@@ -328,7 +328,7 @@ fn board_contacts(item: &Item, board: Solid) -> impl Iterator<Item = (Vec3, Vec3
 }
 
 /// The parts of the rover a loose thing can rest on or bump into: the
-/// cooler itself, the arm's pedestal and the rails of the lid rack.
+/// frame with all that is in it, the arm's pedestal and the rails of the rack.
 pub fn rover_solids(rover: &Rover) -> [Solid; 6] {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
     let solid = |c: Vec3, half: Vec3, rail| Solid { centre: rover.pos + rover.rot * c, rot: rover.rot, half, rail };
@@ -375,6 +375,9 @@ pub(crate) const WHEELS: std::ops::Range<usize> = 10..14;
 /// Where the tops of the rails start.
 const RAILS: usize = WHEELS.end;
 
+/// How far the bumper loops hang below the rails, m. The nose lifts when it
+/// pulls away, and a parcel would go under it otherwise.
+pub const LOOP: f32 = 0.015;
 /// The points of the rover that can knock into a loose thing: body corners,
 /// the middle of each bumper, the wheels, and the tops of the rails.
 pub(crate) fn rover_points(rover: &Rover) -> [Vec3; 38] {
@@ -397,10 +400,10 @@ pub(crate) fn rover_points(rover: &Rover) -> [Vec3; 38] {
     }
     for (i, slot) in out.iter_mut().take(8).enumerate() {
         let s = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
-        *slot = o + h * Vec3::new(s(1), s(2), s(4));
+        *slot = o + h * Vec3::new(s(1), s(2), s(4)) - Vec3::Y * if i & 2 == 0 { LOOP } else { 0.0 };
     }
-    out[8] = o + Vec3::new(0.0, -h.y, -h.z);
-    out[9] = o + Vec3::new(0.0, -h.y, h.z);
+    out[8] = o + Vec3::new(0.0, -h.y - LOOP, -h.z);
+    out[9] = o + Vec3::new(0.0, -h.y - LOOP, h.z);
     for (i, (fit, wheel)) in rover.spec.wheels.iter().zip(&rover.wheels).enumerate() {
         out[WHEELS.start + i] = fit.attach - Vec3::Y * (rover.spec.strut - wheel.compression);
     }
@@ -471,6 +474,18 @@ pub(crate) fn press(k: f32, c: f32, mu: f32, depth: f32, n: Vec3, rel: Vec3, cap
         }
     };
     n * load + rub
+}
+
+/// How much harder than a lean a knock from the side of the rover is met, by
+/// how fast the two close along `n`. Anything softer and a parcel hit at full
+/// speed has the nose well over it before it is moving as fast. One with a
+/// wall behind it (`free` is false) has nowhere to go, and would be squeezed
+/// up out of there; and what the nose only brushes is not a knock.
+fn struck(rover: &Rover, free: bool, depth: f32, n: Vec3, rel: Vec3) -> f32 {
+    if !free || n.dot(rover.up()).abs() > 0.7 {
+        return 1.0;
+    }
+    1.0 + ((-rel.dot(n) - 2.0) / 3.0).clamp(0.0, 1.0) * ((depth - 0.01) / 0.02).clamp(0.0, 1.0)
 }
 
 /// Footing holds like a spring until friction lets go.
@@ -548,6 +563,11 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         let mut torque = Vec3::ZERO;
         let mut stick = it.stick;
         let volume = it.half.x * it.half.y * it.half.z * 8.0;
+        let by_rover = rovers.iter().zip(&bodies).any(|(r, b)| it.pos.distance(r.pos) < b.2 + it.half.length());
+        let free = by_rover &&!(0..8).any(|ci| {
+            let p = it.corner(ci);
+            world.solids_near(p.x, p.z).any(|ob| crate::touch::outside(ob, p).0 < 0.02)
+        });
         for (ci, anchor) in stick.iter_mut().enumerate() {
             // A wagon's upper corners are the tops of its boards.
             let rim = if ci & 2 != 0 && cart::towable(it.kind) { cart::BOARD_H } else { 0.0 };
@@ -599,7 +619,8 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                         let rel = v - rover.point_vel(p);
                         let hold = if gripped || n.dot(rover.up()) < 0.7 { None } else { Some((&mut *anchor, it.mass * 1500.0, dt)) };
                         gripped |= hold.is_some();
-                        let f = press(k * 2.0, c, grip, depth, n, rel, cap, hold);
+                        let hard = struck(rover, free, depth, n, rel);
+                        let f = press(k * 2.0, c * hard, grip, depth, n, rel, cap * hard, hold);
                         add(f);
                         bearing.record(p - it.pos, -n, f.dot(n));
                         rover.shove(p, -f);
@@ -643,7 +664,8 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 if let Some((p, n, depth)) = rover_contact(rover, at, point, &me) {
                     // `n` points out of the item: the rover is pushed that way.
                     let rel = rover.point_vel(p) - it.point_vel(p);
-                    let f = press(k * 2.0 * give, c * give, 0.5, depth, n, rel, cap, None);
+                    let hard = struck(rover, free, depth, n, rel);
+                    let f = press(k * 2.0 * give, c * give * hard, 0.5, depth, n, rel, cap * hard, None);
                     bearing.record(p - it.pos, n, f.dot(n));
                     rover.shove(p, f);
                     force -= f;

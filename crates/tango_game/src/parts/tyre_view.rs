@@ -47,11 +47,12 @@ pub struct Tyres {
 }
 
 impl Tyres {
-    pub fn new(meshes: &mut Assets<Mesh>, radius: f32) -> Self {
+    /// `half` is half the width of the tyre.
+    pub fn new(meshes: &mut Assets<Mesh>, radius: f32, half: f32) -> Self {
         Self {
             radius,
-            shapes: (0..=STEPS).map(|i| meshes.add(casing(radius, i as f32 * 0.001))).collect(),
-            lug: meshes.add(Cuboid::new(0.074, 0.012, 0.024)),
+            shapes: (0..=STEPS).map(|i| meshes.add(casing(radius, half, i as f32 * 0.001))).collect(),
+            lug: meshes.add(Cuboid::new(half * 1.8, 0.012, 0.027)),
         }
     }
 
@@ -75,7 +76,7 @@ impl Tyres {
 
 // Revolve a rounded shoulder and a recessed bead around the axle. Spread
 // the lower sidewall out as the crown flattens, keeping the bead on the rim.
-pub fn casing(r: f32, sag: f32) -> Mesh {
+pub fn casing(r: f32, half: f32, sag: f32) -> Mesh {
     let profile = [
         (-0.032, 0.47), (-0.036, 0.54), (-0.036, 0.59), (-0.041, 0.74),
         (-0.040, 0.86), (-0.033, 0.94), (0.033, 0.94), (0.040, 0.86),
@@ -90,7 +91,7 @@ pub fn casing(r: f32, sag: f32) -> Mesh {
         let contact = ((-y - 0.65) / 0.35).clamp(0.0, 1.0);
         for (j, (x, radius)) in profile.into_iter().enumerate() {
             let flex = contact * sag * ((radius - 0.59_f32) / 0.15).clamp(0.0, 1.0);
-            let width = x * (1.0 + flex * 22.0);
+            let width = x * half / 0.041 * (1.0 + flex * 22.0);
             let height = (y * radius * r).max(-radius * r + flex);
             points.push([width, height, z * radius * r]);
             if j > 0 {

@@ -19,7 +19,7 @@ use crate::walls;
 use glam::Vec3Swizzles;
 
 /// What people here call the player's rover.
-const ROVER: &str = "that little cooler";
+const ROVER: &str = "that little rover";
 
 /// Something said to the rover and nobody else.
 pub struct Aside {
