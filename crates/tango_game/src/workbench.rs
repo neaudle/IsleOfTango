@@ -388,9 +388,10 @@ impl Play {
         let spots = self.spots(i);
         let at = spots.iter().position(|s| *s == self.game.spot_of(i)).unwrap_or(0) as i32;
         let to = (at + by as i32).clamp(0, spots.len() as i32 - 1);
-        // Taking off what is off already puts it by.
-        let loose = to == 0 && by < 0 && !self.game.in_store(i);
-        (to != at || loose) && self.bench_put(i, spots[to as usize])
+        if at == 0 && by < 0 {
+            return self.game.owing(i).is_none() && self.bench_place(i, Spot::Ground);
+        }
+        to != at && self.bench_put(i, spots[to as usize])
     }
 
     /// Where the keys can put a part: on the ground, then on the rover.
@@ -446,11 +447,29 @@ impl Play {
         }
     }
 
+    /// Left or a click beside the rover takes an owned part out of stores.
+    /// Dropping it back over the list cancels the withdrawal.
+    fn bench_place(&mut self, i: usize, spot: Spot) -> bool {
+        if spot != Spot::Ground || !self.game.in_store(i) {
+            return self.bench_put(i, spot);
+        }
+        self.hand.part = None;
+        if self.bench_listed().is_some() || self.game.owing(i).is_some() {
+            return true;
+        }
+        if let Err(why) = self.game.dispense(i) {
+            self.say(why);
+            return false;
+        }
+        self.bench_choose(i);
+        true
+    }
+
     /// Put down the part held over the lid. It stays in hand if it will not go.
     fn bench_down(&mut self) {
         if let Some((i, _)) = self.bench_held() {
             let spot = if self.hand.off { Spot::Ground } else { Spot::At(self.hand.over) };
-            if !self.bench_put(i, spot) {
+            if !self.bench_place(i, spot) {
                 self.hand.part = Some(i);
             }
         }
@@ -661,7 +680,7 @@ impl Play {
         let listed = self.bench_listed();
         let over = self.bench_over().filter(|_| listed.is_none());
         if let Some(i) = self.hand.part.take() {
-            self.bench_put(i, over.map_or(Spot::Ground, |m| m.spot));
+            self.bench_place(i, over.map_or(Spot::Ground, |m| m.spot));
         } else if let Some(i) = listed.or(over.map(|m| m.item)) {
             self.bench_take(i);
             self.bench = self.bench_row(i).or(self.bench);
@@ -1033,11 +1052,12 @@ mod tests {
         assert!(selling(&play) && play.bench == Some(on + off) && play.bench_loose().is_none());
         play.bench_hop();
         assert!(!selling(&play) && play.bench == Some(0));
-        // Off it goes to the stores, and off again it stays there.
+        // Left takes the lamps off, then brings them out onto the floor.
         go_to(&mut play, "kit-lamps");
         let lamps = play.bench_part().unwrap();
         assert!(play.bench_turn(-1) && play.game.in_store(lamps) && play.bench_on("kit-lamps"));
-        assert!(!play.bench_turn(-1));
+        assert!(play.bench_turn(-1) && play.bench_loose() == Some(play.game.items[lamps].pos));
+        assert!(play.bench_turn(-1) && play.game.in_store(lamps));
         assert!(play.bench_turn(1) && !play.game.in_store(lamps));
     }
 
@@ -1069,6 +1089,16 @@ mod tests {
         // Off again it is the driver's own, and in the list as that.
         play.bench_choose(motors);
         assert!(play.bench_turn(-1) && play.game.in_store(motors) && row(&play, motors).is_some());
+        let credit = play.game.stores.credit;
+        play.bench_point(row(&play, motors).unwrap());
+        play.bench_click();
+        play.bench_click();
+        assert!(play.game.in_store(motors));
+        play.bench_click();
+        play.bench_point(Vec2::new(0.65, 0.4));
+        play.bench_click();
+        assert!(row(&play, motors).is_none() && play.bench_loose().is_some());
+        assert_eq!(play.game.stores.credit, credit);
     }
 
     #[test]

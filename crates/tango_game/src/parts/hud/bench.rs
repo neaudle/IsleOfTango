@@ -59,6 +59,10 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
                 play.pad.say("<W> <A> <S> <D> slide  <Z> <X> turn  <ENTER> bolt down\nor point and click  ESC put it back", "D-pad slide  {LB} {RB} turn\n{A} bolt down  {B} put it back")
             } else if play.bench_setting() {
                 play.pad.say("<W> <S> choose  <A> <D> change  <U> done", "D-pad choose / change  {B} done")
+            } else if play.bench_part().is_some_and(|i| game.in_store(i) && game.owing(i).is_none()) {
+                play.pad.say("<W> <S> next part  <ENTER> select\n<A> set beside rover  <D> fit  <U> done", "D-pad up/down choose  {A} select\nLeft set beside rover  Right fit  {B} done")
+            } else if play.bench_part().is_some_and(|i| game.at_stores() && game.spot_of(i) == Spot::Ground && !game.in_store(i)) {
+                play.pad.say("<W> <S> next part  <ENTER> select\n<A> store  <D> fit  <U> done", "D-pad up/down choose  {A} select\nLeft store  Right fit  {B} done")
             } else if chosen.is_some_and(Fitting::movable) {
                 play.pad.say("<W> <S> next part  <ENTER> pick up\n<A> take off  <D> put on  <U> done", "D-pad next part, left off / right on\n{A} pick up  {B} done")
             } else {
@@ -348,7 +352,7 @@ fn outlines(ctx: &egui::Context, play: &Play) {
             };
             (format!("{}\n{place}", title(game, i)), GLOW)
         }
-        (Some(i), None) => (format!("{}\n{}", title(game, i), put_by(game, i)), AMBER),
+        (Some(i), None) => (format!("{}\n{}", title(game, i), put_by(play, i)), AMBER),
         (None, Some(m)) => about(game, m.item),
         (None, None) => listed.map_or((String::new(), PAPER), |i| about(game, i)),
     };
@@ -359,9 +363,12 @@ fn outlines(ctx: &egui::Context, play: &Play) {
 }
 
 /// Where a part goes that is let go of away from the rover.
-fn put_by(game: &Game, i: usize) -> &'static str {
+fn put_by(play: &Play, i: usize) -> &'static str {
+    let game = &play.game;
+    if game.in_store(i) {
+        return if game.owing(i).is_some() || play.bench_listed().is_some() { "leave in stores" } else { "set beside rover" };
+    }
     match game.at_stores() {
-        true if game.owing(i).is_some() => "leave it",
         true => "put it in the stores",
         false => "put it on the ground",
     }
@@ -418,7 +425,7 @@ fn held(play: &Play, paint: &egui::Painter, rect: Rect, i: usize, f: Fitting, ma
     }
     let what = match clash {
         Some(why) => why.to_lowercase(),
-        None if hand.off => put_by(game, i).to_owned(),
+        None if hand.off => put_by(play, i).to_owned(),
         None if game.spot_of(i) == Spot::At(hand.over) => "leave it where it is".to_owned(),
         None if hand.over.low => format!("bolt it to the {}", hand.over.name()),
         None => format!("bolt it on here, facing {}", hand.over.turn.name()),

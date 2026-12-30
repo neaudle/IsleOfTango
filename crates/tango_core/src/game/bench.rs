@@ -23,6 +23,8 @@ pub const NO_SPANNERS: &str = "NO SPANNERS HERE  stop by a charging post or in t
 /// In the order the bench lists them.
 const ORDER: [Fitting; 24] = [Fitting::Front, Fitting::Back, Fitting::Drive, Fitting::Battery, Fitting::Tracks, Fitting::Axle,Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Gearbox, Fitting::Controller, Fitting::Rear, Fitting::Locks, Fitting::Pump, Fitting::Gauge, Fitting::Motors, Fitting::Pack, Fitting::Generator, Fitting::Washer, Fitting::Bin, Fitting::Lamps, Fitting::Pennant, Fitting::SurveyOsd];
 
+const NO_ROOM: &str = "NO ROOM BESIDE THE ROVER  clear some floor space first";
+
 /// Where a fitting comes in the bench's list.
 fn rank(f: Fitting) -> usize {
     ORDER.iter().position(|o| *o == f).unwrap_or(ORDER.len())
@@ -154,8 +156,9 @@ impl Game {
                 self.kit = before;
                 return Err("NO ROOM FOR WHAT IS ON ITS DECK  take something off first");
             }
-            if !self.store(i) {
-                self.lay_beside(i);
+            if !self.store(i) && !self.lay_beside(i) {
+                self.kit = before;
+                return Err(NO_ROOM);
             }
             self.record(Event::Kit(KitEvent::Unfitted(i)));
         } else if was == Spot::Ground {
@@ -170,34 +173,45 @@ impl Game {
         Ok(())
     }
 
+    /// Withdraw the very same part that would otherwise be bolted on.
+    pub fn dispense(&mut self, i: usize) -> Result<(), &'static str> {
+        if !self.at_post() {
+            return Err(NO_SPANNERS);
+        }
+        if !self.in_stock(i) || self.owing(i).is_some() {
+            return Err("CHOOSE A PART FROM YOUR STORES");
+        }
+        self.lay_beside(i).then_some(()).ok_or(NO_ROOM)
+    }
+
     /// Lay a part on the ground by the rover, where there is room for it.
-    fn lay_beside(&mut self, i: usize) {
+    fn lay_beside(&mut self, i: usize) -> bool {
         let half = self.items[i].half;
-        let wide = |half: Vec3| half.xz().max_element();
+        let radius = half.xz().length();
         let yaw = Quat::from_rotation_y(-self.rover.heading());
-        let out = self.rover.spec.body_half.x + 0.36 + (wide(half) - 0.2).max(0.0);
+        let spec = &self.rover.spec;
+        let tyre = spec.tyre_half();
+        let out = spec.body_half.x + tyre + tyre.hypot(spec.wheel_radius) + half.x + 0.04;
         let row = [0.0, -0.4, 0.4, -0.8, 0.8];
         let stand = |x: f32, z: f32| {
             let at = (self.rover.pos + yaw * Vec3::new(x, 0.0, z)).xz();
             Vec3::new(at.x, self.world.height(at.x, at.y) + half.y + 0.004, at.y)
         };
         let clear = |p: &Vec3| {
-            unbuilt(&self.world, *p, wide(half) + 0.05)
+            unbuilt(&self.world, *p, radius + 0.05)
                 && (p.y - self.rover.pos.y).abs() < 0.6
-                && self.items.iter().enumerate().all(|(k, it)| k == i || it.carried || it.pos.xz().distance(p.xz()) > wide(half) + wide(it.half))
-                && self.people.iter().all(|r| r.pos.xz().distance(p.xz()) > 0.45)
+                && self.items.iter().enumerate().all(|(k, it)| k == i || it.carried || it.pos.xz().distance(p.xz()) > radius + it.half.length())
+                && self.people.iter().all(|r| r.pos.xz().distance(p.xz()) > radius + 0.32)
         };
         // The driver stands on the right to work on it.
-        let at = [out, -out, out + 0.45, -out - 0.45]
+        let Some(at) = [out, -out, out + 0.45, -out - 0.45]
             .into_iter()
             .flat_map(|x| row.map(|z| stand(x, z)))
-            .find(clear)
-            .unwrap_or_else(|| stand(out, 0.0));
+            .find(clear) else { return false };
         let it = &mut self.items[i];
         it.carried = false;
-        (it.pos, it.rot) = (at, yaw);
-        (it.vel, it.ang) = (Vec3::ZERO, Vec3::ZERO);
-        it.wake();
+        it.stand(at, yaw);
+        true
     }
 }
 

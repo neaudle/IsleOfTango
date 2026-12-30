@@ -808,6 +808,39 @@ fn move_and_remove_the_crane_then_reopen_the_spanners_without_an_arm() {
 }
 
 #[test]
+fn dispense_a_spare_from_the_workshop_and_pick_it_up() {
+    for pad in [false, true] {
+        let mut app = driving_desk();
+        app.init_resource::<crate::focus::Focus>()
+            .configure_sets(Update, crate::Stage::Camera.after(crate::Stage::Simulate));
+        crate::camera::plugin(&mut app);
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let hall = game.world.plots.halls[0];
+        game.place_rover(hall.centre, hall.yaw);
+        button(&mut app, pad, false, 90);
+        let act = |app: &mut App, b, key| if pad { press(app, b) } else { tap(app, &[key]) };
+        if pad { choose(&mut app, Tool::Spanners); }
+        act(&mut app, Btn::A, KeyCode::KeyU);
+        for _ in 0..play(&app).bench_rows() {
+            if play(&app).bench_on("kit-lamps") { break; }
+            act(&mut app, Btn::Down, KeyCode::KeyS);
+        }
+        assert!(play(&app).bench_on("kit-lamps"));
+        let lamps = play(&app).bench_part().unwrap();
+        act(&mut app, Btn::Left, KeyCode::KeyA);
+        assert!(play(&app).game.in_store(lamps));
+        act(&mut app, Btn::Left, KeyCode::KeyA);
+        assert!(play(&app).bench_loose().is_some());
+        act(&mut app, Btn::B, KeyCode::KeyU);
+        button(&mut app, pad, false, 60);
+        button(&mut app, pad, true, 3);
+        button(&mut app, pad, false, 100);
+        let game = &play(&app).game;
+        assert_eq!(game.arm.held.map(|h| h.item), Some(lamps), "pad {pad}, {:?}, {:?}", game.items[lamps].pos - game.rover.pos, game.arm.chompy);
+    }
+}
+
+#[test]
 fn a_speed_controller_drives_the_motor_as_soon_as_it_is_fitted() {
     use tango_core::gearing::Controller;
     let launch = |fit: bool| {

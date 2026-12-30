@@ -193,6 +193,52 @@ fn what_comes_off_at_one_workshop_goes_back_on_at_the_other() {
 }
 
 #[test]
+fn dispensing_takes_one_owned_part_out_of_both_workshops() {
+    let mut game = crate::new_game();
+    go_to(&mut game, 0);
+    let lamps = tagged(&game, "kit-lamps");
+    let pump = tagged(&game, "kit-pump");
+    assert!(game.dispense(pump).is_err() && game.in_store(pump));
+    game.bench_put(lamps, Spot::Ground).unwrap();
+    go_to(&mut game, 1);
+    game.dispense(lamps).unwrap();
+    assert!(game.dispense(lamps).is_err());
+    run(&mut game, 1.0);
+    let floor = game.items[lamps].pos;
+    assert!(!game.items[lamps].carried && floor.distance(game.rover.pos) < 1.5);
+    let mut game = reloaded(&game.save());
+    go_to(&mut game, 0);
+    assert!(!game.bench_parts().contains(&lamps) && game.dispense(lamps).is_err());
+    assert!(floor.distance(game.items[lamps].pos) < 0.1);
+    go_to(&mut game, 1);
+    game.bench_put(lamps, Spot::Ground).unwrap();
+    go_to(&mut game, 0);
+    game.bench_put(lamps, Spot::On).unwrap();
+    assert!(game.kit.has(Fitting::Lamps) && game.dispense(lamps).is_err());
+}
+
+#[test]
+fn a_crowded_floor_leaves_the_part_in_stores() {
+    let mut game = shop();
+    let lamps = tagged(&game, "kit-lamps");
+    game.bench_put(lamps, Spot::Ground).unwrap();
+    // Fill both aisles with parcels.
+    let count = game.items.len();
+    for side in [-1.0, 1.0] {
+        for row in -4..=4 {
+            for column in 2..=6 {
+                let offset = Vec3::new(side * column as f32, 0.0, row as f32) * 0.24;
+                let at = game.rover.pos + game.rover.rot * offset;
+                game.items.push(Item::on_ground(ItemKind::Parcel, &game.world, at.x, at.z, 0.0));
+            }
+        }
+    }
+    assert!(game.dispense(lamps).is_err() && game.in_store(lamps));
+    game.items.truncate(count);
+    game.dispense(lamps).unwrap();
+}
+
+#[test]
 fn a_post_has_no_stores_and_a_loose_part_is_put_away_when_asked() {
     let mut game = yard();
     let lamps = tagged(&game, "kit-lamps");
