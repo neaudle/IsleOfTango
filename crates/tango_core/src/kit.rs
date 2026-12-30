@@ -440,7 +440,7 @@ impl Fitting {
             Fitting::Drone => "Flies off its perch to fetch small things, set them on the lid, and clip light parts on the rover wherever it is parked. It fills itself from the battery.",
             Fitting::Generator => "Burns petrol and feeds the battery, parked or on the move: a tank is worth nearly two charges. It is heavy, high up, and on FULL half a village can hear it.",
             Fitting::Pump => "Change pressure on the move. Vent for mud, pump up for roads (65 W). Works without a gauge.",
-            Fitting::Gauge => "Puts live tyre pressure in the picture, even without a pump. Set pressure here in the workshop.",
+            Fitting::Gauge => "Reads live tyre pressure, even without a pump. It shows in the display's spare window. Set pressure here in the workshop.",
             Fitting::Locks => "Holds each driven pair of wheels together, so one that spins cannot rob the other. It fights the steering. Goes in with crawl, or when you say so on the rover's menu.",
         }
     }

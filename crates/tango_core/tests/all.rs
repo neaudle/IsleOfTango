@@ -56,6 +56,7 @@ mod push;
 mod roster;
 mod runs;
 mod saves;
+mod sense;
 mod scree;
 mod setup;
 mod shelves;

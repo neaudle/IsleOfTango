@@ -18,10 +18,10 @@ use crate::{CamMode, Play};
 use bevy::prelude::*;
 use tango_core::frame::{Cut, Frame, STOCK};
 use tango_core::kit::{End, Fitting, HOLE, Mount, Spot, Turn};
-use tango_core::loom::Wire;
+use tango_core::loom::Loom;
 use tango_core::rover::RoverSpec;
 use tango_core::setup::Dial;
-pub use loom::{CARD, End as LoomEnd, SUPPLY};
+pub use loom::{BUTTON, CARD, Deed, End as LoomEnd, Layer, ROUTE, SENSOR, SUPPLY};
 
 /// Shared by the workshop camera, pointer rays and fitting outlines.
 pub const FOV: f32 = 1.05;
@@ -61,10 +61,13 @@ pub struct Hand {
     pub marked: Option<Frame>,
     /// How many times the length of a standard rover this one is.
     size: f32,
-    /// The part chosen in the wiring diagram, and the one whose wire is in hand.
-    pub tail: Wire,
-    pub motor_focus: bool,
-    pub strand: Option<Wire>,
+    /// Which wires the diagram shows, what is chosen in it, and the end of
+    /// the wire in hand that never moves.
+    pub layer: Layer,
+    pub focus: LoomEnd,
+    pub strand: Option<LoomEnd>,
+    /// The wiring as it was before each change made with these spanners.
+    pub before: Vec<Loom>,
     /// How many times as wide as it is high the screen was, last drawn.
     pub aspect: f32,
     /// How long until a held key moves it again, s.

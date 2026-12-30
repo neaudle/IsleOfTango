@@ -215,13 +215,17 @@ testing whether a player can actually reach or perform it.
   `bumper rear`. `bench point X Y`
   and `bench click` use screen heights from the center, right and down positive. Inspect `setup` for
   layout, rack bounds and reachable parts. `bench view` cycles through the
-  lid, wheels, power wiring and overview. In power wiring `bench point` and `bench click` work the diagram.
+  lid, wheels, wiring and overview. In the wiring `bench point` and `bench click` work the diagram.
 - `feed PART SUPPLY` wires a part to its supply anywhere, without spanners: `camera`, `lamps`,
   `blower`, `pump`, `winch`, `generator`, `converter` or `pack` to `battery`, `converter`, `pack` or
   `off`. `feed depot` puts the wiring back. Inspect `loom` for how well each part is
   fed, the breaker and any trouble. For a breaker that drops, try `clock 22.6`,
   `climb Goat Track`, `winch front`, `feed winch converter`, `winch throw`, `winch in`.
   For noise in the picture, `feed camera battery`, `cam mount` and `throttle 1`.
+- `sense INPUT SENSOR` puts a reader on a sensor anywhere, without spanners: `show-speed`,
+  `show-charge`, `show-volts`, `show-heat`, `show-spare`, `cruise` or `thermostat` to `front`, `rear`, `charge`,
+  `volts`, `heat`, `load`, `tyres`, `pack`, `fuel`, `auto` or `off`. Inspect `loom.reads` for what each is on and
+  makes of it, and `loom.trouble`. To see one lie, try `sense show-speed front`, `climb Goat Track`, `throttle 1`.
 - `engine off|low|full` sets the generator's lever anywhere and `fuel PERCENT` its tank.
   Inspect `engine` for its watts, any fault, how far off it is heard and `kept_up`, whom
   it has got out of bed. To wake somebody: `clock 2`, `kit generator`,

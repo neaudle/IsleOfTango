@@ -5,8 +5,10 @@
 //! Plain telemetry lettered over the bottom left of the picture, the way a
 //! cheap camera board does it: how fast, on what, how much charge at what
 //! voltage, how hot the drive is and what time it is, with the tyres'
-//! pressure once there is a gauge for it. One turns amber as it becomes
-//! trouble. What can be worked is in the menu (`osd/menu.rs`).
+//! pressure once there is a gauge for it. Each is a window on a lead of its
+//! own (`tango_core::sense`) and shows what it makes of that, true or not.
+//! One turns amber as it reads trouble. What can be worked is in the menu
+//! (`osd/menu.rs`).
 
 pub(super) mod menu;
 mod traction;
@@ -14,6 +16,7 @@ mod traction;
 use super::*;
 use tango_core::gearing::Gearbox;
 use tango_core::rover::{Drive, DriveMode, Rover};
+use tango_core::sense::{Input, Measure, Sense};
 
 /// How far the readings reach from the corner, before scaling.
 const SIZE: V2 = V2::new(330.0, 84.0);
@@ -66,12 +69,13 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
         items.iter().fold(0.0, |x, (text, warn)| word(x, y, 15.0, text, *warn) + 16.0);
     };
 
-    let kmh = rover.speed() * 3.6;
     let crawl = rover.drive.mode == DriveMode::Crawl;
-    // A rover at rest still trembles on its springs.
-    let shown = if kmh.abs() < 0.05 { 0.0 } else { kmh };
-    let speed = if crawl { format!("{shown:.1}") } else { format!("{:>2}", shown.round() as i32) };
-    word(0.0, 40.0, 32.0, &speed, shown < 0.0);
+    let speed = rover.reads(Input::Speed).map_or("--".into(), |kmh| {
+        // A rover at rest still trembles on its springs.
+        let shown = if kmh.abs() < 0.05 { 0.0 } else { kmh };
+        if crawl { format!("{shown:.1}") } else { format!("{:>2}", shown.round() as i32) }
+    });
+    word(0.0, 40.0, 32.0, &speed, speed.starts_with('-'));
     // Clear of three figures, so it never moves.
     word(66.0, 36.0, 15.0, "km/h", false);
     if let Some(cruise) = &play.cruise {
@@ -84,6 +88,7 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
     let disconnected = rover.spec.drive_controller().is_none();
     let mode = match rover.drive.mode {
         _ if !rover.spec.motor_on => "NO MOTOR",
+        _ if rover.spec.loom.motor == tango_core::loom::MotorLead::Off => "NO COMMAND",
         _ if disconnected => "NO ESC",
         _ if limited => "LIMIT",
         DriveMode::Crawl => "CRAWL",
@@ -112,13 +117,29 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
     drive.push((footing(rover), slipping));
     row(62.0, &drive);
 
+    let window = |input: Input, blank: &str, low: f32, high: f32| {
+        let warn = rover.reads(input).is_none_or(|v| v < low || v > high);
+        (rover.reading(input).unwrap_or(blank.into()), warn)
+    };
+    let mut volts = window(Input::Volts, "--V", tango_core::power::WEAK, f32::MAX);
+    if rover.spec.source(Input::Volts) == Some(Sense::Volts) {
+        // A dip as the motors take up is nothing to mention.
+        volts.1 = play.supply.sagging();
+    }
     let mut state = vec![
-        (format!("{:.0}%", rover.charge() * 100.0), rover.charge() < 0.2),
-        (format!("{:.1}V", rover.volts), play.supply.sagging()),
-        (format!("{:.0}\u{b0}C", rover.drive.temperature()), limited || rover.drive.temperature() > Drive::TRIP - 10.0),
+        window(Input::Charge, "--%", 20.0, f32::MAX),
+        volts,
+        window(Input::Heat, "--\u{b0}C", f32::MIN, Drive::TRIP - 10.0),
     ];
-    if rover.spec.gauge {
-        state.push((format!("{:.0}kPa", rover.tyres.pressure()), false));
+    if let Some(spare) = rover.reading(Input::Spare) {
+        // Two in the same units have to be told apart.
+        let mark = match rover.spec.source(Input::Spare) {
+            Some(Sense::Fuel) => "FUEL ",
+            Some(Sense::Pack) => "2ND ",
+            Some(s) if matches!(s.measure(), Measure::Kpa | Measure::Watts) => "",
+            _ => "AUX ",
+        };
+        state.push((format!("{mark}{spare}"), false));
     }
     state.push((tango_core::ferry::hhmm(play.game.minute_of_day()), false));
     if rover.tripped() {

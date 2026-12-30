@@ -77,7 +77,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
         lines.push((pad.say("<Z>/<X> gear down / up", "{LB}/{RB} gear down / up"), GLOW));
     }
     if !busy && play.cruise.as_ref().is_some_and(|c| c.kmh().is_none()) {
-        let resume = play.last_speed.filter(|&speed| speed > rover.speed());
+        let resume = play.last_speed.filter(|&speed| crate::input::cruise_reads(rover).is_some_and(|now| speed > now));
         let hint = if pad.active && lever {
             pad.say("", "D-PAD, CRUISE   {LT} off")
         } else if let Some(speed) = resume {

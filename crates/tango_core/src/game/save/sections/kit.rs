@@ -5,6 +5,7 @@
 use super::Remap;
 use crate::kit::{Ends, Layout};
 use crate::loom::{Feed, Loom, MotorLead, Wire};
+use crate::sense::{Input, Lead, Sense};
 use crate::world::World;
 use std::collections::BTreeMap;
 
@@ -72,6 +73,7 @@ pub(in crate::game) fn new(_: &World, _: f64) -> State {
 pub(super) fn save(kit: &State) -> Saved {
     let mut loom: BTreeMap<_, _> = Wire::ALL.map(|w| (w.key().to_owned(), kit.loom.feed(w).map(|f| f.key().to_owned()))).into();
     loom.insert("motor".into(), Some(kit.loom.motor.key().into()));
+    loom.extend(Input::ALL.map(|i| (i.key().to_owned(), kit.loom.lead(i).key().map(String::from))));
     Some(Bolted::Laid { fitted: kit.fitted.clone(), layout: Laid::Holes(kit.layout), pack_wh: kit.pack_wh, rear_apart: true, frame_apart: true, own_wh: kit.own_wh, fuel_ml: kit.fuel_ml, loom })
 }
 
@@ -82,6 +84,11 @@ fn strung(saved: &BTreeMap<String, Option<String>>) -> Loom {
     for (wire, end) in saved {
         if wire == "motor" {
             loom.motor = MotorLead::ALL.into_iter().find(|m| Some(m.key()) == end.as_deref()).unwrap_or_default();
+            continue;
+        }
+        if let Some(input) = Input::of(wire) {
+            // A sensor this build does not know leaves the lead where the depot puts it.
+            loom.connect(input, end.as_deref().map_or(Lead::Off, |key| Sense::of(key).map_or(Lead::Auto, Lead::On)));
             continue;
         }
         let feed = end.as_deref().map(Feed::of);

@@ -42,6 +42,7 @@ pub mod roster;
 pub mod rover;
 pub mod runs;
 pub mod scree;
+pub mod sense;
 pub mod setup;
 pub mod skiff;
 pub mod spring;

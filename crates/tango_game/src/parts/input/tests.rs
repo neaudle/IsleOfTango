@@ -394,7 +394,8 @@ fn throttle_hold_keeps_driving_until_a_deliberate_speed_capture_or_resume() {
     frame(&app);
     for _ in 0..42 { hold(&mut app, &[KeyW]); }
     tap(&mut app, &[ShiftLeft]);
-    let speed = |app: &App| play(app).game.rover.speed();
+    // It holds what its own wheel sensor says, slip and all.
+    let speed = |app: &App| super::cruise_reads(&play(app).game.rover).unwrap();
     let start = speed(&app);
     let clock = play(&app).game.clock;
     let window = app.world_mut().spawn((Window::default(), PrimaryWindow)).id();

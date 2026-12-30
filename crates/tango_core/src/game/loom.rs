@@ -7,8 +7,9 @@
 
 use super::Game;
 use crate::kit::Fitting;
-use crate::loom::{Bus, Feed, Wire};
+use crate::loom::{Bus, Feed, Loom, Wire};
 use crate::power;
+use crate::sense::{Input, Lead};
 
 impl Game {
     /// Whether what the wire belongs to is on the rover.
@@ -31,6 +32,52 @@ impl Game {
         self.kit.loom.motor = lead;
         self.keep_kit();
         Ok(())
+    }
+
+    /// Put the lead of something that reads on a sensor, or leave it off.
+    pub fn connect(&mut self, input: Input, lead: Lead) -> Result<(), &'static str> {
+        let mut loom = self.kit.loom;
+        loom.connect(input, lead);
+        self.rewire(loom)
+    }
+
+    /// Change the whole of the wiring in one go.
+    pub fn rewire(&mut self, loom: Loom) -> Result<(), &'static str> {
+        if !self.at_post() {
+            return Err(super::bench::NO_SPANNERS);
+        }
+        self.kit.loom = loom;
+        self.keep_kit();
+        Ok(())
+    }
+
+    /// What anybody who compared this reading with the rover would notice.
+    /// It says what comes of the wiring and not what would mend it.
+    pub fn sense_trouble(&self, input: Input) -> Option<String> {
+        let (r, name) = (&self.rover, input.name());
+        if !input.fitted(&r.spec) {
+            return None;
+        }
+        let Some(sense) = r.spec.source(input) else {
+            return match input {
+                Input::Spare => None,
+                Input::Cruise => Some("The cruise control reads no speed. It can hold the pedal, but not a speed.".into()),
+                Input::Thermostat => Some("The thermostat reads nothing. The blower turns only when it is switched on.".into()),
+                _ => Some(format!("The {name} is blank.")),
+            };
+        };
+        let (Some(value), Some(reads)) = (r.sensed(sense), r.reading(input)) else {
+            return Some(format!("The {name} gets nothing: there is no {} on the rover.", sense.name()));
+        };
+        if input.measure().is_none_or(|m| m == sense.measure()) {
+            return None;
+        }
+        let real = sense.measure().show(value);
+        Some(match input {
+            Input::Cruise => format!("The cruise control takes {real} for {reads}, and will pull or brake to change it."),
+            Input::Thermostat => format!("The thermostat takes {real} for {reads}. The drive is at {:.0}\u{b0}C.", r.drive.temperature()),
+            _ => format!("The {name} says {reads}. What comes down its wire is {real}."),
+        })
     }
 
     /// Put the end of a wire on a terminal, or leave it off them all. It
