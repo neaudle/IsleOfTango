@@ -20,8 +20,10 @@ use crate::game::events::FootballEvent::{Returned, Scored, Taken};
 
 /// Somewhere marked out for it.
 #[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Pitch {
     /// The ball that lives there, by its tag.
+    #[serde(skip_deserializing)]
     pub ball: &'static str,
     pub centre: Vec2,
     /// Unit vector from the first side's goal to the other's.
@@ -78,6 +80,7 @@ fn way(side: usize) -> f32 {
 
 /// Who had the last touch.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Touch {
     Boot(usize),
     Rover,
@@ -85,6 +88,7 @@ pub enum Touch {
 
 /// What one of them is up to this moment.
 #[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Go {
     pub side: usize,
     ball: usize,
@@ -103,6 +107,7 @@ pub struct Go {
 
 /// The game at one pitch.
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Match {
     pub pitch: Pitch,
     ball: Option<usize>,
@@ -130,6 +135,7 @@ pub struct Match {
 }
 
 #[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Kickabouts {
     pub all: Vec<Match>,
 }

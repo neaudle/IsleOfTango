@@ -30,6 +30,7 @@ const NOTICE: f32 = 8.0;
 
 /// Somewhere in the room to be.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Place {
     Door,
     Counter,
@@ -56,6 +57,7 @@ pub enum Place {
 
 /// Where somebody has got to in their own house.
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Room {
     /// Which of the world's obstacles it is.
     pub house: usize,

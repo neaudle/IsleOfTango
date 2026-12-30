@@ -12,6 +12,7 @@ mod mount;
 mod rest;
 mod roadside;
 mod sight;
+mod save;
 
 use bevy::prelude::*;
 use tango_core::game::Game;
@@ -78,7 +79,29 @@ fn main() {
         .filter(|(w, h)| (640..=4096).contains(w) && (480..=4096).contains(h))
         .unwrap_or((1440, 900));
 
-    let mut game = Game::new(seed);
+    let save_path = arg_after(&args, "--save").map(|rest| {
+        let Some(path) = rest.first().filter(|p| !p.is_empty() && !p.starts_with("--")) else {
+            eprintln!("--save needs a file path");
+            std::process::exit(2);
+        };
+        if matches!(launch, harness::Launch::Capture { .. }) {
+            eprintln!("--save cannot be used with still captures");
+            std::process::exit(2);
+        }
+        path.clone()
+    });
+    let resumed = save_path.as_ref().and_then(|path| {
+        save::open(path.as_ref()).unwrap_or_else(|why| {
+            eprintln!("Cannot open island {path}: {why}");
+            std::process::exit(2);
+        })
+    });
+    if resumed.is_some() && args.iter().any(|a| a == "--at" || a == "--minute") {
+        eprintln!("--at and --minute only apply to new islands");
+        std::process::exit(2);
+    }
+    let (mut game, mode) = resumed.unwrap_or_else(|| (Game::new(seed), CamMode::Cinema));
+    let seed = game.world.seed;
     let world = game.world.clone();
     if let Some(m) = arg_after(&args, "--minute").and_then(|r| r.first()?.parse::<f64>().ok()) {
         game.clock = m * 60.0;
@@ -106,8 +129,10 @@ fn main() {
     let mut play = Play::new(game, windowless);
     play.paused = still;
     play.still = still;
-    if !still {
+    if !still && mode == CamMode::Cinema {
         play.toggle_cinema();
+    } else if !still {
+        play.cam = mode;
     }
     println!("Isle of Tango seed {seed}, minute {:.0}", play.game.clock / 60.0);
 
@@ -144,6 +169,9 @@ fn main() {
     if windowless {
         app.add_plugins(bevy::app::ScheduleRunnerPlugin::run_loop(std::time::Duration::from_secs_f64(1.0 / 60.0)));
         harness::install(&mut app, size);
+    }
+    if let Some(path) = save_path {
+        save::install(&mut app, path);
     }
     if let AppExit::Error(code) = app.run()
         && windowless

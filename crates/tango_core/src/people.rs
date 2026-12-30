@@ -49,6 +49,7 @@ pub use young::{BLOCK, lens};
 
 /// What somebody does with their hands at a place.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Act {
     Stand,
     /// Bent over a crate or a tote, sorting through it.
@@ -133,6 +134,7 @@ impl Act {
 
 /// A place to stand, which way to face there and what to do.
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Spot {
     pub at: Vec2,
     pub face: f32,
@@ -140,6 +142,7 @@ pub struct Spot {
 }
 
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Plan {
     Home,
     /// Move round these spots in turn, `dwell` island minutes at each.
@@ -147,6 +150,7 @@ pub enum Plan {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Doing {
     Indoors,
     Walking,
@@ -211,15 +215,19 @@ pub enum Doing {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 enum Target {
     Home,
     Spot(Spot),
 }
 
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Resident {
+    #[serde(skip_deserializing)]
     pub name: &'static str,
     /// What a neighbour would say they do.
+    #[serde(skip_deserializing)]
     pub role: &'static str,
     pub build: Build,
     /// Just outside their front door.

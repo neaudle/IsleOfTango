@@ -49,6 +49,7 @@ const LATELY: f32 = 12.0;
 
 /// Where a cabbage has got to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Whereabouts {
     #[default]
     Stall,
@@ -62,9 +63,12 @@ pub enum Whereabouts {
 
 /// One person's cabbage.
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Purchase {
+    #[serde(skip_deserializing)]
     pub tag: &'static str,
-    name: &'static str,
+    #[serde(skip_deserializing)]
+    pub(crate) name: &'static str,
     pub who: Option<usize>,
     pub item: Option<usize>,
     pub at: Whereabouts,
@@ -80,12 +84,14 @@ pub struct Purchase {
 }
 
 #[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Shopping {
     pub all: Vec<Purchase>,
 }
 
 /// What somebody has on their mind while one is theirs to get home.
 #[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Basket {
     pub item: usize,
     /// It will get away from them on the first steep bit.

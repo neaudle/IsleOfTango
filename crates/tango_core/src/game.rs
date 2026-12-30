@@ -11,6 +11,7 @@ pub use events::Event;
 mod fitting;
 mod motion;
 mod tracks;
+pub mod save;
 
 use crate::game::events::CargoEvent::{Released, Took};
 use crate::game::events::MotionEvent::Recovered;
@@ -37,6 +38,8 @@ pub fn sun_height(minute: f32) -> f32 {
 pub const TIME_RATE: f64 = 30.0;
 pub const DAY: f64 = 86_400.0;
 
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(remote = "Self")]
 pub struct Game {
     pub kickabouts: crate::people::kickabout::Kickabouts,
     pub otters: Option<crate::otters::Otters>,
@@ -46,6 +49,7 @@ pub struct Game {
     pub umbrellas: crate::people::brolly::Umbrellas,
     /// Houses with a fire in (`fires.rs`).
     pub lit: std::collections::BTreeSet<usize>,
+    #[serde(with = "save::terrain")]
     pub world: Arc<World>,
     pub rover: Rover,
     pub arm: Arm,
@@ -55,12 +59,14 @@ pub struct Game {
     pub people: Vec<Resident>,
     /// Island time in seconds since midnight of day 0.
     pub clock: f64,
+    #[serde(skip)]
     pub events: Vec<Event>,
     /// What the rover is saying with its body and its lamps.
     pub body: crate::gesture::Body,
     /// What there is for anybody to carry about right now.
     pub chores: Vec<Chore>,
     /// What the village is building (`works.rs`). What is up is in `items`.
+    #[serde(skip)]
     pub works: Vec<crate::works::Work>,
     pub(crate) works_timer: f32,
     /// The weather over the whole map, and the sky over the rover as of

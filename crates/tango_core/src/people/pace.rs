@@ -31,6 +31,7 @@ const SLIP: f32 = 0.4;
 /// Where somebody has got to, as far as a picture of them is concerned.
 /// The same five as rates say how each is changing.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Bearing {
     pub pos: Vec3,
     pub heading: f32,
@@ -41,6 +42,7 @@ pub struct Bearing {
 
 /// Whose turn it is, and how much each of them has to catch up on.
 #[derive(Clone, Copy, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Turn {
     /// Seconds gone by that they have not lived yet.
     owed: f32,

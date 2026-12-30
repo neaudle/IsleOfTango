@@ -39,6 +39,7 @@ const SEAT: Vec3 = Vec3::new(0.0, 0.06, 0.77);
 /// The water the boat uses: where it lies when nobody is in it, and the
 /// way round the bay.
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Waters {
     /// Where the boat lies in the shallows, and which way its bow points.
     pub berth: Vec2,
@@ -138,6 +139,7 @@ impl Waters {
 
 /// What the boat is doing this instant.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 enum Leg {
     #[default]
     Lying,
@@ -150,6 +152,7 @@ enum Leg {
 }
 
 #[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Skiff {
     pub waters: Option<Waters>,
     /// Metres round the bay from the berth.

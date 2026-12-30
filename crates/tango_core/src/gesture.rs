@@ -21,6 +21,7 @@ use crate::rover::{Controls, Rover};
 use glam::Vec3;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Gesture {
     /// Lurched forward and back where it stands.
     Nod,
@@ -85,6 +86,7 @@ impl Gesture {
 /// Counts something swinging one way and then the other, in time: each
 /// time it comes back by a full swing from the furthest it had gone.
 #[derive(Clone, Copy, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Zigzag {
     /// Which way it last swung, and the furthest it has gone that way.
     side: i8,
@@ -121,6 +123,7 @@ impl Zigzag {
 
 /// Watches one rover for the things it can say without a voice.
 #[derive(Clone, Copy, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Body {
     lurch: Zigzag,
     swing: Zigzag,

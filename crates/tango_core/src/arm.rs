@@ -32,6 +32,7 @@ pub fn foot(spec: &RoverSpec) -> Vec3 {
 }
 
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct ArmSpec {
     /// The shoulder, relative to the rover's centre of mass.
     pub base: Vec3,
@@ -63,6 +64,7 @@ impl ArmSpec {
 }
 
 #[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Held {
     pub item: usize,
     /// Where the claw has hold of it, in the item's own frame.
@@ -73,6 +75,7 @@ pub struct Held {
 
 /// A hold on the island itself.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Bite {
     /// Where the fingers are set, in the world.
     pub at: [f32; 3],
@@ -127,6 +130,7 @@ const BITE_STRETCH: f32 = 0.05;
 const BITE_TEAR: f32 = 0.14;
 
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Arm {
     pub spec: ArmSpec,
     /// Clockwise from straight ahead, radians.

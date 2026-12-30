@@ -157,6 +157,7 @@ pub(super) fn hush(people: &mut [Resident]) {
 
 /// A story somebody has stood up to tell.
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Tale {
     /// Who calls out in the middle of it.
     pub other: usize,

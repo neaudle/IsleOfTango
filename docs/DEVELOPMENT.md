@@ -56,6 +56,19 @@ Most of the simulation's time goes on asking about the ground. Ask for the
 least that will do: `footing` for a wheel, `height` for a foot, `ground` for
 everything.
 
+## Saving a running island
+
+[Simulation snapshots](../crates/tango_core/src/game/save.rs) include the fixed-step
+remainder and ongoing actions. The window [writes on normal exit](../crates/tango_game/src/save.rs).
+Use `cargo test --test all save::` to check that a resumed drive stays in step
+and `cargo test -p tango_game close_and_resume_a_drive` for controls through exit.
+
+Include new mutable state in the snapshot. Rebuild derived caches and bind
+static names from island content on load. This format assumes the same build
+and registration order. Bump the header on incompatible content changes.
+Cross-build saves will need stable identifiers and migration for index references
+before that restriction can go away.
+
 ## Content and stable identity
 
 Paths in this section start in [crates/tango_core/src](../crates/tango_core/src)

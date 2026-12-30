@@ -8,7 +8,7 @@ pub const HELP: &str = "Isle of Tango.
 
 usage: tango_game [SEED] [FLAGS...]
 
-Cinema Tango starts automatically. Sessions are temporary.
+New islands start in Cinema Tango. Use --save FILE to keep playing across sessions.
   A / D                  previous or next subject
   W                      automatic subject selection
   N                      switch between Cinema Tango and driving
@@ -26,6 +26,7 @@ Driving, with a controller's buttons in brackets:
 
 Flags:
   -h, --help                 print this help and exit
+  --save FILE                resume or start an island and save on normal exit
   --minute M                 at island minute M (default 5060: day 3, 12:20)
   --at X Z [HEADING]         with the rover at X,Z facing HEADING degrees
   --window-size W H          window or capture size (default 1440 900)

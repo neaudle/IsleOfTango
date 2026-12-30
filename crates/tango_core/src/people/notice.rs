@@ -39,6 +39,7 @@ const ROOM: f32 = 0.5;
 
 /// What somebody knows about a rover being there.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Noticed {
     /// Seconds more they will go on knowing it.
     left: f32,

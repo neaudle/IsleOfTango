@@ -23,6 +23,7 @@ const CARRIED: f32 = 0.6;
 const EMPTY: f32 = 64.0;
 
 /// Where each thing that marks the ground last did.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Tracks {
     /// The rover's wheels.
     rolling: [Option<Vec2>; 4],

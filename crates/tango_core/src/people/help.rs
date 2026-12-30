@@ -21,6 +21,7 @@ const PUSH_FAR: f32 = 5.0;
 
 /// A shove for a stuck rover, from the decision to the last of it.
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Push {
     /// Which way they are pushing it: 1 from behind, -1 from the nose.
     pub way: f32,

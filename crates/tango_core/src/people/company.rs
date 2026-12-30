@@ -31,6 +31,7 @@ const ELBOWS: f32 = 0.62;
 
 /// A word, or a proper stop, with somebody.
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Talk {
     pub with: usize,
     /// Seconds so far, and how many it will run to.

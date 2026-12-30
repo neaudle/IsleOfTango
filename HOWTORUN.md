@@ -16,8 +16,18 @@ cargo run --locked -p tango_game -- --help
 optimized build. With dependencies already cached or vendored, use
 `cargo build --locked --offline -p tango_game`.
 
-The game starts in Cinema Tango. Press N (Y on a controller) to take the wheel,
-and again to go back to watching. Sessions are temporary.
+A new island starts in Cinema Tango. Press N (Y on a controller) to take the
+wheel, and again to go back to watching.
+
+To keep an island, run the same command each time, for example
+`cargo run --locked -p tango_game -- --save my-island.save`. Close the
+window normally to write the file. Without `--save`, play is temporary.
+Use a different filename for another island. The seed, `--at` and `--minute`
+are for new islands only.
+
+Saves are for the same game build. A moving rover resumes in motion.
+The driver's view and chase view return in the same mode. Free camera
+and Cinema Tango reopen with a fresh director's choice.
 
 | | Keyboard and mouse | Controller |
 |---|---|---|

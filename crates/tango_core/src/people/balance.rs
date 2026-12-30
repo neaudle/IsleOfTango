@@ -50,6 +50,7 @@ const NECK: f32 = 0.15;
 
 /// What put them off their feet, for them to look at.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Culprit {
     Player,
     Thing(Vec3),
@@ -59,6 +60,7 @@ pub enum Culprit {
 /// Where every part of somebody is while they are not in charge of it, out
 /// in the world.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Body {
     /// Hips, chest, head, left and right hand, left and right foot.
     at: [Vec3; 7],
@@ -90,6 +92,7 @@ pub struct Body {
 /// other foot in after. Where the weight and the feet set out from, where
 /// the weight is going, and seconds since.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Aside {
     from: Vec2,
     feet: [Vec2; 2],

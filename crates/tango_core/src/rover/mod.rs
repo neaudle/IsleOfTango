@@ -26,6 +26,7 @@ pub const GRAVITY: f32 = 9.81;
 pub const STEP: f32 = 1.0 / 240.0;
 
 #[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct WheelSpec {
     /// Top of the suspension strut, relative to the chassis origin.
     pub attach: Vec3,
@@ -33,6 +34,7 @@ pub struct WheelSpec {
 }
 
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct RoverSpec {
     pub mass: f32,
     /// Balance point relative to the chassis origin.
@@ -182,6 +184,7 @@ pub struct Controls {
 
 /// A sliding contact, in world space.
 #[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Skid {
     /// Top of the loose layer above the load-bearing contact.
     pub surface_point: Vec3,
@@ -190,6 +193,7 @@ pub struct Skid {
 }
 
 #[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Wheel {
     /// Rad/s, positive rolling forward.
     pub spin: f32,
@@ -229,6 +233,7 @@ impl Default for Wheel {
 }
 
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Rover {
     pub spec: RoverSpec,
     /// Fixed chassis origin.

@@ -27,6 +27,7 @@ pub const ROCK: f32 = 1.15;
 const FITS: f32 = 0.62;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Task {
     /// Folded, looking about.
     #[default]
@@ -48,6 +49,7 @@ pub enum Task {
 }
 
 #[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Chompy {
     /// It has the arm. Off, the arm waits for a hand as it always did.
     pub on: bool,

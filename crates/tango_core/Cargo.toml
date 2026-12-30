@@ -12,3 +12,5 @@ name="all"
 [dependencies]
 glam={version="0.30",features=["serde"]}
 serde={version="1",features=["derive"]}
+ron="0.12"
+crc32fast="1"

@@ -33,6 +33,7 @@ pub const DUG: f32 = 0.6;
 const REMEMBERS: usize = 5;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Maker {
     Rover,
     Person(usize),
@@ -40,6 +41,7 @@ pub enum Maker {
 
 /// Somebody or something came by.
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Pass {
     pub who: Maker,
     /// Island time, s.
@@ -360,5 +362,53 @@ mod tests {
         assert_eq!(marks.passes(2, 2)[0].who, Maker::Rover);
         marks.clear();
         assert_eq!(marks.turn(2, 2), None);
+    }
+}
+
+/// Store only occupied chunks, in recovery order. Soil is a terrain cache.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct Imprint {
+    minute: u32,
+    chunks: Vec<Printed>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Printed {
+    index: u32,
+    tended: u32,
+    passes: Vec<Pass>,
+    cells: Vec<(u16, u8)>,
+}
+
+impl Marks {
+    pub(crate) fn imprint(&self) -> Imprint {
+        const { assert!(N * N <= 65536); }
+        let marked = self.marked.lock().unwrap();
+        let chunks = marked.iter().map(|&index| {
+            let guard = self.chunks[index as usize].chunk.lock().unwrap();
+            let chunk = guard.as_ref().unwrap();
+            let cells = chunk.press.iter().enumerate().filter_map(|(i, &p)| (p != 0).then_some((i as u16, p))).collect();
+            Printed { index, tended: chunk.tended, passes: chunk.passes.clone(), cells }
+        }).collect();
+        Imprint { minute: self.now.load(Relaxed), chunks }
+    }
+
+    pub(crate) fn restore(print: Imprint) -> Option<Self> {
+        let mut marks = Self::default();
+        marks.now.store(print.minute, Relaxed);
+        for Printed { index, tended, passes, cells } in print.chunks {
+            let slot = marks.chunks.get_mut(index as usize)?;
+            if slot.active() {
+                return None;
+            }
+            let mut press = vec![0; N * N].into_boxed_slice();
+            for (i, p) in cells {
+                *press.get_mut(i as usize)? = p;
+            }
+            *slot.chunk.get_mut().unwrap() = Some(Box::new(Chunk { press, tended, passes, soil: None }));
+            slot.turn.store(1, Relaxed);
+            marks.marked.get_mut().unwrap().push_back(index);
+        }
+        Some(marks)
     }
 }

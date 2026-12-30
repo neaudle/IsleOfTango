@@ -6,6 +6,7 @@
 //! stand up in.
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Kind {
     /// Long snout, swept horns, heavy tapering tail.
     Dragon,
@@ -18,6 +19,7 @@ pub enum Kind {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Extra {
     None,
     Cap(u32),
@@ -28,6 +30,7 @@ pub enum Extra {
 
 /// How somebody's clothes are cut.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Cut {
     /// Knitted, with the sleeves pushed up.
     Jumper,
@@ -45,6 +48,7 @@ pub enum Cut {
 
 /// How somebody's face is marked, over a pale jaw and throat.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Marking {
     Plain,
     /// Darker round the eyes and down the bridge of the nose.
@@ -58,6 +62,7 @@ pub enum Marking {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Hair {
     /// None to speak of: fur, and a tuft or two.
     Bare,
@@ -73,6 +78,7 @@ pub enum Hair {
 
 /// What makes a face theirs.
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Features {
     pub iris: u32,
     pub marking: Marking,
@@ -91,6 +97,7 @@ pub struct Features {
 /// Somebody's body and clothes. The game uses the size; the window draws
 /// the rest, so both agree on who is standing there.
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Build {
     pub kind: Kind,
     /// Metres to the top of the head.

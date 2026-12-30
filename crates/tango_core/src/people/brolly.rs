@@ -80,6 +80,7 @@ const AGAIN: f32 = 240.0;
 
 /// Where an umbrella has got to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Keeping {
     /// Shut, beside its owner's door.
     #[default]
@@ -90,9 +91,12 @@ pub enum Keeping {
 }
 
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Umbrella {
+    #[serde(skip_deserializing)]
     pub tag: &'static str,
-    name: &'static str,
+    #[serde(skip_deserializing)]
+    pub(crate) name: &'static str,
     pub who: Option<usize>,
     pub item: Option<usize>,
     pub at: Keeping,
@@ -112,12 +116,14 @@ pub struct Umbrella {
 }
 
 #[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Umbrellas {
     pub all: Vec<Umbrella>,
 }
 
 /// Somebody's hold on theirs.
 #[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Brolly {
     pub item: usize,
     up: f32,

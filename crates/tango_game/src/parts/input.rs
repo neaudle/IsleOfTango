@@ -266,8 +266,11 @@ mod tests {
 
     /// The real systems with nobody's window: keys in, rover out.
     fn desk() -> App {
+        desk_with(Play::fresh(42))
+    }
+
+    fn desk_with(mut play: Play) -> App {
         let mut app = App::new();
-        let mut play = Play::fresh(42);
         play.fixed_dt = Some(1.0 / 60.0);
         let rig = Rig::behind(&play.game.rover);
         app.init_resource::<Time>()
@@ -316,6 +319,32 @@ mod tests {
         assert!(play(&app).game.rover.vel.length() < 0.2 && play(&app).game.rover.pos.distance(from) > 2.0);
         hold(&mut app, "S", 1.0);
         assert!(play(&app).game.rover.speed() < -1.0);
+    }
+
+    #[test]
+    fn close_and_resume_a_drive() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/drive-{}.save", std::process::id()));
+        let mut app = desk();
+        crate::save::install(&mut app, path.to_str().unwrap().to_owned());
+        hold(&mut app, "C", 0.1);
+        hold(&mut app, "F", 0.1);
+        hold(&mut app, "W", 1.0);
+        app.world_mut().write_message(AppExit::Success);
+        frames(&mut app, 1);
+
+        let (game, mode) = crate::save::open(&path).unwrap().unwrap();
+        std::fs::remove_file(path).unwrap();
+        let before = &play(&app).game;
+        assert_eq!(mode, CamMode::Mount);
+        assert_eq!(game.lights_asked(), before.lights_asked());
+        assert_eq!(game.clock, before.clock);
+        assert_eq!(game.rover.pos, before.rover.pos);
+        assert!(game.rover.speed() > 3.0);
+        let mut resumed = Play::new(game, true);
+        resumed.cam = mode;
+        let mut next = desk_with(resumed);
+        hold(&mut next, "SPACE", 2.5);
+        assert!(play(&next).game.rover.vel.length() < 0.2);
     }
 
     #[test]

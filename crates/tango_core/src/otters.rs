@@ -39,6 +39,7 @@ const STARE: f32 = 16.0;
 
 /// The water they use.
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Cove {
     /// The water's edge, straight down the beach.
     pub shore: Vec2,
@@ -64,6 +65,7 @@ impl Cove {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Doing {
     /// On its back in the weed, paws up out of the cold.
     Resting,
@@ -80,6 +82,7 @@ pub enum Doing {
 }
 
 #[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Otter {
     pub pos: Vec2,
     /// Radians clockwise from north, like everything else.
@@ -99,6 +102,7 @@ pub struct Otter {
     wary: bool,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Otters {
     pub cove: Cove,
     pub all: Vec<Otter>,

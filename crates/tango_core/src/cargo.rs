@@ -49,6 +49,7 @@ macro_rules! kinds {
         )*
 
         #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+        #[derive(serde::Serialize, serde::Deserialize)]
         pub enum ItemKind { $($Kind,)* }
 
         impl ItemKind {
@@ -80,10 +81,12 @@ impl ItemKind {
 }
 
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Item {
     pub kind: ItemKind,
     /// This one thing's own name, whatever else joins the island. Empty for
     /// something made up on the spot.
+    #[serde(skip_deserializing)]
     pub tag: &'static str,
     pub half: Vec3,
     pub mass: f32,
@@ -228,6 +231,7 @@ const BROAD: f32 = 0.1;
 
 /// A solid box, somewhere in the world.
 #[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Solid {
     pub centre: Vec3,
     pub rot: Quat,

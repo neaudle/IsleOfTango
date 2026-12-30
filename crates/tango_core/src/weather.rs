@@ -21,6 +21,7 @@ pub const SHELTER: f32 = 0.3;
 
 /// What the air is doing at one spot.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Sky {
     /// How much of the sky is cloud, 0 clear .. 1 a solid lid.
     pub cover: f32,
@@ -63,6 +64,7 @@ impl Sky {
 }
 
 #[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Weather {
     seed: u32,
     /// A sky put there by a test or a playtest tool, everywhere at once.

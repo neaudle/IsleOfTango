@@ -11,6 +11,7 @@ use crate::game::events::PeopleEvent::Handed;
 /// Where a chore puts a thing: set down on a shelf, standing at `stand` to
 /// do it, and left lying like `lie`.
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Put {
     pub at: Vec3,
     pub stand: Vec2,
@@ -22,6 +23,7 @@ pub struct Put {
 /// A thing somebody moves as part of their own day whenever it is within
 /// their reach: off a rack and onto a shelf.
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Chore {
     pub who: usize,
     pub item: usize,
