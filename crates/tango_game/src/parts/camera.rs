@@ -135,7 +135,14 @@ pub(crate) fn place(
     mut cam: Single<(&mut Transform, &mut Projection), With<MainCam>>,
 ) {
     let play = &mut *play;
-    let dt = play.fixed_dt.unwrap_or(play.frame_dt).min(0.1);
+    let frame_dt = play.fixed_dt.unwrap_or(play.frame_dt).min(0.1);
+    // Settle the first view of a loaded island immediately. During a
+    // pause lens and orbit stop, but scenery can still finish loading.
+    let dt = if play.paused && !play.still {
+        if focus.now().fov == 0.0 { 1.0 } else { 0.0 }
+    } else {
+        frame_dt
+    };
     let rover = &play.game.rover;
     // The rover as drawn this frame: the camera follows what the player sees.
     let (at, facing) = play.game.shown_rover();
@@ -220,7 +227,7 @@ pub(crate) fn place(
             }
         }
     };
-    if focus.show(Spot::of(world, to.translation, look, fov), dt) {
+    if focus.show(Spot::of(world, to.translation, look, fov), frame_dt) {
         *cam.0 = to;
         set_lens(&mut cam.1, fov, near);
         play.view = (cam.0.translation, cam.0.forward().as_vec3());

@@ -34,6 +34,7 @@ pub struct Habit {
     glance: f32,
     /// How long the tow button has been down.
     tow: f32,
+    was_paused: bool,
 }
 
 /// Keys a playtest is holding, one handful after another, and for how long, s.
@@ -159,7 +160,12 @@ pub fn hands(
     let dt = play.fixed_dt.unwrap_or(play.frame_dt).min(0.1);
     play.controls = Controls::default();
     if play.waiting || play.still {
-        return chomp::look(play);
+        if play.paused {
+            habit.was_paused = true;
+        } else {
+            chomp::look(play);
+        }
+        return;
     }
     let tapped = |key, button| keys.just_pressed(key) || pad.tapped(button);
     let turn = motion.delta + pad.look() * STICK * dt;
@@ -167,24 +173,29 @@ pub fn hands(
         MouseScrollUnit::Line => wheel.delta.y,
         MouseScrollUnit::Pixel => wheel.delta.y / 40.0,
     };
-    let resumed = play.paused && mouse.just_pressed(MouseButton::Left);
-    if tapped(Escape, Btn::Menu) || resumed {
+    // A click to focus the window must never set a moving rover loose.
+    if tapped(Escape, Btn::Menu) {
+        habit.was_paused = play.paused;
         play.paused = !play.paused;
     }
-    if !play.paused {
-        if tapped(KeyN, Btn::Y) {
-            play.toggle_cinema();
-        } else if tapped(KeyV, Btn::Left) && play.cam != CamMode::Cinema {
-            play.cam = if play.cam == CamMode::Free { CamMode::Chase } else { take_off(play, &mut rig) };
-        } else if tapped(KeyC, Btn::R3) {
-            play.mount.release();
-            play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
-        }
-    }
-    chomp::look(play);
     if play.paused {
+        habit.was_paused = true;
+        habit.tow = 0.0;
         return;
     }
+    // Releasing the button while away cancels a wind-up without throwing.
+    if std::mem::take(&mut habit.was_paused) {
+        chomp::let_go(play);
+    }
+    if tapped(KeyN, Btn::Y) {
+        play.toggle_cinema();
+    } else if tapped(KeyV, Btn::Left) && play.cam != CamMode::Cinema {
+        play.cam = if play.cam == CamMode::Free { CamMode::Chase } else { take_off(play, &mut rig) };
+    } else if tapped(KeyC, Btn::R3) {
+        play.mount.release();
+        play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
+    }
+    chomp::look(play);
     let ahead = axis(keys.any_pressed([KeyW, ArrowUp]), keys.any_pressed([KeyS, ArrowDown]));
     let across = axis(keys.any_pressed([KeyD, ArrowRight]), keys.any_pressed([KeyA, ArrowLeft]));
     match play.cam {
@@ -227,7 +238,7 @@ pub fn hands(
                 play.game.recover();
             }
             if play.chomping() {
-                let tap = !resumed && mouse.just_pressed(MouseButton::Left) || pad.tapped(Btn::X) || pad.tapped(Btn::Rb);
+                let tap = mouse.just_pressed(MouseButton::Left) || pad.tapped(Btn::X) || pad.tapped(Btn::Rb);
                 let down = mouse.pressed(MouseButton::Left) || pad.down(Btn::X) || pad.down(Btn::Rb);
                 chomp::hands(play, tap, down, dt);
             }
@@ -340,9 +351,19 @@ mod tests {
         assert_eq!(game.clock, before.clock);
         assert_eq!(game.rover.pos, before.rover.pos);
         assert!(game.rover.speed() > 3.0);
-        let mut resumed = Play::new(game, true);
-        resumed.cam = mode;
-        let mut next = desk_with(resumed);
+        let mut next = desk_with(Play::loaded(game, mode, true));
+        hold(&mut next, "CLICK W F", 1.0);
+        let waiting = play(&next);
+        assert!(waiting.paused);
+        assert_eq!(waiting.cam, mode);
+        assert_eq!(waiting.game.clock, before.clock);
+        use tango_core::game::save::snapshot;
+        assert!(snapshot(&waiting.game).unwrap() == snapshot(before).unwrap(), "paused input changed the island");
+        assert_eq!(waiting.game.rover.pos, before.rover.pos);
+        assert_eq!(waiting.game.rover.vel, before.rover.vel);
+        assert_eq!(waiting.game.lights_asked(), before.lights_asked());
+        hold(&mut next, "ESC SPACE", 0.1);
+        assert!(!play(&next).paused && play(&next).game.clock > before.clock);
         hold(&mut next, "SPACE", 2.5);
         assert!(play(&next).game.rover.vel.length() < 0.2);
     }
@@ -365,6 +386,17 @@ mod tests {
         app.world_mut().resource_mut::<Pad>().turn(None);
         frames(&mut app, 1);
         assert_eq!(play(&app).controls.throttle, 0.0, "unplugged, it lets go");
+        raw.set(Btn::Menu, true);
+        app.world_mut().resource_mut::<Pad>().turn(Some(raw));
+        frames(&mut app, 1);
+        assert!(play(&app).paused);
+        raw.set(Btn::Menu, false);
+        app.world_mut().resource_mut::<Pad>().turn(Some(raw));
+        frames(&mut app, 1);
+        raw.set(Btn::Menu, true);
+        app.world_mut().resource_mut::<Pad>().turn(Some(raw));
+        frames(&mut app, 1);
+        assert!(!play(&app).paused && play(&app).controls.handbrake);
     }
 
     #[test]
