@@ -2,29 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Yrsa is nine, lives along the Bay Road and is out from the end of her
-//! lessons until supper. She cannot leave a rover alone (see `people::young`).
+//! Yrsa is nine and lives along the Bay Road. She cannot leave a rover alone (see `people::young`).
 
 use super::*;
-
-/// Wherever somebody is doing something worth watching, round the edge of the depot yard.
-fn haunts() -> Vec<Spot> {
-    vec![
-        spot(2603.6, 2370.4, -1.9, Act::Watch),
-        spot(2604.8, 2366.2, -1.2, Act::Watch),
-    ]
-}
-
-/// The depot yard, and an hour or two of football with the east street in
-/// the middle of the afternoon.
-fn day(world: &World) -> Vec<(f32, Plan)> {
-    let mut day = vec![(hm(11.0, 35.0), round(haunts(), 45.0))];
-    if let Some(spot) = super::super::kick_off(world, 5) {
-        day.extend([(hm(15.0, 0.0), round(vec![spot], 130.0)), (hm(17.0, 0.0), round(haunts(), 45.0))]);
-    }
-    day.push((hm(19.0, 0.0), Plan::Home));
-    day
-}
 
 pub(super) fn resident(world: &World) -> Resident {
     Resident::new(
@@ -33,7 +13,6 @@ pub(super) fn resident(world: &World) -> Resident {
             .with_face(Features { iris: 0x4fc07a, marking: Marking::Spots, mark: 0x9a7650, hair: Hair::Shag, rest: 0.6, wry: 0.0, fang: true })
             .wearing(Cut::Baggy, 0xf4d35e),
         door_of(world, "Bench House"),
-        day(world),
     )
     .young()
 }

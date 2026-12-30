@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The residents, lived alongside as a rover would: their days, and what
+//! The residents, lived alongside as a rover would: what
 //! happens when the rover gets in their way or ends up on its side.
 
 use crate::shared_island as island;
@@ -10,12 +10,17 @@ use tango_core::game::events::PeopleEvent::{Bumped, Righted};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::people::{self, Act, Doing};
+use tango_core::people::{self, Act, Doing, Spot};
 use tango_core::rover::Controls;
 use tango_core::world::Look;
 
+/// Midday, with Maro out in the depot yard.
 fn game_at(at: Vec2, heading: f32) -> Game {
-    Game::in_world(island(), at, heading)
+    let mut game = Game::in_world(island(), at, heading);
+    let maro = who(&game, "Maro");
+    game.people[maro].drawn = Some(Spot { at: Vec2::new(2589.3, 2377.4), face: 0.0, act: Act::Stand });
+    people::settle(&mut game.people, &game.world, game.clock);
+    game
 }
 
 fn run(game: &mut Game, input: Controls, seconds: f32) -> Vec<Event> {
@@ -32,27 +37,22 @@ fn who(game: &Game, name: &str) -> usize {
 }
 
 #[test]
-fn everybody_keeps_their_own_day_without_the_rover() {
-    // Only the people are stepped: a whole day in a blink, the rover parked
-    // far away. They must reach each place their day names, on dry ground
-    // and outside every wall.
+fn nobody_out_for_a_reason_of_their_own_walks_through_anything() {
+    // From when the first of them go out for a ball or a cabbage, with the
+    // rover parked far away, on dry ground and outside every wall.
     let mut game = Game::in_world(crate::shared_island(), Vec2::new(2300.0, 2500.0), 0.0);
-    game.clock = 4.5 * 3600.0;
-    people::settle(&mut game.people, &game.world, game.clock);
-    assert!(game.people.iter().all(|p| p.doing == Doing::Indoors), "everyone is at home at half past four in the morning");
-    let mut seen: Vec<Vec<Act>> = vec![Vec::new(); game.people.len()];
+    game.force_sky(Some(tango_core::weather::Sky::FAIR));
+    game.clock = 8.5 * 3600.0;
+    game.gather();
+    assert!(game.people.iter().all(|p| p.doing == Doing::Indoors), "everyone is at home before there is anything to go out for");
+    let mut played = vec![false; game.people.len()];
     let mut events = Vec::new();
     let dt = 1.0 / 20.0;
-    while game.clock < 28.5 * 3600.0 {
-        game.clock += dt as f64 * 30.0;
-        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, gesture: None, chores: &[], bogged: 0.0 };
-        people::step(&mut game.people, around, dt, &mut events);
+    while game.clock < 13.0 * 3600.0 {
+        game.tick(&Default::default(), dt);
+        events.append(&mut game.events);
         for (i, p) in game.people.iter().enumerate() {
-            if let Doing::At(act) = p.doing
-                && !seen[i].contains(&act)
-            {
-                seen[i].push(act);
-            }
+            played[i] |= p.doing == Doing::Football;
             if !p.outdoors() {
                 continue;
             }
@@ -70,9 +70,9 @@ fn everybody_keeps_their_own_day_without_the_rover() {
             }
         }
     }
-    let out: Vec<_> = game.people.iter().filter(|p| p.outdoors()).map(|p| (p.name, p.doing, p.at(), p.door)).collect();
-    assert!(out.is_empty(), "everyone should be home again by half past four the next morning: {out:?}");
-    assert!(events.is_empty(), "nothing involved the rover: {events:?}");
+    let went = played.iter().filter(|p| **p).count();
+    assert!(went >= 4, "{went} went out to the ball");
+    assert!(!events.iter().any(|e| matches!(e, Event::People(_))), "nothing involved the rover: {events:?}");
 }
 
 #[test]

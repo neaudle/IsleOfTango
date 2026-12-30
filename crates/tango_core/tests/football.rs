@@ -20,7 +20,7 @@ fn green(hour: f64) -> (Game, usize) {
     let mut game = crate::new_game();
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = 5.0 * 86_400.0 + hour * 3600.0;
-    people::settle(&mut game.people, &game.world, game.clock);
+    game.gather();
     let ball = island::tagged(&game.items, "saltgrass-ball").expect("a ball on the green");
     (game, ball)
 }
@@ -161,7 +161,7 @@ fn cinema_keeps_the_player_in_the_picture() {
 
 #[test]
 fn they_go_home_when_it_is_time() {
-    let (mut game, _) = green(16.9);
+    let (mut game, _) = green(19.65);
     run(&mut game, 8.0);
     assert!(game.people.iter().any(|p| p.doing == Doing::Football));
     run(&mut game, 25.0);

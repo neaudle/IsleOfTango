@@ -10,7 +10,7 @@ use tango_core::game::events::PeopleEvent::{Bumped, Peered};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::people::{self, Act, Doing, Plan, Spot};
+use tango_core::people::{self, Act, Doing, Spot};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
@@ -49,7 +49,7 @@ fn road(offset: Vec2) -> Game {
     let mut p = people.into_iter().find(|p| p.name == "Yrsa").unwrap();
     let at = START + offset;
     p.door = at + Vec2::new(60.0, 0.0);
-    p.day = vec![(0.0, Plan::Round { spots: vec![Spot { at, face: 0.0, act: Act::Stand }], dwell: 600.0 })];
+    p.drawn = Some(Spot { at, face: 0.0, act: Act::Stand });
     p.pos = Vec3::new(at.x, game.world.height(at.x, at.y), at.y);
     p.doing = Doing::Walking;
     game.people.push(p);
@@ -120,32 +120,20 @@ fn she_races_a_rover_going_by_and_gives_up_within_the_block() {
     assert!(!matches!(game.people[0].doing, Doing::Racing(_)), "she is still at it");
 }
 
-#[test]
-fn on_saltgrass_she_finds_the_rover_in_the_yard() {
-    let mut game = crate::new_game();
-    let yrsa = island::YRSA;
-    assert!(game.people[yrsa].young && game.people[yrsa].outdoors(), "she should be out in the yard when the game opens");
-    // Left parked where the game sets it down, it gets looked at.
-    let mut seen = Vec::new();
-    for _ in 0..(90.0 * 60.0) as usize {
-        game.tick(&IDLE, 1.0 / 60.0);
-        seen.append(&mut game.events);
-        if seen.contains(&Event::People(Peered(yrsa))) {
-            break;
-        }
-    }
-    assert!(seen.contains(&Event::People(Peered(yrsa))), "she never looked: {:?}", game.people[yrsa].doing);
-    assert!(game.rover.pos.xz().distance(island::START) < 0.3, "the rover was shoved about");
-}
-
 /// The children of the east street are out together. A rover parked by them
 /// gets all of their faces at once, and none of them once it moves.
 #[test]
 fn a_street_full_of_children_crowds_round_the_lens_and_scatters() {
     let mut game = crate::new_game();
     game.clock = 5.0 * 86_400.0 + 17.7 * 3600.0;
-    people::settle(&mut game.people, &game.world, game.clock);
     let gang = ["Pim", "Tuva", "Lalla"].map(|n| game.people.iter().position(|p| p.name == n).unwrap());
+    // Round something in the grass by the Quay.
+    let green = island::pitches(&game.world)[0].centre - Vec2::new(38.0, 4.0);
+    for (k, &i) in gang.iter().enumerate() {
+        let out = Vec2::from_angle(k as f32 * std::f32::consts::TAU / 3.0);
+        game.people[i].drawn = Some(Spot { at: green + out * 0.85, face: people::heading_to(-out), act: Act::Stand });
+    }
+    people::settle(&mut game.people, &game.world, game.clock);
     let mid = gang.iter().map(|&i| game.people[i].at()).sum::<Vec2>() / 3.0;
     assert!(gang.iter().all(|&i| game.people[i].young && game.people[i].at().distance(mid) < 3.0), "they are not together");
     game.place_rover(mid - Vec2::X * 7.0, 0.0);
@@ -176,19 +164,3 @@ fn a_street_full_of_children_crowds_round_the_lens_and_scatters() {
     assert!(gang.iter().all(|&i| !seen.contains(&Event::People(Bumped(i)))), "it ran into one of them");
 }
 
-#[test]
-fn where_she_stands_about_is_dry_open_ground() {
-    let world = crate::shared_island();
-    let people = island::people(&world);
-    let p = people.iter().find(|p| p.name == "Yrsa").unwrap();
-    for (_, plan) in &p.day {
-        let Plan::Round { spots, .. } = plan else { continue };
-        for s in spots {
-            assert!(world.ground(s.at.x, s.at.y).water.is_none(), "a haunt of hers at {} is under water", s.at);
-            for ob in world.obstacles_near(s.at.x, s.at.y) {
-                let q = ob.to_local(Vec3::new(s.at.x, ob.centre.y, s.at.y)).abs();
-                assert!(q.x > ob.half.x + 0.3 || q.z > ob.half.z + 0.3, "a haunt of hers at {} is inside {:?}", s.at, ob.look);
-            }
-        }
-    }
-}

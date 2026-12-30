@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3Swizzles};
-use tango_core::people::{self, Doing};
+use tango_core::people::Doing;
 use tango_core::world::Look;
 
 fn main() {
@@ -18,7 +18,7 @@ fn main() {
     let mut game = Game::new(42);
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     game.clock = 5.0 * 3600.0;
-    people::settle(&mut game.people, &game.world, game.clock);
+    game.gather();
     let fires: Vec<Vec2> = game.world.obstacles.iter().filter(|o| o.look == Look::Brazier).map(|o| o.centre.xz()).collect();
     for f in &fires {
         println!("fire at {f}");
@@ -27,15 +27,13 @@ fn main() {
         }
     }
     let n = game.people.len();
-    let (mut events, mut hour) = (Vec::new(), 0);
+    let mut hour = 0;
     let mut talks: BTreeMap<(&str, &str), (u32, u32)> = BTreeMap::new();
     let mut last = vec![(None, Doing::Indoors); n];
     let mut still = vec![(Vec2::ZERO, 0.0f32); n];
     let dt = 1.0 / 20.0;
     while game.clock < 28.0 * 3600.0 {
-        game.clock += dt as f64 * 30.0;
-        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, gesture: None, chores: &[], bogged: 0.0 };
-        people::step(&mut game.people, around, dt, &mut events);
+        game.tick(&Default::default(), dt);
         let at = format!("{:02}:{:02}", (game.clock / 3600.0) as u32, (game.clock / 60.0) as u32 % 60);
         for (i, p) in game.people.iter().enumerate() {
             let talk = p.talk.map(|t| t.with);

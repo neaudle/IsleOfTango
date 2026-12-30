@@ -74,7 +74,7 @@ pub fn mood(p: &Resident) -> Mood {
             _ => Mood::Warm,
         };
     }
-    if p.wave > 0.0 || p.nod > 0.0 || p.out_for_the_evening() && p.act().is_some() {
+    if p.wave > 0.0 || p.nod > 0.0 {
         return Mood::Warm;
     }
     match p.act().filter(|_| p.room.is_some()) {
@@ -85,7 +85,6 @@ pub fn mood(p: &Resident) -> Mood {
     }
     match p.doing {
         Doing::Lifting(_) | Doing::Setting(_) => Mood::Intent,
-        Doing::At(Act::Mend) if p.gaze.is_none() => Mood::Intent,
         _ if p.sheltering => Mood::Glum,
         _ if p.gaze.is_some() => Mood::Curious,
         _ => Mood::Rest,
@@ -195,6 +194,7 @@ mod tests {
         let mut p = game.people[tango_core::island::MARO].clone();
         p.gaze = None;
         p.wave = 0.0;
+        p.room = None;
         p.doing = Doing::At(Act::Stand);
         assert_eq!(mood(&p), Mood::Rest);
         p.wave = 1.0;

@@ -6,7 +6,7 @@
 //!
 //! Every file in `residents/` is one person and is found by the build;
 //! there is no list to add them to. The `resident` in it says
-//! who they are, where they live and how their day goes.
+//! who they are and where they live.
 //!
 //! The file's name in capitals (`MARO`) is their place in the game's list
 //! of people, for the things only they do. People stand in the list in
@@ -14,10 +14,8 @@
 //! name, never the number.
 
 use super::{build, door_of};
-use crate::people::{Act, Cut, Extra, Features, Hair, Kind, Marking, Plan, Resident, Spot};
+use crate::people::{Cut, Extra, Features, Hair, Kind, Marking, Resident};
 use crate::world::World;
-use glam::Vec2;
-use std::f32::consts::FRAC_PI_2;
 
 macro_rules! residents {
     ($($name:ident $NAME:ident $file:literal,)*) => {
@@ -40,21 +38,3 @@ macro_rules! residents {
 
 include!(concat!(env!("OUT_DIR"), "/residents.rs"));
 
-fn spot(x: f32, z: f32, face: f32, act: Act) -> Spot {
-    Spot { at: Vec2::new(x, z), face, act }
-}
-
-/// At the Slack Tide from one time to another, on an island that has it.
-fn evening(world: &World, from: f32, to: f32) -> Vec<(f32, Plan)> {
-    super::inn_step(world).map(|step| vec![(from, round(vec![step], 600.0)), (to, Plan::Home)]).unwrap_or_default()
-}
-
-/// Go round these spots in turn, so many island minutes at each.
-fn round(spots: Vec<Spot>, dwell: f32) -> Plan {
-    Plan::Round { spots, dwell }
-}
-
-/// A time of day as the minute it falls on.
-fn hm(h: f32, m: f32) -> f32 {
-    h * 60.0 + m
-}

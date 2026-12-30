@@ -7,7 +7,7 @@
 //! homes and rounds of those already here, a step or two to one side. They
 //! are nobody in particular and never belong in a journey anyone keeps.
 
-use super::{Plan, settle};
+use super::settle;
 use crate::game::Game;
 use glam::Vec2;
 
@@ -21,18 +21,12 @@ pub fn fill(game: &mut Game, n: usize) {
         let mut p = game.people[(i - today) % today].clone();
         let a = i as f32 * 2.4;
         let radius = 1.0 + (i / today) as f32;
-        p.keeps_bar = false;
-        let mut day = std::mem::take(&mut p.day);
-        for (_, plan) in &mut day {
-            if let Plan::Round { spots, .. } = plan {
-                for s in spots {
-                    // An arbitrary offset can start a walker inside a building.
-                    let options = (0..16).map(|k| s.at + Vec2::from_angle(a + k as f32 * 2.4) * radius);
-                    s.at = options.into_iter().find(|&at| p.can_stand(&game.world, at)).unwrap_or(s.at);
-                }
-            }
+        if let Some(mut s) = p.drawn {
+            // An arbitrary offset can start a walker inside a building.
+            let options = (0..16).map(|k| s.at + Vec2::from_angle(a + k as f32 * 2.4) * radius);
+            s.at = options.into_iter().find(|&at| p.can_stand(&game.world, at)).unwrap_or(s.at);
+            p.drawn = Some(s);
         }
-        p.day = day;
         game.people.push(p);
     }
     settle(&mut game.people, &game.world, game.clock);

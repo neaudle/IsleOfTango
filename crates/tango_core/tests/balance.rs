@@ -11,7 +11,7 @@ use tango_core::game::events::PeopleEvent::{Bumped, Floored};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::people::{Act, Doing, Plan, Resident, Spot, balance};
+use tango_core::people::{Act, Doing, Resident, Spot, balance};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
@@ -31,7 +31,7 @@ fn run_at(name: &str, surface: Surface, grade: f32, from: f32, pace: f32) -> Gam
     let way = Vec2::new(from.sin(), -from.cos());
     let mut game = Game::in_world(world, HERE + way * 1.2, from + std::f32::consts::PI);
     p.door = HERE + Vec2::new(40.0, 0.0);
-    p.day = vec![(0.0, Plan::Round { spots: vec![Spot { at: HERE, face: 0.0, act: Act::Mend }], dwell: 600.0 })];
+    p.drawn = Some(Spot { at: HERE, face: 0.0, act: Act::Warm });
     p.pos = Vec3::new(HERE.x, game.world.height(HERE.x, HERE.y), HERE.y);
     p.heading = 0.0;
     // Busy with both hands: not looking, and not stepping aside.

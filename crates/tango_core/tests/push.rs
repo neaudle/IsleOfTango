@@ -10,7 +10,7 @@ use tango_core::game::events::PeopleEvent::Pushed;
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::people::{Act, Doing, Plan, Spot};
+use tango_core::people::{Act, Doing, Spot};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
@@ -34,7 +34,7 @@ fn bank_facing(offset: Vec2, heading: f32) -> Game {
     let mut p = people.into_iter().find(|p| p.name == "Tove").unwrap();
     let at = START + offset;
     p.door = at + Vec2::new(40.0, 0.0);
-    p.day = vec![(0.0, Plan::Round { spots: vec![Spot { at, face: 0.0, act: Act::Stand }], dwell: 600.0 })];
+    p.drawn = Some(Spot { at, face: 0.0, act: Act::Stand });
     p.pos = Vec3::new(at.x, game.world.height(at.x, at.y), at.y);
     p.doing = Doing::Walking;
     game.people.push(p);

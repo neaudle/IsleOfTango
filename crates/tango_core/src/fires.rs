@@ -28,7 +28,7 @@ impl Game {
         let hour = MORNING.contains(&minute) || DUSK.contains(&minute);
         let day = (MORNING.start..DUSK.end).contains(&minute);
         let wet = |house: usize| self.sky_at(self.world.obstacles[house].centre.xz()).rain > crate::weather::SHELTER;
-        let homes = self.people.iter().filter(|p| p.doing == Doing::Indoors).filter_map(|p| p.under());
+        let homes = self.people.iter().filter(|p| p.doing == Doing::Indoors).filter_map(|p| p.house);
         self.lit = homes.filter(|&h| hour || day && wet(h)).collect();
     }
 }

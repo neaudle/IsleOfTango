@@ -6,7 +6,7 @@
 //! house then stands on the plot that was dug for it (`world::plots`).
 
 use super::saltgrass;
-use crate::people::{rooms::TALL, taproom};
+use crate::people::rooms::TALL;
 use crate::world::plots::Plot;
 use crate::world::{Look, Obstacle, Road, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -16,7 +16,7 @@ pub(super) fn clear_of_roads(world: &World, c: Vec2, reach: f32) -> bool {
     world.roads.iter().all(|r| r.pts.iter().all(|p| p.xz().distance(c) > reach + r.half_width + 1.0))
 }
 
-/// The streets people live on, the pub's first.
+/// The streets people live on, the one past the depot first.
 pub(super) fn streets(world: &World) -> Vec<&Road> {
     saltgrass::STREETS.iter().filter_map(|name| world.roads.iter().find(|r| r.name == *name)).collect()
 }
@@ -79,9 +79,9 @@ pub fn lots(world: &World) -> Lots {
     // What already has its ground: the depot.
     let mut taken: Vec<(Vec2, f32)> = vec![(Vec2::new(2583.0, 2366.0), 9.0)];
     let mut houses = Vec::new();
-    // The pub has the best place on the road, and had it first.
-    let inn = streets(world).first().and_then(|street| pub_lot(street));
-    taken.extend(inn.map(|h| (h.centre, h.half.length())));
+    // The big house has the best place on the road, and had it first.
+    let big = streets(world).first().and_then(|street| big_lot(street));
+    taken.extend(big.map(|h| (h.centre, h.half.length())));
     // Saltgrass is set out house by house.
     let mut names = Vec::new();
     for (k, lot) in saltgrass::lots().into_iter().chain(super::lamp::lots()).enumerate() {
@@ -98,12 +98,12 @@ pub fn lots(world: &World) -> Lots {
         let yaw = (-out.x).atan2(-out.y) + (pick(74) - 0.5) * 0.16;
         houses.push(House { centre, half, yaw, tint: (k % 6) as u8, harbour: lot.street == saltgrass::QUAY || saltgrass::keeps(lot.name).contains(&Look::DryRack), yard: true });
     }
-    houses.extend(inn);
+    houses.extend(big);
     Lots { houses, names, taken }
 }
 
 /// Across the road from the depot yard, door to the road like the rest.
-fn pub_lot(street: &Road) -> Option<House> {
+fn big_lot(street: &Road) -> Option<House> {
     const HALF: Vec2 = Vec2::new(5.2, 3.8);
     let over = super::START + Vec2::new(-1.5, 38.0);
     let near = |p: &Vec3| p.xz().distance(over);
@@ -113,5 +113,5 @@ fn pub_lot(street: &Road) -> Option<House> {
     let out = along.perp() * along.perp().dot(over - b).signum();
     let centre = b + along * (over - b).dot(along) + out * (street.half_width + 3.2 + HALF.y);
     // Nowhere near the depot on an island laid out some other way.
-    (centre.distance(over) < 12.0).then_some(House { centre, half: HALF, yaw: (-out.x).atan2(-out.y), tint: taproom::TINT, harbour: false, yard: false })
+    (centre.distance(over) < 12.0).then_some(House { centre, half: HALF, yaw: (-out.x).atan2(-out.y), tint: 2, harbour: false, yard: false })
 }

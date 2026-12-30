@@ -97,8 +97,7 @@ impl Game {
         // Day 3, 12:20.
         let clock: f64 = 5060.0 * 60.0;
         world.set_tide(crate::tide::level(clock));
-        let mut people = if world.places.is_empty() { Vec::new() } else { island::people(&world) };
-        people::settle(&mut people, &world, clock);
+        let people = if world.places.is_empty() { Vec::new() } else { island::people(&world) };
         let lived_in = !world.places.is_empty();
         let items = if lived_in { island::stock(&world) } else { Vec::new() };
         let mut game = Game {
@@ -133,7 +132,16 @@ impl Game {
             game.weather.forced = Some(Sky::FAIR);
         }
         game.look_up();
+        game.gather();
         game
+    }
+
+    /// Everybody already where this hour would have drawn them, for an island
+    /// just opened or the clock put to some other time.
+    pub fn gather(&mut self) {
+        self.kickabouts.call(&self.world, &mut self.people, self.clock);
+        self.shopping.call(&self.world, &mut self.people, self.clock);
+        people::settle(&mut self.people, &self.world, self.clock);
     }
 }
 
@@ -192,21 +200,20 @@ impl Game {
     pub fn look_up(&mut self) {
         self.sky = self.sky_at(self.rover.pos.xz());
         self.follow_tide();
-        let minute = self.minute_of_day();
         for i in 0..self.people.len() {
             let p = &self.people[i];
-            let at = if p.outdoors() { p.at() } else { p.threshold() };
+            let at = if p.outdoors() { p.at() } else { p.door };
             // It rains on nobody who is under the depot's roof, or a board of the village's.
             let rain = if self.world.hall_at(at).is_some() || self.roofed(at) { 0.0 } else { self.sky_at(at).rain };
             // With a roof to sit under where they are going, a wet walk there is no matter.
-            let dry_there = p.due(minute).is_some_and(|there| self.roofed(there));
+            let dry_there = p.drawn.is_some_and(|s| self.roofed(s.at));
             let p = &mut self.people[i];
             // In at a real shower, out again when it has all but stopped.
             // Anybody with an umbrella can stand a good deal more of it.
             let covered = dry_there || p.brolly.is_some() || p.keeps_brolly && !p.outdoors();
             let (most, ease) = if covered { (people::brolly::DOWNPOUR, 0.85) } else { (weather::SHELTER, 0.4) };
             p.rain = rain;
-            p.sheltering = !p.hardy && rain > if p.sheltering { most * ease } else { most };
+            p.sheltering = rain > if p.sheltering { most * ease } else { most };
         }
         self.see_fires();
     }

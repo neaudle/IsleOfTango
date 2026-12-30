@@ -8,20 +8,12 @@ use super::*;
 
 pub(super) fn household(world: &World) -> Vec<Resident> {
     let home = Home::named(world, "Gull House");
-    let petra = Home::named(world, "Boat House");
     vec![
         home.person(
             "Iver",
             build(Kind::Dragon, 2.22, 0.94, 0.68, 0.25, [0x7a4a5a, 0xecd8d4, 0x4a2a38, 0x2a1a22, 0x4a6a5a, 0x34343c], Extra::None)
                 .with_face(face(0xe0b060, Marking::Mask, 0x5c3644, Hair::Crest, 0.05, 0.35, true))
                 .wearing(Cut::Jumper, 0xd8c0a0),
-            vec![
-                (hm(13.0, 5.0), 55.0, vec![petra.call(-1.0, Act::Stand)]),
-                indoors(hm(14.0, 0.0)),
-                (hm(17.0, 30.0), 60.0, vec![petra.call(-1.0, Act::Stand)]),
-                inn(world, hm(20.0, 5.0)),
-                indoors(hm(22.0, 15.0)),
-            ],
         ),
     ]
 }

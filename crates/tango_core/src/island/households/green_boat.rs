@@ -14,6 +14,5 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
         build(Kind::Bear, 2.3, 1.2, 0.05, 0.75, [0x8d8f93, 0xd8d8d4, 0x4d4f54, 0x8d8f93, 0x2c5a4a, 0x6a5a42], Extra::Cap(0xd0b060))
             .with_face(face(0x3a6a9a, Marking::Plain, 0x6c6e72, Hair::Bare, -0.2, 0.0, false))
             .wearing(Cut::Overalls, 0xd0b060),
-        Vec::new(),
     )]
 }

@@ -8,8 +8,6 @@
 //! glass is real, so whoever is at the table can be seen from the street.
 //! From far off it is only a lit window, and the room behind it is put away.
 
-mod taproom;
-
 use crate::scene::srgb;
 use crate::village::{Bag, Kit, Skin};
 use bevy::light::NotShadowCaster;
@@ -41,8 +39,6 @@ pub struct Lived {
     /// The small window up in the gable, where the beds are.
     loft: Handle<StandardMaterial>,
     shade: Handle<StandardMaterial>,
-    /// How far the light of it goes. A big room takes more.
-    reach: f32,
     /// How the glass was last left: lamp lit, loft lit, how clear in twentieths.
     was: Option<(bool, bool, u8)>,
 }
@@ -59,9 +55,9 @@ struct Ember {
 #[derive(Component)]
 pub struct Inside;
 
-/// Whether it is the one that throws the shadows.
+/// The light over the table.
 #[derive(Component)]
-pub struct RoomLamp(bool);
+pub struct RoomLamp;
 
 /// Put the glass in and the furniture round the room. `root` is the house,
 /// whose own middle is `ob`'s, with the floor at `h.y - TALL`. Returns what
@@ -134,15 +130,16 @@ pub fn furnish(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     }
 
     // The table and its stools, and what is always on it.
-    let turned = |x: f32, z: f32| if lay.public { Vec2::new(z, x) } else { Vec2::new(x, z) };
+    let turned = Vec2::new;
     let slab = |x: f32, y: f32, z: f32| turned(x, z).extend(y).xzy();
-    for (k, t) in lay.tables().into_iter().enumerate() {
+    {
+        let t = lay.table;
         bag.block(&deal, slab(TABLE.x * 2.0, 0.05, TABLE.z * 2.0), at(t, TABLE.y - 0.025));
         for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
             bag.block(&dark, v(0.07, TABLE.y - 0.05, 0.07), at(t + turned(sx * (TABLE.x - 0.08), sz * (TABLE.z - 0.07)), (TABLE.y - 0.05) * 0.5));
         }
         for n in 0..4 {
-            let s = lay.stool(k as u8 * 4 + n);
+            let s = lay.stool(n);
             bag.round(&dark, 0.21, 0.05, Transform::from_translation(at(s, SEAT - 0.025)));
             for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
                 bag.block(&dark, v(0.04, SEAT - 0.05, 0.04), at(s + Vec2::new(sx, sz) * 0.12, (SEAT - 0.05) * 0.5));
@@ -160,9 +157,7 @@ pub fn furnish(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
         bag.add(&shade, Cone::new(0.24, 0.2).mesh().resolution(14).build(), Transform::from_translation(at(t, TALL - 0.72)));
     }
 
-    if lay.public {
-        taproom::fit(&mut bag, materials, kit, &shade, &lay, base);
-    } else {
+    {
         // Along the back wall: cupboards, a worktop with a ring on it, a shelf.
         let c = lay.counter;
         let long = (c.x + 0.3 + lay.half.x).max(1.2) - 0.05;
@@ -222,7 +217,7 @@ pub fn furnish(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     bag.block(&throw, v(0.76, 0.32, 0.18), at(e + Vec2::new(0.05, 1.02), SEAT + 0.13));
     bag.turned(&cloth, v(0.12, 0.34, 0.34), Transform::from_translation(at(e + Vec2::new(0.25, -0.78), SEAT + 0.17)).with_rotation(Quat::from_rotation_z(-0.25)));
 
-    if !lay.public {
+    {
         // The rug, in bands, and a little boat somebody left on it.
         let g = lay.rug;
         bag.block(&throw, v(2.3, 0.012, 1.6), at(g, 0.006));
@@ -276,21 +271,16 @@ pub fn furnish(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
 
     let inside = commands.spawn((Inside, Transform::IDENTITY, Visibility::Hidden, ChildOf(root))).id();
     bag.spawn(commands, meshes, inside);
-    let mut hung: Vec<Vec2> = lay.tables().into_iter().map(|t| t.lerp(lay.rug, 0.3)).collect();
-    if lay.public {
-        hung.push(taproom::OVER_BAR[1]);
-        // Only the first of them throws shadows.
-        hung.swap(0, 1);
-    }
-    for (k, lamp) in hung.into_iter().enumerate() {
+    {
+        let lamp = lay.table.lerp(lay.rug, 0.3);
         commands.spawn((
-            RoomLamp(k == 0),
+            RoomLamp,
             PointLight { color: Color::srgb(1.0, 0.8, 0.54), intensity: 0.0, range: 11.0, radius: 0.05, shadows_enabled: false, shadow_normal_bias: 1.0, ..default() },
             Transform::from_translation(at(lamp, TALL - 0.86)),
             ChildOf(root),
         ));
     }
-    commands.entity(root).insert(Lived { house, glass, loft: loft.clone(), shade, reach: if lay.public { 14.0 } else { 11.0 }, was: None });
+    commands.entity(root).insert(Lived { house, glass, loft: loft.clone(), shade, was: None });
     loft
 }
 
@@ -318,7 +308,7 @@ fn windows(
     play: Res<crate::Play>,
     mut homes: Query<(Entity, &mut Lived, &GlobalTransform, &Children)>,
     mut insides: Query<&mut Visibility, With<Inside>>,
-    mut lamps: Query<(&mut PointLight, &RoomLamp)>,
+    mut lamps: Query<&mut PointLight, With<RoomLamp>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     cam: Single<&Transform, With<crate::MainCam>>,
 ) {
@@ -338,14 +328,14 @@ fn windows(
             if let Ok(mut seen) = insides.get_mut(child) {
                 seen.set_if_neq(if away < FAR && (lit || !dark || now.2 == 20) { Visibility::Inherited } else { Visibility::Hidden });
             }
-            if let Ok((mut lamp, first)) = lamps.get_mut(child) {
+            if let Ok(mut lamp) = lamps.get_mut(child) {
                 let power = if lit { LAMP * clear } else { 0.0 };
-                let shadows = lit && first.0 && nearest == Some(e);
+                let shadows = lit && nearest == Some(e);
                 if lamp.intensity != power || lamp.shadows_enabled != shadows {
                     lamp.intensity = power;
                     lamp.shadows_enabled = shadows;
                     // Without shadows the walls would not hold it in.
-                    lamp.range = if shadows { home.reach } else { 5.0 };
+                    lamp.range = if shadows { 11.0 } else { 5.0 };
                 }
             }
         }

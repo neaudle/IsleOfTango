@@ -8,9 +8,8 @@
 //! nobody's business, so a load off the rover is as good as an armful.
 //!
 //! The rest follows from how much wood there is. With none, nobody sits out in
-//! the dark round a cold barrel. With a little, those whose evening it is have
-//! a fire. With plenty it is a blaze: neighbours who had no plans come out to
-//! it, and whoever is there stays on.
+//! the dark round a cold barrel. With a little, a few neighbours come out and
+//! light it. With plenty it is a blaze, and there is somebody on every seat.
 //!
 //! [`Site`] is where everything goes, worked out from the island. [`Hearth`]
 //! is what changes.
@@ -29,8 +28,9 @@ use std::sync::Arc;
 const LASTS: f32 = 100.0 * 60.0;
 /// The most the barrel holds.
 pub const FULL: f32 = 3.0;
-/// With this much on it, it is worth coming out for.
+/// With this much on it, it is worth filling every seat for. Under that, this many come.
 const BLAZE: f32 = 1.5;
+const FEW: usize = 3;
 /// Minutes of the day: when the fire is built up for the evening, and when it
 /// is let go down.
 const EVENING: std::ops::Range<f32> = 990.0..1385.0;
@@ -46,7 +46,7 @@ const HERE: f32 = 13.0;
 const AFIELD: f32 = 230.0;
 /// How far a neighbour comes for a blaze, m.
 const DRAWS: f32 = 170.0;
-/// When whoever stayed on at the fire means to be indoors, and how long the
+/// When whoever is at the fire means to be indoors, and how long the
 /// walk is, island minutes for each metre as the gull flies.
 const BEDTIME: f32 = 1400.0;
 const AMBLE: f32 = 0.5;
@@ -113,7 +113,7 @@ impl Site {
             rim,
             onto: Put { at: rim + Vec3::Y * 0.09, stand: out(0.85, 0.5), lie: lie * Quat::from_rotation_y(0.8), fix: 0.0 },
             stack: stack.to_vec(),
-            seats: (0..7).map(|k| crate::island::fireside(world, k)).collect(),
+            seats: (0..7).map(|k| crate::island::fireside(fire, k)).collect(),
             strand: STRAND.iter().enumerate().map(|(k, &(x, z))| ashore(world, x, z, k as f32 * 1.7)).collect(),
         })
     }
@@ -205,9 +205,9 @@ fn high_waters(clock: f64) -> i64 {
     ((clock - tide::high(0)) / tide::TURN).floor() as i64
 }
 
-/// At home with nothing to go out for, and no reason not to.
-fn idle(p: &Resident, minute: f32) -> bool {
-    !p.sheltering && p.carrying.is_none() && !p.out_for_the_evening() && p.body.is_none() && p.planned_home(minute)
+/// With nothing else to go out for, and no reason not to.
+fn idle(p: &Resident) -> bool {
+    !p.sheltering && p.carrying.is_none() && p.basket.is_none() && p.body.is_none() && p.drawn.is_none()
 }
 
 /// Whether it is time they set off, to be in by bedtime.
@@ -346,8 +346,7 @@ impl Game {
             let taken: Vec<Put> = errands.iter().map(|e| e.to).collect();
             let free = |i: &usize| {
                 let p = &self.people[*i];
-                // It is most of two hours there and back.
-                !p.outdoors() && !p.young && idle(p, minute) && p.planned_home(minute + 90.0) && !self.hearth.been.contains(i) && !errands.iter().any(|e| e.who == *i)
+                !p.outdoors() && !p.young && idle(p) && !self.hearth.been.contains(i) && !errands.iter().any(|e| e.who == *i)
             };
             let walk = |i: &usize| self.people[*i].door.distance(fire);
             if let Some(&item) = wood.iter().filter(lies).min_by(|a, b| nearest(a).total_cmp(&nearest(b)))
@@ -365,47 +364,33 @@ impl Game {
         self.hearth.errands = errands;
     }
 
-    /// Who the fire brings out, who it keeps, and who does not bother.
+    /// Who the fire brings out, and when they go home from it.
     fn round_the_fire(&mut self, site: &Site, minute: f32, dt: f32) {
         let fire = site.rim.xz();
-        let stock = self.hearth.store(&self.items);
-        let cold = EVENING.contains(&minute) && self.hearth.wood == 0.0 && stock == 0;
-        let warm = EVENING.contains(&minute) && self.hearth.lit;
+        // On it, by it, or just driven up with.
+        let any = self.hearth.wood > 0.0 || self.items.iter().any(|it| it.kind == ItemKind::Driftwood && !it.carried && it.pos.xz().distance(fire) < HERE);
+        let evening = EVENING.contains(&minute) && any;
         for p in &mut self.people {
-            p.cold = cold && p.due(minute).is_some_and(|at| site.round(at));
-        }
-        // Whoever's evening it is has first claim on a seat.
-        let due: Vec<Option<Vec2>> = self.people.iter().map(|p| if p.planned_home(minute) { None } else { p.due(minute) }).collect();
-        let claimed = |at: Vec2| due.iter().flatten().any(|d| d.distance(at) < 0.1);
-        for (i, p) in self.people.iter_mut().enumerate() {
-            if p.drawn.is_some_and(|s| !warm || late(p, fire, minute) || due[i].is_some() || claimed(s.at)) {
+            if p.drawn.is_some_and(|s| site.round(s.at)) && (!evening || late(p, fire, minute)) {
                 p.drawn = None;
             }
         }
-        if !warm {
-            return;
-        }
-        // Their time is up, and they are comfortable where they are.
-        for i in 0..self.people.len() {
-            let p = &self.people[i];
-            if p.drawn.is_none() && due[i].is_none() && p.at_fire(fire) && !p.young && !late(p, fire, minute) {
-                let here = p.at();
-                let seat = site.seats.iter().find(|s| s.at.distance(here) < 0.4 && !claimed(s.at)).copied();
-                self.people[i].drawn = seat;
-            }
-        }
         self.hearth.ask -= dt;
-        if self.hearth.wood < BLAZE || self.hearth.ask > 0.0 {
+        if !evening || self.hearth.ask > 0.0 {
             return;
         }
         self.hearth.ask = 9.0;
-        let free = |s: &&Spot| !claimed(s.at) && !self.people.iter().any(|p| p.drawn.is_some_and(|d| d.at.distance(s.at) < 0.1));
-        let Some(&seat) = site.seats.iter().find(free) else { return };
+        let taken = |s: &Spot| self.people.iter().any(|p| p.drawn.is_some_and(|d| d.at.distance(s.at) < 0.1));
+        let coming = site.seats.iter().filter(|s| taken(s)).count();
+        if coming >= if self.hearth.wood < BLAZE { FEW } else { site.seats.len() } {
+            return;
+        }
+        let Some(&seat) = site.seats.iter().find(|s| !taken(s)) else { return };
         let gap = |i: &usize| self.people[*i].at().distance(seat.at);
         let fit = |i: &usize| {
             let p = &self.people[*i];
             // Worth it only with the walk there and an hour by it still to come.
-            idle(p, minute) && !late(p, fire, minute + 60.0 + p.at().distance(fire) * AMBLE) && p.drawn.is_none() && !p.keeps_bar && !p.young && gap(i) < DRAWS && !self.hearth.errands.iter().any(|e| e.who == *i)
+            idle(p) && !late(p, fire, minute + 60.0 + p.at().distance(fire) * AMBLE) && !p.young && gap(i) < DRAWS && !self.hearth.errands.iter().any(|e| e.who == *i)
         };
         if let Some(i) = (0..self.people.len()).filter(fit).min_by(|a, b| gap(a).total_cmp(&gap(b))) {
             self.people[i].drawn = Some(seat);

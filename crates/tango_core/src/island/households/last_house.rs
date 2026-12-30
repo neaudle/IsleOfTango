@@ -9,31 +9,18 @@ use super::*;
 
 pub(super) fn household(world: &World) -> Vec<Resident> {
     let home = Home::named(world, "Last House");
-    let dinghy = Home::named(world, "Dinghy House");
     vec![
         home.person(
             "Gorm",
             build(Kind::Bear, 2.2, 1.24, 0.05, 0.7, [0xc8c8c4, 0xf2f2ee, 0x80807c, 0xc8c8c4, 0x3a4a60, 0x403c38], Extra::Cap(0x3a4a60))
                 .with_face(face(0x6a90b0, Marking::Plain, 0xa8a8a4, Hair::Bare, 0.2, 0.3, false))
                 .wearing(Cut::Jumper, 0xd8d4c8),
-            vec![
-                stall(world, "Gorm",hm(14.0, 0.0)),
-                (hm(18.0, 0.0), 70.0, vec![dinghy.call(-1.0, Act::Stand)]),
-                indoors(hm(20.0, 30.0)),
-            ],
         ),
         home.person(
             "Lalla",
             build(Kind::Bear, 1.24, 1.0, 0.06, 0.1, [0xa07a5a, 0xf0e0c8, 0x64483a, 0x5a3426, 0xb84a6a, 0x3a4a4a], Extra::Scarf(0xf0e0b0))
                 .with_face(face(0x6a90b0, Marking::Mask, 0x7a5a44, Hair::Long, 0.4, 0.2, false))
                 .wearing(Cut::Baggy, 0xf0e0b0),
-            vec![
-                (hm(11.0, 30.0), 120.0, vec![football(world, 3)]),
-                indoors(hm(13.0, 20.0)),
-                (hm(14.0, 50.0), 130.0, vec![football(world, 3)]),
-                (hm(17.0, 0.0), 26.0, about(4)),
-                indoors(hm(19.0, 20.0)),
-            ],
         )
         .young(),
     ]

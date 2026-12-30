@@ -11,7 +11,7 @@
 use tango_core::cargo::ItemKind;
 use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec3};
-use tango_core::people::{self, Doing};
+use tango_core::people::Doing;
 use tango_core::rover::Controls;
 
 fn main() {
@@ -20,7 +20,7 @@ fn main() {
     let load = n.get(2).copied().unwrap_or(0.0) as usize;
     let mut game = Game::new(42);
     game.clock = (3.0 * 24.0 + from) * 3600.0;
-    people::settle(&mut game.people, &game.world, game.clock);
+    game.gather();
     let site = game.hearth.site.clone().expect("a fire");
     let wood: Vec<usize> = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Driftwood).collect();
     for (k, &i) in wood.iter().rev().take(load).enumerate() {

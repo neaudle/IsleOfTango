@@ -26,7 +26,7 @@ fn main() {
         let mut game = new();
         people::crowd::fill(&mut game, n);
         game.clock = hour * 3600.0;
-        people::settle(&mut game.people, &game.world, game.clock);
+        game.gather();
         let out = game.people.iter().filter(|p| p.outdoors()).count();
         let sample = |game: &Game, p: &people::Resident| {
             let pos = game.shown_person(p).pos;

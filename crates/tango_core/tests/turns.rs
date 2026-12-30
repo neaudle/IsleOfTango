@@ -8,7 +8,7 @@
 
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3Swizzles};
-use tango_core::people::{self, Doing};
+use tango_core::people::Doing;
 use tango_core::rover::Controls;
 
 /// Late morning, with the rover out of everybody's way.
@@ -16,7 +16,7 @@ fn island() -> Game {
     let mut game = crate::new_game();
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     game.clock = 5.0 * 86_400.0 + 9.4 * 3600.0;
-    people::settle(&mut game.people, &game.world, game.clock);
+    game.gather();
     game
 }
 

@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The people who live on the island. Each has a home, a day of their own
-//! and a body that is really there: they walk the same ground the rover
+//! The people who live on the island. Each has a home, things that draw them
+//! out of it and a body that is really there: they walk the same ground the rover
 //! drives, step out of its way, stop it dead if it runs into them, lift a
 //! parcel off its rack with their own hands and tip it back onto its wheels.
 //!
@@ -33,7 +33,6 @@ mod notice;
 mod pace;
 pub mod rooms;
 pub mod shopping;
-pub mod taproom;
 mod way;
 mod young;
 use way::path;
@@ -51,8 +50,6 @@ pub use young::{BLOCK, lens};
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum Act {
     Stand,
-    /// Nailing boards over a hole in a wall.
-    Mend,
     /// Sat on a bench, whose seat is behind them.
     Sit,
     /// Hands out to a fire.
@@ -63,19 +60,10 @@ pub enum Act {
     Read,
     /// Down on a rug with something small.
     Play,
-    /// On their feet with a mug. As a stop in somebody's day it is on a
-    /// doorstep, and they go in there and stay a while (see `taproom`).
-    Drink,
-    /// Behind a bar with a cloth, going over the top of it.
-    Serve,
     /// On a pitch, for a game: standing about until there is one (see `kickabout`).
     Football,
     /// At a stall, for something to take home (see `shopping`).
     Shop,
-    /// Out of doors with a mug of something hot.
-    Sip,
-    /// A hand up against the light, looking for somebody or something far off.
-    Watch,
 }
 
 /// How high a bench's seat is off the ground, and how far in front of the
@@ -87,8 +75,7 @@ impl Act {
     /// How far down the work takes them: 0 upright, 1 on their haunches.
     pub fn crouch(self) -> f32 {
         match self {
-            Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink | Act::Serve | Act::Football | Act::Shop | Act::Sip | Act::Watch => 0.0,
-            Act::Mend => 0.3,
+            Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Football | Act::Shop => 0.0,
             Act::Play => 0.95,
         }
     }
@@ -106,14 +93,6 @@ pub struct Spot {
     pub at: Vec2,
     pub face: f32,
     pub act: Act,
-}
-
-#[derive(Clone, Debug)]
-#[derive(serde::Serialize, serde::Deserialize)]
-pub enum Plan {
-    Home,
-    /// Move round these spots in turn, `dwell` island minutes at each.
-    Round { spots: Vec<Spot>, dwell: f32 },
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -194,8 +173,6 @@ pub struct Resident {
     pub build: Build,
     /// Just outside their front door.
     pub door: Vec2,
-    /// Their day: island minute each plan starts at, in order.
-    pub day: Vec<(f32, Plan)>,
     /// Feet on the ground here.
     pub pos: Vec3,
     /// Radians clockwise from north, like the rover.
@@ -228,16 +205,13 @@ pub struct Resident {
     stuck: f32,
     /// The thing they have gone to fetch or have in their hands, and why.
     job: Option<Chore>,
-    /// Rain does not send them in.
-    pub hardy: bool,
     /// It is raining hard where they are: they keep indoors until it eases,
     /// unless something of theirs turns up at the door.
     pub sheltering: bool,
     called_out: bool,
-    /// The fire they would be sitting at is out, and there is nothing to burn.
-    pub(crate) cold: bool,
     /// Something is going on out there that they would sooner be at than at
-    /// home, and where they mean to be for it (see `hearth`).
+    /// home, and where they mean to be for it. Whatever draws them sets it and
+    /// clears it: `hearth`, `kickabout`, `shopping`. With nothing, home it is.
     pub drawn: Option<Spot>,
     /// Seconds before they try again to reach a rover they could not get round.
     put_off: f32,
@@ -262,15 +236,14 @@ pub struct Resident {
     raced: f32,
     /// Their part in a game of football, while they are in one.
     pub game: Option<kickabout::Go>,
-    /// Something they bought and have to get home, whether they have been to
-    /// the stall already today, and that a rover shook it out of their arms.
+    /// Something they bought and have to get home.
     pub basket: Option<shopping::Basket>,
-    pub(crate) shopped: bool,
     /// The umbrella they have with them, whether there is one by their door,
     /// and how hard it is raining where they are (see `brolly`).
     pub brolly: Option<brolly::Brolly>,
     pub(crate) keeps_brolly: bool,
     pub(crate) rain: f32,
+    /// A rover shook it out of their arms.
     pub(crate) jolted: bool,
     /// Where all of them has got to, while they are not in charge of it.
     pub body: Option<balance::Body>,
@@ -288,12 +261,6 @@ pub struct Resident {
     /// where in it they are while they are home (see `rooms`).
     pub house: Option<usize>,
     pub room: Option<rooms::Room>,
-    /// Theirs is the house everybody goes to of an evening.
-    pub keeps_bar: bool,
-    /// Somebody else's house they are in for the evening and the step
-    /// outside it, and their place in there (see `taproom`).
-    visiting: Option<(usize, Vec2)>,
-    place: Option<rooms::Place>,
     /// When they next get to do anything (see `pace`).
     turn: pace::Turn,
 }
@@ -316,12 +283,11 @@ impl Resident {
         matches!(self.doing, Doing::At(_)) && self.at().distance(fire) < 2.2
     }
 
-    pub fn new(name: &'static str, build: Build, door: Vec2, day: Vec<(f32, Plan)>) -> Resident {
+    pub fn new(name: &'static str, build: Build, door: Vec2) -> Resident {
         Resident {
             name,
             build,
             door,
-            day,
             pos: Vec3::new(door.x, 0.0, door.y),
             heading: 0.0,
             speed: 0.0,
@@ -342,10 +308,8 @@ impl Resident {
             beckon: 0.0,
             stuck: 0.0,
             job: None,
-            hardy: false,
             sheltering: false,
             called_out: false,
-            cold: false,
             drawn: None,
             put_off: 0.0,
             on_way: 0.0,
@@ -359,7 +323,6 @@ impl Resident {
             behind: None,
             game: None,
             basket: None,
-            shopped: false,
             brolly: None,
             keeps_brolly: false,
             rain: 0.0,
@@ -372,17 +335,8 @@ impl Resident {
             seat: 0.0,
             house: None,
             room: None,
-            keeps_bar: false,
-            visiting: None,
-            place: None,
             turn: Default::default(),
         }
-    }
-
-    /// Somebody who stays at their work whatever the sky does.
-    pub fn hardy(mut self) -> Resident {
-        self.hardy = true;
-        self
     }
 
     /// A child, out of lessons and looking for something to do.
@@ -419,8 +373,7 @@ impl Resident {
         self.room = None;
         self.seat = 0.0;
         self.crouch = 0.0;
-        let step = self.threshold();
-        self.take_leave();
+        let step = self.door;
         self.pos = Vec3::new(step.x, world.height(step.x, step.y), step.y);
         self.doing = Doing::Walking;
         self.target = None;
@@ -454,50 +407,19 @@ impl Resident {
         self.pos + Vec3::Y * (self.build.height * 0.5) + self.forward() * (0.17 * self.build.height)
     }
 
-    fn wanted(&self, minute: f32) -> Target {
-        match self.usual(minute) {
-            // They have been, and one is enough.
-            Target::Spot(Spot { act: Act::Shop, .. }) if self.shopped => Target::Home,
-            usual => usual,
-        }
-    }
-
-    fn usual(&self, minute: f32) -> Target {
-        if (self.sheltering || self.cold) && self.visiting.is_none() && !self.called_out { Target::Home } else { self.planned(minute) }
-    }
-
-    /// Where their day has them, if that is anywhere but home, whatever the weather.
-    pub(crate) fn due(&self, minute: f32) -> Option<Vec2> {
-        if let Target::Spot(s) = self.planned(minute) { Some(s.at) } else { None }
-    }
-
-    /// Whether their own day has them at home, whatever has come up since.
-    pub(crate) fn planned_home(&self, minute: f32) -> bool {
-        self.stretch(minute).is_none()
-    }
-
-    fn planned(&self, minute: f32) -> Target {
-        self.stretch(minute).or(self.drawn).map_or(Target::Home, Target::Spot)
-    }
-
-    fn stretch(&self, minute: f32) -> Option<Spot> {
-        let plan = self.day.iter().rev().find(|(start, _)| *start <= minute).or(self.day.last()).map(|(start, plan)| (*start, plan));
-        match plan {
-            Some((start, Plan::Round { spots, dwell })) if !spots.is_empty() => {
-                let since = (minute - start).rem_euclid(1440.0);
-                let turn = (since / dwell) as usize;
-                Some(spots[turn % spots.len()])
-            }
-            _ => None,
+    /// Where they mean to be: out at whatever draws them, unless it is too wet for that.
+    fn wanted(&self) -> Target {
+        match self.drawn {
+            Some(s) if !self.sheltering || self.called_out => Target::Spot(s),
+            _ => Target::Home,
         }
     }
 }
 
-/// Stand everybody where their day has them at this hour.
+/// Stand everybody where they mean to be, with no walk there.
 pub fn settle(people: &mut [Resident], world: &World, clock: f64) {
-    let minute = (clock.rem_euclid(86_400.0) / 60.0) as f32;
     for p in people.iter_mut() {
-        let want = p.wanted(minute);
+        let want = p.wanted();
         let (at, heading, doing) = match want {
             Target::Home => (p.door, 0.0, Doing::Indoors),
             Target::Spot(s) => (s.at, s.face, Doing::At(s.act)),
@@ -514,15 +436,10 @@ pub fn settle(people: &mut [Resident], world: &World, clock: f64) {
         p.after = None;
         p.game = None;
         p.basket = None;
-        p.drawn = None;
         p.brolly = None;
         p.talk = None;
         p.seat = if doing == Doing::At(Act::Sit) { 1.0 } else { 0.0 };
         p.crouch = if let Doing::At(act) = doing { act.crouch() } else { 0.0 };
-        p.take_leave();
-        if doing == Doing::At(Act::Drink) {
-            p.go_in(world, at);
-        }
     }
     rooms::settle(people, world, clock);
 }
@@ -547,7 +464,6 @@ pub struct Around<'a> {
 /// One step of everybody's life. Whatever has hold of somebody this instant
 /// has a file of its own beside this one; here is only who gets asked first.
 pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Event>) {
-    let minute = (a.clock.rem_euclid(86_400.0) / 60.0) as f32;
     help::call(people, &a);
     pace::share(people, &a, dt);
     // Somebody on the ground is worth looking up for.
@@ -556,10 +472,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
     let played: Vec<Vec3> = people.iter().filter(|p| kickabout::on_it(p)).filter_map(|p| p.gaze).collect();
     // And there is nothing like somebody else's cabbage.
     let runaways = shopping::runaways(people, a.items);
-    taproom::seat(people);
     let at_home = rooms::plans(people, a.clock);
-    // They leave the pub one at a time, as there is one door.
-    let mut going = people.iter().any(Resident::seeing_themself_out);
     company::step(people, a.world, a.clock);
     // Where the children already round the rover have put themselves.
     let mut taken: Vec<i8> = people.iter().filter(|p| young::after_rover(p)).map(|p| p.lane).collect();
@@ -590,16 +503,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
             p.gaze = None;
             company::attend(p, other, None);
             rooms::notice(p, a.rover, a.world, a.clock);
-            let want = p.wanted(minute);
-            let leaving = match p.visiting {
-                Some((_, step)) => {
-                    let done = !matches!(want, Target::Spot(s) if s.act == Act::Drink && s.at == step);
-                    let out = done && (!going || p.seeing_themself_out());
-                    going |= out;
-                    out
-                }
-                None => want != Target::Home || a.chores.iter().any(|c| c.who == i && c.far),
-            };
+            let leaving = p.wanted() != Target::Home || a.chores.iter().any(|c| c.who == i && c.far);
             if rooms::live(p, at_home[i], leaving, a.world, dt) {
                 p.come_out(a.world);
             }
@@ -658,7 +562,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
             Doing::Indoors | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => 0.0,
             Doing::ToPeer | Doing::Peering(_) | Doing::Scattering(_) | Doing::Racing(_) => young::step(p, i, &mut a, dt, events),
             Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) => {
-                let stays = matches!(p.wanted(minute), Target::Spot(s) if s.act == Act::Football);
+                let stays = matches!(p.wanted(), Target::Spot(s) if s.act == Act::Football);
                 kickabout::step(p, &mut a, stays, dt);
                 0.0
             }
@@ -680,11 +584,11 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
                     p.doing = Doing::Fetching;
                     crouch
                 } else if p.doing == Doing::Walking {
-                    go(p, a.world, p.wanted(minute), other, &mut planned, dt);
+                    go(p, a.world, p.wanted(), other, &mut planned, dt);
                     0.0
                 } else {
                     let passing = (watching && near < 8.0).then_some((face, coming));
-                    work(p, a.rover, p.wanted(minute), other, passing, dt)
+                    work(p, a.rover, p.wanted(), other, passing, dt)
                 }
             }
             Doing::Answering(t) => {
@@ -734,7 +638,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
 /// How near their place on a pitch somebody has to be to be there, m.
 const ON_THE_GREEN: f32 = 2.5;
 
-/// On their way to wherever their day has them next.
+/// On their way to wherever they mean to be next.
 fn go(p: &mut Resident, world: &World, want: Target, other: Option<Vec3>, planned: &mut bool, dt: f32) {
     let to = match want {
         Target::Home => p.door,
@@ -774,7 +678,6 @@ fn go(p: &mut Resident, world: &World, want: Target, other: Option<Vec3>, planne
     p.speed = 0.0;
     match want {
         Target::Home => p.doing = Doing::Indoors,
-        Target::Spot(s) if s.act == Act::Drink && p.go_in(world, s.at) => {}
         Target::Spot(s) => {
             if p.turn(s.face, dt).abs() < 0.1 {
                 p.doing = Doing::At(s.act);

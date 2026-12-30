@@ -271,7 +271,7 @@ impl Umbrella {
                     p.brolly = Some(Brolly::of(k, 0.45 + 0.8 * company::chance(i, k, air.clock, 91)));
                 }
             }
-            Keeping::Hand => self.in_hand(i, k, world, p, friend, it, rover, air),
+            Keeping::Hand => self.in_hand(i, k, p, friend, it, rover, air),
             Keeping::Loose => {
                 self.up = 1.0;
                 self.astray(i, k, world, p, it, rover, had, air, events);
@@ -294,7 +294,7 @@ impl Umbrella {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn in_hand(&mut self, i: usize, k: usize, world: &World, p: &mut Resident, friend: Option<Vec2>, it: &mut Item, rover: &Rover, air: &Blowing) {
+    fn in_hand(&mut self, i: usize, k: usize, p: &mut Resident, friend: Option<Vec2>, it: &mut Item, rover: &Rover, air: &Blowing) {
         let dt = air.dt;
         let Some(mut b) = p.brolly.filter(|b| b.item == k) else {
             // It has gone out of their hands, or the clock has been put on.
@@ -317,16 +317,8 @@ impl Umbrella {
         }
         if !p.outdoors() {
             (self.up, self.flip) = (0.0, 0.0);
-            // In the row outside the pub, with everybody else's.
-            let n = OWNERS.iter().position(|o| o.1 == self.tag).unwrap_or(0);
-            let row = p.visiting.and_then(|(house, _)| by_the_door(world, house, 0.85 + 0.13 * (n % 5) as f32));
-            if let Some(row) = row {
-                set(it, row);
-                p.brolly = Some(Brolly { up: 0.0, flip: 0.0, ..b });
-            } else {
-                p.brolly = None;
-                self.at = Keeping::Door;
-            }
+            p.brolly = None;
+            self.at = Keeping::Door;
             return;
         }
         b.blow = air.wind * (0.62 + 0.78 * air.weather.gust(air.clock, p.at()));
@@ -425,7 +417,7 @@ fn both_hands(p: &Resident) -> bool {
     p.carrying.is_some()
         || p.reach.is_some()
         || match p.doing {
-            Doing::At(act) => matches!(act, Act::Mend | Act::Warm) && p.talk.is_none_or(|t| t.passing),
+            Doing::At(act) => act == Act::Warm && p.talk.is_none_or(|t| t.passing),
             Doing::Walking | Doing::Pause(_) | Doing::Thanking(_) | Doing::Answering(_) | Doing::Wrestling(_) | Doing::Shielding(_) | Doing::Puffing(_) => false,
             _ => true,
         }

@@ -9,25 +9,18 @@ use super::*;
 
 pub(super) fn household(world: &World) -> Vec<Resident> {
     let home = Home::named(world, "Rope House");
-    let drying = Home::named(world, "Drying House");
     vec![
         home.person(
             "Aud",
             build(Kind::Bear, 1.94, 1.3, 0.06, 0.55, [0x8a8f7a, 0xd9d8c4, 0x55584a, 0x6a6e5c, 0x7a4a34, 0x3c4248], Extra::Cap(0x5a6a7a))
                 .with_face(face(0xb0c060, Marking::Plain, 0x70755f, Hair::Bare, 0.15, 0.4, false))
                 .wearing(Cut::Vest, 0xc8b48a),
-            vec![
-                (hm(17.0, 25.0), 70.0, vec![drying.call(-1.0, Act::Stand)]),
-                inn(world, hm(20.0, 2.0)),
-                indoors(hm(22.0, 5.0)),
-            ],
         ),
         home.person(
             "Joss",
             build(Kind::Canine, 2.16, 0.84, 0.7, 0.1, [0xb86a4a, 0xf6e2cc, 0x6a3222, 0x3a2018, 0x3f6a86, 0x2f3338], Extra::Scarf(0xe0c48a))
                 .with_face(face(0x60a0d0, Marking::Mask, 0x8a4a34, Hair::Crest, 0.2, 0.1, true))
                 .wearing(Cut::Jumper, 0xe0c48a),
-            Vec::new(),
         ),
     ]
 }

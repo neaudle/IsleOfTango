@@ -33,7 +33,6 @@ mod plots;
 mod push;
 mod save;
 mod shopping;
-mod slack_tide;
 mod tides;
 mod tracks;
 mod turns;

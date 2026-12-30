@@ -6,17 +6,6 @@
 
 use super::*;
 
-/// His day: out in the yard, where whatever turns up finds him.
-fn day(world: &World) -> Vec<(f32, Plan)> {
-    let mut yard = vec![spot(2589.3, 2377.4, 0.0, Act::Stand)];
-    yard.extend(crate::island::in_the_depot(world));
-    yard.push(spot(2600.8, 2378.0, -FRAC_PI_2, Act::Stand));
-    let mut day = vec![(hm(6.0, 30.0), round(yard, 25.0))];
-    day.push((hm(18.0, 30.0), Plan::Home));
-    day.extend(evening(world, hm(19.0, 50.0), hm(22.0, 30.0)));
-    day
-}
-
 pub(super) fn resident(world: &World) -> Resident {
     Resident::new(
         "Maro",
@@ -24,6 +13,5 @@ pub(super) fn resident(world: &World) -> Resident {
             .with_face(Features { iris: 0xe0962a, marking: Marking::Mask, mark: 0x7a4a26, hair: Hair::Shag, rest: 0.45, wry: 0.2, fang: true })
             .wearing(Cut::Jumper, 0xe8b13c),
         door_of(world, "Yard House"),
-        day(world),
     )
 }

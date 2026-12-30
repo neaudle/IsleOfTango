@@ -94,21 +94,19 @@ before editing generated registrations.
   house by name, street, side and distance along. Look a house up with
   `Home::named(world, "Rope House")`, never by coordinates, so it can move.
   Many houses are empty and ready for somebody. Walking 100 m takes half an
-  island hour, so house people near their day. After moving a street run the `roads` example and
+  island hour, so house people near what they go out for. After moving a street run the `roads` example and
   `cargo test -p tango_core --test all -- island:: land:: plots::`.
-- `island/households/` describes household schedules. Check
-  doorstep visits (`home.call`), gathering positions (`knot`) and fire seats
-  (0–6, one occupant per seat). `cargo test -p tango_core neighbours::`
-  checks a day of movement. Work is not something to put in a schedule: sweeping,
-  mending nets, fishing and the post used to be hours of the day that changed nothing, and
-  were taken out, along with a boat that ran round the bay on a fixed line. People
-  who had them are at home for now. The first lines of their files say what they care about. Bring
-  each back as a thing in the world that somebody has a reason to do and that is
-  different afterwards, the way `works.rs`, `people/shopping.rs` and `people/kickabout.rs` are.
-  About half of Saltgrass has an empty day and stays in. They used to split logs, or stand alone
-  on the step, because it was ten past eight. Give them a want that takes them out, never a pose
-  at an hour. `home.step` is for a host while somebody comes to `home.call`. An `Act` needs its pull in `cinema.rs`, and its
-  props, hands and grip in `tango_game/src/parts/people_view/mod.rs`.
+- `island/households/` says who lives in each house. Nobody has a timetable. Everybody is at
+  home until something draws them out: `Resident::drawn` is a `Spot` they would sooner be at, and
+  it is the only reason to be outside besides a chore. The ball on the green, a cabbage on the
+  stall and wood on the fire each set it, and clear it when the reason has gone. The first lines of
+  each file say what that person cares about. Still to do, and most of the island is waiting for
+  it: wants for grown-ups. Visits between neighbours, walks along the tideline, the bench at the
+  Lamp and evenings in the pub all used to happen because of the hour and were taken out. Bring
+  each back as something in the world that is different afterwards, never a pose at an hour.
+  `Game::gather` puts everybody where the hour would have drawn them, after moving the clock.
+  An `Act` needs its pull in `cinema.rs`, and its props, hands and grip in
+  `tango_game/src/parts/people_view/mod.rs`. `cargo test -p tango_core neighbours::` follows an evening.
 - `people.rs` holds who residents are and `step`, which only decides what
   gets a turn with somebody. Each thing they can be doing has a file in
   `people/`: `carry.rs` chores, `help.rs` hands on the rover,
@@ -116,22 +114,19 @@ before editing generated registrations.
   out of the way of, `balance.rs` staying upright, `feet.rs`
   and `way.rs` walking. For a new activity add `Doing` variants, a file with a `step`
   and one arm in `step`. Ask `noticed()` before anybody reacts to the rover.
-- `people/taproom.rs` is the pub. Give a resident an evening there with
-  `evening(world, from, to)` in their schedule. It has 14 places, filled in
-  the order of `PLACES`. Check with `cargo test -p tango_core slack_tide::`.
 - `cinema.rs` picks what Cinema Tango shows by each story's `pull`. Homes are
   private: it goes into one only behind a resident the viewer follows, and never to the
   window. Dances, stirring an empty pan and pub stories came round on a timer and were taken out.
   Bring one back when something in the world gives somebody a reason for it. Give a new activity its pull in
   `person`, then see what the day looks like with the `airtime` example.
 - `people/kickabout.rs` is football on the greens. `island::pitches` marks
-  them out and `island/stock/balls.rs` puts a ball on each. Put
-  `football(world, place)` in a schedule and whoever turns up picks sides.
+  them out and `island/stock/balls.rs` puts a ball on each. `call`
+  brings children out to it while it is light, and sends them in when it is lost, they are tired or it is dark.
   Two are enough for a game. `cargo/round.rs` moves the ball. Any
   `ItemKind` with a `round()` radius rolls and bounces instead of sliding.
   Check with `cargo test -p tango_core football::`.
 - `people/shopping.rs` is dinner fetched on foot. Each name in `SHOPPERS` has a
-  cabbage on the stall, `stall(world, name, at)` in their schedule
+  cabbage on the stall, a turn to go for it (`call`, one at a time)
   and a table to put it on. A steep step or a knock can send it rolling, and
   they run after it. Stalls fill up again after 05:00.
   Check with `cargo test -p tango_core shopping::`.
@@ -195,9 +190,7 @@ before editing generated registrations.
   of driftwood is an item: burnt ones go out to sea (`adrift`) and high water puts a few back on
   `STRAND`. `see_to_wood` hands out the walking and stacking as chores, and a load off the rover
   is treated the same as an armful. `Hearth::wood` sets the flames, the light and who comes: with
-  none, people whose evening it is stay in (`Resident::cold`). With plenty, neighbours come out and stay
-  on (`Resident::drawn`) until it is time to walk home. `drawn` is a place somebody would sooner be than at home.
-  Their own schedule always comes before it, so use it for anything else worth coming out for.
+  none, nobody. With a little, three neighbours. With plenty, one for every seat, until it is time to walk home.
   `Chore.far` lets a chore take somebody out of the house and any distance. An errand needs a
   time limit (`FIDDLY`, `LOST`), or one wedged item keeps somebody at it for ever.
   Check with `cargo test -p tango_core hearth::` and the `fireside` example.

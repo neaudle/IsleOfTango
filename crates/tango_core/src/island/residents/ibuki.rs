@@ -14,7 +14,5 @@ pub(super) fn resident(world: &World) -> Resident {
             .with_face(Features { iris: 0xc98a3a, marking: Marking::Mask, mark: 0x3a2d26, hair: Hair::Bare, rest: -0.25, wry: 0.2, fang: false })
             .wearing(Cut::Overalls, 0xc9b27a),
         door_of(world, "Hook House"),
-        Vec::new(),
     )
-    .hardy()
 }

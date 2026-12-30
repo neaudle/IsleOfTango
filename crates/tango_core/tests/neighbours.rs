@@ -6,32 +6,31 @@
 
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3Swizzles};
-use tango_core::people::{self, Doing};
+use tango_core::people::Doing;
+use tango_core::rover::Controls;
 use tango_core::world::Look;
 
 const DT: f32 = 1.0 / 20.0;
 
-/// An island at this hour with everybody where their day has them.
+/// An island at this hour with everybody where it would have drawn them.
 fn island(hour: f64) -> Game {
     let mut game = crate::new_game();
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     game.clock = hour * 3600.0;
-    people::settle(&mut game.people, &game.world, game.clock);
+    game.gather();
     game
 }
 
 fn step(game: &mut Game) {
-    game.clock += DT as f64 * 30.0;
-    let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, gesture: None, chores: &[], bogged: 0.0 };
-    people::step(&mut game.people, around, DT, &mut Vec::new());
+    game.tick(&Controls::default(), DT);
 }
 
-/// A whole day: nobody is left pushing at a wall, no two of them stand in
-/// the same place, the fires have company of an evening, and all are in by
+/// An evening: nobody is left pushing at a wall, no two of them stand in
+/// the same place, the fire has company, and all are in by
 /// midnight.
 #[test]
-fn a_day_among_the_neighbours_goes_smoothly() {
-    let mut game = island(5.0);
+fn an_evening_among_the_neighbours_goes_smoothly() {
+    let mut game = island(19.0);
     let fires: Vec<Vec2> = game.world.obstacles.iter().filter(|o| o.look == Look::Brazier).map(|o| o.centre.xz()).collect();
     assert_eq!(fires.len(), 1);
     let mut still = vec![(Vec2::ZERO, 0.0f32); game.people.len()];
@@ -63,8 +62,8 @@ fn a_day_among_the_neighbours_goes_smoothly() {
             }
         }
     }
-    assert!(company.iter().all(|&c| c >= 4), "round the fires of an evening: {company:?}");
-    assert!(talks > 20, "only {talks} had a talk all day");
+    assert!(company.iter().all(|&c| c >= 3), "round the fire of an evening: {company:?}");
+    assert!(talks > 5, "only {talks} had a talk all evening");
     let late: Vec<_> = game.people.iter().filter(|p| p.outdoors()).map(|p| p.name).collect();
     assert!(late.is_empty(), "still out at midnight: {late:?}");
 }

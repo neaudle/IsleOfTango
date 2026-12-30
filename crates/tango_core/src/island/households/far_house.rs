@@ -8,25 +8,12 @@
 use super::*;
 use crate::island::saltgrass::FAR_HOUSE;
 
-/// Down the beach from here to the last ground no tide covers.
-fn tideline(world: &World, x: f32) -> Option<Spot> {
-    let at = (0..120).map(|k| Vec2::new(x, 930.0 - k as f32)).take_while(|p| world.height(p.x, p.y) > 0.6).last()?;
-    clear_of_things(world, at, 0.8).then_some(Spot { at, face: 0.2, act: Act::Watch })
-}
-
 pub(super) fn household(world: &World) -> Vec<Resident> {
     let home = Home::named(world, FAR_HOUSE);
-    let beach = |along: [f32; 2]| along.into_iter().filter_map(|x| tideline(world, x)).collect::<Vec<_>>();
     vec![home.person(
         "Sorrel",
         build(Kind::Hare, 1.72, 0.94, 0.05, 0.35, [0x8a5a3a, 0xead8bc, 0x5a3826, 0x4a2c1c, 0x2f6a62, 0x4a4238], Extra::Scarf(0xe0a83a))
             .with_face(face(0x3f8f86, Marking::Blaze, 0xead8bc, Hair::Long, 0.25, 0.2, false))
             .wearing(Cut::Coat, 0xe8dcc0),
-        vec![
-            (hm(6.0, 0.0), 40.0, beach([2984.0, 2980.0])),
-            indoors(hm(9.0, 30.0)),
-            (hm(16.0, 0.0), 35.0, beach([2984.0, 2980.0])),
-            indoors(hm(19.0, 0.0)),
-        ],
     )]
 }

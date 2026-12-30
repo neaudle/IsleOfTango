@@ -9,7 +9,7 @@ use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::MARO;
-use tango_core::people::{self, Doing};
+use tango_core::people::{self, Act, Doing, Spot};
 use tango_core::rover::Controls;
 use tango_core::world::halls::{DOOR, SILL};
 use tango_core::world::{Look, World};
@@ -138,14 +138,11 @@ fn whoever_keeps_it_finds_the_door() {
     let mut game = crate::new_game();
     let hall = game.world.plots.halls[0];
     let inside = |g: &Game| hall.covers(g.people[MARO].at());
-    // Some time in the morning he is by the bench.
-    let found = (0..200).any(|k| {
-        game.clock = 3.0 * 86_400.0 + 7.0 * 3600.0 + k as f64 * 120.0;
-        people::settle(&mut game.people, &game.world, game.clock);
-        inside(&game)
-    });
-    assert!(found && matches!(game.people[MARO].doing, Doing::At(_)), "he is never in there");
-    // His next stop is out in the yard. It is a walk of some fifteen metres.
+    // He is in there, and has nothing more to be there for.
+    game.people[MARO].drawn = Some(Spot { at: hall.out(Vec2::ZERO), face: 0.0, act: Act::Stand });
+    people::settle(&mut game.people, &game.world, game.clock);
+    assert!(inside(&game) && matches!(game.people[MARO].doing, Doing::At(_)));
+    game.people[MARO].drawn = None;
     let mut out = None;
     for k in 0..(90 * 60) {
         game.tick(&IDLE, 1.0 / 60.0);

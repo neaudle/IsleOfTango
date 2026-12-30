@@ -30,6 +30,16 @@ fn who(game: &Game, name: &str) -> usize {
     game.people.iter().position(|p| p.name == name).unwrap()
 }
 
+/// It is their turn to go for one, and nobody else's.
+fn send(game: &mut Game, name: &str) -> usize {
+    for p in &mut game.people {
+        p.drawn = None;
+    }
+    let p = who(game, name);
+    game.people[p].drawn = island::stall_front(&game.world, SHOPPERS.iter().find(|s| s.0 == name).unwrap().2);
+    p
+}
+
 /// Go on until something is so. How long it took, s.
 fn until(game: &mut Game, most: f32, what: &str, seen: &mut Vec<Event>, so: impl Fn(&Game) -> bool) -> f32 {
     for k in 0..(most * 60.0) as usize {
@@ -49,7 +59,8 @@ fn at(game: &Game, item: usize) -> Whereabouts {
 /// Runa on her way home, some way from the stall.
 fn on_the_way(name: &str, tag: &str, hour: f64) -> (Game, usize, usize) {
     let mut game = day(hour);
-    let (p, c) = (who(&game, name), island::tagged(&game.items, tag).unwrap());
+    let (p, c) = (send(&mut game, name), island::tagged(&game.items, tag).unwrap());
+    people::settle(&mut game.people, &game.world, game.clock);
     until(&mut game, 20.0, "carrying it", &mut Vec::new(), |g| g.people[p].doing == Doing::Lugging);
     let from = game.people[p].at();
     until(&mut game, 20.0, "on the way", &mut Vec::new(), |g| g.people[p].at().distance(from) > 4.0 || g.people[p].carrying.is_none());
@@ -83,7 +94,7 @@ fn everybody_gets_their_cabbage_home_or_loses_it_trying() {
 fn trip(name: &str, hour: f64) -> (usize, Whereabouts) {
     let tag = SHOPPERS.iter().find(|s| s.0 == name).unwrap().1;
     let mut game = day(hour);
-    let (p, c) = (who(&game, name), island::tagged(&game.items, tag).unwrap());
+    let (p, c) = (send(&mut game, name), island::tagged(&game.items, tag).unwrap());
     let (mut drops, mut farthest, mut was, mut said) = (0, 0.0f32, Doing::Indoors, String::new());
     for k in 0..240 * 60 {
         game.tick(&IDLE, 1.0 / 60.0);

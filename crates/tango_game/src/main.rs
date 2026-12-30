@@ -121,7 +121,7 @@ fn main() {
         // them, let the rover settle on its springs, then hold the island
         // there for every view.
         let minute = game.clock;
-        tango_core::people::settle(&mut game.people, &game.world, minute);
+        game.gather();
         game.look_up();
         for _ in 0..120 {
             game.tick(&Controls::default(), 1.0 / 60.0);

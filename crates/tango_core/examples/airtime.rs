@@ -6,10 +6,9 @@
 //! real minutes from every other hour of a day, and says how the time went.
 
 use std::collections::BTreeMap;
-use tango_core::cinema::{Director, Framing, Scene, Subject};
+use tango_core::cinema::{Director, Scene, Subject};
 use tango_core::game::{DAY, Game};
 use tango_core::glam::Vec2;
-use tango_core::people;
 use tango_core::rover::Controls;
 
 type Tally = BTreeMap<String, usize>;
@@ -32,7 +31,7 @@ fn main() {
 fn watch(hour: u32, minutes: f32) -> (usize, Tally) {
     let mut game = Game::new(42);
     game.clock = 2.0 * DAY + hour as f64 * 3600.0;
-    people::settle(&mut game.people, &game.world, game.clock);
+    game.gather();
     // Out of the way, so nobody is waving at it.
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     let mut cinema = Director::new(&game);
@@ -45,9 +44,8 @@ fn watch(hour: u32, minutes: f32) -> (usize, Tally) {
             subjects.push(s.subject);
         }
         let what = match (s.scene, s.subject) {
-            (Scene::Room, Subject::Person(i)) => {
-                let place = if game.people[i].out_for_the_evening() { "pub" } else { "home" };
-                format!("{place}{}", if cinema.framing() == Some(Framing::Wide) { ", from outside" } else { "" })
+            (Scene::Room, Subject::Person(_)) => {
+                "home".into()
             }
             (Scene::Vista, _) => "scenery".into(),
             (_, Subject::Person(_)) => "people outdoors".into(),

@@ -11,7 +11,7 @@ use tango_core::game::events::PeopleEvent::{Bumped, Floored};
 use tango_core::game::Event;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::people::{Act, Doing, Plan, Resident, Spot, balance, heading_to};
+use tango_core::people::{Act, Doing, Resident, Spot, balance, heading_to};
 use tango_core::rover::Controls;
 use tango_core::world::{Look, Obstacle, Surface, World};
 
@@ -31,7 +31,7 @@ fn meet_on(world: World, name: &str, act: Act, off: Vec2, pace: f32) -> Game {
     let mut p = everybody().iter().find(|p| p.name == name).unwrap().clone();
     let mut game = Game::in_world(Arc::new(world), HERE + off, heading_to(-off));
     p.door = HERE + Vec2::new(40.0, 0.0);
-    p.day = vec![(0.0, Plan::Round { spots: vec![Spot { at: HERE, face: 0.0, act }], dwell: 600.0 })];
+    p.drawn = Some(Spot { at: HERE, face: 0.0, act });
     p.pos = Vec3::new(HERE.x, game.world.height(HERE.x, HERE.y), HERE.y);
     p.heading = 0.0;
     p.doing = Doing::Walking;
@@ -44,7 +44,7 @@ fn meet_on(world: World, name: &str, act: Act, off: Vec2, pace: f32) -> Game {
 }
 
 fn meet(name: &str, off: Vec2, pace: f32) -> Game {
-    meet_on(World::bench(Surface::Asphalt, 0.0, 0.0), name, Act::Mend, off, pace)
+    meet_on(World::bench(Surface::Asphalt, 0.0, 0.0), name, Act::Warm, off, pace)
 }
 
 #[derive(Debug, Default)]
@@ -135,7 +135,7 @@ fn a_wall_between_them_hides_it() {
     let at = HERE + AHEAD * 3.0;
     let floor = world.height(at.x, at.y);
     world.add_obstacle(Obstacle { look: Look::House, centre: Vec3::new(at.x, floor + 1.5, at.y), half: Vec3::new(4.0, 1.5, 0.3), yaw: 0.0, tint: 0 });
-    let mut game = meet_on(world, "Maro", Act::Mend, AHEAD * 7.0, 0.0);
+    let mut game = meet_on(world, "Maro", Act::Warm, AHEAD * 7.0, 0.0);
     let tale = watch(&mut game, IDLE, 4.0);
     assert!(tale.looked.is_none(), "{tale:?}");
 }

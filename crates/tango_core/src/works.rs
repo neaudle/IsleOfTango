@@ -137,6 +137,8 @@ impl Game {
         }
         self.works_timer = crate::hearth::BEAT;
         self.chores.clear();
+        // By day the builder comes out for a board that has turned up.
+        let day = self.light() > crate::game::DUSK;
         for work in &self.works {
             // One being nailed is not up until it has been let go of.
             let held = |i: usize| self.people.iter().any(|p| p.carrying == Some(i));
@@ -157,7 +159,7 @@ impl Game {
                 }
                 let (Some(who), Some(k)) = (who, next) else { continue };
                 if it.pos.xz().distance(work.centre) < NEARBY {
-                    self.chores.push(Chore { who, item: i, to: work.places[k], far: false });
+                    self.chores.push(Chore { who, item: i, to: work.places[k], far: day });
                 }
             }
         }

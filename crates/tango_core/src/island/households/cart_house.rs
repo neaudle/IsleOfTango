@@ -15,14 +15,12 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             build(Kind::Hare, 1.86, 1.0, 0.3, 0.35, [0x6f7f8c, 0xe8ecec, 0x46525c, 0x2f3a44, 0xc8553a, 0x3a4048], Extra::Apron(0x8a6a48))
                 .with_face(face(0xc87a30, Marking::Spots, 0x4c5a66, Hair::Long, 0.45, 0.1, false))
                 .wearing(Cut::Smock, 0xe8d8b0),
-            Vec::new(),
         ),
         home.person(
             "Tolle",
             build(Kind::Hare, 1.24, 0.92, 0.35, 0.0, [0x8c98a0, 0xf4f4ee, 0x5a666e, 0x3a4650, 0xe0a030, 0x4a4a54], Extra::Beanie(0xb8322a))
                 .with_face(face(0xc87a30, Marking::Blaze, 0xf4f4ee, Hair::Shag, 0.65, 0.2, false))
                 .wearing(Cut::Baggy, 0x2a78a8),
-            Vec::new(),
         )
         .young(),
     ]

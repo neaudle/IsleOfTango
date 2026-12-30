@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Football on the green. Whoever's day has them at a pitch (`Act::Football`)
-//! falls into two sides and plays with the ball that is really there. A kick
+//! Football on the green. While there is a ball there and light to see it by,
+//! the children come out to it (`Act::Football`). Whoever is there falls into two sides and plays with the ball that is really there. A kick
 //! gives it a speed; where it goes after that is up to the grass, the slope,
 //! the posts, somebody's shins and any rover in the way (`cargo/round.rs`).
 //!
@@ -55,6 +55,15 @@ const MISSED: f32 = 6.0;
 const FOUND: f64 = 20.0 * 3600.0;
 /// And if it only went down the hill.
 const STRAY: f64 = 3600.0;
+/// How many can play, and how many goals before they have had enough of it for
+/// a while, island seconds.
+const PLACES: usize = 6;
+const ENOUGH: u32 = 12;
+const TIRED: f64 = 3.0 * 3600.0;
+/// Nobody waits longer than this for a ball that has gone, s.
+const PATIENCE: f32 = 90.0;
+/// Hours of the day that children are let out to play.
+const OUT: f64 = 9.0;
 
 impl Pitch {
     /// Along the pitch and across it, from the middle.
@@ -132,6 +141,9 @@ pub struct Match {
     since: Option<f64>,
     /// The rover had it.
     robbed: bool,
+    /// They have had enough of it until then, and goals so far towards that.
+    tired: f64,
+    goals: u32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -142,7 +154,7 @@ pub struct Kickabouts {
 
 impl Kickabouts {
     pub fn new(world: &World) -> Kickabouts {
-        let fresh = |pitch| Match { pitch, ball: None, score: [0; 2], day: 0, rover_goals: 0, sides: Vec::new(), last: None, was: (Vec3::ZERO, Vec3::ZERO), quiet: 0.0, fuss: 0.0, restart: true, missing: 0.0, since: None, robbed: false };
+        let fresh = |pitch| Match { pitch, ball: None, score: [0; 2], day: 0, rover_goals: 0, sides: Vec::new(), last: None, was: (Vec3::ZERO, Vec3::ZERO), quiet: 0.0, fuss: 0.0, restart: true, missing: 0.0, since: None, robbed: false, tired: 0.0, goals: 0 };
         Kickabouts { all: crate::island::pitches(world).into_iter().map(fresh).collect() }
     }
 
@@ -168,6 +180,37 @@ impl Kickabouts {
             let Some(b) = m.ball else { continue };
             let had = aboard(items, b);
             m.follow(k, b, world, people, items, rover, had, clock, dt, events);
+        }
+        self.call(world, people, clock);
+    }
+
+    /// Draw the children out to a ball they could be playing with, and let
+    /// them go when there is no more of that to be had.
+    pub fn call(&mut self, world: &World, people: &mut [Resident], clock: f64) {
+        let day = clock.rem_euclid(86_400.0);
+        let light = day >= OUT * 3600.0 && crate::game::sun_height((day / 60.0) as f32) > crate::game::DUSK;
+        for m in &self.all {
+            let theirs = |p: &Resident| p.drawn.is_some_and(|s| s.act == Act::Football && s.at.distance(m.pitch.centre) < FAR);
+            if !light || clock < m.tired || m.missing > PATIENCE {
+                for p in people.iter_mut().filter(|p| theirs(p)) {
+                    p.drawn = None;
+                }
+                continue;
+            }
+            // Nobody sets out for one that is not there.
+            if m.lost() || people.iter().filter(|p| theirs(p)).count() >= PLACES {
+                continue;
+            }
+            for spot in (0..PLACES).filter_map(|k| crate::island::kick_off(world, k)) {
+                if people.iter().any(|p| p.drawn == Some(spot)) {
+                    continue;
+                }
+                let near = |p: &&mut Resident| p.door.distance(spot.at);
+                let free = people.iter_mut().filter(|p| p.young && p.drawn.is_none() && !p.sheltering && p.body.is_none());
+                if let Some(p) = free.min_by(|a, b| near(a).total_cmp(&near(b))) {
+                    p.drawn = Some(spot);
+                }
+            }
         }
     }
 }
@@ -268,6 +311,10 @@ impl Match {
         if end && under && !self.restart && !had {
             let side = if local.x > 0.0 { 0 } else { 1 };
             self.score[side] += 1;
+            self.goals += 1;
+            if self.goals >= ENOUGH {
+                (self.goals, self.tired) = (0, clock + TIRED);
+            }
             self.fuss = FUSS;
             self.restart = true;
             let ours = self.last == Some(Touch::Rover);
@@ -412,7 +459,7 @@ fn playing_at(p: &Resident, pitch: &Pitch) -> bool {
     (on_it(p) || p.doing == Doing::At(Act::Football) && !p.sheltering) && p.body.is_none() && p.at().distance(pitch.centre) < FAR + 6.0
 }
 
-/// One step of playing. `stays` is whether their day still has them here.
+/// One step of playing. `stays` is whether they still mean to be here.
 pub(super) fn step(p: &mut Resident, a: &mut Around, stays: bool, dt: f32) {
     let Some(mut go) = p.game.filter(|go| stays && go.ball < a.items.len()) else {
         // Called in, or nothing to play with.

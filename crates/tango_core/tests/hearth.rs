@@ -11,7 +11,7 @@ use tango_core::game::Game;
 use tango_core::game::save::{resume, snapshot};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::hearth::Site;
-use tango_core::people::{self, Doing};
+use tango_core::people::Doing;
 use tango_core::rover::Controls;
 use tango_core::tide;
 
@@ -19,7 +19,7 @@ fn at_hour(hour: f64) -> Game {
     let mut game = new_game();
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = (3.0 * 24.0 + hour) * 3600.0;
-    people::settle(&mut game.people, &game.world, game.clock);
+    game.gather();
     game
 }
 
@@ -99,11 +99,11 @@ fn somebody_goes_down_to_the_shore_for_more() {
 #[test]
 fn a_blaze_keeps_company_late_and_a_cold_barrel_has_none() {
     let company = |lengths: f32| {
-        let mut game = at_hour(21.0);
+        let mut game = at_hour(19.5);
         bare(&mut game);
         game.hearth.wood = lengths;
-        // Neighbours are already out for it, or are not.
-        wait(&mut game, 80.0);
+        // Two hours of the evening: they come out for it one by one, or do not.
+        wait(&mut game, 240.0);
         round_it(&game)
     };
     let (none, plenty) = std::thread::scope(|s| {

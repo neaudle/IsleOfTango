@@ -25,7 +25,7 @@ pub(super) const LOFT: &str = "Loft Row";
 const BRAE: &str = "Jetty Brae";
 const QUAY_STEPS: &str = "Quay Steps";
 const LOFT_STEPS: &str = "Loft Steps";
-/// The three streets people live on, the pub's first.
+/// The three streets people live on.
 pub(super) const STREETS: [&str; 3] = [MAIN, QUAY, LOFT];
 
 pub(super) const FAR_HOUSE: &str = "Far House";

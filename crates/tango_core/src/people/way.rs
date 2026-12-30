@@ -20,7 +20,7 @@ const FAR: f32 = 140.0;
 const PATIENCE: u32 = 6_000;
 /// What somebody likes to leave between themselves and a wall, over and
 /// above what they cannot do without, m.
-const ROOM: f32 = 0.18;
+const ROOM: f32 = 0.1;
 
 /// The room they make do with next to what they are working on, however
 /// wide a way they want for whatever is coming along behind.
@@ -61,7 +61,7 @@ pub(super) fn clear(world: &World, from: Vec2, to: Vec2, girth: f32) -> bool {
         let end = p.distance(from).min(p.distance(to));
         // A post is narrower than any water: the ground itself is slower to
         // ask about, and needs asking less often.
-        end < 0.12 || (free(world, p, if end < 0.9 { close(girth) } else { girth + 0.1 }) && (k % 4 != 0 || world.dry(p.x, p.y)))
+        end < 0.12 || (free(world, p, if end < 0.9 { close(girth) } else { girth + ROOM }) && (k % 4 != 0 || world.dry(p.x, p.y)))
     })
 }
 

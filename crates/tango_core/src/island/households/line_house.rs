@@ -8,31 +8,18 @@ use super::*;
 
 pub(super) fn household(world: &World) -> Vec<Resident> {
     let home = Home::named(world, "Line House");
-    let washing = Home::named(world, "Washing House");
     vec![
         home.person(
             "Marit",
             build(Kind::Canine, 1.98, 1.12, 0.52, 0.3, [0x5a4a42, 0xdccab4, 0x34291f, 0x7a3a2a, 0x5f8a5a, 0x3a3f48], Extra::Apron(0xc8a878))
                 .with_face(face(0x7ac070, Marking::Blaze, 0xdccab4, Hair::Shag, 0.35, 0.2, false))
                 .wearing(Cut::Overalls, 0xe0d0a0),
-            vec![
-                stall(world, "Marit",hm(15.0, 20.0)),
-                (hm(17.0, 50.0), 60.0, vec![washing.call(-1.0, Act::Sip)]),
-                indoors(hm(20.0, 20.0)),
-            ],
         ),
         home.person(
             "Pim",
             build(Kind::Canine, 1.3, 0.9, 0.6, 0.0, [0x7a665a, 0xecdcc8, 0x453830, 0x9a4a34, 0xd8b03a, 0x3f5a6a], Extra::Beanie(0xc84a3a))
                 .with_face(face(0x7ac070, Marking::Blaze, 0xecdcc8, Hair::Shag, 0.6, 0.4, true))
                 .wearing(Cut::Baggy, 0xf0ead8),
-            vec![
-                (hm(11.0, 30.0), 120.0, vec![football(world, 0)]),
-                indoors(hm(13.0, 20.0)),
-                (hm(14.0, 50.0), 130.0, vec![football(world, 0)]),
-                (hm(17.0, 0.0), 26.0, about(0)),
-                indoors(hm(19.0, 10.0)),
-            ],
         )
         .young(),
     ]

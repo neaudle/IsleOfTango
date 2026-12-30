@@ -14,6 +14,5 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
         build(Kind::Dragon, 2.0, 1.1, 0.5, 0.35, [0x4d6b5a, 0xd9d6b8, 0x2c3a33, 0x23312b, 0x1f3550, 0x2b2d30], Extra::Cap(0xe9e4d6))
             .with_face(face(0xf0b92e, Marking::Stripes, 0x26382f, Hair::Crest, 0.2, 0.9, true))
             .wearing(Cut::Coat, 0xd9ab3c),
-        Vec::new(),
     )]
 }

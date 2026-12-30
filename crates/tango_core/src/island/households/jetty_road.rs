@@ -15,22 +15,12 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             build(Kind::Canine, 2.0, 1.2, 0.5, 0.3, [0x6f7479, 0xe9e6df, 0x3a3d42, 0x2a2c30, 0xd06a2c, 0x2d3b46], Extra::Beanie(0xd9d2c0))
                 .with_face(face(0x8fd0d8, Marking::Mask, 0x43474c, Hair::Bare, 0.35, 0.0, true))
                 .wearing(Cut::Overalls, 0x2d3b46),
-            vec![
-                (hm(16.0, 40.0), 60.0, vec![fire(world, 4)]),
-                indoors(hm(19.0, 20.0)),
-            ],
         ),
         home.person(
             "Suzu",
             build(Kind::Canine, 1.78, 0.9, 0.62, 0.15, [0xe6e0d6, 0xfbf8f2, 0x8a8078, 0x9a6a86, 0x3f7a72, 0x4a4f58], Extra::Apron(0xe9dfc8))
                 .with_face(face(0xc06a8c, Marking::Spots, 0xb8aea2, Hair::Sweep, 0.45, 0.15, false))
                 .wearing(Cut::Smock, 0xd9b45a),
-            vec![
-                (hm(12.0, 0.0), 40.0, vec![fire(world, 1)]),
-                indoors(hm(13.0, 10.0)),
-                (hm(17.0, 0.0), 60.0, vec![fire(world, 5)]),
-                indoors(hm(20.0, 10.0)),
-            ],
         ),
     ]
 }

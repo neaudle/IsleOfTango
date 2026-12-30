@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Cabbages, and getting them home. There is a stall by the road above the
-//! steep end of each village. Whoever's day has them there (`Act::Shop`)
-//! picks theirs off it, carries it home in both arms and puts it on the
+//! steep end of the village. Whoever has none in goes up for one (`Act::Shop`),
+//! one of them at a time, picks theirs off it, carries it home in both arms and puts it on the
 //! kitchen table, and the stall is filled again in the night.
 //!
 //! A cabbage is round (`cargo/round.rs`). Now and then one gets out of
@@ -26,6 +26,8 @@ pub const SHOPPERS: [(&str, &str, usize); 4] = [("Gorm", "gorm-cabbage", 0), ("M
 
 /// The stall is filled again at this hour, seconds into the day.
 const RESTOCK: f64 = 5.0 * 3600.0;
+/// Hours of the day that anybody goes for one.
+const OPEN: std::ops::Range<f64> = 9.0..18.0;
 /// How often one gets away from somebody with a slope to cross.
 const SLIPS: f32 = 0.45;
 /// Steeper than this and it rolls off by itself, as a gradient.
@@ -163,7 +165,31 @@ impl Shopping {
             let (Some(k), Some(i)) = (c.item, c.who) else { continue };
             let had = aboard(items, k);
             c.follow(i, k, world, &mut people[i], &mut items[k], rover, had, clock, dt, events);
-            people[i].shopped = c.at != Whereabouts::Stall;
+        }
+        self.call(world, people, clock);
+    }
+
+    /// Send the next of them out for a cabbage, once the last is home.
+    pub fn call(&mut self, world: &World, people: &mut [Resident], clock: f64) {
+        let open = OPEN.contains(&(clock.rem_euclid(86_400.0) / 3600.0));
+        let going = |p: &Resident| p.drawn.is_some_and(|s| s.act == Act::Shop);
+        for c in &self.all {
+            if (!open || c.at != Whereabouts::Stall)
+                && let Some(p) = people.iter_mut().find(|p| p.name == c.name && going(p))
+            {
+                p.drawn = None;
+            }
+        }
+        if !open || people.iter().any(|p| going(p) || p.basket.is_some()) {
+            return;
+        }
+        for (c, (name, _, slot)) in self.all.iter().zip(SHOPPERS) {
+            if c.at == Whereabouts::Stall
+                && let Some(p) = people.iter_mut().find(|p| p.name == name && p.drawn.is_none() && !p.sheltering)
+            {
+                p.drawn = crate::island::stall_front(world, slot);
+                return;
+            }
         }
     }
 }
@@ -265,7 +291,7 @@ impl Purchase {
         if there && p.free() && gap < SPOTTED {
             p.basket = Some(Basket::of(k));
             p.doing = Doing::Chasing;
-        } else if there && awake && !p.outdoors() && !p.out_for_the_evening() && it.pos.xz().distance(p.door) < DOORSTEP && near < DOORSTEP {
+        } else if there && awake && !p.outdoors() && it.pos.xz().distance(p.door) < DOORSTEP && near < DOORSTEP {
             p.come_out(world);
             p.basket = Some(Basket::of(k));
             p.doing = Doing::Chasing;

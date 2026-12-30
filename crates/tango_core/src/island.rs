@@ -24,7 +24,7 @@ pub use residents::*;
 use crate::cargo::{Item, ItemKind};
 use lots::{House, clear_of_roads, streets};
 pub use lots::{Lots, lots};
-use crate::people::{Act, Build, Cut, Extra, Features, Hair, Kind, Marking, Resident, Spot, heading_to, taproom};
+use crate::people::{Act, Build, Cut, Extra, Features, Hair, Kind, Marking, Resident, Spot, heading_to};
 use crate::people::kickabout::{HALF, POST, Pitch, TALL};
 use crate::world::halls::Hall;
 use crate::world::{Bump, Crater, Finger, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Sign, Surface, Vale, World};
@@ -43,13 +43,6 @@ const CORNER: Vec2 = Vec2::new(2605.8, 2378.87);
 const FAR_HOUSE: Vec2 = Vec2::new(2966.0, 932.0);
 /// Whereabouts the evening fire is.
 const FIRE: Vec2 = Vec2::new(2612.0, 2372.0);
-
-/// The pub's front step, as a stop in somebody's day: they go in from it.
-fn inn_step(world: &World) -> Option<Spot> {
-    let ob = &world.obstacles[taproom::find(world)?];
-    let out = ob.dir_to_world(Vec3::Z).xz();
-    Some(Spot { at: ob.centre.xz() + out * (ob.half.z + 0.9), face: heading_to(-out), act: Act::Drink })
-}
 
 /// Something for the rover, waiting to be found.
 struct Find {
@@ -436,13 +429,6 @@ fn bench_in(hall: &Hall) -> Vec2 {
     Vec2::new(1.15 - hall.half.x, -1.4)
 }
 
-/// By the bench in the depot, looking out at the yard.
-fn in_the_depot(world: &World) -> Option<Spot> {
-    let hall = world.plots.halls.first()?;
-    let at = bench_in(hall) + Vec2::new(0.85, 0.6);
-    Some(Spot { at: hall.out(at), face: heading_to(hall.out(at + Vec2::X) - hall.out(at)), act: Act::Stand })
-}
-
 /// Houses, sheds and other solid things, stood on the finished ground.
 pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     let mut out: Vec<Obstacle> = lots.houses.iter().flat_map(|h| h.stood(world)).collect();
@@ -687,7 +673,7 @@ fn stall_place(world: &World, slot: usize) -> Option<Vec3> {
 
 /// In front of a stall by the cabbage in this place, with elbow room for
 /// whoever is there already.
-fn stall_front(world: &World, slot: usize) -> Option<Spot> {
+pub fn stall_front(world: &World, slot: usize) -> Option<Spot> {
     let ob = stall(world)?;
     let out = ob.dir_to_world(Vec3::Z).xz();
     let along = ob.dir_to_world(Vec3::X).xz() * 0.55 * (slot as f32 - 1.5);
@@ -707,7 +693,7 @@ pub fn pitches(world: &World) -> Vec<Pitch> {
 
 /// One of up to six places round the middle of a pitch, to stand until there
 /// are enough for a game (`people::kickabout`).
-fn kick_off(world: &World, place: usize) -> Option<Spot> {
+pub(crate) fn kick_off(world: &World, place: usize) -> Option<Spot> {
     let pitch = pitches(world).into_iter().next()?;
     let at = pitch.at(Vec2::from_angle((place as f32 + 0.5) * PI / 3.0) * 2.4);
     Some(Spot { at, face: heading_to(pitch.centre - at), act: Act::Football })
@@ -817,7 +803,7 @@ fn build(kind: Kind, height: f32, bulk: f32, tail: f32, lids: f32, colours: [u32
     Build { kind, height, bulk, tail, lids, fur, pale, paws, hair, top, legs, cut: Cut::Jumper, trim: pale, extra, face: Features { iris: 0x8a5a2c, marking: Marking::Plain, mark: hair, hair: Hair::Bare, rest: 0.1, wry: 0.0, fang: false } }
 }
 
-/// Who lives here and what their days look like.
+/// Who lives here.
 /// People with a part of their own to play are a file each under
 /// `island/residents/`, the rest of the neighbours a file to a house under
 /// `island/households/`.

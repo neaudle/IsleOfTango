@@ -9,7 +9,7 @@ use tango_core::game::events::UmbrellaEvent::{Saved, Sheltered};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::people::brolly::{Keeping, OWNERS};
-use tango_core::people::{self, Doing};
+use tango_core::people::{self, Act, Doing, Spot};
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
 use tango_core::island;
@@ -50,10 +50,21 @@ fn keeping(game: &Game, item: usize) -> Keeping {
     game.umbrellas.of(item).unwrap().at
 }
 
+/// Everybody with an umbrella has somewhere to be, down on the green.
+fn send(game: &mut Game) {
+    let green = island::pitches(&game.world)[0].centre;
+    for k in 0..OWNERS.len() {
+        let at = green + Vec2::new(-22.0 - 3.0 * k as f32, -4.0);
+        let p = owner(game, k).0;
+        game.people[p].drawn =Some(Spot { at, face: 0.0, act: Act::Stand });
+    }
+}
+
 /// Somebody walking along with theirs up.
 fn out_with_one(sky: Sky) -> (Game, usize, usize) {
     for hour in [9.0, 10.5, 12.0, 14.0, 15.5, 17.0] {
         let mut game = day(hour, sky);
+        send(&mut game);
         for _ in 0..40 * 60 {
             game.tick(&IDLE, 1.0 / 60.0);
             let found = (0..OWNERS.len()).map(|k| owner(&game, k)).find(|&(p, c)| {
@@ -86,6 +97,7 @@ fn they_stand_by_the_door_when_it_is_dry() {
 #[test]
 fn rain_has_them_out_and_everybody_else_in() {
     let mut game = day(12.0, rain(3.0));
+    send(&mut game);
     let mut out = std::collections::BTreeSet::new();
     for _ in 0..4 {
         for _ in 0..60 * 60 {
@@ -168,6 +180,11 @@ fn one_that_gets_away_is_run_after() {
 #[test]
 fn a_rover_in_the_way_is_thanked_and_kept_dry() {
     let (mut game, p, c) = out_with_one(rain(7.0));
+    // Nobody else about to see to the rover first.
+    for (_, q) in game.people.iter_mut().enumerate().filter(|(q, _)| *q != p) {
+        q.drawn = None;
+        q.doing = Doing::Indoors;
+    }
     let mut us = std::mem::take(&mut game.umbrellas);
     us.catch_out(&mut game.people[p], c, true);
     game.umbrellas = us;
@@ -192,26 +209,3 @@ fn a_rover_in_the_way_is_thanked_and_kept_dry() {
     assert!(kept > 10.0, "only {kept:.1} s of it");
 }
 
-#[test]
-fn they_are_left_outside_the_pub() {
-    let mut game = day(17.0, rain(3.0));
-    let mut row = std::collections::BTreeSet::new();
-    // An evening of it, at thirty island seconds to the second.
-    for _ in 0..8 * 60 {
-        for _ in 0..60 {
-            game.tick(&IDLE, 1.0 / 60.0);
-        }
-        for k in 0..OWNERS.len() {
-            let (p, c) = owner(&game, k);
-            let q = &game.people[p];
-            if q.out_for_the_evening() && !q.outdoors() && keeping(&game, c) == Keeping::Hand {
-                let at = game.items[c].pos;
-                assert_eq!(game.umbrellas.of(c).unwrap().up, 0.0);
-                assert!(at.xz().distance(q.at()) < 14.0, "{} left it at {at}, and is at {}", q.name, q.pos);
-                row.insert(q.name);
-            }
-        }
-    }
-    println!("in the row: {row:?}");
-    assert!(!row.is_empty(), "nobody took one to the pub");
-}
