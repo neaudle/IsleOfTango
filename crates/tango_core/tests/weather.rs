@@ -24,7 +24,6 @@ fn bench(surface: Surface, sky: Sky) -> Game {
 fn run(game: &mut Game, input: Controls, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {
         game.tick(&input, 1.0 / 60.0);
-        game.events.clear();
     }
 }
 

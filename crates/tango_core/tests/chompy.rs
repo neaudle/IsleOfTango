@@ -7,8 +7,7 @@
 use std::sync::Arc;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::chompy::{Balk, ROCK, Task, would_balk};
-use tango_core::game::events::CargoEvent::{Released, Took};
-use tango_core::game::{Event, Game};
+use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::rover::Controls;
 use tango_core::world::{Look, Obstacle, Surface, World};
@@ -87,7 +86,6 @@ fn it_puts_each_sort_of_thing_on_the_rack_and_leaves_what_is_too_heavy() {
         game.arm.chompy.start(Task::Lay(at));
         run(&mut game, 0.0, 2.5);
         assert!(game.arm.held.is_none() && game.aboard(i), "{kind:?} did not stay on the rack");
-        assert!(game.events.contains(&Event::Cargo(Took(i))) && game.events.contains(&Event::Cargo(Released(i))));
     }
     let mut game = yard(&[]);
     let i = put(&mut game, ItemKind::Parcel, 0.6, 0.0, 0.0);

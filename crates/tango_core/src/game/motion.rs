@@ -2,9 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use crate::game::events::CargoEvent::{FishedOut, Slipped, Took};
-use crate::game::events::MotionEvent::Knock;
-use super::{Event, Game};
+use super::Game;
 use crate::cargo::{self, Item};
 use crate::chompy::{self, Task};
 use crate::people::{Bearing, Resident};
@@ -56,8 +54,7 @@ impl Game {
         match chompy::step(&mut self.arm, &self.world, &self.rover, &self.items, STEP) {
             chompy::Does::Close => {
                 let after = self.arm.chompy.task;
-                if let Some(i) = self.arm.close(&mut self.items, &self.rover) {
-                    self.events.push(Event::Cargo(Took(i)));
+                if self.arm.close(&mut self.items, &self.rover).is_some() {
                     self.arm.chompy.start(Task::Draw);
                 } else {
                     // It got there, and there was nothing to close on.
@@ -77,9 +74,7 @@ impl Game {
 
     pub(super) fn move_rover_and_cargo(&mut self, input: &Controls) {
         cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP);
-        if let Some(i) = self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
-            self.events.push(Event::Cargo(Slipped(i)));
-        }
+        self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP);
         self.rover.step(&self.world, input, STEP, self.sky.wet);
         cargo::integrate(&mut self.items, STEP);
     }
@@ -103,17 +98,7 @@ impl Game {
                 if self.arm.held.is_some_and(|h| h.item == i) {
                     self.arm.open();
                 }
-                self.events.push(Event::Cargo(FishedOut(i)));
             }
-        }
-    }
-
-    pub(super) fn record_knocks(&mut self) {
-        let knock = self.rover.knock;
-        self.knock_quiet -= STEP;
-        if knock > 1.8 && self.knock_quiet <= 0.0 {
-            self.events.push(Event::Motion(Knock(knock)));
-            self.knock_quiet = 0.4;
         }
     }
 }

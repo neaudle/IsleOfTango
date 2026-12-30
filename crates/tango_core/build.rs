@@ -11,8 +11,6 @@ use std::path::Path;
 use std::{env, fs};
 
 fn main() {
-    // `game/events.rs`: each file is one feature's events, `cargo.rs` holding `CargoEvent`.
-    list("src/game/events", "rs", "events", |name, title, file| format!("{name} {title} {title}Event {file:?}"));
     // `island/residents.rs`: each file is one person, `maro.rs` being `MARO`.
     list("src/island/residents", "rs", "residents", |name, _, file| format!("{name} {} {file:?}", name.to_uppercase()));
     // `island/households.rs`: each file is everybody under one roof.

@@ -5,10 +5,9 @@
 //! Loose cargo: riding, shoved, stacked and lost.
 
 use crate::shared_island as island;
-use tango_core::game::events::CargoEvent::FishedOut;
 use std::sync::Arc;
 use tango_core::cargo::{self, Item, ItemKind};
-use tango_core::game::{Event, Game};
+use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec2, Vec3};
 use tango_core::island;
 use tango_core::rover::Controls;
@@ -180,7 +179,6 @@ fn a_thing_lost_in_the_sea_is_fished_out_and_put_back() {
     game.items[parcel].pos = Vec3::new(2644.0, 1.0, 2600.0);
     game.items[parcel].wake();
     run(&mut game, idle(), 14.0);
-    assert!(game.events.contains(&Event::Cargo(FishedOut(parcel))));
     assert!(game.items[parcel].pos.distance(home) < 0.1);
 }
 

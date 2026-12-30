@@ -7,42 +7,34 @@
 //! and answered by whoever was placed to see.
 
 use crate::shared_island as island;
-use tango_core::game::events::PeopleEvent::Answered;
-use tango_core::game::{Event, Game};
+use tango_core::game::Game;
 use tango_core::gesture::Gesture;
 use tango_core::glam::Vec2;
 use tango_core::island;
-use tango_core::people::{self, Act, Answer, Spot};
+use tango_core::people::{self, Act, Spot};
 use tango_core::rover::Controls;
 
-fn run(game: &mut Game, input: Controls, seconds: f32) -> Vec<Event> {
-    let mut seen = Vec::new();
+fn run(game: &mut Game, input: Controls, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {
         game.tick(&input, 1.0 / 60.0);
-        seen.append(&mut game.events);
     }
-    seen
 }
 
 /// Work the controls as a driver's hands would, then let go and wait.
-fn make(game: &mut Game, gesture: Gesture) -> Vec<Event> {
-    let mut seen = Vec::new();
+fn make(game: &mut Game, gesture: Gesture) {
     let mut t = 0.0;
     while let Some(input) = gesture.hands(t) {
         game.tick(&input, 1.0 / 60.0);
-        seen.append(&mut game.events);
         t += 1.0 / 60.0;
     }
-    seen.extend(run(game, Controls::default(), 2.0));
-    seen
+    run(game, Controls::default(), 0.5);
 }
 
-fn flash(game: &mut Game) -> Vec<Event> {
+fn flash(game: &mut Game) {
     game.toggle_lights();
-    let mut seen = run(game, Controls::default(), 0.25);
+    run(game, Controls::default(), 0.25);
     game.toggle_lights();
-    seen.extend(run(game, Controls::default(), 2.0));
-    seen
+    run(game, Controls::default(), 0.5);
 }
 
 fn who(game: &Game, name: &str) -> usize {
@@ -68,34 +60,33 @@ fn a_rocked_rover_gets_a_nod() {
     // Side on to Tove: a body can be read from any side.
     let (mut game, tove) = beside("Tove", Vec2::new(4.0, 0.0), 1.57);
     let from = game.rover.pos;
-    let seen = make(&mut game, Gesture::Nod);
+    make(&mut game, Gesture::Nod);
     assert_eq!(game.body.last().map(|(g, _)| g), Some(Gesture::Nod));
-    assert!(seen.contains(&Event::People(Answered(tove, Answer::Nod))), "{seen:?}");
+    assert!(game.people[tove].nod > 0.0);
     assert!(game.rover.pos.distance(from) < 0.8, "a nod stays on the spot: it went {} m", game.rover.pos.distance(from));
 }
 
 #[test]
 fn a_wiggle_gets_a_wave_from_across_the_yard() {
     let (mut game, tove) = beside("Tove", Vec2::new(10.5, 0.0), 1.57);
-    let seen = make(&mut game, Gesture::Wiggle);
+    make(&mut game, Gesture::Wiggle);
     assert_eq!(game.body.last().map(|(g, _)| g), Some(Gesture::Wiggle));
-    assert!(seen.contains(&Event::People(Answered(tove, Answer::Wave))), "{seen:?}");
+    assert!(game.people[tove].wave > 0.0);
 }
 
 #[test]
 fn blinked_lamps_carry_down_the_road_but_only_ahead() {
     let (mut game, tove) = beside("Tove", Vec2::new(30.0, 0.0), 0.0);
-    let seen = flash(&mut game);
+    flash(&mut game);
     assert_eq!(game.body.last().map(|(g, _)| g), Some(Gesture::Flash));
-    assert!(seen.contains(&Event::People(Answered(tove, Answer::Wave))), "{seen:?}");
-    assert!(game.people[tove].wave > 0.0 || seen.len() > 0);
+    assert!(game.people[tove].wave > 0.0);
     assert_eq!(game.lights_asked(), false, "two flicks leave the switch where it was");
 
     // Tail on to her, she is not in the beam. Anybody further along may be.
     let (mut game, tove) = beside("Tove", Vec2::new(30.0, 0.0), 3.14);
-    let seen = flash(&mut game);
+    flash(&mut game);
     assert_eq!(game.body.last().map(|(g, _)| g), Some(Gesture::Flash));
-    assert!(!seen.iter().any(|e| matches!(e, Event::People(Answered(who, _)) if *who == tove)), "{seen:?}");
+    assert_eq!(game.people[tove].wave, 0.0);
 }
 
 #[test]

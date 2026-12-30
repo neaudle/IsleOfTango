@@ -6,12 +6,11 @@
 //! its lamps, and of the state they see it in, and how they let it know.
 
 use super::*;
-use crate::game::events::PeopleEvent::Answered;
 use crate::gesture::BODY_RANGE;
 
 /// What somebody does about a rover that hails them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Answer {
+enum Answer {
     Wave,
     Nod,
 }
@@ -21,7 +20,7 @@ const ANSWER: f32 = 2.4;
 
 impl Resident {
     /// A nod can travel with a job. Only stop and face the rover when free.
-    fn answer(&mut self, me: usize, answer: Answer, events: &mut Vec<Event>) {
+    fn answer(&mut self, answer: Answer) {
         match answer {
             Answer::Wave => self.wave = 1.8,
             Answer::Nod => self.nod = 1.4,
@@ -30,7 +29,6 @@ impl Resident {
             self.doing = Doing::Answering(0.0);
             self.on_way = 0.0;
         }
-        events.push(Event::People(Answered(me, answer)));
     }
 }
 
@@ -44,7 +42,7 @@ pub(super) fn greet(p: &mut Resident, clock: f64) {
 }
 
 /// Take in whatever the rover is saying, and make up their mind about it.
-pub(super) fn attend(p: &mut Resident, me: usize, a: &Around, events: &mut Vec<Event>) {
+pub(super) fn attend(p: &mut Resident, a: &Around) {
     // Acknowledge a greeting on the way to or from a handoff. Leave
     // the hands and the route alone, and concentrate during the lift.
     let on_job = matches!(p.doing, Doing::Fetching | Doing::Carrying | Doing::ToRover);
@@ -61,9 +59,8 @@ pub(super) fn attend(p: &mut Resident, me: usize, a: &Around, events: &mut Vec<E
     if far && answer == Answer::Wave {
         p.wave = 1.8;
         p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
-        events.push(Event::People(Answered(me, answer)));
     } else {
-        p.answer(me, answer, events);
+        p.answer(answer);
     }
 }
 

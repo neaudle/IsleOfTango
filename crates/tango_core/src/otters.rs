@@ -13,8 +13,6 @@
 //!
 //! They are wild. Nobody keeps them, and nothing they do is for the driver.
 
-use crate::game::Event;
-use crate::game::events::OttersEvent::Came;
 use crate::gesture::Gesture;
 use crate::people::heading_to;
 use crate::rover::Rover;
@@ -153,7 +151,7 @@ impl Otters {
             .unwrap_or(self.cove.middle)
     }
 
-    pub fn step(&mut self, world: &World, rover: &Rover, gesture: Option<(Gesture, u32)>, night: bool, dt: f32, events: &mut Vec<Event>) {
+    pub fn step(&mut self, world: &World, rover: &Rover, gesture: Option<(Gesture, u32)>, night: bool, dt: f32) {
         self.cove.level = world.tide();
         let rover_at = rover.pos.xz();
         let gap = rover_at.distance(self.cove.middle);
@@ -210,7 +208,6 @@ impl Otters {
                         (o.doing, o.left) = if visiting { (Doing::Watching, STARE) } else { (Doing::Resting, 6.0 + 8.0 * long) };
                         if visiting && !self.came {
                             self.came = true;
-                            events.push(Event::Otters(Came));
                         }
                     }
                 }

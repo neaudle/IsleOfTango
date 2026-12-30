@@ -35,13 +35,12 @@ fn main() {
         let mut previous: Vec<_> = game.people.iter().map(|p| sample(&game, p)).collect();
         let mut ashore = [0.0f32; 2];
         let mut doors = 0;
-        let mut events = Vec::new();
         let mut took = Vec::new();
         for k in 0..(60.0 / STEP) as u32 {
             game.clock += STEP as f64 * TIME_RATE;
             let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, gesture: None, chores: &[], bogged: 0.0 };
             let start = Instant::now();
-            people::step(&mut game.people, around, STEP, &mut events);
+            people::step(&mut game.people, around, STEP);
             took.push(start.elapsed().as_secs_f64() * 1000.0);
             // Sample the picture at 60 Hz, outside the timed section.
             if k % 4 == 3 {

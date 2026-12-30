@@ -6,8 +6,7 @@
 //! enough to see it: they come round behind and push while it tries.
 
 use std::sync::Arc;
-use tango_core::game::events::PeopleEvent::Pushed;
-use tango_core::game::{Event, Game};
+use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::people::{Act, Doing, Spot};
@@ -42,13 +41,10 @@ fn bank_facing(offset: Vec2, heading: f32) -> Game {
     game
 }
 
-fn run(game: &mut Game, input: Controls, seconds: f32) -> Vec<Event> {
-    let mut seen = Vec::new();
+fn run(game: &mut Game, input: Controls, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {
         game.tick(&input, 1.0 / 60.0);
-        seen.append(&mut game.events);
     }
-    seen
 }
 
 #[test]
@@ -63,10 +59,9 @@ fn a_neighbour_pushes_a_bogged_rover_up_the_bank_while_it_tries() {
     // With Tove standing off to one side, she comes round to the tail.
     let mut game = bank(Vec2::new(5.0, 2.0));
     let from = game.rover.pos;
-    let mut seen = Vec::new();
     let (mut hands_on, mut leant) = (false, 0.0f32);
     for _ in 0..40 {
-        seen.extend(run(&mut game, GO, 0.5));
+        run(&mut game, GO, 0.5);
         let p = &game.people[0];
         if let Doing::Pushing(_) = p.doing {
             hands_on = true;
@@ -78,13 +73,12 @@ fn a_neighbour_pushes_a_bogged_rover_up_the_bank_while_it_tries() {
                 assert!(hands.distance(game.rover.pos) < 0.5, "her hands are not on it");
             }
         }
-        if seen.contains(&Event::People(Pushed(0))) {
+        if hands_on && !matches!(p.doing, Doing::Pushing(_)) {
             break;
         }
     }
     let made = from.z - game.rover.pos.z;
     assert!(hands_on, "nobody came: {:?}", game.people[0].doing);
-    assert!(seen.contains(&Event::People(Pushed(0))), "she never got it moving: {made} m, {:?}", game.people[0].doing);
     assert!(made > 3.0 && made > made_alone + 2.5, "the push should take it up the bank: {made} m against {made_alone} m");
     assert!(leant > 0.3, "she has to lean into it: {leant}");
     assert!(!game.rover.tipped(), "a push is not a throw");
@@ -96,20 +90,21 @@ fn a_neighbour_pushes_a_bogged_rover_up_the_bank_while_it_tries() {
 fn backing_up_the_bank_brings_her_round_to_the_nose() {
     let mut game = bank_facing(Vec2::new(-4.0, -3.0), std::f32::consts::PI);
     let from = game.rover.pos;
-    let mut seen = Vec::new();
+    let mut hands_on = false;
     for _ in 0..70 {
-        seen.extend(run(&mut game, BACK, 0.5));
+        run(&mut game, BACK, 0.5);
         let p = &game.people[0];
         if let Doing::Pushing(_) = p.doing {
+            hands_on = true;
             let ahead = (p.at() - game.rover.pos.xz()).dot(game.rover.forward().xz());
             assert!(ahead > 0.3, "she should be at the nose: {ahead}");
         }
-        if seen.contains(&Event::People(Pushed(0))) {
+        if hands_on && !matches!(p.doing, Doing::Pushing(_)) {
             break;
         }
     }
     let made = from.z - game.rover.pos.z;
-    assert!(seen.contains(&Event::People(Pushed(0))) && made > 3.0, "backwards up the bank: {made} m, {:?}", game.people[0].doing);
+    assert!(hands_on && made > 3.0, "backwards up the bank: {made} m, {:?}", game.people[0].doing);
 }
 
 #[test]
@@ -124,10 +119,9 @@ fn she_only_pushes_while_the_driver_is_trying() {
     }
     assert!(matches!(game.people[0].doing, Doing::Pushing(_)), "{:?}", game.people[0].doing);
     let at = game.rover.pos;
-    let seen = run(&mut game, Controls { handbrake: true, ..IDLE }, 4.0);
+    run(&mut game, Controls { handbrake: true, ..IDLE }, 4.0);
     assert!(!matches!(game.people[0].doing, Doing::Pushing(_) | Doing::ToPush), "she is still leaning on a parked machine");
     assert!(at.distance(game.rover.pos) < 0.5, "she pushed a rover that was not trying: {}", at.distance(game.rover.pos));
-    assert!(!seen.contains(&Event::People(Pushed(0))));
 
     // A rover rolling freely is nobody's business.
     let mut game = bank(Vec2::new(4.0, 2.0));

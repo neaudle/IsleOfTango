@@ -6,16 +6,12 @@
 //! tools feed it the same controls with no window at all.
 
 mod community;
-pub mod events;
-pub use events::Event;
 mod fitting;
 mod motion;
 mod tracks;
 pub mod save;
 pub mod wait;
 
-use crate::game::events::CargoEvent::Released;
-use crate::game::events::MotionEvent::Recovered;
 use crate::arm::Arm;
 use crate::cargo::{Item, ItemKind};
 use crate::island;
@@ -61,8 +57,6 @@ pub struct Game {
     pub people: Vec<Resident>,
     /// Island time in seconds since midnight of day 0.
     pub clock: f64,
-    #[serde(skip)]
-    pub events: Vec<Event>,
     /// What the rover is saying with its body and its lamps.
     pub body: crate::gesture::Body,
     /// What there is for anybody to carry about right now.
@@ -79,7 +73,6 @@ pub struct Game {
     pub sky: Sky,
     carry: f32,
     survey_timer: f32,
-    knock_quiet: f32,
     /// Seconds the rover has been lying over.
     over: f32,
     /// Seconds it has spent spinning its wheels and getting nowhere.
@@ -125,11 +118,9 @@ impl Game {
             world,
             rover,
             clock,
-            events: Vec::new(),
             body: Default::default(),
             carry: 0.0,
             survey_timer: 0.0,
-            knock_quiet: 0.0,
         };
         // A bare proving ground keeps its dry day: weather belongs to the island.
         if !lived_in {
@@ -165,11 +156,7 @@ impl Game {
 
     /// Open the claw.
     pub fn claw_open(&mut self) -> Option<usize> {
-        let dropped = self.arm.open();
-        if let Some(i) = dropped {
-            self.events.push(Event::Cargo(Released(i)));
-        }
-        dropped
+        self.arm.open()
     }
 
     pub fn parked(&self) -> bool {
@@ -287,7 +274,6 @@ impl Game {
             self.survey_timer = 0.0;
             self.look_up();
         }
-        self.record_knocks();
         if survey {
             self.mend_ground();
         }
@@ -302,7 +288,6 @@ impl Game {
         self.sky = self.sky_at(at);
         self.arm.open();
         self.set_rover(at, heading);
-        self.events.push(Event::Motion(Recovered));
     }
 
     /// Put the rover somewhere on purpose (tools and tests, not play).

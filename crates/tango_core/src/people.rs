@@ -10,10 +10,8 @@
 //! Nothing here knows about the player. A resident with a use for a thing
 //! takes it when it comes within reach, however it got there.
 
-use crate::game::events::PeopleEvent::Bumped;
 use crate::arm::Arm;
 use crate::cargo::Item;
-use crate::game::Event;
 use crate::gesture::Gesture;
 use crate::rover::Rover;
 use crate::world::World;
@@ -36,7 +34,6 @@ pub mod shopping;
 mod way;
 mod young;
 use way::path;
-pub use answers::Answer;
 pub use build::{Build, Cut, Extra, Features, Hair, Kind, Marking};
 pub use carry::{Chore, Put};
 pub use company::Talk;
@@ -243,8 +240,6 @@ pub struct Resident {
     pub brolly: Option<brolly::Brolly>,
     pub(crate) keeps_brolly: bool,
     pub(crate) rain: f32,
-    /// A rover shook it out of their arms.
-    pub(crate) jolted: bool,
     /// Where all of them has got to, while they are not in charge of it.
     pub body: Option<balance::Body>,
     /// What they go on with if they keep their feet.
@@ -326,7 +321,6 @@ impl Resident {
             brolly: None,
             keeps_brolly: false,
             rain: 0.0,
-            jolted: false,
             body: None,
             after: None,
             talk: None,
@@ -463,7 +457,7 @@ pub struct Around<'a> {
 
 /// One step of everybody's life. Whatever has hold of somebody this instant
 /// has a file of its own beside this one; here is only who gets asked first.
-pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Event>) {
+pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     help::call(people, &a);
     pace::share(people, &a, dt);
     // Somebody on the ground is worth looking up for.
@@ -515,7 +509,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
             let fine = (dt / crate::rover::STEP).round().max(1.0);
             for _ in 0..fine as u32 {
                 if balance::loose(p) {
-                    balance::step(p, i, a.world, &mut [&mut *a.rover], a.items, dt / fine, events);
+                    balance::step(p, a.world, &mut [&mut *a.rover], a.items, dt / fine);
                 }
             }
             continue;
@@ -541,7 +535,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
         if watching && near < 8.5 && p.free() {
             answers::greet(p, a.clock);
         }
-        answers::attend(p, i, &a, events);
+        answers::attend(p, &a);
         // Flag it down.
         if coming && p.noticed() && p.free() {
             p.gaze = Some(face);
@@ -560,18 +554,18 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
         }
         let crouch = match p.doing {
             Doing::Indoors | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => 0.0,
-            Doing::ToPeer | Doing::Peering(_) | Doing::Scattering(_) | Doing::Racing(_) => young::step(p, i, &mut a, dt, events),
+            Doing::ToPeer | Doing::Peering(_) | Doing::Scattering(_) | Doing::Racing(_) => young::step(p, &mut a, dt),
             Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) => {
                 let stays = matches!(p.wanted(), Target::Spot(s) if s.act == Act::Football);
                 kickabout::step(p, &mut a, stays, dt);
                 0.0
             }
-            Doing::Fetching | Doing::Lifting(_) | Doing::Carrying | Doing::Setting(_) => carry::step(p, i, &mut a, dt, events),
+            Doing::Fetching | Doing::Lifting(_) | Doing::Carrying | Doing::Setting(_) => carry::step(p, &mut a, dt),
             Doing::ToRover | Doing::Righting(_) | Doing::ToPush | Doing::Pushing(_) => {
-                help::step(p, i, &mut a, dt, events)
+                help::step(p, &mut a, dt)
             }
             Doing::Choosing(_) | Doing::Lugging | Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) | Doing::Puffing(_) => shopping::step(p, &mut a, dt),
-            Doing::Wrestling(_) | Doing::Shielding(_) => brolly::step(p, i, &mut a, dt, events),
+            Doing::Wrestling(_) | Doing::Shielding(_) => brolly::step(p, &mut a, dt),
             Doing::Walking | Doing::At(_) => {
                 if p.basket.is_some() {
                     shopping::resume(p);
@@ -625,7 +619,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
         if help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) {
             continue;
         }
-        if level && near < reach + p.speed && !balance::strike(p, i, a.world, a.rover, balance::Culprit::Player, events) {
+        if level && near < reach + p.speed && !balance::strike(p, a.world, a.rover, balance::Culprit::Player) {
             notice::mind(p, a.world, a.rover, notice::ready(p), dt);
         }
         if flying {

@@ -128,7 +128,6 @@ fn main() {
             game.tick(&Controls::default(), 1.0 / 60.0);
         }
         game.clock = minute;
-        game.events.clear();
     }
     let play = if let Some(mode) = saved_view {
         Play::loaded(game, mode, windowless)

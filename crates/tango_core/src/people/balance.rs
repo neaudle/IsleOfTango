@@ -19,13 +19,10 @@
 
 use super::*;
 use crate::cargo::{Solid, rover_solids};
-use crate::game::events::PeopleEvent::Floored;
 use crate::rover::GRAVITY;
 
 /// How fast something has to be coming at their feet to take them off balance, m/s.
 pub const NUDGE: f32 = 0.9;
-/// And to be worth writing down afterwards.
-const KNOCK: f32 = 2.2;
 /// How high their weight is, as a share of their height.
 const MIDDLE: f32 = 0.56;
 /// Past this much lean, as a share of their height, no step will save it.
@@ -239,7 +236,7 @@ fn underfoot(rover: &Rover, foot: Vec3, room: f32) -> Option<(Vec2, f32)> {
 }
 
 /// Something on wheels has run into their feet. True if it took them off balance.
-pub(super) fn strike(p: &mut Resident, me: usize, world: &World, rover: &Rover, by: Culprit, events: &mut Vec<Event>) -> bool {
+pub(super) fn strike(p: &mut Resident, world: &World, rover: &Rover, by: Culprit) -> bool {
     if !standing(p) {
         return false;
     }
@@ -250,21 +247,9 @@ pub(super) fn strike(p: &mut Resident, me: usize, world: &World, rover: &Rover, 
     if closing < NUDGE {
         return false;
     }
-    p.jolted = false;
-    if by == Culprit::Player {
-        blame(p, me, closing, events);
-    }
     let going = dir(p.heading) * p.speed;
     unbalance(p, world, Vec2::ZERO, going, by);
     true
-}
-
-/// The player's rover has run into their feet at `closing` m/s.
-fn blame(p: &mut Resident, me: usize, closing: f32, events: &mut Vec<Event>) {
-    p.jolted = true;
-    if closing > KNOCK {
-        events.push(Event::People(Bumped(me)));
-    }
 }
 
 /// A swung crate, something dropped: anything loose and
@@ -301,7 +286,7 @@ pub(super) fn pelted(p: &mut Resident, world: &World, items: &mut [Item]) {
 
 /// One step of being off balance, on the ground or on the way up. `movers`
 /// are the rovers about, the player's first.
-pub(super) fn step(p: &mut Resident, me: usize, world: &World, movers: &mut [&mut Rover], items: &mut [Item], dt: f32, events: &mut Vec<Event>) {
+pub(super) fn step(p: &mut Resident, world: &World, movers: &mut [&mut Rover], items: &mut [Item], dt: f32) {
     let Some(mut b) = p.body else {
         p.doing = Doing::Pause(0.0);
         return;
@@ -320,7 +305,6 @@ pub(super) fn step(p: &mut Resident, me: usize, world: &World, movers: &mut [&mu
                 let closing = b.at[FEET..].iter().filter_map(hit).fold(0.0, f32::max);
                 if closing > NUDGE {
                     b.by = Culprit::Player;
-                    blame(p, me, closing, events);
                 }
             }
             if reel(p, &mut b, world, movers, t, dt) {
@@ -333,9 +317,6 @@ pub(super) fn step(p: &mut Resident, me: usize, world: &World, movers: &mut [&mu
                 p.job = None;
                 p.after = None;
                 b.still = 0.0;
-                if b.by == Culprit::Player {
-                    events.push(Event::People(Floored(me)));
-                }
                 Doing::Sprawled(0.0)
             } else if b.still > 0.35 {
                 p.body = None;

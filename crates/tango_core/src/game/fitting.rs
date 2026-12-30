@@ -6,7 +6,6 @@
 
 use super::Game;
 use crate::chompy::Task;
-use crate::game::events::{CargoEvent, Event};
 use crate::island;
 use crate::rover::RoverSpec;
 use crate::rover::parts::{self, Slot};
@@ -48,7 +47,6 @@ impl Game {
         (self.items[item].fitted, self.items[item].carried) = (true, true);
         self.rover.spec = RoverSpec::with(parts::fitted(&self.items).map(|(_, kind)| kind));
         self.rover.stir();
-        self.events.push(Event::Cargo(CargoEvent::Fitted(item)));
         old
     }
 

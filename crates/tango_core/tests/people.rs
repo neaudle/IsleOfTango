@@ -6,8 +6,7 @@
 //! happens when the rover gets in their way or ends up on its side.
 
 use crate::shared_island as island;
-use tango_core::game::events::PeopleEvent::{Bumped, Righted};
-use tango_core::game::{Event, Game};
+use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::people::{self, Act, Doing, Spot};
@@ -23,13 +22,10 @@ fn game_at(at: Vec2, heading: f32) -> Game {
     game
 }
 
-fn run(game: &mut Game, input: Controls, seconds: f32) -> Vec<Event> {
-    let mut seen = Vec::new();
+fn run(game: &mut Game, input: Controls, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {
         game.tick(&input, 1.0 / 60.0);
-        seen.append(&mut game.events);
     }
-    seen
 }
 
 fn who(game: &Game, name: &str) -> usize {
@@ -46,11 +42,9 @@ fn nobody_out_for_a_reason_of_their_own_walks_through_anything() {
     game.gather();
     assert!(game.people.iter().all(|p| p.doing == Doing::Indoors), "everyone is at home before there is anything to go out for");
     let mut played = vec![false; game.people.len()];
-    let mut events = Vec::new();
     let dt = 1.0 / 20.0;
     while game.clock < 13.0 * 3600.0 {
         game.tick(&Default::default(), dt);
-        events.append(&mut game.events);
         for (i, p) in game.people.iter().enumerate() {
             played[i] |= p.doing == Doing::Football;
             if !p.outdoors() {
@@ -72,7 +66,6 @@ fn nobody_out_for_a_reason_of_their_own_walks_through_anything() {
     }
     let went = played.iter().filter(|p| **p).count();
     assert!(went >= 4, "{went} went out to the ball");
-    assert!(!events.iter().any(|e| matches!(e, Event::People(_))), "nothing involved the rover: {events:?}");
 }
 
 #[test]
@@ -87,17 +80,14 @@ fn an_islander_stops_a_rover_and_is_none_the_worse() {
     game.place_rover(from, std::f32::consts::FRAC_PI_2);
     game.rover.vel = Vec3::new(5.0, 0.0, 0.0);
     let mut closest = f32::MAX;
-    let mut seen = Vec::new();
     for _ in 0..60 * 4 {
         game.tick(&Controls { throttle: 1.0, ..Default::default() }, 1.0 / 60.0);
-        seen.append(&mut game.events);
         closest = closest.min(game.rover.pos.xz().distance(game.people[maro].at()));
     }
     assert!(closest > 0.2, "the rover went through him ({closest:.2} m)");
     let p = &game.people[maro];
     assert!(p.outdoors() && p.at().distance(stood) < 4.0, "he was carried off to {}", p.at());
     assert!(p.pos.is_finite() && game.rover.pos.is_finite());
-    assert!(seen.contains(&Event::People(Bumped(maro))) || closest > 0.6, "he neither got out of the way nor noticed: {seen:?}");
 }
 
 #[test]
@@ -113,8 +103,7 @@ fn a_neighbour_tips_a_fallen_rover_back_onto_its_wheels() {
     game.rover.pos.y += 0.1;
     run(&mut game, Controls::default(), 1.0);
     assert!(game.rover.tipped());
-    let seen = run(&mut game, Controls::default(), 18.0);
-    assert!(seen.contains(&Event::People(Righted(maro))), "{:?} {seen:?}", game.people[maro].doing);
+    run(&mut game, Controls::default(), 18.0);
     assert!(!game.rover.tipped() && game.rover.grounded_wheels() >= 3);
     // And then he goes back to what he was doing.
     run(&mut game, Controls::default(), 12.0);

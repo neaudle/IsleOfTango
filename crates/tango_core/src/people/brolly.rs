@@ -20,7 +20,6 @@
 
 use super::*;
 use crate::game::TIME_RATE;
-use crate::game::events::UmbrellaEvent::{Saved, Sheltered};
 use crate::weather::Weather;
 
 /// Who keeps one, and the tag on it.
@@ -197,7 +196,7 @@ impl Umbrellas {
     /// Keep up with every umbrella for a step. `aboard` is whether the rover
     /// has hold of a thing.
     #[allow(clippy::too_many_arguments)]
-    pub fn step(&mut self, world: &World, weather: &Weather, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, clock: f64, dt: f32, events: &mut Vec<Event>) {
+    pub fn step(&mut self, world: &World, weather: &Weather, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, clock: f64, dt: f32) {
         let air = Blowing { weather, wind: weather.wind(clock), clock, dt };
         let lens = young::lens(rover);
         let mut shielded = people.iter().any(|p| matches!(p.doing, Doing::Shielding(_)));
@@ -212,7 +211,7 @@ impl Umbrellas {
             let had = aboard(items, k);
             // Whoever they are standing talking to gets half of it.
             let friend = people[i].talk.filter(|t| !t.passing).and_then(|t| people.get(t.with)).filter(|q| q.brolly.is_none() && q.outdoors()).map(|q| q.at());
-            u.follow(i, k, world, &mut people[i], friend, &mut items[k], rover, had, &air, events);
+            u.follow(i, k, world, &mut people[i], friend, &mut items[k], rover, had, &air);
             let p = &mut people[i];
             p.keeps_brolly = u.at == Keeping::Door;
             if !shielded && p.takes_pity(rover, lens, i, clock) {
@@ -246,7 +245,7 @@ fn toward(from: f32, to: f32, by: f32) -> f32 {
 
 impl Umbrella {
     #[allow(clippy::too_many_arguments)]
-    fn follow(&mut self, i: usize, k: usize, world: &World, p: &mut Resident, friend: Option<Vec2>, it: &mut Item, rover: &Rover, had: bool, air: &Blowing, events: &mut Vec<Event>) {
+    fn follow(&mut self, i: usize, k: usize, world: &World, p: &mut Resident, friend: Option<Vec2>, it: &mut Item, rover: &Rover, had: bool, air: &Blowing) {
         if let Some(home) = p.house.and_then(|h| by_the_door(world, h, 0.78)) {
             it.home = home;
         }
@@ -274,7 +273,7 @@ impl Umbrella {
             Keeping::Hand => self.in_hand(i, k, p, friend, it, rover, air),
             Keeping::Loose => {
                 self.up = 1.0;
-                self.astray(i, k, world, p, it, rover, had, air, events);
+                self.astray(k, world, p, it, rover, had, air);
                 if self.at == Keeping::Loose && !it.carried {
                     // Along the ground there is less of it, except in a gust.
                     // The one that took it goes some of the way with it.
@@ -354,7 +353,7 @@ impl Umbrella {
 
     /// Out in the world by itself.
     #[allow(clippy::too_many_arguments)]
-    fn astray(&mut self, i: usize, k: usize, world: &World, p: &mut Resident, it: &mut Item, rover: &Rover, had: bool, air: &Blowing, events: &mut Vec<Event>) {
+    fn astray(&mut self, k: usize, world: &World, p: &mut Resident, it: &mut Item, rover: &Rover, had: bool, air: &Blowing) {
         self.touched += air.dt;
         self.astray += air.dt;
         if had || shopping::against(rover, it) {
@@ -367,7 +366,6 @@ impl Umbrella {
                 b.owes = true;
                 p.wave = 2.2;
                 p.put_off = 0.0;
-                events.push(Event::Umbrella(Saved(i, k)));
             }
             self.at = Keeping::Hand;
             return;
@@ -480,7 +478,7 @@ pub(super) fn regain(p: &mut Resident, item: usize) {
 
 /// One step of having trouble with it, or of holding it over something.
 /// Returns how far down they are.
-pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events: &mut Vec<Event>) -> f32 {
+pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
     p.target = None;
     let Some(mut b) = p.brolly else {
         p.doing = Doing::Walking;
@@ -540,9 +538,6 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events:
                 p.turn(heading_to(lens.xz() + ahead * 0.5 - p.at()), dt);
             }
             if there || t > 0.0 {
-                if t == 0.0 {
-                    events.push(Event::Umbrella(Sheltered(me)));
-                }
                 p.doing = Doing::Shielding(t + dt);
             }
             if there { 0.3 } else { 0.0 }

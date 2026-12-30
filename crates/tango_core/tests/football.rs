@@ -7,8 +7,7 @@
 
 use tango_core::cargo::ItemKind;
 use tango_core::cinema::{Director, Subject};
-use tango_core::game::events::FootballEvent::{Returned, Scored, Taken};
-use tango_core::game::{Event, Game};
+use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::people::{self, Doing};
 use tango_core::rover::Controls;
@@ -25,13 +24,10 @@ fn green(hour: f64) -> (Game, usize) {
     (game, ball)
 }
 
-fn run(game: &mut Game, seconds: f32) -> Vec<Event> {
-    let mut seen = Vec::new();
+fn run(game: &mut Game, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {
         game.tick(&IDLE, 1.0 / 60.0);
-        seen.append(&mut game.events);
     }
-    seen
 }
 
 #[test]
@@ -119,12 +115,10 @@ fn it_can_be_driven_at_flat_out() {
 #[test]
 fn the_children_play_and_somebody_scores() {
     let (mut game, _) = green(15.4);
-    let seen = run(&mut game, 150.0);
-    let goals = seen.iter().filter(|e| matches!(e, Event::Football(Scored(0, ..)))).count();
+    run(&mut game, 150.0);
+    let goals = game.kickabouts.all[0].score.iter().sum::<u32>();
     assert!((2..=25).contains(&goals), "{goals} goals in two and a half minutes");
-    assert!(!seen.iter().any(|e| matches!(e, Event::Football(Scored(_, true, _) | Taken(_)))), "the rover was nowhere near it");
-    let score = game.kickabouts.all[0].score;
-    assert_eq!(score[0] + score[1], goals as u32);
+    assert_eq!(game.kickabouts.all[0].rover_goals, 0);
     // Any of them may have stopped to look at something just now.
     let playing = |game: &Game| game.people.iter().filter(|p| p.game.is_some()).count();
     for _ in 0..6 {
@@ -191,12 +185,10 @@ fn it_counts_off_the_rover() {
         let far = pitch.at(Vec2::new(-9.0, k as f32 - 1.5));
         p.pos = Vec3::new(far.x, game.world.height(far.x, far.y), far.y);
     }
-    let mut seen = Vec::new();
     for _ in 0..180 {
         game.tick(&Controls { throttle: 1.0, ..IDLE }, 1.0 / 60.0);
-        seen.append(&mut game.events);
     }
-    assert!(seen.iter().any(|e| matches!(e, Event::Football(Scored(0, true, 1)))), "no goal: {:?}", game.items[ball].pos);
+    assert_eq!(game.kickabouts.all[0].rover_goals, 1, "no goal: {:?}", game.items[ball].pos);
 }
 
 #[test]
@@ -209,8 +201,7 @@ fn no_ball_no_game_until_it_comes_back() {
     game.place_rover(home.xz() + Vec2::new(70.0, -5.0), 0.0);
     game.items[ball].pos = tango_core::cargo::rack_centre(&game.rover) + Vec3::Y * 0.12;
     game.items[ball].vel = Vec3::ZERO;
-    let seen = run(&mut game, 15.0);
-    assert!(seen.contains(&Event::Football(Taken(0))));
+    run(&mut game, 15.0);
     assert!(game.kickabouts.all[0].lost());
     assert!(!game.people.iter().any(|p| p.doing == Doing::Football), "playing without a ball");
     let at = game.kickabouts.all[0].pitch.centre;
@@ -218,8 +209,7 @@ fn no_ball_no_game_until_it_comes_back() {
     game.place_rover(home.xz() + Vec2::new(3.0, 0.0), 0.0);
     game.items[ball].pos = home;
     game.items[ball].vel = Vec3::ZERO;
-    let seen = run(&mut game, 20.0);
-    assert!(seen.contains(&Event::Football(Returned(0))));
+    run(&mut game, 20.0);
     // The rover that brought it may be worth a look first.
     let back = (0..25).find(|_| {
         run(&mut game, 1.0);

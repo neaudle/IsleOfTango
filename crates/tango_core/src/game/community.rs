@@ -45,7 +45,7 @@ impl Game {
             over: self.over,
             bogged: self.bogged,
         };
-        people::step(&mut self.people, around, STEP, &mut self.events);
+        people::step(&mut self.people, around, STEP);
     }
 
     fn step_kickabouts(&mut self) {
@@ -55,14 +55,14 @@ impl Game {
             let q = r.rot.inverse() * (items[i].pos - r.pos);
             held == Some(i) || r.spec.over_lid(q) && items[i].vel.distance(r.vel) < 1.0
         };
-        self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
-        self.umbrellas.step(&self.world, &self.weather, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
-        self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
+        self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP);
+        self.umbrellas.step(&self.world, &self.weather, &mut self.people, &mut self.items, r, aboard, self.clock, STEP);
+        self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP);
     }
 
     pub(super) fn step_otters(&mut self) {
         let Some(otters) = &mut self.otters else { return };
         let night = super::sun_height((self.clock.rem_euclid(super::DAY) / 60.0) as f32) < super::DUSK;
-        otters.step(&self.world, &self.rover, self.body.showing(), night, STEP, &mut self.events);
+        otters.step(&self.world, &self.rover, self.body.showing(), night, STEP);
     }
 }

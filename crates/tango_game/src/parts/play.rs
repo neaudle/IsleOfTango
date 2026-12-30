@@ -135,8 +135,6 @@ pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) 
     if !crate::hurry::run(&mut play, dt) {
         drive(&mut play, &mut spray, dt);
     }
-    // What happens is there to be seen.
-    play.game.events.clear();
 }
 
 fn drive(play: &mut Play, spray: &mut spray::Spray, dt: f32) {

@@ -234,13 +234,6 @@ before editing generated registrations.
   says where it goes. `cargo::rides` holds it on until a knock or a steep hill. Check with
   the `works::` tests and `a_tap_stacks_boards_on_the_rack` in `chomp.rs`.
 
-## Events
-
-A file in `game/events/` is one feature's events: `umbrella.rs` holds
-`UmbrellaEvent`, raised as `Event::Umbrella(..)`. An event is over once the tick
-is. Nothing is announced on screen or written down for the player: show it in
-the world. `Play::say` only answers what the player just asked for.
-
 Find residents by name and items by tag (`island::tagged`), never by position in
 their lists, which changes as content comes and goes.
 

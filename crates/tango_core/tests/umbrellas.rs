@@ -5,8 +5,7 @@
 //! Umbrellas: out in the rain with one, and what the wind does about it.
 
 use tango_core::cargo::ItemKind;
-use tango_core::game::events::UmbrellaEvent::{Saved, Sheltered};
-use tango_core::game::{Event, Game};
+use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::people::brolly::{Keeping, OWNERS};
 use tango_core::people::{self, Act, Doing, Spot};
@@ -35,13 +34,12 @@ fn owner(game: &Game, k: usize) -> (usize, usize) {
 }
 
 /// Go on until something is so. How long it took, s.
-fn until(game: &mut Game, most: f32, what: &str, seen: &mut Vec<Event>, so: impl Fn(&Game) -> bool) -> f32 {
+fn until(game: &mut Game, most: f32, what: &str, so: impl Fn(&Game) -> bool) -> f32 {
     for k in 0..(most * 60.0) as usize {
         if so(game) {
             return k as f32 / 60.0;
         }
         game.tick(&IDLE, 1.0 / 60.0);
-        seen.append(&mut game.events);
     }
     panic!("{most} s and still not: {what}");
 }
@@ -151,8 +149,7 @@ fn one_that_gets_away_is_run_after() {
         let mut us = std::mem::take(&mut game.umbrellas);
         us.catch_out(&mut game.people[p], c, true);
         game.umbrellas = us;
-        let mut seen = Vec::new();
-        until(&mut game, 5.0, "running after it", &mut seen, |g| g.people[p].doing == Doing::Chasing);
+        until(&mut game, 5.0, "running after it", |g| g.people[p].doing == Doing::Chasing);
         let from = game.items[c].pos.xz();
         let (mut far, mut took) = (0.0f32, 0.0);
         for k in 0..90 * 60 {
@@ -188,24 +185,21 @@ fn a_rover_in_the_way_is_thanked_and_kept_dry() {
     let mut us = std::mem::take(&mut game.umbrellas);
     us.catch_out(&mut game.people[p], c, true);
     game.umbrellas = us;
-    let mut seen = Vec::new();
-    until(&mut game, 8.0, "running after it", &mut seen, |g| g.people[p].doing == Doing::Chasing);
-    until(&mut game, 10.0, "down out of the air", &mut seen, |g| {
+    until(&mut game, 8.0, "running after it", |g| g.people[p].doing == Doing::Chasing);
+    until(&mut game, 10.0, "down out of the air", |g| {
         let it = &g.items[c];
         it.pos.y - g.world.height(it.pos.x, it.pos.z) < 0.5
     });
     let (pos, on) = (game.items[c].pos.xz(), game.items[c].vel.xz().normalize());
     game.place_rover(pos + on * 1.8, people::heading_to(on.perp()));
-    let took = until(&mut game, 40.0, "got it back", &mut seen, |g| g.people[p].brolly.is_some());
+    let took = until(&mut game, 40.0, "got it back", |g| g.people[p].brolly.is_some());
     assert!(game.items[c].pos.distance(game.rover.pos) < 3.0, "it went by");
-    until(&mut game, 1.0, "said so", &mut seen, |g| g.people[p].wave > 0.0);
-    assert!(seen.contains(&Event::Umbrella(Saved(p, c))), "nobody noticed");
+    until(&mut game, 1.0, "said so", |g| g.people[p].wave > 0.0);
     println!("{} had it back in {took:.1} s", game.people[p].name);
-    let over = until(&mut game, 40.0, "over the lens", &mut seen, |g| matches!(g.people[p].doing, Doing::Shielding(t) if t > 0.0));
+    let over = until(&mut game, 40.0, "over the lens", |g| matches!(g.people[p].doing, Doing::Shielding(t) if t > 0.0));
     println!("and over the lens {over:.1} s later");
-    assert!(seen.contains(&Event::Umbrella(Sheltered(p))));
     // It is put away in the end, and the rover left to it.
-    let kept = until(&mut game, 60.0, "off again", &mut seen, |g| !matches!(g.people[p].doing, Doing::Shielding(_)));
+    let kept = until(&mut game, 60.0, "off again", |g| !matches!(g.people[p].doing, Doing::Shielding(_)));
     assert!(kept > 10.0, "only {kept:.1} s of it");
 }
 

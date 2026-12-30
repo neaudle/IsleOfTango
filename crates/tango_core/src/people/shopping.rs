@@ -19,7 +19,6 @@
 
 use super::*;
 use crate::cargo::ItemKind;
-use crate::game::events::ShoppingEvent::Saved;
 
 /// Who shops.
 pub const SHOPPERS: [&str; 8] = ["Gorm", "Marit", "Runa", "Torvi", "Alma", "Birger", "Sten", "Vigdis"];
@@ -80,8 +79,6 @@ pub struct Purchase {
     pub at: Whereabouts,
     /// The day they last got hold of one.
     day: u32,
-    /// The rover knocked it out of their arms.
-    fault: bool,
     /// The rover has had it aboard since, and seconds since it last touched it.
     rode: bool,
     touched: f32,
@@ -119,7 +116,7 @@ impl Basket {
 
 impl Shopping {
     pub fn new(world: &World) -> Shopping {
-        let fresh = |&name: &&'static str| Purchase { name, who: None, item: None, at: Whereabouts::Wanted, day: 0, fault: false, rode: false, touched: f32::MAX };
+        let fresh = |&name: &&'static str| Purchase { name, who: None, item: None, at: Whereabouts::Wanted, day: 0, rode: false, touched: f32::MAX };
         let shelf = crate::garden::Site::of(world).map(|s| s.shelf).unwrap_or_default();
         Shopping { all: SHOPPERS.iter().map(fresh).collect(), eaten: Vec::new(), shelf }
     }
@@ -153,7 +150,7 @@ impl Shopping {
     /// Keep up with everybody's for a step. `aboard` is whether the rover
     /// has hold of a thing.
     #[allow(clippy::too_many_arguments)]
-    pub fn step(&mut self, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, clock: f64, dt: f32, events: &mut Vec<Event>) {
+    pub fn step(&mut self, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, clock: f64, dt: f32) {
         for n in 0..self.all.len() {
             let c = &mut self.all[n];
             if c.who.is_none_or(|i| people.get(i).is_none_or(|p| p.name != c.name)) {
@@ -162,7 +159,7 @@ impl Shopping {
             let Some(i) = c.who else { continue };
             if let Some(k) = c.item {
                 let had = aboard(items, k);
-                self.eaten.extend(c.follow(i, k, world, &mut people[i], &mut items[k], rover, had, clock, dt, events));
+                self.eaten.extend(c.follow(k, world, &mut people[i], &mut items[k], rover, had, clock, dt));
             } else if people[i].doing == Doing::At(Act::Shop) && people[i].basket.is_none() {
                 // The one they are stood at, if nobody has been quicker.
                 let gap = |k: usize| items[k].pos.xz().distance(people[i].at());
@@ -176,7 +173,7 @@ impl Shopping {
             } else if let Some(k) = self.at_the_door(world, &people[i], items, rover, clock) {
                 let c = &mut self.all[n];
                 (c.item, c.at, c.day) = (Some(k), Whereabouts::Loose, (clock / 86_400.0) as u32);
-                (c.fault, c.rode, c.touched) = (false, true, 0.0);
+                (c.rode, c.touched) = (true, 0.0);
             }
         }
         self.call(world, people, items, clock);
@@ -233,7 +230,7 @@ fn stand(it: &mut Item, at: Vec3, rot: Quat) {
 impl Purchase {
     /// Keep up with this one. What is eaten is handed back.
     #[allow(clippy::too_many_arguments)]
-    fn follow(&mut self, i: usize, k: usize, world: &World, p: &mut Resident, it: &mut Item, rover: &Rover, had: bool, clock: f64, dt: f32, events: &mut Vec<Event>) -> Option<usize> {
+    fn follow(&mut self, k: usize, world: &World, p: &mut Resident, it: &mut Item, rover: &Rover, had: bool, clock: f64, dt: f32) -> Option<usize> {
         let today = (clock / 86_400.0) as u32;
         // Cooked by now. One that never got home is anybody's.
         if self.day != today && clock.rem_euclid(86_400.0) > EATEN && matches!(self.at, Whereabouts::Home | Whereabouts::Loose) && p.basket.is_none() && !had {
@@ -246,7 +243,6 @@ impl Purchase {
             Whereabouts::Wanted => {
                 if p.carrying == Some(k) {
                     (self.at, self.day) = (Whereabouts::Arms, today);
-                    p.jolted = false;
                 } else if p.basket.is_none() {
                     self.item = None;
                 }
@@ -271,10 +267,9 @@ impl Purchase {
             }
             Whereabouts::Arms => {
                 self.at = Whereabouts::Loose;
-                self.fault = std::mem::take(&mut p.jolted);
                 (self.rode, self.touched) = (false, f32::MAX);
             }
-            Whereabouts::Loose => self.astray(i, k, world, p, it, rover, had, clock, dt, events),
+            Whereabouts::Loose => self.astray(k, world, p, it, rover, had, clock, dt),
             Whereabouts::Home => {
                 if let Some(ob) = p.house.and_then(|h| world.obstacles.get(h)) {
                     let room = rooms::Layout::of(ob);
@@ -288,7 +283,7 @@ impl Purchase {
 
     /// Out in the world by itself.
     #[allow(clippy::too_many_arguments)]
-    fn astray(&mut self, i: usize, k: usize, world: &World, p: &mut Resident, it: &Item, rover: &Rover, had: bool, clock: f64, dt: f32, events: &mut Vec<Event>) {
+    fn astray(&mut self, k: usize, world: &World, p: &mut Resident, it: &Item, rover: &Rover, had: bool, clock: f64, dt: f32) {
         self.touched += dt;
         let near = it.pos.distance(rover.pos);
         if had || against(rover, it) {
@@ -299,9 +294,6 @@ impl Purchase {
             // Whose doing was it that they have it back?
             if self.rode || self.touched < LATELY && near < 6.0 {
                 p.wave = 2.2;
-                if !self.fault {
-                    events.push(Event::Shopping(Saved(i, k)));
-                }
             }
             self.at = Whereabouts::Arms;
             return;

@@ -7,8 +7,7 @@
 
 use std::sync::{Arc, OnceLock};
 use tango_core::cargo::{Item, ItemKind};
-use tango_core::game::events::PeopleEvent::{Bumped, Floored};
-use tango_core::game::{Event, Game};
+use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::people::{Act, Doing, Resident, Spot, balance};
@@ -54,7 +53,6 @@ struct Tale {
     head: f32,
     /// Seconds until they were their own again.
     took: f32,
-    bumped: bool,
     furthest: f32,
     sat_on_it: bool,
     /// Nearest the rover's middle got to their hips while they were still up, m.
@@ -66,10 +64,7 @@ fn watch(game: &mut Game) -> Tale {
     let h = game.people[0].build.height;
     for frame in 0..60 * 25 {
         game.tick(&Controls::default(), 1.0 / 60.0);
-        for e in game.events.drain(..) {
-            tale.bumped |= e == Event::People(Bumped(0));
-            tale.fell |= e == Event::People(Floored(0));
-        }
+        tale.fell |= matches!(game.people[0].doing, Doing::Sprawled(_));
         let p = &game.people[0];
         if frame > 90 && !balance::loose(p) {
             break;
@@ -117,7 +112,7 @@ fn a_real_knock_sits_a_grown_islander_down_on_the_lid_and_they_get_up_again() {
         for pace in [6.5, 9.0] {
             let mut game = run_at("Kaede", Surface::Asphalt, 0.0, from, pace);
             let tale = watch(&mut game);
-            assert!(tale.fell && tale.bumped && tale.sat_on_it, "{pace} m/s from {from}: {tale:?}");
+            assert!(tale.fell && tale.sat_on_it, "{pace} m/s from {from}: {tale:?}");
             assert!(tale.took < 9.0, "a long time to lie about: {tale:?}");
             // The rover does not come out the other side of anybody still stood up.
             assert!(tale.through > 0.2, "{tale:?}");
@@ -167,9 +162,12 @@ fn whoever_lands_on_a_rover_settles_and_gets_off_it_once() {
     let check = |name: &str, surface: Surface, from: f32, pace: f32| {
         let mut game = run_at(name, surface, 0.0, from, pace);
         let (mut was, mut turned, mut falls, mut up_at) = (game.rover.forward().xz(), 0.0f32, 0, 0.0);
+        let mut down = false;
         for frame in 0..60 * 12 {
             game.tick(&Controls::default(), 1.0 / 60.0);
-            falls += game.events.drain(..).filter(|e| *e == Event::People(Floored(0))).count();
+            let sprawled = matches!(game.people[0].doing, Doing::Sprawled(_));
+            falls += (sprawled && !down) as usize;
+            down = sprawled;
             let now = game.rover.forward().xz();
             // One that has gone over on its side with them is another matter.
             if matches!(game.people[0].doing, Doing::Sprawled(t) if t > 1.2) && game.rover.up().y > 0.7 {

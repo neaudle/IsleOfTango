@@ -16,7 +16,6 @@
 
 use super::*;
 use crate::cargo::ItemKind;
-use crate::game::events::FootballEvent::{Returned, Scored, Taken};
 
 /// Somewhere marked out for it.
 #[derive(Clone, Copy, Debug)]
@@ -172,14 +171,14 @@ impl Kickabouts {
     /// Follow every ball for a step and give everybody playing something to
     /// do. `aboard` is whether the rover has hold of a thing.
     #[allow(clippy::too_many_arguments)]
-    pub fn step(&mut self, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, clock: f64, dt: f32, events: &mut Vec<Event>) {
-        for (k, m) in self.all.iter_mut().enumerate() {
+    pub fn step(&mut self, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, clock: f64, dt: f32) {
+        for m in &mut self.all {
             if m.ball.is_none_or(|b| items.get(b).is_none_or(|it| it.tag != m.pitch.ball)) {
                 m.ball = items.iter().position(|it| it.tag == m.pitch.ball && it.kind == ItemKind::Ball);
             }
             let Some(b) = m.ball else { continue };
             let had = aboard(items, b);
-            m.follow(k, b, world, people, items, rover, had, clock, dt, events);
+            m.follow(b, world, people, items, rover, had, clock, dt);
         }
         self.call(world, people, clock);
     }
@@ -232,7 +231,7 @@ impl Match {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn follow(&mut self, k: usize, b: usize, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, had: bool, clock: f64, dt: f32, events: &mut Vec<Event>) {
+    fn follow(&mut self, b: usize, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, had: bool, clock: f64, dt: f32) {
         let ball = &items[b];
         let (at, vel) = (ball.pos, ball.vel);
         let (was, went) = std::mem::replace(&mut self.was, (at, vel));
@@ -263,7 +262,6 @@ impl Match {
         self.robbed |= had;
         if reach {
             if was_lost && self.robbed && at.distance(rover.pos) < 6.0 {
-                events.push(Event::Football(Returned(k)));
                 for p in people.iter_mut().filter(|p| playing_at(p, &self.pitch)) {
                     p.wave = 2.4;
                 }
@@ -274,9 +272,6 @@ impl Match {
             self.since.get_or_insert(clock);
             if !was_lost && self.lost() {
                 self.restart = true;
-                if self.robbed && people.iter().any(|p| p.game.is_some_and(|go| go.ball == b)) {
-                    events.push(Event::Football(Taken(k)));
-                }
             }
             // Nobody has seen it since yesterday. It turns up, as they do.
             if self.since.is_some_and(|t| clock - t > if self.robbed { FOUND } else { STRAY }) && !had && !ball.carried && at.distance(rover.pos) > 40.0 {
@@ -319,7 +314,6 @@ impl Match {
             self.restart = true;
             let ours = self.last == Some(Touch::Rover);
             self.rover_goals += ours as u32;
-            events.push(Event::Football(Scored(k, ours, self.rover_goals)));
             for &i in &team {
                 let mine = self.sides.iter().any(|(j, s)| *j == i && *s == side);
                 let p = &mut people[i];

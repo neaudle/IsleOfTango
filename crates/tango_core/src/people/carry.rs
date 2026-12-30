@@ -7,7 +7,6 @@
 
 use super::*;
 use crate::cargo::ItemKind;
-use crate::game::events::PeopleEvent::Handed;
 
 /// Where a chore puts a thing: set down on a shelf, standing at `stand` to
 /// do it, and left lying like `lie`.
@@ -94,10 +93,10 @@ pub(super) fn follow(p: &mut Resident, me: usize, chores: &[Chore]) {
 }
 
 /// One step of it. Returns how far down they are.
-pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events: &mut Vec<Event>) -> f32 {
+pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
     match p.doing {
         Doing::Fetching => fetch(p, a, dt),
-        Doing::Lifting(t) => return lift(p, me, a, t, dt, events),
+        Doing::Lifting(t) => return lift(p, a, t, dt),
         Doing::Carrying => take(p, a, dt),
         Doing::Setting(t) => return set_down(p, a, t, dt),
         _ => {}
@@ -163,7 +162,7 @@ fn give_up(p: &mut Resident) {
     p.doing = Doing::Pause(0.0);
 }
 
-fn lift(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &mut Vec<Event>) -> f32 {
+fn lift(p: &mut Resident, a: &mut Around, t: f32, dt: f32) -> f32 {
     let near = |item: usize| !a.items[item].carried && a.items[item].pos.xz().distance(p.at()) < 1.05;
     let Some(item) = p.after().filter(|&item| near(item)) else {
         give_up(p);
@@ -190,7 +189,6 @@ fn lift(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &m
         p.path.clear();
         if told {
             p.wave = 1.6;
-            events.push(Event::People(Handed(me, item)));
         }
     }
     crouch

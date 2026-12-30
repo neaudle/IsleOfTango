@@ -7,8 +7,6 @@
 
 use std::sync::{Arc, OnceLock};
 use tango_core::game::Game;
-use tango_core::game::events::PeopleEvent::{Bumped, Floored};
-use tango_core::game::Event;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::people::{Act, Doing, Resident, Spot, balance, heading_to};
@@ -53,7 +51,6 @@ struct Tale {
     stepped: bool,
     steps: u32,
     moved: f32,
-    hit: bool,
     fell: bool,
     /// The most a foot with weight on it slid between two frames, m.
     slid: f32,
@@ -66,10 +63,6 @@ fn watch(game: &mut Game, input: Controls, seconds: f32) -> Tale {
     let mut feet: Option<[Vec3; 2]> = None;
     for _ in 0..(seconds * 60.0) as usize {
         game.tick(&input, 1.0 / 60.0);
-        for e in game.events.drain(..) {
-            tale.hit |= e == Event::People(Bumped(0));
-            tale.fell |= e == Event::People(Floored(0));
-        }
         let p = &game.people[0];
         let far = p.at().distance(game.rover.pos.xz());
         if p.gaze.is_some() && tale.looked.is_none() {
@@ -79,7 +72,7 @@ fn watch(game: &mut Game, input: Controls, seconds: f32) -> Tale {
         tale.fell |= matches!(p.doing, Doing::Sprawled(_));
         let now = p.body.as_ref().map(|b| b.feet());
         if let (Some(was), Some(now), Some(body)) = (feet, now, &p.body) {
-            tale.stepped |= !tale.hit;
+            tale.stepped = true;
             tale.steps = tale.steps.max(body.steps());
             let down = |v: Vec3| v.y - game.world.height(v.x, v.z) < 0.005;
             for (was, now) in was.into_iter().zip(now).filter(|(was, now)| down(*was) && down(*now)) {
@@ -99,7 +92,7 @@ fn they_step_out_of_the_way_of_one_they_can_see_coming_with_their_feet_on_the_gr
         for throttle in [0.4, 0.8] {
             let mut game = meet(name, AHEAD * 9.0, 2.5);
             let tale = watch(&mut game, Controls { throttle, ..IDLE }, 5.0);
-            assert!(tale.stepped && !tale.hit && !tale.fell, "{name} at {throttle}: {tale:?}");
+            assert!(tale.stepped && !tale.fell, "{name} at {throttle}: {tale:?}");
             assert!(tale.steps >= 1 && tale.moved > 0.35 && tale.moved < 1.6, "{name} at {throttle}: {tale:?}");
             assert!(tale.slid < 0.02, "{name} at {throttle} slid along on a planted foot: {tale:?}");
             // And back to what they were doing once it has gone by.
@@ -144,7 +137,7 @@ fn a_wall_between_them_hides_it() {
 fn crept_up_against_they_give_ground_a_step_at_a_time() {
     let mut game = meet("Maro", BEHIND * 1.1, 0.5);
     let tale = watch(&mut game, Controls { throttle: 0.06, ..IDLE }, 5.0);
-    assert!(tale.steps >= 1 && tale.moved > 0.1 && !tale.fell && !tale.hit, "{tale:?}");
+    assert!(tale.steps >= 1 && tale.moved > 0.1 && !tale.fell, "{tale:?}");
     assert!(tale.slid < 0.05, "{tale:?}");
     assert!(game.people[0].at().distance(game.rover.pos.xz()) > 0.35, "it went through him");
 }

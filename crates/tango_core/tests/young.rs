@@ -6,8 +6,7 @@
 //! the moment it moves, and a race beside one that goes by.
 
 use std::sync::Arc;
-use tango_core::game::events::PeopleEvent::{Bumped, Peered};
-use tango_core::game::{Event, Game};
+use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::people::{self, Act, Doing, Spot};
@@ -18,26 +17,21 @@ const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false };
 const GO: Controls = Controls { throttle: 1.0, ..IDLE };
 const START: Vec2 = Vec2::new(1000.0, 1000.0);
 
-fn run(game: &mut Game, input: Controls, seconds: f32) -> Vec<Event> {
-    let mut seen = Vec::new();
+fn run(game: &mut Game, input: Controls, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {
         game.tick(&input, 1.0 / 60.0);
-        seen.append(&mut game.events);
     }
-    seen
 }
 
 /// Run until she is doing what `want` says, or the time is up.
-fn until(game: &mut Game, input: Controls, seconds: f32, who: usize, want: impl Fn(Doing) -> bool) -> (bool, Vec<Event>) {
-    let mut seen = Vec::new();
+fn until(game: &mut Game, input: Controls, seconds: f32, who: usize, want: impl Fn(Doing) -> bool) -> bool {
     for _ in 0..(seconds * 60.0) as usize {
         game.tick(&input, 1.0 / 60.0);
-        seen.append(&mut game.events);
         if want(game.people[who].doing) {
-            return (true, seen);
+            return true;
         }
     }
-    (false, seen)
+    false
 }
 
 /// A flat road with the rover on it, nose north, and Yrsa standing
@@ -60,10 +54,8 @@ fn road(offset: Vec2) -> Game {
 fn she_gets_down_in_front_of_a_parked_rovers_lens_and_is_gone_when_it_moves() {
     // Off to one side and behind it: she has to come round to the nose.
     let mut game = road(Vec2::new(6.0, 4.0));
-    let (there, seen) = until(&mut game, IDLE, 25.0, 0, |d| matches!(d, Doing::Peering(t) if t > 2.5));
+    let there = until(&mut game, IDLE, 25.0, 0, |d| matches!(d, Doing::Peering(t) if t > 2.5));
     assert!(there, "she never got down to look: {:?}", game.people[0].doing);
-    assert!(seen.contains(&Event::People(Peered(0))));
-    assert!(!seen.contains(&Event::People(Bumped(0))));
     // Out in front of the glass, facing it, and right down.
     let p = &game.people[0];
     let glass = people::lens(&game.rover);
@@ -76,15 +68,14 @@ fn she_gets_down_in_front_of_a_parked_rovers_lens_and_is_gone_when_it_moves() {
     assert!(game.rover.pos.xz().distance(START) < 0.1, "the rover was moved {} m", game.rover.pos.xz().distance(START));
 
     // It inches forward. She is off, and it is not held up by her.
-    let (ran, _) = until(&mut game, GO, 1.5, 0, |d| matches!(d, Doing::Scattering(_)));
+    let ran = until(&mut game, GO, 1.5, 0, |d| matches!(d, Doing::Scattering(_)));
     assert!(ran, "she stayed put in front of a moving rover: {:?}", game.people[0].doing);
-    let seen = run(&mut game, IDLE, 3.0);
-    assert!(!seen.contains(&Event::People(Bumped(0))), "it ran into her");
+    run(&mut game, IDLE, 3.0);
     let p = &game.people[0];
     assert!(p.at().distance(game.rover.pos.xz()) > 2.0, "she only got {} m off", p.at().distance(game.rover.pos.xz()));
 
     // And once it has settled, back she comes.
-    let (back, _) = until(&mut game, IDLE, 30.0, 0, |d| matches!(d, Doing::Peering(_)));
+    let back = until(&mut game, IDLE, 30.0, 0, |d| matches!(d, Doing::Peering(_)));
     assert!(back, "she lost interest: {:?}", game.people[0].doing);
 }
 
@@ -94,12 +85,10 @@ fn she_races_a_rover_going_by_and_gives_up_within_the_block() {
     let mut game = road(Vec2::new(3.0, -14.0));
     let from = game.people[0].at();
     let (mut raced, mut beside, mut nearest, mut ran) = (false, 0, f32::MAX, 0.0f32);
-    let mut seen = Vec::new();
     for _ in 0..(40.0 * 60.0) as usize {
         // An easy pace: something a child can keep up with for a while.
         let ease = if game.rover.speed() > 2.4 { IDLE } else { GO };
         game.tick(&ease, 1.0 / 60.0);
-        seen.append(&mut game.events);
         let p = &game.people[0];
         if let Doing::Racing(_) = p.doing {
             raced = true;
@@ -112,7 +101,6 @@ fn she_races_a_rover_going_by_and_gives_up_within_the_block() {
         }
     }
     assert!(raced, "she let it go by: {:?}", game.people[0].doing);
-    assert!(!seen.contains(&Event::People(Bumped(0))), "it ran into her");
     assert!(nearest > 0.7, "she got under its wheels: {nearest} m");
     assert!(beside > 240, "she was beside it for only {beside} steps");
     // Half a block, give or take the steps it takes to pull up.
@@ -137,11 +125,9 @@ fn a_street_full_of_children_crowds_round_the_lens_and_scatters() {
     let mid = gang.iter().map(|&i| game.people[i].at()).sum::<Vec2>() / 3.0;
     assert!(gang.iter().all(|&i| game.people[i].young && game.people[i].at().distance(mid) < 3.0), "they are not together");
     game.place_rover(mid - Vec2::X * 7.0, 0.0);
-    let mut seen = Vec::new();
     let mut all = false;
     for _ in 0..30 * 60 {
         game.tick(&IDLE, 1.0 / 60.0);
-        seen.append(&mut game.events);
         all = gang.iter().all(|&i| matches!(game.people[i].doing, Doing::Peering(t) if t > 1.0));
         if all {
             break;
@@ -155,12 +141,10 @@ fn a_street_full_of_children_crowds_round_the_lens_and_scatters() {
     let mut ran = [false; 3];
     for i in 0..4 * 60 {
         game.tick(if i < 80 { &GO } else { &IDLE }, 1.0 / 60.0);
-        seen.append(&mut game.events);
         for (ran, &k) in ran.iter_mut().zip(&gang) {
             *ran |= matches!(game.people[k].doing, Doing::Scattering(_));
         }
     }
     assert_eq!(ran, [true; 3], "somebody stayed in front of it");
-    assert!(gang.iter().all(|&i| !seen.contains(&Event::People(Bumped(i)))), "it ran into one of them");
 }
 

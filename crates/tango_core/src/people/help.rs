@@ -6,7 +6,6 @@
 //! onto its wheels, and puts their weight behind it when it is stuck.
 
 use super::*;
-use crate::game::events::PeopleEvent::{Pushed, Righted};
 
 /// How long a rover has to spin its wheels on the spot before somebody
 /// nearby takes it for stuck, s, and how near they have to be, m.
@@ -99,7 +98,7 @@ pub(super) fn round_to(p: &mut Resident, world: &World, rover: &Rover, stand: Ve
 }
 
 /// One step of any of it. Returns how far down they are.
-pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events: &mut Vec<Event>) -> f32 {
+pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
     match p.doing {
         Doing::ToRover => {
             let r = &*a.rover;
@@ -112,7 +111,7 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events:
             return 0.0;
         }
         Doing::Righting(t) => {
-            right(p, me, a, t, dt, events);
+            right(p, a, t, dt);
             return 0.85;
         }
         _ => {}
@@ -138,13 +137,13 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events:
             }
             0.0
         }
-        Doing::Pushing(t) => push(p, me, a, t, dt, events),
+        Doing::Pushing(t) => push(p, a, t, dt),
         _ => 0.0,
     }
 }
 
 /// Both hands under the low side, and up it comes.
-fn right(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &mut Vec<Event>) {
+fn right(p: &mut Resident, a: &mut Around, t: f32, dt: f32) {
     let r = &mut *a.rover;
     p.speed = 0.0;
     p.gaze = Some(r.pos);
@@ -153,7 +152,6 @@ fn right(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &
     p.doing = Doing::Righting(t + dt);
     let up = r.up();
     if up.y > 0.9 && r.ang.length() < 0.8 {
-        events.push(Event::People(Righted(me)));
         p.doing = Doing::Pause(-1.0);
     } else if t > 7.0 || r.pos.xz().distance(p.at()) > 1.6 {
         p.doing = Doing::Pause(0.0);
@@ -168,7 +166,7 @@ fn right(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &
 }
 
 /// Keep up with it a step at a time, hands on the panel and leaning in.
-fn push(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &mut Vec<Event>) -> f32 {
+fn push(p: &mut Resident, a: &mut Around, t: f32, dt: f32) -> f32 {
     let way = p.push.way;
     let (panel, fwd) = push_panel(a.rover, way);
     let stand = panel.xz() - fwd * (p.radius() + 0.2);
@@ -179,15 +177,11 @@ fn push(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &m
     let along = a.rover.vel.dot(a.rover.forward()) * way;
     if a.rover.tipped() || a.rover.swimming() || off > 0.9 || p.push.slack > 2.5 || a.rover.throttle * way < -0.3 {
         // It went over, got away from them or stopped trying: hands off.
-        if moved > 1.0 {
-            events.push(Event::People(Pushed(me)));
-        }
         p.doing = Doing::Pause(0.0);
         return 0.0;
     }
     if (a.bogged == 0.0 && moved > 0.6) || moved > PUSH_FAR {
         // Away it goes. Stand and watch it.
-        events.push(Event::People(Pushed(me)));
         p.put_off = 6.0;
         p.doing = Doing::Thanking(0.0);
         // All their weight was on it, and it is not there any more.
@@ -199,9 +193,7 @@ fn push(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &m
     }
     if t > 14.0 {
         // It is not coming out this way. Enough.
-        if moved > 1.0 {
-            events.push(Event::People(Pushed(me)));
-        } else {
+        if moved <= 1.0 {
             p.shrug = 1.9;
         }
         p.put_off = 40.0;

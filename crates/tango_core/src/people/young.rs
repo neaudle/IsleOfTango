@@ -11,7 +11,6 @@
 //! small machine, whoever is at its controls.
 
 use super::*;
-use crate::game::events::PeopleEvent::Peered;
 
 /// How far off a parked rover catches their eye, m.
 pub const SEE: f32 = 22.0;
@@ -94,7 +93,7 @@ pub(super) fn notice(p: &mut Resident, a: &Around, busy: bool, taken: &mut Vec<i
 
 /// One step of whatever the rover has them doing. Returns how far down
 /// they are.
-pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events: &mut Vec<Event>) -> f32 {
+pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
     let r = &*a.rover;
     let rover_at = r.pos.xz();
     let near = rover_at.distance(p.at());
@@ -153,9 +152,6 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events:
                 p.keen = 120.0;
                 p.doing = Doing::Thanking(0.0);
             } else {
-                if t < 2.0 && t + dt >= 2.0 {
-                    events.push(Event::People(Peered(me)));
-                }
                 p.doing = Doing::Peering(t + dt);
             }
             1.0
