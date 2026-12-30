@@ -9,10 +9,10 @@
 //! nobody else has ever had, how they look and where they live. Nobody here is
 //! given an hour to be anywhere. Everybody is at home until something out there
 //! draws them (`Resident::drawn`): a ball on the green, a ripe cabbage,
-//! a good fire.
+//! a neighbour with a fire in.
 
 use super::build;
-use crate::people::{Act, Build, Cut, Extra, Features, Hair, Kind, Marking, PERCH, Resident, Spot, heading_to};
+use crate::people::{Build, Cut, Extra, Features, Hair, Kind, Marking, Resident};
 use crate::world::{Look, Obstacle, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
@@ -60,29 +60,6 @@ impl Home {
     fn person(&self, name: &'static str, build: Build) -> Resident {
         Resident::new(name, build, self.door)
     }
-}
-
-/// A place at the village fire. 0 to 3 are on the benches, 0 and 1 side
-/// by side and 2 and 3 likewise; 4 to 6 are on their feet at the open side.
-pub(crate) fn fire(barrel: &Obstacle, place: usize) -> Spot {
-    let near = super::HEARTH - PERCH;
-    let (local, act) = match place {
-        0 => (Vec2::new(-0.52, -near), Act::Sit),
-        1 => (Vec2::new(0.52, -near), Act::Sit),
-        2 => (Vec2::new(-near, 0.52), Act::Sit),
-        3 => (Vec2::new(-near, -0.52), Act::Sit),
-        4 => (Vec2::new(1.2, -0.05), Act::Warm),
-        5 => (Vec2::new(0.05, 1.25), Act::Warm),
-        _ => (Vec2::new(1.0, 1.0), Act::Warm),
-    };
-    let turn = |v: Vec2| barrel.dir_to_world(Vec3::new(v.x, 0.0, v.y)).xz();
-    // Square to the bench when sat on it, and to the fire otherwise.
-    let face = match place {
-        0 | 1 => turn(Vec2::Y),
-        2 | 3 => turn(Vec2::X),
-        _ => turn(-local),
-    };
-    Spot { at: barrel.centre.xz() + turn(local), face: heading_to(face), act }
 }
 
 /// A figure in the crowd, and what makes the face theirs.

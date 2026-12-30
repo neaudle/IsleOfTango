@@ -50,7 +50,7 @@ fn main() {
         let piles = &game.woodpiles.piles;
         let wood = || game.items.iter().filter(|it| it.kind == ItemKind::Driftwood);
         println!(
-            "day {} {:02}:00     {:2} {:2} {:5.1}               {:2} / {} / {:2}              {out:2}            {guests:2}   fire {:.1}, {} out",
+            "day {} {:02}:00     {:2} {:2} {:5.1}               {:2} / {} / {:2}              {out:2}            {guests:2}   {} out",
             game.day(),
             (game.minute_of_day() / 60.0).round(),
             piles.iter().filter(|p| p.wood <= 0.0).count(),
@@ -59,7 +59,6 @@ fn main() {
             wood().filter(|it| !it.carried).count(),
             wood().filter(|it| it.carried && it.pos.y > -20.0).count(),
             wood().filter(|it| it.pos.y < -20.0).count(),
-            game.hearth.wood,
             game.people.iter().filter(|p| p.doing != Doing::Indoors).count(),
         );
     }

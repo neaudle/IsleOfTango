@@ -18,7 +18,6 @@ pub mod game;
 pub mod gesture;
 pub mod gleaning;
 pub mod hearing;
-pub mod hearth;
 pub mod hold;
 pub mod lamps;
 pub mod homes;

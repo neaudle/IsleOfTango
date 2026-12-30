@@ -15,7 +15,6 @@
 mod growth;
 mod hulks;
 mod households;
-pub(crate) use households::fire as fireside;
 pub mod lamp;
 mod lots;
 pub mod nab;
@@ -47,12 +46,8 @@ pub const START_HEADING: f32 = 2.6;
 pub const TRAILER: (Vec2, f32) = (Vec2::new(2600.4, 2375.2), 2.75);
 pub const JETTY: &str = "Saltgrass Jetty";
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
-/// The corner of the depot yard where people pass the time.
-const CORNER: Vec2 = Vec2::new(2605.8, 2378.87);
 /// Where the one house on the far shore is, about.
 const FAR_HOUSE: Vec2 = Vec2::new(2966.0, 932.0);
-/// Whereabouts the evening fire is.
-const FIRE: Vec2 = Vec2::new(2612.0, 2372.0);
 
 /// Something for the rover, waiting to be found.
 struct Find {
@@ -85,8 +80,8 @@ const FINDS: [Find; 7] = [
     Find { kind: ItemKind::CaptainsCap, tag: "captains-cap", at: nab::BUTTON_AT, yaw: 0.9, pennant: true },
 ];
 
-/// How far from an evening fire's barrel the benches stand, m.
-pub(crate) const HEARTH: f32 = 1.8;
+/// How high a bench's seat is off the ground, m.
+pub(crate) const SEAT: f32 = 0.58;
 /// The shoulder above the village that the Saddle Road climbs to, and the
 /// road down the far side of it.
 pub const SHOULDER: &str = "The Shoulder";
@@ -418,30 +413,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         stand(Look::Workbench, p.x, p.y, Vec3::new(0.4, 0.43, 1.7), hall.yaw, 0);
     }
     let clear_of_roads = |c: Vec2, reach: f32| clear_of_roads(world, c, reach);
-    let Lots { houses, names, taken: mut plots } = lots;
-    // A fire barrel for the evening, on the nearest level bit of green
-    // to where people work, and two benches round it open to the street.
-    if !streets(world).is_empty() {
-        let level = (0..60 * 16).map(|k| FIRE + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0) * (k / 16) as f32 * 0.5).find(|&c| {
-            clear_of_roads(c, 2.6)
-                && world.slope_at(c.x, c.y) < 0.14
-                && world.ground(c.x, c.y).water.is_none()
-                && CORNER.distance(c) > 5.0
-                && plots.iter().all(|(p, r)| p.distance(c) > r + 3.1)
-        });
-        let c = level.expect("level ground near the depot");
-        plots.push((c, 3.0));
-        let road = world.roads.iter().flat_map(|r| &r.pts).map(|p| p.xz()).min_by(|a, b| a.distance(c).total_cmp(&b.distance(c))).unwrap_or(c + Vec2::Y);
-        // The open corner, between local +x and +z, looks at the road.
-        let open = road - c;
-        let yaw = open.x.atan2(open.y) - std::f32::consts::FRAC_PI_4;
-        let (s, k) = yaw.sin_cos();
-        let at = |x: f32, z: f32| c + Vec2::new(k * x + s * z, -s * x + k * z);
-        stand(Look::Brazier, c.x, c.y, Vec3::new(0.29, 0.4, 0.29), yaw, 0);
-        for (spot, turn) in [(at(0.0, -HEARTH), 0.0), (at(-HEARTH, 0.0), std::f32::consts::FRAC_PI_2)] {
-            stand(Look::Bench, spot.x, spot.y, Vec3::new(1.05, 0.5 * crate::people::SEAT, 0.21), yaw + turn, 1);
-        }
-    }
+    let Lots { houses, names, taken: plots } = lots;
     // What is built on round a house: a lean-to, the oil tank and the
     // woodpile. Each stands close in against its own walls, clear of the
     // door, the roads and the neighbours. Anything that looks as if it could
@@ -540,7 +512,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .into_iter()
     .chain(spill::SEATS)
     {
-        stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * crate::people::SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
+        stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
     // Marker poles down the gravel roads, one side then the other, so the
     // way still shows in fog and under snow.
@@ -578,9 +550,6 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         }
     }
     out.extend(nab::built(world));
-    // The frame of a roof over the benches at the fire, waiting for its boards.
-    let roof = out.iter().find(|o| o.look == Look::Brazier).map(crate::works::frame);
-    out.extend(roof.into_iter().flatten());
     out
 }
 

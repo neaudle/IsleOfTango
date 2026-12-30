@@ -382,10 +382,7 @@ fn whoever_has_set_off_for_the_shore_turns_back_for_a_load_at_the_door() {
         pile.wood = 0.0;
     }
     let sent = |game: &Game| {
-        game.gleaning.out.iter().find_map(|s| match s.to {
-            tango_core::gleaning::For::Pile(k) if game.people[s.who].outdoors() => Some((k, s.who)),
-            _ => None,
-        })
+        game.gleaning.out.iter().find(|s| game.people[s.who].outdoors()).map(|s| (s.yard, s.who))
     };
     let (k, who) = (0..120 * 60)
         .find_map(|_| {
@@ -416,7 +413,7 @@ fn what_is_put_by_on_it_is_there_until_somebody_takes_it_out() {
     let mut game = super::new_game();
     assert_eq!(aboard(&game), 6);
     let from = trailer(&game).body.pos;
-    // Out of the way, from noon until well after the fire is lit.
+    // Out of the way, from noon until well into the evening.
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     while game.clock < 3.0 * 86_400.0 + 19.0 * 3600.0 {
         game.tick(&IDLE, 0.1);

@@ -21,7 +21,7 @@ use figures::{Figure, ROUGH, Sitter};
 use momentum::{FLOURISH, GRASP, Momentum, cycle};
 use std::f32::consts::{PI, TAU};
 use tango_core::people::balance::Body;
-use tango_core::people::{Act, Doing, Kind, PERCH, Resident, SEAT};
+use tango_core::people::{Act, Doing, Kind, Resident};
 
 const THIGH: f32 = 0.22;
 const SHIN: f32 = 0.21;
@@ -437,7 +437,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     // Nobody stands square for long: the weight goes over onto one leg, stays
     // there, and goes back to the other. Walking, it does so every step.
     let braced = hop != 0.0 || boot.is_some() || matches!(p.doing, Doing::Pushing(_) | Doing::Puffing(_));
-    let at_ease = if braced { 0.0 } else { (1.0 - walk) * (1.0 - c) * (1.0 - now.seat) * (1.0 - shuffle) };
+    let at_ease = if braced { 0.0 } else { (1.0 - walk) * (1.0 - c) * (1.0 - shuffle) };
     let slouch = (4.0 * (t * 0.42).sin()).tanh() * at_ease;
     let onto = slouch - under.cos() * 0.45 * walk * (1.0 - 0.5 * run);
     // Having a word with somebody, on their feet or off them.
@@ -453,14 +453,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
         // Pulling up, their feet get there before the rest of them.
         (0.05 * c - 0.2 * tilt.y.min(0.0)) * h,
     );
-    // On a bench: back over the seat and down onto it, leaning out over
-    // the feet on the way, as anybody has to who is not to fall.
-    let seat = now.seat * now.seat * (3.0 - 2.0 * now.seat);
-    let halfway = (now.seat * PI).sin();
-    let pelvis = pelvis.lerp(Vec3::new(0.0, SEAT + 0.05 * h, PERCH - 0.02 * h), seat);
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.05 + heave + 0.9 * c + 0.07 * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + 0.55 * halfway + 0.06 * seat + if act == Some(Act::Look) { 0.12 } else { 0.0 } + laugh.lean - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
+    let lean = 0.05 + heave + 0.9 * c + 0.07 * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + if act == Some(Act::Look) { 0.12 } else { 0.0 } + laugh.lean - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
     // Shoulders against the hips, and round first into a turn.
     let twist = (0.1 + 0.12 * run) * walk * ph.cos() + boot.map_or(0.0, |b| 0.3 * b.out) - (0.07 * gait.turning).clamp(-0.3, 0.3);
     // A shrug: shoulders up, palms out, head on one side. It rises and settles.
@@ -497,7 +492,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
         let idle = (-sf * slouch).clamp(0.0, 1.0);
         let narrow = 1.0 - 0.45 * run;
         let toe = Vec3::new(
-            sf * ((0.085 + 0.015 * seat) * k * narrow + 0.02 * idle) * h,
+            sf * (0.085 * k * narrow + 0.02 * idle) * h,
             (0.09 * lift + 0.05 * run * lift + 0.09 * heel + 0.025 * (idle * PI).sin()) * h,
             (-0.03 - sf * 0.025 * (1.0 - walk) - 0.05 * idle + 0.05 * hop.max(0.0)) * h + along * walk + brace,
         );
@@ -518,7 +513,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let mut at = pelvis + Vec3::new(0.0, -0.01 * h, 0.062 * h * k);
     for i in 0..TAIL {
         let f = i as f32 / TAIL as f32;
-        let pitch =-0.8 + 1.15 * f + 0.55 * c + (0.75 - 1.5 * f) * seat + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
+        let pitch =-0.8 + 1.15 * f + 0.55 * c + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
         let yaw = (ph - i as f32 * 0.7).sin() * 0.24 * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist - 0.12 * onto;
         let along = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
         let mut next = at + along * (b.tail * h / TAIL as f32);
@@ -622,10 +617,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             pole = pole.lerp(Vec3::new(sf, -0.8, 0.2), reach);
             grip = Grip::new(inwards.lerp(Vec3::Z, reach).normalize(), 0.5 - 0.15 * reach);
             let belly = chest + torso * Vec3::new(0.018, -0.13, -0.13 * k) * h;
-            let rest = hang.lerp(Vec3::new(0.085 * h * k, SEAT + 0.13 * h, PERCH - 0.2 * h), seat);
             // Sweep around the sweater instead of cutting through the waist.
             let arc = 4.0 * reach * (1.0 - reach);
-            rest.lerp(belly, reach) + Vec3::new(0.055, 0.0, -0.085) * h * arc
+            hang.lerp(belly, reach) + Vec3::new(0.055, 0.0, -0.085) * h * arc
         } else if telling {
             // Both hands help tell it: up from the sides, palms open, never quite together.
             let beat = t * 2.6 + sf * 0.9 + p.pos.x;
@@ -634,22 +628,8 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             grip = Grip::new(Vec3::new(inwards.x * 0.5, 0.8, -0.3), 0.25 + 0.2 * beat.cos());
             let lift = if s > 0 { 1.0 } else { big };
             hang.lerp(chest + torso * Vec3::new(sf * (0.13 + 0.05 * beat.sin()) * h, (-0.13 + 0.045 * (beat * 1.3).sin()) * h, (-0.17 - 0.03 * beat.cos()) * h), lift)
-        } else if seat > 0.0 {
-            // Paws on their knees.
-            grip = Grip::flat(Vec3::NEG_Y, Vec3::new(-sf * 0.25, -0.25, -1.0));
-            hang.lerp(Vec3::new(sf * 0.085 * h * k, SEAT + 0.13 * h, PERCH - 0.2 * h), seat)
-        } else if chat.is_some() {
-            hang
         } else {
-            grip = match act {
-                // Spread to the warmth.
-                Some(Act::Warm) => Grip::flat(Vec3::new(0.0, -0.75, -0.6), Vec3::new(0.0, 0.6, -0.75)),
-                _ => grip,
-            };
-            match act {
-                Some(Act::Warm) => Vec3::new(sf * (0.075 + 0.02 * (t * 0.8).sin()) * h, (0.52 + 0.015 * (t * 1.1 + sf).sin()) * h, -0.25 * h),
-                _ => hang,
-            }
+            hang
         };
         // From wherever it was before this came up.
         let want = shoulder + gait.hands[n].to(want - shoulder, 0.045 * h, manner, dt);
@@ -722,10 +702,7 @@ pub fn sync(
         let to_local = Quat::from_rotation_y(now.heading);
         // The head turns to what they are watching, as far as a neck goes;
         // otherwise it follows the work down.
-        let rest = Vec2::new(0.0, -0.45 * now.crouch - match p.act() {
-            Some(Act::Warm) => 0.25,
-            _ => 0.0,
-        });
+        let rest = Vec2::new(0.0, -0.45 * now.crouch);
         let want = match p.gaze {
             // From however their neck has ended up.
             Some(at) if let Some(body) = &p.body => {
@@ -733,7 +710,7 @@ pub fn sync(
                 Vec2::new(d.x.atan2(-d.z).clamp(-1.1, 1.1), d.y.atan2(d.xz().length()).clamp(-0.8, 0.5))
             }
             Some(at) => {
-                let d = to_local * (at - (now.pos + Vec3::Y * p.build.height * (0.92 - 0.2 * now.crouch - 0.26 * now.seat)));
+                let d = to_local * (at - (now.pos + Vec3::Y * p.build.height * (0.92 - 0.2 * now.crouch)));
                 Vec2::new(d.x.atan2(-d.z).clamp(-1.3, 1.3), d.y.atan2(d.xz().length()).clamp(-1.0, 0.5))
             }
             None => rest,
@@ -747,7 +724,7 @@ pub fn sync(
         // Out of doors the ground they stand on is rarely level.
         let ground = |x: f32, z: f32| play.game.world.height(now.pos.x + x, now.pos.z + z);
         let feet = in_detail(cam.0, cam.1, p.pos, 0.3 * p.build.height);
-        let slope = if feet && p.seat == 0.0 && (ground(0.0, 0.0) - now.pos.y).abs() < 0.03 {
+        let slope = if feet && (ground(0.0, 0.0) - now.pos.y).abs() < 0.03 {
             const R: f32 = 0.22;
             Vec2::new(ground(R, 0.0) - ground(-R, 0.0), ground(0.0, R) - ground(0.0, -R)) / (2.0 * R)
         } else {
@@ -800,7 +777,7 @@ mod tests {
                 let h = p.build.height;
                 for (pace, flies) in [(1.0, false), (3.2, true)] {
                     let mut p = p.clone();
-                    (p.doing, p.heading, p.speed, p.seat, p.crouch) = (Doing::Walking, 0.7, pace * 0.66 * h, 0.0, 0.0);
+                    (p.doing, p.heading, p.speed, p.crouch) = (Doing::Walking, 0.7, pace * 0.66 * h, 0.0);
                     (p.talk, p.gaze) = (None, None);
                     let slope = Vec2::new(0.1, -0.05);
                     let (mut gait, mut out) = (Momentum::default(), Vec::new());

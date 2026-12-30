@@ -49,11 +49,9 @@ pub(crate) use way::footway;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum Act {
+    // The others are what people did at the evening fire, in islands saved before it went.
+    #[serde(alias = "Sit", alias = "Warm")]
     Stand,
-    /// Sat on a bench, whose seat is behind them.
-    Sit,
-    /// Hands out to a fire.
-    Warm,
     /// On a pitch, for a game: standing about until there is one (see `kickabout`).
     Football,
     /// At the cabbage patch, for one to take home (see `shopping`).
@@ -63,11 +61,6 @@ pub enum Act {
     /// Down on the shore, looking for what the sea has left (see `gleaning`).
     Look,
 }
-
-/// How high a bench's seat is off the ground, and how far in front of the
-/// middle of it somebody plants their feet to sit down, m.
-pub const SEAT: f32 = 0.58;
-pub const PERCH: f32 = 0.6;
 
 /// A place to stand, which way to face there and what to do.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -188,7 +181,7 @@ pub struct Resident {
     called_out: bool,
     /// Something is going on out there that they would sooner be at than at
     /// home, and where they mean to be for it. Whatever draws them sets it and
-    /// clears it: `hearth`, `kickabout`, `shopping`. With nothing, home it is.
+    /// clears it: `woodpiles`, `kickabout`, `shopping`. With nothing, home it is.
     pub drawn: Option<Spot>,
     /// Seconds before they try again to reach a rover they could not get round.
     put_off: f32,
@@ -221,8 +214,6 @@ pub struct Resident {
     spoke: Vec<(usize, f64)>,
     /// Somebody has already held them up on their way: until then a nod will do.
     held_up: f64,
-    /// How far down onto a seat they are: 0 on their feet .. 1 sat.
-    pub seat: f32,
     /// The house they live in, if it is one (see `homes`).
     pub house: Option<usize>,
     /// A neighbour's house, while they are in it.
@@ -244,11 +235,6 @@ fn wrap(a: f32) -> f32 {
 }
 
 impl Resident {
-    /// Whether they are out keeping the fire at `fire` company.
-    pub fn at_fire(&self, fire: Vec2) -> bool {
-        matches!(self.doing, Doing::At(_)) && self.at().distance(fire) < 2.2
-    }
-
     pub fn new(name: &'static str, build: Build, door: Vec2) -> Resident {
         Resident {
             name,
@@ -294,7 +280,6 @@ impl Resident {
             talk: None,
             spoke: Vec::new(),
             held_up: 0.0,
-            seat: 0.0,
             house: None,
             guest: None,
             turn: Default::default(),
@@ -332,7 +317,6 @@ impl Resident {
 
     /// Out of whichever house they are in, onto the step.
     fn come_out(&mut self, world: &World) {
-        self.seat = 0.0;
         self.crouch = 0.0;
         let step = self.guest.take().map_or(self.door, |h| homes::doorstep(&world.obstacles[h]));
         self.pos = Vec3::new(step.x, world.height(step.x, step.y), step.y);
@@ -412,7 +396,6 @@ pub fn settle(people: &mut [Resident], world: &World) {
         p.basket = None;
         p.brolly = None;
         p.talk = None;
-        p.seat = if doing == Doing::At(Act::Sit) { 1.0 } else { 0.0 };
         p.crouch = 0.0;
     }
 }
@@ -508,9 +491,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             }
         }
         company::attend(p, other, watching.then_some(face));
-        // On or off a bench: nobody drops onto one, or is off it at once.
-        let sat = if p.doing == Doing::At(Act::Sit) && p.speed < 0.05 { 1.0 } else { 0.0 };
-        p.seat += (sat - p.seat).clamp(-1.7 * dt, 1.3 * dt);
         answers::attend(p, &a);
         // Word of a good turn gets about, and it is owed a wave.
         if watching && p.free() && p.news.greets() {
@@ -639,8 +619,8 @@ fn go(p: &mut Resident, world: &World, want: Target, other: Option<Vec3>, planne
         p.target = Some(want);
         p.path = path(world, p.at(), to, p.radius());
     }
-    if unsure || p.seat > 0.1 || company::hold(p, other, dt) {
-        // Getting up, or stopped for a word.
+    if unsure || company::hold(p, other, dt) {
+        // Yet to think of a way, or stopped for a word.
         return;
     }
     if let Target::Spot(s) = want
@@ -697,7 +677,7 @@ fn work(p: &mut Resident, rover: &Rover, want: Target, other: Option<Vec3>, pass
         // there is a wall between.
         p.target = None;
         p.doing = Doing::Walking;
-    } else if s.act != Act::Sit && company::hold(p, other, dt) {
+    } else if company::hold(p, other, dt) {
         // Up from the work, and turned to them.
     } else if let Some(face) = passing {
         p.turn(heading_to(face.xz() - p.at()), dt * 0.6);

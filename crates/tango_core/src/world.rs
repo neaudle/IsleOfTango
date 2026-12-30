@@ -319,8 +319,6 @@ pub enum Look {
     /// the dry-stone wall that keeps the wind off it (`garden`).
     Bed,
     Drystone,
-    /// Half an oil drum that a settlement's evening fire is lit in.
-    Brazier,
     /// A length of wall of a building that can be driven into (`halls`).
     Wall,
     /// A piece of the roof over one. There is a way under it, which
@@ -328,9 +326,6 @@ pub enum Look {
     Vault,
     /// A bench for working at, along the wall of one.
     Workbench,
-    /// A post of something being built, and a beam across the top of two (`works`).
-    Upright,
-    Beam,
     /// One plank of a bridge, with nothing under it. `tint` above 0 is a
     /// place for one that is only there once somebody has laid it (`World::laid`).
     Span,
@@ -735,7 +730,7 @@ impl World {
 
     /// What stands on the ground and might touch a point near `(x, z)`.
     pub fn obstacles_near(&self, x: f32, z: f32) -> impl Iterator<Item = &Obstacle> {
-        self.solids_near(x, z).filter(|o| !matches!(o.look, Look::Vault | Look::Beam | Look::Span | Look::Trestle))
+        self.solids_near(x, z).filter(|o| !matches!(o.look, Look::Vault | Look::Span | Look::Trestle))
     }
 
     /// The same with any roof overhead, for whatever goes by height as well.

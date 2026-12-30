@@ -49,13 +49,6 @@ fn a_load_brought_to_a_cold_house_lights_its_fire() {
     let mut game = at_hour(18.0);
     let (k, yard) = home_of(&game, "Orla");
     game.woodpiles.piles[k].wood = 0.0;
-    // Somebody has to be in for a fire: nobody is out at the evening one tonight.
-    let round = game.hearth.site.as_ref().unwrap().rim;
-    game.hearth.wood = 0.0;
-    for it in game.items.iter_mut().filter(|it| it.kind == ItemKind::Driftwood && it.pos.distance(round) < 15.0) {
-        let far = it.pos + Vec3::new(-60.0, 0.0, 0.0);
-        it.stand(Vec3::new(far.x, game.world.height(far.x, far.z) + it.half.y, far.z), it.rot);
-    }
     game.look_up();
     assert!(!game.lit.contains(&yard.house), "a fire with nothing on it");
     let door = game.people.iter().find(|p| p.name == "Orla").unwrap().door;
@@ -101,12 +94,10 @@ fn nobody_sits_in_the_cold_with_a_warm_neighbour() {
     let mut game = at_hour(17.5);
     let (k, yard) = home_of(&game, "Orla");
     game.woodpiles.piles[k].wood = 0.0;
-    // The evening fire is somewhere to go too. Not tonight.
-    game.hearth.wood = 0.0;
-    let strand = game.hearth.site.clone().unwrap();
+    let strand = game.flotsam.strand.clone();
     for i in 0..game.items.len() {
         if game.items[i].kind == ItemKind::Driftwood && !game.items[i].carried {
-            let (at, rot) = strand.strand[i % strand.strand.len()];
+            let (at, rot) = strand[i % strand.len()];
             game.items[i].stand(at, rot);
         }
     }

@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Going down to the shore to see what there is. Somebody who wants firewood, for
-//! their own pile (`woodpiles.rs`) or the evening fire (`hearth.rs`), goes where
+//! Going down to the shore to see what there is. Somebody who wants firewood for
+//! their own pile (`woodpiles.rs`) goes where
 //! they know there is some (`people/finds.rs`). Knowing of none, they look along
 //! one beach after another. The first length they set eyes on, anywhere on the way,
 //! is the one they take. If what they came for has gone they look about, shrug
@@ -13,7 +13,7 @@ use crate::cargo::ItemKind;
 use crate::errand::Errand;
 use crate::game::Game;
 use crate::people::finds::{self, Want};
-use crate::people::{Act, Doing, Put, Resident, Spot, heading_to};
+use crate::people::{Act, Doing, Resident, Spot, heading_to};
 use crate::world::World;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
@@ -30,21 +30,13 @@ const LOST: f32 = 300.0;
 /// By now they are on the way home, minutes of the day.
 const LATE: f32 = 1110.0;
 
-/// Who the wood is for.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[derive(serde::Serialize, serde::Deserialize)]
-pub enum For {
-    /// The pile in this yard.
-    Pile(usize),
-    Fire,
-}
-
 /// Somebody out looking.
 #[derive(Clone, Copy, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Search {
     pub who: usize,
-    pub to: For,
+    /// The yard whose pile it is for.
+    pub yard: usize,
     /// Which stretch of shore they are making for, if not something they know of.
     pub beach: Option<usize>,
     tries: u32,
@@ -56,6 +48,8 @@ pub struct Search {
 #[derive(Clone, Debug, Default)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Gleaning {
+    // Not `out`: searches saved while there was an evening fire read differently.
+    #[serde(default, rename = "looking")]
     pub out: Vec<Search>,
     glance: f32,
 }
@@ -65,8 +59,9 @@ impl Gleaning {
         self.out.iter().any(|s| s.who == who)
     }
 
-    pub fn count(&self, to: For) -> usize {
-        self.out.iter().filter(|s| s.to == to).count()
+    /// Whether somebody is out looking for this yard already.
+    pub fn has(&self, yard: usize) -> bool {
+        self.out.iter().any(|s| s.yard == yard)
     }
 }
 
@@ -88,8 +83,6 @@ impl Game {
             && it.pos.y > self.world.tide()
             && !self.on_trailer(i)
             && !self.on_rover(i)
-            // What is by the evening fire is everybody's, and stays there.
-            && self.hearth.site.as_ref().is_none_or(|s| s.rim.distance(it.pos) > 15.0)
     }
 
     /// Where this person would go for wood from `from`: to what they know
@@ -103,7 +96,7 @@ impl Game {
             return Some((spot, None));
         }
         let tide = crate::tide::high_waters(self.clock);
-        let strand = &self.hearth.site.as_ref()?.strand;
+        let strand = &self.flotsam.strand;
         let mut fresh: Vec<usize> = (0..strand.len()).filter(|&b| gap(strand[b].0) < far && !p.finds.has_looked(b, tide)).collect();
         fresh.sort_by(|&a, &b| gap(strand[a].0).total_cmp(&gap(strand[b].0)));
         fresh.into_iter().find_map(|b| Some((beside(p, &self.world, strand[b].0.xz())?, Some(b))))
@@ -111,22 +104,14 @@ impl Game {
 
     /// Off they go to look for some, if they can think of anywhere to look
     /// within `far` of home.
-    pub(crate) fn go_gleaning(&mut self, who: usize, to: For, far: f32) -> bool {
+    pub(crate) fn go_gleaning(&mut self, who: usize, yard: usize, far: f32) -> bool {
         let Some((spot, beach)) = self.somewhere(who, self.people[who].door, far) else { return false };
         self.people[who].drawn = Some(spot);
-        self.gleaning.out.push(Search { who, to, beach, tries: 1, walked: 0.0, stood: 0.0 });
+        self.gleaning.out.push(Search { who, yard, beach, tries: 1, walked: 0.0, stood: 0.0 });
         true
     }
 
-    /// Where a length for this goes, while there is any call for one.
-    fn wanted_for(&self, to: For) -> Option<Put> {
-        match to {
-            For::Pile(k) => self.woodpiles.short(k).then(|| self.woodpiles.yards[k].onto),
-            For::Fire => self.fire_wants(),
-        }
-    }
-
-    /// Ten times a second, with the fires.
+    /// Ten times a second, with the woodpiles.
     pub(crate) fn step_gleaning(&mut self, minute: f32, dt: f32) {
         self.gleaning.glance += dt;
         if self.gleaning.glance < GLANCE {
@@ -155,26 +140,22 @@ impl Game {
     fn search(&mut self, s: &mut Search, minute: f32, dt: f32) -> bool {
         let p = &self.people[s.who];
         let looking = p.drawn.is_some_and(|d| d.act == Act::Look);
-        let put = self.wanted_for(s.to);
         // Wet, late, seen to by somebody else, or something has come up.
-        let other = self.woodpiles.errands.busy(s.who) || self.hearth.errands.busy(s.who);
-        let Some(put) = put.filter(|_| looking && !other && !p.sheltering && minute < LATE) else {
+        let other = self.woodpiles.errands.busy(s.who);
+        if !looking || other || p.sheltering || minute >= LATE || !self.woodpiles.short(s.yard) {
             if looking {
                 self.people[s.who].drawn = None;
             }
             return false;
-        };
+        }
         // On the ground after a tumble, or stopped for a word: it can wait.
         if p.talk.is_some_and(|t| !t.passing()) || !matches!(p.doing, Doing::Walking | Doing::At(Act::Look)) {
             return true;
         }
         if let Some(item) = self.in_sight(s.who) {
             self.people[s.who].drawn = None;
-            let errand = Errand::new(s.who, item, put, true);
-            match s.to {
-                For::Pile(_) => self.woodpiles.errands.all.push(errand),
-                For::Fire => self.hearth.errands.all.push(errand),
-            }
+            let onto = self.woodpiles.yards[s.yard].onto;
+            self.woodpiles.errands.all.push(Errand::new(s.who, item, onto, true));
             return false;
         }
         if p.doing == Doing::At(Act::Look) {
@@ -208,9 +189,8 @@ impl Game {
     /// not worth another try before the next tide.
     fn looked_along(&mut self, s: &Search) {
         let tide = crate::tide::high_waters(self.clock);
-        let Some(site) = self.hearth.site.clone() else { return };
         let p = &mut self.people[s.who];
-        for (b, (at, _)) in site.strand.iter().enumerate() {
+        for (b, (at, _)) in self.flotsam.strand.iter().enumerate() {
             if s.beach == Some(b) || at.distance(p.pos) < finds::SIGHT * 0.8 {
                 p.finds.look_along(b, tide);
             }
@@ -223,7 +203,7 @@ impl Game {
         let gap = |i: usize| self.items[i].pos.distance(p.pos);
         let seen = p.finds.there().filter(|s| s.when == self.clock).map(|s| s.item);
         // A driver stood over one has got to it first.
-        let free = |&i: &usize| self.items[i].pos.distance(self.rover.pos) > 5.0 && !self.woodpiles.wants(i) && !self.hearth.errands.spoken(i);
+        let free = |&i: &usize| self.items[i].pos.distance(self.rover.pos) > 5.0 && !self.woodpiles.wants(i);
         seen.filter(free).min_by(|&a, &b| gap(a).total_cmp(&gap(b)))
     }
 }

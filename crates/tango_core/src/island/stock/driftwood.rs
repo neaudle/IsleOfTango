@@ -2,15 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Wood for the evening fire (`hearth.rs`) and the houses (`woodpiles.rs`): a
-//! few lengths by the fire already, some on the trailer (`trailer.rs`), most
+//! Wood for the houses (`woodpiles.rs`): some on the trailer (`trailer.rs`), most
 //! of it along the tide line, and the rest still to come in.
 
 use super::*;
 use glam::{Quat, Vec3};
 use crate::cargo::rack_centre;
-use crate::flotsam::ADRIFT;
-use crate::hearth::Site;
+use crate::flotsam::{ADRIFT, strand};
 use crate::island::TRAILER;
 use crate::trailer::Trailer;
 
@@ -21,21 +19,20 @@ const TAGS: [&str; 48] = [
     "drift-ac", "drift-ad", "drift-ae", "drift-af", "drift-ag", "drift-ah", "drift-ai", "drift-aj", "drift-ak", "drift-al", "drift-am", "drift-an", "drift-ao", "drift-ap",
     "drift-aq", "drift-ar", "drift-as", "drift-at", "drift-au", "drift-av",
 ];
-/// How many are stacked by the fire to begin with.
-const STACKED: usize = 2;
 /// How many are out at sea.
-const AFLOAT: usize = 8;
+const AFLOAT: usize = 10;
 /// And how many lie ready on the trailer, for whoever would take them round.
 const LOADED: usize = 6;
 
 pub(super) fn things(world: &World) -> Vec<Item> {
-    let Some(site) = Site::of(world) else { return Vec::new() };
+    let strand = strand(world);
+    if strand.is_empty() {
+        return Vec::new();
+    }
     let trailer = Trailer::parked(world, TRAILER.0, TRAILER.1).body;
     let lies = |k: usize| {
-        if k < STACKED {
-            (site.stack[k].at, site.stack[k].lie)
-        } else if k < TAGS.len() - AFLOAT - LOADED {
-            site.strand[k - STACKED]
+        if k < TAGS.len() - AFLOAT - LOADED {
+            strand[k]
         } else if k < TAGS.len() - LOADED {
             (ADRIFT, Quat::IDENTITY)
         } else {

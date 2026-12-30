@@ -3,15 +3,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! A day in the life of everybody, in a few seconds, without the rover:
-//! who is out at each hour, who talked to whom, how the fires are kept and
+//! who is out at each hour, who talked to whom and
 //! anybody who had trouble getting where they were going.
 //! `cargo run -p tango_core --example day [NAME]` follows one of them.
 
 use std::collections::BTreeMap;
 use tango_core::game::Game;
-use tango_core::glam::{Vec2, Vec3Swizzles};
+use tango_core::glam::Vec2;
 use tango_core::people::Doing;
-use tango_core::world::Look;
 
 fn main() {
     let follow = std::env::args().nth(1);
@@ -19,13 +18,6 @@ fn main() {
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     game.clock = 5.0 * 3600.0;
     game.gather();
-    let fires: Vec<Vec2> = game.world.obstacles.iter().filter(|o| o.look == Look::Brazier).map(|o| o.centre.xz()).collect();
-    for f in &fires {
-        println!("fire at {f}");
-        for o in game.world.obstacles.iter().filter(|o| o.look != Look::Brazier && o.centre.xz().distance(*f) < 14.0) {
-            println!("   {:?} at {} half {}", o.look, o.centre.xz(), o.half.xz());
-        }
-    }
     let n = game.people.len();
     let mut hour = 0;
     let mut talks: BTreeMap<(&str, &str), (u32, u32)> = BTreeMap::new();
@@ -57,8 +49,7 @@ fn main() {
         }
         if (game.clock / 3600.0) as u32 != hour {
             hour = (game.clock / 3600.0) as u32;
-            let round = |f: &Vec2| game.people.iter().filter(|p| p.at_fire(*f)).count();
-            println!("{hour:02}:00  out: {:2}  round the fires: {:?}", game.people.iter().filter(|p| p.outdoors()).count(), fires.iter().map(round).collect::<Vec<_>>());
+            println!("{hour:02}:00  out: {:2}  at a neighbour's: {}", game.people.iter().filter(|p| p.outdoors()).count(), game.people.iter().filter(|p| p.guest.is_some()).count());
         }
     }
     for ((a, b), (passed, stopped)) in talks {

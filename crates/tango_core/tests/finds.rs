@@ -23,7 +23,6 @@ fn bare_shore() -> (Game, usize) {
     let mut game = new_game();
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.woodpiles.piles.iter_mut().for_each(|p| p.wood = 5.0);
-    game.hearth.wood = 9.0;
     let morning = |t: &f64| (8.0..10.5).contains(&(t.rem_euclid(86_400.0) / 3600.0));
     game.clock = (4..60).map(tide::high).find(morning).unwrap() + 60.0;
     // What the tide brought, it has brought.
@@ -90,7 +89,7 @@ fn with_none_to_be_had_they_look_and_come_home_and_do_not_go_again_before_the_ti
 #[test]
 fn what_they_remember_can_be_gone_and_then_they_look_elsewhere() {
     let (mut game, k) = bare_shore();
-    let strand = game.hearth.site.clone().unwrap().strand.clone();
+    let strand = game.flotsam.strand.clone();
     let door = game.woodpiles.yards[k].onto.stand;
     let gap = |at: Vec3| at.xz().distance(door);
     let near = strand.iter().map(|s| s.0).min_by(|a, b| gap(*a).total_cmp(&gap(*b))).unwrap();

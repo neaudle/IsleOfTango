@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Somebody seeing to one thing: going for it, picking it up and putting it
-//! where it goes. A place that wants things brought to it (`hearth`, `woodpiles`,
-//! `works`) keeps its own [`Errands`], decides who goes for what, and hands
+//! where it goes. A place that wants things brought to it (`woodpiles`,
+//! `fences`) keeps its own [`Errands`], decides who goes for what, and hands
 //! them out as chores. What makes anybody give one up is the same for all.
 
 use crate::cargo::Item;
@@ -93,6 +93,6 @@ impl Errands {
 impl Game {
     /// Whether somebody has something to see to already.
     pub(crate) fn engaged(&self, who: usize) -> bool {
-        self.chores.iter().any(|c| c.who == who) || [&self.building, &self.hearth.errands, &self.woodpiles.errands, &self.fences.errands].iter().any(|e| e.busy(who)) || self.gleaning.busy(who)
+        self.chores.iter().any(|c| c.who == who) || [&self.woodpiles.errands, &self.fences.errands].iter().any(|e| e.busy(who)) || self.gleaning.busy(who)
     }
 }

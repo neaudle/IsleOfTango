@@ -17,12 +17,11 @@ pub(crate) use shape::Bag;
 
 use crate::scene::srgb;
 use crate::rest::{Settle, in_detail};
-use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use shape::{Shape, shell};
 use skin::texture;
 use std::collections::HashMap;
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::FRAC_PI_2;
 use tango_core::game::{sun_height, DUSK};
 use tango_core::homes::LAMPS;
 use tango_core::lamps::CRADLE;
@@ -73,23 +72,6 @@ pub struct StreetLight {
 
 /// The glass of a lamp that is out.
 const OUT: u32 = 0x6a6250;
-
-/// What is alight in the fire barrel.
-#[derive(Component)]
-pub struct Blaze;
-
-/// A length of wood on it, and how much there has to be for this one to show.
-#[derive(Component)]
-pub struct Fuel(f32);
-
-#[derive(Component)]
-pub struct Flame {
-    phase: f32,
-    rest: Transform,
-}
-
-#[derive(Component)]
-pub struct Hearthlight;
 
 /// Cloth that the wind keeps moving.
 #[derive(Component)]
@@ -144,7 +126,6 @@ pub fn plank_paint(world: &World, ob: &Obstacle) -> u32 {
 #[allow(clippy::too_many_arguments)]
 pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, images: &mut Assets<Image>, world: &World, kit: &mut Kit, people: &[Resident], root: Entity, ob: &Obstacle) -> bool {
     let h = ob.half;
-    let r = |salt: u32| world.scatter(ob.centre.x as i32, ob.centre.z as i32, 500 + salt);
     // The ground under its middle, in its own frame.
     let ground = world.height(ob.centre.x, ob.centre.z) - ob.centre.y;
     let mut bag = Bag::default();
@@ -233,47 +214,6 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
             let at = Vec2::new(ob.centre.x, ob.centre.z);
             commands.spawn((StreetLight { at, lens }, PointLight { color: Color::srgb(1.0, 0.84, 0.62), intensity: 0.0, range: 20.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.0, h.y - 0.6, 0.92), ChildOf(root)));
         }
-        Look::Brazier => {
-            // Half an oil drum on bricks, holed for the draught, and what is
-            // on it (`tango_core::hearth`).
-            let rust = kit.flat(materials, 0x6e4632);
-            let dark = kit.flat(materials, 0x1d1a18);
-            let brick = kit.flat(materials, 0x8a5a48);
-            let log = kit.flat(materials, 0x5a4634);
-            for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-                bag.block(&brick, v(0.2, 0.1, 0.12), v(sx * 0.17, ground + 0.05, sz * 0.17));
-            }
-            let (foot, rim) = (ground + 0.1, h.y);
-            bag.round(&rust, h.x * 0.95, rim - foot, Transform::from_xyz(0.0, (rim + foot) * 0.5, 0.0));
-            for y in [foot + 0.02, (foot + rim) * 0.5, rim - 0.02] {
-                bag.round(&rust, h.x, 0.035, Transform::from_xyz(0.0, y, 0.0));
-            }
-            bag.round(&dark, h.x * 0.86, 0.02, Transform::from_xyz(0.0, rim + 0.002, 0.0));
-            for k in 0..6 {
-                let turn = Quat::from_rotation_y(k as f32 * 2.1 + 0.3) * Quat::from_rotation_z(0.42 + 0.1 * (k % 3) as f32);
-                let at = Transform::from_xyz(0.0, rim + 0.03 + 0.022 * k as f32, 0.0).with_rotation(turn);
-                commands.spawn((Fuel(k as f32 * 0.5), Mesh3d(meshes.add(Cuboid::new(0.5, 0.085, 0.085))), MeshMaterial3d(log.clone()), at, Visibility::Hidden, ChildOf(root)));
-            }
-            let blaze = commands.spawn((Blaze, Transform::from_xyz(0.0, rim, 0.0), Visibility::Hidden, ChildOf(root))).id();
-            let mut glow = |hex: u32, power: LinearRgba| materials.add(StandardMaterial { base_color: srgb(hex), emissive: power, unlit: false, ..default() });
-            let (outer, inner, coals) = (glow(0xff7a22, LinearRgba::rgb(1.9, 0.36, 0.02)), glow(0xffb040, LinearRgba::rgb(2.6, 0.95, 0.08)), glow(0xc03a10, LinearRgba::rgb(2.0, 0.25, 0.02)));
-            // The holes low in the drum show the coals behind them.
-            for k in 0..10 {
-                let a = k as f32 * TAU / 10.0;
-                let at = Transform::from_xyz(a.sin() * h.x * 0.955, foot - rim + 0.16, a.cos() * h.x * 0.955).with_rotation(Quat::from_rotation_y(a));
-                commands.spawn((Mesh3d(meshes.add(Cuboid::new(0.045, 0.045, 0.012))), MeshMaterial3d(coals.clone()), at, NotShadowCaster, ChildOf(blaze)));
-            }
-            for k in 0..7 {
-                let a = k as f32 * 2.4;
-                let out = if k == 0 { 0.0 } else { 0.05 + 0.1 * r(20 + k) };
-                let (wide, tall) = (0.1 - 0.05 * out / 0.15, 0.62 - 1.9 * out);
-                let rest = Transform::from_xyz(a.sin() * out, 0.02, a.cos() * out);
-                let tongue = |s: f32| Mesh::from(Cone::new(wide * s, tall * s)).translated_by(Vec3::Y * tall * s * 0.5);
-                let flame = commands.spawn((Flame { phase: k as f32 * 1.7, rest }, rest, Visibility::Inherited, ChildOf(blaze))).id();
-                commands.spawn((Mesh3d(meshes.add(tongue(1.0))), MeshMaterial3d(if k % 2 == 0 { inner.clone() } else { outer.clone() }), Transform::IDENTITY, NotShadowCaster, ChildOf(flame)));
-            }
-            commands.spawn((Hearthlight, PointLight { color: Color::srgb(1.0, 0.56, 0.24), intensity: 0.0, range: 13.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.0, 0.55, 0.0), ChildOf(blaze)));
-        }
         Look::Bollard => {
             let iron = kit.flat(materials, IRON);
             bag.round(&iron, h.x * 0.8, h.y * 2.0, Transform::IDENTITY);
@@ -292,7 +232,7 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, (lights, street_lights, windows, breeze, fires).in_set(crate::Stage::Surroundings));
+    app.add_systems(Update, (lights, street_lights, windows, breeze).in_set(crate::Stage::Surroundings));
 }
 
 /// A house with somebody living in it, as far as the street can tell.
@@ -355,49 +295,6 @@ fn street_lights(play: Res<crate::Play>, mut lamps: Query<(&StreetLight, &mut Po
                 glass(lens, lit);
             }
         }
-    }
-}
-
-/// The fire is as big as what is on it. The flames lean with the wind, and
-/// the light of it only tells once the day is going.
-#[allow(clippy::type_complexity)]
-fn fires(
-    time: Res<Time>,
-    play: Res<crate::Play>,
-    mut size: Local<f32>,
-    mut blazes: Query<(&mut Visibility, &mut Transform), (With<Blaze>, Without<Flame>)>,
-    mut fuel: Query<(&Fuel, &mut Visibility), Without<Blaze>>,
-    mut flames: Query<(&Flame, &mut Transform)>,
-    mut lights: Query<&mut PointLight, With<Hearthlight>>,
-) {
-    let hearth = &play.game.hearth;
-    for (fuel, mut seen) in &mut fuel {
-        seen.set_if_neq(if hearth.wood > fuel.0 { Visibility::Inherited } else { Visibility::Hidden });
-    }
-    // It catches over a few seconds, and goes down as slowly.
-    let to = if hearth.lit { 0.62 + 0.36 * hearth.wood } else { 0.0 };
-    let ease = if play.shot.is_some() { 1.0 } else { 1.0 - (-0.6 * time.delta_secs()).exp() };
-    *size += (to - *size) * ease;
-    let lit = *size > 0.08;
-    for (mut seen, mut at) in &mut blazes {
-        seen.set_if_neq(if lit { Visibility::Inherited } else { Visibility::Hidden });
-        // Up more than out: the barrel is only so wide.
-        at.scale = Vec3::new(size.min(1.35), *size, size.min(1.35));
-    }
-    if !lit {
-        return;
-    }
-    let t = time.elapsed_secs();
-    let wind = play.game.sky.wind;
-    for (flame, mut at) in &mut flames {
-        let lick = 0.78 + 0.2 * (t * 7.0 + flame.phase).sin() + 0.12 * (t * 13.0 + flame.phase * 2.3).sin();
-        let lean = Quat::from_rotation_x(0.05 * wind.length().min(6.0) + 0.1 * (t * 5.0 + flame.phase).sin()) * Quat::from_rotation_z(0.12 * (t * 4.1 + flame.phase * 1.9).sin());
-        at.settle(flame.rest * Transform::from_rotation(lean).with_scale(Vec3::new(1.0, lick, 1.0)));
-    }
-    let dark = 1.0 - ((sun_height(play.game.minute_of_day()) - play.game.sky.gloom()) / 0.35).clamp(0.0, 0.92);
-    for mut light in &mut lights {
-        light.range = 11.0 + 5.0 * *size;
-        light.intensity = 130_000.0 * *size * *size * dark * (0.9 + 0.07 * (t * 9.0).sin() + 0.05 * (t * 14.3).sin());
     }
 }
 

@@ -13,13 +13,11 @@
 //! home to bed, or as soon as there is something to burn.
 //!
 //! [`Yard`] is where a pile is, worked out from the island. [`Pile`] is what
-//! changes. The wood itself is `hearth`'s, and so are the tides that bring it.
+//! changes. The tides that bring the wood are in `flotsam.rs`.
 
 use crate::cargo::{Item, ItemKind};
 use crate::errand::{Errand, Errands};
 use crate::game::Game;
-use crate::gleaning::For;
-use crate::hearth::idle;
 use crate::homes;
 use crate::people::{Act, Doing, Put, Resident, Spot};
 use crate::world::{Look, World};
@@ -165,13 +163,18 @@ impl Woodpiles {
     }
 }
 
+/// With nothing else to go out for, and no reason not to.
+pub(crate) fn idle(p: &Resident) -> bool {
+    !p.sheltering && p.carrying.is_none() && p.basket.is_none() && p.body.is_none() && p.drawn.is_none()
+}
+
 /// On the way to a neighbour's, or sat there.
 fn visiting(p: &Resident) -> Option<Vec2> {
     p.drawn.filter(|s| s.act == Act::Visit).map(|s| s.at)
 }
 
 impl Game {
-    /// Before the evening fire has its pick of what there is (`hearth.rs`).
+    /// Ten times a second, with the rest of what there is to do (`works.rs`).
     pub(crate) fn step_woodpiles(&mut self, minute: f32, dt: f32) {
         let yards = self.woodpiles.yards.clone();
         for (yard, pile) in yards.iter().zip(&mut self.woodpiles.piles) {
@@ -218,17 +221,16 @@ impl Game {
         // the shore that a rover got to first.
         errands.keep(&self.people, &self.items, dt, |e| self.aboard(e.item) && !(still && yards.iter().any(|y| y.onto == e.to && y.off(self.items[e.item].pos.xz()) < HERE)));
         if AWAKE.contains(&minute) {
-            let fire = self.hearth.site.as_ref().map(|s| s.rim.xz());
             for i in 0..self.items.len() {
                 let it = &self.items[i];
-                if it.kind != ItemKind::Driftwood || it.carried || errands.spoken(i) || self.hearth.errands.spoken(i) || self.put_by(i) || !(still || !self.aboard(i)) {
+                if it.kind != ItemKind::Driftwood || it.carried || errands.spoken(i) || self.put_by(i) || !(still || !self.aboard(i)) {
                     continue;
                 }
                 let at = it.pos.xz();
                 let near = |y: &Yard| y.off(at);
                 let Some((k, yard)) = yards.iter().enumerate().min_by(|a, b| near(a.1).total_cmp(&near(b.1))) else { return };
                 let coming = errands.all.iter().filter(|e| e.to == yard.onto).count() as f32;
-                if near(yard) > HERE || fire.is_some_and(|f| f.distance(at) < near(yard)) || self.woodpiles.piles[k].wood + coming > FULL - 0.5 {
+                if near(yard) > HERE || self.woodpiles.piles[k].wood + coming > FULL - 0.5 {
                     continue;
                 }
                 if let Some(who) = self.spare_hands(&errands, yard.house, true, |p| p.at().distance(at) < ROUND) {
@@ -270,11 +272,11 @@ impl Game {
         if !DAYTIME.contains(&minute) || self.sky.rain > 0.1 {
             return;
         }
-        let mut low: Vec<usize> = (0..yards.len()).filter(|&k| self.woodpiles.short(k) && (minute > yards[k].ready || self.woodpiles.piles[k].wood <= 0.0) && self.gleaning.count(For::Pile(k)) == 0 && !self.woodpiles.errands.all.iter().any(|e| e.to == yards[k].onto)).collect();
+        let mut low: Vec<usize> = (0..yards.len()).filter(|&k| self.woodpiles.short(k) && (minute > yards[k].ready || self.woodpiles.piles[k].wood <= 0.0) && !self.gleaning.has(k) && !self.woodpiles.errands.all.iter().any(|e| e.to == yards[k].onto)).collect();
         low.sort_by(|&a, &b| self.woodpiles.piles[a].wood.total_cmp(&self.woodpiles.piles[b].wood));
         for k in low {
             if let Some(who) = self.spare_hands(&self.woodpiles.errands, yards[k].house, false, |p| !p.outdoors() && idle(p))
-                && self.go_gleaning(who, For::Pile(k), AFIELD)
+                && self.go_gleaning(who, k, AFIELD)
             {
                 return;
             }
