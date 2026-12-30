@@ -16,7 +16,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
     let mut lines: Vec<(String, Color32)> = Vec::new();
     let calling = play.recover_hold > 0.0 && play.recover_hold < 1.0;
     let warning = if calling {
-        Some("TOW  30 min  ·  rover only")
+        Some("TOW  to depot  ·  30 min  ·  rover only")
     } else if rover.flooded && rover.draining {
         Some("DRIVE DRAINING")
     } else if rover.flooded {
@@ -39,9 +39,6 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
     if let Some(text) = warning {
         let other = text.replace("<Q>", "{Y}").replace("<BACKSPACE>", "D-PAD DOWN");
         lines.push((pad.say(text, &other), AMBER));
-    }
-    if !calling && !rover.flooded && game.uphill_recovery() {
-        lines.push((pad.say("TOW UP  hold <BACKSPACE>", "TOW UP  hold {LB}"), AMBER));
     }
     if !calling && let Some(line) = charge_help(game) {
         lines.push((pad.say(&line, &line.replace("[<A>] [<D>] [<A>]", "Wiggle the wheels:")), AMBER));

@@ -14,10 +14,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Saved {
-    /// Where it last stood safely on its wheels: position, heading.
-    safe: ([f32; 2], f32),
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    landing: Option<[f32; 2]>,
+    // Only old saves need the vanished-land migration.
+    #[serde(default, skip_serializing)]
+    safe: Option<([f32; 2], f32)>,
     pub(super) rover: RoverSave,
     #[serde(default)]
     wear: Wear,
@@ -26,29 +25,27 @@ pub(super) struct Saved {
 impl Game {
     pub(super) fn save_machine(&self) -> Saved {
         Saved {
-            safe: (self.safe.0.to_array(), self.safe.1),
-            landing: self.landing.map(|p| p.to_array()),
+            safe: None,
             rover: self.rover.save(),
             wear: self.wear.clone(),
         }
     }
 
     pub(super) fn load_machine(&mut self, saved: Saved) {
-        self.safe = (Vec2::from(saved.safe.0), saved.safe.1);
-        self.landing = saved.landing.map(Vec2::from);
         self.rover.restore(&saved.rover);
         self.wear = saved.wear;
         self.wear.mud = if self.wear.mud.is_finite() { self.wear.mud.clamp(0.0, 1.0) } else { 0.0 };
         self.wear.scuffs.retain(|s| Vec3::from(s.at).is_finite());
-        self.leave_lost_land();
+        if let Some((at, _)) = saved.safe {
+            self.leave_lost_land(at.into());
+        }
     }
 
     /// The islands have been cut back since some journeys were saved. Where
     /// the last safe ground is open sea now, the nearest road is, and a rover
     /// that stood out there is on it too.
-    fn leave_lost_land(&mut self) {
+    fn leave_lost_land(&mut self, lost: Vec2) {
         let sea = |p: Vec2| self.world.height(p.x, p.y) < -4.0;
-        let lost = self.safe.0;
         if !sea(lost) {
             return;
         }
@@ -62,7 +59,5 @@ impl Game {
             r.rot = Quat::from_rotation_y(-heading);
             r.vel = Vec3::ZERO;
         }
-        self.safe.0 = road;
-        self.landing = None;
     }
 }

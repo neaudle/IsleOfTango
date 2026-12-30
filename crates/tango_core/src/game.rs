@@ -71,10 +71,6 @@ macro_rules! sections {
             pub found: Vec<Option<f64>>,
             /// Places a signpost or resident has named, whether or not the rover has been.
             pub heard: Vec<bool>,
-            /// Where the rover last stood safely on its wheels: position, heading.
-            pub safe: (Vec2, f32),
-            /// First good footing below a steep drop, while the tow still leads uphill.
-            landing: Option<Vec2>,
             pub charging: bool,
             pub events: Vec<Event>,
             /// What the rover is saying with its body and its lamps.
@@ -170,8 +166,6 @@ macro_rules! sections {
                     world,
                     rover,
                     clock,
-                    safe: (at, heading),
-                    landing: None,
                     charging: false,
                     events: Vec::new(),
                     body: Default::default(),
@@ -408,16 +402,13 @@ impl Game {
         self.note_since(start);
     }
 
-    /// Somebody fetches the rover back to where it last stood safely. It
+    /// Somebody fetches the rover back to the depot. It
     /// costs half an hour of island time and dries the machine out.
     pub fn recover(&mut self) {
         self.clock += 30.0 * 60.0;
         self.update_runoff();
-        let (last, heading) = self.safe;
-        let at = self.tow_footing(last, heading);
-        self.safe = (at, heading);
+        let (at, heading) = (island::START, island::START_HEADING);
         self.sky = self.sky_at(at);
-        self.landing = None;
         self.arm.open();
         // A wagon stays where the rover came to grief, like the load.
         self.hitch.let_go();
@@ -449,8 +440,6 @@ impl Game {
         self.rover.glass = glass;
         self.rover.head_override = head_override;
         self.rover.battery_wh = battery;
-        self.safe = (at, heading);
-        self.landing = None;
         self.body.settle(self.rover.lamps(self.light()).0);
         self.look_up();
         self.take_stock(true);

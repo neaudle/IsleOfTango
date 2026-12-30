@@ -94,7 +94,6 @@ fn a_rover_drives_on_at_the_slip_rides_the_deck_over_and_drives_off_on_the_far_i
     }
     assert!(game.on_ferry() && game.rover.speed() < 0.2, "parked aboard, {:?}", game.rover.pos);
     assert_eq!(game.world.ground(game.rover.pos.x, game.rover.pos.z).surface, Surface::Deck);
-    let safe = game.safe.0;
     // A parcel on the rack and a loose one on the deck come too.
     let rack = cargo::rack_centre(&game.rover) + Vec3::Y * 0.08;
     game.items[1] = Item::at(ItemKind::Parcel, rack, game.rover.rot);
@@ -107,7 +106,6 @@ fn a_rover_drives_on_at_the_slip_rides_the_deck_over_and_drives_off_on_the_far_i
     assert!(game.rover.pos.xz().distance(island::SLIP_EAST) < 12.0);
     assert!(game.aboard(1), "the parcel is still on the rack");
     assert!(ferry::aboard(game.world.deck.as_ref().unwrap(), game.items[2].pos), "the loose parcel is still on the deck");
-    assert!(game.safe.0.distance(safe) < 1.0, "a moving deck is never remembered as safe ground");
     let crossing: Vec<_> = seen.iter().filter_map(|event| match event {
         Event::Ferry(step) => Some(*step),
         _ => None,
@@ -121,7 +119,6 @@ fn a_rover_drives_on_at_the_slip_rides_the_deck_over_and_drives_off_on_the_far_i
     assert!(here.x > island::SLIP_EAST.x + 6.0 && !game.on_ferry() && !game.rover.flooded, "ashore on the east island at {here:?}");
     let landing = game.world.place_named(island::EAST_SLIP).unwrap();
     assert!(seen.contains(&Event::Exploration(Found(landing))), "the landing counts as found");
-    assert!(game.safe.0.x > island::SLIP_EAST.x, "the far shore is safe ground to be fetched back to");
 }
 
 #[test]

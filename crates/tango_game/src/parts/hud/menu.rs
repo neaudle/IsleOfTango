@@ -298,7 +298,7 @@ const KEYS: &[(&str, &str)] = &[
     ("<Z> <X>", "turn what Chompy is holding, or the claw"),
     ("click / right click", "close / open the claw"),
     ("steer, rock or flash", "parked: wiggle hello, nod, blink lamps"),
-    ("<BACKSPACE>", "hold to call for recovery"),
+    ("<BACKSPACE>", "hold to tow to depot"),
     ("<ENTER>", "let the wagon go, or hitch it"),
     ("<V> <C>", "mounted / free camera"),
     ("<J> <K>", "mounted camera: damping / wipe"),
@@ -328,7 +328,7 @@ fn controls_list(ui: &mut egui::Ui, play: &Play, waiting: Option<KeyCode>, act: 
         ("CLICK RIGHT STICK", "claw view, or wipe the nose camera"),
         ("D-PAD UP / DOWN", "headlamps / hitch"),
         ("D-PAD LEFT / RIGHT", "chase or nose camera / wait"),
-        ("{LB} held, arm at rest", "call for recovery"),
+        ("{LB} held, arm at rest", "tow to depot"),
         ("{VIEW}", "map, then {LT} {RT} zoom, {A} pin"),
         ("{MENU}", "pause"),
     ];
