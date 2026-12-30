@@ -172,6 +172,7 @@ impl Layout {
                 0x134 => Btn::Y,
                 0x136 => Btn::Lb,
                 0x137 => Btn::Rb,
+                0x13a => Btn::View,
                 0x13b => Btn::Menu,
                 0x13d => Btn::L3,
                 0x13e => Btn::R3,

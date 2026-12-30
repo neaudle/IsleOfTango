@@ -18,6 +18,8 @@ pub enum Btn {
     Lb,
     Rb,
     Menu,
+    /// The small one on the other side of the middle.
+    View,
     L3,
     R3,
     Up,

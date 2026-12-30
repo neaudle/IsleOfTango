@@ -22,7 +22,17 @@ Driving, with a controller's buttons in brackets:
   C                      chase or driver's view [right stick click]
   V                      free camera, and back [Left]
   Hold R                 tow home [hold Down]
+  Tab                    folded map in the corner, or not [Right]
   Escape                 pause or resume [Menu]
+
+The map, at any time:
+  M                      open or close [View or Back]
+  Drag, W A S D          move about [left stick]
+  Wheel, E and Q         zoom [RT, LT]
+  Right drag             turn and tip [right stick], and N for north up [click it]
+  Left click, Space      put in a flag, or take it out [A]
+  X                      take back the last flag [X]
+  G                      find the rover, or not [Up]
 
 Flags:
   -h, --help                 print this help and exit

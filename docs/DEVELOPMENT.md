@@ -198,6 +198,14 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
 - `sea.rs` and `sea.wgsl` draw the sea. The mesh is flat: the
   waves and surf are all shading, worked out from the wind and a chart of the
   depths. `sea.wgsl` and `soil.wgsl` repeat the size of the map: change it there too.
+- The map is `parts/chart/`, with a camera and a render layer of its own. `sheet.rs`
+  prints it from the `World` when the game opens, so new land, roads, houses, trees and places
+  are on it by themselves; a new `PlaceKind` needs a mark there. `view.rs` is moving about and
+  planting flags, `margin.rs` what is drawn while it is used, and `relief.wgsl` the
+  tints and contours (it repeats the size of the map too). Lines and letters are strokes, sized in pixels, that
+  `ink.rs` gathers: `shows` says from how close. A new character has to be drawn in `letters.rs`.
+  What a journey comes to is `Journey::through` in `tango_core/src/journey.rs`, measured on the
+  ground the wheels meet. Check with `cargo test -p tango_core --test all journeys::`.
 - Animals are carved, not put together from balls: see `carve`, `join` and
   `tuft` in `faces/sculpt.rs`.
 - Everybody has a rough figure from the start and is given a fine one only

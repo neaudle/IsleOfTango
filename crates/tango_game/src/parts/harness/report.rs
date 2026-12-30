@@ -28,6 +28,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("people", people),
     ("sky", sky),
     ("cinema", cinema),
+    ("map", map),
 ];
 
 pub fn state(play: &Play) -> Value {
@@ -175,6 +176,19 @@ fn cinema(play: &Play) -> Value {
         "scene": cinema.now.as_ref().map(|s| format!("{:?}", s.scene)), "seconds_with": cinema.with_for,
         "on_offer": tango_core::cinema::stories(&play.game).iter().take(6).map(|s| json!({"subject": format!("{:?}", s.subject), "pull": s.pull})).collect::<Vec<_>>(),
     })))
+}
+
+fn map(play: &Play) -> Value {
+    let (chart, way) = (&play.chart, &play.chart.way);
+    let pose = chart.now();
+    json!({
+        "open": chart.open, "in_the_corner": chart.folded, "shows_rover": chart.finds_rover,
+        "centre": pose.centre.to_array(), "span_m": pose.span,
+        "flags": chart.stops.iter().map(|s| s.to_array()).collect::<Vec<_>>(),
+        "journey": (!way.steps.is_empty()).then(|| json!({
+            "metres": way.metres, "up": way.up, "down": way.down, "steepest": way.steepest, "off_road_m": way.rough, "water": way.water,
+        })),
+    })
 }
 
 pub fn clock_text(play: &Play) -> String {

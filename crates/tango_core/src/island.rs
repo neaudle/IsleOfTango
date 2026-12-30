@@ -483,6 +483,11 @@ fn stall_front(world: &World, slot: usize) -> Option<Spot> {
     Some(Spot { at: ob.centre.xz() + along + out * (ob.half.z + 0.6),face: heading_to(-out), act: Act::Shop })
 }
 
+/// The village: what it is called and where the middle of it is.
+pub fn village() -> (&'static str, Vec2) {
+    ("Saltgrass", VILLAGE)
+}
+
 /// Where football is played: on the green below the houses, beside the
 /// jetty road.
 pub fn pitches(world: &World) -> Vec<Pitch> {

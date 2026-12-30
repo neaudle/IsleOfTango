@@ -90,6 +90,7 @@ impl Reader {
             (pad, c"leftShoulder", Btn::Lb),
             (pad, c"rightShoulder", Btn::Rb),
             (pad, c"buttonMenu", Btn::Menu),
+            (pad, c"buttonOptions", Btn::View),
             (pad, c"leftThumbstickButton", Btn::L3),
             (pad, c"rightThumbstickButton", Btn::R3),
             (cross, c"up", Btn::Up),

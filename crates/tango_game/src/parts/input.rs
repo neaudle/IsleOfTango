@@ -11,7 +11,7 @@
 
 use crate::camera::{Rig, wrap};
 use crate::pad::{Btn, Pad};
-use crate::{CamMode, Play, Stage, chomp};
+use crate::{CamMode, Play, Stage, chart, chomp};
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
@@ -70,10 +70,14 @@ impl Finger {
             "C" => KeyC,
             "E" => KeyE,
             "F" => KeyF,
+            "G" => KeyG,
+            "M" => KeyM,
             "N" => KeyN,
             "Q" => KeyQ,
             "R" => KeyR,
             "V" => KeyV,
+            "X" => KeyX,
+            "TAB" => Tab,
             "UP" => ArrowUp,
             "DOWN" => ArrowDown,
             "LEFT" => ArrowLeft,
@@ -127,7 +131,7 @@ fn press(mut fingers: ResMut<Fingers>, play: Res<Play>, mut keys: ResMut<ButtonI
 fn hold_mouse(window: Option<Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>>, play: Res<Play>) {
     let Some(window) = window else { return };
     let (window, mut cursor) = window.into_inner();
-    let hold = window.focused && !play.paused && play.cam != CamMode::Cinema;
+    let hold = window.focused && !play.paused && !play.chart.open && play.cam != CamMode::Cinema;
     let grab = if hold { CursorGrabMode::Locked } else { CursorGrabMode::None };
     if cursor.grab_mode != grab {
         cursor.grab_mode = grab;
@@ -149,6 +153,7 @@ pub fn hands(
     wheel: Res<AccumulatedMouseScroll>,
     pad: Res<Pad>,
     time: Res<Time>,
+    window: Option<Single<&Window, With<PrimaryWindow>>>,
     mut play: ResMut<Play>,
     mut rig: ResMut<Rig>,
     mut habit: Local<Habit>,
@@ -162,6 +167,25 @@ pub fn hands(
         return chomp::look(play);
     }
     let tapped = |key, button| keys.just_pressed(key) || pad.tapped(button);
+    let turn = motion.delta + pad.look() * STICK * dt;
+    let scroll = match wheel.unit {
+        MouseScrollUnit::Line => wheel.delta.y,
+        MouseScrollUnit::Pixel => wheel.delta.y / 40.0,
+    };
+    // The map can be spread out at any time, paused or not. The rover stands
+    // still for it and the island goes on.
+    let away = play.chart.open && (tapped(Escape, Btn::B) || pad.tapped(Btn::Menu));
+    if tapped(KeyM, Btn::View) || away {
+        play.chart.unfold(!play.chart.open);
+        play.mount.release();
+        return chomp::look(play);
+    }
+    if play.chart.open {
+        play.controls.handbrake = true;
+        chomp::look(play);
+        let cursor = window.and_then(|w| Some((w.cursor_position()? / w.size() * 2.0 - 1.0) * Vec2::new(1.0, -1.0)));
+        return chart::hands(play, chart::Hands { keys: &keys, mouse: &mouse, pad: &pad, turn: motion.delta, scroll, cursor, dt });
+    }
     let resumed = play.paused && mouse.just_pressed(MouseButton::Left);
     if tapped(Escape, Btn::Menu) || resumed {
         play.paused = !play.paused;
@@ -182,11 +206,6 @@ pub fn hands(
     }
     let ahead = axis(keys.any_pressed([KeyW, ArrowUp]), keys.any_pressed([KeyS, ArrowDown]));
     let across = axis(keys.any_pressed([KeyD, ArrowRight]), keys.any_pressed([KeyA, ArrowLeft]));
-    let turn = motion.delta + pad.look() * STICK * dt;
-    let scroll = match wheel.unit {
-        MouseScrollUnit::Line => wheel.delta.y,
-        MouseScrollUnit::Pixel => wheel.delta.y / 40.0,
-    };
     match play.cam {
         CamMode::Cinema => {
             let Some(cinema) = &mut play.cinema else { return };
@@ -220,6 +239,9 @@ pub fn hands(
             glance(play, &mut habit, turn, scroll, dt);
             if tapped(KeyF, Btn::Up) {
                 play.game.toggle_lights();
+            }
+            if tapped(Tab, Btn::Right) {
+                play.chart.folded = !play.chart.folded;
             }
             let was = habit.tow;
             habit.tow = if keys.pressed(KeyR) || pad.down(Btn::Down) { was + dt } else { 0.0 };
@@ -373,6 +395,60 @@ mod tests {
         hold(&mut app, "ESC", 0.1);
         hold(&mut app, "W", 0.3);
         assert!(play(&app).paused && play(&app).controls.throttle == 0.0);
+    }
+
+    #[test]
+    fn the_map_takes_the_hands_off_the_rover() {
+        let mut app = desk();
+        hold(&mut app, "W", 1.5);
+        hold(&mut app, "M", 0.1);
+        assert!(play(&app).chart.open && !play(&app).paused);
+        hold(&mut app, "W", 2.0);
+        assert!(play(&app).game.rover.vel.length() < 0.2, "it pulls up while the map is out");
+        hold(&mut app, "SPACE", 0.1);
+        hold(&mut app, "D", 0.5);
+        // It counts when the button comes up.
+        hold(&mut app, "CLICK", 0.1);
+        frames(&mut app, 1);
+        assert!(play(&app).chart.stops.len() == 2 && play(&app).chart.way.metres > 100.0);
+        hold(&mut app, "X", 0.1);
+        assert_eq!(play(&app).chart.stops.len(), 1);
+        hold(&mut app, "ESC", 0.1);
+        assert!(!play(&app).chart.open && !play(&app).paused, "Escape only puts the map away");
+        hold(&mut app, "TAB", 0.1);
+        assert!(play(&app).chart.folded);
+        hold(&mut app, "W", 0.5);
+        assert!(play(&app).controls.throttle == 0.0 && play(&app).game.rover.speed() > 1.0);
+    }
+
+    #[test]
+    fn a_controller_plans_a_journey_too() {
+        let mut app = desk();
+        let press = |app: &mut App, raw: Raw, n: usize| {
+            app.world_mut().resource_mut::<Pad>().turn(Some(raw));
+            frames(app, 1);
+            for _ in 1..n {
+                app.world_mut().resource_mut::<Pad>().turn(Some(raw));
+                frames(app, 1);
+            }
+            app.world_mut().resource_mut::<Pad>().turn(Some(Raw::default()));
+            frames(app, 1);
+        };
+        let button = |b| {
+            let mut raw = Raw::default();
+            raw.set(b, true);
+            raw
+        };
+        press(&mut app, button(Btn::View), 1);
+        press(&mut app, button(Btn::A), 1);
+        let mut across = Raw::default();
+        across.left.x = 1.0;
+        press(&mut app, across, 20);
+        press(&mut app, button(Btn::A), 1);
+        assert!(play(&app).chart.by_pad && play(&app).chart.stops.len() == 2);
+        assert!(play(&app).chart.stops[1].x > play(&app).chart.stops[0].x + 100.0);
+        press(&mut app, button(Btn::B), 1);
+        assert!(!play(&app).chart.open);
     }
 
     #[test]
