@@ -583,27 +583,27 @@ mod tests {
     }
 
     #[test]
-    fn the_cart_is_backed_up_to_and_let_go_of_by_hand() {
+    fn the_trailer_is_backed_up_to_and_let_go_of_by_hand() {
         let mut app = desk();
         {
             let game = &mut app.world_mut().resource_mut::<Play>().game;
-            let (at, heading) = tango_core::island::CART;
+            let (at, heading) = tango_core::island::TRAILER;
             game.place_rover(at + Vec2::new(heading.sin(), -heading.cos()) * 2.6, heading);
         }
-        let cart = |app: &App| play(app).game.cart.clone().unwrap();
+        let trailer = |app: &App| play(app).game.trailer.clone().unwrap();
         hold(&mut app, "S", 1.2);
         hold(&mut app, "SPACE", 0.8);
-        assert!(cart(&app).hitched, "S does not get it on the ball");
-        let from = cart(&app).pos;
+        assert!(trailer(&app).hitched, "S does not get it on the ball");
+        let from = trailer(&app).body.pos;
         hold(&mut app, "W", 1.5);
-        assert!(cart(&app).pos.distance(from) > 2.0);
-        assert_eq!((0..play(&app).game.items.len()).filter(|&i| play(&app).game.in_cart(i)).count(), 6, "it has shed some");
+        assert!(trailer(&app).body.pos.distance(from) > 2.0);
+        assert_eq!((0..play(&app).game.items.len()).filter(|&i| play(&app).game.on_trailer(i)).count(), 6, "it has shed some");
         hold(&mut app, "SPACE", 1.5);
         hold(&mut app, "H", 0.1);
-        assert!(!cart(&app).hitched);
+        assert!(!trailer(&app).hitched);
         frames(&mut app, 2);
         hold(&mut app, "H", 0.1);
-        assert!(cart(&app).hitched, "and on again, where it stands");
+        assert!(trailer(&app).hitched, "and on again, where it stands");
     }
 
     #[test]

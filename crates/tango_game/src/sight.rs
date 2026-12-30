@@ -3,11 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Where the load in the claw would come to rest along a line of sight: on
-//! the rack, in the cart, on another load or on the ground. Chompy looks for
+//! the rack, on the trailer, on another load or on the ground. Chompy looks for
 //! a place with this (`chomp.rs`).
 use bevy::prelude::*;
-use tango_core::cart::{BOARD, HALF};
-use tango_core::{arm::Held, cargo, game::Game};
+use tango_core::rover::Rover;
+use tango_core::{arm::Held, cargo, chompy::askew, game::Game};
 
 #[derive(Clone, Copy)]
 pub struct Landing {
@@ -43,13 +43,29 @@ struct Deck {
     rot: Quat,
     floor: Vec2,
     rim: Vec2, // thickness, height
+    /// It is the trailer's: the load is turned square with it on the way.
+    behind: bool,
+}
+
+impl Deck {
+    /// The bed of the rover, or of what it has behind it.
+    fn of(r: &Rover) -> Deck {
+        let (front, back) = r.spec.rack();
+        Deck {
+            centre: cargo::rack_centre(r),
+            rot: r.rot,
+            floor: Vec2::new(r.spec.body_half.x, (back - front) * 0.5),
+            rim: Vec2::new(cargo::RAIL_T, r.spec.rails),
+            behind: false,
+        }
+    }
 }
 
 /// Predict the box at the end of the swing. The wrist turns with the
 /// boom, and the fingers need not have caught the centre of the box.
 fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim {
     let r = &game.rover;
-    let Deck { centre, rot: frame, floor, rim } = deck;
+    let Deck { centre, rot: frame, floor, rim, behind } = deck;
     let half = game.items[held.item].half;
     let inside = floor - Vec2::splat(rim.x);
     let cursor = (frame.inverse() * (hit - centre)).xz();
@@ -66,9 +82,10 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim 
     let to_deck = frame.inverse() * r.rot;
     let relative = Quat::from_array(held.rel);
     let anchor = Vec3::from(held.anchor);
+    let squared = Quat::from_rotation_y(askew(&game.items[held.item], relative, 0.0)) * relative;
     let pose = |grip: Vec3| {
         let d = (origin + to_deck.inverse() * grip).xz();
-        let rot = to_deck * Quat::from_rotation_y(-d.x.atan2(-d.y) - game.arm.wrist) * relative;
+        let rot = if behind { squared } else { to_deck * Quat::from_rotation_y(-d.x.atan2(-d.y) - game.arm.wrist) * relative };
         let span = Mat3::from_quat(rot).abs() * half;
         (rot, span, rot * anchor)
     };
@@ -139,30 +156,28 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Aim> {
         let local = body.rot.inverse() * (eye + dir * t - body.centre);
         let (front, back) = r.spec.rack();
         if local.y >= body.half.y - 0.002 && (front..=back).contains(&local.z) {
-            let middle = body.half.y * Vec3::Y + Vec3::Z * (front + back) * 0.5;
-            deck = Some(Deck {
-                centre: body.centre + r.rot * middle, rot: r.rot,
-                floor: Vec2::new(r.spec.body_half.x, (back - front) * 0.5),
-                rim: Vec2::new(cargo::RAIL_T, cargo::RAIL_H),
-            });
+            deck = Some(Deck::of(r));
         }
     }
-    // Any side of the cart will do: there is only one place to put a thing in it.
-    let mut carted = false;
-    if let Some(cart) = game.cart.as_ref().filter(|c| !c.over())
-        && let Some(t) = hit(cart.pos, cart.rot, HALF)
+    // Any side of the trailer will do, up to the top of its rails: there is
+    // only one place to put a thing on it.
+    let mut behind = false;
+    if let Some(bed) = game.trailer.as_ref().map(|t| &t.body).filter(|b| !b.tipped())
+        && let body = cargo::rover_solids(bed)[0]
+        && let up = Vec3::Y * bed.spec.rails * 0.5
+        && let Some(t) = hit(body.centre + bed.rot * up, body.rot, body.half + up)
         && t < best
     {
         best = t;
-        carted = true;
-        deck = Some(Deck { centre: cart.floor(), rot: cart.rot, floor: HALF.xz(), rim: Vec2::new(BOARD, HALF.y * 2.0 - BOARD) });
+        behind = true;
+        deck = Some(Deck { behind, ..Deck::of(bed) });
     }
-    // An existing load can be aimed through to the rack it stands on.
-    let there = |i: usize| if carted { game.in_cart(i) } else { game.aboard(i) };
+    // An existing load can be aimed through to the bed it lies on.
+    let there = |i: usize| if behind { game.on_trailer(i) } else { game.on_rover(i) };
     let load: Vec<usize> = if deck.is_some() { (0..game.items.len()).filter(|&i| i != held.item && there(i)).collect() } else { Vec::new() };
     let mut aim = deck.map(|d| place(game, held, d, eye + dir * best, &load));
-    // Boards are longer than the cart, and lie across the top of it.
-    if carted
+    // Boards lie across the top of its rails.
+    if behind
         && game.items[held.item].spans_rack()
         && let Some(landing) = aim.as_mut().and_then(|a| a.landing.as_mut())
     {

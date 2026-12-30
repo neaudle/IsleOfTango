@@ -214,9 +214,9 @@ impl Rover {
         }
     }
 
-    /// Move under all of that and its own weight. It turns about the balance
-    /// point, and its weight acts through that.
-    pub(super) fn integrate(&mut self, sum: Forces, dt: f32) {
+    /// What all of that and its own weight do to how fast it goes. It turns
+    /// about the balance point, and its weight acts through that.
+    pub(super) fn hasten(&mut self, sum: Forces, dt: f32) {
         let RoverSpec { mass, balance, .. } = self.spec;
         let inertia = self.spec.inertia();
         let air = -self.vel * self.vel.length() * 0.12;
@@ -235,6 +235,14 @@ impl Rover {
         let slope = held + (across(w) * held - across(turning)) * dt;
         self.ang = m * (w - slope.inverse() * (w.cross(turning) * dt));
         self.ang *= 1.0 - 0.15 * dt;
+        self.vel -= self.ang.cross(offset);
+    }
+
+    /// And where that takes it.
+    pub(crate) fn drift(&mut self, dt: f32) {
+        let balance = self.spec.balance;
+        let offset = self.rot * balance;
+        self.vel += self.ang.cross(offset);
         let spin = self.ang.length();
         if spin > 1e-6 {
             self.rot = (Quat::from_axis_angle(self.ang / spin, spin * dt) * self.rot).normalize();
@@ -242,5 +250,6 @@ impl Rover {
         let moved = self.rot * balance;
         self.pos += self.vel * dt + (offset - moved);
         self.vel -= self.ang.cross(moved);
+        self.odometer += self.vel.length() * dt;
     }
 }

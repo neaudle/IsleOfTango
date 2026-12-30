@@ -8,7 +8,7 @@
 //!
 //! - empty, a press sends it out for the thing and back over the rack;
 //! - loaded, a tap sets the load down, where the view points if that is in
-//!   reach and otherwise in the first free place on the rack or in the cart, or
+//!   reach and otherwise in the first free place on the rack or the trailer, or
 //!   on the ground the way the view faces if it came off either;
 //! - with a board, by a bridge with planks missing, a tap lays it in the nearest
 //!   place, so that the rover goes out over the last one to lay the next;
@@ -135,14 +135,14 @@ fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Vec3> {
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(spot, _)| spot);
-    // With no room left there, in the cart, if that is stood close by.
-    let cart = || {
-        let cart = game.cart.as_ref().filter(|c| c.pos.distance(shoulder) < 2.0)?;
-        let over = |k: usize| cart.point(Vec3::new((k % 3) as f32 * 0.15 - 0.15, 1.2, (k / 3) as f32 * 0.15 - 0.3));
-        let down = |k| sight(game, (over(k), cart.rot * Vec3::NEG_Y)).filter(|a| a.landing.is_some_and(|l| !l.over) && reachable(a.point));
+    // With no room left there, on the trailer, if that is stood close by.
+    let trailer = || {
+        let bed = game.trailer.as_ref().map(|t| &t.body).filter(|b| b.pos.distance(shoulder) < 2.0)?;
+        let over = |k: usize| bed.pos + bed.rot * Vec3::new((k % 3) as f32 * 0.14 - 0.14, 1.2, (k / 3) as f32 * 0.15 - 0.3);
+        let down = |k| sight(game, (over(k), -bed.up())).filter(|a| a.landing.is_some_and(|l| !l.over) && reachable(a.point));
         (0..15).filter_map(down).map(|a| a.point).min_by(|a, b| a.y.total_cmp(&b.y))
     };
-    rack.or_else(cart)
+    rack.or_else(trailer)
 }
 
 /// Once a frame, before the hands: what is in sight.
@@ -200,7 +200,7 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
         if play.game.arm.held.is_none() {
             let at = match play.chomp.item {
                 Some((i, None | Some(Balk::Heavy))) => {
-                    play.chomp.unloading = play.game.aboard(i) || play.game.in_cart(i);
+                    play.chomp.unloading = play.game.on_rover(i) || play.game.on_trailer(i);
                     return play.game.arm.chompy.start(Task::Fetch(i));
                 }
                 Some((i, _)) => play.game.items[i].pos,
@@ -336,8 +336,8 @@ mod tests {
     }
 
     #[test]
-    fn chompy_loads_the_cart_it_is_driven_up_to_and_empties_it_again() {
-        use tango_core::cart::Cart;
+    fn chompy_loads_the_trailer_it_is_driven_up_to_and_empties_it_again() {
+        use tango_core::trailer::Trailer;
         let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2600.0, 2404.0), 1.57);
         wait(&mut game, 0.5, 0.0);
         let r = &game.rover;
@@ -345,14 +345,13 @@ mod tests {
         let side = (r.rot * Vec3::X).xz().normalize();
         let ahead = r.forward().xz().normalize();
         let at = r.pos.xz() + ahead * 1.05 + side * 0.25;
-        let mut cart = Cart::parked(&game.world, at, r.heading() + std::f32::consts::FRAC_PI_2);
+        let trailer = Trailer::parked(&game.world, at, r.heading() + std::f32::consts::FRAC_PI_2);
         for it in &mut game.items {
-            if game.cart.as_ref().unwrap().holds(it.pos) {
+            if game.trailer.as_ref().unwrap().holds(it.pos) {
                 it.pos.x += 30.0;
             }
         }
-        cart.hitched = false;
-        game.cart = Some(cart);
+        game.trailer = Some(trailer);
         let i = (0..game.items.len()).find(|&i| game.items[i].kind == ItemKind::Kelp).unwrap();
         let by = game.rover.pos.xz() + ahead * 0.35 - side * 0.65;
         let laid = Item::on_ground(ItemKind::Kelp, &game.world, by.x, by.y, 0.0);
@@ -361,19 +360,19 @@ mod tests {
         game.arm.chompy.start(Task::Fetch(i));
         wait(&mut game, 3.0, 0.0);
         assert_eq!(game.arm.chompy.task, Task::Carry);
-        // Looking at the cart from behind the wheel.
+        // Looking at the trailer from behind the wheel.
         let eye = game.rover.pos + Vec3::Y - game.rover.forward();
-        let floor = game.cart.as_ref().unwrap().floor();
+        let floor = tango_core::cargo::rack_centre(&game.trailer.as_ref().unwrap().body);
         let spot = place(&game, (eye, (floor - eye).normalize()), false).expect("nowhere to put it");
         game.arm.chompy.start(Task::Lay(spot));
         wait(&mut game, 3.0, 0.0);
-        assert!(game.arm.held.is_none() && game.in_cart(i), "it is at {}, not in the cart at {}", game.items[i].pos, floor);
+        assert!(game.arm.held.is_none() && game.on_trailer(i), "it is at {}, not on the trailer at {}", game.items[i].pos, floor);
         // And it is what is meant when looked at there.
         let view = (eye, (game.items[i].pos - eye).normalize());
         assert_eq!(meant(&game, view), Some((i, None)));
         game.arm.chompy.start(Task::Fetch(i));
         wait(&mut game, 3.0, 0.0);
-        assert!(game.arm.held.is_some() && !game.in_cart(i));
+        assert!(game.arm.held.is_some() && !game.on_trailer(i));
     }
 
     #[test]

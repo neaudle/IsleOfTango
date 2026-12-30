@@ -8,7 +8,6 @@
 pub mod arm;
 pub mod atlas;
 pub mod cargo;
-pub mod cart;
 pub mod chompy;
 mod errand;
 pub mod fires;
@@ -29,6 +28,7 @@ pub mod people;
 pub mod rover;
 pub mod tide;
 pub mod touch;
+pub mod trailer;
 pub mod cinema;
 pub mod weather;
 pub mod woodpiles;

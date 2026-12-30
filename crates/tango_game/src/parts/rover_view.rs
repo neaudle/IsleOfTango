@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The rover: Chompy (`crane`), the runabout it stands on (`body`), the parts
-//! that are on it (`fittings`) and what it has in tow (`cart`).
+//! that are on it (`fittings`) and the trailer it can put on (`trailer`).
 
 use crate::rest::Settle;
 use crate::scene::srgb;
@@ -13,12 +13,16 @@ use tango_core::rover::parts::{self, Slot};
 
 #[path = "rover_view/body.rs"]
 mod body;
-#[path = "rover_view/cart.rs"]
-mod cart;
 #[path = "rover_view/crane.rs"]
 mod crane;
 #[path = "rover_view/fittings.rs"]
 pub mod fittings;
+#[path = "rover_view/trailer.rs"]
+mod trailer;
+
+/// It is on the trailer, and not on the rover.
+#[derive(Component)]
+struct Behind;
 
 #[derive(Component)]
 struct Whole;
@@ -31,8 +35,8 @@ struct Pedestal;
 struct Bodywork;
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, (build, cart::build))
-        .add_systems(Update, ((refit, sync, body::sync).chain(), body::shine, cart::sync).in_set(crate::Stage::Show));
+    app.add_systems(Startup, (build, trailer::build))
+        .add_systems(Update, ((refit, sync, body::sync).chain(), body::shine, trailer::sync).in_set(crate::Stage::Show));
 }
 
 fn build(

@@ -14,10 +14,10 @@ pub mod wait;
 
 use crate::arm::Arm;
 use crate::cargo::{Item, ItemKind};
-use crate::cart::Cart;
 use crate::island;
 use crate::people::{self, Chore, Resident};
 use crate::rover::{Controls, Rover, RoverSpec, STEP};
+use crate::trailer::Trailer;
 use crate::weather::{self, Sky, Weather};
 use crate::world::World;
 use glam::{Vec2, Vec3Swizzles};
@@ -52,8 +52,8 @@ pub struct Game {
     pub world: Arc<World>,
     pub rover: Rover,
     pub arm: Arm,
-    /// What the rover can have in tow.
-    pub cart: Option<Cart>,
+    /// The back half the rover can put on.
+    pub trailer: Option<Trailer>,
     /// Every loose thing on the island.
     pub items: Vec<Item>,
     /// Everybody who lives here.
@@ -126,7 +126,7 @@ impl Game {
             bogged: 0.0,
             items,
             arm: Arm::stock(&rover),
-            cart: lived_in.then(|| Cart::parked(&world, island::CART.0, island::CART.1)),
+            trailer: lived_in.then(|| Trailer::parked(&world, island::TRAILER.0, island::TRAILER.1)),
             world,
             rover,
             clock,
@@ -160,39 +160,40 @@ impl Game {
         self.items.iter().position(|it| it.kind == kind)
     }
 
-    /// Is this thing riding with the rover: on the rack or in the claw?
+    /// Does this go where the rover goes: on its rack, in the claw, or on the
+    /// trailer while that is on?
     pub fn aboard(&self, item: usize) -> bool {
+        self.on_rover(item) || (self.trailer.as_ref().is_some_and(|t| t.hitched) && self.on_trailer(item))
+    }
+
+    /// Is this on the rover itself: on the rack or in the claw?
+    pub fn on_rover(&self, item: usize) -> bool {
         let it = &self.items[item];
         let local = self.rover.rot.inverse() * (it.pos - self.rover.pos);
         self.arm.held.is_some_and(|held| held.item == item)
             || (!it.carried && self.rover.spec.over_lid(local) && it.vel.distance(self.rover.vel) < 1.0)
     }
 
-    /// Is this thing in the cart?
-    pub fn in_cart(&self, item: usize) -> bool {
+    /// Is this thing on the trailer, wherever that is?
+    pub fn on_trailer(&self, item: usize) -> bool {
         let it = &self.items[item];
-        !it.carried && self.cart.as_ref().is_some_and(|c| c.holds(it.pos))
+        !it.carried && self.trailer.as_ref().is_some_and(|t| t.holds(it.pos))
     }
 
-    /// Is this put by in the cart, for whoever first takes that out?
+    /// Is this put by on the trailer, for whoever first takes that out?
     pub(crate) fn put_by(&self, item: usize) -> bool {
-        self.cart.as_ref().is_some_and(|c| !c.taken) && self.in_cart(item)
+        self.trailer.as_ref().is_some_and(|t| !t.taken) && self.on_trailer(item)
     }
 
-    /// Does this go where the rover goes: with it, or in the cart behind it?
-    pub fn riding(&self, item: usize) -> bool {
-        self.aboard(item) || (self.cart.as_ref().is_some_and(|c| c.hitched) && self.in_cart(item))
-    }
-
-    /// Let the cart go, or take hold of it if it is close behind. True if
+    /// Let the trailer go, or take hold of it if it is close behind. True if
     /// there was either to do.
     pub fn hitch(&mut self) -> bool {
-        let Some(cart) = &mut self.cart else { return false };
-        if cart.hitched {
-            cart.let_go();
+        let Some(trailer) = &mut self.trailer else { return false };
+        if trailer.hitched {
+            trailer.let_go();
             return true;
         }
-        cart.hitch(&self.rover)
+        trailer.hitch(&self.rover)
     }
 
     /// Open the claw.
@@ -274,12 +275,12 @@ impl Game {
     }
 
     /// Sample even brief contacts between displayed frames.
-    pub fn tick_with(&mut self, input: &Controls, dt: f32, mut after_step: impl FnMut(&Rover)) {
+    pub fn tick_with(&mut self, input: &Controls, dt: f32, mut after_step: impl FnMut(&Game)) {
         self.carry += dt.min(0.25);
         while self.carry >= STEP {
             self.carry -= STEP;
             self.turn(input);
-            after_step(&self.rover);
+            after_step(self);
         }
     }
 
@@ -333,17 +334,17 @@ impl Game {
         self.sky = self.sky_at(at);
         self.arm.open();
         self.set_rover(at, heading);
-        // Whatever it had in tow comes too. What was in that does not.
-        if self.cart.as_ref().is_some_and(|c| c.hitched) {
-            self.cart = Some(Cart::behind(&self.world, &self.rover));
+        // The trailer comes too if it was on. What was in that does not.
+        if self.trailer.as_ref().is_some_and(|t| t.hitched) {
+            self.trailer = Some(Trailer::behind(&self.world, &self.rover));
         }
     }
 
     /// Put the rover somewhere on purpose (tools and tests, not play).
     pub fn place_rover(&mut self, at: Vec2, heading: f32) {
         self.arm.open();
-        if let Some(cart) = &mut self.cart {
-            cart.let_go();
+        if let Some(trailer) = &mut self.trailer {
+            trailer.let_go();
         }
         self.set_rover(at, heading);
         self.body.settle(self.rover.lamps(self.light()).0);

@@ -14,7 +14,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "at" => at(play, cmd),
         "charge" => charge(play, cmd),
         "bring" => bring(play, cmd),
-        "cart" => cart(play, cmd),
+        "trailer" => trailer(play, cmd),
         "topple" => topple(play, cmd),
         "fit" => fit(play, cmd),
         "weather" => weather(play, cmd),
@@ -103,23 +103,23 @@ fn bring(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((format!("Brought {}.", game.items[item].kind.name()), 0.5))
 }
 
-/// `cart [X Z HEADING]` hitches the cart on behind with what is in it, or
-/// stands it there on its legs.
-fn cart(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::cart::Cart;
+/// `trailer [X Z HEADING]` hitches the trailer on behind with what is in it,
+/// or stands it there by itself.
+fn trailer(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::trailer::Trailer;
     let game = &mut play.game;
-    let Some(old) = game.cart.clone() else { return Err("there is no cart here".into()) };
+    let Some(old) = game.trailer.as_ref().map(|t| t.body.clone()) else { return Err("there is no trailer here".into()) };
     let new = match (cmd.number(1), cmd.number(2)) {
-        (Some(x), Some(z)) => Cart::parked(&game.world, Vec2::new(x, z), cmd.number(3).unwrap_or(0.0).to_radians()),
-        _ => Cart::behind(&game.world, &game.rover),
+        (Some(x), Some(z)) => Trailer::parked(&game.world, Vec2::new(x, z), cmd.number(3).unwrap_or(0.0).to_radians()),
+        _ => Trailer::behind(&game.world, &game.rover),
     };
-    for i in (0..game.items.len()).filter(|&i| game.in_cart(i)).collect::<Vec<_>>() {
+    for i in (0..game.items.len()).filter(|&i| game.on_trailer(i)).collect::<Vec<_>>() {
         let it = &mut game.items[i];
         let (at, lie) = (old.rot.inverse() * (it.pos - old.pos), old.rot.inverse() * it.rot);
-        it.stand(new.point(at), new.rot * lie);
+        it.stand(new.body.pos + new.body.rot * at, new.body.rot * lie);
     }
-    game.cart = Some(new);
-    Ok(("The cart is there.".into(), 1.0))
+    game.trailer = Some(new);
+    Ok(("The trailer is there.".into(), 1.0))
 }
 
 /// `fit TAG` puts a part straight on, wherever the rover is. What comes off is

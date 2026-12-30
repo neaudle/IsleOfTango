@@ -6,14 +6,16 @@
 //! then advance the airborne pieces together once per displayed frame.
 
 use bevy::prelude::*;
+use tango_core::game::Game;
 use tango_core::rover::{GRAVITY, Rover, STEP};
 use tango_core::world::{Surface, World};
 
 #[derive(Resource, Default)]
 pub struct Spray {
     elapsed: f32,
-    carry: [f32; 4],
-    wet: [f32; 4],
+    /// The rover's four wheels, and then the trailer's.
+    carry: [f32; 8],
+    wet: [f32; 8],
     seed: u32,
     launches: Vec<(Surface, Clod)>,
 }
@@ -26,15 +28,26 @@ pub struct Clod {
     age: f32,
 }
 
+/// Whatever goes on driven wheels, and which of all the wheels its first is.
+fn on_wheels(game: &Game) -> impl Iterator<Item = (&Rover, usize)> {
+    std::iter::once(&game.rover).chain(game.trailer.as_ref().map(|t| &t.body)).zip([0, 4])
+}
+
 impl Spray {
     fn random(&mut self) -> f32 {
         self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
         (self.seed >> 8) as f32 / 16777216.0
     }
 
-    pub fn step(&mut self, rover: &Rover) {
+    pub fn step(&mut self, game: &Game) {
         self.elapsed += STEP;
-        for (i, w) in rover.wheels.iter().enumerate() {
+        for (rover, first) in on_wheels(game) {
+            self.dig(rover, first);
+        }
+    }
+
+    fn dig(&mut self, rover: &Rover, first: usize) {
+        for (i, w) in (first..).zip(&rover.wheels) {
             let Some(skid) = w.skid else { continue };
             let density = match w.surface {
                 Surface::Asphalt | Surface::Rock | Surface::Water | Surface::Deck => continue,
@@ -69,7 +82,7 @@ impl Spray {
 
     /// Water thrown up by whatever wheels are going through it. `gone` is how
     /// long they have been, s.
-    fn splash(&mut self, world: &World, rover: &Rover, gone: f32) {
+    fn splash(&mut self, world: &World, (rover, first): (&Rover, usize), gone: f32) {
         for i in 0..rover.wheels.len() {
             let hub = rover.hub(i);
             let level = world.water_level(hub.x, hub.z);
@@ -85,10 +98,10 @@ impl Spray {
             if speed < 0.5 {
                 continue;
             }
-            self.wet[i] += gone * (speed * 22.0).min(130.0);
+            self.wet[first + i] += gone * (speed * 22.0).min(130.0);
             let way = past.with_y(0.0).normalize_or(rover.forward());
-            while self.wet[i] >= 1.0 {
-                self.wet[i] -= 1.0;
+            while self.wet[first + i] >= 1.0 {
+                self.wet[first + i] -= 1.0;
                 let side = way.cross(Vec3::Y) * (self.random() * 2.0 - 1.0);
                 let clod = Clod {
                     pos: Vec3::new(hub.x, level, hub.z) + way * radius * 0.6 + side * 0.08,
@@ -136,14 +149,15 @@ pub fn draw(
     if dt == 0.0 {
         return;
     }
-    spray.splash(&play.game.world, &play.game.rover, dt.min(0.1));
+    for them in on_wheels(&play.game) {
+        spray.splash(&play.game.world, them, dt.min(0.1));
+    }
     let pose = |clod: &mut Clod| {
         clod.age += dt;
         let t = clod.age;
         let p = clod.pos + clod.velocity * t - Vec3::Y * (0.5 * GRAVITY * t * t);
-        let rover = &play.game.rover;
-        let local = rover.rot.inverse() * (p - rover.pos) - rover.spec.body_offset;
-        if t > 1.0 || local.abs().cmplt(rover.spec.body_half).all() || p.y < play.game.world.height(p.x, p.z) {
+        let within = |(r, _): (&Rover, usize)| (r.rot.inverse() * (p - r.pos) - r.spec.body_offset).abs().cmplt(r.spec.body_half).all();
+        if t > 1.0 || on_wheels(&play.game).any(within) || p.y < play.game.world.height(p.x, p.z) {
             return None;
         }
         Some(Transform::from_translation(p)
@@ -168,7 +182,7 @@ pub fn draw(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tango_core::{game::Game, rover::Controls, world::World};
+    use tango_core::{rover::Controls, world::World};
 
     #[test]
     fn wheelspin_throws_mud_opposite_travel_and_stops_when_parked() {

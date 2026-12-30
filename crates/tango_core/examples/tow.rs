@@ -2,27 +2,32 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What the cart is like to pull: how fast it gets up a hill with so many
-//! lengths of driftwood in it, on what surface, how it stops at the bottom, and
-//! on what hill it can be left.
+//! What the trailer does for the rover, next to the rover by itself: getting
+//! away, the steepest hill it gets up, stopping, turning, and backing up.
 
 use std::sync::Arc;
-use tango_core::cargo::{Item, ItemKind};
-use tango_core::cart::Cart;
+use tango_core::cargo::{Item, ItemKind, rack_centre};
 use tango_core::game::Game;
-use tango_core::glam::{Vec2, Vec3};
+use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::rover::Controls;
+use tango_core::trailer::Trailer;
 use tango_core::world::{Surface, World};
 
-fn towing(surface: Surface, grade: f32, lengths: usize) -> Game {
+/// The rover alone, with the trailer on and nothing in it, and with so many lengths of driftwood.
+const LOADS: [Option<usize>; 4] = [None, Some(0), Some(3), Some(6)];
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false };
+
+fn with(surface: Surface, grade: f32, load: Option<usize>) -> Game {
     let mut game = Game::in_world(Arc::new(World::bench(surface, 0.0, grade)), Vec2::splat(1000.0), 0.0);
-    let cart = Cart::behind(&game.world, &game.rover);
-    for k in 0..lengths {
-        let at = Vec3::new((k % 4) as f32 * 0.135 - 0.2025, (k / 4) as f32 * 0.125 + 0.065, 0.0);
-        game.items.push(Item::at(ItemKind::Driftwood, cart.floor() + cart.rot * at, cart.rot));
+    if let Some(lengths) = load {
+        let trailer = Trailer::behind(&game.world, &game.rover);
+        for k in 0..lengths {
+            let at = Vec3::new((k % 3) as f32 * 0.135 - 0.135, (k / 3) as f32 * 0.122 + 0.062, 0.0);
+            game.items.push(Item::at(ItemKind::Driftwood, rack_centre(&trailer.body) + trailer.body.rot * at, trailer.body.rot));
+        }
+        game.trailer = Some(trailer);
     }
-    game.cart = Some(cart);
-    run(&mut game, Controls::default(), 1.5);
+    run(&mut game, IDLE, 0.4);
     game
 }
 
@@ -32,58 +37,73 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
     }
 }
 
+fn state(game: &Game) -> String {
+    let t = game.trailer.as_ref();
+    let left = (0..game.items.len()).filter(|&i| game.on_trailer(i)).count();
+    let on = if t.is_none_or(|t| t.hitched) { "" } else { " OFF" };
+    let over = if game.rover.tipped() || t.is_some_and(|t| t.body.tipped()) { " OVER" } else { "" };
+    format!("{left}{on}{over}")
+}
+
+/// Every cell of a table at once.
+fn table<T: Copy + Send + Sync>(title: &str, rows: &[(String, T)], cell: impl Fn(T, Option<usize>) -> String + Sync) {
+    println!("\n{title}\n{:12}{:>26}{:>26}{:>26}{:>26}", "", "alone", "empty", "3 lengths", "6 lengths");
+    let cell = &cell;
+    std::thread::scope(|s| {
+        let rows: Vec<_> = rows.iter().map(|(name, row)| (name, LOADS.map(|load| s.spawn(move || cell(*row, load))))).collect();
+        for (name, cells) in rows {
+            println!("{name:12}{}", cells.map(|c| format!("{:>26}", c.join().unwrap())).concat());
+        }
+    });
+}
+
 fn main() {
-    println!("speed after 6 s with the pedal down, m/s, and how far it takes to stop from there on the pedal, m");
-    println!("{:>8} {:>6} {:>14} {:>14} {:>14} {:>14}", "", "rises", "empty", "4 lengths", "8 lengths", "12 lengths");
-    for surface in [Surface::Asphalt, Surface::Gravel, Surface::Grass, Surface::Sand] {
-        for grade in [0.0, 0.08, 0.14, 0.2] {
-            print!("{:>8} {:>5.0}%", surface.name(), grade * 100.0);
-            for lengths in [0, 4, 8, 12] {
-                let mut game = towing(surface, -grade, lengths);
-                run(&mut game, Controls { throttle: 1.0, ..Default::default() }, 6.0);
-                let (speed, from) = (game.rover.speed(), game.rover.pos);
-                let mut time = 0;
-                while game.rover.speed() > 0.1 && time < 600 {
-                    game.tick(&Controls { throttle: -1.0, ..Default::default() }, 1.0 / 60.0);
-                    time += 1;
-                }
-                let left = (0..lengths).filter(|&i| game.in_cart(i)).count();
-                print!("  {speed:5.1} {:4.1}m {left:2}", game.rover.pos.distance(from));
+    let go = Controls { throttle: 1.0, ..IDLE };
+    use Surface::{Asphalt, Grass, Gravel, Mud, Sand, Snow};
+    let grounds: Vec<_> = [Asphalt, Gravel, Grass, Sand, Mud, Snow].into_iter().flat_map(|s| [0.0, 0.2].map(|g| (format!("{} {:.0}%", s.name(), g * 100.0), (s, g)))).collect();
+    table("m/s after 1.5 s and after 6 s, m to stop on the pedal, and what is left in it", &grounds, |(surface, grade), load| {
+        let mut game = with(surface, -grade, load);
+        run(&mut game, go, 1.5);
+        let away = game.rover.speed();
+        run(&mut game, go, 4.5);
+        let (speed, from) = (game.rover.speed(), game.rover.pos);
+        for _ in 0..240 {
+            if game.rover.speed() < 0.1 {
+                break;
             }
-            println!();
+            game.tick(&Controls { throttle: -1.0, ..IDLE }, 1.0 / 60.0);
         }
-    }
-    println!("\nleft on a hill for 6 s with the handbrake on, and with nothing on: how far it rolls, m");
-    println!("{:>8} {:>6} {:>14} {:>14} {:>14} {:>14}", "", "rises", "no cart", "empty", "4 lengths", "8 lengths");
-    let lever = Controls { handbrake: true, ..Default::default() };
-    for surface in [Surface::Asphalt, Surface::Gravel, Surface::Grass] {
-        for grade in [0.1, 0.15, 0.2, 0.25, 0.3] {
-            print!("{:>8} {:>5.0}%", surface.name(), grade * 100.0);
-            for lengths in [None, Some(0), Some(4), Some(8)] {
-                let rolls = |input: Controls| {
-                    let mut game = towing(surface, -grade, lengths.unwrap_or(0));
-                    if lengths.is_none() {
-                        game.cart = None;
-                    }
-                    let from = game.rover.pos;
-                    run(&mut game, input, 6.0);
-                    game.rover.pos.distance(from)
-                };
-                print!("   {:5.2} {:5.2}", rolls(lever), rolls(Controls::default()));
-            }
-            println!();
+        format!("{away:.1} {speed:.1} {:.1}m {}", game.rover.pos.distance(from), state(&game))
+    });
+    let grounds: Vec<_> = [Gravel, Grass, Mud, Snow].map(|s| (s.name().to_string(), s)).into();
+    table("the steepest it gets 3 m up from standing, %", &grounds, |surface, load| {
+        let gets_up = |grade: &f32| {
+            let mut game = with(surface, -grade, load);
+            let from = game.rover.pos.z;
+            run(&mut game, go, 3.0);
+            from - game.rover.pos.z > 3.0
+        };
+        format!("{:.0}", (1..18).map(|k| k as f32 * 0.05).take_while(gets_up).last().unwrap_or(0.0) * 100.0)
+    });
+    let ways: Vec<_> = [Asphalt, Gravel, Grass].into_iter().flat_map(|s| [false, true].map(|l| (format!("{}{}", s.name(), if l { " lever" } else { "" }), (s, l)))).collect();
+    table("hard over from flat out for 1.2 s: how far round it got and the most it folded, degrees, and what is left", &ways, |(surface, handbrake), load| {
+        let mut game = with(surface, 0.0, load);
+        run(&mut game, go, 3.0);
+        let (mut most, mut round) = (0.0f32, 0.0);
+        for _ in 0..72 {
+            game.tick(&Controls { throttle: 0.6, steer: 1.0, handbrake }, 1.0 / 60.0);
+            round -= game.rover.ang.y / 60.0;
+            most = most.max(game.trailer.as_ref().map_or(0.0, |t| t.folded(&game.rover).0.abs()));
         }
-    }
-    println!("\nstood on a slope of grass and then let go of, every quarter of a second: cm gone, how its nose points, and how far back in it the load is, m");
-    let mut game = towing(Surface::Grass, -0.2, 6);
-    let from = game.cart.as_ref().unwrap().pos;
-    for k in 0..12 {
-        if k == 4 {
-            game.hitch();
-        }
-        run(&mut game, Controls::default(), 0.25);
-        let c = game.cart.as_ref().unwrap();
-        let back: Vec<String> = game.items.iter().map(|it| format!("{:.2}", (c.rot.inverse() * (it.pos - c.pos)).z)).collect();
-        println!("{:5.1} {:.3} {}", c.pos.distance(from) * 100.0, c.forward().y, back.join(" "));
-    }
+        format!("{:.0} {:.0} {}", f32::to_degrees(round), most.to_degrees(), state(&game))
+    });
+    let wheel: Vec<_> = [0.0, 0.25, 0.6, 1.0].map(|s| (format!("wheel {s}"), s)).into();
+    table("backing up for 3 s: how far back and across, m, how far round and how folded, degrees", &wheel, |steer, load| {
+        let mut game = with(Gravel, 0.0, load);
+        let from = game.rover.pos.xz();
+        run(&mut game, Controls { throttle: -0.25, steer, ..IDLE }, 3.0);
+        let off = game.rover.pos.xz() - from;
+        let fold = game.trailer.as_ref().map_or(0.0, |t| t.folded(&game.rover).0.to_degrees());
+        format!("{:.1} {:.1} {:.0} {fold:.0}", off.y, off.x, game.rover.heading().to_degrees())
+    });
 }

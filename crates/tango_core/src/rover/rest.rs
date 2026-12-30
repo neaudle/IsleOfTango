@@ -35,9 +35,20 @@ pub(crate) struct Rest {
     stood: (Vec3, Quat),
     ground: [f32; 4],
     feels: f32,
+    /// How many things lie about it, once every one of them is asleep too
+    /// (`cargo::forces`).
+    pub(crate) bears: Option<usize>,
 }
 
 impl Rover {
+    /// All that lies on it has dropped off as well. What sleeps pushes on
+    /// nothing, and it is taken to bear what it bore.
+    pub(crate) fn bears_the_same(&mut self, things: usize) {
+        self.rest.bears = Some(things);
+        self.push += self.rest.leans.0;
+        self.twist += self.rest.leans.1;
+    }
+
     /// Whether it has come to rest, and is being left as it is.
     pub fn at_rest(&self) -> bool {
         self.rest.asleep
@@ -47,6 +58,16 @@ impl Rover {
     /// tell it about.
     pub(crate) fn stir(&mut self) {
         self.rest = Rest::default();
+    }
+
+    /// Two that are joined drop off together, and wake together.
+    pub(crate) fn rests_with(&mut self, other: &mut Rover) {
+        if self.at_rest() != other.at_rest() {
+            self.stir();
+            other.stir();
+        }
+        let quiet = self.rest.quiet.min(other.rest.quiet);
+        (self.rest.quiet, other.rest.quiet) = (quiet, quiet);
     }
 
     /// The firm ground under each wheel.
@@ -86,7 +107,7 @@ impl Rover {
             }
             self.stir();
         } else if self.rest.quiet > SETTLED && self.dry(world) {
-            self.rest = Rest { quiet: self.rest.quiet, asleep: true, leans: (self.push, self.twist), stood: (self.pos, self.rot), ground: self.underfoot(world), feels: FEELS };
+            self.rest = Rest { quiet: self.rest.quiet, asleep: true, leans: (self.push, self.twist), stood: (self.pos, self.rot), ground: self.underfoot(world), feels: FEELS, bears: None };
             (self.vel, self.ang) = (Vec3::ZERO, Vec3::ZERO);
             (self.push, self.twist) = (Vec3::ZERO, Vec3::ZERO);
             (self.knock, self.scraping, self.braking) = (0.0, false, false);

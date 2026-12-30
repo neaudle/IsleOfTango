@@ -23,7 +23,7 @@ type Section = fn(&Play) -> Value;
 const SECTIONS: &[(&str, Section)] = &[
     ("arm", arm),
     ("cargo", cargo),
-    ("cart", cart),
+    ("trailer", trailer),
     ("face", face),
     ("otters", otters),
     ("people", people),
@@ -141,15 +141,17 @@ fn cargo(play: &Play) -> Value {
         .collect()
 }
 
-fn cart(play: &Play) -> Value {
+fn trailer(play: &Play) -> Value {
     let game = &play.game;
-    let Some(cart) = &game.cart else { return Value::Null };
+    let Some(t) = &game.trailer else { return Value::Null };
     json!({
-        "position": cart.pos.to_array(), "hitched": cart.hitched, "over": cart.over(), "at_rest": cart.at_rest(),
-        // From the ball on the rover to the cup it goes in.
-        "gap_m": cart.cup().distance(tango_core::cart::ball(&game.rover)),
-        "speed_kmh": cart.vel.length() * 3.6,
-        "in_it": (0..game.items.len()).filter(|&i| game.in_cart(i)).map(|i| game.items[i].kind.name()).collect::<Vec<_>>(),
+        "position": t.body.pos.to_array(), "heading_deg": t.body.heading().to_degrees().rem_euclid(360.0),
+        "hitched": t.hitched, "over": t.body.tipped(), "at_rest": t.body.at_rest(),
+        // From the ball on the rover to the cup it goes in, and how far the bar is out.
+        "gap_m": t.cup().distance(tango_core::trailer::ball(&game.rover)), "bar_m": t.bar,
+        "folded_deg": t.folded(&game.rover).0.to_degrees(),
+        "speed_kmh": t.body.vel.length() * 3.6, "wheels_down": t.body.grounded_wheels(),
+        "on_it": (0..game.items.len()).filter(|&i| game.on_trailer(i)).map(|i| game.items[i].kind.name()).collect::<Vec<_>>(),
     })
 }
 

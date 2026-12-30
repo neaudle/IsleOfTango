@@ -43,6 +43,8 @@ fn every_find_can_be_picked_up_and_goes_on_and_the_old_part_comes_back() {
         let (new, old) = (tagged(&game.items, tag).unwrap(), in_slot(&game.items, slot).unwrap());
         for (on, off) in [(new, old), (old, new), (new, old)] {
             hand_it(&mut game, on);
+            // The heaviest of them set it rocking as they come round.
+            wait(&mut game, 0.4);
             assert!(game.arm.chompy.eager, "{tag}");
             game.arm.chompy.start(Task::Fit);
             wait(&mut game, 2.0);

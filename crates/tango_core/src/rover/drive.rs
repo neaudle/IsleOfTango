@@ -101,10 +101,19 @@ fn towards(from: f32, to: f32, most: f32) -> f32 {
 impl Rover {
     /// Advance one physics step of `dt` seconds on ground this wet, 0..1.
     pub fn step(&mut self, world: &World, input: &Controls, dt: f32, wet: f32) {
+        if self.gather(world, input, dt, wet) {
+            self.drift(dt);
+        }
+    }
+
+    /// The first half of a step: how fast it is going by the end of it, but
+    /// not yet anywhere else. What it is coupled to has its say in between.
+    /// False if it is at rest, and is to be left there.
+    pub(crate) fn gather(&mut self, world: &World, input: &Controls, dt: f32, wet: f32) -> bool {
         self.throttle = towards(self.throttle, input.throttle.clamp(-1.0, 1.0), PEDAL * dt);
         self.turn_rack(input, dt);
         if self.rests(world, input, dt) {
-            return;
+            return false;
         }
         let mut sum = Forces { force: std::mem::take(&mut self.push), torque: std::mem::take(&mut self.twist) };
         let mut bump = Bump::default();
@@ -117,9 +126,9 @@ impl Rover {
         self.afloat = self.meet_ground(world, &mut sum, &mut bump, dt);
         self.meet_things(&near, &mut sum, &mut bump, dt);
         self.paddle(&mut sum);
-        self.integrate(sum, dt);
-        self.odometer += self.vel.length() * dt;
+        self.hasten(sum, dt);
         (self.knock, self.scraping, self.hauled) = (bump.knock, bump.scraping, false);
+        true
     }
 
     /// Where the driver's hands leave the front wheels. At a walk that is an

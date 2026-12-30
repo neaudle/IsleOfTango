@@ -155,8 +155,9 @@ commands below are shown in individual code spans.
   `long-springs`, `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,
   `stock-motor`, `stock-springs`, `duck`, `captains-cap`, `floats`, `step-boards`.
   The `parts` report lists what is on it.
-- `cart` hitches the cart on behind the rover with what is in it, and `cart X Z [HEADING]` stands
-  it somewhere on its legs. `keys H 0.1` lets it go. The `cart` report has what is in it.
+- `trailer` hitches the trailer on behind the rover with what is on it, and `trailer X Z [HEADING]`
+  stands it somewhere by itself. `keys H 0.1` lets it go. The `trailer` report has what is on it,
+  how far the pair is folded and how far out the bar is.
 - `wood NAME LENGTHS` puts that many lengths (0 to 6) on the woodpile of the house somebody lives in,
   and says where it and the door are. The `cold` report lists who has none, and whose fire they
   are sat at instead.

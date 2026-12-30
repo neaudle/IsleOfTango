@@ -13,7 +13,6 @@ use crate::rover::{GRAVITY, Rover};
 use crate::world::World;
 use glam::{Quat, Vec3};
 
-pub mod bed;
 mod round;
 
 /// Rail around the rover's lid rack: height and thickness, m.
@@ -103,8 +102,6 @@ pub struct Item {
     stick: [Vec3; 8],
     /// The same for either end of a long load riding on the rover.
     ride: [Vec3; 2],
-    /// The same for each corner in the bed of the cart.
-    bed: [Vec3; 8],
     quiet: f32,
     force: Vec3,
     torque: Vec3,
@@ -139,7 +136,6 @@ impl Item {
             favour: 0.0,
             stick: [Vec3::ZERO; 8],
             ride: [Vec3::ZERO; 2],
-            bed: [Vec3::ZERO; 8],
             quiet: 0.0,
             force: Vec3::ZERO,
             torque: Vec3::ZERO,
@@ -176,6 +172,10 @@ impl Item {
     pub fn wake(&mut self) {
         self.asleep = false;
         self.quiet = 0.0;
+    }
+    /// Moving so little that it may as well not be.
+    fn dawdles(&self) -> bool {
+        self.vel.length() < 0.03 && self.ang.length() < 0.08
     }
     /// How wide it is between a claw's fingers, measured along a unit vector
     /// in its own frame.
@@ -287,14 +287,17 @@ pub fn rover_solids(rover: &Rover) -> [Solid; 6] {
     // The rails are rooted in the lid, so a corner resting on the lid
     // cannot slip under them.
     let root = 0.03;
-    let y = top + (RAIL_H - root) * 0.5;
-    let (t, rh) = (RAIL_T * 0.5, (RAIL_H + root) * 0.5);
+    let high = rover.spec.rails;
+    let y = top + (high - root) * 0.5;
+    let (t, rh) = (RAIL_T * 0.5, (high + root) * 0.5);
+    // Nothing stands on the nose of one that is bed all the way.
+    let arm = if rover.spec.bed_front > 0.0 { Vec3::new(0.05, 0.03, 0.05) } else { Vec3::ZERO };
     let (front, back) = rover.spec.rack();
     let mid = (front + back) * 0.5;
     let len = (back - front) * 0.5;
     [
         solid(o, h, None),
-        solid(crate::arm::foot(&rover.spec) + Vec3::Y * 0.03, Vec3::new(0.05, 0.03, 0.05), None),
+        solid(crate::arm::foot(&rover.spec) + Vec3::Y * 0.03, arm, None),
         solid(Vec3::new(o.x - h.x + t, y, mid), Vec3::new(t, rh, len), Some(0)),
         solid(Vec3::new(o.x + h.x - t, y, mid), Vec3::new(t, rh, len), Some(0)),
         solid(Vec3::new(o.x, y, front + t), Vec3::new(h.x, rh, t), Some(2)),
@@ -314,7 +317,7 @@ pub fn rack_centre(rover: &Rover) -> Vec3 {
 /// there: on the lid, or over the rails if it is longer than the rack.
 pub fn on_rack(rover: &Rover, half: Vec3) -> Vec3 {
     let (front, back) = rover.spec.rack();
-    let over = if half.z > (back - front) * 0.5 - RAIL_T { RAIL_H } else { 0.0 };
+    let over = if half.z > (back - front) * 0.5 - RAIL_T { rover.spec.rails } else { 0.0 };
     rack_centre(rover) + rover.up() * (half.y + over + 0.01)
 }
 
@@ -337,7 +340,7 @@ pub(crate) fn rover_points(rover: &Rover) -> [Vec3; 38] {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
     let mut out = [Vec3::ZERO; 38];
     // The top edge of the rack's rails: what a box leans on when it slides.
-    let top = o.y + h.y + RAIL_H;
+    let top = o.y + h.y + rover.spec.rails;
     let (front, back) = rover.spec.rack();
     for k in 0..5 {
         let z = front + (back - front) * (k as f32 + 0.5) / 5.0;
@@ -530,21 +533,49 @@ impl Bearing {
     }
 }
 
+/// This much of a chassis' own weight lies half as firmly on it as on the ground.
+const FIRMLY: f32 = 0.4;
+
 /// Work out every force between the loose things, the ground, what stands
 /// on it and every rover. Forces on a rover are handed to that rover.
 pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: f32) {
-    // On most steps everything lies asleep, with no rover near any of it.
-    let stirs = |it: &Item| !it.carried && (!it.asleep || rovers.iter().any(|r| it.pos.distance(r.pos) < r.spec.reach() + 0.35 + it.half.length()));
+    // One that has come to rest leaves what lies about it to drop off as well,
+    // until something there stirs, is put down or is taken away.
+    let about = |r: &Rover, it: &Item| !it.carried && it.pos.distance(r.pos) < r.spec.reach() + 0.35 + it.half.length();
+    let mut quiet = [false; 2];
+    for (rover, quiet) in rovers.iter_mut().zip(&mut quiet).filter(|(r, _)| r.at_rest()) {
+        let (mut all, mut awake) = (0, 0);
+        for it in items.iter().filter(|it| about(rover, it)) {
+            all += 1;
+            awake += !it.asleep as usize;
+        }
+        *quiet = rover.rest.bears.is_none_or(|n| n == all && awake == 0);
+        if !*quiet {
+            rover.stir();
+        } else if all > 0 && awake == 0 {
+            rover.bears_the_same(all);
+        }
+    }
+    // On most steps everything lies asleep, with no rover on the move near any of it.
+    let stirs = |it: &Item| !it.carried && (!it.asleep || rovers.iter().zip(quiet).any(|(r, quiet)| !quiet && about(r, it)));
     if !items.iter().any(stirs) {
         return;
     }
+    // A load can weigh a good deal more than what carries it. The more of it
+    // there is, the softer each thing has to lie, or what is under it would be
+    // thrown about between them faster than a step can follow.
+    let softly = rovers.iter().map(|r| {
+        let aboard = |it: &&Item| !it.carried && r.spec.over_lid(r.rot.inverse() * (it.pos - r.pos));
+        let load: f32 = items.iter().filter(aboard).map(|it| it.mass).sum();
+        1.0 / (1.0 + load / (r.spec.mass * FIRMLY))
+    }).collect::<Vec<_>>();
     let mut bodies: Vec<_> = rovers.iter().map(|r| (rover_solids(r), rover_points(r), r.spec.reach() + 0.35, Bearing::default())).collect();
     for i in 0..items.len() {
         if items[i].carried {
             continue;
         }
         let near = |rover: &Rover, reach: f32| items[i].pos.distance(rover.pos) < reach + items[i].half.length();
-        if rovers.iter().zip(&bodies).any(|(r, b)| near(r, b.2)) {
+        if rovers.iter().zip(&bodies).zip(quiet).any(|((r, b), quiet)| !quiet && near(r, b.2)) {
             items[i].wake();
         }
         if items[i].asleep {
@@ -607,17 +638,17 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 }
             }
             // A rover: its lid, its sides, the rails of its rack.
-            for (rover, (solids, _, reach, bearing)) in rovers.iter_mut().zip(&mut bodies) {
+            for ((rover, (solids, _, reach, bearing)), soft) in rovers.iter_mut().zip(&mut bodies).zip(&softly) {
                 if !(it.pos.distance(rover.pos) < *reach + it.half.length()) {
                     continue;
                 }
                 for solid in solids.iter() {
                     if let Some((n, depth)) = solid.hit(p, 0.0, it.pos) {
                         let rel = v - rover.point_vel(p);
-                        let hold = if gripped || n.dot(rover.up()) < 0.7 { None } else { Some((&mut *anchor, it.mass * 1500.0, dt)) };
+                        let hold = if gripped || n.dot(rover.up()) < 0.7 { None } else { Some((&mut *anchor, it.mass * 1500.0 * soft, dt)) };
                         gripped |= hold.is_some();
                         let hard = struck(rover, free, depth, n, rel);
-                        let f = press(k * 2.0, c * hard, 0.6, depth, n, rel, cap * hard, hold);
+                        let f = press(k * 2.0 * soft.max(0.5), c * hard * soft, 0.6, depth, n, rel, cap * hard, hold);
                         add(f);
                         bearing.record(p - it.pos, -n, f.dot(n));
                         rover.shove(p, -f);
@@ -735,6 +766,10 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             // up, they are stiffer than a step can follow, and the load
             // chatters and walks off whatever it was set down on.
             let share = (2.0 / touching.len() as f32).min(1.0);
+            // Lying one on another in a rover at rest, neither keeps the other
+            // from dropping off. If any is taken away, the rover wakes the rest.
+            let lies = |it: &Item| it.dawdles() && rovers.iter().zip(quiet).any(|(r, quiet)| quiet && about(r, it));
+            let settled = lies(&ia) && lies(&ib);
             for (p, n, depth) in touching {
                 let rel = ia.point_vel(p) - ib.point_vel(p);
                 // Off to one side a box turns out of the way, and there is
@@ -746,8 +781,14 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 };
                 let bears = (2.0 / (yields(&ia) + yields(&ib))).min(m);
                 let f = press(m * 2000.0 * share, bears * 34.0 * share, 0.5, depth, n, rel, m * GRAVITY * 20.0, None);
-                items[a].shove(p, f);
-                items[b].shove(p, -f);
+                for (i, f) in [(a, f), (b, -f)] {
+                    let it = &mut items[i];
+                    it.force += f;
+                    it.torque += (p - it.pos).cross(f);
+                    if !settled {
+                        it.wake();
+                    }
+                }
             }
         }
     }
@@ -778,7 +819,7 @@ pub fn integrate(items: &mut [Item], dt: f32) {
         }
         it.force = Vec3::ZERO;
         it.torque = Vec3::ZERO;
-        if it.vel.length() < 0.03 && it.ang.length() < 0.08 {
+        if it.dawdles() {
             it.quiet += dt;
             if it.quiet > 1.5 {
                 it.asleep = true;

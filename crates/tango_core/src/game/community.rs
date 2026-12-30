@@ -46,18 +46,19 @@ impl Game {
             bogged: self.bogged,
         };
         people::step(&mut self.people, around, STEP);
-        if let Some(cart) = &mut self.cart {
-            people::cart::round(&mut self.people, &self.world, &self.items, cart);
-            people::cart::meet(&mut self.people, &self.world, cart, STEP);
+        if let Some(trailer) = &mut self.trailer {
+            people::trailer::round(&mut self.people, &self.world, &self.items, trailer);
+            people::trailer::meet(&mut self.people, &self.world, trailer, STEP);
         }
     }
 
     fn step_kickabouts(&mut self) {
         let held = self.arm.held.map(|h| h.item);
         let r = &self.rover;
+        let trailer = self.trailer.as_ref().filter(|t| t.hitched);
         let aboard = |items: &[crate::cargo::Item], i: usize| {
             let q = r.rot.inverse() * (items[i].pos - r.pos);
-            held == Some(i) || r.spec.over_lid(q) && items[i].vel.distance(r.vel) < 1.0
+            held == Some(i) || r.spec.over_lid(q) && items[i].vel.distance(r.vel) < 1.0 || trailer.is_some_and(|t| t.holds(items[i].pos))
         };
         people::thanks::credit(&mut self.items, r, aboard, STEP);
         self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP);

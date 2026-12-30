@@ -10,26 +10,26 @@
 //! the bed stands on these boards and leans on these rails.
 
 use super::crane::Casting;
-use super::{ItemKind, Slot, fittings};
+use super::{Behind, ItemKind, Slot, fittings};
 use crate::rest::Settle;
 use crate::scene::srgb;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI};
 use tango_core::cargo::{LOOP, RAIL_H, RAIL_T};
-use tango_core::rover::{Rover, RoverSpec};
+use tango_core::rover::{Rover, RoverSpec, WheelSpec};
 
 pub(super) const TEAL: u32 = 0x1f7f7c;
-const DEEP: u32 = 0x145a5c;
+pub(super) const DEEP: u32 = 0x145a5c;
 pub(super) const CREAM: u32 = 0xf1e3c0;
-const WORN: u32 = 0xc9b990;
+pub(super) const WORN: u32 = 0xc9b990;
 pub(super) const IRON: u32 = 0x343c40;
 pub(super) const DARK: u32 = 0x1b2023;
 pub(super) const RUBBER: u32 = 0x25272a;
 pub(super) const TREAD: u32 = 0x303338;
 pub(super) const STEEL: u32 = 0x9aa5a3;
 pub(super) const OAK: u32 = 0xa9794a;
-const PINE: u32 = 0xbd8d5a;
+pub(super) const PINE: u32 = 0xbd8d5a;
 pub(super) const RUST: u32 = 0x8b4b2b;
 pub(super) const AMBER: u32 = 0xf39a1f;
 pub(super) const BRASS: u32 = 0xc99a4b;
@@ -61,7 +61,7 @@ pub(super) enum Lamp {
 pub(super) struct Throw;
 
 /// A shape drawn from the side, nose to the right, and this wide.
-fn slab(c: &mut Casting, rgb: u32, x: f32, wide: f32, side: &[[f32; 2]]) {
+pub(super) fn slab(c: &mut Casting, rgb: u32, x: f32, wide: f32, side: &[[f32; 2]]) {
     c.prism(rgb, [x, 0.0, 0.0], Quat::from_rotation_y(FRAC_PI_2), wide, side);
 }
 
@@ -189,14 +189,14 @@ fn chassis(spec: &RoverSpec) -> Casting {
 }
 
 /// Where a wheel's arm is hung on the body.
-fn pivot(spec: &RoverSpec, i: usize) -> Vec3 {
+pub(super) fn pivot(spec: &RoverSpec, i: usize) -> Vec3 {
     let at = spec.wheels[i].attach;
     let back = if i < 2 { 0.118 } else { -0.118 };
     Vec3::new(at.x.signum() * (spec.body_half.x + 0.004), -spec.body_half.y * 0.45, at.z + back)
 }
 
 /// From `a` to `b`, for something a metre long made to stretch down its -Z.
-fn between(a: Vec3, b: Vec3) -> Transform {
+pub(super) fn between(a: Vec3, b: Vec3) -> Transform {
     let to = b - a;
     Transform::from_translation(a).with_rotation(Quat::from_rotation_arc(Vec3::NEG_Z, to.normalize_or(Vec3::NEG_Z))).with_scale(Vec3::new(1.0, 1.0, to.length()))
 }
@@ -227,35 +227,42 @@ impl Piece {
     }
 }
 
-pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, spec: &RoverSpec, kinds: &[ItemKind]) {
-    let paint = materials.add(StandardMaterial { perceptual_roughness: 0.62, metallic: 0.05, ..default() });
-    let mut add = |casting: Casting, piece: Piece| {
-        commands.spawn((Mesh3d(meshes.add(casting.mesh())), MeshMaterial3d(paint.clone()), Transform::IDENTITY, piece, ChildOf(root)));
-    };
-    let mut whole = chassis(spec);
-    whole.set(fittings::tail(kinds, spec.body_half), Quat::IDENTITY, Vec3::ZERO);
-    whole.set(super::cart::ball(spec.body_half), Quat::IDENTITY, Vec3::ZERO);
-    whole.set(fittings::sides(kinds, spec), Quat::IDENTITY, Vec3::ZERO);
-    add(whole, Piece::Body);
-    let tyres = *kinds.iter().find(|k| k.slot() == Some(Slot::Tyres)).unwrap_or(&ItemKind::RoadTyres);
-    for (i, ws) in spec.wheels.iter().enumerate() {
-        add(fittings::wheel(tyres, spec.wheel_radius * 1000.0, spec.tyre_half * 1000.0, ws.attach.x.signum()), Piece::Wheel(i));
+/// Its wheels, with the arm each is on and the spring over that.
+pub(super) fn running_gear(spec: &RoverSpec, coils: u32, wheel: impl Fn(f32) -> Casting) -> Vec<(Casting, Piece)> {
+    let one = |(i, ws): (usize, &WheelSpec)| {
         // Both of these are a metre long, to be drawn as long as they are.
         let mut link = Casting::default();
         link.case(IRON, [0.0, 0.0, -500.0], [20.0, 26.0, 1000.0], 5.0);
-        add(link, Piece::Link(i));
         let mut coil = Casting::default();
         coil.case(STEEL, [0.0, 0.0, -500.0], [9.0, 9.0, 1000.0], 2.0);
         for k in 0..7 {
-            coil.boss(fittings::coils(kinds),[0.0, 0.0, -150.0 - 110.0 * k as f32], Vec3::Z, 15.0, 48.0);
+            coil.boss(coils, [0.0, 0.0, -150.0 - 110.0 * k as f32], Vec3::Z, 15.0, 48.0);
         }
-        add(coil, Piece::Coil(i));
+        [(wheel(ws.attach.x.signum()), Piece::Wheel(i)), (link, Piece::Link(i)), (coil, Piece::Coil(i))]
+    };
+    spec.wheels.iter().enumerate().flat_map(one).collect()
+}
+
+/// A glass with a light behind it.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn lamp(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, colour: u32, lamp: Lamp, mesh: Mesh, at: Vec3) -> Entity {
+    let glass = materials.add(StandardMaterial { base_color: srgb(colour), perceptual_roughness: 0.25, ..default() });
+    commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(glass), Transform::from_translation(at), lamp, NotShadowCaster, ChildOf(root))).id()
+}
+
+pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, spec: &RoverSpec, kinds: &[ItemKind]) {
+    let paint = materials.add(StandardMaterial { perceptual_roughness: 0.62, metallic: 0.05, ..default() });
+    let mut whole = chassis(spec);
+    whole.set(fittings::tail(kinds, spec.body_half), Quat::IDENTITY, Vec3::ZERO);
+    whole.set(super::trailer::ball(spec.body_half), Quat::IDENTITY, Vec3::ZERO);
+    whole.set(fittings::sides(kinds, spec), Quat::IDENTITY, Vec3::ZERO);
+    let tyres = *kinds.iter().find(|k| k.slot() == Some(Slot::Tyres)).unwrap_or(&ItemKind::RoadTyres);
+    let gear = running_gear(spec, fittings::coils(kinds), |side| fittings::wheel(tyres, spec.wheel_radius * 1000.0, spec.tyre_half * 1000.0, side));
+    for (casting, piece) in std::iter::once((whole, Piece::Body)).chain(gear) {
+        commands.spawn((Mesh3d(meshes.add(casting.mesh())), MeshMaterial3d(paint.clone()), Transform::IDENTITY, piece, ChildOf(root)));
     }
 
-    let mut lamp = |colour: u32, lamp: Lamp, mesh: Mesh, at: Vec3| {
-        let glass = materials.add(StandardMaterial { base_color: srgb(colour), perceptual_roughness: 0.25, ..default() });
-        commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(glass), Transform::from_translation(at), lamp, NotShadowCaster, ChildOf(root)));
-    };
+    let mut lamp = |colour: u32, kind: Lamp, mesh: Mesh, at: Vec3| _ = lamp(commands, meshes, materials, root, colour, kind, mesh, at);
     let l = spec.body_half.z;
     let disc = |r: f32| Mesh::from(Cylinder::new(r, 0.006)).rotated_by(Quat::from_rotation_x(FRAC_PI_2));
     let block = |x: f32, y: f32| Mesh::from(Cuboid::new(x, y, 0.006));
@@ -278,14 +285,17 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
 
 pub(super) fn shine(
     play: Res<crate::Play>,
-    lamps: Query<(&Lamp, &MeshMaterial3d<StandardMaterial>)>,
+    lamps: Query<(&Lamp, &MeshMaterial3d<StandardMaterial>, Has<Behind>)>,
     mut throws: Query<&mut SpotLight, With<Throw>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let game = &play.game;
     let (head, back) = game.rover.lamps(game.light());
-    for (lamp, handle) in &lamps {
+    // The trailer's are the rover's, down the cable.
+    let plugged = game.trailer.as_ref().is_some_and(|t| t.hitched);
+    for (lamp, handle, behind) in &lamps {
         let glow = match lamp {
+            _ if behind && !plugged => LinearRgba::BLACK,
             Lamp::Head if head => LinearRgba::rgb(9.0, 7.6, 5.0),
             Lamp::Stop if game.rover.braking => LinearRgba::rgb(7.0, 0.25, 0.1),
             Lamp::Stop if head => LinearRgba::rgb(1.3, 0.05, 0.02),
@@ -306,7 +316,7 @@ pub(super) fn shine(
     }
 }
 
-pub(super) fn sync(play: Res<crate::Play>, mut pieces: Query<(&mut Transform, &Piece)>) {
+pub(super) fn sync(play: Res<crate::Play>, mut pieces: Query<(&mut Transform, &Piece), Without<Behind>>) {
     for (mut at, piece) in &mut pieces {
         at.settle(piece.pose(&play.game.rover));
     }

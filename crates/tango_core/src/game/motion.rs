@@ -43,6 +43,10 @@ impl Game {
     /// Set Chompy to getting the rover back on its wheels, if it is off them.
     pub fn brace(&mut self) {
         if self.rover.toppled() && self.arm.chompy.task != Task::Brace {
+            // With the pair of them over, one at a time.
+            if let Some(t) = self.trailer.as_mut().filter(|t| t.body.tipped()) {
+                t.let_go();
+            }
             // It takes the whole of the claw.
             self.claw_open();
             self.arm.chompy.start(Task::Brace);
@@ -51,6 +55,14 @@ impl Game {
 
     pub(super) fn drive_arm(&mut self) {
         self.arm.chompy.eager = self.arm.held.is_some_and(|h| !self.arm.chompy.took_off && self.could_fit(h.item));
+        self.arm.chompy.bed = match (self.arm.chompy.task, &self.trailer) {
+            (Task::Lay(at), Some(t)) if t.holds(at) => -t.folded(&self.rover).0,
+            _ => 0.0,
+        };
+        self.arm.chompy.rise = match (self.arm.held, &self.trailer) {
+            (Some(held), Some(t)) => t.boxes_in(&self.items[held.item]),
+            _ => 0.0,
+        };
         match chompy::step(&mut self.arm, &self.world, &self.rover, &self.items, STEP) {
             chompy::Does::Close => {
                 let after = self.arm.chompy.task;
@@ -73,26 +85,25 @@ impl Game {
     }
 
     pub(super) fn move_rover_and_cargo(&mut self, input: &Controls) {
-        cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP);
-        self.move_cart(input.handbrake);
+        match &mut self.trailer {
+            Some(t) => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover, &mut t.body], STEP),
+            None => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP),
+        }
         self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP);
-        self.rover.step(&self.world, input, STEP, self.sky.wet);
+        if let Some(t) = &mut self.trailer {
+            t.step(&self.world, &mut self.rover, input, self.sky.wet, STEP);
+            if t.lost(&self.world) {
+                let (at, heading) = crate::island::TRAILER;
+                *t = crate::trailer::Trailer::parked(&self.world, at, heading);
+            }
+        } else {
+            self.rover.step(&self.world, input, STEP, self.sky.wet);
+        }
         cargo::integrate(&mut self.items, STEP);
     }
 
     pub(super) fn track_tip(&mut self) {
         self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + STEP } else { 0.0 };
-    }
-
-    /// What is in the cart leans on it, and it leans on the rover.
-    fn move_cart(&mut self, lever: bool) {
-        let Some(cart) = &mut self.cart else { return };
-        cargo::bed::forces(&mut self.items, cart, STEP);
-        cart.step(&self.world, &mut self.rover, lever, self.sky.wet, STEP);
-        if cart.lost() {
-            let (at, heading) = crate::island::CART;
-            *cart = crate::cart::Cart::parked(&self.world, at, heading);
-        }
     }
 
     pub(super) fn recover_lost_items(&mut self) {

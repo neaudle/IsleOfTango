@@ -3,10 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Everything that goes over the ground leaves its mark on it (`marks.rs`):
-//! the rover's wheels, the cart's and everybody's feet.
+//! the rover's wheels, the trailer's and everybody's feet.
 
 use super::{Game, STEP};
-use crate::cart::{self, Cart};
 use crate::marks::{Maker, Marks, Pass};
 use crate::rover::Rover;
 use crate::world::{Surface, World};
@@ -26,19 +25,17 @@ const EMPTY: f32 = 64.0;
 /// Where each thing that marks the ground last did.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Tracks {
-    /// The rover's wheels.
-    rolling: [Option<Vec2>; 4],
-    /// The cart's.
-    towed: [Option<Vec2>; 2],
+    /// The rover's wheels, and the trailer's.
+    rolling: [[Option<Vec2>; 4]; 2],
     /// How much digging each wheel has done that does not show yet.
-    digging: [f32; 4],
+    digging: [[f32; 4]; 2],
     /// Last print, and whether it was the right foot.
     feet: Vec<(Vec2, bool)>,
 }
 
 impl Tracks {
     pub(super) fn new() -> Tracks {
-        Tracks { rolling: [None; 4], towed: [None; 2], digging: [0.0; 4], feet: Vec::new() }
+        Tracks { rolling: Default::default(), digging: Default::default(), feet: Vec::new() }
     }
 }
 
@@ -121,25 +118,6 @@ fn rut(marks: &Marks, last: &mut Option<Vec2>, at: Vec2, half: f32, gain: f32, m
     }
 }
 
-/// The cart's wheels, which run outside the rover's own ruts and go in as deep
-/// as what is in it makes them.
-fn trailing(marks: &Marks, cart: &Cart, last: &mut [Option<Vec2>; 2], wet: f32, pass: Pass) {
-    for (i, last) in last.iter_mut().enumerate() {
-        let (w, hub) = (&cart.wheels[i], cart.hub(i));
-        let Some((gain, most)) = w.on.and_then(|on| rolled(on, wet)) else {
-            *last = None;
-            continue;
-        };
-        let way = cart.point_vel(hub).xz();
-        if way.length() < STANDS {
-            continue;
-        }
-        let weight = (w.load / EMPTY).clamp(0.3, 2.5);
-        // Its wheels are bigger than the rover's, and touch further back.
-        rut(marks, last, hub.xz() - way.normalize_or_zero() * BEHIND * 1.6, cart::TYRE, (gain * weight).min(0.8), most, pass);
-    }
-}
-
 /// What walks, and how: length of a step, how far each foot falls from the
 /// middle, half the size of a print, and how heavy on its feet it is.
 struct Gait {
@@ -180,9 +158,8 @@ impl Game {
         let pass = |who| Pass { who, t: self.clock, way: 0.0 };
         let wet = self.sky.wet;
         let tracks = &mut self.tracks;
-        wheels(marks, &self.rover, &mut tracks.rolling, &mut tracks.digging, wet, pass(Maker::Rover), STEP);
-        if let Some(cart) = &self.cart {
-            trailing(marks, cart, &mut tracks.towed, wet, pass(Maker::Rover));
+        for (k, it) in std::iter::once(&self.rover).chain(self.trailer.as_ref().map(|t| &t.body)).enumerate() {
+            wheels(marks, it, &mut tracks.rolling[k], &mut tracks.digging[k], wet, pass(Maker::Rover), STEP);
         }
         tracks.feet.resize_with(self.people.len(), Default::default);
         for (i, (p, last)) in self.people.iter().zip(&mut tracks.feet).enumerate().filter(|(_, (p, _))| p.outdoors()) {

@@ -39,9 +39,9 @@ use std::f32::consts::PI;
 pub const START: Vec2 = Vec2::new(2596.0, 2372.0);
 /// Heading the rover faces at the start, radians clockwise from north.
 pub const START_HEADING: f32 = 2.6;
-/// Where the cart stands when nobody has it, and which way its bar points: past
+/// Where the trailer stands when nobody has it, and which way its bar points: past
 /// the rover's nose, turned so that it only has to be driven by and backed up to.
-pub const CART: (Vec2, f32) = (Vec2::new(2600.4, 2375.2), 2.75);
+pub const TRAILER: (Vec2, f32) = (Vec2::new(2600.4, 2375.2), 2.75);
 pub const JETTY: &str = "Saltgrass Jetty";
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
 /// The corner of the depot yard where people pass the time.

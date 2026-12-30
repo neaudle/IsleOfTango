@@ -143,9 +143,9 @@ pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) 
 fn drive(play: &mut Play, spray: &mut spray::Spray, dt: f32) {
     for _ in 0..play.rate {
         let input = play.controls;
-        play.game.tick_with(&input, dt, |rover| {
-            spray.step(rover);
-            play.mount.step(rover.rot);
+        play.game.tick_with(&input, dt, |game| {
+            spray.step(game);
+            play.mount.step(game.rover.rot);
         });
     }
 }

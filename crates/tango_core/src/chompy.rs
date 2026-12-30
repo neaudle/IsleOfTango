@@ -67,6 +67,12 @@ pub struct Chompy {
     pub eager: bool,
     /// What it is holding has just come off the rover, and is to be set down.
     pub took_off: bool,
+    /// Which way the bed it is setting its load down on lies, clockwise from
+    /// the rover: its own, or that of a trailer.
+    pub bed: f32,
+    /// How far what it has hold of must still come up to clear the sides of a
+    /// trailer it lay on, m.
+    pub rise: f32,
     /// Head down until something is wanted of it: the driver is letting the
     /// time go by.
     #[serde(skip)]
@@ -125,7 +131,7 @@ pub fn wrist_for(arm: &Arm, rover: &Rover, item: &Item, swing: f32) -> Option<f3
 }
 
 /// Where on a thing the claw would close: the middle, or as near to it as the
-/// boom draws in beside its own pedestal.
+/// boom draws in beside its own pedestal or runs out.
 pub fn grip_on(arm: &Arm, rover: &Rover, item: &Item) -> Vec3 {
     let spec = &arm.spec;
     let pivot = rover.pos + rover.rot * (spec.base - Vec3::Y * spec.drop);
@@ -137,27 +143,38 @@ pub fn grip_on(arm: &Arm, rover: &Rover, item: &Item) -> Vec3 {
         if arm.solve(rover, grip).is_some() {
             return grip;
         }
+    } else if d.length() > spec.max_len {
+        // By the nearer end of it, no farther along than it has to.
+        let long = item.rot * (item.half * Vec3::from(item.half.cmpge(Vec3::splat(item.half.max_element()))));
+        let near = -long * long.dot(d).signum();
+        let along = (1..=9).map(|k| item.pos + near * k as f32 * 0.1);
+        if let Some(grip) = along.into_iter().find(|p| p.distance(pivot) < spec.max_len - 0.015 && arm.solve(rover, *p).is_some()) {
+            return grip;
+        }
     }
     item.pos
 }
 
-/// Turn of the claw that has its load square with the rover once the boom
+/// Turn of the claw that has its load square with the bed once the boom
 /// stands at `swing`: a long one lengthways, a board across the side rails and
 /// clear of the crane, anything else the nearest way.
 fn square(arm: &Arm, items: &[Item], swing: f32) -> Option<f32> {
     let held = arm.held?;
-    let item = items.get(held.item)?;
+    Some(arm.wrist - askew(items.get(held.item)?, Quat::from_array(held.rel), arm.chompy.bed - swing - arm.wrist))
+}
+
+/// How far a load in the claw is from lying square, with the claw turned this
+/// far next to what it is for, and `rel` how it lies in the claw.
+pub fn askew(item: &Item, rel: Quat, turn: f32) -> f32 {
     let half = item.half;
-    let rel = Quat::from_array(held.rel);
     // The two of its axes that lie flattest, the longer one first.
     let mut flat = [Vec3::X * half.x, Vec3::Y * half.y, Vec3::Z * half.z];
     flat.sort_by(|a, b| (rel * a.normalize()).y.abs().total_cmp(&(rel * b.normalize()).y.abs()));
     let (long, short) = if flat[0].length() >= flat[1].length() { (flat[0], flat[1]) } else { (flat[1], flat[0]) };
-    let along = Quat::from_rotation_y(-swing - arm.wrist) * (rel * long);
+    let along = Quat::from_rotation_y(turn) * (rel * long);
     let step = if long.length() > short.length() * 1.3 { PI } else { PI * 0.5 };
     let across = if item.spans_rack() { PI * 0.5 } else { 0.0 };
-    let off = (along.x.atan2(-along.z) - across + step * 0.5).rem_euclid(step) - step * 0.5;
-    Some(arm.wrist - off)
+    (along.x.atan2(-along.z) - across + step * 0.5).rem_euclid(step) - step * 0.5
 }
 
 /// Everything a boom reaching out could run into.
@@ -258,6 +275,11 @@ fn head_for(arm: &mut Arm, rover: &Rover, target: Vec3, wrist: Option<f32>, clea
         if rise > 0.0 && arm.elev < hover.1 - 0.06 {
             hover.2 = arm.spec.min_len;
         }
+    }
+    if arm.held.is_some() && !above && hover.2 - arm.len > 0.05 {
+        // Held up until it is out there, not let down on the way.
+        let up = (rover.rot.inverse() * (target - rover.pos) - arm.spec.base).y + pounce;
+        hover.1 = hover.1.max((clear.max(up) / arm.len.max(0.1)).min(0.95).asin()).min(ELEV_MAX);
     }
     let twist = wrist.map_or(0.0, |w| wrap(w - arm.wrist));
     let over = turn.abs() < 0.06 && (above || (hover.2 - arm.len).abs() < 0.05) && twist.abs() < 0.12;
@@ -417,12 +439,22 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
         Task::Draw | Task::Carry => {
             let over = cargo::rack_centre(rover) + rover.up() * (half + stacked + 0.08);
             let wrist = arm.solve(rover, over).and_then(|(swing, ..)| square(arm, items, swing));
-            let there = head_for(arm, rover, over, wrist, clear, 0.02).unwrap_or_else(|| {
-                // Bolted down close to the middle, it holds the load up instead.
-                (arm.want_elev, arm.want_len) = (1.0, arm.spec.min_len);
-                true
-            });
+            let boxed = task == Task::Draw && arm.chompy.rise > 0.0;
+            let there = if boxed {
+                // Straight up, or it would be dragged through the side.
+                let out = arm.len * arm.elev.cos();
+                arm.aim(arm.swing, (arm.elev + 0.25).min(ELEV_MAX));
+                (arm.want_len, arm.want_wrist) = ((out / arm.want_elev.cos()).min(arm.spec.max_len), arm.wrist);
+                false
+            } else {
+                head_for(arm, rover, over, wrist, clear, 0.02).unwrap_or_else(|| {
+                    // Bolted down close to the middle, it holds the load up instead.
+                    (arm.want_elev, arm.want_len) = (1.0, arm.spec.min_len);
+                    true
+                })
+            };
             if task == Task::Draw
+                && !boxed
                 && let Some(it) = load.filter(|it| it.spans_rack())
                 && let Some((swing, ..)) = arm.solve(rover, over)
                 && wrap(swing - arm.swing).abs() > 0.6
@@ -446,7 +478,9 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
         }
         Task::Lay(at) => match arm.solve(rover, at).and_then(|(swing, ..)| {
             let wrist = square(arm, items, swing);
-            head_for(arm, rover, at, wrist, clear, 0.08)
+            // What it sets down off the rover may have sides to be lifted over.
+            let own = rover.spec.over_lid(rover.rot.inverse() * (at - rover.pos));
+            head_for(arm, rover, at, wrist, clear, if own { 0.08 } else { 0.2 })
         }) {
             Some(true) => does = Does::Open,
             Some(false) if since < patience => {}

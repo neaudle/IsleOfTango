@@ -92,7 +92,7 @@ fn it_is_quick_about_it() {
 fn it_rights_itself_nearly_anywhere_in_the_village() {
     let mut game = crate::new_game();
     let world = game.world.clone();
-    let spots: Vec<Vec2> = (0..30).map(|k| Vec2::new(2520.0 + (k * 37 % 170) as f32, 2310.0 + (k * 53 % 130) as f32)).collect();
+    let spots: Vec<Vec2> = (0..90).map(|k| Vec2::new(2520.0 + (k * 37 % 171) as f32, 2310.0 + (k * 53 % 131) as f32)).collect();
     let (mut down, mut stuck) = (0, Vec::new());
     for (k, at) in spots.into_iter().enumerate() {
         if world.solids_near(at.x, at.y).any(|o| o.to_local(Vec3::new(at.x, o.centre.y, at.y)).abs().cmplt(o.half + 0.5).all()) || !world.dry(at.x, at.y) {

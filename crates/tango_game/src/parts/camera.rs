@@ -13,14 +13,14 @@ pub struct Rig {
     pub yaw: f32,
     handoff: Handoff,
     pub focus: Vec3,
-    /// How much further back it is for the cart, m.
+    /// How much further back it is for the trailer, m.
     tow: f32,
     pub free_eye: Vec3,
     pub free_yaw: f32,
     pub free_pitch: f32,
 }
 
-/// The length of a cart and its bar, near enough, m.
+/// The length of the trailer and its bar, near enough, m.
 const TOWING: f32 = 1.2;
 
 impl Rig {
@@ -187,7 +187,7 @@ pub(crate) fn place(
                 let pitch = (0.3 + orbit.y).clamp(0.05, 1.45);
                 let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
                 // Back far enough to have what is in tow in front of it too.
-                let tow = if play.game.cart.as_ref().is_some_and(|c| c.hitched) { TOWING } else { 0.0 };
+                let tow = if play.game.trailer.as_ref().is_some_and(|t| t.hitched) { TOWING } else { 0.0 };
                 rig.tow += (tow - rig.tow) * (1.0 - (-2.0 * dt).exp());
                 let dist = play.chase.distance * (1.0 + 0.16 * rig.handoff.weight) + rig.tow;
                 let pivot = rig.focus;

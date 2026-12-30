@@ -41,7 +41,7 @@ and Cinema Tango reopen with a fresh director's choice.
 | Chompy hauls the rover the way you look | Hold left click, nothing loose near | Hold X or RB |
 | Back on its wheels | Left click or any drive key | X, RB or drive |
 | Headlamps | F | Up |
-| Let go of the cart, or hitch it | H | B |
+| Let go of the trailer, or hitch it | H | B |
 | Chase or driver's view | C | Right stick click |
 | Free camera, and back | V | Left |
 | Open or close the map | M | Right |
@@ -65,10 +65,13 @@ Orange pennants mark parts for the rover. Bring one back to the depot yard: when
 bobs with it, click to fit it. What comes off is in Chompy's mouth, to keep or put back.
 Hats go on anywhere.
 
-A cart with some firewood in it stands in the depot yard. Back up to its bar and it is on, and
-H (B) lets it go or takes hold of it again. Leave it by a house and they will help themselves.
-The handbrake works its brakes too, so pull it before you stop on a slope. Chompy can load it if
-you drive up to it nose first, and it is slow work up a hill.
+A trailer with some firewood on it stands in the depot yard. Back up to its bar and it is on, and
+H (B) lets it go or takes hold of it again. Its four wheels are driven off the rover's pedal and
+braked by its handbrake, so with it on you get away quicker and climb what you could not alone.
+Backing up, steer as you would without it. Loaded, it is slower away, and it will come round on
+you if you take a bend flat out. Stand still in line and it draws up close enough for Chompy to
+load. If one of the two goes over, the other heaves it up again. Leave it by a house and they
+will help themselves to the wood.
 
 With a board in his mouth by a broken bridge, click and he lays it in the gap.
 

@@ -16,7 +16,7 @@ mod drive;
 pub mod parts;
 mod rest;
 
-use crate::cargo::RACK_FRONT;
+use crate::cargo::{RACK_FRONT, RAIL_H};
 use crate::game::DUSK;
 use crate::touch::Tread;
 use crate::world::{Surface, World};
@@ -81,6 +81,10 @@ pub struct RoverSpec {
     pub buoyant: f32,
     pub paddles: f32,
     pub outrigger: f32,
+    /// How far behind the nose the bed starts, with the arm's foot in front of
+    /// it if that leaves room for one, and how high the bed's rails are, m.
+    pub bed_front: f32,
+    pub rails: f32,
 }
 
 impl RoverSpec {
@@ -114,6 +118,8 @@ impl RoverSpec {
             buoyant: 1.0,
             paddles: 1.0,
             outrigger: 0.0,
+            bed_front: RACK_FRONT,
+            rails: RAIL_H,
         }
     }
 
@@ -138,7 +144,7 @@ impl RoverSpec {
     /// Where the bed starts and stops along the rover, from the middle of
     /// the body: all of it behind the arm.
     pub fn rack(&self) -> (f32, f32) {
-        (RACK_FRONT - self.body_half.z, self.body_half.z)
+        (self.bed_front - self.body_half.z, self.body_half.z)
     }
 
     /// Whether a point in the rover's own frame is on the bed or in the
@@ -310,6 +316,17 @@ impl Rover {
     pub fn shove(&mut self, p: Vec3, force: Vec3) {
         self.push += force;
         self.twist += (p - self.pos).cross(force);
+    }
+    /// Turned faster all at once, about its balance point, N m s.
+    pub(crate) fn spin_up(&mut self, twist: Vec3) {
+        let more = self.turned_by(twist);
+        self.ang += more;
+        self.vel -= more.cross(self.centre_of_mass() - self.pos);
+    }
+    /// A push at `p` that is over at once, N s.
+    pub(crate) fn jolt(&mut self, p: Vec3, push: Vec3) {
+        self.vel += push / self.spec.mass;
+        self.spin_up((p - self.centre_of_mass()).cross(push));
     }
 
     pub fn forward(&self) -> Vec3 {
