@@ -25,6 +25,7 @@ pub enum Measure {
     Celsius,
     Watts,
     Kpa,
+    Degrees,
 }
 
 impl Measure {
@@ -35,6 +36,7 @@ impl Measure {
             Measure::Celsius => 120.0,
             Measure::Watts => 1000.0,
             Measure::Kpa => 200.0,
+            Measure::Degrees => 90.0,
         }
     }
 
@@ -46,6 +48,7 @@ impl Measure {
             Measure::Celsius => format!("{value:.0}\u{b0}C"),
             Measure::Watts => format!("{value:.0}W"),
             Measure::Kpa => format!("{value:.0}kPa"),
+            Measure::Degrees => format!("{:+}°", value.round() as i32),
         }
     }
 }
@@ -65,10 +68,11 @@ pub enum Sense {
     /// The second pack's own voltage, while it is wired apart.
     Pack,
     Fuel,
+    Pitch,
 }
 
 impl Sense {
-    pub const ALL: [Sense; 9] = [Sense::FrontWheels, Sense::RearWheels, Sense::Charge, Sense::Volts, Sense::Heat, Sense::Load, Sense::Tyres, Sense::Pack, Sense::Fuel];
+    pub const ALL: [Sense; 10] = [Sense::FrontWheels, Sense::RearWheels, Sense::Charge, Sense::Volts, Sense::Heat, Sense::Load, Sense::Tyres, Sense::Pack, Sense::Fuel, Sense::Pitch];
 
     /// What it goes by in a save and in typed commands. Never changes.
     pub fn key(self) -> &'static str {
@@ -82,6 +86,7 @@ impl Sense {
             Sense::Tyres => "tyres",
             Sense::Pack => "pack",
             Sense::Fuel => "fuel",
+            Sense::Pitch => "pitch",
         }
     }
 
@@ -100,6 +105,7 @@ impl Sense {
             Sense::Tyres => "tyre gauge",
             Sense::Pack => "second pack",
             Sense::Fuel => "fuel tank",
+            Sense::Pitch => "nose angle",
         }
     }
 
@@ -113,6 +119,7 @@ impl Sense {
             Sense::Tyres => "The air gauge's own output.",
             Sense::Pack => "What the second pack stands at while it is wired apart.",
             Sense::Fuel => "The float in the generator's tank.",
+            Sense::Pitch => "Survey OSD inclinometer. Positive uphill. Measures the chassis, including suspension movement.",
         }
     }
 
@@ -124,6 +131,7 @@ impl Sense {
             Sense::Heat => Measure::Celsius,
             Sense::Load => Measure::Watts,
             Sense::Tyres => Measure::Kpa,
+            Sense::Pitch => Measure::Degrees,
         }
     }
 
@@ -138,6 +146,7 @@ impl Sense {
             Sense::Tyres => spec.gauge,
             Sense::Pack => spec.pack_apart(),
             Sense::Fuel => spec.generator,
+            Sense::Pitch => spec.survey_osd,
         }
     }
 }
@@ -151,16 +160,18 @@ pub enum Input {
     Charge,
     Volts,
     Heat,
-    /// The one window that letters whatever it is given in its own units.
+    /// The starter window that letters whatever it is given in its own units.
     Spare,
     /// What the cruise control takes for the rover's speed.
     Cruise,
     /// What the blower's thermostat takes for the drive's heat.
     Thermostat,
+    SurveyA,
+    SurveyB,
 }
 
 impl Input {
-    pub const ALL: [Input; 7] = [Input::Speed, Input::Charge, Input::Volts, Input::Heat, Input::Spare, Input::Cruise, Input::Thermostat];
+    pub const ALL: [Input; 9] = [Input::Speed, Input::Charge, Input::Volts, Input::Heat, Input::Spare, Input::Cruise, Input::Thermostat, Input::SurveyA, Input::SurveyB];
 
     /// What it goes by in a save and in typed commands. Never changes, and
     /// is never the name of a `Wire`.
@@ -173,6 +184,8 @@ impl Input {
             Input::Spare => "show-spare",
             Input::Cruise => "cruise",
             Input::Thermostat => "thermostat",
+            Input::SurveyA => "survey-a",
+            Input::SurveyB => "survey-b",
         }
     }
 
@@ -189,6 +202,8 @@ impl Input {
             Input::Spare => "spare window",
             Input::Cruise => "cruise control",
             Input::Thermostat => "thermostat",
+            Input::SurveyA => "survey A",
+            Input::SurveyB => "survey B",
         }
     }
 
@@ -201,6 +216,7 @@ impl Input {
             Input::Spare => "Shows any one sensor, in that sensor's own units.",
             Input::Cruise => "Works the pedal until the speed it reads is the speed you set.",
             Input::Thermostat => "Left on auto, the blower cuts in above 45\u{b0}C and out below 32\u{b0}C.",
+            Input::SurveyA | Input::SurveyB => "Survey OSD only. Reads any sensor in its own units.",
         }
     }
 
@@ -211,12 +227,16 @@ impl Input {
             Input::Charge => Some(Measure::Percent),
             Input::Volts => Some(Measure::Volts),
             Input::Heat | Input::Thermostat => Some(Measure::Celsius),
-            Input::Spare => None,
+            Input::Spare | Input::SurveyA | Input::SurveyB => None,
         }
     }
 
     pub fn fitted(self, spec: &RoverSpec) -> bool {
-        self != Input::Thermostat || spec.blower
+        match self {
+            Input::Thermostat => spec.blower,
+            Input::SurveyA | Input::SurveyB => spec.survey_osd,
+            _ => true,
+        }
     }
 
     /// The sensor the depot would put it on, of those there are.
@@ -228,6 +248,11 @@ impl Input {
             Input::Charge => Sense::Charge,
             Input::Volts => Sense::Volts,
             Input::Heat | Input::Thermostat => Sense::Heat,
+            Input::SurveyA => Sense::Load,
+            Input::SurveyB => match spec.source(Input::Speed) {
+                Some(Sense::RearWheels) => Sense::FrontWheels,
+                _ => Sense::RearWheels,
+            },
             Input::Spare => return [Sense::Tyres, Sense::Pack, Sense::Fuel].into_iter().find(|s| s.fitted(spec)),
         };
         Some(sense)
@@ -258,6 +283,9 @@ impl Lead {
 impl RoverSpec {
     /// The sensor this input is wired to, whether or not that is there.
     pub fn source(&self, input: Input) -> Option<Sense> {
+        if !input.fitted(self) {
+            return None;
+        }
         match self.loom.lead(input) {
             Lead::Auto => input.usual(self),
             Lead::On(sense) => Some(sense),
@@ -280,6 +308,7 @@ impl Rover {
             Sense::Tyres => self.tyres.pressure(),
             Sense::Pack => self.apart_volts,
             Sense::Fuel => self.engine.fuel() * 100.0,
+            Sense::Pitch => self.forward().y.clamp(-1.0, 1.0).asin().to_degrees(),
         })
     }
 

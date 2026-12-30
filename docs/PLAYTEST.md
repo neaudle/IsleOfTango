@@ -207,7 +207,7 @@ testing whether a player can actually reach or perform it.
   The depot takes up to 3 notches, the works any size.
   Inspect `setup.frame_cm`, `mass_kg` and `at_welder`.
   `bench` opens setup. `bench PART POSITION` takes `front`, `back`, `drive`, `battery`, `tracks`, `axle`, `crane`, `rack`,
-  `winch`, `blower`, `pack`, `generator`, `rear` (the second drive), `locks`, `motors` or `lamps`. Use `ground` to remove and `on` to fit.
+  `winch`, `blower`, `pack`, `generator`, `rear` (the second drive), `locks`, `motors`, `survey` or `lamps`. Use `ground` to remove and `on` to fit.
   In a workshop a removed part goes on the rack: inspect `stores.shelved`. `bench pick PART` selects a part and looks at it.
   The drive takes `front` or `back` for the axle it turns.
   The crane, winch, blower, pack and generator instead take `nose`, `tail` or
@@ -224,8 +224,9 @@ testing whether a player can actually reach or perform it.
   `climb Goat Track`, `winch front`, `feed winch converter`, `winch throw`, `winch in`.
   For noise in the picture, `feed camera battery`, `cam mount` and `throttle 1`.
 - `sense INPUT SENSOR` puts a reader on a sensor anywhere, without spanners: `show-speed`,
-  `show-charge`, `show-volts`, `show-heat`, `show-spare`, `cruise` or `thermostat` to `front`, `rear`, `charge`,
-  `volts`, `heat`, `load`, `tyres`, `pack`, `fuel`, `auto` or `off`. Inspect `loom.reads` for what each is on and
+  `show-charge`, `show-volts`, `show-heat`, `show-spare`, `survey-a`, `survey-b`, `cruise` or `thermostat` to `front`, `rear`, `charge`,
+  `volts`, `heat`, `load`, `tyres`, `pack`, `fuel`, `pitch`, `auto` or `off`.
+  Try `workshop`, `bench survey on`, `setup`, `sense survey-b pitch` for power draw and nose angle. Inspect `loom.reads` for what each is on and
   makes of it, and `loom.trouble`. To see one lie, try `sense show-speed front`, `climb Goat Track`, `throttle 1`.
 - `engine off|low|full` sets the generator's lever anywhere and `fuel PERCENT` its tank.
   Inspect `engine` for its watts, any fault, how far off it is heard and `kept_up`, whom

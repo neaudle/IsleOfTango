@@ -311,6 +311,7 @@ pub enum Fitting {
     Rear,
     Locks,
     Gauge,
+    SurveyOsd,
     Pump,
     Front,
     Back,
@@ -369,6 +370,7 @@ impl Fitting {
             ItemKind::RearDrive => Some(Fitting::Rear),
             ItemKind::TyrePump => Some(Fitting::Pump),
             ItemKind::AirGauge => Some(Fitting::Gauge),
+            ItemKind::SurveyOsd => Some(Fitting::SurveyOsd),
             ItemKind::DiffLocks => Some(Fitting::Locks),
             ItemKind::FrontAxle => Some(Fitting::Front),
             ItemKind::BackAxle => Some(Fitting::Back),
@@ -397,6 +399,7 @@ impl Fitting {
             Fitting::Rear => "second drive",
             Fitting::Pump => "tyre pump",
             Fitting::Gauge => "air gauge",
+            Fitting::SurveyOsd => "survey OSD",
             Fitting::Locks => "diff locks",
             Fitting::Front => "front axle",
             Fitting::Back => "back axle",
@@ -446,6 +449,7 @@ impl Fitting {
             Fitting::Washer => "A tank, a pump and a wand on a hose. Chompy holds the wand and you point it. It takes years of dirt off a wall, or off the rover. Stand in water or at a post to fill it.",
             Fitting::Pump => "Change pressure on the move. Vent for mud, pump up for roads (65 W). Works without a gauge.",
             Fitting::Gauge => "Reads live tyre pressure, even without a pump. It shows in the display's spare window. Set pressure here in the workshop.",
+            Fitting::SurveyOsd => "Adds two windows to the standard five. Compare wheel speed and power draw as you climb. In Signals, try the built-in nose angle sensor on either.",
             Fitting::Locks => "Holds each driven pair of wheels together, so one that spins cannot rob the other. It fights the steering. Goes in with crawl, or when you say so on the rover's menu.",
         }
     }
@@ -474,6 +478,7 @@ impl Fitting {
             Fitting::Washer => "Nothing to wash with but the rain.",
             Fitting::Pump => "Set pressure at a workshop.",
             Fitting::Gauge => "No tyre reading in the picture.",
+            Fitting::SurveyOsd => "Standard display. Both survey windows go dark but their wiring is kept.",
             Fitting::Locks => "Open differentials: they turn freely in a bend, and send the pull to whichever wheel slips.",
         }
     }
@@ -545,6 +550,7 @@ impl Fitting {
             Fitting::Rear => (o + Vec3::new(0.0, 0.05 - h.y, spec.pair(spec.layout.drive.other())), Vec3::new(h.x, 0.035, 0.05)),
             Fitting::Pump => (o + Vec3::new(-0.066, -0.026, h.z - 0.05), ItemKind::TyrePump.build().0),
             Fitting::Gauge => (o + Vec3::new(0.05, 0.04, h.z - 0.024), ItemKind::AirGauge.build().0),
+            Fitting::SurveyOsd => (o + Vec3::new(-0.055, 0.04, h.z - 0.025), ItemKind::SurveyOsd.build().0),
             // On the housing of the driven differential.
             Fitting::Locks => (o + Vec3::new(0.0, 0.05 - h.y, spec.pair(spec.layout.drive)), Vec3::new(0.07, 0.035, 0.05)),
             Fitting::Front | Fitting::Back => {
@@ -831,6 +837,7 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-rear" => Some(Fitting::Rear),
         "kit-pump" => Some(Fitting::Pump),
         "kit-gauge" => Some(Fitting::Gauge),
+        "kit-survey" => Some(Fitting::SurveyOsd),
         "kit-locks" => Some(Fitting::Locks),
         "kit-front" => Some(Fitting::Front),
         "kit-back" => Some(Fitting::Back),

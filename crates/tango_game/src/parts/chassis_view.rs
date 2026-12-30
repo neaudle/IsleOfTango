@@ -286,6 +286,7 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     };
     let pairs = [off(Fitting::Front), off(Fitting::Back)];
     let (compressor, gauge) = (off(Fitting::Pump), off(Fitting::Gauge));
+    let survey = off(Fitting::SurveyOsd);
     let (drive, battery) = (off(Fitting::Drive), off(Fitting::Battery));
     let (h, o) = (spec.body_half, spec.body_offset);
     let (b, rail, grown) = (floor(spec), rail_x(spec), spec.frame.out());
@@ -372,6 +373,8 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     if !bot {
         fit.commands.entity(gauge).insert(Transform::from_translation(Fitting::Gauge.room(spec).0));
         crate::things::air_gauge(fit.commands, fit.meshes, materials, gauge);
+        fit.commands.entity(survey).insert(Transform::from_translation(Fitting::SurveyOsd.room(spec).0));
+        crate::things::survey_board(fit.commands, fit.meshes, materials, survey);
     }
     fit.root = compressor;
     let pump = Fitting::Pump.room(spec).0 + Vec3::Z * 0.05;

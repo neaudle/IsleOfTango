@@ -46,6 +46,7 @@ fn block(x: f32, y: f32, z: f32) -> Mesh {
 
 pub use haul_motors::motor as motor_can;
 pub use air_gauge::sender as air_gauge;
+pub use survey_osd::survey_board;
 
 /// The buff label on a part the depot has for sale, gone once it is paid for.
 #[derive(Component)]
