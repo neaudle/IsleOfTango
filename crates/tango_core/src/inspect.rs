@@ -395,6 +395,10 @@ pub(crate) fn item_now(game: &Game, i: usize) -> String {
 }
 
 fn errand_lines(game: &Game, e: &crate::people::Errand, card: &mut Card) {
+    if e.delivered.is_some() && e.stage == Stage::Waiting && game.people[e.who].carrying == Some(e.item) {
+        card.about.push(format!("{} is carrying the {} back to work.", who(game, e.who), crate::board::bare(e.what)));
+        return;
+    }
     let note = e.notes[e.stage as usize];
     if !note.is_empty() {
         card.about.push(note.to_string());
@@ -829,7 +833,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 }
             }
             if let Some(e) = errand {
-                if e.stage == Stage::Waiting && !e.find {
+                if e.stage == Stage::Waiting && e.delivered.is_none() && !e.find {
                     card.about.push(format!("For {}, {}.", owner.unwrap_or_default(), e.place));
                 }
                 errand_lines(game, e, &mut card);

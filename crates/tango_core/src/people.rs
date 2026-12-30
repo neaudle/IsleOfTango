@@ -446,6 +446,9 @@ pub struct Errand {
     pub place: &'static str,
     /// How things stand while waiting, while working and when done.
     pub notes: [&'static str; 3],
+    /// A regular collection stop (minutes of the day). They also make
+    /// the trip outside those hours when the parcel is on its way.
+    pub collection: Option<(Spot, std::ops::Range<f32>)>,
     /// Where they put it down, and where they stand to do so.
     pub bench: Vec3,
     pub stand: Vec2,
@@ -885,9 +888,10 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
     let minute = (clock.rem_euclid(86_400.0) / 60.0) as f32;
     passage::settle(people, world, minute);
     for (i, p) in people.iter_mut().enumerate() {
-        let stage = errands.iter().find(|e| e.who == i && !e.find).map(|e| e.stage);
+        let errand = errands.iter().find(|e| e.who == i && !e.find);
+        let stage = errand.map(|e| e.stage);
         p.chill = !world.spring.as_ref().is_some_and(|s| s.warm());
-        let want = p.wanted(minute, stage, None);
+        let want = p.wanted(minute, stage, errand.and_then(|e| e.collect(minute, None)));
         let (at, heading, doing) = match want {
             Target::Home => (p.door, 0.0, Doing::Indoors),
             Target::Spot(s) => (s.at, s.face, Doing::At(s.act)),
@@ -1050,9 +1054,10 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         // Whoever they are having a word with.
         let other = people[i].talk.and_then(|t| people.get(t.with)).map(company::face);
         let p = &mut people[i];
-        let stage = errands.iter().find(|e| e.who == i && !e.find).map(|e| e.stage);
+        let errand = errands.iter().find(|e| e.who == i && !e.find);
+        let stage = errand.map(|e| e.stage);
         carry::follow(p, i, a.chores);
-        let task = a.tasks.get(i).copied().flatten();
+        let task = a.tasks.get(i).copied().flatten().or_else(|| errand.and_then(|e| e.collect(minute, Some(&a))));
         let sore = a.sore.get(i).copied().flatten();
         p.wave = (p.wave - dt).max(0.0);
         p.cross = (p.cross - dt).max(0.0);

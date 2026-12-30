@@ -61,6 +61,7 @@ fn parcel(who: usize, item: usize, what: &'static str, place: &'static str, note
         what,
         place,
         notes,
+        collection: None,
         bench,
         bench_yaw: 0.0,
         stand,
