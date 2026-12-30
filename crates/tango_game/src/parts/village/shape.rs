@@ -135,34 +135,6 @@ pub(super) fn roof(a: f32, b: f32, ridge: f32, slope: f32) -> Mesh {
     s.mesh()
 }
 
-/// A small open boat, bow at -z.
-pub(super) fn hull(h: Vec3) -> Mesh {
-    let frames: [[f32; 4]; 7] = [
-        [-h.z, 0.03, 0.34, 0.16],
-        [-h.z * 0.72, h.x * 0.5, 0.5, 0.07],
-        [-h.z * 0.38, h.x * 0.84, 0.56, 0.01],
-        [0.0, h.x, 0.58, 0.0],
-        [h.z * 0.36, h.x * 0.98, 0.57, 0.0],
-        [h.z * 0.7, h.x * 0.88, 0.52, 0.02],
-        [h.z * 0.97, h.x * 0.76, 0.46, 0.04],
-    ];
-    let ring = |f: [f32; 4]| {
-        let [z, beam, depth, sheer] = f;
-        let depth = depth * h.y / 0.42;
-        [Vec3::new(-beam, sheer, z), Vec3::new(-beam * 0.74, sheer - depth * 0.62, z), Vec3::new(0.0, sheer - depth, z), Vec3::new(beam * 0.74, sheer - depth * 0.62, z), Vec3::new(beam, sheer, z)]
-    };
-    let mut s = Shape::default();
-    for w in frames.windows(2) {
-        let (a, b) = (ring(w[0]), ring(w[1]));
-        for k in 0..4 {
-            s.face(&[a[k], a[k + 1], b[k + 1], b[k]], Vec3::Z, Vec3::Y, Vec2::ONE);
-        }
-    }
-    let last = ring(frames[6]);
-    s.face(&[last[0], last[1], last[2], last[3], last[4]], Vec3::X, Vec3::Y, Vec2::ONE);
-    s.mesh()
-}
-
 /// Parts gathered by paint, so a whole house is a handful of meshes.
 #[derive(Default)]
 pub(crate) struct Bag(Vec<(Handle<StandardMaterial>, Mesh)>);

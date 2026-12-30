@@ -68,7 +68,7 @@ fn the_floor_is_level_and_flush_with_the_yard() {
                 }
             }
             // Nothing else has been put up through it.
-            for ob in world.obstacles.iter().filter(|o| !matches!(o.look, Look::Wall | Look::Vault | Look::Depot | Look::Workbench | Look::Barrel)) {
+            for ob in world.obstacles.iter().filter(|o| !matches!(o.look, Look::Wall | Look::Vault | Look::Depot | Look::Workbench)) {
                 assert!(!hall.covers(ob.centre.xz()), "{:?} at {}", ob.look, ob.centre);
             }
         }

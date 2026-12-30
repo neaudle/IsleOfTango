@@ -78,7 +78,7 @@ fn nothing_is_built_on_a_road() {
     let world = world();
     let mut in_the_way = Vec::new();
     for ob in &world.obstacles {
-        // A yard is a yard: its shed, charger and crates belong on it.
+        // A yard is a yard: its shed and what is in it belong on it.
         for road in world.roads.iter().filter(|r| !r.name.ends_with("Yard")) {
             let clear = road
                 .pts
@@ -113,28 +113,20 @@ fn every_place_with_a_road_can_be_reached_from_the_depot() {
     }
 }
 
-/// What stands round the houses is lived-in clutter, not a trap: every
-/// street has it, none of it blocks a front door or a road, and nothing
-/// but a moored boat stands in the water.
+/// What is built on round the houses is not a trap: none of it blocks a
+/// front door or a road, or stands in the water.
 #[test]
-fn yards_are_furnished_and_leave_the_doors_and_roads_clear() {
+fn yards_leave_the_doors_and_roads_clear() {
     use tango_core::glam::{Vec3, Vec3Swizzles};
     use tango_core::world::Look;
     let world = world();
-    let yard = [Look::Leanto, Look::Tank, Look::Pots, Look::Woodpile, Look::DryRack, Look::Line, Look::Dinghy, Look::Barrel];
+    let yard = [Look::Leanto, Look::Tank, Look::Woodpile];
     let count = |look: Look| world.obstacles.iter().filter(|o| o.look == look).count();
-    let houses = count(Look::House);
-    let things: usize = yard.iter().map(|&l| count(l)).sum();
-    assert!(things >= houses, "{things} yard things for {houses} houses");
+    assert!(yard.iter().all(|&l| count(l) > 0));
     assert!(count(Look::StreetLamp) >= 6, "only {} street lamps", count(Look::StreetLamp));
-    assert_eq!(count(Look::Boat), 2, "two boats lie off the jetty");
     assert!(count(Look::Pile) >= 8 && count(Look::Bollard) == 2);
     for o in &world.obstacles {
         let at = o.centre.xz();
-        if o.look == Look::Boat {
-            assert!(world.ground(at.x, at.y).water.is_some(), "a boat aground at {at}");
-            continue;
-        }
         if !yard.contains(&o.look) && o.look != Look::StreetLamp {
             continue;
         }

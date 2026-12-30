@@ -3,12 +3,11 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The houses and what stands round them: painted board walls gone thin
-//! in the weather, tin roofs, lean-tos, oil tanks, washing, crab pots and
-//! the gear on the jetty. Everything is drawn from the world's obstacle
+//! in the weather, tin roofs, lean-tos, oil tanks and the
+//! posts of the jetty. Everything is drawn from the world's obstacle
 //! list, so each is as solid to the rover as it looks. A window is lit
 //! only when whoever lives behind it is indoors and still up.
 
-pub(crate) mod charger;
 mod hall;
 mod houses;
 pub(crate) mod shape;
@@ -20,7 +19,7 @@ use crate::scene::srgb;
 use crate::rest::{Settle, in_detail};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use shape::{Shape, hull, shell};
+use shape::{Shape, shell};
 use skin::texture;
 use std::collections::HashMap;
 use std::f32::consts::{FRAC_PI_2, TAU};
@@ -35,7 +34,6 @@ const BARE: u32 = 0x8f897c;
 const CONCRETE: u32 = 0x77756f;
 const IRON: u32 = 0x2a2c2e;
 const TIMBER: u32 = 0x5b5046;
-const CLOTHS: [u32; 6] = [0xe9e4d6, 0x9fb7c9, 0xc96a5a, 0xe3c66a, 0x6f8f7a, 0x394a63];
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Skin {
@@ -81,18 +79,17 @@ pub struct Flame {
 #[derive(Component)]
 pub struct Hearthlight;
 
-/// Something the wind keeps moving: washing on a line, or a boat on its mooring.
+/// Cloth that the wind keeps moving.
 #[derive(Component)]
 pub struct Sway {
     phase: f32,
-    afloat: bool,
     rest: Transform,
 }
 
 impl Sway {
     /// Cloth that hangs from its top edge.
     pub(crate) fn cloth(phase: f32, rest: Transform) -> Sway {
-        Sway { phase, afloat: false, rest }
+        Sway { phase, rest }
     }
 }
 
@@ -141,10 +138,6 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
     let mut bag = Bag::default();
     let v = Vec3::new;
     match ob.look {
-        Look::Charger | Look::JettyCharger => {
-            charger::build(commands, meshes, materials, kit, root, ob);
-            return true;
-        }
         Look::House => {
             houses::build(&mut houses::Shop { commands, meshes, materials, images, kit }, world, people, root, ob);
             return true;
@@ -203,115 +196,6 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
             }
             bag.round(&iron, 0.05, 0.12, Transform::from_xyz(h.x * 0.4, axle + rad + 0.04, 0.0));
             bag.round(&iron, 0.015, axle + rad - ground, Transform::from_xyz(-h.x * 0.8, (axle + rad + ground) * 0.5, h.z * 0.5));
-        }
-        Look::Pots => {
-            // Steel frames and black netting, with the rope and a buoy thrown on top.
-            let net = kit.flat(materials, 0x26302f);
-            let frame = kit.flat(materials, 0x6f756d);
-            let layers = ((h.y - ground) / 0.3).round().max(1.0) as i32;
-            let size = h.x.min(h.z) * 1.5;
-            for k in 0..layers {
-                let turn = Quat::from_rotation_y((r(10 + k as u32) - 0.5) * 0.5);
-                let y = ground + 0.15 + k as f32 * 0.3;
-                let shift = v((r(20 + k as u32) - 0.5) * 0.12, 0.0, (r(30 + k as u32) - 0.5) * 0.12);
-                bag.turned(&net, v(size, 0.24, size), Transform::from_translation(shift + Vec3::Y * y).with_rotation(turn));
-                for dy in [-0.13, 0.13] {
-                    bag.turned(&frame, v(size + 0.04, 0.03, size + 0.04), Transform::from_translation(shift + Vec3::Y * (y + dy)).with_rotation(turn));
-                }
-            }
-            let top = ground + layers as f32 * 0.3;
-            let rope = kit.flat(materials, [0xd9772b, 0x2f6fa8, 0xcfc39a][ob.tint as usize % 3]);
-            bag.add(&rope, Torus::new(0.1, 0.17).mesh().minor_resolution(6).major_resolution(12).build(), Transform::from_xyz(0.1, top + 0.04, -0.05));
-            let buoy = kit.flat(materials, 0xe2622b);
-            bag.add(&buoy, Sphere::new(0.13).mesh().ico(1).unwrap(), Transform::from_xyz(-0.18, top + 0.12, 0.14));
-        }
-        Look::Barrel => {
-            let blue = ob.tint % 2 == 0;
-            let body = if blue { kit.flat(materials, 0x2f5f8f) } else { kit.skin(materials, images, Skin::Tin, 0x7a3b2e, 2) };
-            let hoop = kit.flat(materials, if blue { 0x254b70 } else { IRON });
-            let tall = h.y - ground;
-            bag.round(&body, h.x * 0.92, tall, Transform::from_xyz(0.0, ground + tall * 0.5, 0.0));
-            for t in [0.3, 0.7, 1.0] {
-                bag.round(&hoop, h.x * 0.96, 0.03, Transform::from_xyz(0.0, ground + tall * t - 0.015, 0.0));
-            }
-        }
-        Look::Line => {
-            let wood = kit.flat(materials, TIMBER);
-            let cord = kit.flat(materials, 0xd8d2c4);
-            let tall = h.y - ground;
-            for sx in [-1.0, 1.0] {
-                bag.block(&wood, v(0.08, tall, 0.08), v(sx * h.x, ground + tall * 0.5, 0.0));
-                bag.block(&wood, v(0.06, 0.06, 0.7), v(sx * h.x, h.y - 0.06, 0.0));
-            }
-            bag.block(&cord, v(h.x * 2.0, 0.012, 0.012), v(0.0, h.y - 0.1, 0.0));
-            // What is out to dry today.
-            let mut x = -h.x + 0.35;
-            let mut k = 0;
-            while x < h.x - 0.5 {
-                let (wide, drop) = (0.35 + r(50 + k) * 0.5, 0.4 + r(60 + k) * 0.55);
-                if r(70 + k) < 0.75 {
-                    let cloth = kit.flat(materials, CLOTHS[(r(80 + k) * CLOTHS.len() as f32) as usize % CLOTHS.len()]);
-                    let mesh = Mesh::from(Cuboid::new(wide, drop, 0.012)).transformed_by(Transform::from_xyz(0.0, -drop * 0.5, 0.0));
-                    let rest = Transform::from_xyz(x + wide * 0.5, h.y - 0.1, 0.0);
-                    commands.spawn((Sway { phase: r(90 + k) * TAU, afloat: false, rest }, Mesh3d(meshes.add(mesh)), MeshMaterial3d(cloth), rest, ChildOf(root)));
-                }
-                x += wide + 0.08;
-                k += 1;
-            }
-        }
-        Look::DryRack => {
-            // Two trestles, three rails, and split fish hung over them in pairs.
-            let wood = kit.flat(materials, 0x8f8676);
-            let fish = kit.flat(materials, 0xb5593a);
-            let pale = kit.flat(materials, 0xd28a5c);
-            let tall = h.y - ground;
-            for sz in [-1.0, 1.0] {
-                for sx in [-1.0, 1.0] {
-                    let at = Transform::from_xyz(sx * h.x * 0.7, ground + tall * 0.5, sz * (h.z - 0.1)).with_rotation(Quat::from_rotation_z(sx * 0.12));
-                    bag.turned(&wood, v(0.07, tall, 0.07), at);
-                }
-            }
-            for (n, t) in [1.0, 0.72, 0.44].into_iter().enumerate() {
-                let y = ground + tall * t - 0.04;
-                bag.block(&wood, v(0.05, 0.05, h.z * 2.0), v(0.0, y, 0.0));
-                let count = (h.z * 2.0 / 0.2) as i32 - 1;
-                for k in 0..count {
-                    if r(100 + (n as i32 * 40 + k) as u32) < 0.2 {
-                        continue;
-                    }
-                    let z = -h.z + 0.25 + k as f32 * 0.2;
-                    for side in [-1.0, 1.0] {
-                        bag.turned(if (k + n as i32) % 2 == 0 { &fish } else { &pale }, v(0.012, 0.24, 0.1), Transform::from_xyz(side * 0.045, y - 0.13, z).with_rotation(Quat::from_rotation_z(side * 0.16)));
-                    }
-                }
-            }
-        }
-        Look::Dinghy | Look::Boat => {
-            let afloat = ob.look == Look::Boat;
-            let paint = kit.flat(materials, [0xcfd2cc, 0x2f6fa8, 0xa63b30, 0x3b8a5a, 0xdba628][(ob.tint as usize + afloat as usize * 2) % 5]);
-            let wood = kit.flat(materials, 0x8a6a45);
-            if afloat {
-                // Riding on the water, rocking a little.
-                let inner = commands.spawn((Sway { phase: r(1) * TAU, afloat: true, rest: Transform::IDENTITY }, Transform::IDENTITY, Visibility::Visible, ChildOf(root))).id();
-                bag.add(&paint, hull(h), Transform::from_xyz(0.0, h.y * 0.6, 0.0));
-                for z in [-h.z * 0.3, h.z * 0.3] {
-                    bag.block(&wood, v(h.x * 1.8, 0.035, 0.24), v(0.0, h.y * 0.6 - 0.16, z));
-                }
-                let iron = kit.flat(materials, IRON);
-                bag.block(&iron, v(0.22, 0.34, 0.26), v(0.0, h.y * 0.6 + 0.12, h.z + 0.08));
-                bag.block(&iron, v(0.06, 0.6, 0.06), v(0.0, h.y * 0.6 - 0.3, h.z + 0.12));
-                let cord = kit.flat(materials, 0xcfc39a);
-                bag.turned(&cord, v(0.02, 0.02, 2.2), Transform::from_xyz(0.0, h.y * 0.6 - 0.35, -h.z - 0.9).with_rotation(Quat::from_rotation_x(-0.5)));
-                bag.spawn(commands, meshes, inner);
-                return true;
-            }
-            // Keel up on the grass, with a couple of chocks under the gunwale.
-            let over = Transform::from_xyz(0.0, ground + 0.08, 0.0).with_rotation(Quat::from_rotation_z(std::f32::consts::PI));
-            bag.add(&paint, hull(Vec3::new(h.x, 0.34, h.z)), over);
-            bag.block(&wood, v(0.05, 0.05, h.z * 1.7), v(0.0, ground + 0.52, 0.0));
-            for z in [-h.z * 0.5, h.z * 0.5] {
-                bag.block(&wood, v(h.x * 2.2, 0.08, 0.1), v(0.0, ground + 0.04, z));
-            }
         }
         Look::StreetLamp => {
             // A pole with an arm out over the road and a lamp under a tin shade.
@@ -447,7 +331,7 @@ fn fires(
     }
 }
 
-/// Washing lifts and falls on the line; boats rock on their moorings.
+/// Pennants lift and fall.
 pub fn breeze(
     time: Res<Time>,
     play: Res<crate::Play>,
@@ -456,23 +340,16 @@ pub fn breeze(
 ) {
     let everything = play.cam == crate::CamMode::Cinema || play.shot.is_some();
     let t = time.elapsed_secs();
-    // A stiff wind stands the washing out from the line and works the boats.
+    // A stiff wind stands them out from the pole.
     let blow = (play.game.sky.wind.length() / 5.5).clamp(0.25, 2.2);
     for (sway, mut at, place) in &mut things {
-        // A shirt across the bay hangs still for all anyone can tell.
-        if !everything && !in_detail(cam.0, cam.1, place.translation(), if sway.afloat { 12.0 } else { 3.0 }) {
+        // One across the bay hangs still for all anyone can tell.
+        if !everything && !in_detail(cam.0, cam.1, place.translation(), 3.0) {
             continue;
         }
-        let to = if sway.afloat {
-            let roll = (t * 0.9 + sway.phase).sin() * 0.05 * blow;
-            let pitch = (t * 0.6 + sway.phase * 1.7).sin() * 0.025 * blow;
-            // Up and down with the tide, as far as its mooring lets it.
-            Transform::from_xyz(0.0, play.game.world.tide() + (t * 0.7 + sway.phase).sin() * 0.035 * blow, 0.0).with_rotation(Quat::from_rotation_z(roll) * Quat::from_rotation_x(pitch))
-        } else {
-            let quick = 0.7 + 0.3 * blow;
-            let lift = (0.22 + 0.16 * (t * 1.7 * quick + sway.phase).sin() + 0.06 * (t * 4.3 * quick + sway.phase * 2.0).sin()) * blow;
-            sway.rest * Transform::from_rotation(Quat::from_rotation_x(lift))
-        };
+        let quick = 0.7 + 0.3 * blow;
+        let lift = (0.22 + 0.16 * (t * 1.7 * quick + sway.phase).sin() + 0.06 * (t * 4.3 * quick + sway.phase * 2.0).sin()) * blow;
+        let to = sway.rest * Transform::from_rotation(Quat::from_rotation_x(lift));
         at.settle(to);
     }
 }

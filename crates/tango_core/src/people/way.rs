@@ -4,7 +4,7 @@
 
 //! Finding a way on foot: along the roads for the distance, and for the last
 //! few yards round whatever stands between two spots, out of a back yard
-//! past the oil tank and the washing, along a wall to a gate.
+//! past the oil tank and the woodpile, along a wall to a gate.
 
 use super::*;
 use std::cmp::Reverse;

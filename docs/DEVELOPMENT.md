@@ -158,6 +158,9 @@ before editing generated registrations.
   Ask `World::solids_near` for anything that can touch a roof (rover, cargo,
   arm, cameras) and `obstacles_near` for what stands on the ground.
   Check with `cargo test -p tango_core halls::`.
+- Use `Obstacle` for fixed structures and vegetation. Register loose cargo in
+  `island/stock/` so Chompy can pick it up. For equipment people use, see
+  `works.rs` and `hearth.rs`.
 - People fetching something walk by `way::path`, so there may be a wall
   between them and it. Don't walk anybody straight at a thing they noticed.
 - The sea rises and falls (`tide.rs`). `World::tide` is where it stands

@@ -28,8 +28,6 @@ pub(super) struct House {
     pub half: Vec2,
     pub yaw: f32,
     pub tint: u8,
-    /// Its people have to do with the fishing.
-    pub harbour: bool,
     /// Has the usual things standing round it.
     pub yard: bool,
 }
@@ -96,7 +94,7 @@ pub fn lots(world: &World) -> Lots {
         taken.push((centre, half.length()));
         names.push((centre, lot.name));
         let yaw = (-out.x).atan2(-out.y) + (pick(74) - 0.5) * 0.16;
-        houses.push(House { centre, half, yaw, tint: (k % 6) as u8, harbour: lot.street == saltgrass::QUAY || saltgrass::keeps(lot.name).contains(&Look::DryRack), yard: true });
+        houses.push(House { centre, half, yaw, tint: (k % 6) as u8, yard: true });
     }
     houses.extend(big);
     Lots { houses, names, taken }
@@ -113,5 +111,5 @@ fn big_lot(street: &Road) -> Option<House> {
     let out = along.perp() * along.perp().dot(over - b).signum();
     let centre = b + along * (over - b).dot(along) + out * (street.half_width + 3.2 + HALF.y);
     // Nowhere near the depot on an island laid out some other way.
-    (centre.distance(over) < 12.0).then_some(House { centre, half: HALF, yaw: (-out.x).atan2(-out.y), tint: 2, harbour: false, yard: false })
+    (centre.distance(over) < 12.0).then_some(House { centre, half: HALF, yaw: (-out.x).atan2(-out.y), tint: 2, yard: false })
 }

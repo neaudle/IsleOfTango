@@ -14,7 +14,7 @@
 use super::dome;
 use super::saltgrass::{Lot, Side};
 use crate::people::SEAT;
-use crate::world::{Bump, Look, Place, PlaceKind, RoadPlan, Surface, World};
+use crate::world::{Bump, Look, Place, RoadPlan, Surface, World};
 use glam::{Vec2, Vec3};
 use std::f32::consts::FRAC_PI_4;
 
@@ -74,17 +74,7 @@ pub(super) fn roads() -> Vec<RoadPlan> {
 }
 
 pub(super) fn places() -> Vec<Place> {
-    let place = |name, kind, x: f32, z: f32, note| Place { name, kind, pos: Vec2::new(x, z), radius: 10.0, note, charger: false };
-    vec![
-        place(
-            STRAND_END,
-            PlaceKind::Shore,
-            2063.0,
-            3062.0,
-            "The road stops at the sea. When the tide is down, a bar of black sand comes up between here and the Lamp and stays a few hours. The posts show where it is. They also show where it was.",
-        ),
-        place(LAMP, PlaceKind::Lookout, 2167.0, 3280.0, "The light at the mouth of the bay, and the house of whoever keeps it. All of Saltgrass is across the water. Twice a day this is an island."),
-    ]
+    [(STRAND_END, 2063.0, 3062.0), (LAMP, 2167.0, 3280.0)].map(|(name, x, z)| Place { name, pos: Vec2::new(x, z), radius: 10.0 }).into()
 }
 
 pub(super) fn lots() -> Vec<Lot> {

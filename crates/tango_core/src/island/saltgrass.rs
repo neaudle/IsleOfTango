@@ -163,16 +163,8 @@ impl Lot {
 pub(super) fn keeps(house: &str) -> &'static [Look] {
     match house {
         "Yard House" => &[Look::Leanto, Look::Woodpile],
-        "Boat House" | "Dinghy House" => &[Look::Dinghy, Look::Woodpile],
-        "Green Boat" => &[Look::Dinghy, Look::DryRack],
-        "Pot House" => &[Look::Pots, Look::Woodpile],
-        "Jetty Road" => &[Look::Pots, Look::DryRack, Look::Dinghy],
-        "Smokehouse" | "Drying House" => &[Look::DryRack],
-        "Washing House" | "Line House" => &[Look::Line, Look::Woodpile],
-        "Long Yard" | "Window House" => &[Look::Line, Look::Woodpile, Look::Tank],
-        "Glass House" => &[Look::Line],
-        "Stove House" | "Red Steps" | "Rope House" => &[Look::Woodpile, Look::Tank],
-        FAR_HOUSE => &[Look::DryRack, Look::Woodpile, Look::Dinghy],
+        "Long Yard" | "Window House" | "Stove House" | "Red Steps" | "Rope House" => &[Look::Woodpile, Look::Tank],
+        "Boat House" | "Dinghy House" | "Pot House" | "Washing House" | "Line House" | FAR_HOUSE => &[Look::Woodpile],
         _ => &[],
     }
 }

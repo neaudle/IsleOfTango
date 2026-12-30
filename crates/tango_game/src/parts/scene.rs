@@ -54,49 +54,6 @@ fn setup(
     commands.insert_resource(kit);
 }
 
-
-/// A nailed wooden crate that fills a box `h` either way: its boards, with
-/// gaps to see between, and the battens that hold them. Its lid is flat and
-/// right at the top, since things are stood on it.
-fn crate_boards(h: Vec3) -> (Mesh, Mesh) {
-    const BOARD: f32 = 0.115;
-    const GAP: f32 = 0.014;
-    let whole = |all: Vec<(Vec3, Vec3)>| {
-        all.into_iter()
-            .map(|(at, size)| Mesh::from(Cuboid::from_size(size)).translated_by(at))
-            .reduce(|mut a, b| {
-                a.merge(&b).expect("boards to be alike");
-                a
-            })
-            .expect("a crate to have boards")
-    };
-    // So many boards across a span, and where the middle of each one comes.
-    let across = |span: f32| {
-        let n = (span / BOARD).round().max(2.0);
-        let pitch = span / n;
-        (0..n as usize).map(move |k| (-span * 0.5 + pitch * (k as f32 + 0.5), pitch - GAP))
-    };
-    let (mut boards, mut frame) = (Vec::new(), Vec::new());
-    for (x, wide) in across(h.x * 2.0) {
-        boards.push((Vec3::new(x, h.y - 0.011, 0.0), Vec3::new(wide, 0.022, h.z * 2.0)));
-    }
-    for (y, wide) in across(h.y * 2.0 - 0.03) {
-        let y = y - 0.015;
-        for s in [-1.0, 1.0] {
-            boards.push((Vec3::new(s * (h.x - 0.026), y, 0.0), Vec3::new(0.02, wide, h.z * 2.0 - 0.04)));
-            boards.push((Vec3::new(0.0, y, s * (h.z - 0.026)), Vec3::new(h.x * 2.0 - 0.04, wide, 0.02)));
-        }
-    }
-    let tall = h.y * 2.0 - 0.024;
-    for sx in [-1.0, 1.0] {
-        for sz in [-1.0, 1.0] {
-            frame.push((Vec3::new(sx * (h.x - 0.035), -0.012, sz * (h.z - 0.008)), Vec3::new(0.07, tall, 0.016)));
-            frame.push((Vec3::new(sx * (h.x - 0.008), -0.012, sz * (h.z - 0.051)), Vec3::new(0.016, tall, 0.07)));
-        }
-    }
-    (whole(boards), whole(frame))
-}
-
 pub fn paint(materials:&mut Assets<StandardMaterial>, hex: u32, rough: f32) -> Handle<StandardMaterial> {
     materials.add(StandardMaterial { base_color: srgb(hex), perceptual_roughness: rough, ..default() })
 }
@@ -175,17 +132,9 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
             part(commands, meshes, root, Mesh::from(Cylinder::new(0.048, 0.012)), paint(materials, 0xd8d4c8, 0.35), Transform::from_translation(tin + Vec3::Y * 0.063));
             part(commands, meshes, root, block(0.045, 0.002, 0.008), paint(materials, 0x22201d, 0.9), Transform::from_translation(tin + Vec3::Y * 0.07));
         }
-        Look::House | Look::Porch | Look::Depot | Look::Leanto | Look::Tank | Look::Pots | Look::DryRack | Look::Line | Look::Dinghy | Look::Barrel | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Boat | Look::Brazier | Look::Wall | Look::Vault | Look::Workbench => {}
+        Look::House | Look::Porch | Look::Depot | Look::Leanto | Look::Tank | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Brazier | Look::Wall | Look::Vault | Look::Workbench => {}
         Look::Woodpile => {} // hearth_view
         Look::Lighthouse | Look::Withy => {} // lighthouse
-        Look::Charger | Look::JettyCharger => {} // village::charger
-        Look::Crate => {
-            let (boards, frame) = crate_boards(h);
-            let wood = [[0xa98455, 0x7d6040], [0x3f8488, 0x2c6266], [0xab9e86, 0x82775f]][tint % 3];
-            part(commands, meshes, root, block(h.x * 2.0 - 0.07, h.y * 2.0 - 0.05, h.z * 2.0 - 0.07), paint(materials, 0x2e271f, 1.0), Transform::IDENTITY);
-            part(commands, meshes, root, boards, paint(materials, wood[0], 0.95), Transform::IDENTITY);
-            part(commands, meshes, root, frame, paint(materials, wood[1], 0.95), Transform::IDENTITY);
-        }
     }
 }
 

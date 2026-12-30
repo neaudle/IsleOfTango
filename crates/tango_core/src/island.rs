@@ -27,7 +27,7 @@ pub use lots::{Lots, lots};
 use crate::people::{Act, Build, Cut, Extra, Features, Hair, Kind, Marking, Resident, Spot, heading_to};
 use crate::people::kickabout::{HALF, POST, Pitch, TALL};
 use crate::world::halls::Hall;
-use crate::world::{Bump, Crater, Finger, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Sign, Surface, Vale, World};
+use crate::world::{Bump, Crater, Finger, Lake, Layout, Look, Obstacle, Place, RoadPlan, Sign, Surface, Vale, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::f32::consts::PI;
 
@@ -341,80 +341,17 @@ fn roads() -> Vec<RoadPlan> {
 }
 
 fn places() -> Vec<Place> {
-    let place = |name, kind, x: f32, z: f32, radius, note| Place {
-        name,
-        kind,
-        pos: Vec2::new(x, z),
-        radius,
-        note,
-        charger: false,
-    };
+    let place = |name, x: f32, z: f32, radius| Place { name, pos: Vec2::new(x, z), radius };
     vec![
-        Place {
-            name: "Saltgrass Depot",
-            kind: PlaceKind::Depot,
-            pos: Vec2::new(2594.0, 2364.0),
-            radius: 9.0,
-            note: "Home. The yard charger works if you park close. Behind the shed are logs, humps and banks to try the rover on before the hills do. The Bay Road runs both ways round the water. The Jetty Brae drops from it to the Quay, and the Saddle Road climbs to the Shoulder.",
-            charger: true,
-        },
-        place(
-            JETTY,
-            PlaceKind::Shore,
-            2643.0,
-            2560.0,
-            9.0,
-            "The end of the stone jetty. From here the whole village fits in one look, roofs, washing and all.",
-        ),
-        place(
-            SHOULDER,
-            PlaceKind::Lookout,
-            2946.0,
-            2269.0,
-            9.0,
-            "A bench on the shoulder above the bay, with all of Saltgrass laid out below. The Saddle Road gives out here, and the Shoulder Road runs down the other side to the Bay Road.",
-        ),
-        place(
-            WRACK_SANDS,
-            PlaceKind::Shore,
-            2908.0,
-            2558.0,
-            24.0,
-            "A pocket of black sand below the Bay Road, where the tide sets down whatever it is tired of carrying.",
-        ),
-        Place {
-            name: crate::otters::COVE,
-            kind: PlaceKind::Shore,
-            pos: crate::otters::BEACH,
-            radius: 9.0,
-            note: "The crook of the bay, where the swell gives up and the kelp lies flat. Sea otters raft here, wound up in the weed so they do not drift off asleep. They do not care for noise or hurry. Stand still a while and see who comes to look at you.",
-            charger: false,
-        },
-        place(
-            WIND_GAP,
-            PlaceKind::Lookout,
-            2836.0,
-            1742.0,
-            12.0,
-            "The one low place between the mountains, and the wind knows it. Behind you is the bay. Ahead the road goes down past a tarn and a wood to a sea you cannot see from Saltgrass.",
-        ),
-        place(
-            KETTLE_LAKE,
-            PlaceKind::Shore,
-            2278.0,
-            1612.0,
-            16.0,
-            "The old mountain fell in and filled with rain and rock flour. The Rim Track goes up from the notch to the snow. Road tyres have never got further than that.",
-        ),
-        place(LID, PlaceKind::Lookout, LID_AT.x, LID_AT.y, 12.0, "The top of the island. Both shores at once, and the lake straight down."),
-        place(
-            FARSIDE,
-            PlaceKind::Shore,
-            2962.0,
-            900.0,
-            22.0,
-            "Black sand looking north at nothing but weather. One house, one light, and whatever came in on the last tide.",
-        ),
+        place("Saltgrass Depot", 2594.0, 2364.0, 9.0),
+        place(JETTY, 2643.0, 2560.0, 9.0),
+        place(SHOULDER, 2946.0, 2269.0, 9.0),
+        place(WRACK_SANDS, 2908.0, 2558.0, 24.0),
+        place(crate::otters::COVE, crate::otters::BEACH.x, crate::otters::BEACH.y, 9.0),
+        place(WIND_GAP, 2836.0, 1742.0, 12.0),
+        place(KETTLE_LAKE, 2278.0, 1612.0, 16.0),
+        place(LID, LID_AT.x, LID_AT.y, 12.0),
+        place(FARSIDE, 2962.0, 900.0, 22.0),
     ]
 }
 
@@ -454,23 +391,13 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             tint,
         });
     };
-    // What is in the workshop, and the charger post beside its yard.
+    // The bench in the workshop.
     for hall in &world.plots.halls {
-        let mut put = |look, at: Vec2, half: Vec3, tint| {
-            let p = hall.out(at);
-            stand(look, p.x, p.y, half, hall.yaw, tint);
-        };
-        put(Look::Workbench, bench_in(hall), Vec3::new(0.4, 0.43, 1.7), 0);
-        let (x, z) = (hall.half.x, -hall.half.y);
-        put(Look::Barrel, Vec2::new(x - 1.2, z + 1.1), Vec3::new(0.3, 0.45, 0.3), 1);
-        put(Look::Barrel, Vec2::new(x - 1.9, z + 0.75), Vec3::new(0.3, 0.45, 0.3), 40);
+        let p = hall.out(bench_in(hall));
+        stand(Look::Workbench, p.x, p.y, Vec3::new(0.4, 0.43, 1.7), hall.yaw, 0);
     }
-    stand(Look::Charger, 2590.6, 2358.0, Vec3::new(0.22, 0.6, 0.22), 0.13, 0);
-    stand(Look::Crate, 2589.5, 2374.5, Vec3::new(0.45, 0.4, 0.6), 0.5, 1);
-    stand(Look::Crate, 2589.2, 2376.2, Vec3::new(0.4, 0.3, 0.4), 1.1, 2);
     let clear_of_roads = |c: Vec2, reach: f32| clear_of_roads(world, c, reach);
     let Lots { houses, names, taken: mut plots } = lots;
-    let mut afloat: Vec<Obstacle> = Vec::new();
     // A fire barrel for the evening, on the nearest level bit of green
     // to where people work, and two benches round it open to the street.
     if !streets(world).is_empty() {
@@ -494,11 +421,11 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             stand(Look::Bench, spot.x, spot.y, Vec3::new(1.05, 0.5 * crate::people::SEAT, 0.21), yaw + turn, 1);
         }
     }
-    // What gathers round a house that is lived in or was: a lean-to, the
-    // oil tank, firewood, washing, and by the harbour the gear of the
-    // fishing. Each stands close in against its own walls, clear of the
-    // door, the roads and the neighbours.
-    for House { centre, half, yaw, harbour, .. } in houses.into_iter().filter(|h| h.yard) {
+    // What is built on round a house: a lean-to, the oil tank and the
+    // woodpile. Each stands close in against its own walls, clear of the
+    // door, the roads and the neighbours. Anything that looks as if it could
+    // be picked up or used belongs in `stock`, where it can be.
+    for House { centre, half, yaw, .. } in houses.into_iter().filter(|h| h.yard) {
         let pick = |salt: u32| world.scatter(centre.x as i32, centre.y as i32, 300 + salt);
         let (s, c) = yaw.sin_cos();
         let at = |lx: f32, lz: f32| centre + Vec2::new(c * lx + s * lz, -s * lx + c * lz);
@@ -511,28 +438,20 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         let keeps = names.iter().find(|n| n.0 == centre).map_or(&[][..], |n| saltgrass::keeps(n.1));
         let side = if pick(1) < 0.5 { -1.0 } else { 1.0 };
         let (hx, hz) = (half.x, half.y);
-        // The yard things each house might have: look, spot in the house's
-        // own frame, half size, turn, chance.
-        let mut yard: Vec<(Look, f32, f32, Vec3, f32, f32)> = vec![
-            (Look::Leanto, side * (hx + 1.15), -hz * 0.25, Vec3::new(1.15, 1.0, hz * 0.62), 0.0, 0.5),
-            (Look::Tank, -hx * 0.42, -(hz + 0.6), Vec3::new(0.85, 0.62, 0.42), 0.0, 0.62),
-            (Look::Woodpile, -side * (hx + 0.42), -hz * 0.2, Vec3::new(0.32, 0.5, 1.2), 0.0, 0.5),
-            (Look::Barrel, -side * (hx + 0.42), hz - 0.35, Vec3::new(0.3, 0.45, 0.3), 0.0, 0.45),
-            (Look::Line, side * hx * 0.2, -(hz + 3.4), Vec3::new(2.0, 0.95, 0.06), (pick(9) - 0.5) * 0.5, 0.42),
+        // Look, spot in the house's own frame, half size, chance.
+        let yard = [
+            (Look::Leanto, side * (hx + 1.15), -hz * 0.25, Vec3::new(1.15, 1.0, hz * 0.62), 0.5),
+            (Look::Tank, -hx * 0.42, -(hz + 0.6), Vec3::new(0.85, 0.62, 0.42), 0.62),
+            (Look::Woodpile, -side * (hx + 0.42), -hz * 0.2, Vec3::new(0.32, 0.5, 1.2), 0.5),
         ];
-        if harbour {
-            yard.push((Look::Pots, side * (hx + 0.2), hz + 1.6, Vec3::new(0.62, 0.5, 0.62), pick(10) * 1.5, 0.38));
-            yard.push((Look::DryRack, -side * (hx + 2.6), -hz * 0.4, Vec3::new(0.25, 0.95, 1.3), (pick(11) - 0.5) * 0.4, 0.3));
-            yard.push((Look::Dinghy, -side * (hx + 1.9), hz * 0.9, Vec3::new(0.62, 0.3, 1.45), (pick(12) - 0.5) * 1.2, 0.26));
-        }
-        for (k, (look, lx, lz, size, turn, chance)) in yard.into_iter().enumerate() {
+        for (k, (look, lx, lz, size, chance)) in yard.into_iter().enumerate() {
             let spot = at(lx, lz);
             if (pick(20 + k as u32) > chance && !keeps.contains(&look)) || !free(spot, size.x.max(size.z)) {
                 continue;
             }
             // A lean-to remembers which side its house is on.
             let tint = if look == Look::Leanto { (side > 0.0) as u8 } else { (pick(40 + k as u32) * 255.0) as u8 };
-            stand(look, spot.x, spot.y, size, yaw + turn, tint);
+            stand(look, spot.x, spot.y, size, yaw, tint);
         }
     }
     // Lamps on poles down the village streets, one side then the other.
@@ -556,9 +475,8 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             }
         }
     }
-    // The jetty: a lamp and two bollards at its head, timber piles round
-    // the stone where boats come alongside, pots stacked out of the way
-    // and a couple of boats lying off on their moorings.
+    // The jetty: a lamp and two bollards at its head, and timber piles round
+    // the stone where boats come alongside.
     if let Some(jetty) = world.roads.iter().find(|r| r.name == "Jetty") {
         let end = jetty.pts[jetty.pts.len() - 1].xz();
         let along = (end - jetty.pts[jetty.pts.len() - 6].xz()).normalize_or_zero();
@@ -580,27 +498,10 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
                     stand(Look::Pile, p.x, p.y, Vec3::new(0.14, 0.75, 0.14), yaw + k as f32, k as u8);
                 }
             }
-            // A boat a few metres off each face, bow to the weather.
-            let from = end - along * (5.0 + side * 6.0);
-            if let Some(d) = shore(from, across * side) {
-                // Far enough off that low water does not sit it on the bottom.
-                let deep = |d: &f32| {
-                    let p = from + across * side * d;
-                    world.height(p.x, p.y) < -(crate::tide::RANGE + 0.7)
-                };
-                let d = (0..80).map(|k| d + 4.5 + k as f32 * 0.25).find(deep).unwrap_or(d + 4.5);
-                let p = from + across * side * d;
-                afloat.push(Obstacle { look: Look::Boat, centre: Vec3::new(p.x, 0.12, p.y), half: Vec3::new(0.85, 0.42, 2.5), yaw: yaw + 0.5 * side + 0.2, tint: (side > 0.0) as u8 });
-            }
         }
         let lamp = end + along * 1.2 - across * 3.4;
         stand(Look::StreetLamp, lamp.x, lamp.y, Vec3::new(0.08, 2.3, 0.08), across.x.atan2(across.y), 0);
-        let pots = end - along * 9.0 - across * 4.6;
-        stand(Look::Pots, pots.x, pots.y, Vec3::new(0.62, 0.5, 0.62), yaw + 0.4, 7);
-        let more = end - along * 10.6 - across * 4.9;
-        stand(Look::Pots, more.x, more.y, Vec3::new(0.62, 0.32, 0.62), yaw - 0.3, 3);
     }
-    stand(Look::JettyCharger, 2646.9, 2567.0, Vec3::new(0.22, 0.6, 0.22), 0.06, 0);
     for find in FINDS.iter().filter(|f| f.pennant) {
         stand(Look::Pennant, find.at.x, find.at.y, Vec3::new(0.02, 1.7, 0.02), find.yaw, 0);
     }
@@ -650,7 +551,6 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         let road = world.roads.iter().flat_map(|r| &r.pts).map(|p| p.xz()).min_by(|a, b| a.distance(c).total_cmp(&b.distance(c))).unwrap_or(c + Vec2::Y);
         stand(Look::Stall, c.x, c.y, Vec3::new(0.72, 0.4, 0.3), facing(road - c), 0);
     }
-    out.extend(afloat);
     // The frame of a roof over the benches at the fire, waiting for its boards.
     let roof = out.iter().find(|o| o.look == Look::Brazier).map(crate::works::frame);
     out.extend(roof.into_iter().flatten());

@@ -267,33 +267,18 @@ struct Core {
     stone: OnceCell<f32>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum PlaceKind {
-    Depot,
-    Lookout,
-    Shore,
-}
-
 #[derive(Clone)]
 pub struct Place {
     pub name: &'static str,
-    pub kind: PlaceKind,
     pub pos: Vec2,
-    /// Coming this close logs the place.
+    /// Being this close is being there.
     pub radius: f32,
-    /// Description of this place.
-    pub note: &'static str,
-    /// Batteries charge here.
-    pub charger: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Look {
     House,
     Depot,
-    Crate,
-    Charger,
-    JettyCharger,
     /// A boulder or a rib of bedrock standing out of the turf.
     Rock,
     /// A wind-shaped willow thicket, too dense to push through.
@@ -314,17 +299,7 @@ pub enum Look {
     Leanto,
     /// A heating-oil tank on a timber cradle.
     Tank,
-    /// Crab pots stacked for the season.
-    Pots,
     Woodpile,
-    /// A rack of split fish drying in the wind.
-    DryRack,
-    /// A washing line between two posts.
-    Line,
-    /// A dinghy turned over on the grass.
-    Dinghy,
-    /// A rain barrel under the eave.
-    Barrel,
     /// A lamp on a pole by the road.
     StreetLamp,
     /// A lighthouse. `tint` 0 is the box that is drawn (`island::lamp`).
@@ -335,8 +310,6 @@ pub enum Look {
     Bollard,
     /// A timber pile at the water's edge.
     Pile,
-    /// A boat lying to a mooring off the jetty.
-    Boat,
     /// One post of a goal on a village green, `tint` being which end's.
     GoalPost,
     /// A table of vegetables under a bit of roof, `tint` being which side.
@@ -392,7 +365,7 @@ pub struct Tuft {
     pub size: f32,
 }
 
-/// A solid box standing on the ground: a house, a shed, a crate.
+/// A solid box standing on the ground: a house, a shed, a bench.
 #[derive(Clone, Copy, Debug)]
 pub struct Obstacle {
     pub look: Look,

@@ -119,7 +119,7 @@ mod tests {
 
     #[test]
     fn the_way_out_leads_to_the_outside() {
-        for look in [Look::Rock, Look::Crate] {
+        for look in [Look::Rock, Look::Workbench] {
             let ob = thing(look);
             for k in 0..200 {
                 let a = k as f32 * 2.4;
@@ -133,7 +133,7 @@ mod tests {
 
     #[test]
     fn a_wheel_rests_on_a_step_and_not_on_a_wall() {
-        let ob = thing(Look::Crate);
+        let ob = thing(Look::Workbench);
         let tread = Tread { radius: 0.11, half: 0.05, axle: ob.dir_to_world(Vec3::X) };
         let top = ob.centre + Vec3::Y * 0.2;
         let (t, n) = tread.rests(&ob, top + Vec3::Y * 0.2, top).unwrap();
