@@ -204,6 +204,12 @@ pub(crate) fn place(
                 let eye = at + facing * mount::lens(&rover.spec);
                 (Transform::from_translation(eye).with_rotation(aim), eye + aim * Vec3::NEG_Z)
             }
+            // On a tripod: whoever it was on has been and gone a dozen times.
+            CamMode::Cinema if play.hurry.on() => {
+                fov = focus.now().fov;
+                let (eye, to) = play.view;
+                (toward(eye, eye + to), eye + to)
+            }
             CamMode::Cinema => {
                 // The director's clock stops with the island's, and until
                 // the next place is ready to be seen.

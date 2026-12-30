@@ -10,7 +10,6 @@
 //! side, ends it.
 
 use super::*;
-use std::collections::HashMap;
 
 /// How near two people pass before either says anything, m.
 const HAIL: f32 = 2.5;
@@ -164,10 +163,7 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
     // Only somebody in the same bit of the island can be near enough. Nobody
     // is moved further than the slack in a square while this goes on.
     let square = |p: Vec3| ((p.x / SQUARE).floor() as i32, (p.z / SQUARE).floor() as i32);
-    let mut about: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
-    for (i, p) in people.iter().enumerate().filter(|(_, p)| p.in_sight()) {
-        about.entry(square(p.pos)).or_default().push(i);
-    }
+    let about: Vec<(usize, (i32, i32))> = people.iter().enumerate().filter(|(_, p)| p.in_sight()).map(|(i, p)| (i, square(p.pos))).collect();
     let mut round = Vec::new();
     for due in 0..people.len() {
         if people[due].turn.lives == 0.0 || !people[due].in_sight() {
@@ -175,9 +171,7 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
         }
         let (x, z) = square(people[due].pos);
         round.clear();
-        round.extend((-1..=1).flat_map(|dx| (-1..=1).map(move |dz| (x + dx, z + dz))).filter_map(|at| about.get(&at)).flatten().copied());
-        // In the order they are in, whichever square they are found in.
-        round.sort_unstable();
+        round.extend(about.iter().filter(|(_, at)| at.0.abs_diff(x) <= 1 && at.1.abs_diff(z) <= 1).map(|(i, _)| *i));
         for &near in &round {
             // Two who both have their turn now are only looked at once.
             if near == due || (near < due && people[near].turn.lives > 0.0) {

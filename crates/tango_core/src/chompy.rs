@@ -67,6 +67,10 @@ pub struct Chompy {
     pub eager: bool,
     /// What it is holding has just come off the rover, and is to be set down.
     pub took_off: bool,
+    /// Head down until something is wanted of it: the driver is letting the
+    /// time go by.
+    #[serde(skip)]
+    pub nap: bool,
 }
 
 impl Chompy {
@@ -365,6 +369,14 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
     let mut grasping = held.is_some();
     let mut does = Does::Nothing;
     match task {
+        Task::Rest if arm.chompy.nap => {
+            grasping = true;
+            arm.mouth = 0.0;
+            arm.aim(0.0, 0.16);
+            arm.want_len = arm.spec.min_len;
+            arm.want_wrist = arm.wrist - wrap(arm.wrist);
+            arm.want_bow = [0.0; 2];
+        }
         Task::Rest => {
             eyes = arm.chompy.notice;
             // It leans a little towards what it has seen, and keeps still on

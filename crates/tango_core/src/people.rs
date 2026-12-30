@@ -472,7 +472,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
     let played: Vec<Vec3> = people.iter().filter(|p| kickabout::on_it(p)).filter_map(|p| p.gaze).collect();
     // And there is nothing like somebody else's cabbage.
     let runaways = shopping::runaways(people, a.items);
-    let at_home = rooms::plans(people, a.clock);
     company::step(people, a.world, a.clock);
     // Where the children already round the rover have put themselves.
     let mut taken: Vec<i8> = people.iter().filter(|p| young::after_rover(p)).map(|p| p.lane).collect();
@@ -488,6 +487,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
         }
         // Whoever they are having a word with.
         let other = people[i].talk.and_then(|t| people.get(t.with)).map(company::face);
+        let at_home = rooms::plan(people, i, a.clock);
         let p = &mut people[i];
         carry::follow(p, i, a.chores);
         p.wave = (p.wave - dt).max(0.0);
@@ -504,7 +504,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
             company::attend(p, other, None);
             rooms::notice(p, a.rover, a.world, a.clock);
             let leaving = p.wanted() != Target::Home || a.chores.iter().any(|c| c.who == i && c.far);
-            if rooms::live(p, at_home[i], leaving, a.world, dt) {
+            if rooms::live(p, at_home, leaving, a.world, dt) {
                 p.come_out(a.world);
             }
             continue;

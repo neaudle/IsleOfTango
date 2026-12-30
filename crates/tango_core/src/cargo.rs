@@ -531,6 +531,11 @@ impl Bearing {
 /// Work out every force between the loose things, the ground, what stands
 /// on it and every rover. Forces on a rover are handed to that rover.
 pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: f32) {
+    // On most steps everything lies asleep, with no rover near any of it.
+    let stirs = |it: &Item| !it.carried && (!it.asleep || rovers.iter().any(|r| it.pos.distance(r.pos) < r.spec.reach() + 0.35 + it.half.length()));
+    if !items.iter().any(stirs) {
+        return;
+    }
     let mut bodies: Vec<_> = rovers.iter().map(|r| (rover_solids(r), rover_points(r), r.spec.reach() + 0.35, Bearing::default())).collect();
     for i in 0..items.len() {
         if items[i].carried {

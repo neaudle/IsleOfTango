@@ -8,6 +8,7 @@ mod chase;
 mod chomp;
 mod focus;
 mod help;
+mod hurry;
 mod mount;
 mod rest;
 mod roadside;

@@ -274,37 +274,24 @@ fn abed(p: &Resident, minute: f32) -> bool {
     minute >= up || minute < NIGHT.1
 }
 
-/// What everybody who is home means to be doing. `None` for the rest.
-pub(super) fn plans(people: &[Resident], clock: f64) -> Vec<Option<(Place, Act)>> {
+/// What somebody who is home means to be doing. `None` if they are not.
+pub(super) fn plan(people: &[Resident], i: usize, clock: f64) -> Option<(Place, Act)> {
     let minute = (clock.rem_euclid(86_400.0) / 60.0) as f32;
-    // A place at the table depends on how many are up and their order
-    // in the household. Count once, then deal out places in roster order.
-    let mut homes = std::collections::BTreeMap::new();
-    for p in people {
-        if let Some(house) = p.house
-            && p.doing == Doing::Indoors && !abed(p, minute)
-        {
-            homes.entry(house).or_insert((0, 0)).0 += 1;
-        }
+    let p = &people[i];
+    let house = p.house.filter(|_| p.doing == Doing::Indoors)?;
+    if abed(p, minute) {
+        return Some((Place::Stair, Act::Stand));
     }
-    people
-        .iter()
-        .map(|p| {
-            let house = p.house.filter(|_| p.doing == Doing::Indoors)?;
-            if abed(p, minute) {
-                return Some((Place::Stair, Act::Stand));
-            }
-            let (n, next) = homes.get_mut(&house)?;
-            let k = *next;
-            *next += 1;
-            Some(pastime(house, clock, p.young, k, *n))
-        })
-        .collect()
+    // A place at the table depends on how many are up and their order
+    // in the household.
+    let up = |some: &[Resident]| some.iter().filter(|q| q.house == Some(house) && q.doing == Doing::Indoors && !abed(q, minute)).count();
+    let k = up(&people[..i]);
+    Some(pastime(house, clock, p.young, k, k + up(&people[i..])))
 }
 
 /// Put everybody who is home straight where they would be at this hour.
 pub(super) fn settle(people: &mut [Resident], world: &World, clock: f64) {
-    let plans = plans(people, clock);
+    let plans: Vec<_> = (0..people.len()).map(|i| plan(people, i, clock)).collect();
     for (p, plan) in people.iter_mut().zip(plans) {
         p.room = None;
         let (Some(house), Some((place, act))) = (p.house, plan) else { continue };

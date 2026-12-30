@@ -1,0 +1,97 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A rover left standing. Finding out two hundred and forty times a second
+//! that it is still where it was is most of what a quiet island costs, so one
+//! that has come to rest is left alone until something about it changes: the
+//! pedals, what leans on it, or the ground and the water it stands in.
+
+use super::{Controls, Rover};
+use crate::world::World;
+use glam::{Quat, Vec3};
+
+/// Slower than this it is not going anywhere, m/s and rad/s, and it has to
+/// have been for so long, s.
+const STILL: f32 = 0.004;
+const SETTLED: f32 = 1.0;
+/// A change this big in what leans on it wakes it, N and N m.
+const NUDGE: f32 = 3.0;
+const TURN: f32 = 1.0;
+/// How often it feels for the ground under it, s, and how much of a change
+/// there it takes notice of, m.
+const FEELS: f32 = 1.0;
+const SHIFT: f32 = 0.002;
+
+#[derive(Clone, Copy, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct Rest {
+    /// Seconds without stirring.
+    quiet: f32,
+    asleep: bool,
+    /// What leaned on it when it dropped off, and what the ground was like.
+    leans: (Vec3, Vec3),
+    /// Where it stood. Somebody may have picked it up since.
+    stood: (Vec3, Quat),
+    ground: [f32; 4],
+    feels: f32,
+}
+
+impl Rover {
+    /// Whether it has come to rest, and is being left as it is.
+    pub fn at_rest(&self) -> bool {
+        self.rest.asleep
+    }
+
+    /// It is not at rest, or something has been done to it that no force will
+    /// tell it about.
+    pub(crate) fn stir(&mut self) {
+        self.rest = Rest::default();
+    }
+
+    /// The firm ground under each wheel.
+    fn underfoot(&self, world: &World) -> [f32; 4] {
+        std::array::from_fn(|i| {
+            let p = self.hub(i);
+            world.footing(p.x, p.z).0
+        })
+    }
+
+    /// Wet to the axles, it is the water's to move.
+    fn dry(&self, world: &World) -> bool {
+        world.water_level(self.pos.x, self.pos.z) < self.pos.y - self.spec.ride_height() * 0.5
+    }
+
+    /// Whether it can be left as it is for this step.
+    pub(super) fn rests(&mut self, world: &World, input: &Controls, dt: f32) -> bool {
+        let handled = input.throttle != 0.0 || self.throttle.abs() > 1e-3 || (input.steer - self.steer / self.spec.lock).abs() > 0.01 || self.hauled;
+        let moving = self.vel.length_squared().max(self.ang.length_squared()) > STILL * STILL;
+        if handled || moving || self.grounded_wheels() < 4 {
+            self.stir();
+            return false;
+        }
+        self.rest.quiet += dt;
+        if self.rest.asleep {
+            let (push, twist) = self.rest.leans;
+            self.rest.feels -= dt;
+            let mut same = self.rest.stood == (self.pos, self.rot) && (self.push - push).length() < NUDGE && (self.twist - twist).length() < TURN;
+            if same && self.rest.feels <= 0.0 {
+                self.rest.feels = FEELS;
+                let now = self.underfoot(world);
+                same = self.dry(world) && now.iter().zip(self.rest.ground).all(|(a, b)| (a - b).abs() < SHIFT);
+            }
+            if same {
+                (self.push, self.twist) = (Vec3::ZERO, Vec3::ZERO);
+                return true;
+            }
+            self.stir();
+        } else if self.rest.quiet > SETTLED && self.dry(world) {
+            self.rest = Rest { quiet: self.rest.quiet, asleep: true, leans: (self.push, self.twist), stood: (self.pos, self.rot), ground: self.underfoot(world), feels: FEELS };
+            (self.vel, self.ang) = (Vec3::ZERO, Vec3::ZERO);
+            (self.push, self.twist) = (Vec3::ZERO, Vec3::ZERO);
+            (self.knock, self.scraping, self.braking) = (0.0, false, false);
+            return true;
+        }
+        false
+    }
+}

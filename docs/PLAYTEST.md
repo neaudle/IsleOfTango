@@ -15,6 +15,7 @@ cargo run -p tango_core --example crowd -- 18 300
 cargo run -p tango_core --example airtime -- 3
 cargo run -p tango_core --example forecast -- 3
 cargo run -p tango_core --example cost
+cargo run --release -p tango_core --example lapse -- 8
 cargo run -p tango_core --example fireside -- 16 8
 cargo run -p tango_core --example strand -- 2560 2960 2500 2600
 cargo run --release -p tango_core --example feel
@@ -30,6 +31,9 @@ say (today's number, 100 and 300 if you do not), what Cinema Tango chooses to
 show at each hour, watched for so many minutes, and a forecast in days. `cost`
 times making the island, asking about the ground and a minute of play in
 several places. Run it before and after adding anything to the simulation.
+`lapse HOURS` runs the island on with the rover parked, and prints how long the island hours
+take and a fingerprint of how it all ended. A change meant only to make things faster must
+leave the fingerprint as it was.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
 surface, and finds the steepest slope it climbs there. Run it before and after touching
 the rover. `feel road NAME [CRUISE]` drives one road both ways and says how fast it
@@ -140,6 +144,7 @@ commands below are shown in individual code spans.
   `keys W 2 W D 1.5 SPACE 1`. Letters, `UP`, `DOWN`, `LEFT`, `RIGHT`, `SPACE`, `SHIFT`,
   and `ESC` are keys. `CLICK` is the left button, `LOOK300x-40` the mouse moving
   that many pixels a second. A `watch` shot stays up while driving.
+  `keys T 8` lets nearly seven island hours go by, unless something wakes the driver first.
 - `cinema` enters Cinema Tango. `cinema NAME`,
   `cinema otters` and
   `cinema rover` follow a subject. Use `cinema next`, `cinema prev`, `cinema auto` or `cinema off`.

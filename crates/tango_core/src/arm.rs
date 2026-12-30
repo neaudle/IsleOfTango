@@ -261,10 +261,11 @@ impl Arm {
     /// Turn the joints towards where Chompy is aiming. A joint that
     /// would drive the claw into something solid stalls instead.
     pub fn drive(&mut self, world: &World, rover: &Rover, load_kg: f32, dt: f32) {
-        let solids = rover_solids(rover);
         // Beside a rover on its back the claw starts out in the ground.
         let limit = if self.plant.is_some() { 0.3 } else { 0.03 };
-        let now = self.jam(world, rover, &solids, self.grip_local()).max(limit);
+        // Folded and looking about, no joint moves and there is nothing to find out.
+        let start = self.grip_local();
+        let room = std::cell::OnceCell::new();
         // A loaded arm is a slow arm.
         let strain = self.strain.clamp(0.0, 1.0);
         let ease = (1.0 - 0.75 * strain * strain) / (1.0 + load_kg / 9.0);
@@ -284,7 +285,15 @@ impl Arm {
         // boom may move any way that gets it out.
         let caught = self.boom_meets(rover, (self.swing, self.elev, self.len), self.bow);
         let free = |arm: &Arm, swing: f32, elev: f32, len: f32| {
-            arm.jam(world, rover, &solids, arm.local(swing, elev, len)) <= now && (caught || !arm.boom_meets(rover, (swing, elev, len), arm.bow))
+            if (swing, elev, len) == (arm.swing, arm.elev, arm.len) {
+                return true;
+            }
+            let (solids, now) = room.get_or_init(|| {
+                let solids = rover_solids(rover);
+                let now = arm.jam(world, rover, &solids, start).max(limit);
+                (solids, now)
+            });
+            arm.jam(world, rover, solids, arm.local(swing, elev, len)) <= *now && (caught || !arm.boom_meets(rover, (swing, elev, len), arm.bow))
         };
         // The flexing segment gives as it goes, never into anything.
         for k in 0..2 {

@@ -14,6 +14,7 @@
 mod body;
 mod drive;
 pub mod parts;
+mod rest;
 
 use crate::cargo::RACK_FRONT;
 use crate::game::DUSK;
@@ -261,6 +262,9 @@ pub struct Rover {
     /// through the chassis origin, N, and a torque about it, N m.
     pub push: Vec3,
     pub twist: Vec3,
+    /// How long it has stood without stirring (`rest.rs`).
+    #[serde(default)]
+    pub(crate) rest: rest::Rest,
 }
 
 impl Rover {
@@ -287,6 +291,7 @@ impl Rover {
             hauled: false,
             push: Vec3::ZERO,
             twist: Vec3::ZERO,
+            rest: Default::default(),
         }
     }
 

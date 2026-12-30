@@ -22,6 +22,7 @@ Driving, with a controller's buttons in brackets:
   C                      chase or driver's view [right stick click]
   V                      free camera, and back [Left]
   Hold R                 tow home [hold Down]
+  T                      tap for the time and tides, hold to let time go by [View]
   Escape                 pause or resume [Menu]
 
 Flags:

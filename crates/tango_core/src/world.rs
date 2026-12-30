@@ -46,7 +46,7 @@ const BANK: f32 = 32.0;
 /// as many as meet anywhere in a village.
 const MEETING: usize = 6;
 /// How high a road of sand lies, m: bare for nearly half of every tide.
-const STRAND: f32 = -0.95;
+pub(crate) const STRAND: f32 = -0.95;
 /// Anything with more than this to each side of its middle is a yard, m.
 const YARD: f32 = 3.0;
 /// Beside a road, stretches of it this much further off than the nearest no

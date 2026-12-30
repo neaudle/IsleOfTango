@@ -89,7 +89,7 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64) {
                 Ok(()) => println!("Saved island to {path}"),
                 Err(e) => eprintln!("Could not save island to {path}: {e}"),
             }
-        } else if pending.is_none() && (pause_requested || now - last >= seconds * tango_core::game::TIME_RATE) {
+        } else if pending.is_none() && (pause_requested || !play.hurry.on() && now - last >= seconds * tango_core::game::TIME_RATE) {
             last = now;
             pause_requested = false;
             // Freeze one coherent frame before releasing the simulation.

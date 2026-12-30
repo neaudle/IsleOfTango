@@ -103,6 +103,9 @@ impl Rover {
     pub fn step(&mut self, world: &World, input: &Controls, dt: f32, wet: f32) {
         self.throttle = towards(self.throttle, input.throttle.clamp(-1.0, 1.0), PEDAL * dt);
         self.turn_rack(input, dt);
+        if self.rests(world, input, dt) {
+            return;
+        }
         let mut sum = Forces { force: std::mem::take(&mut self.push), torque: std::mem::take(&mut self.twist) };
         let mut bump = Bump::default();
         // What stands close enough for any part of it to touch.

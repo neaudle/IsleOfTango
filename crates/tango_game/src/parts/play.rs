@@ -50,6 +50,8 @@ pub struct Play {
     pub shot: Option<Shot>,
     /// A playtest is between requests: the island waits for the next one.
     pub waiting: bool,
+    /// Letting the time go by.
+    pub hurry: crate::hurry::Hurry,
     /// Held still for a picture: paused without saying so.
     pub still: bool,
     /// What Chompy is being pointed at.
@@ -80,6 +82,7 @@ impl Play {
             fixed_dt: windowless.then_some(1.0 / 60.0),
             shot: None,
             waiting: false,
+            hurry: Default::default(),
             still: false,
             chomp: Default::default(),
             cinema: None,
@@ -129,7 +132,9 @@ pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) 
     if play.paused || play.waiting {
         return;
     }
-    drive(&mut play, &mut spray, dt);
+    if !crate::hurry::run(&mut play, dt) {
+        drive(&mut play, &mut spray, dt);
+    }
     // What happens is there to be seen.
     play.game.events.clear();
 }

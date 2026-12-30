@@ -127,7 +127,7 @@ pub fn sync(
     let eye = cam.translation;
     let now = game.weather.at(game.clock, eye.xz(), game.world.height(eye.x, eye.z).max(0.0));
     // A still picture and the first frame take the sky as it is.
-    let ease = if *started && play.fixed_dt.is_none() { (time.delta_secs() * 0.8).min(1.0) } else { 1.0 };
+    let ease = if *started && play.fixed_dt.is_none() { (time.delta_secs() * if play.hurry.on() { 6.0 } else { 0.8 }).min(1.0) } else { 1.0 };
     *started = true;
     let s = &mut seen.0;
     s.cover += (now.cover - s.cover) * ease;
@@ -195,7 +195,8 @@ fn rain(play: Res<crate::Play>, seen: Res<Seen>, air: Res<Air>, paint: Res<Rain>
     }
     let fall = Vec3::new(sky.wind.x * 0.55, -10.5, sky.wind.y * 0.55);
     let lean = Quat::from_rotation_arc(Vec3::NEG_Y, fall.normalize());
-    let t = (play.game.clock / 30.0).rem_euclid(3600.0) as f32;
+    // By the clock on the wall: rain falls no faster when the day does.
+    let t = air.drift.z;
     let indoors = play.game.world.hall_at(eye.xz()).is_some();
     let shown = if indoors { 0 } else { (smoothstep(0.0, 0.9, sky.rain) * STREAKS as f32) as u32 };
     let size = Vec3::new(26.0, 15.0, 26.0);

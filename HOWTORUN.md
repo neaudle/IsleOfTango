@@ -44,6 +44,8 @@ and Cinema Tango reopen with a fresh director's choice.
 | Chase or driver's view | C | Right stick click |
 | Free camera, and back | V | Left |
 | Tow home when stuck | Hold R | Hold Down |
+| Let time go by | Hold T | Hold View |
+| The time, and the sun, tide and rain to come | Tap T | Tap View |
 | Pause or resume | Escape | Menu |
 
 In Cinema Tango, A and D (LB and RB) change subject and W (A) leaves the choice to

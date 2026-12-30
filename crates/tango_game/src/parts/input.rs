@@ -67,6 +67,7 @@ impl Finger {
             "W" => KeyW,
             "A" => KeyA,
             "S" => KeyS,
+            "T" => KeyT,
             "D" => KeyD,
             "C" => KeyC,
             "E" => KeyE,
@@ -181,6 +182,7 @@ pub fn hands(
     if play.paused {
         habit.was_paused = true;
         habit.tow = 0.0;
+        crate::hurry::ask(play, false, dt.max(1.0));
         return;
     }
     // Releasing the button while away cancels a wind-up without throwing.
@@ -196,6 +198,7 @@ pub fn hands(
         play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
     }
     chomp::look(play);
+    crate::hurry::ask(play, keys.pressed(KeyT) || pad.down(Btn::View), dt);
     let ahead = axis(keys.any_pressed([KeyW, ArrowUp]), keys.any_pressed([KeyS, ArrowDown]));
     let across = axis(keys.any_pressed([KeyD, ArrowRight]), keys.any_pressed([KeyA, ArrowLeft]));
     match play.cam {
@@ -220,6 +223,13 @@ pub fn hands(
             let facing = Quat::from_rotation_y(-rig.free_yaw) * Quat::from_rotation_x(rig.free_pitch);
             let go = facing * way.clamp_length_max(1.0) + Vec3::Y * rise;
             rig.free_eye += go * FLIES * dt * if hurry { HURRY } else { 1.0 };
+        }
+        CamMode::Chase | CamMode::Mount if play.hurry.asked() => {
+            // Brakes on, and nothing to do but look round.
+            play.controls.handbrake = true;
+            habit.tow = 0.0;
+            glance(play, &mut habit, turn, scroll, dt);
+            chomp::hands(play, false, false, dt);
         }
         CamMode::Chase | CamMode::Mount => {
             play.controls = Controls {
@@ -483,5 +493,46 @@ mod tests {
         let clock = play(&app).game.clock;
         hold(&mut app, "R", 1.0);
         assert!(play(&app).game.clock > clock + 1500.0);
+    }
+
+    #[test]
+    fn time_goes_by_while_the_button_is_held() {
+        let mut app = desk();
+        frames(&mut app, 240);
+        let (clock, at) = (play(&app).game.clock, play(&app).game.rover.pos);
+        let hours = |app: &App| (play(app).game.clock - clock) / 3600.0;
+        hold(&mut app, "T", 0.2);
+        assert!(play(&app).hurry.shows > 0.0 && hours(&app) < 0.01, "a tap is only a look at the time");
+        frames(&mut app, 2);
+        let queue = &mut app.world_mut().resource_mut::<Fingers>().queue;
+        queue.push_back((vec![Finger::Key(KeyCode::KeyT)], 0.5));
+        queue.push_back((vec![Finger::Key(KeyCode::KeyT), Finger::Key(KeyCode::KeyW)], 3.0));
+        frames(&mut app, 210);
+        assert!(hours(&app) > 1.0, "{} h", hours(&app));
+        assert!(play(&app).game.rover.pos.distance(at) < 0.02, "it drove off in its sleep");
+        frames(&mut app, 40);
+        let up = hours(&app);
+        frames(&mut app, 60);
+        assert!(!play(&app).hurry.on() && hours(&app) - up < 0.01);
+        hold(&mut app, "W", 0.6);
+        assert!(play(&app).game.rover.speed() > 1.0);
+    }
+
+    #[test]
+    fn water_at_the_wheels_wakes_the_driver() {
+        let mut app = desk();
+        {
+            let game = &mut app.world_mut().resource_mut::<Play>().game;
+            let road = game.world.roads.iter().find(|r| r.name == tango_core::island::lamp::STRAND).unwrap();
+            let low = road.pts.iter().min_by(|a, b| a.y.total_cmp(&b.y)).map(|p| Vec2::new(p.x, p.z)).unwrap();
+            game.clock = tango_core::tide::high(0) - 0.4 * tango_core::tide::TURN;
+            game.place_rover(low, 0.0);
+        }
+        frames(&mut app, 60);
+        app.world_mut().resource_mut::<Fingers>().queue.push_back((vec![Finger::Key(KeyCode::KeyT)], 9.0));
+        frames(&mut app, 480);
+        let play = play(&app);
+        assert!(play.hurry.woken && !play.hurry.on(), "still asleep");
+        assert!(play.game.call().is_some() && !play.game.rover.swimming());
     }
 }

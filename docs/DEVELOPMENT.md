@@ -36,6 +36,10 @@ In the game, `parts/input.rs` turns keys, mouse and pad into those, and `parts/r
 draws the truck from the same spec. Nothing about it runs flat, wears or breaks.
 Check with `cargo test -p tango_core driving::` and the `feel` example.
 
+A rover left standing comes to rest (`rover/rest.rs`) and skips its physics until the pedals, a
+push, or the ground or water under it changes. Anything else that alters it, such as a new spec,
+calls `stir`.
+
 A part for it is an item like any other (`cargo/kinds/`), found, carried and dropped as one.
 `rover/parts.rs` says which `Slot` a kind goes in and what it changes in the spec;
 `game/fitting.rs` says where it may go on and swaps it. What is on the rover stays in
@@ -52,6 +56,15 @@ of the frame. [Resident updates](../crates/tango_core/src/people/pace.rs)
 can be less frequent than physics. Use the supplied `dt` for rates in
 `people`. Use `settle` in `tango_game/src/rest.rs` to avoid moving stationary
 objects every frame.
+
+Letting time go by (hold T, `tango_game/src/hurry.rs`) has no rules of its own. It takes the
+ordinary steps, up to 120 times as many, so everything that happens really happened. Never skip
+or approximate anything because time is going fast. It gets as far as the computer can in 20 ms
+a frame, so a slow simulation makes a slow night: check with the `lapse` example in release.
+[`game/wait.rs`](../crates/tango_core/src/game/wait.rs) has what it asks the island. `Game::ahead`
+is what an hour will bring, drawn by `parts/almanac.rs`. `Game::call` is what wakes the driver: add
+a `Call` for anything at the rover nobody would want to sleep through. Anything drawn from the island
+clock has to look right at that speed too. Check with `cargo test -p tango_core --test all waiting::`.
 
 The files in `tango_core/tests/` are one program that runs them side by side.
 List a new one in [all.rs](../crates/tango_core/tests/all.rs). Start from its

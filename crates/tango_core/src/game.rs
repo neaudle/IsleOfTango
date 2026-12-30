@@ -12,6 +12,7 @@ mod fitting;
 mod motion;
 mod tracks;
 pub mod save;
+pub mod wait;
 
 use crate::game::events::CargoEvent::Released;
 use crate::game::events::MotionEvent::Recovered;
