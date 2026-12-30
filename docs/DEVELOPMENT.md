@@ -108,7 +108,7 @@ before editing generated registrations.
   house by name, street, side and distance along. Look a house up with
   `Home::named(world, "Rope House")`, never by coordinates, so it can move.
   Many houses are empty and ready for somebody. Walking 100 m takes half an
-  island hour, so house people near what they go out for. After moving a street run the `roads` example and
+  island hour, so house people near what they go out for. After moving a street run
   `cargo test -p tango_core --test all -- island:: land:: plots::`.
 - `island/nab.rs` is the headland past the end of the Bay Road: the hills, the old trestle over
   the Gut, the lookout, and the Button out in the bay. The land is shaped first, and the bridge
@@ -156,7 +156,7 @@ before editing generated registrations.
   households. The rover can do any of it, and kelp left near the beds or on its rack gets used.
   Nothing here restocks by itself, so keep it that way when adding a crop. Still to do:
   other crops and gardens, somebody else's cabbage to beat, and cooking what is brought home.
-  Check with `cargo test -p tango_core garden::` and the `patch` example.
+  Check with `cargo test -p tango_core garden::`.
 - An item has its own size (`Item::half`), so ask `Item::round()`, not its kind, how it rolls.
 - `people/brolly.rs` is umbrellas. Each name in `OWNERS` keeps one by the front
   door, takes it out in the rain and stays out in showers that send others in.
@@ -227,7 +227,7 @@ before editing generated registrations.
   none, nobody. With a little, three neighbours. With plenty, one for every seat, until it is time to walk home.
   `Chore.far` lets a chore take somebody out of the house and any distance. An errand needs a
   time limit (`FIDDLY`, `LOST`), or one wedged item keeps somebody at it for ever.
-  Check with `cargo test -p tango_core hearth::` and the `fireside` example.
+  Check with `cargo test -p tango_core hearth::`.
   Still to do: house woodpiles that run down the same way, and more than one fire.
 - A load that is `Item::spans_rack` (a board) lies across the side rails, clear of the crane,
   and stacks. Chompy clears the bumper with it, levels it and swings it slowly; `sight.rs`
