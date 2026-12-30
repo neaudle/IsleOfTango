@@ -65,7 +65,6 @@ pub struct RoverSpec {
     /// Balance point relative to the fixed chassis origin, in local metres.
     pub balance: Vec3,
     inertia_delta: Vec3,
-    screen: bool,
     pennant: bool,
     /// Half size of the body box: x across, y up, z along.
     pub body_half: Vec3,
@@ -175,7 +174,6 @@ impl RoverSpec {
             // Two fingers forward, over the wheels that pull.
             balance: Vec3::new(0.0, 0.0, -0.035),
             inertia_delta: Vec3::ZERO,
-            screen: true,
             pennant: true,
             // Low and long: the lid is a hand above the tyres, and what is
             // heavy (batteries, drive, pump) is down between them, so the
@@ -293,12 +291,11 @@ impl RoverSpec {
     /// and keep the same diagonal inertia model as the chassis.
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
         use crate::kit::Fitting;
-        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, (s.pack, s.generator), s.axle, s.motors, (s.drone, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
+        let flags = |s: &Self| (s.layout, s.rails, s.headlamps, s.pennant, s.winch, s.blower, (s.pack, s.generator), s.axle, s.motors, (s.drone, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
         let old = flags(self);
         self.layout = kit.layout;
         self.loom = kit.loom;
         self.rails = kit.has(Fitting::Rack);
-        self.screen = kit.has(Fitting::Screen);
         self.headlamps = kit.has(Fitting::Lamps);
         self.pennant = kit.has(Fitting::Pennant);
         self.winch = kit.has(Fitting::Winch);
@@ -345,7 +342,6 @@ impl RoverSpec {
         for (kind, was, now) in [
             (ItemKind::Crane, stock.layout.crane.is_some(), self.layout.crane.is_some()),
             (ItemKind::LidRack, stock.rails, self.rails),
-            (ItemKind::NoseScreen, stock.screen, self.screen),
             (ItemKind::LampBar, stock.headlamps, self.headlamps),
             (ItemKind::Pennant, stock.pennant, self.pennant),
             (ItemKind::Winch, stock.winch, self.winch),

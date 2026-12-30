@@ -24,10 +24,10 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
     } else if rover.flooded && rover.draining {
         Some("DRIVE DRAINING")
     } else if rover.flooded {
-        Some(if game.arm.foot.is_none() || play.assist.is_some() || play.mouse_arm || game.arm.bite.is_some() || (play.chomping() && game.arm.held.is_some()) {
+        Some(if game.arm.foot.is_none() || play.mouse_arm || game.arm.bite.is_some() || (play.chomping() && game.arm.held.is_some()) {
             "DRIVE DROWNED  hold <BACKSPACE> for a tow"
         } else {
-            "DRIVE DROWNED  [<Q>] claw view\nor hold <BACKSPACE> for a tow"
+            "DRIVE DROWNED  [<Q>] crane by hand\nor hold <BACKSPACE> for a tow"
         })
     } else if rover.tipped() {
         Some(if game.arm.foot.is_some() {
@@ -53,9 +53,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
         lines.push((pad.say("TOW UP  hold <BACKSPACE>", "TOW UP  D-PAD, TOW"), AMBER));
     }
     if !calling && let Some(line) = charge_help(game) {
-        lines.push((pad.say(&line, &line.replace("[<G>] [<G>] ask for charge", "D-PAD, NOSE SIGN to LOW: ask for charge")
-            .replace("[<E>] [<E>] ask for charge", "D-PAD, NOSE SIGN to LOW: ask for charge")
-            .replace("[<E>]", "D-PAD, NOSE SIGN to LOW:").replace("[<G>]", "D-PAD, NOSE SIGN to LOW:")), AMBER));
+        lines.push((pad.say(&line, &line.replace("[<A>] [<D>] [<A>]", "Wiggle the wheels:")), AMBER));
     }
     if play.bench.is_none() && game.at_post() && !game.kit.wanting().is_empty() {
         let indoors = game.world.hall_at(Vec2::new(game.rover.pos.x, game.rover.pos.z)).is_some();
@@ -66,7 +64,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
         lines.push((pad.say("[<TAB>] hold to pass the time", "D-PAD, WAIT to pass the time"), DIM));
     }
     // The shoulders belong to the arm even if cruise is already engaged.
-    let busy = pad.active && (play.assist.is_some() || play.mouse_arm || game.arm.bite.is_some() || (play.chomping() && game.arm.held.is_some()));
+    let busy = pad.active && (play.mouse_arm || game.arm.bite.is_some() || (play.chomping() && game.arm.held.is_some()));
     let device = usize::from(pad.active);
     // On a controller the gear lever has the shoulders, or the player has put
     // something else there, and the menu has the speed.
@@ -139,15 +137,14 @@ pub(super) fn paused(ctx: &egui::Context, play: &Play) {
     }
 }
 
-/// Follow the person once they answer. The sign times out before a full
-/// winding, and the battery can cross the low mark while they're working.
+/// Follow the person once they answer: the battery can cross the low mark
+/// while they're working.
 fn charge_help(game: &tango_core::game::Game) -> Option<String> {
-    use tango_core::face::Sign;
-    use tango_core::kit::Fitting;
-    use tango_core::people::{Doing, LOW, READ_RANGE};
+    use tango_core::gesture::BODY_RANGE;
+    use tango_core::people::{Doing, LOW};
 
     let rover = &game.rover;
-    if rover.flooded || rover.tipped() || game.charging || !game.kit.has(Fitting::Screen) {
+    if rover.flooded || rover.tipped() || game.charging {
         return None;
     }
     for p in &game.people {
@@ -157,51 +154,25 @@ fn charge_help(game: &tango_core::game::Game) -> Option<String> {
             _ => {}
         }
     }
-    let charge = rover.charge();
-    if charge >= LOW || game.at_post() {
+    if rover.charge() >= AMBER_CHARGE.min(LOW) || game.at_post() {
         return None;
     }
-    let sign = game.face.sign;
-    // Prompt at the amber gauge. Honour a deliberate request even before then.
-    if charge >= AMBER_CHARGE && sign != Sign::Low {
-        return None;
-    }
-    let action = match sign {
-        Sign::Eyes => "[<G>] [<G>] ask for charge",
-        Sign::Hello => "[<E>] [<E>] ask for charge",
-        Sign::Thanks => "[<E>] ask for charge",
-        Sign::Ask => "[<G>] ask for charge",
-        Sign::Low => "Asking for charge",
-    };
-    Some(format!("{action}\nPark facing someone <{READ_RANGE} m"))
+    Some(format!("[<A>] [<D>] [<A>] ask for charge\nParked, beside someone <{BODY_RANGE} m"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::charge_help;
-    use tango_core::face::{DIAL, Sign};
     use tango_core::game::Game;
     use tango_core::people::Doing;
 
     #[test]
-    fn charge_prompt_tracks_the_dial_and_outlasts_the_sign() {
+    fn charge_prompt_follows_whoever_is_winding() {
         let mut game = Game::new(42);
         game.place_rover(tango_core::glam::Vec2::new(1000.0, 1000.0), 0.0);
         game.rover.battery_wh = 0.08 * game.rover.spec.battery_wh;
-        for sign in DIAL {
-            game.face.set(sign);
-            let line = charge_help(&game).unwrap();
-            for key in line.split_whitespace() {
-                match key {
-                    "[<E>]" => game.face.turn(1),
-                    "[<G>]" => game.face.turn(-1),
-                    _ => {}
-                }
-            }
-            assert_eq!(game.face.sign, Sign::Low);
-        }
-        game.face.step(10.0);
-        game.rover.battery_wh = 0.34 * game.rover.spec.battery_wh;
+        assert!(charge_help(&game).unwrap().contains("ask for charge"));
+        game.rover.battery_wh = 0.34 *game.rover.spec.battery_wh;
         game.people[0].doing = Doing::Charging(8.0);
         assert!(charge_help(&game).unwrap().contains(game.people[0].name));
         game.people[0].doing = Doing::Thanking(0.0);

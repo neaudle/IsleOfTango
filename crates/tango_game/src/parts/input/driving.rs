@@ -13,10 +13,12 @@ use tango_core::rover::Controls;
 
 pub(super) fn hands(play: &mut Play, mut desk: Desk, habit: &mut Habit) {
     let working = play.panel == Panel::None && !play.paused;
-    choose_arm(play, &desk, working);
+    if working && play.bench.is_none() && (desk.tapped(KeyCode::KeyQ) || desk.tapped(KeyCode::Digit1)) {
+        play.toggle_arm();
+    }
     desk.mouse = play.pad.with_mouse(&desk.mouse);
     let looking = glance(play, &desk, working, habit);
-    let mounted = play.cam == CamMode::Mount && play.assist.is_none();
+    let mounted = play.cam == CamMode::Mount;
     if mounted && working && desk.tapped(KeyCode::KeyK) {
         play.game.rover.glass.wipe();
     }
@@ -53,7 +55,7 @@ pub(super) fn hands(play: &mut Play, mut desk: Desk, habit: &mut Habit) {
             play.game.arm.hand_over();
             play.game.arm.chompy.on = false;
         }
-        if play.mouse_arm && !looking && play.assist.is_none() {
+        if play.mouse_arm && !looking {
             play.game.arm.nudge(desk.motion.x * 0.004, -desk.motion.y * 0.004);
         }
         if play.chomping() {
@@ -74,7 +76,7 @@ pub(super) fn hands(play: &mut Play, mut desk: Desk, habit: &mut Habit) {
 impl Play {
     /// The driver's hands are on the crane, or something else is driving.
     pub fn craning(&self) -> bool {
-        self.assist.is_some() || self.mouse_arm || self.game.arm.bite.is_some() || self.game.arm.held.is_some() || self.driver.is_some()
+        self.mouse_arm || self.game.arm.bite.is_some() || self.game.arm.held.is_some() || self.driver.is_some()
     }
 
     /// There is a gear lever, and a hand free for it.
@@ -83,30 +85,11 @@ impl Play {
     }
 }
 
-/// Whether the mouse has the view, the pointer or the boom.
-fn choose_arm(play: &mut Play, desk: &Desk, working: bool) {
-    if (desk.tapped(KeyCode::KeyV) && play.panel == Panel::None) || desk.tapped(KeyCode::F9) {
-        play.assist = None;
-    } else if desk.tapped(KeyCode::KeyQ) && play.bench.is_none() && working {
-        // Q cycles look -> pointer assist -> manual arm -> look.
-        if play.mouse_arm {
-            play.mouse_arm = false;
-        } else {
-            play.toggle_assist();
-            play.mouse_arm = play.assist.is_none() && play.game.arm.foot.is_some();
-        }
-    }
-    if working && play.bench.is_none() && play.assist.is_none() && play.game.arm.foot.is_some() && desk.tapped(KeyCode::Digit1) {
-        play.mouse_arm = !play.mouse_arm;
-    }
-}
-
 /// Whether the player is looking about them. A glance lingers between mouse
 /// strokes. An idle mouse must leave the camera free to frame a visitor and
 /// follow the road again.
 fn glance(play: &Play, desk: &Desk, working: bool, habit: &mut Habit) -> bool {
-    let camera_mouse = !play.mouse_arm && play.assist.is_none();
-    if !working || !camera_mouse || desk.alt() || desk.tapped(KeyCode::KeyV) {
+    if !working || play.mouse_arm || desk.alt() || desk.tapped(KeyCode::KeyV) {
         habit.glance = 0.0;
     } else if desk.motion != Vec2::ZERO || desk.scroll != 0.0 {
         habit.glance = 1.6;
@@ -167,13 +150,6 @@ fn switches(play: &mut Play, desk: &Desk) {
     for (key, source) in [(KeyCode::KeyH, Switch::Lamps), (KeyCode::KeyB, Switch::Tyres)] {
         if desk.tapped(key) { play.press_switch(source, None); }
     }
-    // The dial under the screen on the nose: one click each way.
-    if desk.tapped(KeyCode::KeyE) {
-        play.game.face.turn(1);
-    }
-    if desk.tapped(KeyCode::KeyG) {
-        play.game.face.turn(-1);
-    }
     // The pin of the tail hook.
     if desk.tapped(KeyCode::Enter) {
         play.game.work_hitch();
@@ -196,22 +172,10 @@ fn switches(play: &mut Play, desk: &Desk) {
     }
 }
 
-/// Turn the view, or move the pointer in it.
+/// Turn the view.
 fn look(play: &mut Play, desk: &Desk, working: bool, looking: bool, mounted: bool) {
     let turn = play.settings.look(desk.motion);
-    if let Some(a) = &mut play.assist {
-        if !working || looking {
-            a.active = false;
-            if working {
-                a.orbit += turn * Vec2::new(0.005, 0.004);
-                a.orbit.y = a.orbit.y.clamp(-0.53, 0.36);
-            }
-        } else if desk.motion != Vec2::ZERO {
-            let bounds = desk.size * 0.48 / desk.size.y;
-            a.cursor = (a.cursor + desk.motion / desk.size.y).clamp(-bounds, bounds);
-            a.active = true;
-        }
-    } else if mounted {
+    if mounted {
         if working && looking {
             play.mount.look(turn, desk.scroll);
         }
@@ -233,8 +197,7 @@ fn pedals(play: &mut Play, desk: &Desk, working: bool) {
         handbrake: desk.keys.pressed(KeyCode::Space),
         // The same two keys are the gear lever while the claw is not in hand.
         wrist: if play.shifts() { 0.0 } else { desk.axis(KeyCode::KeyX, KeyCode::KeyZ) },
-        // The pointer runs the boom, except against a hold on the island.
-        reach: if play.assist.is_some() && play.game.arm.bite.is_none() { 0.0 } else { desk.axis(KeyCode::KeyR, KeyCode::KeyF) },
+        reach: desk.axis(KeyCode::KeyR, KeyCode::KeyF),
     };
 }
 

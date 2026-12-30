@@ -2,17 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use crate::game::events::BotEvent::{BotAnswered, Loaded, MetBot, SetUp};
-use crate::game::events::FlockEvent::{Followed, Herded};
-use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Floored, Gifted, Handed, Met, Peered, PutOut, Righted, Showed};
-use crate::game::events::FootballEvent::{Returned, Scored};
-use crate::game::events::OttersEvent::Came;
-use crate::game::events::ShoppingEvent::Saved;
-use crate::game::events::UmbrellaEvent;
+use crate::game::events::BotEvent::{BotAnswered, MetBot};
+use crate::game::events::FlockEvent::Herded;
+use crate::game::events::PeopleEvent::{Answered, Gifted};
 use super::{Event, Game};
 use crate::cargo::ItemKind;
 use crate::island;
-use crate::people::{self, Answer, Shown};
+use crate::people::{self, Answer, Plight};
 use crate::rover::STEP;
 use crate::wear::{self, Gift};
 use glam::Vec3;
@@ -24,54 +20,19 @@ impl Game {
         self.step_residents();
         self.receive_replies(encounters);
         self.step_flock(minute);
-        self.react(encounters);
     }
 
     fn step_residents(&mut self) {
-        self.face.step(STEP);
-        let shown = if let Some(sign) = self.face.showing() {
-            let item = self.in_question();
-            // Everybody knows where the jetty's battery goes.
-            let belongs = item.filter(|&i| self.items[i].kind == ItemKind::Battery).map(|_| {
-                let c = island::JETTY_CRADLE;
-                Vec3::new(c.x, self.world.height(c.x, c.y) + 0.3, c.y)
-            });
-            // And whose dinner tin or regular load it is, and where that person is just now.
-            let whose = item.and_then(|i| self.tin_for(i).or(self.bound_for(i).map(|(who, _)| who)));
-            // And which wall is waiting on boards: the village talks.
-            let hole = item.filter(|&i| self.items[i].kind == ItemKind::Boards).and_then(|_| self.wants_boards()).map(|h| self.holes[h]);
-            let belongs = belongs.or(hole.map(|h| h.sill(&self.world.obstacles[h.ob]) + Vec3::Y * 0.4));
-            let whose = whose.or(hole.and_then(|h| h.keeper));
-            let belongs = belongs.or(whose.map(|w| {
-                let p = &self.people[w];
-                let at = if p.outdoors() { p.pos } else { Vec3::new(p.door.x, self.world.height(p.door.x, p.door.y), p.door.y) };
-                at + Vec3::Y * p.build.height * 0.6
-            }));
-            // And the nearest post that works, for a rover running flat.
-            let here = glam::Vec2::new(self.rover.pos.x, self.rover.pos.z);
-            let live = |j: &usize| self.world.places[*j].charger || (self.world.places[*j].name == island::JETTY && self.jetty_power);
-            let post = (0..self.world.places.len())
-                .filter(|_| sign == crate::face::Sign::Low)
-                .filter(live)
-                .min_by(|&x, &y| self.world.places[x].pos.distance(here).total_cmp(&self.world.places[y].pos.distance(here)));
-            Some(Shown { found: &self.found, heard: &self.heard, sign, serial: self.face.serial, item, belongs, whose, post })
-        } else { None };
-        if let (Some(s), Some(bot)) = (shown, &mut self.bot)
-            && bot.read(&self.rover, s.sign, s.serial)
+        // What it is saying with its body, to anybody placed to see it.
+        let lit = self.rover.lamps(self.light()).0;
+        if let Some(gesture) = self.body.step(&self.rover, lit, self.lights_asked(), STEP)
+            && let Some(bot) = &mut self.bot
+            && bot.hailed(&self.rover, gesture)
         {
             self.events.push(Event::Bot(BotAnswered));
         }
-        // And what it is saying with its body, to anybody placed to see it.
-        let lit = self.rover.lamps(self.light()).0;
-        if let Some(gesture) = self.body.step(&self.rover, lit, self.lights_asked(), STEP) {
-            // Its own eyes crease for a moment: the driver sees it was a gesture.
-            self.face.glad = self.face.glad.max(1.0);
-            if let Some(bot) = &mut self.bot
-                && bot.hailed(&self.rover, gesture)
-            {
-                self.events.push(Event::Bot(BotAnswered));
-            }
-        }
+        let gesture = self.body.showing();
+        let plight = gesture.map(|_| self.plight());
         // Throttle on, wheels going round, and the machine going nowhere. It
         // lingers a while after the driver lets up, and is over once it rolls.
         let r = &self.rover;
@@ -98,8 +59,8 @@ impl Game {
             tasks: &self.tasks,
             sore: &self.sore,
             owed: &self.owed,
-            shown,
-            gesture: self.body.showing(),
+            plight,
+            gesture,
             world: &self.world,
             rover: &mut self.rover,
             arm: &mut self.arm,
@@ -108,10 +69,39 @@ impl Game {
             over: self.over,
             bogged: self.bogged,
             sights: &self.open_sights,
-            found: &self.found,
         };
         people::step(&mut self.people, &mut self.errands, around, STEP, &mut self.events);
         self.work_walls(STEP);
+    }
+
+    /// What anybody beside the rover can tell about it by looking.
+    fn plight(&self) -> Plight {
+        let item = self.in_question();
+        // Everybody knows where the jetty's battery goes.
+        let belongs = item.filter(|&i| self.items[i].kind == ItemKind::Battery).map(|_| {
+            let c = island::JETTY_CRADLE;
+            Vec3::new(c.x, self.world.height(c.x, c.y) + 0.3, c.y)
+        });
+        // And whose dinner tin or regular load it is, and where that person is just now.
+        let whose = item.and_then(|i| self.tin_for(i).or(self.bound_for(i).map(|(who, _)| who)));
+        // And which wall is waiting on boards: the village talks.
+        let hole = item.filter(|&i| self.items[i].kind == ItemKind::Boards).and_then(|_| self.wants_boards()).map(|h| self.holes[h]);
+        let belongs = belongs.or(hole.map(|h| h.sill(&self.world.obstacles[h.ob]) + Vec3::Y * 0.4));
+        let whose = whose.or(hole.and_then(|h| h.keeper));
+        let belongs = belongs.or(whose.map(|w| {
+            let p = &self.people[w];
+            let at = if p.outdoors() { p.pos } else { Vec3::new(p.door.x, self.world.height(p.door.x, p.door.y), p.door.y) };
+            at + Vec3::Y * p.build.height * 0.6
+        }));
+        // And the nearest post that works, for a rover running flat.
+        let flat = self.rover.charge() < people::LOW && !self.rover.flooded && !self.charging;
+        let here = glam::Vec2::new(self.rover.pos.x, self.rover.pos.z);
+        let live = |j: &usize| self.world.places[*j].charger || (self.world.places[*j].name == island::JETTY && self.jetty_power);
+        let post = (0..self.world.places.len())
+            .filter(|_| flat)
+            .filter(live)
+            .min_by(|&x, &y| self.world.places[x].pos.distance(here).total_cmp(&self.world.places[y].pos.distance(here)));
+        Plight { flat, item, belongs, whose, post }
     }
 
     fn step_kickabouts(&mut self) {
@@ -130,7 +120,7 @@ impl Game {
         let mut given = false;
         for event in &self.events[start..] {
             match *event {
-                Event::People(Answered(_, Answer::Directions(j) | Answer::Post(j))) => self.heard[j] = true,
+                Event::People(Answered(_, Answer::Post(j))) => self.heard[j] = true,
                 Event::People(Gifted(who)) => {
                     if let Some(what) = self.owed.iter().find(|(w, _)| *w == who).map(|(_, k)| *k).filter(|&k| !self.wear.has(k)) {
                         self.wear.gifts.push(Gift { what, t: self.clock });
@@ -148,39 +138,15 @@ impl Game {
     fn step_flock(&mut self, minute: f32) {
         let start = self.events.len();
         if let Some(flock) = &mut self.flock {
-            let hit = match &mut self.bot {
+            match &mut self.bot {
                 Some(bot) => flock.step(&self.world, &mut [&mut self.rover, &mut bot.rover], &self.people, minute, STEP, &mut self.events),
                 None => flock.step(&self.world, &mut [&mut self.rover], &self.people, minute, STEP, &mut self.events),
             };
-            if hit {
-                self.face.wince = 1.2;
-            }
             // Sorrel sees one of hers brought back.
             if self.events[start..].iter().any(|e| matches!(e, Event::Flock(Herded(_))))
                 && let Some(p) = self.people.get_mut(island::SORREL).filter(|p| p.outdoors() && p.pos.distance(self.rover.pos) < 70.0)
             {
                 p.wave = 2.5;
-            }
-        }
-    }
-
-    fn react(&mut self, start: usize) {
-        for event in &self.events[start..] {
-            match event {
-                Event::People(Handed(..) | Righted(_) | Met(_) | Gifted(_) | Charged(_) | Peered(_) | Showed(..) | Answered(_, Answer::Wave | Answer::Nod | Answer::Charge))
-                | Event::Bot(BotAnswered)
-                | Event::Otters(Came)
-                | Event::Football(Returned(_) | Scored(_, true, _))
-                | Event::Shopping(Saved(..))
-                | Event::Umbrella(UmbrellaEvent::Saved(..) | UmbrellaEvent::Sheltered(_))
-                | Event::Flock(Herded(_) | Followed) => self.face.glad = 2.5,
-                Event::Bot(Loaded(..) | SetUp(_)) => {
-                    if let Some(bot) = &mut self.bot {
-                        bot.glad = 2.5;
-                    }
-                }
-                Event::People(Bumped(_) | Floored(_) | PutOut(..) | Answered(_, Answer::Blame)) => self.face.wince = 1.2,
-                _ => {}
             }
         }
     }
@@ -211,10 +177,8 @@ impl Game {
 
     pub(super) fn step_otters(&mut self) {
         let Some(otters) = &mut self.otters else { return };
-        let start = self.events.len();
         let night = super::sun_height((self.clock.rem_euclid(super::DAY) / 60.0) as f32) < super::DUSK;
         otters.step(&self.world, &self.rover, self.body.showing(), night, STEP, &mut self.events);
-        self.react(start);
     }
 
     /// Work out who has a keepsake for the rover that it does not wear yet.

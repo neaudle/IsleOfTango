@@ -13,7 +13,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "look" => look(play, cmd),
         "cinema" => cinema(play, cmd),
         "glance" | "damping" | "wipe" => glance(play, cmd),
-        "clawcam" if play.cam == CamMode::Chase && play.assist.is_none() => {
+        "clawcam" if play.cam == CamMode::Chase => {
             play.chase.close = !play.chase.close;
             Ok(("Toggled claw view.".into(), 0.6))
         }
@@ -136,7 +136,7 @@ fn cinema(play: &mut Play, cmd: &Cmd) -> Reply {
 
 fn glance(play: &mut Play, cmd: &Cmd) -> Reply {
     let chase = play.cam == CamMode::Chase && cmd.verb == "glance";
-    if (!chase && play.cam != CamMode::Mount) || play.assist.is_some() {
+    if !chase && play.cam != CamMode::Mount {
         return Err("use cam mount first".into());
     }
     if cmd.verb == "wipe" {
@@ -171,7 +171,6 @@ fn cam(play: &mut Play, cmd: &Cmd) -> Reply {
         Some("free") => CamMode::Free,
         _ => return Err("cam takes chase, mount or free".into()),
     };
-    play.assist = None;
     Ok((format!("Camera: {:?}.", play.cam), 0.5))
 }
 

@@ -638,7 +638,7 @@ pub fn tub(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, spe
 /// The nose: a pressed steel cowl off the old frame, with the radio and the
 /// air tank under it. The top is clear, so a load can lie over it when no
 /// crane is bolted there. A tube guard stands round it where the
-/// nose of the body box is, and the plate in the middle holds the screen.
+/// nose of the body box is.
 pub fn bay(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, spec: &RoverSpec, look: &Look) {
     let (h, o) = (spec.body_half, spec.body_offset);
     let (top, deck) = (o.y + h.y, floor(spec) + DECK);

@@ -20,7 +20,6 @@ pub(super) fn things(world: &World) -> Vec<Item> {
         floor(ItemKind::MainPack, 0.85, 0.1, 0.4).tagged("kit-battery"),
         floor(ItemKind::Crane, 0.95, 0.62, 0.15).tagged("kit-crane"),
         floor(ItemKind::LidRack, 1.35, -0.3, 0.0).tagged("kit-rack"),
-        floor(ItemKind::NoseScreen, -0.9, 1.0, -0.3).tagged("kit-screen"),
         floor(ItemKind::LampBar, 0.95, 1.15, 0.1).tagged("kit-lamps"),
         counter(ItemKind::Pennant, -0.55).tagged("pennant-orange"),
         counter(ItemKind::Pennant, 0.5).tagged("pennant-blue"),

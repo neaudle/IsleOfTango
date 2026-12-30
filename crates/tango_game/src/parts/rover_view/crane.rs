@@ -5,6 +5,7 @@
 //! The little salvage crane. Dimensions on the castings are in millimetres.
 //! One vertex-painted mesh per moving piece, including the folded cargo version.
 use super::*;
+use bevy::asset::RenderAssetUsages;
 use bevy::mesh::PrimitiveTopology;
 use std::f32::consts::TAU;
 use tango_core::arm::{Arm, ArmSpec};

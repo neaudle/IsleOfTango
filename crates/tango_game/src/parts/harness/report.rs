@@ -70,7 +70,6 @@ fn pad(play: &Play) -> Value {
     json!({
         "in_hand": play.pad.active,
         "chart": play.pad.chart.map(|p| p.to_array()),
-        "aiming": play.assist.as_ref().map(|a| a.cursor.to_array()),
         "manual_arm": play.mouse_arm,
         "holding_kmh": play.cruise.as_ref().filter(|c| c.kmh().is_some()).map(|c| c.display()),
         "holding_throttle": play.cruise.as_ref().filter(|c| c.kmh().is_none()).map(|c| c.display()),
@@ -311,7 +310,6 @@ fn people(play: &Play) -> Value {
 fn face(play: &Play) -> Value {
     let game = &play.game;
     json!({
-        "sign": format!("{:?}", game.face.sign), "read": game.face.showing().is_some(), "mood": format!("{:?}", game.mood()),
         "about": game.in_question().map(|i| game.items[i].kind.name()),
         // What its body last said (Nod, Wiggle or Flash) and how many seconds ago.
         "gesture": game.body.last().map(|(g, ago)| json!({"made": format!("{g:?}"), "seconds_ago": ago})),
@@ -331,7 +329,7 @@ fn auklet(play: &Play) -> Value {
     json!(game.bot.as_ref().map(|b| json!({
         "leg": format!("{:?}", b.leg), "position": [b.rover.pos.x, b.rover.pos.y, b.rover.pos.z], "speed_kmh": b.rover.vel.length() * 3.6,
         "upright": !b.rover.tipped(), "flooded": b.rover.flooded, "battery": b.rover.charge(), "metres_away": b.rover.pos.distance(r.pos),
-        "met": b.met, "sign": b.sign.map(|(s, _)| format!("{s:?}")), "mood": format!("{:?}", b.mood(game.clock / tango_core::game::TIME_RATE)),
+        "met": b.met, "answering": b.hail > 0.0,
         "rack": game.items.iter().filter(|it| b.carries(it)).map(|it| it.kind.name()).collect::<Vec<_>>(),
     })))
 }

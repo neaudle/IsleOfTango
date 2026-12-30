@@ -286,10 +286,11 @@ fn a_load_on_the_lid_or_no_post_stops_the_work() {
     assert!(game.bench_put(rack, Spot::Ground).is_err());
     assert!(game.bench_put(tagged(&game, "kit-crane"), end(&game, Fitting::Crane, End::Tail)).is_err());
     assert!(game.bench_put(tagged(&game, "kit-lamps"), Spot::Ground).is_ok(), "the lamps are not in its way");
+    let mut game = yard();
     game.place_rover(Vec2::new(2400.0, 2200.0), 0.0);
     run(&mut game, 1.0);
-    assert!(game.bench_put(tagged(&game, "kit-screen"), Spot::Ground).is_err());
-    assert!(game.kit.has(Fitting::Screen));
+    assert!(game.bench_put(tagged(&game, "kit-lamps"), Spot::Ground).is_err());
+    assert!(game.kit.has(Fitting::Lamps));
 }
 
 #[test]

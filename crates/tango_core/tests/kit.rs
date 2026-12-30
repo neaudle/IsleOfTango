@@ -6,7 +6,6 @@
 
 use std::sync::{Arc, OnceLock};
 use tango_core::cargo::{self, Item, ItemKind};
-use tango_core::face::Sign;
 use tango_core::game::events::KitEvent;
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -67,7 +66,7 @@ fn a_stripped_cooler_does_without() {
     run(&mut game, Controls::default(), 1.0);
     assert_eq!(game.kit.fitted, RUNNING, "it keeps only what it runs on");
     let hall = game.world.plots.halls[0];
-    for tag in ["kit-rack", "kit-screen", "kit-lamps", "pennant-orange", "pennant-blue", "pennant-yellow"] {
+    for tag in ["kit-rack", "kit-lamps", "pennant-orange", "pennant-blue", "pennant-yellow"] {
         let it = &game.items[island::tagged(&game.items, tag).unwrap()];
         assert!(!it.carried && it.pos.distance(it.home.0) < 0.1, "{tag} is where the depot keeps it");
         assert!(hall.covers(it.pos.xz()), "{tag} is kept in the workshop");
@@ -76,13 +75,8 @@ fn a_stripped_cooler_does_without() {
     assert!(!game.rover.lamps(-1.0).0);
     game.toggle_lights();
     assert!(!game.rover.lamps(-1.0).0);
-    // No screen: nothing lit, and the dial does not hold a sign.
-    assert!(game.face_glyph().iter().all(|row| *row == 0));
-    game.face.turn(1);
-    run(&mut game, Controls::default(), 0.1);
-    assert_eq!(game.face.sign, Sign::Eyes);
     let card = inspect::card(&game, Subject::Rover);
-    assert!(card.now.iter().any(|l| l.contains("Not fitted: lid rack, nose screen, lamp bar, pennant")), "{:?}", card.now);
+    assert!(card.now.iter().any(|l| l.contains("Not fitted: lid rack, lamp bar, pennant")), "{:?}", card.now);
 }
 
 #[test]
@@ -132,17 +126,17 @@ fn one_pennant_at_a_time() {
 fn the_kit_is_kept_in_the_save() {
     let mut game = indoors();
     game.strip_kit();
-    game.fit(Fitting::Screen);
+    game.fit(Fitting::Lamps);
     let yellow = island::tagged(&game.items, "pennant-yellow").unwrap();
     run(&mut game, Controls::default(), 1.5);
     game.bench_put(yellow, Spot::On).unwrap();
     let text = game.save();
     let mut again = self::game();
     again.load(&text).unwrap();
-    assert!(again.kit.has(Fitting::Screen) && !again.kit.has(Fitting::Rack) && !again.kit.has(Fitting::Lamps));
+    assert!(again.kit.has(Fitting::Lamps) && !again.kit.has(Fitting::Rack));
     assert_eq!(again.kit.pennant(), Some("yellow"));
     assert!(again.items[yellow].carried);
-    assert!(!again.rover.spec.rails && !again.rover.spec.headlamps);
+    assert!(!again.rover.spec.rails && again.rover.spec.headlamps);
     let rack = island::tagged(&again.items, "kit-rack").unwrap();
     assert!(!again.items[rack].carried && again.items[rack].kind == ItemKind::LidRack);
 }
@@ -162,7 +156,7 @@ fn reach(game: &mut Game, target: Vec3) -> bool {
 #[test]
 fn a_part_dropped_on_the_lid_is_only_cargo() {
     // Even parked at the post, where the spanners would put it on.
-    for tag in ["kit-rack", "kit-screen", "kit-lamps", "pennant-blue", "kit-winch", "kit-blower", "kit-pack"] {
+    for tag in ["kit-rack", "kit-lamps", "pennant-blue", "kit-winch", "kit-blower", "kit-pack"] {
         let mut game = game();
         game.strip_kit();
         let i = set_on_lid(&mut game, tag);

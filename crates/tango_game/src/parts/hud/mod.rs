@@ -20,7 +20,6 @@ mod loom;
 mod map;
 mod menu;
 mod osd;
-mod pointer;
 mod signal;
 mod speech;
 mod cinema;
@@ -37,7 +36,6 @@ pub(crate) use map::{chart_focus, pin_at};
 use map::{Sheets, map_panel, mini_map};
 use menu::menu_panel;
 use osd::osd;
-use pointer::pointer;
 use cinema::show_cinema;
 
 use crate::{Panel, Play};
@@ -101,19 +99,12 @@ pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
     osd(ctx, play);
     osd::menu::menu(ctx, play);
     instrument(ctx, play);
-    controls(ctx, play);
 }
 
 /// The panels made of buttons.
 pub(crate) fn panels(ctx: &egui::Context, play: &mut Play) {
     hand::walk(ctx, play);
     menu_panel(ctx, play)
-}
-
-fn controls(ctx: &egui::Context, play: &Play) {
-    if let Some(a) = &play.assist && play.panel == Panel::None && !play.paused {
-        pointer(ctx, &play.game, a, &play.pad);
-    }
 }
 
 fn draw(
@@ -146,7 +137,7 @@ fn draw(
         });
         closer(ctx, &play.game, subject, mark, &play.pad, inspecting);
     }
-    if play.cam == crate::CamMode::Mount && play.assist.is_none() && play.shot.is_none() {
+    if play.cam == crate::CamMode::Mount && play.shot.is_none() {
         let rover = &play.game.rover;
         signal::noise(ctx, rover.hum, play.supply.time());
         signal::signal(ctx, rover.fed(tango_core::loom::Wire::Camera), play.supply.time());
@@ -184,8 +175,7 @@ fn draw(
             bench(ctx, &play);
         }
     }
-    if !inspecting { controls(ctx, &play); }
-    let mini = play.bench.is_none() && !inspecting && play.minimap && play.look.is_none() && play.assist.is_none()
+    let mini = play.bench.is_none() && !inspecting && play.minimap && play.look.is_none()
         && matches!(play.cam, crate::CamMode::Mount | crate::CamMode::Chase);
     let timer = play.wait_until.map(|end| {
         let stop = if play.pad.active { "Steer" } else { "Tap a key" };

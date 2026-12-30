@@ -39,7 +39,6 @@ pub enum Tool {
     Blower,
     Locks,
     Generator,
-    Sign,
     Hitch,
     View,
     ClawView,
@@ -58,17 +57,17 @@ pub enum Tool {
 
 /// Three sockets per row. Settings store names so regrouping the rows
 /// preserves shortcuts. The two camera-specific tools share one socket.
-pub const ALL: [Tool; 25] = {
+pub const ALL: [Tool; 24] = {
     use Tool::*;
     [
         Drive, Speed, Lamps,
-        Crane, Sign, Tow,
+        Crane, Tow, Winch,
         Gears, Locks, Tyres,
-        Generator, Blower, Winch,
+        Generator, Blower, Hitch,
         View, Zoom, ClawView,
         Map, MiniMap, Inspect,
         Cinema, Fly, Drone,
-        Time, Spanners, Hitch,
+        Time, Spanners,
         Lens, // Alternate for ClawView, always last.
     ]
 };
@@ -202,7 +201,6 @@ impl Tool {
             Tool::Blower => "blower",
             Tool::Locks => "locks",
             Tool::Generator => "generator",
-            Tool::Sign => "sign",
             Tool::Hitch => "hitch",
             Tool::View => "view",
             Tool::ClawView => "clawview",
@@ -233,7 +231,6 @@ impl Tool {
             Tool::Blower => "BLOWER",
             Tool::Locks => "DIFF LOCKS",
             Tool::Generator => "GENERATOR",
-            Tool::Sign => "NOSE SIGN",
             Tool::Hitch => "HITCH",
             Tool::View => "CAMERA",
             Tool::ClawView => "CLAW VIEW",
@@ -257,13 +254,12 @@ impl Tool {
             Tool::Speed => "Holds throttle. Minus sets speed, plus resumes a higher setting. Then adjust speed. Brake to cancel.",
             Tool::Gears => "Low pulls, high runs. It minds itself while the crane is in hand.",
             Tool::Lamps => "Lights the road ahead.",
-            Tool::Crane => "Chompy fetches what you look at. Or point the claw, or swing it by hand.",
+            Tool::Crane => "Chompy fetches what you look at. Or work it by hand.",
             Tool::Winch => "Throws the hook the way you are looking, then winds on it.",
             Tool::Tyres => "Soft floats on mud and sand. Hard rolls easily on the road.",
             Tool::Blower => "Cools the drive. On auto it cuts in by itself when the drive is hot.",
             Tool::Locks => "Hold each driven pair together once neither is spinning wildly. On auto they go in with crawl.",
             Tool::Generator => "Burns petrol to charge the battery, standing or driving. Low is quiet. Full gives more than twice as much, and half a village hears it.",
-            Tool::Sign => "What the screen on the nose shows whoever is in front.",
             Tool::Hitch => "The pin of the tail hook.",
             Tool::View => "From behind the rover, or from the camera on its nose.",
             Tool::ClawView => "Behind the rover, but close in on the claw.",
@@ -305,11 +301,9 @@ impl Tool {
             Tool::Blower => game.kit.has(Fitting::Blower),
             Tool::Locks => game.kit.has(Fitting::Locks),
             Tool::Generator => game.kit.has(Fitting::Generator),
-            Tool::Sign => game.kit.has(Fitting::Screen),
             Tool::Hitch => game.towing().is_some() || tango_core::wagon::Hitch::in_reach(&game.rover, &game.items).is_some(),
-            Tool::ClawView => play.cam == CamMode::Chase && play.assist.is_none() && game.arm.foot.is_some(),
-            Tool::Lens => play.cam == CamMode::Mount && play.assist.is_none(),
-            Tool::Zoom => play.assist.is_none(),
+            Tool::ClawView => play.cam == CamMode::Chase && game.arm.foot.is_some(),
+            Tool::Lens => play.cam == CamMode::Mount,
             Tool::Spanners => game.at_post(),
             Tool::Time => game.parked(),
             _ => true,
@@ -335,7 +329,6 @@ impl Tool {
             Tool::Gears => format!("{}", rover.gears.gear + 1),
             Tool::Lamps if dead && game.lights_asked() => return ("NO POWER".into(), true),
             Tool::Lamps => on(game.lights_asked()),
-            Tool::Crane if play.assist.is_some() => "POINT".into(),
             Tool::Crane => if play.mouse_arm { "BY HAND" } else if play.chomping() { "CHOMPY" } else { "AT REST" }.into(),
             Tool::Winch if dead => return ("NO POWER".into(), true),
             Tool::Winch => match (game.winch.hook, game.winch.lever) {
@@ -364,16 +357,6 @@ impl Tool {
                     _ => engine.lever().name(),
                 }.into()
             }
-            Tool::Sign => {
-                use tango_core::face::Sign;
-                match game.face.sign {
-                    Sign::Eyes => "EYES",
-                    Sign::Hello => "HELLO",
-                    Sign::Thanks => "THANKS",
-                    Sign::Ask => "WHOSE?",
-                    Sign::Low => "LOW",
-                }.into()
-            }
             Tool::Hitch => if game.towing().is_some() { "WAGON ON" } else { "IN REACH" }.into(),
             Tool::View => if play.cam == CamMode::Mount { "NOSE" } else { "CHASE" }.into(),
             Tool::ClawView => on(play.chase.close),
@@ -396,7 +379,7 @@ impl Tool {
         match self {
             Tool::Speed => play.cruise.is_some(),
             Tool::Winch => !play.game.winch.stowed(),
-            _ => matches!(self, Tool::Drive | Tool::Gears | Tool::Lamps | Tool::Tyres | Tool::Blower | Tool::Locks | Tool::Generator |Tool::Sign | Tool::Zoom | Tool::MiniMap | Tool::Time),
+            _ => matches!(self, Tool::Drive | Tool::Gears | Tool::Lamps | Tool::Tyres | Tool::Blower | Tool::Locks | Tool::Generator | Tool::Zoom | Tool::MiniMap | Tool::Time),
         }
     }
 
@@ -494,7 +477,6 @@ impl Tool {
                 let engine = &mut play.game.rover.engine;
                 engine.set(if engine.lever() == Notch::Full { Notch::Off } else { engine.lever().notch(1) });
             }
-            Tool::Sign => play.pad.tap(KeyCode::KeyE),
             Tool::Hitch => play.pad.tap(KeyCode::Enter),
             Tool::View => play.pad.tap(KeyCode::KeyV),
             Tool::ClawView => play.pad.click(MouseButton::Middle),
@@ -541,7 +523,6 @@ impl Tool {
                 let engine = &mut play.game.rover.engine;
                 engine.set(engine.lever().notch(way));
             }
-            Tool::Sign => play.pad.tap(if up { KeyCode::KeyE } else { KeyCode::KeyG }),
             Tool::Zoom => play.osd.scroll += way as f32,
             Tool::MiniMap if play.minimap != up => play.toggle_minimap(),
             Tool::Time => play.pad.passing = up,
@@ -559,7 +540,6 @@ impl Tool {
             Tool::Crane => KeyQ,
             Tool::Winch => Digit2,
             Tool::Tyres => KeyB,
-            Tool::Sign => KeyE,
             Tool::Hitch => return None,
             Tool::View => KeyV,
             Tool::Lens => KeyK,
@@ -690,12 +670,8 @@ pub fn at_the_wheel(play: &Play) -> bool {
 
 /// The crane has this button while it is in hand, whatever the player has put there.
 fn cranes(play: &Play, b: Btn) -> bool {
-    let (aiming, bite) = (play.assist.is_some(), play.game.arm.bite.is_some());
-    match b {
-        Btn::Lb | Btn::Rb => aiming || bite || play.mouse_arm || (play.chomping() && play.game.arm.held.is_some()),
-        Btn::R3 => aiming,
-        _ => false,
-    }
+    let arm = &play.game.arm;
+    matches!(b, Btn::Lb | Btn::Rb) && (arm.bite.is_some() || play.mouse_arm || (play.chomping() && arm.held.is_some()))
 }
 
 fn stop_repeat(play: &mut Play) {
@@ -812,7 +788,7 @@ pub fn press(play: &mut Play, b: Btn) -> Option<Act> {
         }
     } else if arrow {
         // By hand, the crane turns its claw with these two.
-        if matches!(b, Btn::Left | Btn::Right) && play.mouse_arm && play.assist.is_none() {
+        if matches!(b, Btn::Left | Btn::Right) && play.mouse_arm {
             return None;
         }
         open(play);

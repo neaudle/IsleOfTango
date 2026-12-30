@@ -90,6 +90,18 @@ fn new_game() -> Game {
     Game::in_world(shared_island(), tango_core::island::START, tango_core::island::START_HEADING)
 }
 
+/// Wag the front wheels at whoever is by, as a driver would, and watch for
+/// `seconds` from the first swing.
+fn wiggle(game: &mut Game, seconds: f32) -> Vec<tango_core::game::Event> {
+    let mut seen = Vec::new();
+    for tick in 0..(seconds * 60.0) as usize {
+        let input = tango_core::gesture::Gesture::Wiggle.hands(tick as f32 / 60.0).unwrap_or_default();
+        game.tick(&input, 1.0 / 60.0);
+        seen.append(&mut game.events);
+    }
+    seen
+}
+
 /// The same rover with its back wheels driven as well, for checks of what
 /// four pulling wheels can do and not of the drive itself (`drivetrain.rs`).
 fn all_wheels(mut game: Game) -> Game {

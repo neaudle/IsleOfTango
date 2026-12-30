@@ -14,7 +14,6 @@ pub mod chompy;
 pub mod drift;
 pub mod drone;
 pub mod engine;
-pub mod face;
 pub mod ferry;
 pub mod flock;
 pub mod frame;

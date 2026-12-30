@@ -226,7 +226,7 @@ impl Play {
         self.hang_up();
         self.cam = crate::CamMode::Chase;
         self.last_speed = None;
-        (self.assist, self.look, self.shot, self.cruise, self.driver, self.acting) = (None, None, None, None, None, None);
+        (self.look, self.shot, self.cruise, self.driver, self.acting) = (None, None, None, None, None);
         (self.reach, self.wait_until, self.pin) = (None, None, None);
         self.mouse_arm = false;
         self.held = Default::default();

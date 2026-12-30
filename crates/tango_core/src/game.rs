@@ -32,7 +32,6 @@ use crate::game::events::CargoEvent::{PickedUp, Released, Took};
 use crate::game::events::MotionEvent::Recovered;
 use crate::arm::Arm;
 use crate::cargo::{Item, ItemKind};
-use crate::face::{self, Face, Glyph, Mood, Sign};
 use crate::ferry::Ferry;
 use crate::island;
 use crate::people::{self, Chore, Errand, Resident, Spot, Stage};
@@ -98,8 +97,6 @@ macro_rules! sections {
             landing: Option<Vec2>,
             pub charging: bool,
             pub events: Vec<Event>,
-            /// The screen on the rover's nose.
-            pub face: Face,
             /// What the rover is saying with its body and its lamps.
             pub body: crate::gesture::Body,
             pub tins: Vec<Tin>,
@@ -212,7 +209,6 @@ macro_rules! sections {
                     landing: None,
                     charging: false,
                     events: Vec::new(),
-                    face: Face::default(),
                     body: Default::default(),
                     jetty_power: false,
                     riding: false,
@@ -289,55 +285,12 @@ impl Game {
         dropped
     }
 
-    /// What a question on the screen would be about: the first thing aboard
-    /// that somebody is still without.
+    /// The first thing aboard that somebody is still without.
     pub fn in_question(&self) -> Option<usize> {
         let unsettled = |i: &usize| {
             self.addressed(*i).is_some() || self.tin_for(*i).is_some() || self.runs.of(*i).is_some_and(|r| r.packed) || (self.items[*i].kind == ItemKind::Battery && !self.jetty_power) || (self.items[*i].kind == ItemKind::Boards && self.wants_boards().is_some())
         };
         (0..self.items.len()).filter(|&i| self.aboard(i)).find(unsettled)
-    }
-
-    /// How the machine is getting on, for its eyes.
-    pub fn mood(&self) -> Mood {
-        let r = &self.rover;
-        let real = self.clock / TIME_RATE;
-        if r.flooded {
-            Mood::Out
-        } else if r.tipped() {
-            Mood::Dizzy
-        } else if self.face.wince > 0.0 || self.arm.strain > 0.9 {
-            Mood::Wince
-        } else if self.face.glad > 0.0 {
-            Mood::Glad
-        } else if r.battery_wh <= 0.0 || self.charging {
-            Mood::Drowsy
-        } else if real.rem_euclid(4.3) < 0.13 {
-            Mood::Blink
-        } else {
-            Mood::Calm
-        }
-    }
-
-    /// The lamps lit on the screen right now, as somebody facing it sees them.
-    pub fn face_glyph(&self) -> Glyph {
-        if !self.kit.has(crate::kit::Fitting::Screen) {
-            return Glyph::default();
-        }
-        if self.face.sign != Sign::Eyes {
-            return face::sign_glyph(self.face.sign);
-        }
-        // The eyes go to whoever is standing nearest in front.
-        let r = &self.rover;
-        let look = self
-            .people
-            .iter()
-            .filter(|p| p.outdoors())
-            .map(|p| r.rot.inverse() * (p.pos - r.pos))
-            .filter(|local| local.z < -0.3 && local.length() < people::READ_RANGE)
-            .min_by(|a, b| a.length().total_cmp(&b.length()))
-            .map_or(0, |local| if local.x.abs() < 0.35 * local.z.abs() { 0 } else { -local.x.signum() as i32 });
-        face::eyes(self.mood(), look)
     }
 
     pub fn parked(&self) -> bool {

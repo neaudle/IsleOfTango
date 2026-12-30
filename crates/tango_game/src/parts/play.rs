@@ -7,7 +7,7 @@
 //! all work through this, so they cannot disagree about what a press does.
 
 use crate::settings::Settings;
-use crate::{assist, chase, hud, mount, spray, storage};
+use crate::{chase, hud, mount, spray, storage};
 use bevy::prelude::*;
 use std::sync::Arc;
 use tango_core::game::{Driver, Game};
@@ -83,7 +83,7 @@ pub struct Play {
     pub mount: mount::Mount,
     pub chase: chase::Chase,
     pub flight: crate::piloting::Flight,
-    /// Outside pointer assist, route mouse motion to the boom instead of the view.
+    /// The crane is worked by hand: mouse motion goes to the boom instead of the view.
     pub mouse_arm: bool,
     pub supply: hud::Supply,
     /// The controller, if the player has one in their hands.
@@ -141,7 +141,6 @@ pub struct Play {
     pub reach: Option<Vec3>,
     /// What Chompy is being pointed at, when nobody is working the arm.
     pub chomp: crate::chomp::Chomp,
-    pub assist: Option<assist::Assist>,
     /// Cinema Tango's director. It keeps its subject while the set is off.
     pub cinema: Option<tango_core::cinema::Director>,
     /// The spanners are out at a charging post: which row of the list they
@@ -210,7 +209,6 @@ impl Play {
             age: 0.0,
             reach: None,
             chomp: Default::default(),
-            assist: None,
             cinema: None,
             bench: None,
             hand: Default::default(),
@@ -240,20 +238,17 @@ impl Play {
         self.banner = Some((label.into(), 1.6));
     }
 
-    pub fn toggle_assist(&mut self) {
+    /// Take the crane in hand, or give it back to Chompy.
+    pub fn toggle_arm(&mut self) {
         self.reach = None;
         self.held.reach = 0.0;
-        if self.assist.is_none() && self.game.arm.foot.is_none() {
+        self.mouse_arm = !self.mouse_arm && self.game.arm.foot.is_some();
+        if self.game.arm.foot.is_none() {
             self.say("NO CRANE ON  bolt it back on at a charging post");
-            return;
         }
-        self.assist = self.assist.is_none().then(assist::Assist::default);
     }
 
     pub fn claw(&mut self, close: bool) -> Option<usize> {
-        if let Some(a) = &mut self.assist {
-            a.active = false;
-        }
         if close {
             self.game.claw_close()
         } else {
@@ -268,12 +263,12 @@ impl Play {
 
     pub fn pick(&self, eye: Vec3, ray: Vec3) -> Option<tango_core::inspect::Subject> {
         tango_core::inspect::rank(&self.game, eye, ray, self.look_range()).into_iter()
-            .find(|s| self.cam != CamMode::Mount || self.assist.is_some() || *s != tango_core::inspect::Subject::Rover)
+            .find(|s| self.cam != CamMode::Mount || *s != tango_core::inspect::Subject::Rover)
     }
 
     /// A tap opens the card under the sight or puts the current card away.
     pub fn look_closer(&mut self) {
-        let (eye, forward) = self.assist.as_ref().map_or(self.view, |a| a.ray(&self.game));
+        let (eye, forward) = self.view;
         if self.look.is_none() {
             self.look = self.pick(eye, forward);
         } else {
@@ -288,7 +283,6 @@ impl Play {
             return;
         }
         self.cam = CamMode::Cinema;
-        self.assist = None;
         self.mount.release();
         self.held = Controls::default();
         match &mut self.cinema {
@@ -478,7 +472,7 @@ impl Play {
 
     pub fn can_wait(&self) -> bool {
         self.game.parked() && self.driver.is_none() && self.acting.is_none()
-            && self.reach.is_none() && self.assist.is_none() && self.bench.is_none()
+            && self.reach.is_none() && self.bench.is_none()
     }
 
     /// Back a page, or out of the menu. The title has nothing behind it.
@@ -643,12 +637,7 @@ fn drive(play: &mut Play, spray: &mut spray::Spray, dt: f32) {
             input = hands.unwrap_or(input);
             play.acting = (hands.is_some() || (gesture == Gesture::Flash && t < 0.25)).then_some((gesture, t + dt));
         }
-        if let Some(a) = &play.assist {
-            // Once anchored the driver works the boom directly with F/R.
-            if play.game.arm.bite.is_none() {
-                input.reach = a.control(&mut play.game);
-            }
-        } else if let Some(target) = play.reach {
+        if let Some(target) = play.reach {
             match play.game.arm.steer_to(&play.game.rover, target) {
                 Some(boom) if !play.game.arm.at(&play.game.rover, target, 0.012) => input.reach = boom,
                 _ => play.reach = None,

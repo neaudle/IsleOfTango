@@ -449,7 +449,7 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Sprawled(_) => "On the ground, thinking about it.".into(),
         Doing::Rising(_) => "Getting up.".into(),
         Doing::Answering(_) if p.snub > 0.0 => "Turning their back on you.".into(),
-        Doing::Answering(_) => "Answering the screen on your nose.".into(),
+        Doing::Answering(_) => "Answering your rover.".into(),
         Doing::ToGift | Doing::Gifting(_) => "Fixing something of theirs onto your rover.".into(),
         Doing::ToCharge => "Bringing a crank pack over to your rover.".into(),
         Doing::Charging(_) => "Winding a crank pack down into your battery.".into(),
@@ -606,7 +606,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
             for g in &wear.gifts {
                 card.now.push(format!("{}: {}, {}.", cap(g.what.name()), game.people[g.what.who()].name, g.what.why()));
             }
-            card.about.push("An old logistics frame under an ice-box lid, with a claw where a handle used to be. It has no voice: the round screen on its nose does the talking.".into());
+            card.about.push("An old logistics frame under an ice-box lid, with a claw where a handle used to be. It has no voice: the wheels, the lamps and the claw do the talking.".into());
             let mut tally = Vec::new();
             let mut count = |n: usize, one: &str, many: &str| {
                 if n > 0 {
@@ -654,7 +654,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
             }
             card.now.push(doing(game, i));
             if !p.met {
-                card.about.push("Come up slowly and stop where they can see your screen.".into());
+                card.about.push("Come up slowly and stop where they can see you.".into());
             } else {
                 if p.sour() {
                     card.now.push(if p.lost_sleep() { "Has not forgiven you for that engine in the night." } else { "Has not forgiven your driving." }.into());

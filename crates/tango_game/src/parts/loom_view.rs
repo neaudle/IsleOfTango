@@ -83,7 +83,7 @@ fn leaves(wire: Wire, spec: &RoverSpec) -> Vec3 {
         c - Vec3::Y * (half.y - THICK)
     };
     match wire {
-        Wire::Camera => Fitting::Screen.room(spec).0,
+        Wire::Camera => spec.lens(),
         Wire::Lamps => Fitting::Lamps.room(spec).0,
         Wire::Blower => foot(Fitting::Blower),
         Wire::Pump => Fitting::Pump.room(spec).0,

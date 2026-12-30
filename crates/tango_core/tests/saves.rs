@@ -63,15 +63,25 @@ fn lost(was: &Value, now: &Value, path: &str, out: &mut Vec<String>) {
     }
 }
 
+/// Things these saves have that the island has since done away with. Nothing
+/// is left of them to compare; anything else missing is a fault.
+const RETIRED: [&str; 1] = ["kit-screen"];
+
 /// What `now` says, with its people, errands and things back in the order
 /// `was` counted them. The island's lists are free to change their order under a
 /// save; the story is the same one whoever is counted first.
 fn as_counted_by(was: &Value, now: &Value) -> Value {
     let named = |save: &Value, list: &str, name: &str| -> Vec<String> { save[list].as_array().unwrap().iter().map(|v| v[name].as_str().unwrap().to_string()).collect() };
+    // Whatever is said now of the thing that was `i`th then.
+    let same = |was: &Value, now: &Value, today: &[String], i: usize, n: &String| match today.iter().position(|t| t == n) {
+        Some(at) => now[at].clone(),
+        None if RETIRED.contains(&n.as_str()) => was[i].clone(),
+        None => panic!("{n} is gone"),
+    };
     let mut out = now.clone();
     let mut order = |list: &str, name: &str| {
         let (then, today) = (named(was, list, name), named(now, list, name));
-        out[list] = then.iter().map(|n| now[list][today.iter().position(|t| t == n).unwrap()].clone()).collect();
+        out[list] = then.iter().enumerate().map(|(i, n)| same(&was[list], &now[list], &today, i, n)).collect();
         Map::named(&today, then.len(), |n| then.iter().position(|t| t == n))
     };
     let (people, errands, items) = (order("people", "name"), order("errands", "key"), order("items", "tag"));
@@ -91,7 +101,7 @@ fn as_counted_by(was: &Value, now: &Value) -> Value {
     // What the ledger keeps for each thing goes with the thing.
     let (then, today) = (named(was, "items", "tag"), named(now, "items", "tag"));
     for kept in ["rides", "last"] {
-        out["ledger"][kept] = then.iter().map(|n| now["ledger"][kept][today.iter().position(|t| t == n).unwrap()].clone()).collect();
+        out["ledger"][kept] = then.iter().enumerate().map(|(i, n)| same(&was["ledger"][kept], &now["ledger"][kept], &today, i, n)).collect();
     }
     let entries: Vec<Entry> = serde_json::from_value(now["ledger"]["entries"].clone()).unwrap();
     let entries: Vec<Entry> = entries.iter().map(|e| Entry { deed: e.deed.moved(&back).unwrap(), ..*e }).collect();

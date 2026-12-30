@@ -48,7 +48,6 @@ impl Play {
         } else {
             self.game.drone.resume();
         }
-        self.assist = None;
         self.mouse_arm = false;
         self.reach = None;
         self.cruise = None;

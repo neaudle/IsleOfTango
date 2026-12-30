@@ -182,9 +182,6 @@ impl Game {
         let mut met = 0.0;
         if let Some(bot) = &mut self.bot {
             met = bot::collide(&mut self.rover, &mut bot.rover);
-            if met > 1.2 {
-                bot.wince = 1.0;
-            }
             let controls = bot.think(&self.world, minute, day, round, &self.rover, STEP);
             bot.rover.step(&self.world, &controls, STEP, bot_air);
             if !bot.rover.pos.is_finite() || !bot.rover.vel.is_finite() {
@@ -266,7 +263,6 @@ impl Game {
         if r.knock > 1.8 && self.knock_quiet <= 0.0 {
             self.events.push(Event::Motion(Knock(r.knock)));
             self.knock_quiet = 0.4;
-            self.face.wince = 0.8;
             if let Some(at) = r.knock_at
                 && self.wear.knock(&r.spec, at, r.knock, self.clock, r.pos.xz())
             {

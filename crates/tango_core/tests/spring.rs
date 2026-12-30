@@ -128,7 +128,7 @@ fn by_evening_there_is_company_and_everybody_gets_home() {
                 items: &mut game.items,
                 clock: game.clock,
                 over: 0.0,
-                shown: None,
+                plight: None,
                 gesture: None,
                 bot: None,
                 bot_over: 0.0,
@@ -138,7 +138,6 @@ fn by_evening_there_is_company_and_everybody_gets_home() {
                 sore: &[],
                 bogged: 0.0,
                 sights: &[],
-                found: &[],
             };
             people::step(&mut game.people, &mut game.errands, around, dt, &mut Vec::new());
             seen(game);

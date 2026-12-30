@@ -298,12 +298,13 @@ fn a_manual_gearbox_has_the_shoulders_until_the_crane_wants_them() {
     // With the crane in hand the shoulders are its own, and the box minds itself.
     with(&mut app, 60, |raw| raw.lt = 1.0);
     press(&mut app, Btn::Y);
-    assert!(play(&app).assist.is_some());
+    assert!(play(&app).mouse_arm);
     let gearbox = play(&app).game.rover.spec.gearbox;
     assert!(gears(&app).minds_itself(gearbox));
+    let boom = play(&app).game.arm.len;
     with(&mut app, 20, |raw| raw.set(Btn::Rb, true));
-    assert_ne!(play(&app).game.arm.wrist, wrist);
-    press(&mut app, Btn::Y);
+    assert!(play(&app).game.arm.len > boom);
+    with(&mut app, 2, |raw| raw.set(Btn::Rb, false));
     press(&mut app, Btn::Y);
     app.update();
     assert!(!gears(&app).minds_itself(gearbox) && play(&app).shifts());
@@ -434,7 +435,7 @@ fn put_the_lamps_on_a_button_use_it_and_move_it_again() {
     with(&mut app, 40, |raw| raw.rt = 0.4);
     let was = lit(&app);
     for (button, tool) in [(Btn::Down, Tool::Drive), (Btn::Right, Tool::Speed),
-        (Btn::Down, Tool::Sign), (Btn::Up, Tool::Speed), (Btn::Right, Tool::Lamps)] {
+        (Btn::Down, Tool::Tow), (Btn::Up, Tool::Speed), (Btn::Right, Tool::Lamps)] {
         press(&mut app, button);
         assert_eq!(play(&app).osd.at, tool);
         assert!(play(&app).held.throttle > 0.2);
@@ -467,10 +468,9 @@ fn put_the_lamps_on_a_button_use_it_and_move_it_again() {
     // The crane has the shoulders while it is in hand.
     press(&mut app, Btn::Y);
     press(&mut app, Btn::Rb);
-    assert!(play(&app).assist.is_some());
+    assert!(play(&app).mouse_arm);
     assert_ne!(lit(&app), was);
     assert_eq!(Tool::Lamps.cap(play(&app)), None, "and the menu does not say otherwise");
-    press(&mut app, Btn::Y);
     press(&mut app, Btn::Y);
     // Moved, it leaves the first button to what that was for.
     choose(&mut app, Tool::Lamps);
@@ -829,7 +829,7 @@ fn move_and_remove_the_crane_then_reopen_the_spanners_without_an_arm() {
     assert_eq!(play(&app).game.arm.foot, None);
     press(&mut app, Btn::B);
     press(&mut app, Btn::Y);
-    assert!(!play(&app).mouse_arm && play(&app).assist.is_none());
+    assert!(!play(&app).mouse_arm);
     choose(&mut app, Tool::Spanners);
     press(&mut app, Btn::A);
     assert_eq!(play(&app).bench, Some(0));

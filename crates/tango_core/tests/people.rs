@@ -72,7 +72,7 @@ fn everybody_keeps_their_own_day_without_the_rover() {
     let dt = 1.0 / 20.0;
     while game.clock < 28.5 * 3600.0 {
         game.clock += dt as f64 * 30.0;
-        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, shown: None, gesture: None, bot: None, bot_over: 0.0, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[], found: &[] };
+        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, bot: None, bot_over: 0.0, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[] };
         people::step(&mut game.people, &mut game.errands, around, dt, &mut events);
         for (i, p) in game.people.iter().enumerate() {
             if let Doing::At(act) = p.doing
@@ -331,44 +331,12 @@ fn answers(seen: &[Event]) -> Vec<(usize, people::Answer)> {
 }
 
 #[test]
-fn a_hello_on_the_screen_is_waved_back_by_whoever_can_see_the_glass() {
-    use tango_core::face::Sign;
-    let (mut game, tove) = face_up_to("Tove", Vec2::new(-4.0, 1.0), None);
-    // Clicking past a sign on the way to another says nothing.
-    game.face.turn(1);
-    run(&mut game, Controls::default(), 0.2);
-    game.face.turn(-1);
-    let seen = run(&mut game, Controls::default(), 2.0);
-    assert!(answers(&seen).is_empty(), "{seen:?}");
-    game.face.turn(1);
-    assert_eq!(game.face.sign, Sign::Hello);
-    // Whoever else is by may wave too.
-    let hers = |seen: &[Event]| answers(seen).into_iter().filter(|(who, _)| *who == tove).collect::<Vec<_>>();
-    let seen = run(&mut game, Controls::default(), 1.5);
-    assert_eq!(hers(&seen), vec![(tove, people::Answer::Wave)]);
-    assert!(game.people[tove].wave > 0.0 && matches!(game.people[tove].doing, Doing::Answering(_)));
-    // One wave for one hello, and then she goes back to the hull.
-    let seen = run(&mut game, Controls::default(), 12.0);
-    assert!(hers(&seen).is_empty(), "{seen:?}");
-    assert_eq!(game.face.sign, Sign::Eyes, "the sign does not stay up for ever");
-    assert!(matches!(game.people[tove].doing, Doing::At(_)), "{:?}", game.people[tove].doing);
-    // With its back to her there is nothing for her to read.
-    let behind = game.people[tove].at() + Vec2::new(-4.0, 1.0);
-    game.place_rover(behind, people::heading_to(Vec2::new(-4.0, 1.0)));
-    game.face.set(Sign::Hello);
-    let seen = run(&mut game, Controls::default(), 3.0);
-    assert!(hers(&seen).is_empty(), "{seen:?}");
-}
-
-#[test]
-fn asking_whose_a_lost_thing_is_gets_a_pointed_arm_or_a_shrug() {
-    use tango_core::face::Sign;
+fn hailed_with_a_lost_thing_aboard_they_give_a_pointed_arm_or_a_shrug() {
     // Ibuki's day never takes him near the depot yard: the lamp means nothing to him.
     let (mut game, ibuki) = face_up_to("Ibuki", Vec2::new(0.0, -4.0), Some(ItemKind::Lamp));
     let lamp = game.item_of(ItemKind::Lamp).unwrap();
     assert_eq!(game.in_question(), Some(lamp));
-    game.face.set(Sign::Ask);
-    let seen = run(&mut game, Controls::default(), 1.5);
+    let seen = crate::wiggle(&mut game, 1.5);
     assert_eq!(answers(&seen), vec![(ibuki, people::Answer::Shrug)]);
     let errand = game.errands.iter().position(|e| e.item == lamp).unwrap();
     assert!(game.errands[errand].told.is_none());
@@ -376,9 +344,9 @@ fn asking_whose_a_lost_thing_is_gets_a_pointed_arm_or_a_shrug() {
     // Tove works a stone's throw from the yard. She points up at it.
     let (mut game, tove) = face_up_to("Tove", Vec2::new(-4.0, 1.0), Some(ItemKind::Lamp));
     let maro = who(&game, "Maro");
-    game.face.set(Sign::Ask);
-    let seen = run(&mut game, Controls::default(), 2.2);
-    assert_eq!(answers(&seen), vec![(tove, people::Answer::Point)]);
+    let seen = crate::wiggle(&mut game, 2.2);
+    // Whoever else is by, and knows, points too.
+    assert!(answers(&seen).contains(&(tove, people::Answer::Point)), "{seen:?}");
     let p = &game.people[tove];
     let to_maro = (game.people[maro].at() - p.at()).normalize();
     assert!(p.arm_out() > 0.9, "her arm is not out: {:?}", p.doing);
@@ -395,8 +363,7 @@ fn asking_whose_a_lost_thing_is_gets_a_pointed_arm_or_a_shrug() {
 
     // Everybody knows where the jetty's battery goes.
     let (mut game, maro) = face_up_to("Maro", Vec2::new(-3.0, -3.0), Some(ItemKind::Battery));
-    game.face.set(Sign::Ask);
-    let seen = run(&mut game, Controls::default(), 2.2);
+    let seen = crate::wiggle(&mut game, 2.2);
     assert!(answers(&seen).contains(&(maro, people::Answer::Point)), "{seen:?}");
     let cradle = island::JETTY_CRADLE;
     assert!(game.people[maro].forward().xz().dot((cradle - game.people[maro].at()).normalize()) > 0.95);
@@ -404,24 +371,14 @@ fn asking_whose_a_lost_thing_is_gets_a_pointed_arm_or_a_shrug() {
 
 #[test]
 fn a_rover_running_flat_can_ask_for_a_charge_and_be_wound_one() {
-    use tango_core::face::Sign;
     use tango_core::game::events::PeopleEvent::Charged;
     use tango_core::ledger::Deed;
-    // With plenty in the battery the sign only gets the way to a post.
     let (mut game, ibuki) = face_up_to("Ibuki", Vec2::new(0.0, -4.0), None);
-    game.face.set(Sign::Low);
-    let seen = run(&mut game, Controls::default(), 2.2);
-    let [(_, people::Answer::Post(post))] = answers(&seen)[..] else { panic!("{:?}", answers(&seen)) };
-    assert!(game.world.places[post].charger && game.heard[post]);
-    let p = &game.people[ibuki];
-    assert!(p.arm_out() > 0.9 && p.forward().xz().dot((game.world.places[post].pos - p.at()).normalize()) > 0.95, "he is not pointing at the post");
-    run(&mut game, Controls::default(), 7.0);
 
     // Nearly flat, he nods, comes round to the flank and winds his pack into it.
     let full = game.rover.spec.battery_wh;
     game.rover.battery_wh = 0.08 * full;
-    game.face.set(Sign::Low);
-    let seen = run(&mut game, Controls::default(), 1.5);
+    let seen = crate::wiggle(&mut game, 1.5);
     assert_eq!(answers(&seen), vec![(ibuki, people::Answer::Charge)]);
     assert_eq!(game.people[ibuki].doing, Doing::ToCharge);
     let mut seen = Vec::new();
@@ -450,77 +407,19 @@ fn a_rover_running_flat_can_ask_for_a_charge_and_be_wound_one() {
     later.load(&game.save()).unwrap();
     assert_eq!(later.people[ibuki].cranked, Some(game.day()));
     run(&mut game, Controls::default(), 7.0);
-    // He is at its flank now: turn the screen to him.
-    let at = game.rover.pos.xz();
-    game.place_rover(at, people::heading_to(game.people[ibuki].at() - at));
     game.rover.battery_wh = 0.05 * full;
-    game.face.set(Sign::Low);
-    let seen = run(&mut game, Controls::default(), 2.2);
-    assert!(matches!(answers(&seen)[..], [(_, people::Answer::Post(_))]), "{:?}", answers(&seen));
+    let seen = crate::wiggle(&mut game, 2.2);
+    let [(_, people::Answer::Post(post))] = answers(&seen)[..] else { panic!("{:?}", answers(&seen)) };
+    assert!(game.world.places[post].charger && game.heard[post]);
+    let p = &game.people[ibuki];
+    assert!(p.arm_out() > 0.9 && p.forward().xz().dot((game.world.places[post].pos - p.at()).normalize()) > 0.95, "he is not pointing at the post");
     game.people[ibuki].cranked = Some(game.day().wrapping_sub(1));
     run(&mut game, Controls::default(), 7.0);
-    game.face.set(Sign::Low);
-    let seen = run(&mut game, Controls::default(), 1.5);
+    let seen = crate::wiggle(&mut game, 1.5);
     assert_eq!(answers(&seen), vec![(ibuki, people::Answer::Charge)]);
 
     // Driving off as he comes over leaves him standing, with his pack still wound.
     let seen = run(&mut game, Controls { throttle: 1.0, ..Controls::default() }, 6.0);
     assert!(!seen.iter().any(|e| matches!(e, Event::People(Charged(_)))));
     assert!(game.people[ibuki].cranked != Some(game.day()));
-}
-
-#[test]
-fn asking_for_an_outing_gives_a_bearing_and_a_map_lead_until_visited() {
-    use tango_core::face::Sign;
-    let (mut game, maro) = face_up_to("Maro", Vec2::new(-3.0, -3.0), None);
-    game.face.set(Sign::Ask);
-    let seen = run(&mut game, Controls::default(), 2.2);
-    let point = game.world.place_named("Lantern Point").unwrap();
-    let his: Vec<_> = answers(&seen).into_iter().filter(|a| a.0 == maro).collect();
-    assert_eq!(his, vec![(maro, people::Answer::Directions(point))]);
-    let p = &game.people[maro];
-    let bearing = (game.world.places[point].pos - p.at()).normalize();
-    assert!(p.arm_out() > 0.9 && p.forward().xz().dot(bearing) > 0.95);
-    let mut later = game_at(island::START, 0.0);
-    later.load(&game.save()).unwrap();
-    assert!(later.heard[point] && later.found[point].is_none());
-
-    let hut = game.world.place_named(island::HUT).unwrap();
-    for j in [hut, point] {
-        run(&mut game, Controls::default(), 7.0);
-        game.face.set(Sign::Ask);
-        let seen = run(&mut game, Controls::default(), 2.2);
-        // A child in the yard may have her own idea of where to go: this is about his.
-        let his: Vec<_> = answers(&seen).into_iter().filter(|a| a.0 == maro).collect();
-        assert_eq!(his, vec![(maro, people::Answer::Directions(j))]);
-        // Leave just the point unvisited.
-        game.found[hut] = Some(game.clock);
-        game.found[game.world.place_named(island::WEST_SLIP).unwrap()] = Some(game.clock);
-    }
-    game.found[point] = Some(game.clock);
-    run(&mut game, Controls::default(), 7.0);
-    game.face.set(Sign::Ask);
-    let seen = run(&mut game, Controls::default(), 1.5);
-    let his: Vec<_> = answers(&seen).into_iter().filter(|a| a.0 == maro).collect();
-    assert_eq!(his, vec![(maro, people::Answer::Shrug)]);
-}
-
-#[test]
-fn the_eyes_show_how_the_machine_is_getting_on() {
-    use tango_core::face::{self, Mood};
-    let mut game = game_at(Vec2::new(2300.0, 2500.0), 0.0);
-    run(&mut game, Controls::default(), 1.0);
-    assert!(matches!(game.mood(), Mood::Calm | Mood::Blink));
-    game.rover.flooded = true;
-    assert_eq!(game.mood(), Mood::Out);
-    assert_eq!(game.face_glyph(), face::eyes(Mood::Out, 0));
-    game.rover.flooded = false;
-    game.face.glad = 1.0;
-    assert_eq!(game.mood(), Mood::Glad);
-    // Every sign is a different picture, and each fits the glass.
-    let pictures: Vec<_> = face::DIAL.iter().map(|s| face::sign_glyph(*s)).collect();
-    for (i, a) in pictures.iter().enumerate() {
-        assert!(a.iter().all(|row| *row < 1 << face::GRID) && a.iter().any(|row| *row != 0));
-        assert!(pictures[i + 1..].iter().all(|b| a != b));
-    }
 }

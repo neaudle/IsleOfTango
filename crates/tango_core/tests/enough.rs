@@ -6,7 +6,6 @@
 //! somewhere else. One that says sorry does not.
 
 use std::sync::{Arc, OnceLock};
-use tango_core::face::Sign;
 use tango_core::game::events::PeopleEvent::{Answered, Floored, PutOut};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -291,13 +290,9 @@ fn set_for_it_they_stop_it_with_their_hands_unless_it_is_really_going() {
     assert!(beaten.fell, "{beaten:?}");
 }
 
-/// The rover puts this up on its screen, right in front of them.
-fn say(game: &mut Game, sign: Sign) {
-    game.face.set(sign);
-    for _ in 0..60 * 5 {
-        game.tick(&IDLE, 1.0 / 60.0);
-    }
-    game.face.set(Sign::Eyes);
+/// The rover wags its wheels at them, right in front of them.
+fn hello(game: &mut Game) {
+    game.events = crate::wiggle(game, 5.0);
 }
 
 #[test]
@@ -305,14 +300,14 @@ fn sorry_covers_an_accident_and_not_a_habit() {
     let mut game = yard("Maro", 2.5);
     let gone_down = |game: &mut Game| game.people[0].grudge += 2.0;
     gone_down(&mut game);
-    say(&mut game, Sign::Hello);
+    hello(&mut game);
     assert!(!game.people[0].sour(), "the once: {}", game.people[0].grudge);
     gone_down(&mut game);
-    say(&mut game, Sign::Hello);
+    hello(&mut game);
     assert!(game.people[0].sour(), "twice in a morning: {}", game.people[0].grudge);
     let left = game.people[0].grudge;
     game.events.clear();
-    say(&mut game, Sign::Hello);
+    hello(&mut game);
     assert!(game.events.contains(&Event::People(Answered(0, Answer::Snub))), "{:?}", game.events);
     assert!((game.people[0].grudge - left).abs() < 0.05, "waving away at them does nothing more");
 }
@@ -329,7 +324,7 @@ fn nobody_who_had_to_carry_it_off_is_won_round_by_a_wave() {
         let at = game.people[0].at() - Vec2::Y * 2.5;
         game.place_rover(at, std::f32::consts::PI);
         game.events.clear();
-        say(&mut game, Sign::Hello);
+        hello(&mut game);
         assert!(game.people[0].sour(), "{name}: {}", game.people[0].grudge);
         assert!(game.events.contains(&Event::People(Answered(0, Answer::Snub))), "{name}: {:?}", game.events);
     }
@@ -340,7 +335,7 @@ fn some_take_a_fall_harder_than_others() {
     let after = |name: &str| {
         let mut game = yard(name, 2.5);
         game.people[0].grudge = 2.0;
-        say(&mut game, Sign::Hello);
+        hello(&mut game);
         game.people[0].sour()
     };
     assert!(after("Hedda") && !after("Maro"));
@@ -399,7 +394,10 @@ fn a_first_word_gets_it_put_down_gently_and_no_more_than_that() {
     }
     assert!(matches!(game.people[0].doing, Doing::Hauling(_)), "{:?}", game.people[0].doing);
     game.events.clear();
-    game.face.set(Sign::Thanks);
+    // Held up off its wheels it still has its lamps.
+    game.toggle_lights();
+    watch(&mut game, IDLE, 0.25);
+    game.toggle_lights();
     let tale = watch(&mut game, IDLE, 6.0);
     assert!(tale.how.is_none(), "{tale:?}");
     let p = &game.people[0];

@@ -5,14 +5,15 @@
 //! The arm, the claw and what they pick up.
 
 use super::{Cmd, Reply};
-use crate::{CamMode, Play};
+use crate::Play;
 use bevy::prelude::*;
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
-        "assist" => assist(play),
-        "point" => point(play, cmd),
-        "arm" | "boom" | "reach" if play.assist.is_some() => Err("toggle assist off for manual control".into()),
+        "crane" => {
+            play.toggle_arm();
+            Ok((format!("The crane is {}.", if play.mouse_arm { "in hand" } else { "let go of" }), 0.1))
+        }
         "chomp" => chomp(play, cmd),
         // By hand, or Chompy would have it back.
         "arm" | "wrist" | "boom" | "reach" if !play.mouse_arm && play.game.arm.foot.is_some() => {
@@ -57,27 +58,8 @@ fn chomp(play: &mut Play, cmd: &Cmd) -> Reply {
     }
     play.game.items[i].carried = false;
     play.game.items[i].stand(pos, rot);
-    (play.mouse_arm, play.assist, play.reach) = (false, None, None);
+    (play.mouse_arm, play.reach) = (false, None);
     Ok((format!("A {word} is in front of the rover."), 0.5))
-}
-
-fn assist(play: &mut Play) -> Reply {
-    if matches!(play.cam, CamMode::Free | CamMode::Cinema) {
-        return Err("return to the rover first".into());
-    }
-    play.toggle_assist();
-    Ok(("Toggled pointer assist.".into(), 0.1))
-}
-
-fn point(play: &mut Play, cmd: &Cmd) -> Reply {
-    let a = play.assist.as_mut().ok_or("enable assist first")?;
-    let xy = Vec2::new(cmd.number(1).ok_or("point X Y")?, cmd.number(2).ok_or("point X Y")?);
-    if !xy.is_finite() {
-        return Err("invalid pointer".into());
-    }
-    a.cursor = xy;
-    a.active = true;
-    Ok(("Moved the pointer.".into(), 0.2))
 }
 
 fn aim(play: &mut Play, cmd: &Cmd) -> Reply {

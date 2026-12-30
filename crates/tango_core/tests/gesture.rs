@@ -64,7 +64,7 @@ fn beside(name: &str, offset: Vec2, turn: f32) -> (Game, usize) {
 
 #[test]
 fn a_rocked_rover_gets_a_nod_from_somebody_who_knows_it() {
-    // Side on to Tove: there is no screen she could read from there.
+    // Side on to Tove: a body can be read from any side.
     let (mut game, tove) = beside("Tove", Vec2::new(4.0, 0.0), 1.57);
     assert!(game.people[tove].met, "she waved it in");
     let from = game.rover.pos;
@@ -88,7 +88,7 @@ fn a_stranger_only_watches_a_nod_but_waves_back_at_a_wiggle() {
 }
 
 #[test]
-fn it_needs_no_screen_on_its_nose() {
+fn a_stripped_rover_can_still_say_hello() {
     let (mut game, tove) = beside("Tove", Vec2::new(4.0, 0.0), 0.0);
     game.strip_kit();
     let seen = make(&mut game, Gesture::Wiggle);

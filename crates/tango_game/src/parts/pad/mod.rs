@@ -229,7 +229,6 @@ fn press(play: &mut Play, b: Btn) -> Act {
             Btn::Right => Act::Key(ArrowRight),
             Btn::A => Act::Key(Enter),
             Btn::B => Act::Key(Escape),
-            Btn::X => Act::Key(KeyE),
             Btn::Y => Act::Key(KeyV),
             Btn::Lb => Act::Key(KeyZ),
             Btn::Rb => Act::Key(KeyX),
@@ -247,7 +246,7 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
     let arm = &play.game.arm;
     let holding = arm.held.is_some();
     let (gripping, bite) = (arm.held.is_some() || arm.bite.is_some() || arm.closed, arm.bite.is_some());
-    let (aiming, chomping) = (play.assist.is_some(), play.chomping());
+    let chomping = play.chomping();
     // The shoulders work whatever is in hand: the hold, the claw, the boom
     // or the speed.
     match b {
@@ -258,8 +257,8 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
         Btn::Y => Act::Key(KeyQ),
         Btn::Lb if bite => Act::Key(KeyF),
         Btn::Rb if bite => Act::Key(KeyR),
-        Btn::Lb if aiming || chomping && holding => Act::Key(KeyZ),
-        Btn::Rb if aiming || chomping && holding => Act::Key(KeyX),
+        Btn::Lb if chomping && holding => Act::Key(KeyZ),
+        Btn::Rb if chomping && holding => Act::Key(KeyX),
         Btn::Lb if play.mouse_arm => Act::Key(KeyF),
         Btn::Rb if play.mouse_arm => Act::Key(KeyR),
         // A gear lever comes before a held speed, which is still in the menu.
@@ -271,11 +270,9 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
         Btn::Lb if play.game.kit.has(tango_core::kit::Fitting::Drone) => Act::Key(KeyO),
         Btn::View => Act::Key(KeyM),
         Btn::L3 => Act::Key(KeyV),
-        // Held under the pointer, the right stick walks the view round.
-        Btn::R3 if aiming => Act::Key(AltLeft),
         Btn::R3 => Act::Mouse(MouseButton::Middle),
-        Btn::Left if play.mouse_arm && !aiming => Act::Key(KeyZ),
-        Btn::Right if play.mouse_arm && !aiming => Act::Key(KeyX),
+        Btn::Left if play.mouse_arm => Act::Key(KeyZ),
+        Btn::Right if play.mouse_arm => Act::Key(KeyX),
         _ => Act::None,
     }
 }

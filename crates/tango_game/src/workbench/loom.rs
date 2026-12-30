@@ -201,7 +201,7 @@ impl Play {
         let (at, rot) = self.game.shown_rover();
         let part = |f: Fitting| f.room(spec).0;
         at + rot * match wire {
-            Wire::Camera => part(Fitting::Screen),
+            Wire::Camera => spec.lens(),
             Wire::Lamps => part(Fitting::Lamps),
             Wire::Blower => part(Fitting::Blower),
             Wire::Pump => part(Fitting::Pump),

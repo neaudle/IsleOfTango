@@ -2,14 +2,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What a rover says with its body. It has no voice, and it may have no
-//! screen on its nose either, but anybody watching can see what the
-//! machine itself does:
+//! What a rover says with its body. It has no voice, but anybody watching
+//! can see what the machine itself does:
 //!
 //! - lurched forward and back on the spot, it nods;
 //! - with its front wheels swung side to side while it stands, it says hello;
 //! - with its headlamps blinked, it hails whoever is out in front, from a
-//!   good deal further off than a screen can be read.
+//!   good deal further off than the rest can be seen.
+//!
+//! Somebody hailed from close by also sees the state it is in: running
+//! flat, or carrying what a neighbour is missing (`people/answers.rs`).
 //!
 //! None of this is a button. `Body` watches the chassis, the steering and
 //! the lamps as the physics left them, so a nod is a nod however it was

@@ -17,8 +17,8 @@
 //! is quick enough bowls them over.
 //!
 //! Temper goes in a minute or two and leaves a grudge: no wave, no
-//! directions, no hand when the rover is stuck. A word from its screen, or a
-//! wiggle once it has stopped, covers an accident and gets it put down
+//! directions, no hand when the rover is stuck. A wiggle once it has
+//! stopped, or its lamps blinked, covers an accident and gets it put down
 //! gently, but there is only so much of that to be had in a day, and having
 //! to carry the thing off uses it up. After that they turn their back. Time wears a grudge away, bringing them something
 //! they wanted ends it, and seeing or hearing of a good turn done to a
@@ -147,7 +147,7 @@ impl Resident {
         self.goodwill() > 0.1
     }
 
-    /// The rover says hello, or sorry: with a face like that it is all one.
+    /// The rover says hello, or sorry: from a machine it is all one.
     /// `answer` is what they do about it with nothing between them.
     pub(super) fn hear(&mut self, answer: Answer) -> Option<Answer> {
         let ease = if self.open_to_a_word() { self.goodwill().min(self.grudge) } else { 0.0 };

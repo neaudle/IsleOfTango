@@ -17,7 +17,7 @@
 //! `Settings::chompy` turns all of it off, and the claw is worked as before.
 
 use crate::Play;
-use crate::assist::Assist;
+use crate::sight::sight;
 use bevy::prelude::*;
 use tango_core::chompy::{self, Balk, Task};
 use tango_core::game::Game;
@@ -51,9 +51,9 @@ pub struct Chomp {
 }
 
 impl Play {
-    /// Chompy has the arm: nobody is working it by the pointer or by hand.
+    /// Chompy has the arm: nobody is working it by hand.
     pub fn chomping(&self) -> bool {
-        self.settings.chompy && self.game.arm.foot.is_some() && self.assist.is_none() && !self.mouse_arm && self.reach.is_none()
+        self.settings.chompy && self.game.arm.foot.is_some() && !self.mouse_arm && self.reach.is_none()
             && self.bench.is_none() && self.game.arm.bite.is_none() && !self.game.rover.tipped() && !self.game.rover.flooded
     }
 }
@@ -89,8 +89,7 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
 fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Spot> {
     let held = game.arm.held?.item;
     let reachable = |p: Vec3| chompy::cannot_reach(&game.arm, &game.world, &game.rover, &game.items, Some(held), p).is_none();
-    let eyes = Assist::default();
-    let pointed = eyes.sight(game, view).filter(|a| !a.name.starts_with("OVER") && a.item.is_none() && reachable(a.point));
+    let pointed = sight(game, view).filter(|a| !a.name.starts_with("OVER") && reachable(a.point));
     if let Some(aim) = pointed {
         return Some(Spot { point: aim.point, corners: aim.landing.map(|l| l.corners), caution: aim.landing.is_some_and(|l| l.caution) });
     }
@@ -98,7 +97,7 @@ fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Spot> {
     let ground = |(turn, far): (f32, f32)| {
         let way = Quat::from_rotation_y(turn) * view.1.with_y(0.0).normalize_or_zero();
         let over = r.pos + r.rot * game.arm.spec.base + way * far + Vec3::Y;
-        let aim = eyes.sight(game, (over, Vec3::NEG_Y)).filter(|a| matches!(a.name, "GROUND" | "CRADLE") && reachable(a.point))?;
+        let aim = sight(game, (over, Vec3::NEG_Y)).filter(|a| matches!(a.name, "GROUND" | "CRADLE") && reachable(a.point))?;
         Some(Spot { point: aim.point, corners: None, caution: false })
     };
     let turns = [0.0, 0.4, -0.4, 0.8, -0.8].into_iter().flat_map(|turn| [(turn, 0.7), (turn, 0.55)]);
@@ -114,7 +113,7 @@ fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Spot> {
         .filter_map(|k| {
             let (x, z) = ((k % 3) as f32 - 1.0, (k / 3) as f32 / 6.0);
             let at = Vec3::new(r.spec.body_offset.x + x * r.spec.body_half.x * 0.5, top + 1.2, front + (back - front) * (0.04 + 0.92 * z));
-            let aim = eyes.sight(game, (r.pos + r.rot * at, -up))?;
+            let aim = sight(game, (r.pos + r.rot * at, -up))?;
             let landing = aim.landing.filter(|l| !l.caution && aim.name != "WAGON")?;
             let middle = r.rot.inverse() * (landing.corners.iter().sum::<Vec3>() * 0.25 - r.pos);
             let spot = Spot { point: aim.point, corners: Some(landing.corners), caution: false };

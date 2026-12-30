@@ -12,7 +12,6 @@ pub(super) mod menu;
 mod traction;
 
 use super::*;
-use tango_core::face::Sign;
 use tango_core::gearing::Gearbox;
 use tango_core::rover::{Drive, DriveMode, Rover};
 
@@ -124,17 +123,6 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
     state.push((tango_core::ferry::hhmm(play.game.minute_of_day()), false));
     if rover.tripped() {
         state.push(("BREAKER OUT".to_owned(), true));
-    }
-    // The screen is on the nose and the driver behind it.
-    let sign = match play.game.face.sign {
-        Sign::Eyes => None,
-        Sign::Hello => Some("HELLO"),
-        Sign::Thanks => Some("THANKS"),
-        Sign::Ask => Some("WHOSE?"),
-        Sign::Low => Some("LOW"),
-    };
-    if let Some(sign) = sign {
-        state.push((format!("SIGN {sign}"), false));
     }
     row(82.0, &state);
 }

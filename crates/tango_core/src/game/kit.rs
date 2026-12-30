@@ -161,8 +161,5 @@ impl Game {
         }
         self.arm.stand(&self.rover, self.kit.layout.crane);
         self.rover.spec.matting = self.wear.has(crate::wear::Keepsake::DeckMat);
-        if !self.kit.has(Fitting::Screen) {
-            self.face.set(crate::face::Sign::Eyes);
-        }
     }
 }

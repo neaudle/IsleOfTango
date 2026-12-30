@@ -19,7 +19,6 @@ mod machine;
 mod walls;
 
 use super::Game;
-use crate::face::Face;
 use crate::ferry::Ferry;
 use crate::island;
 use crate::roster::{self, Map, Remap};
@@ -157,7 +156,6 @@ impl Game {
         self.lift_off_the_old_jetty(save.version);
         self.over = 0.0;
         self.charging = false;
-        self.face = Face::default();
         self.events.clear();
         self.was_over = self.rover.tipped();
         now.holes = self.load_walls(save.walls, &now);

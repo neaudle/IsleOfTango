@@ -16,7 +16,6 @@
 //! and report sections under `harness/`). Beside this file are the helpers
 //! with no systems of their own.
 
-mod assist;
 mod chase;
 mod chomp;
 mod focus;
@@ -28,6 +27,7 @@ mod pictures;
 mod rest;
 mod roadside;
 mod settings;
+mod sight;
 mod storage;
 mod switchbox;
 mod trial;

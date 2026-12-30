@@ -5,7 +5,7 @@
 //! Where the one camera stands for each way of looking at the island.
 
 use crate::focus::{Focus, Spot};
-use crate::{CamMode, MainCam, Play, assist, harness, mount, scene};
+use crate::{CamMode, MainCam, Play, harness, mount, scene};
 use bevy::prelude::*;
 
 #[derive(Resource)]
@@ -170,7 +170,7 @@ fn place(
     if !flung {
         rig.yaw += wrap(nose.x.atan2(-nose.z) - rig.yaw) * ease;
     }
-    if play.cam != CamMode::Chase || play.assist.is_some() {
+    if play.cam != CamMode::Chase {
         play.chase.held = false;
     }
     play.chase.follow(moving, dt);
@@ -219,9 +219,6 @@ fn place(
         let mut eye = camera.eye(world, pivot, back, camera.orbit.y, distance, dt);
         eye.y = eye.y.max(world.height(eye.x, eye.z) + 0.12);
         (toward(eye, pivot), pivot)
-    } else if let Some(a) = &play.assist {
-        fov = assist::FOV;
-        (a.camera(&play.game), at)
     } else {
         match play.cam {
             CamMode::Chase => {

@@ -745,11 +745,7 @@ impl Game {
         truck.drive(&self.world, dt);
         self.truck_meets(&mut truck);
         self.truck_tows(&mut truck, input, dt);
-        let start = self.events.len();
         people::lift::step(&mut self.people, &mut truck, &self.world, &mut self.rover, self.bogged, self.clock, dt, &mut self.events);
-        if self.events[start..].iter().any(|e| matches!(e, Event::Truck(TruckEvent::Roped(_)))) {
-            self.face.glad = 2.5;
-        }
         if !truck.met && truck.pos.distance(self.rover.pos) < 14.0 {
             truck.met = true;
             self.events.push(Event::Truck(TruckEvent::Met));
@@ -966,10 +962,8 @@ impl Game {
         };
         hardest = hardest.max(push(&mut self.rover));
         self.rover.knock = self.rover.knock.max(hardest);
-        if let Some(bot) = &mut self.bot
-            && push(&mut bot.rover) > 1.2
-        {
-            bot.wince = 1.0;
+        if let Some(bot) = &mut self.bot {
+            push(&mut bot.rover);
         }
         if hardest > 0.4 {
             truck.want.1 = 0.0;

@@ -186,11 +186,10 @@ pub fn hands(
     }
     let size = window.as_ref().map_or(UVec2::from(target.size), |w| w.physical_size()).as_vec2().max(Vec2::ONE);
     let pointing = play.aim.is_some() || keys.just_pressed(KeyCode::KeyI);
-    let sweep = match (play.cam, &play.assist) {
-        _ if pointing => 0.75 * size.y,
-        (CamMode::Free, _) => 520.0,
+    let sweep = match play.cam {
         // The pointer crosses the view in the same time on any screen.
-        (_, Some(_)) if !keys.pressed(KeyCode::AltLeft) => 0.75 * size.y,
+        _ if pointing => 0.75 * size.y,
+        CamMode::Free => 520.0,
         _ if play.mouse_arm => 260.0,
         _ => 460.0,
     };
@@ -241,7 +240,6 @@ pub fn hands(
         return pilot(play, &desk);
     }
     if play.cam == CamMode::Free {
-        play.assist = None;
         habit.glance = 0.0;
         desk.mouse = play.pad.with_mouse(&desk.mouse);
         fly(play, &mut rig, &desk);
@@ -258,9 +256,6 @@ fn let_go(play: &mut Play, dt: f32) {
     play.aim = None;
     play.preview = None;
     play.mount.release();
-    if let Some(assist) = &mut play.assist {
-        assist.active = false;
-    }
     play.held = Controls::default();
     crate::chomp::let_go(play);
     if let Some(cruise) = &mut play.cruise {
@@ -357,9 +352,8 @@ fn inspect(play: &mut Play, desk: &mut Desk) {
         play.look_closer();
         return;
     }
-    let start = play.assist.as_ref().map_or(Vec2::ZERO, |a| a.cursor);
     if desk.tapped(KeyCode::KeyI) {
-        play.aim = Some(start);
+        play.aim = Some(Vec2::ZERO);
     }
     let Some(at) = play.aim else { return };
     if desk.keys.pressed(KeyCode::KeyI) {
@@ -368,7 +362,7 @@ fn inspect(play: &mut Play, desk: &mut Desk) {
         desk.motion = Vec2::ZERO;
     } else {
         // Commit what was actually highlighted, even if it moved.
-        play.look = if play.look.is_some() && at.distance(start) < 0.006 { None } else { play.preview };
+        play.look = if play.look.is_some() && at.length() < 0.006 { None } else { play.preview };
         play.aim = None;
         play.preview = None;
     }

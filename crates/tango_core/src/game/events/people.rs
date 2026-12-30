@@ -26,7 +26,7 @@ pub enum PeopleEvent {
     Righted(usize),
     /// The work an errand was holding up is finished.
     Finished(usize),
-    /// A resident read the rover's screen and answered it: who, how.
+    /// The rover hailed a resident, who answered it: who, how.
     Answered(usize, Answer),
     /// A resident fixed a keepsake of theirs to the rover: who.
     Gifted(usize),
@@ -60,7 +60,6 @@ impl PeopleEvent {
                 Some(i) => (Deed::Pointed(p, i), person_at(p)),
                 None => return None,
             },
-            Self::Answered(p, Answer::Directions(place)) => (Deed::Directed(p, place), person_at(p)),
             Self::Gifted(p) if game.wear.latest_from(p) == Some(crate::wear::Keepsake::DeckMat) => (Deed::Matted(p), here),
             Self::Gifted(p) => (Deed::Gifted(p), here),
             Self::Charged(p) => (Deed::Charged(p), here),

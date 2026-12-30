@@ -14,7 +14,7 @@ pub enum BotEvent {
     Hoisted(usize),
     /// A resident tipped the depot's cooler back onto its wheels.
     SetUp(usize),
-    /// The depot's cooler read the rover's screen and answered in kind.
+    /// The rover hailed the depot's cooler, which winked its beacon back.
     BotAnswered,
     /// The rover came close to the depot's cooler for the first time.
     MetBot,

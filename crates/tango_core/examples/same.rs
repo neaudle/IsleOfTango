@@ -17,7 +17,6 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tango_core::cargo::rack_centre;
-use tango_core::face::Sign;
 use tango_core::game::Game;
 use tango_core::gesture::Gesture;
 use tango_core::glam::{Quat, Vec2, Vec3};
@@ -124,11 +123,7 @@ fn play(scene: u64) -> Option<(u64, String, Seen)> {
                     Controls { throttle: if dice.roll(5) == 0 { -0.9 } else { 0.9 }, handbrake: true, ..Default::default() }
                 }
                 (_, 0) => Controls { throttle: 1.0, steer: dice.roll(3) as f32 - 1.0, ..Default::default() },
-                (_, 1) => {
-                    game.face.set([Sign::Hello, Sign::Thanks, Sign::Ask, Sign::Low][dice.roll(4) as usize]);
-                    Controls::default()
-                }
-                (_, 2) => {
+                (_, 1 | 2) => {
                     gesture = Some(([Gesture::Wiggle, Gesture::Nod][dice.roll(2) as usize], 0.0));
                     Controls::default()
                 }

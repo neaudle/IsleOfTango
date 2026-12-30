@@ -3,14 +3,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What bolts onto the player's rover and comes off again: the lid rack,
-//! the screen on the nose, the lamp bar and a pennant for the aerial.
+//! the lamp bar and a pennant for the aerial.
 //!
 //! Each fitting is a real loose thing (`cargo/kinds/`). Off the rover it
 //! lies wherever it was left and can be carried like anything else.
 //! Bolted on, it becomes part of the machine:
 //! from then on the rover has what that fitting does, and not before. A
-//! rover with no rack has a bare lid a load slides off; with no screen it
-//! has no face to show anybody; with no lamp bar the road ahead stays dark.
+//! rover with no rack has a bare lid a load slides off; with no lamp
+//! bar the road ahead stays dark.
 //!
 //! Some fittings are not the depot's. The drive blower is found out on the
 //! island (`island/stock/blower.rs`), and costs what it weighs, what it
@@ -295,7 +295,6 @@ impl Spot {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Fitting {
     Rack,
-    Screen,
     Lamps,
     Pennant,
     Blower,
@@ -329,14 +328,14 @@ pub const BASICS: [Fitting; 4] = [Fitting::Front, Fitting::Back, Fitting::Drive,
 pub const RUNNING: [&str; 4] = ["kit-front", "kit-back", "kit-drive", "kit-battery"];
 
 /// What a new driver finds off the cooler. A found fitting is not one of these.
-pub const FITTINGS: [Fitting; 4] = [Fitting::Rack, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
+pub const FITTINGS: [Fitting; 3] = [Fitting::Rack, Fitting::Lamps, Fitting::Pennant];
 
 /// The fittings that can stand anywhere on the lid. The winch goes on either
 /// bumper as well.
 pub const MOVABLE: [Fitting; 5] = [Fitting::Crane, Fitting::Winch, Fitting::Blower, Fitting::Pack, Fitting::Generator];
 
 /// How the cooler left the depot before anybody could take it apart.
-pub const STOCK: [&str; 8] = ["kit-front", "kit-back", "kit-drive", "kit-battery", "kit-rack", "kit-screen", "kit-lamps", "pennant-orange"];
+pub const STOCK: [&str; 7] = ["kit-front", "kit-back", "kit-drive", "kit-battery", "kit-rack", "kit-lamps", "pennant-orange"];
 
 /// A crane or a winch with less lid than this between it and the end has the
 /// whole end: the rack's rail goes across behind it, `BEHIND` off, m.
@@ -349,14 +348,11 @@ const CORD: f32 = 0.03;
 /// The foot of the aerial, in from the left side and the tail, and half its width, m.
 const AERIAL: (Vec2, f32) = (Vec2::new(0.03, 0.04), 0.008);
 
-/// How far the middle of the nose screen is above the middle of the body, m.
-pub const SCREEN_Y: f32 = 0.022;
 
 impl Fitting {
     pub fn of(kind: ItemKind) -> Option<Fitting> {
         match kind {
             ItemKind::LidRack => Some(Fitting::Rack),
-            ItemKind::NoseScreen => Some(Fitting::Screen),
             ItemKind::LampBar => Some(Fitting::Lamps),
             ItemKind::Pennant => Some(Fitting::Pennant),
             ItemKind::Blower => Some(Fitting::Blower),
@@ -385,7 +381,6 @@ impl Fitting {
     pub fn name(self) -> &'static str {
         match self {
             Fitting::Rack => "lid rack",
-            Fitting::Screen => "nose screen",
             Fitting::Lamps => "lamp bar",
             Fitting::Pennant => "pennant",
             Fitting::Blower => "drive blower",
@@ -426,7 +421,6 @@ impl Fitting {
     pub fn does(self) -> &'static str {
         match self {
             Fitting::Rack => "Rails round the lid that keep a load from sliding off.",
-            Fitting::Screen => "A face for the nose: eyes, and signs the islanders can read and answer.",
             Fitting::Lamps => "Driving lamps that come on at dusk and in fog.",
             Fitting::Pennant => "Flies from the aerial, so your cooler can be told from the depot's.",
             Fitting::Blower => "A fan that cuts in when the drive runs hot and sheds the heat about twice as fast.",
@@ -455,7 +449,6 @@ impl Fitting {
     pub fn without(self) -> &'static str {
         match self {
             Fitting::Rack => "The lid is bare: nothing holds a load on it.",
-            Fitting::Screen => "No screen on the nose: it has no face to show anybody.",
             Fitting::Lamps => "No lamp bar: it throws no light ahead.",
             Fitting::Pennant => "Nothing flies from the aerial.",
             Fitting::Blower => "Nothing but the wind cools the drive.",
@@ -532,7 +525,6 @@ impl Fitting {
                 let (front, back) = spec.rack();
                 (Vec3::new(o.x, o.y + h.y + RAIL_H * 0.5, (front + back) * 0.5), Vec3::new(h.x, RAIL_H * 0.5, (back - front) * 0.5))
             }
-            Fitting::Screen => (o + Vec3::new(0.0, SCREEN_Y, -h.z - 0.01), Vec3::new(0.08, 0.08, 0.02)),
             Fitting::Lamps => (o + Vec3::new(0.0, 0.02 - h.y, -h.z - 0.055), Vec3::new(h.x * 0.7 + 0.045, 0.026, 0.02)),
             Fitting::Pennant => (o + Vec3::new(0.03 - h.x, h.y + 0.46, h.z + 0.015), Vec3::new(0.012, 0.03, 0.055)),
             Fitting::Axle => (o + Vec3::new(0.0, -0.02, spec.trailing()), Vec3::new(h.x + 0.10, 0.13, 0.13)),
@@ -822,7 +814,6 @@ pub fn pennant_colour(tag: &str) -> &'static str {
 pub fn tag_fitting(tag: &str) -> Option<Fitting> {
     match tag {
         "kit-rack" => Some(Fitting::Rack),
-        "kit-screen" => Some(Fitting::Screen),
         "kit-lamps" => Some(Fitting::Lamps),
         "kit-blower" => Some(Fitting::Blower),
         "kit-winch" => Some(Fitting::Winch),

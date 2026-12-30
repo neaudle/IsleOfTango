@@ -326,7 +326,6 @@ impl Play {
         if self.bench.is_some() {
             self.hang_up();
         } else if self.game.at_post() {
-            self.assist = None;
             self.mouse_arm = false;
             self.reach = None;
             self.driver = None;

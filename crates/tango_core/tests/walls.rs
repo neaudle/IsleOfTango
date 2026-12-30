@@ -10,7 +10,6 @@ use crate::shared_island as island;
 use tango_core::game::events::PeopleEvent::Answered;
 use tango_core::game::events::WallEvent::Broke;
 use tango_core::cargo::{self, ItemKind};
-use tango_core::face::Sign;
 use tango_core::game::{Event, Game, DAY};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::inspect::{self, Subject};
@@ -148,8 +147,7 @@ fn the_keeper_comes_to_look_and_has_an_arm_out_at_the_hole_instead_of_a_wave() {
     let maro = game.people[island::MARO].at();
     game.place_rover(maro + Vec2::new(0.0, 3.0), 0.0);
     run(&mut game, IDLE, 4.5);
-    game.face.set(Sign::Hello);
-    let seen = run(&mut game, IDLE, 3.0);
+    let seen = crate::wiggle(&mut game, 3.0);
     assert!(seen.contains(&Event::People(Answered(island::MARO, Answer::Blame))), "{seen:?}");
     let card = inspect::card(&game, Subject::Person(island::MARO));
     assert!(card.about.iter().any(|l| l.contains("no wave for you")), "{card:?}");
@@ -188,7 +186,7 @@ fn boards_brought_on_the_rack_are_taken_at_once_and_end_the_grudge() {
     let (mut game, ob, face) = facing_wall(island::MARO, 3.0);
     let h = game.break_wall(ob, face, 0.0, 20.0, false).unwrap();
     assert!(run_until(&mut game, 60.0, |g| matches!(g.people[island::MARO].doing, Doing::At(_)) && g.tasks[island::MARO].is_some()), "Maro is at the hole");
-    // The question on the screen with boards aboard: everybody knows whose wall.
+    // With boards aboard, everybody knows whose wall they are for.
     let bundle = game.item_of(ItemKind::Boards).unwrap();
     load(&mut game, bundle);
     run(&mut game, IDLE, 1.5);
@@ -207,8 +205,7 @@ fn boards_brought_on_the_rack_are_taken_at_once_and_end_the_grudge() {
     // Close by him, and stopped there: walking off, he would have his back to it.
     game.place_rover(game.people[island::MARO].at() + Vec2::new(0.0, 3.0), 0.0);
     run(&mut game, IDLE, 0.5);
-    game.face.set(Sign::Hello);
-    let seen = run(&mut game, IDLE, 3.0);
+    let seen = crate::wiggle(&mut game, 3.0);
     assert!(seen.contains(&Event::People(Answered(island::MARO, Answer::Wave))), "{seen:?}");
 }
 

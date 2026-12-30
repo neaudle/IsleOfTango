@@ -152,19 +152,16 @@ testing whether a player can actually reach or perform it.
   handbrake. `stop` releases controls and cancels the driver.
   `recover` requests recovery.
 - `lights`, `gear`, `tyres` switch equipment. Fit the pump with
-  `bench pump on` for `tyres`, and `bench gauge on` for live kPa. `dial N`
-  moves the nose dial by signed clicks. `nod`, `wiggle`, `flash` perform
-  gestures. Check `face.gesture` in the rover report.
+  `bench pump on` for `tyres`, and `bench gauge on` for live kPa.
+  `nod`, `wiggle`, `flash` perform gestures. Check `face.gesture` in the rover report.
 - `arm SWING LIFT` uses degrees. `boom V` and `wrist V` use −1 to 1.
   `reach rack`, `reach cradle`, `reach KIND` (e.g. `reach battery`) or
   `reach X Y Z` aim at a target. These take the arm in hand, away from
-  Chompy; `assist` twice gives it back. `grip` closes the claw and `release` opens it.
+  Chompy; `crane` gives it back, or takes it. `grip` closes the claw and `release` opens it.
 - `chomp KIND` (e.g. `chomp cabbage`) puts one in front of the rover for Chompy.
   Work it with the player's button: `pad tap a` fetches and sets down, `pad hold a`
   then `pad let a` swings and throws. `arm.chompy` reports the task, what it
   would go for and what stops it, where the load would go and the bend.
-- `assist` toggles pointer assist. `point X Y` uses screen heights from the
-  center, right and down positive. Try `point 0 0.13` for the rack.
 - `drone` fits the helper drone. `drone up` flies it, `drone over TAG [METRES]`
   takes it over a thing (`lid` for the rover's, `place` for where the part on
   its cord belongs), `drone claw` grabs or lets go, `drone tilt DEGREES` looks
@@ -191,7 +188,7 @@ testing whether a player can actually reach or perform it.
   runs on, with the rest in the depot workshop, `kit full` to refit, `kit blower` for the blower, `kit axle`
   for six wheels, `kit pack` for the second battery, `kit generator`, `kit rear` and `kit motors`
   for the parts that cost credit, `kit manual` or `kit auto` for a gearbox, `kit field` or `kit race` for a motor controller, `kit locks` for the diff locks, `kit tracks` for the rubber tracks (loose at `at 1080 1985.6 290`) and `load KIND` for loose cargo on the rack. Check `wear.fitted`, and `gears` for the gear (from 0), the motor's speed and the change under way. With a
-  manual box, `pad tap lb` and `pad tap rb` shift, and `assist` hands the box over to itself until it is toggled off.
+  manual box, `pad tap lb` and `pad tap rb` shift, and `crane` leaves the box to itself until the crane is let go of.
 - `credit N` sets what is in the stores book. Inspect `stores` for what has been
   bought and what is for sale. To see a job paid, bring one with `run`.
 - At a charging post, in the depot workshop (`at 2590.5 2365.7 276` faces its
@@ -202,14 +199,14 @@ testing whether a player can actually reach or perform it.
   The depot takes up to 3 notches, the works any size.
   Inspect `setup.frame_cm`, `mass_kg` and `at_welder`.
   `bench` opens setup. `bench PART POSITION` takes `front`, `back`, `drive`, `battery`, `tracks`, `axle`, `crane`, `rack`,
-  `winch`, `blower`, `pack`, `generator`, `rear` (the second drive), `locks`, `motors`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
+  `winch`, `blower`, `pack`, `generator`, `rear` (the second drive), `locks`, `motors` or `lamps`. Use `ground` to remove and `on` to fit.
   In a workshop a removed part goes on the rack: inspect `stores.shelved`. `bench pick PART` selects a part and looks at it.
   The drive takes `front` or `back` for the axle it turns.
   The crane, winch, blower, pack and generator instead take `nose`, `tail` or
   `at X Z [ahead|right|astern|left]`, in 2 cm holes right and back from the
   middle of the lid (`bench winch at 4 3 right`), and the winch `bumper front` or
   `bumper rear`. `bench point X Y`
-  and `bench click` use the pointer coordinates above. Inspect `setup` for
+  and `bench click` use screen heights from the center, right and down positive. Inspect `setup` for
   layout, rack bounds and reachable parts. `bench view` cycles through the
   lid, wheels, power wiring and overview. In power wiring `bench point` and `bench click` work the diagram.
 - `feed PART SUPPLY` wires a part to its supply anywhere, without spanners: `camera`, `lamps`,
@@ -237,7 +234,7 @@ testing whether a player can actually reach or perform it.
 ### Cameras, inspection and panels
 
 - `cam chase`, `cam mount`, `cam free` select a camera. `clawcam` toggles
-  the close view in chase with assist off. In chase or mounted view,
+  the close view in chase. In chase or mounted view,
   `glance DX DY [WHEEL]` simulates an Alt drag in pixels with optional
   scroll steps. `glance off` releases Alt. Use `wipe` and `damping` when mounted.
 - `cinema` enters Cinema Tango. `cinema NAME`, `cinema auklet`,

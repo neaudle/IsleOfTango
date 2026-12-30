@@ -348,13 +348,13 @@ fn manual_crane_follows_a_correction_during_a_fast_sweep() {
 }
 
 #[test]
-fn crane_key_cycles_from_look_through_both_modes_and_back_while_driving() {
+fn crane_key_goes_between_chompy_and_by_hand_while_driving() {
     use KeyCode::*;
     let mut app = driving_desk();
-    for (aim, manual) in [(true, false), (false, true), (false, false)] {
+    for by_hand in [true, false, true, false] {
         tap(&mut app, &[KeyW, KeyQ]);
         let p = play(&app);
-        assert_eq!((p.assist.is_some(), p.mouse_arm), (aim, manual));
+        assert_eq!((p.mouse_arm, p.chomping()), (by_hand, !by_hand));
         assert_eq!(p.held.throttle, 1.0);
     }
 }
@@ -715,7 +715,7 @@ fn readings_stay_put_as_messages_come_and_go() {
 }
 
 #[test]
-fn point_at_a_road_post_then_haul_and_push_in_assist() {
+fn take_hold_of_a_road_post_by_hand_then_haul_and_push() {
     use tango_core::world::Look;
     let mut app = driving_desk();
     let world = play(&app).game.world.clone();
@@ -724,26 +724,16 @@ fn point_at_a_road_post_then_haul_and_push_in_assist() {
     app.world_mut().resource_mut::<Play>().game.place_rover(foot, 0.0);
     for _ in 0..60 { app.update(); }
     tap(&mut app, &[KeyCode::KeyQ]);
-    let p = play(&app);
-    let camera = p.assist.as_ref().unwrap().camera(&p.game);
-    let target = Vec3::new(post.centre.x, p.game.rover.pos.y + 0.12, post.centre.z + post.half.z);
-    let local = camera.rotation.inverse() * (target - camera.translation);
-    let cursor = Vec2::new(local.x, -local.y) / (-local.z * 2.0 * (crate::assist::FOV * 0.5).tan());
-    let window = Window::default();
-    app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = cursor * window.physical_height() as f32;
-    app.world_mut().spawn((window, bevy::window::PrimaryWindow));
-    app.update();
-    app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ZERO;
+    // The claw brought up to the near face of it.
+    let target = Vec3::new(post.centre.x, play(&app).game.rover.pos.y + 0.12, post.centre.z + post.half.z + 0.035);
+    app.world_mut().resource_mut::<Play>().reach = Some(target);
     for _ in 0..180 { app.update(); }
-    let frame = readouts();
-    let labels = frame(&app);
-    assert!(labels.iter().any(|(s, ..)| s.contains("POST   Click to bite")), "{labels:?}");
+    app.world_mut().resource_mut::<Play>().reach = None;
     let start = play(&app).game.rover.pos.z;
     app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
     app.update();
     app.world_mut().resource_mut::<ButtonInput<MouseButton>>().reset_all();
     assert_eq!(play(&app).game.arm.bite.unwrap().hold, None);
-    assert!(frame(&app).iter().any(|(s, ..)| s.contains("F haul")));
     for _ in 0..100 { hold(&mut app, &[KeyCode::KeyF]); }
     let hauled = play(&app).game.rover.pos.z;
     assert!(start - hauled > 0.2, "hauled {} m", start - hauled);
@@ -753,7 +743,6 @@ fn point_at_a_road_post_then_haul_and_push_in_assist() {
     app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Right);
     app.update();
     assert!(play(&app).game.arm.bite.is_none());
-    assert!(frame(&app).iter().any(|(s, ..)| s == "Move to aim"));
 }
 
 #[test]
@@ -763,7 +752,7 @@ fn middle_click_frames_the_claw_without_moving_it_and_driving_restores_the_view(
     app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Middle);
     app.update();
     assert_eq!(play(&app).game.arm.grip_local(), grip);
-    assert!(play(&app).assist.is_none());
+    assert!(!play(&app).mouse_arm);
     let mut play = app.world_mut().resource_mut::<Play>();
     let chase = &mut play.chase;
     chase.follow(false, 0.5);
@@ -888,7 +877,7 @@ fn move_controls_to_other_keys_from_the_menu_and_drive_with_them() {
     }
     assert_eq!(play(&app).panel, Panel::None);
     tap(&mut app, &[F9]);
-    assert!(play(&app).assist.is_some(), "the crane did not follow its control to F9");
+    assert!(play(&app).mouse_arm, "the crane did not follow its control to F9");
     assert_eq!(play(&app).pad.map.print("<Q> crane"), "F9 crane");
     app.world_mut().resource_mut::<Play>().say("CRANE ON  <Q> works the claw");
     assert_eq!(play(&app).banner.as_ref().unwrap().0, "CRANE ON  F9 works the claw");
@@ -933,13 +922,13 @@ fn work_the_menu_with_the_arrows_while_driving_with_the_other_hand() {
     frame(&app);
     let cells = frame(&app);
     let pos = |tool: Tool| cells.iter().find(|(s, ..)| *s == tool.name()).unwrap().1;
-    let (drive, speed, sign) = (pos(Tool::Drive), pos(Tool::Speed), pos(Tool::Sign));
+    let (drive, speed, tow) = (pos(Tool::Drive), pos(Tool::Speed), pos(Tool::Tow));
     arrow(&mut app, ArrowRight);
     assert_eq!(play(&app).osd.at, Tool::Speed);
     assert!(speed.x > drive.x);
     arrow(&mut app, ArrowDown);
-    assert_eq!(play(&app).osd.at, Tool::Sign);
-    assert!(sign.y > speed.y);
+    assert_eq!(play(&app).osd.at, Tool::Tow);
+    assert!(tow.y > speed.y);
     for key in [ArrowUp, ArrowRight] { arrow(&mut app, key); }
     assert_eq!(play(&app).osd.at, Tool::Lamps);
     arrow(&mut app, Backslash);
@@ -998,7 +987,7 @@ fn work_the_menu_with_the_arrows_while_driving_with_the_other_hand() {
     tap(&mut app, &[Escape]);
     tap(&mut app, &[Escape]);
     tap(&mut app, &[KeyL]);
-    assert!(play(&app).assist.is_some() && lit(&app) == was);
+    assert!(play(&app).mouse_arm && lit(&app) == was);
 }
 
 #[test]

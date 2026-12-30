@@ -512,7 +512,6 @@ impl Game {
             self.events.push(Event::Drift(Placed(w, i, rode)));
             if rode {
                 self.people[w].wave = 2.4;
-                self.face.glad = self.face.glad.max(2.5);
             }
             if !self.drift.whole && self.drift.complete() {
                 self.drift.whole = true;

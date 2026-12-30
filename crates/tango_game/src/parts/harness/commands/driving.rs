@@ -13,9 +13,6 @@ use tango_core::game::{Driver, accessory::Switch};
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
         "stop" => {
-            if let Some(a) = &mut play.assist {
-                a.active = false;
-            }
             hands_off(play);
             play.reach = None;
             Ok(("Controls released.".into(), 0.3))
@@ -49,7 +46,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "setup" => setup(play, cmd),
         "bench" => bench(play, cmd),
         "feed" => feed(play, cmd),
-        "dial" => dial(play, cmd),
         // Its lever, wherever the rover is, and what is in its tank.
         "engine" if !play.game.rover.spec.generator => Err("there is no generator on the rover: try kit generator".into()),
         "engine" => match Lever::ALL.into_iter().find(|l| l.name().eq_ignore_ascii_case(&cmd.rest)) {
@@ -276,15 +272,6 @@ fn feed(play: &mut Play, cmd: &Cmd) -> Reply {
     // A tool: it does not ask for spanners.
     play.game.kit.loom.wire(wire, to)?;
     Ok((format!("The {} is on {}.", wire.name(), to.map_or("nothing", Feed::key)), 0.2))
-}
-
-/// The same clicks the E and G keys give.
-fn dial(play: &mut Play, cmd: &Cmd) -> Reply {
-    let clicks = cmd.number(1).ok_or("dial needs a number of clicks, negative for back")? as i32;
-    for _ in 0..clicks.abs().min(8) {
-        play.game.face.turn(clicks.signum());
-    }
-    Ok((format!("The screen's dial rests on {:?}.", play.game.face.sign), 0.2))
 }
 
 fn at(play: &mut Play, cmd: &Cmd) -> Reply {

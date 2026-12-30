@@ -7,20 +7,13 @@
 //! with an orange nose, a plain rack and an amber beacon where an arm
 //! would go. Built from its own `RoverSpec`, so it sits where its physics is.
 
-use crate::rover_view::{RearLenses, lamp_image, set_glow};
+use crate::rover_view::{RearLenses, set_glow};
 use crate::scene::srgb;
 use crate::rest::Settle;
 use bevy::prelude::*;
-use tango_core::face::Glyph;
-use tango_core::kit::SCREEN_Y;
 
 #[derive(Component)]
 pub struct BotBody;
-#[derive(Component)]
-pub struct BotFace {
-    lamps: Handle<Image>,
-    last: Glyph,
-}
 #[derive(Component)]
 pub struct BotBeam;
 
@@ -41,16 +34,11 @@ fn part(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, mesh: 
     child
 }
 
-fn glyph(play: &crate::Play) -> Option<Glyph> {
-    let game = &play.game;
-    game.bot.as_ref().map(|bot| bot.glyph(game.clock / tango_core::game::TIME_RATE, &game.rover, &game.people))
-}
-
 pub fn plugin(app: &mut App) {
     app.add_systems(Startup, setup).add_systems(Update, sync.in_set(crate::Stage::Show));
 }
 
-fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
+fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let Some(bot) = &play.game.bot else {
         return;
     };
@@ -62,7 +50,6 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let frame = paint(&mut materials, 0x3c4038, 0.75, 0.3);
     let steel = paint(&mut materials, 0x2b2d30, 0.5, 0.6);
     let rubber = paint(&mut materials, 0x1b1b1d, 0.95, 0.0);
-    let glass = paint(&mut materials, 0x0d1412, 0.2, 0.0);
 
     let root = commands.spawn((BotBody, Transform::from_translation(bot.rover.pos).with_rotation(bot.rover.rot), Visibility::Visible)).id();
     let h = spec.body_half;
@@ -136,34 +123,6 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         at(0.0, belly + 0.185, -(h.z + 0.03)).looking_to(Vec3::new(0.0, 0.03, -1.0), Vec3::Y),
     ));
 
-    // The same round screen on the nose.
-    let screen = commands.spawn((at(0.0, SCREEN_Y, -(h.z + 0.008)).with_rotation(Quat::from_rotation_x(0.22)), Visibility::Visible)).id();
-    commands.entity(root).add_child(screen);
-    let turned = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
-    let bezel = commands.spawn((Mesh3d(meshes.add(Cylinder::new(0.078, 0.02))), MeshMaterial3d(white.clone()), Transform::from_rotation(turned))).id();
-    let pane = commands
-        .spawn((Mesh3d(meshes.add(Cylinder::new(0.066, 0.004))), MeshMaterial3d(glass), Transform::from_xyz(0.0, 0.0, -0.011).with_rotation(turned)))
-        .id();
-    commands.entity(screen).add_children(&[bezel, pane]);
-    let first = glyph(&play).unwrap_or_default();
-    let lamps = images.add(lamp_image(&first));
-    let lit = materials.add(StandardMaterial {
-        base_color: srgb(0xffb347),
-        base_color_texture: Some(lamps.clone()),
-        alpha_mode: AlphaMode::Mask(0.5),
-        unlit: true,
-        ..default()
-    });
-    let grid = commands
-        .spawn((
-            BotFace { lamps, last: first },
-            Mesh3d(meshes.add(Rectangle::new(0.094, 0.094))),
-            MeshMaterial3d(lit),
-            Transform::from_xyz(0.0, 0.0, -0.0135).with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
-        ))
-        .id();
-    commands.entity(screen).add_child(grid);
-
     // Wheels: white hubs gone grey.
     let r = spec.wheel_radius;
     let tyres = crate::tyre_view::Tyres::new(&mut meshes, r);
@@ -189,8 +148,6 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
 pub fn sync(
     play: Res<crate::Play>,
     mut body: Query<&mut Transform, With<BotBody>>,
-    mut screens: Query<(&mut BotFace, &MeshMaterial3d<StandardMaterial>)>,
-    mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     lenses: Option<Res<BotLenses>>,
     mut beams: Query<(&mut SpotLight, &mut Visibility), With<BotBeam>>,
@@ -205,15 +162,6 @@ pub fn sync(
         let scale = t.scale;
         t.settle(Transform { translation, rotation, scale });
     }
-    if let Some(now) = glyph(&play) {
-        for (mut face, material) in &mut screens {
-            if face.last != now {
-                face.last = now;
-                let _ = images.insert(face.lamps.id(), lamp_image(&now));
-                let _ = materials.get_mut(&material.0);
-            }
-        }
-    }
     let sun = game.light_at(rover.pos.xz());
     let (head, reverse) = rover.lamps(sun);
     for (mut light, mut visibility) in &mut beams {
@@ -226,10 +174,10 @@ pub fn sync(
     let Some(lenses) = lenses else {
         return;
     };
-    // The beacon turns while it is under way, and flashes fast when it is in trouble.
+    // The beacon turns while it is under way, flashes fast when it is in trouble, and winks back at a hello.
     let real = game.clock / tango_core::game::TIME_RATE;
     let live = !rover.flooded && rover.battery_wh > 0.0;
-    let beat = if rover.tipped() { real.rem_euclid(0.5) < 0.25 } else { bot.driver.is_some() && real.rem_euclid(1.6) < 0.5 };
+    let beat = if rover.tipped() { real.rem_euclid(0.5) < 0.25 } else if bot.hail > 0.0 { real.rem_euclid(0.36) < 0.16 } else { bot.driver.is_some() && real.rem_euclid(1.6) < 0.5 };
     set_glow(&mut materials, &lenses.warm, head, LinearRgba::rgb(6.0, 4.8, 2.6));
     set_glow(&mut materials, &lenses.beacon, live && beat, LinearRgba::rgb(5.0, 2.6, 0.3));
     lenses.rear.update(&mut materials, head, reverse, rover.brake_lights());

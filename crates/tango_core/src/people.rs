@@ -48,7 +48,7 @@ mod young;
 use answers::POINT;
 use carry::Job;
 use way::{open, path};
-pub use answers::{Answer, LOW, READ_RANGE, Shown};
+pub use answers::{Answer, LOW, Plight};
 pub use build::{Build, Cut, Extra, Features, Hair, Kind, Marking};
 pub use carry::{Chore, Put};
 pub use company::Talk;
@@ -174,7 +174,7 @@ pub enum Doing {
     Sprawled(f32),
     /// Getting their feet back under them.
     Rising(f32),
-    /// Turned to the rover to answer what its screen is showing.
+    /// Turned to the rover to answer it.
     Answering(f32),
     /// Out on the water in a boat, which takes them where it goes (see `skiff`).
     Rowing,
@@ -323,8 +323,6 @@ pub struct Resident {
     path: Vec<Vec2>,
     target: Option<Target>,
     greeted: f64,
-    /// The last showing of the rover's screen they answered.
-    answered: u32,
     /// The last gesture of the rover's they answered.
     gestured: u32,
     beckon: f32,
@@ -568,7 +566,6 @@ impl Resident {
             nod: 0.0,
             shrug: 0.0,
             point: None,
-            answered: 0,
             gestured: 0,
             carrying: None,
             met: false,
@@ -975,8 +972,8 @@ pub struct Around<'a> {
     pub clock: f64,
     /// Seconds the rover has been lying over.
     pub over: f32,
-    /// What the rover's screen is saying, if anything.
-    pub shown: Option<Shown<'a>>,
+    /// How the rover looks to anybody it is hailing.
+    pub plight: Option<Plight>,
     /// What it is saying with its body or its lamps, and which time this is.
     pub gesture: Option<(Gesture, u32)>,
     /// The depot's cooler, and how long it has been lying over.
@@ -995,8 +992,6 @@ pub struct Around<'a> {
     pub bogged: f32,
     /// What there is to show it, by somebody with reason to, at this hour.
     pub sights: &'a [Sight],
-    /// When the rover first came to each place.
-    pub found: &'a [Option<f64>],
 }
 
 

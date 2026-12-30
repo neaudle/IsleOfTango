@@ -2,23 +2,20 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Answering a rover: what somebody makes of the sign on its screen, or of
-//! what it says with its body and its lamps, and how they let it know.
+//! Answering a rover: what somebody makes of what it says with its body and
+//! its lamps, and of the state they see it in, and how they let it know.
 
 use super::*;
-use crate::face::Sign;
 use crate::game::events::PeopleEvent::{Answered, Met};
 use crate::gesture::BODY_RANGE;
 
-/// What somebody does about a sign on the rover's screen.
+/// What somebody does about a rover that hails them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Answer {
     Wave,
     Nod,
     /// An arm out towards wherever the thing belongs.
     Point,
-    /// An arm out towards an unvisited place on the map.
-    Directions(usize),
     /// No idea.
     Shrug,
     /// Heard it, and turned the other way. They have not got over it.
@@ -31,29 +28,21 @@ pub enum Answer {
     Post(usize),
 }
 
-/// A sign the rover has had up long enough to be read.
+/// What anybody beside the rover can tell about it by looking.
 #[derive(Clone, Copy, Debug)]
-pub struct Shown<'a> {
-    pub found: &'a [Option<f64>],
-    pub heard: &'a [bool],
-    pub sign: Sign,
-    /// Different for every showing, so each is answered once.
-    pub serial: u32,
-    /// The thing aboard that a question would be about.
+pub struct Plight {
+    /// It is running flat, and not on a charger.
+    pub flat: bool,
+    /// The thing aboard that somebody is still without.
     pub item: Option<usize>,
     /// Where that thing goes, if it is the sort of thing everybody knows.
     pub belongs: Option<Vec3>,
     /// And whose it is to deal with, if everybody knows that too.
     pub whose: Option<usize>,
-    /// The nearest charging post that works, for a rover asking after one.
+    /// The nearest charging post that works, for a rover running flat.
     pub post: Option<usize>,
 }
 
-/// How near somebody has to be to read the screen, m.
-pub const READ_RANGE: f32 = 9.0;
-/// How near the dial clicking round turns the head of somebody who had not
-/// noticed the rover at all, m.
-const CLICK: f32 = 5.0;
 /// How long an answer keeps them from their work, s.
 const ANSWER: f32 = 2.4;
 pub(super) const POINT: f32 = 3.6;
@@ -80,7 +69,7 @@ impl Asked {
             at + Vec3::Y * p.build.height * 0.6
         };
         Asked {
-            whereabouts: people.iter().filter(|_| a.shown.is_some()).map(whereabouts).collect(),
+            whereabouts: people.iter().filter(|_| a.plight.is_some()).map(whereabouts).collect(),
             told: Vec::new(),
             charging: people.iter().any(|p| matches!(p.doing, Doing::ToCharge | Doing::Charging(_))),
         }
@@ -106,7 +95,7 @@ impl Resident {
                 self.snub = ANSWER;
                 self.cross = self.cross.max(ANSWER);
             }
-            Answer::Point | Answer::Directions(_) | Answer::Post(_) => {}
+            Answer::Point | Answer::Post(_) => {}
         }
         if !self.met {
             self.met = true;
@@ -172,20 +161,19 @@ pub(super) fn attend(p: &mut Resident, me: usize, errands: &[Errand], a: &Around
     // the hands and the route alone, and concentrate during the lift.
     let on_job = sore.is_none()
         && matches!(p.doing, Doing::Fetching | Doing::Carrying | Doing::ToGift | Doing::ToRover | Doing::Confronting | Doing::Hoisting(_) | Doing::Hauling(_));
-    if let Some(s) = a.shown.filter(|s| s.serial != p.answered && legible(p, a.rover) && (p.free() || (on_job && matches!(s.sign, Sign::Hello | Sign::Thanks)))) {
-        p.answered = s.serial;
-        if let Some(answer) = read(p, me, errands, a, s, sore, on_job, asked) {
-            p.answer(me, answer, a.clock, events);
-        }
-    }
-    // Or it is saying something with its body or its lamps, where they can see it.
     let near = a.rover.pos.xz().distance(p.at());
-    let Some((gesture, serial)) = a.gesture.filter(|&(g, serial)| serial != p.gestured && g.seen(a.rover, p.pos) && (p.free() || (on_job && near < BODY_RANGE))) else {
+    // Whoever has it in their arms sees its lamps blink, whichever way they point.
+    let sees = |g: Gesture| g.seen(a.rover, p.pos) || (g == Gesture::Flash && p.holding_rover());
+    let Some((gesture, serial)) = a.gesture.filter(|&(g, serial)| serial != p.gestured && sees(g) && (p.free() || (on_job && near < BODY_RANGE))) else {
         return;
     };
     p.gestured = serial;
     let far = near > BODY_RANGE;
+    // Hailed from close by, they look the machine over and see what it is after.
+    let hailed = gesture != Gesture::Nod && !far && !on_job && p.stung <= 0.0 && sore.is_none() && !p.sour();
+    let seen = a.plight.filter(|_| hailed).and_then(|s| size_up(p, me, errands, a, s, asked));
     let answer = match gesture {
+        _ if seen.is_some() => seen,
         _ if p.stung > 0.0 => None,
         _ if sore.is_some() => {
             p.point = sore;
@@ -210,71 +198,36 @@ pub(super) fn attend(p: &mut Resident, me: usize, errands: &[Errand], a: &Around
     }
 }
 
-/// Whether they can make out the glass on its nose.
-fn legible(p: &Resident, rover: &Rover) -> bool {
-    let to_me = p.at() - rover.pos.xz();
-    let near = to_me.length();
-    let nose = rover.forward().xz().normalize_or_zero();
-    // Held up in front of them there is no missing it, whichever way it faces.
-    p.holding_rover() || (p.noticed() || near < CLICK) && near < READ_RANGE && p.level_with(rover) && !rover.tipped() && rover.vel.length() < 3.0 && nose.dot(to_me) > 0.3 * near
-}
-
-/// What they make of a sign.
-#[allow(clippy::too_many_arguments)]
-fn read(p: &mut Resident, me: usize, errands: &[Errand], a: &Around, s: Shown, sore: Option<Vec3>, on_job: bool, asked: &mut Asked) -> Option<Answer> {
-    let about = s.item.and_then(|item| errands.iter().position(|e| e.item == item && e.stage == Stage::Waiting));
-    let theirs = about.is_some_and(|e| errands[e].who == me) || s.whose == Some(me);
-    let towards = |j: usize, up: f32| {
-        let at = a.world.places[j].pos;
-        Vec3::new(at.x, a.world.height(at.x, at.y) + up, at.y)
-    };
-    match (s.sign, about) {
-        (Sign::Eyes, _) => None,
-        // Sore about the wall: whatever it is saying, that comes first.
-        _ if sore.is_some() && !theirs => {
-            p.point = sore;
-            Some(Answer::Blame)
+/// What they can do for a rover in this state. None if a hello is all it is after.
+fn size_up(p: &mut Resident, me: usize, errands: &[Errand], a: &Around, s: Plight, asked: &mut Asked) -> Option<Answer> {
+    // Running flat, and it shows. Whoever has a wound pack brings it over;
+    // anybody else knows where the nearest post is.
+    if s.flat {
+        if p.free() && !p.young && p.cranked != Some(a.today()) && !asked.charging {
+            asked.charging = true;
+            return Some(Answer::Charge);
         }
-        (Sign::Hello, _) => p.hear(if on_job { Answer::Nod } else { Answer::Wave }),
-        (Sign::Thanks, _) => p.hear(Answer::Nod),
-        // It can ask somebody else.
-        _ if p.sour() && !theirs => Some(Answer::Snub),
-        // Their own: a nod, and they will have it off the rack as soon as it stops.
-        (Sign::Ask, _) if theirs => Some(Answer::Nod),
-        (Sign::Ask, Some(e)) if p.knows(me, &errands[e]) => {
+        return Some(s.post.map_or(Answer::Shrug, |j| {
+            let at = a.world.places[j].pos;
+            p.point = Some(Vec3::new(at.x, a.world.height(at.x, at.y) + 1.0, at.y));
+            Answer::Post(j)
+        }));
+    }
+    let about = s.item.and_then(|item| errands.iter().position(|e| e.item == item && e.stage == Stage::Waiting));
+    match about {
+        // Their own: they will have it off the rack as soon as it stops.
+        _ if about.is_some_and(|e| errands[e].who == me) || s.whose == Some(me) => None,
+        Some(e) if p.knows(me, &errands[e]) => {
             let at = asked.whereabouts[errands[e].who];
             p.point = Some(at);
             asked.told.push((e, me, at.xz()));
             Some(Answer::Point)
         }
-        (Sign::Ask, None) if s.belongs.is_some() => {
-            p.point = s.belongs;
-            Some(Answer::Point)
-        }
-        (Sign::Ask, None) if s.item.is_none() => {
-            // Offer a fresh lead first. If the driver already has
-            // the names, still give a bearing until they've been.
-            let destination = crate::island::outings(me).iter().chain(p.outings)
-                .filter_map(|name| a.world.place_named(name))
-                .filter(|&j| s.found[j].is_none())
-                .min_by_key(|&j| s.heard[j]);
-            Some(destination.map_or(Answer::Shrug, |j| {
-                p.point = Some(towards(j, 0.0));
-                Answer::Directions(j)
-            }))
-        }
-        (Sign::Ask, _) => Some(Answer::Shrug),
-        // Running flat, and it shows. Whoever has a wound pack
-        // brings it over; anybody else knows where the nearest post is.
-        (Sign::Low, _) if a.rover.flooded => Some(Answer::Shrug),
-        (Sign::Low, _) if a.rover.charge() < LOW && p.free() && !p.young && p.cranked != Some(a.today()) && !asked.charging => {
-            asked.charging = true;
-            Some(Answer::Charge)
-        }
-        (Sign::Low, _) => Some(s.post.map_or(Answer::Shrug, |j| {
-            p.point = Some(towards(j, 1.0));
-            Answer::Post(j)
-        })),
+        Some(_) => Some(Answer::Shrug),
+        None => s.belongs.map(|at| {
+            p.point = Some(at);
+            Answer::Point
+        }),
     }
 }
 

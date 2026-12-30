@@ -12,7 +12,6 @@ use tango_core::game::events::MotionEvent::Knock;
 use tango_core::game::events::PeopleEvent::{Answered, Handed, Righted};
 use tango_core::bot::{self, Leg};
 use tango_core::cargo;
-use tango_core::face::Sign;
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::{self, MARO, RENN};
@@ -276,8 +275,7 @@ fn spilled_dinner_can_be_carried_up_by_the_rover() {
     it.carried = false;
     it.wake();
     game.bot.as_mut().unwrap().run_day = Some(game.day());
-    game.face.set(Sign::Ask);
-    let seen = run(&mut game, Controls::default(), 8.0);
+    let seen = crate::wiggle(&mut game, 8.0);
     assert!(game.aboard(item), "Maro took a dinner that was on its way up: {:?}", game.people[MARO].doing);
     assert!(seen.contains(&Event::People(Answered(MARO, Answer::Point))), "{seen:?}");
     let renn = game.people[RENN].at();

@@ -38,15 +38,13 @@ Driving:
                          wiring and overview, Alt + mouse looks round, wheel
                          zooms; U when done). In power wiring click a part, then the
                          battery, converter or second pack to feed it from
-  E / G                  click the dial under the screen on the nose: eyes, hello,
-                         thanks, low battery (running flat: somebody may wind a charge
-                         into it), \"?\" (whose is this thing I am carrying?)
   A D A / W S W / H H    body language, parked beside somebody: quick taps swing the
                          wheels (hello), lurch the rover on the spot (a nod), or blink the
-                         lamps at whoever is up the road
-  I                      look closely at whatever is in the middle of the view (or under
-                         the assist pointer): what it is, how it stands, what has happened
-                         to it. Hold and point with the mouse to choose. Tap again to close
+                         lamps at whoever is up the road. Say hello when you are running
+                         flat and somebody may wind a charge into you; with a thing of
+                         somebody's aboard, they may point the way to them
+  I                      look closely at whatever is in the middle of the view:
+                         what it is, how it stands, what has happened to it. Hold and point with the mouse to choose. Tap again to close
   Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
   2                      line winch (kept at the Halfway Hut): throw the hook the way
                          you are looking; with the hook out, wind in / stop
@@ -64,10 +62,9 @@ The arm (Chompy, unless Settings turns it off for the plain crane):
   Z / X                  turn what it is holding
 
 The arm by hand (Q, or 1):
+  Q / 1                  take the crane in hand, or give it back to Chompy
+  Mouse                  swing and lift the arm. Hold Alt to look around instead
   Middle click           toggle claw view in chase camera
-  Q                      cycle pointer assist / manual arm / look
-  1                      switch mouse between looking and moving the arm
-  Mouse                  look around by default, point in assist
   R / F                  run the boom out / draw it in
   Z / X                  turn the claw left / right
   Left click             close the claw on whatever it is around

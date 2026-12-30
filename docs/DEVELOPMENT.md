@@ -137,7 +137,7 @@ before editing generated registrations.
 - `people.rs` holds who residents are and `step`, which only decides what
   gets a turn with somebody. Each thing they can be doing has a file in
   `people/`: `carry.rs` errands and chores, `help.rs` hands on the rover,
-  `answers.rs` signs and gestures, `notice.rs` what they know about and get
+  `answers.rs` gestures, `notice.rs` what they know about and get
   out of the way of, `balance.rs` staying upright, `feet.rs`
   and `way.rs` walking. For a new activity add `Doing` variants, a file with a `step`
   and one arm in `step`. Ask `noticed()` before anybody reacts to the rover.

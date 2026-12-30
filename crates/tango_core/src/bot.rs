@@ -14,9 +14,7 @@
 //! over or robbed on the way, the rest of its day follows from that.
 
 use crate::cargo::{self, Item, Solid};
-use crate::face::{self, Glyph, Mood, Sign};
 use crate::game::Driver;
-use crate::people::Resident;
 use crate::rover::{Controls, GRAVITY, Rover, RoverSpec};
 use crate::world::World;
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -73,10 +71,8 @@ pub struct Bot {
     pub over: f32,
     /// The player's rover has been close enough to know it by.
     pub met: bool,
-    /// A sign it is holding up in answer, and for how much longer.
-    pub sign: Option<(Sign, f32)>,
-    pub glad: f32,
-    pub wince: f32,
+    /// Seconds left of winking its beacon back at the other rover.
+    pub hail: f32,
     /// Seconds it has stood at the relay.
     waited: f32,
     /// Seconds it has waited behind the other rover.
@@ -88,8 +84,6 @@ pub struct Bot {
     side: f32,
     /// Seconds it has been stranded: over, drowned or going nowhere.
     stranded: f32,
-    /// The last showing of the other rover's screen it answered.
-    answered: u32,
     pub drone: crate::drone::Drone,
     /// What the drone has gone for, and the day it last came back without.
     pub fetching: Option<usize>,
@@ -118,9 +112,7 @@ impl Bot {
             driver: None,
             over: 0.0,
             met: false,
-            sign: None,
-            glad: 0.0,
-            wince: 0.0,
+            hail: 0.0,
             waited: 0.0,
             held_up: 0.0,
             stuck: 0.0,
@@ -128,7 +120,6 @@ impl Bot {
             back_steer: 0.0,
             side: 1.0,
             stranded: 0.0,
-            answered: 0,
             drone: Default::default(),
             fetching: None,
             gave_up: None,
@@ -210,9 +201,7 @@ impl Bot {
     /// `watched` is how far away the player's rover is: nothing is tidied
     /// away while somebody is close enough to see it.
     pub fn think(&mut self, world: &World, minute: f32, day: u32, load: Load, other: &Rover, dt: f32) -> Controls {
-        self.glad = (self.glad - dt).max(0.0);
-        self.wince = (self.wince - dt).max(0.0);
-        self.sign = self.sign.and_then(|(s, t)| (t > dt).then_some((s, t - dt)));
+        self.hail = (self.hail - dt).max(0.0);
         let r = &self.rover;
         self.over = if r.tipped() && r.vel.length() < 1.0 { self.over + dt } else { 0.0 };
         let going = self.driver.is_some();
@@ -326,78 +315,14 @@ impl Bot {
         c
     }
 
-    /// What its eyes are doing.
-    pub fn mood(&self, real: f64) -> Mood {
-        let r = &self.rover;
-        if r.flooded {
-            Mood::Out
-        } else if r.tipped() {
-            Mood::Dizzy
-        } else if self.wince > 0.0 {
-            Mood::Wince
-        } else if self.glad > 0.0 {
-            Mood::Glad
-        } else if self.leg == Leg::Depot && self.driver.is_none() && r.battery_wh < r.spec.battery_wh {
-            Mood::Drowsy
-        } else if (real + 1.7).rem_euclid(5.1) < 0.13 {
-            Mood::Blink
-        } else {
-            Mood::Calm
-        }
-    }
-
-    /// The lamps lit on its screen, as somebody facing it sees them. Its
-    /// eyes go to the nearest of the other rover and the people in front.
-    pub fn glyph(&self, real: f64, other: &Rover, people: &[Resident]) -> Glyph {
-        if let Some((sign, _)) = self.sign {
-            return face::sign_glyph(sign);
-        }
-        let r = &self.rover;
-        let look = people
-            .iter()
-            .filter(|p| p.outdoors())
-            .map(|p| p.pos)
-            .chain([other.pos])
-            .map(|at| r.rot.inverse() * (at - r.pos))
-            .filter(|local| local.z < -0.3 && local.length() < crate::people::READ_RANGE)
-            .min_by(|a, b| a.length().total_cmp(&b.length()))
-            .map_or(0, |local| if local.x.abs() < 0.35 * local.z.abs() { 0 } else { -local.x.signum() as i32 });
-        face::eyes(self.mood(real), look)
-    }
-
-    /// The other rover is showing a sign where this one can see it: answer
-    /// in kind. It knows hello, and it knows when it is being thanked. A
-    /// question it can only hand straight back.
-    pub fn read(&mut self, other: &Rover, sign: Sign, serial: u32) -> bool {
-        let to = self.rover.pos - other.pos;
-        let near = to.length();
-        let facing = other.forward().dot(to) > 0.3 * near;
-        if serial == self.answered || near > crate::people::READ_RANGE || !facing || self.rover.tipped() || self.rover.flooded {
-            return false;
-        }
-        self.answered = serial;
-        match sign {
-            Sign::Eyes => return false,
-            Sign::Hello => self.sign = Some((Sign::Hello, 2.6)),
-            Sign::Thanks => self.glad = 2.6,
-            Sign::Ask => self.sign = Some((Sign::Ask, 2.6)),
-            // It has no charge to spare and no hands to give it with.
-            Sign::Low => return false,
-        }
-        true
-    }
 
     /// The other rover said something with its body or its lamps where
-    /// this one could see: a hello for a hello, and gladness for a nod.
+    /// this one could see: it winks its beacon back.
     pub fn hailed(&mut self, other: &Rover, gesture: crate::gesture::Gesture) -> bool {
-        use crate::gesture::Gesture;
         if !gesture.seen(other, self.rover.pos) || self.rover.tipped() || self.rover.flooded {
             return false;
         }
-        match gesture {
-            Gesture::Wiggle | Gesture::Flash => self.sign = Some((Sign::Hello, 2.6)),
-            Gesture::Nod => self.glad = 2.6,
-        }
+        self.hail = 2.6;
         true
     }
 }

@@ -10,13 +10,9 @@
 
 use crate::scene::srgb;
 use crate::rest::Settle;
-use bevy::asset::RenderAssetUsages;
-use bevy::image::ImageSampler;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use tango_core::face::{GRID, Glyph};
 use tango_core::frame::Frame;
-use tango_core::kit::{Fitting, SCREEN_Y};
+use tango_core::kit::Fitting;
 use tango_core::rover::RoverSpec;
 
 #[derive(Component)]
@@ -34,13 +30,6 @@ pub struct Whip {
 /// What the haul motor's maker painted it, and the buggy its diff locks.
 pub const OCHRE: u32 = 0xc98a2e;
 
-/// The lamps behind the glass of the screen on the nose.
-#[derive(Component)]
-pub struct Face {
-    lamps: Handle<Image>,
-    last: Glyph,
-}
-
 /// A part of the rover that is only there while its fitting is on (`kit.rs`).
 #[derive(Component)]
 pub struct Fitted(pub Fitting);
@@ -50,45 +39,6 @@ pub struct PennantCloth(Option<&'static str>);
 
 /// What is left of the paint on the trailing axle.
 pub const AXLE_RED: u32 = 0x93452f;
-
-/// Dots of this many pixels, with a dark pixel between neighbours.
-const DOT: usize = 4;
-
-pub fn lamp_image(glyph: &Glyph) -> Image {
-    let side = GRID * DOT;
-    let mut data = vec![0u8; side * side * 4];
-    for (y, row) in glyph.iter().enumerate() {
-        for x in (0..GRID).filter(|x| row >> (GRID - 1 - x) & 1 == 1) {
-            for (py, px) in (0..DOT - 1).flat_map(|py| (0..DOT - 1).map(move |px| (py, px))) {
-                let at = ((y * DOT + py) * side + x * DOT + px) * 4;
-                data[at..at + 4].copy_from_slice(&[255, 255, 255, 255]);
-            }
-        }
-    }
-    let mut image = Image::new(
-        Extent3d { width: side as u32, height: side as u32, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    );
-    image.sampler = ImageSampler::nearest();
-    image
-}
-
-/// Repaint the screen when what it shows has changed.
-pub fn face(play: Res<crate::Play>, mut screens: Query<(&mut Face, &MeshMaterial3d<StandardMaterial>)>, mut images: ResMut<Assets<Image>>, mut materials: ResMut<Assets<StandardMaterial>>) {
-    let glyph = play.game.face_glyph();
-    for (mut face, material) in &mut screens {
-        if face.last == glyph {
-            continue;
-        }
-        face.last = glyph;
-        let _ = images.insert(face.lamps.id(), lamp_image(&glyph));
-        // The material has to notice its picture is new.
-        let _ = materials.get_mut(&material.0);
-    }
-}
 
 /// What a pennant of this colour is dyed.
 pub fn pennant_hex(colour: &str) -> u32 {
@@ -132,7 +82,7 @@ pub(crate) mod crane;
 pub fn plugin(app: &mut App) {
     // Cut to another size, or loaded from a game where it was, it is put
     // together again from the start before anything on it is moved.
-    app.add_systems(Startup, setup).add_systems(Update, (scrap, setup).chain().run_if(recut).after(crate::Stage::Simulate).before(crate::Stage::Show)).add_systems(Update, (sync, face, lights, kit, layout).in_set(crate::Stage::Show));
+    app.add_systems(Startup, setup).add_systems(Update, (scrap, setup).chain().run_if(recut).after(crate::Stage::Simulate).before(crate::Stage::Show)).add_systems(Update, (sync, lights, kit, layout).in_set(crate::Stage::Show));
 }
 
 fn recut(play: Res<crate::Play>, built: Query<&BuiltOn>) -> bool {
@@ -308,53 +258,6 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         Transform::from_translation(lens + Vec3::Z * 0.04));
     part(&mut commands, &mut meshes, root, Cylinder::new(0.027, 0.012).into(), &cream, ring(0.011));
     part(&mut commands, &mut meshes, root, Cylinder::new(0.021, 0.008).into(), &glass, ring(0.004));
-
-    // The face: a small round screen on the nose, tilted up to be read by
-    // someone standing over it.
-    // Where it plugs in: a round socket plate with a dangling lead.
-    let socket = at(0.0, SCREEN_Y, -(h.z + 0.003)).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
-    part(&mut commands, &mut meshes, root, Cylinder::new(0.05, 0.006).into(), &steel, socket);
-    part(&mut commands, &mut meshes, root, Cylinder::new(0.02, 0.01).into(), &rubber, socket);
-    let screen = commands
-        .spawn((Fitted(Fitting::Screen), at(0.0, SCREEN_Y, -(h.z + 0.008)).with_rotation(Quat::from_rotation_x(0.22)), Visibility::Inherited))
-        .id();
-    commands.entity(root).add_child(screen);
-    let bezel = commands
-        .spawn((
-            Mesh3d(meshes.add(Cylinder::new(0.078, 0.02))),
-            MeshMaterial3d(steel.clone()),
-            Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
-        ))
-        .id();
-    let pane = commands
-        .spawn((
-            Mesh3d(meshes.add(Cylinder::new(0.066, 0.004))),
-            MeshMaterial3d(glass),
-            Transform::from_xyz(0.0, 0.0, -0.011).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
-        ))
-        .id();
-    commands.entity(screen).add_children(&[bezel, pane]);
-    // Behind the glass, a square of lamps. Whatever the game says is lit
-    // is painted into this picture every time it changes.
-    let lamps = images.add(lamp_image(&play.game.face_glyph()));
-    // Lamps make their own light: the same by night as by day, and nothing
-    // of the square shows where no lamp is lit.
-    let lit = materials.add(StandardMaterial {
-        base_color: srgb(0xc8ff5a),
-        base_color_texture: Some(lamps.clone()),
-        alpha_mode: AlphaMode::Mask(0.5),
-        unlit: true,
-        ..default()
-    });
-    let grid = commands
-        .spawn((
-            Face { lamps, last: play.game.face_glyph() },
-            Mesh3d(meshes.add(Rectangle::new(0.094, 0.094))),
-            MeshMaterial3d(lit),
-            Transform::from_xyz(0.0, 0.0, -0.0135).with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
-        ))
-        .id();
-    commands.entity(screen).add_child(grid);
 
     // Antenna whip with a little orange pennant, so it can be found in the grass.
     let whip = commands.spawn((Whip::default(), at(-h.x + 0.03, h.y, h.z - 0.04), Visibility::Visible)).id();
