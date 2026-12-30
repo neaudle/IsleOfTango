@@ -14,7 +14,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
         "stop" => {
             hands_off(play);
-            play.reach = None;
             Ok(("Controls released.".into(), 0.3))
         }
         "throttle" => throttle(play, cmd),

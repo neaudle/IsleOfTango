@@ -135,8 +135,6 @@ pub struct Play {
     pub still: bool,
     /// Seconds since the game opened, for the opening hint.
     pub age: f32,
-    /// A point a stand-in operator is working the claw towards.
-    pub reach: Option<Vec3>,
     /// What Chompy is being pointed at, when nobody is working the arm.
     pub chomp: crate::chomp::Chomp,
     /// Cinema Tango's director. It keeps its subject while the set is off.
@@ -204,7 +202,6 @@ impl Play {
             waiting: false,
             still: false,
             age: 0.0,
-            reach: None,
             chomp: Default::default(),
             cinema: None,
             bench: None,
@@ -237,7 +234,6 @@ impl Play {
 
     /// Take the crane in hand, or give it back to Chompy.
     pub fn toggle_arm(&mut self) {
-        self.reach = None;
         self.held.reach = 0.0;
         self.mouse_arm = !self.mouse_arm && self.game.arm.foot.is_some();
         if self.game.arm.foot.is_none() {
@@ -602,12 +598,6 @@ fn drive(play: &mut Play, spray: &mut spray::Spray, dt: f32) {
             let hands = gesture.hands(t);
             input = hands.unwrap_or(input);
             play.acting = (hands.is_some() || (gesture == Gesture::Flash && t < 0.25)).then_some((gesture, t + dt));
-        }
-        if let Some(target) = play.reach {
-            match play.game.arm.steer_to(&play.game.rover, target) {
-                Some(boom) if !play.game.arm.at(&play.game.rover, target, 0.012) => input.reach = boom,
-                _ => play.reach = None,
-            }
         }
         if play.driver.as_ref().is_some_and(|d| d.arrived()) {
             play.driver = None;

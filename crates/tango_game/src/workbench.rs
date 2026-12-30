@@ -330,7 +330,6 @@ impl Play {
             self.hang_up();
         } else if self.game.at_post() {
             self.mouse_arm = false;
-            self.reach = None;
             self.driver = None;
             self.held = Default::default();
             self.hand = Hand { from_mount: self.cam == CamMode::Mount, ..default() };

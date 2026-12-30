@@ -749,11 +749,13 @@ fn take_hold_of_a_road_post_by_hand_then_haul_and_push() {
     app.world_mut().resource_mut::<Play>().game.place_rover(foot, 0.0);
     for _ in 0..60 { app.update(); }
     tap(&mut app, &[KeyCode::KeyQ]);
-    // The claw brought up to the near face of it.
-    let target = Vec3::new(post.centre.x, play(&app).game.rover.pos.y + 0.12, post.centre.z + post.half.z + 0.035);
-    app.world_mut().resource_mut::<Play>().reach = Some(target);
-    for _ in 0..180 { app.update(); }
-    app.world_mut().resource_mut::<Play>().reach = None;
+    // Lower the claw with the mouse while extending to the near face of the post.
+    for _ in 0..47 {
+        app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::Y * 2.85;
+        tap(&mut app, &[KeyCode::KeyR]);
+    }
+    app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ZERO;
+    for _ in 0..20 { app.update(); }
     let start = play(&app).game.rover.pos.z;
     app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
     app.update();

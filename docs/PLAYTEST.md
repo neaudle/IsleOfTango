@@ -162,8 +162,7 @@ testing whether a player can actually reach or perform it.
   `bench pump on` for `tyres`, and `bench gauge on` for live kPa.
   `nod`, `wiggle`, `flash` perform gestures. Check `face.gesture` in the rover report.
 - `arm SWING LIFT` uses degrees. `boom V` and `wrist V` use −1 to 1.
-  `reach rack`, `reach cradle`, `reach KIND` (e.g. `reach battery`) or
-  `reach X Y Z` aim at a target. These take the arm in hand, away from
+  These take the arm in hand, away from
   Chompy; `crane` gives it back, or takes it. `grip` closes the claw and `release` opens it.
 - `chomp KIND` (e.g. `chomp cabbage`) puts one in front of the rover for Chompy.
   Work it with the player's button: `pad tap a` fetches and sets down, `pad hold a`
