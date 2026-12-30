@@ -180,12 +180,37 @@ pub struct Skiff {
     clock: f32,
 }
 
+/// How far round an outing had got when the island was put away (`save.rs`).
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct Kept {
+    out: bool,
+    along: f32,
+    homeward: bool,
+    outing: Option<(u32, u8)>,
+}
+
 impl Skiff {
     pub fn new(world: &World) -> Skiff {
         let waters = if world.places.is_empty() { None } else { Waters::find(world) };
         let mut skiff = Skiff { waters, ..Default::default() };
         skiff.lie();
         skiff
+    }
+
+    pub(crate) fn keep(&self) -> Kept {
+        Kept { out: matches!(self.leg, Leg::Boarding(_) | Leg::UnderWay), along: self.along, homeward: self.homeward, outing: self.outing }
+    }
+
+    /// Under way again from where it had got to. The next step puts whoever
+    /// is out in it back aboard.
+    pub(crate) fn resume(&mut self, kept: &Kept) {
+        self.outing = kept.outing;
+        let Some(w) = self.waters.as_ref().filter(|_| kept.out && kept.along.is_finite()) else { return };
+        self.along = kept.along.clamp(0.0, w.length());
+        (self.homeward, self.crewed, self.leg) = (kept.homeward, true, Leg::UnderWay);
+        self.lie();
+        self.heading += if self.homeward { PI } else { 0.0 };
     }
 
     /// Whether there is water for it here at all.

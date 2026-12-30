@@ -7,10 +7,10 @@
 //! what is printed on it, `view` is how it is held, `margin` is what is
 //! written round the edge, and this puts them up.
 
-mod ink;
+pub mod ink;
 mod letters;
 mod margin;
-mod sheet;
+pub mod sheet;
 mod view;
 
 pub use view::{Chart, Hands, hands};

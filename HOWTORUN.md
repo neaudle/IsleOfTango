@@ -16,8 +16,20 @@ cargo run --locked -p tango_game -- --help
 optimized build. With dependencies already cached or vendored, use
 `cargo build --locked --offline -p tango_game`.
 
-The game starts in Cinema Tango. Press N (Y on a controller) to take the wheel,
-and again to go back to watching. Sessions are temporary.
+A new island starts in Cinema Tango. Press N (Y on a controller) to take the wheel,
+and again to go back to watching.
+
+The island is saved every minute, on pausing and on leaving, and opens where you left it.
+It is in `Isle of Tango 2/island-SEED.tango` under `~/.local/share` (or `XDG_DATA_HOME`) on
+Linux, `~/Library/Application Support` on a Mac and `%APPDATA%` on Windows. Each seed is an
+island of its own.
+
+```sh
+cargo run --locked -p tango_game -- --new            # begin again; the old island is set aside
+cargo run --locked -p tango_game -- --island FILE    # open or begin one in this file
+```
+
+With `--minute` or `--at` nothing is loaded or saved unless `--island` is there too.
 
 | | Keyboard and mouse | Controller |
 |---|---|---|

@@ -172,11 +172,26 @@ before editing generated registrations.
   says where it goes. `cargo::rides` holds it on until a knock or a steep hill. Check with
   the `works::` tests and `a_tap_stacks_boards_on_the_rack` in `chomp.rs`.
 
-## Events
+## Saving
 
-There is no saving yet: a session ends with the window. The old format was tied to
-the old island and the game never called it. Saving still has to be built, afresh,
-once the new world has settled. Keep state in plain owned fields so that it can be.
+[`save.rs`](../crates/tango_core/src/save.rs) keeps only what has happened: the clock, the
+rover, items, wheel tracks, where people are and what they are in the middle of. The land,
+houses and schedules come from the seed, and weather, tide and fires from the clock.
+So new content turns up on old islands by itself.
+
+- Anything new that must last goes in a small `Kept` struct beside the feature, with
+  `keep` and `resume`, and one line for each in `save.rs`. See `people/shopping.rs`.
+  Put `#[serde(default)]` on every field added later, so older saves still open.
+- Items are kept by tag and people by name. Changing a tag loses where that item was.
+  A new item needs a tag of its own and nothing else.
+- Raise `VERSION` only when an old file would be read wrongly. Newer files are refused.
+- `parts/shelf.rs` in the game says when and where. It writes a new file off the main thread
+  and swaps it in, with the last one beside it as `-before`. A file it can't read is renamed
+  `-aside-N`, never written over. `parts/pause.rs` tells the player how it went.
+
+Check with `cargo test -p tango_core --test all save::` and `cargo test -p tango_game shelf`.
+
+## Events
 
 A file in `game/events/` is one feature's events: `umbrella.rs` holds
 `UmbrellaEvent`, raised as `Event::Umbrella(..)`. An event is over once the tick

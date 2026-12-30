@@ -48,7 +48,7 @@ const DOORSTEP: f32 = 7.0;
 const LATELY: f32 = 12.0;
 
 /// Where a cabbage has got to.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub enum Whereabouts {
     #[default]
     Stall,
@@ -102,10 +102,32 @@ impl Basket {
     }
 }
 
+/// One of them as it is put away (`save.rs`).
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Kept {
+    tag: String,
+    at: Whereabouts,
+    day: u32,
+    fault: bool,
+    rode: bool,
+}
+
 impl Shopping {
     pub fn new() -> Shopping {
         let fresh = |&(name, tag, _): &(&'static str, &'static str, usize)| Purchase { tag, name, who: None, item: None, at: Whereabouts::Stall, day: 0, fault: false, rode: false, touched: f32::MAX, fresh: true };
         Shopping { all: SHOPPERS.iter().map(fresh).collect() }
+    }
+
+    pub(crate) fn keep(&self) -> Vec<Kept> {
+        self.all.iter().map(|c| Kept { tag: c.tag.into(), at: c.at, day: c.day, fault: c.fault, rode: c.rode }).collect()
+    }
+
+    pub(crate) fn resume(&mut self, kept: &[Kept]) {
+        for c in &mut self.all {
+            if let Some(k) = kept.iter().find(|k| k.tag == c.tag) {
+                (c.at, c.day, c.fault, c.rode, c.fresh) = (k.at, k.day, k.fault, k.rode, false);
+            }
+        }
     }
 
     /// Give somebody theirs, on the steepest bit between the stall and home:

@@ -8,7 +8,10 @@ pub const HELP: &str = "Isle of Tango.
 
 usage: tango_game [SEED] [FLAGS...]
 
-Cinema Tango starts automatically. Sessions are temporary.
+A new island opens in Cinema Tango, and after that wherever you left it. It is
+saved every minute, on pausing and on leaving. Each SEED is an island of its own.
+
+Cinema Tango:
   A / D                  previous or next subject
   W                      automatic subject selection
   N                      switch between Cinema Tango and driving
@@ -36,8 +39,12 @@ The map, at any time:
 
 Flags:
   -h, --help                 print this help and exit
+  --new                      begin a new island and set the old one aside
+  --island FILE              open the island in FILE, or begin one there
   --minute M                 at island minute M (default 5060: day 3, 12:20)
   --at X Z [HEADING]         with the rover at X,Z facing HEADING degrees
+                             With either of these nothing is loaded or saved,
+                             unless --island says where.
   --window-size W H          window or capture size (default 1440 900)
 
 Capture (render one or more PNGs under target/ without a window, then exit):
