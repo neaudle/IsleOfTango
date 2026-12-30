@@ -30,7 +30,7 @@ mod feet;
 mod help;
 pub mod kickabout;
 mod notice;
-pub(crate) mod pace;
+mod pace;
 pub mod rooms;
 pub mod shopping;
 pub mod taproom;

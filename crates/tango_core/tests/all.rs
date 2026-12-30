@@ -36,7 +36,6 @@ mod tides;
 mod tracks;
 mod turns;
 mod umbrellas;
-mod waiting;
 mod weather;
 mod wild;
 mod young;

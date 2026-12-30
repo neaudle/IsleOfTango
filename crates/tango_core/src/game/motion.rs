@@ -69,14 +69,6 @@ impl Game {
     }
 
     pub(super) fn move_rover_and_cargo(&mut self, input: &Controls) {
-        if self.beat > STEP {
-            self.rest_rover_and_cargo();
-        } else {
-            self.push_rover_and_cargo(input);
-        }
-    }
-
-    fn push_rover_and_cargo(&mut self, input: &Controls) {
         cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP);
         match self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
             Some(ClawEvent::Slipped(i)) => self.events.push(Event::Cargo(Slipped(i))),
@@ -91,11 +83,10 @@ impl Game {
     }
 
     pub(super) fn track_tip(&mut self) {
-        self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + self.beat } else { 0.0 };
+        self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + STEP } else { 0.0 };
     }
 
     pub(super) fn recover_lost_items(&mut self) {
-        let dt = self.beat;
         for i in 0..self.items.len() {
             let it = &mut self.items[i];
             if it.carried {
@@ -103,7 +94,7 @@ impl Game {
             }
             let lost = !it.pos.is_finite() || !it.vel.is_finite() || !it.rot.is_finite();
             let deep = self.world.tide() > it.pos.y + 0.3;
-            it.sunk = if deep { it.sunk + dt } else { 0.0 };
+            it.sunk = if deep { it.sunk + STEP } else { 0.0 };
             // Somebody with a boat hook brings it back, eventually.
             if lost || it.sunk > 8.0 {
                 self.items[i].send_home();
@@ -117,7 +108,7 @@ impl Game {
 
     pub(super) fn record_knocks(&mut self) {
         let knock = self.rover.knock;
-        self.knock_quiet -= self.beat;
+        self.knock_quiet -= STEP;
         if knock > 1.8 && self.knock_quiet <= 0.0 {
             self.events.push(Event::Motion(Knock(knock)));
             self.knock_quiet = 0.4;

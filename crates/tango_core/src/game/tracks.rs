@@ -5,7 +5,7 @@
 //! Everything that goes over the ground leaves its mark on it (`marks.rs`):
 //! the rover's wheels and everybody's feet.
 
-use super::Game;
+use super::{Game, STEP};
 use crate::marks::{Maker, Marks, Pass};
 use crate::rover::Rover;
 use crate::world::{Surface, World};
@@ -153,7 +153,7 @@ impl Game {
         let pass = |who| Pass { who, t: self.clock, way: 0.0 };
         let wet = self.sky.wet;
         let tracks = &mut self.tracks;
-        wheels(marks, &self.rover, &mut tracks.rolling, &mut tracks.digging, wet, pass(Maker::Rover), self.beat);
+        wheels(marks, &self.rover, &mut tracks.rolling, &mut tracks.digging, wet, pass(Maker::Rover), STEP);
         tracks.feet.resize_with(self.people.len(), Default::default);
         for (i, (p, last)) in self.people.iter().zip(&mut tracks.feet).enumerate().filter(|(_, (p, _))| p.outdoors()) {
             let h = p.build.height;

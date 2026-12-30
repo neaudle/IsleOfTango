@@ -239,7 +239,7 @@ impl Game {
         if self.skiff.waters.is_none() || self.people.len() <= island::TOVE {
             return;
         }
-        let (minute, dt) = (self.minute_of_day(), self.beat);
+        let (minute, dt) = (self.minute_of_day(), crate::rover::STEP);
         let day = self.day();
         let rover_at = self.rover.pos.xz();
         let paddle = island::tagged(&self.items, PADDLE_TAG).filter(|&i| self.arm.held.is_none_or(|held| held.item != i));
