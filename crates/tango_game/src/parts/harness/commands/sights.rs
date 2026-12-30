@@ -193,9 +193,7 @@ fn provoke(play: &mut Play, cmd: &Cmd) -> Reply {
     let spot = ways.into_iter().map(|a| p.at() + Vec2::from_angle(a).rotate(p.forward().xz()) * 3.5).find(|&at| clear(at));
     let (at, heading) = (spot.ok_or("there is no room beside them")?, p.heading + 2.0);
     let p = &mut play.game.people[who];
-    p.temper = tango_core::people::enough::nature(p.name).patience + 1.0;
-    p.grudge = p.temper;
-    p.strikes = strikes;
+    (p.livid, p.grudge, p.strikes) = (60.0, 3.5, strikes);
     let name = p.name;
     hands_off(play);
     play.game.place_rover(at, heading);

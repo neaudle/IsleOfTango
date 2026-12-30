@@ -160,7 +160,7 @@ pub(super) fn attend(p: &mut Resident, me: usize, errands: &[Errand], a: &Around
     // Acknowledge a greeting on the way to or from a handoff. Leave
     // the hands and the route alone, and concentrate during the lift.
     let on_job = sore.is_none()
-        && matches!(p.doing, Doing::Fetching | Doing::Carrying | Doing::ToGift | Doing::ToRover | Doing::Confronting | Doing::Hoisting(_) | Doing::Hauling(_));
+        && matches!(p.doing, Doing::Fetching | Doing::Carrying | Doing::ToGift | Doing::ToRover | Doing::Confronting | Doing::Hoisting(_));
     let near = a.rover.pos.xz().distance(p.at());
     // Whoever has it in their arms sees its lamps blink, whichever way they point.
     let sees = |g: Gesture| g.seen(a.rover, p.pos) || (g == Gesture::Flash && p.holding_rover());

@@ -282,17 +282,13 @@ pub(super) fn strike(p: &mut Resident, me: usize, world: &World, rover: &Rover, 
         return false;
     };
     let closing = rover.vel.xz().dot(out);
-    // Set for it, they are not so easily moved.
-    if closing < if matches!(p.doing, Doing::Bracing(_)) { p.set() } else { NUDGE } {
+    // Coming for it, they are not so easily moved.
+    if closing < if p.doing == Doing::Confronting { enough::SET } else { NUDGE } {
         return false;
     }
+    p.jolted = false;
     if by == Culprit::Player {
-        p.hurt(enough::KNOCKED * (closing / KNOCK).min(1.0));
-        p.stung = enough::STUNG;
-    }
-    p.jolted = by == Culprit::Player;
-    if by == Culprit::Player && closing > KNOCK {
-        events.push(Event::People(Bumped(me)));
+        blame(p, me, closing, events);
     }
     let going = dir(p.heading) * p.speed;
     unbalance(p, world, Vec2::ZERO, going, by);
@@ -300,6 +296,16 @@ pub(super) fn strike(p: &mut Resident, me: usize, world: &World, rover: &Rover, 
         b.struck = closing;
     }
     true
+}
+
+/// The player's rover has run into their feet at `closing` m/s.
+fn blame(p: &mut Resident, me: usize, closing: f32, events: &mut Vec<Event>) {
+    p.hurt(enough::KNOCKED * (closing / KNOCK).min(1.0));
+    p.stung = enough::STUNG;
+    p.jolted = true;
+    if closing > KNOCK {
+        events.push(Event::People(Bumped(me)));
+    }
 }
 
 /// A swung crate, something dropped: anything loose and
@@ -349,6 +355,15 @@ pub(super) fn step(p: &mut Resident, me: usize, world: &World, movers: &mut [&mu
     p.crouch = 0.0;
     p.doing = match p.doing {
         Doing::Reeling(t) => {
+            // Stepping out of its way, and it got them all the same.
+            if b.by != Culprit::Player && let Some(r) = movers.first() {
+                let hit = |foot: &Vec3| underfoot(r, *foot, 0.05 * p.build.height).map(|(out, _)| r.vel.xz().dot(out));
+                let closing = b.at[FEET..].iter().filter_map(hit).fold(0.0, f32::max);
+                if closing > NUDGE {
+                    (b.by, b.struck) = (Culprit::Player, closing);
+                    blame(p, me, closing, events);
+                }
+            }
             if reel(p, &mut b, world, movers, t, dt) {
                 // Down they go, and whatever was in their hands with them.
                 if let Some(it) = p.carrying.take().and_then(|i| items.get_mut(i)) {

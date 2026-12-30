@@ -192,7 +192,7 @@ pub(super) fn over_rail(world: &World, from: Vec2, to: Vec2) -> bool {
 
 /// Nothing to walk into and nothing to wade through, straight across.
 /// Either end may be close in against whatever somebody is working on.
-pub(super) fn open(world: &World, from: Vec2, to: Vec2) -> bool {
+fn open(world: &World, from: Vec2, to: Vec2) -> bool {
     let steps = from.distance(to).ceil() as usize;
     !over_rail(world, from, to) && (0..=steps).all(|k| {
         let p = from.lerp(to, k as f32 / steps.max(1) as f32);

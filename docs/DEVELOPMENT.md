@@ -167,11 +167,11 @@ before editing generated registrations.
   out of the way of, `balance.rs` staying upright, `feet.rs`
   and `way.rs` walking. For a new activity add `Doing` variants, a file with a `step`
   and one arm in `step`. Ask `noticed()` before anybody reacts to the rover.
-- `people/enough.rs` is patience with the rover, and what they do when it runs
-  out. A knock adds to `temper` and `grudge`; being floored at more than
-  1.5 m/s over somebody's `patience` makes them `livid`, and they run it down,
-  take hold and throw it (`toss.rs`), whatever way up it is and whatever it
-  says for itself. `NATURES` is who minds what. Check with
+- `people/enough.rs` is what comes of running somebody down. A knock adds to
+  their `grudge`. Being floored faster than they will take (`TAKES`), or again
+  before they are over the last time, makes them `livid`: they run the rover
+  down, take hold and throw it (`toss.rs`), whatever way up it is and whatever
+  it says for itself. There is no gentler way of getting rid of it. Check with
   `cargo test -p tango_core enough::`.
 - `people/taproom.rs` is the pub. Give a resident an evening there with
   `evening(world, from, to)` in their schedule. It has 14 places, filled in

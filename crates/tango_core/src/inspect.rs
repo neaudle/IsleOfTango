@@ -469,8 +469,7 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Puffing(_) if p.basket.is_some() => "Out of breath, but still has the cabbage.".into(),
         Doing::Puffing(_) => "Out of breath, with nothing to show for it.".into(),
         Doing::Confronting => "Had enough of your rover, and coming over about it.".into(),
-        Doing::Bracing(_) => "Feet set. Not again.".into(),
-        Doing::Hoisting(_) | Doing::Hauling(_) | Doing::Dumping(_) => "Has your rover, and is putting it somewhere else.".into(),
+        Doing::Hoisting(_) | Doing::Dumping(_) => "Has your rover, and is getting rid of it.".into(),
         Doing::SeeingOff(_) => "Seeing your rover off.".into(),
         Doing::Showing(_) => "Down on their haunches, looking at what they brought you to see.".into(),
     }
@@ -638,7 +637,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
             } else {
                 if p.sour() {
                     card.now.push(if p.lost_sleep() { "Has not forgiven you for that engine in the night." } else { "Has not forgiven your driving." }.into());
-                    card.about.push(if p.open_to_a_word() { "They might still take a sorry." } else { "Saying sorry has worn thin. They would think better of you for bringing something they need, or for a good turn to somebody they talk to." }.into());
+                    card.about.push(if p.open_to_a_word() { "They might still take a sorry." } else { "It will take more than a sorry. They would think better of you for bringing something they need, or for a good turn to somebody they talk to." }.into());
                 }
                 for e in game.errands.iter().filter(|e| e.who == i && (!e.find || e.stage == Stage::Done) && (e.known || e.stage != Stage::Waiting)) {
                     errand_lines(game, e, &mut card);

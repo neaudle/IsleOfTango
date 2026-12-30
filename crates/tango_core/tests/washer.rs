@@ -188,7 +188,7 @@ fn hosing_somebody_down_makes_an_enemy() {
         game.tick(&IDLE, 1.0 / 60.0);
     }
     let p = &game.people[who];
-    assert!(p.temper > 0.2 && p.cross > 0.0, "temper {}, cross {}", p.temper, p.cross);
+    assert!(p.grudge > 0.2 && p.cross > 0.0, "grudge {}, cross {}", p.grudge, p.cross);
 }
 
 #[test]

@@ -5,7 +5,6 @@
 use crate::game::Game;
 use crate::ledger::Deed;
 use crate::people::Answer;
-use crate::people::enough::Manner;
 use glam::{Vec2, Vec3Swizzles};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -18,8 +17,8 @@ pub enum PeopleEvent {
     Bumped(usize),
     /// And knocked them off their feet.
     Floored(usize),
-    /// A resident had had enough, picked the rover up and got rid of it: who, how.
-    PutOut(usize, Manner),
+    /// A resident had had enough, picked the rover up and threw it: who.
+    Threw(usize),
     /// A resident got over what the rover had done to them, for something it brought: who.
     MadeUp(usize),
     /// A resident tipped the rover back onto its wheels.
@@ -51,9 +50,7 @@ impl PeopleEvent {
             Self::Met(p) => (Deed::Met(p), person_at(p)),
             Self::Bumped(p) => (Deed::Bumped(p), person_at(p)),
             Self::Floored(p) => (Deed::Floored(p), person_at(p)),
-            Self::PutOut(p, Manner::March) => (Deed::Marched(p), here),
-            Self::PutOut(p, Manner::Throw) => (Deed::Threw(p), here),
-            Self::PutOut(p, Manner::Upend) => (Deed::Upended(p), here),
+            Self::Threw(p) => (Deed::Threw(p), here),
             Self::MadeUp(p) => (Deed::MadeUp(p), person_at(p)),
             Self::Righted(p) => (Deed::Righted(p), here),
             Self::Answered(p, Answer::Point) => match game.in_question() {

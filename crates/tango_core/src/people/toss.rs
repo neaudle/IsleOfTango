@@ -2,11 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Throwing a rover, for somebody who has had to move it before.
-//!
-//! Over a few knocks most of them only carry it off the first time (see
-//! `enough`). After that, or once it has run somebody down, it goes through the air, further each time, and everybody has a way of
-//! doing it. Before letting go they look where it would come down: never in
+//! Throwing a rover, for somebody it has run down (see `enough`): further
+//! each time, and everybody has a way of doing it. Before letting go they look where it would come down: never in
 //! the sea, a wall or a neighbour. Where nothing suits they throw it less
 //! far, or put it down after all. A heavy build goes less far too.
 
@@ -201,13 +198,22 @@ impl Throw {
     /// Whether it comes down, and stops, somewhere it can be got back from.
     fn lands(&self, p: &Resident, world: &World, mass: f32, crowd: &[Vec2]) -> bool {
         const DT: f32 = 0.05;
-        let clear = |at: Vec3| world.obstacles_near(at.x, at.z).all(|ob| ob.to_local(at).abs().cmpgt(ob.half + Vec3::splat(0.6)).any());
+        // Clear of everything solid, or right beside it and on the way out.
+        let clear = |at: Vec3, going: Vec3| {
+            world.obstacles_near(at.x, at.z).all(|ob| {
+                let q = ob.to_local(at);
+                let gap = q.abs() - ob.half;
+                let axis = gap.max_position();
+                let out = going.dot(ob.dir_to_world(Vec3::AXES[axis] * q[axis].signum()));
+                gap[axis] > 0.6 || (gap[axis] > 0.0 && out > 0.3 * going.length())
+            })
+        };
         let mut at = p.pos + Vec3::Y * (p.build.height * self.last().up);
         let mut vel = self.launch();
         let mut left = 6.0;
         while at.y > world.height(at.x, at.z) + 0.2 {
             left -= DT;
-            if left < 0.0 || !clear(at) {
+            if left < 0.0 || !clear(at, vel) {
                 return false;
             }
             vel.y -= GRAVITY * DT;
@@ -225,7 +231,7 @@ impl Throw {
             let y = world.height(q.x, q.y);
             let level = (last - y).abs() < 1.1;
             last = y;
-            level && world.dry(q.x, q.y) && clear(Vec3::new(q.x, y + 0.3, q.y)) && crowd.iter().all(|c| c.distance(q) > 2.5 || c.distance(p.at()) < 0.1)
+            level && world.dry(q.x, q.y) && clear(Vec3::new(q.x, y + 0.3, q.y), Vec3::new(self.way.x, 0.0, self.way.y)) && crowd.iter().all(|c| c.distance(q) > 2.5 || c.distance(p.at()) < 0.1)
         })
     }
 }

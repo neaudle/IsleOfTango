@@ -182,7 +182,7 @@ fn a_wiggle_afterwards_is_as_good_as_an_apology() {
         }
     }
     let p = &game.people[0];
-    assert!(p.cross == 0.0 && p.grudge == 0.0 && p.excused > 0.0, "still cross: {}, {}, {}", p.cross, p.grudge, p.excused);
+    assert!(p.cross == 0.0 && p.grudge == 0.0, "still cross: {}, {}", p.cross, p.grudge);
 }
 
 /// However they land on it, the pair of them settle: it does not spin or buzz

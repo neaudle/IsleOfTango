@@ -8,7 +8,7 @@
 
 use super::*;
 
-/// How much of somebody's patience a second of it at close range uses up.
+/// How much of a grudge a second of it at close range is worth.
 const SOAKS: f32 = 0.55;
 
 /// A step of water, `by` being seconds of it at full strength.

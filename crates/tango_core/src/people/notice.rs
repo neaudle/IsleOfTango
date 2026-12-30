@@ -66,7 +66,7 @@ pub(super) fn senses(p: &Resident, world: &World, rover: &Rover) -> bool {
     let to = rover.pos.xz() - p.at();
     let far = to.length();
     // A child is never still long enough to have a back to creep up on.
-    let facing = || p.young || p.temper >= enough::WARY || dir(p.heading).dot(to) > EDGE * far;
+    let facing = || p.young || p.sour() || dir(p.heading).dot(to) > EDGE * far;
     hearing::outside(world, rover, p.face_at()) || p.level_with(rover) && far < SIGHT && (far < hearing::rolls(rover) || (facing() && !hearing::hidden(world, p.face_at(), rover.pos + Vec3::Y * 0.3)))
 }
 
@@ -146,8 +146,8 @@ pub(super) fn mind(p: &mut Resident, world: &World, rover: &mut Rover, ready: bo
     let rel = p.at() - rover_at;
     // As it looks to them: one keeping pace behind is not coming at them.
     let v = rover.vel.xz() - dir(p.heading) * p.speed;
-    // Nor does anybody give ground who means to stop it with their hands.
-    if on_foot && ready && !enough::set_on_stopping(p) &&rover.vel.length() > 0.8 && v.length() > 0.8 {
+    // Nor does anybody give ground who is after it.
+    if on_foot && ready && !enough::after_it(p) && rover.vel.length() > 0.8 && v.length() > 0.8 {
         let t = rel.dot(v) / v.length_squared();
         let miss = rel - v * t;
         let short = ROOM + p.radius() - miss.length();

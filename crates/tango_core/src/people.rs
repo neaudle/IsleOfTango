@@ -48,7 +48,7 @@ mod way;
 mod young;
 use answers::POINT;
 use carry::Job;
-use way::{open, path};
+use way::path;
 pub use answers::{Answer, LOW, Plight};
 pub use build::{Build, Cut, Extra, Features, Hair, Kind, Marking};
 pub use carry::{Chore, Put};
@@ -243,12 +243,8 @@ pub enum Doing {
     Shielding(f32),
     /// Had enough: going over to have it out with the rover (see `enough`).
     Confronting,
-    /// Feet set and hands out for a rover coming at them again: seconds since.
-    Bracing(f32),
     /// Down with both hands under it, and up it comes: seconds since.
     Hoisting(f32),
-    /// Walking off with it: seconds so far.
-    Hauling(f32),
     /// Getting rid of it, in their own way: seconds since they stopped.
     Dumping(f32),
     /// It has left their hands: watching it go, seconds since (see `toss`).
@@ -292,13 +288,9 @@ pub struct Resident {
     pub wave: f32,
     /// Seconds of being cross with the rover left.
     pub cross: f32,
-    /// How much knocking about by the rover they have not got over yet (see `enough`).
-    pub temper: f32,
-    /// What is left of it once the heat has gone out of them: it wears off
-    /// over a day, or is made up for (see `enough`).
+    /// What they have against the rover: it wears off over a day, or is made
+    /// up for (see `enough`).
     pub grudge: f32,
-    /// How much of that they have lately let go for nothing but a word.
-    pub excused: f32,
     /// How many times lately they have had to get rid of it (see `toss`).
     pub strikes: f32,
     /// Seconds more of being after it for running them down (see `enough`).
@@ -490,11 +482,7 @@ pub struct PersonSave {
     #[serde(default)]
     pub cranked: Option<u32>,
     #[serde(default)]
-    pub temper: f32,
-    #[serde(default)]
     pub grudge: f32,
-    #[serde(default)]
-    pub excused: f32,
     #[serde(default)]
     pub strikes: f32,
     #[serde(default)]
@@ -560,9 +548,7 @@ impl Resident {
             gaze: None,
             wave: 0.0,
             cross: 0.0,
-            temper: 0.0,
             grudge: 0.0,
-            excused: 0.0,
             strikes: 0.0,
             livid: 0.0,
             racket: Default::default(),
@@ -872,9 +858,7 @@ impl Resident {
             heading,
             met: self.met,
             cranked: self.cranked,
-            temper: self.temper,
             grudge: self.grudge,
-            excused: self.excused,
             strikes: self.strikes,
             livid: self.livid,
             woken: self.racket.minds,
@@ -932,7 +916,7 @@ impl Resident {
         self.met = s.met;
         self.cranked = s.cranked;
         let sane = |v: f32| if v.is_finite() { v.clamp(0.0, 10.0) } else { 0.0 };
-        (self.temper, self.grudge, self.excused, self.strikes) = (sane(s.temper), sane(s.grudge), sane(s.excused), sane(s.strikes));
+        (self.grudge, self.strikes) = (sane(s.grudge), sane(s.strikes));
         self.livid = if s.livid.is_finite() { s.livid.clamp(0.0, 60.0) } else { 0.0 };
         self.racket.minds = s.woken;
         let at = Vec2::from(s.pos);
@@ -1194,7 +1178,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 kickabout::step(p, &mut a, stays, dt);
                 0.0
             }
-            Doing::Confronting | Doing::Bracing(_) | Doing::Hoisting(_) | Doing::Hauling(_) | Doing::Dumping(_) => enough::step(p, i, &mut a, &crowd, dt, events),
+            Doing::Confronting | Doing::Hoisting(_) | Doing::Dumping(_) => enough::step(p, i, &mut a, &crowd, dt, events),
             Doing::SeeingOff(t) => {
                 toss::see_off(p, a.rover, t, dt);
                 0.0
@@ -1270,7 +1254,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         }
     }
     let thrower = events[start..].iter().find_map(|e| match e {
-        Event::People(crate::game::events::PeopleEvent::PutOut(who, enough::Manner::Throw)) => Some(*who),
+        Event::People(crate::game::events::PeopleEvent::Threw(who)) => Some(*who),
         _ => None,
     });
     if let Some(who) = thrower {
