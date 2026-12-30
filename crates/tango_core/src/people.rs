@@ -398,7 +398,7 @@ impl Resident {
 
     /// Where a thing rides when they carry it: in both hands, at the chest.
     pub fn hands(&self) -> Vec3 {
-        self.pos + Vec3::Y * (self.build.height * 0.5) + self.forward() * (0.17 * self.build.height)
+        self.pos + Vec3::Y * (self.build.height * 0.55) + self.forward() * (0.17 * self.build.height)
     }
 
     /// Where they mean to be: out at whatever draws them, unless it is too wet for that.
@@ -613,7 +613,9 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         p.crouch += (crouch - p.crouch).clamp(-1.6 * dt, 1.6 * dt);
         if let (Doing::Carrying | Doing::Lugging | Doing::Puffing(_), Some(item)) = (p.doing, p.carrying) {
             let it = &mut a.items[item];
-            it.pos = it.pos.lerp(p.hands(), 1.0 - (-10.0 * dt).exp());
+            // Led by as much as the easing leaves it behind, or walking they are inside it.
+            let hands = p.hands() + p.forward() * p.speed / 10.0;
+            it.pos = it.pos.lerp(hands, 1.0 - (-10.0 * dt).exp());
             it.rot = it.rot.slerp(carry::held(p.heading, it), 1.0 - (-10.0 * dt).exp());
         }
         if help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) {

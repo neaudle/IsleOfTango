@@ -6,6 +6,7 @@
 
 mod commands;
 mod report;
+mod strip;
 
 use crate::input::{Finger, Fingers};
 use crate::{CamMode, Play, Shot};
@@ -163,6 +164,8 @@ pub struct Session {
     outcome: Result<String, String>,
     saved: Saved,
     pace: Pace,
+    /// A page of pictures being taken instead of one.
+    strip: Option<strip::Strip>,
 }
 
 /// How long this machine took over each frame of the last request: where
@@ -235,7 +238,7 @@ impl Pace {
 
 impl Session {
     pub fn new(launch: Launch) -> Session {
-        Session { launch, phase: Phase::Opening, index: 0, step: 0, steady: 0, frames: 0, outcome: Ok(String::new()), saved: Saved::default(), pace: Pace::default() }
+        Session { launch, phase: Phase::Opening, index: 0, step: 0, steady: 0, frames: 0, outcome: Ok(String::new()), saved: Saved::default(), pace: Pace::default(), strip: None }
     }
 }
 
@@ -356,6 +359,9 @@ pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, mut fingers: 
             if !matches!(session.phase, Phase::Idle) {
                 if matches!(session.phase, Phase::Running { .. }) {
                     session.pace.frame();
+                    if let Some(strip) = &session.strip {
+                        strip.aim(&mut play);
+                    }
                 }
                 return;
             }
@@ -364,7 +370,18 @@ pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, mut fingers: 
                 return;
             };
             let request: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-            match act(&mut play, &mut fingers, &request) {
+            session.strip = None;
+            let asked = request["town"].as_str().or(request["text"].as_str()).and_then(|t| t.trim().strip_prefix("strip "));
+            let did = match asked {
+                Some(text) => strip::Strip::new(&play, text).map(|(strip, did)| {
+                    strip.aim(&mut play);
+                    let seconds = strip.seconds();
+                    session.strip = Some(strip);
+                    (did, seconds)
+                }),
+                None => act(&mut play, &mut fingers, &request),
+            };
+            match did {
                 Ok((did, seconds)) => {
                     session.pace = Pace::default();
                     play.waiting = false;
@@ -420,6 +437,13 @@ pub fn capture(
         }
         Phase::Idle | Phase::Done => {}
         Phase::Running { frames } => {
+            if let Some(strip) = &mut session.strip {
+                // The camera waits for somewhere new to be drawn before it cuts there.
+                if strip.waits(&play, cam.translation) {
+                    return;
+                }
+                strip.step(&mut commands, target.windowless);
+            }
             if *frames > 0 {
                 *frames -= 1;
                 return;
@@ -428,7 +452,9 @@ pub fn capture(
             let Launch::Mailbox { root, .. } = &session.launch else { return };
             if session.outcome.is_ok() {
                 let name = format!("frame-{}-1.png", session.step);
-                shoot(&mut commands, target.windowless, root.join(&name), name.clone(), session.saved.clone());
+                if session.strip.is_none() {
+                    shoot(&mut commands, target.windowless, root.join(&name), name.clone(), session.saved.clone());
+                }
                 session.phase = Phase::Shooting { name, waited: 0 };
             } else {
                 session.phase = Phase::Shooting { name: String::new(), waited: 0 };
@@ -436,6 +462,14 @@ pub fn capture(
         }
         Phase::Shooting { name, waited } => {
             *waited += 1;
+            if let (Some(strip), Launch::Mailbox { root, .. }) = (&session.strip, &session.launch)
+                && let Some(done) = strip.page(&root.join(&*name))
+            {
+                if let Ok(mut saved) = session.saved.lock() {
+                    saved.insert(name.clone(), done);
+                }
+                session.strip = None;
+            }
             let result = if name.is_empty() { Some(Err(String::new())) } else { session.saved.lock().ok().and_then(|s| s.get(name.as_str()).cloned()) };
             let late = *waited > 900;
             let Some(result) = result.or(late.then(|| Err("the frame was never captured".to_owned()))) else {

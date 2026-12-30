@@ -610,6 +610,8 @@ fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &
         let want = Look::wearing(b, mood::mood(p));
         let now = if frozen && head.sent.is_none() { want } else { head.now.towards(want, if frozen { 0.0 } else { dt }) };
         let (t, who) = (puppet.clock, puppet.who);
+        // By where the head is being taken.
+        let blown = puppet.momentum.ears;
         let shut = blink(t, who);
         let eyes = glance(p, t, who, puppet.want - puppet.head);
         let open = now.open * (1.0 - shut);
@@ -637,8 +639,8 @@ fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &
                 let beat = (t * 0.23 + who as f32 * 0.31 + n as f32 * 0.43).rem_euclid(1.0);
                 let flick = if beat < 0.045 { (beat / 0.045 * std::f32::consts::PI).sin() * 0.3 } else { 0.0 };
                 let easy = 0.03 * (t * 0.8 + n as f32).sin();
-                let back = 0.2 - 0.3 * now.ears.max(0.0) - 0.95 * now.ears.min(0.0) + easy + flick;
-                let out = 0.1 - 0.2 * now.ears.max(0.0) - 0.5 * now.ears.min(0.0);
+                let back = 0.2 - 0.3 * now.ears.max(0.0) - 0.95 * now.ears.min(0.0) + easy + flick + blown.x;
+                let out = 0.1 - 0.2 * now.ears.max(0.0) - 0.5 * now.ears.min(0.0) + s * blown.y;
                 let base = head.ear_at;
                 let turn = Quat::from_rotation_x(back) * Quat::from_rotation_z(-out) * base.rotation;
                 let (turn, at) = if s < 0.0 { (Quat::from_xyzw(turn.x, -turn.y, -turn.z, turn.w), base.translation * Vec3::new(-1.0, 1.0, 1.0)) } else { (turn, base.translation) };
