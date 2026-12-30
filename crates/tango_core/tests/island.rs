@@ -107,8 +107,8 @@ fn every_place_with_a_road_can_be_reached_from_the_depot() {
     let world = world();
     for place in &world.places {
         // The otters lie up where no road goes, and none goes over snow,
-        // a hole in a bridge or the sea.
-        if [tango_core::otters::COVE, island::LID, island::nab::NAB, island::nab::BUTTON].contains(&place.name) {
+        // the steep turf on Whaleback, a hole in a bridge or the sea.
+        if [tango_core::otters::COVE, island::LID, island::WHALEBACK, island::nab::NAB, island::nab::BUTTON].contains(&place.name) {
             continue;
         }
         let route = world.route(island::START, place.pos);

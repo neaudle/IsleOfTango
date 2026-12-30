@@ -23,6 +23,7 @@ mod residents;
 mod saltgrass;
 pub mod spill;
 mod stock;
+mod whaleback;
 pub use growth::{cover_in, wild};
 pub use residents::*;
 
@@ -94,6 +95,7 @@ pub const WIND_GAP: &str = "Wind Gap";
 pub const KETTLE_LAKE: &str = "The Kettle";
 pub const LID: &str = "The Lid";
 pub const FARSIDE: &str = "Farside Strand";
+pub const WHALEBACK: &str = "Whaleback";
 pub const FAR_ROAD: &str = "Far Road";
 pub const KETTLE_TRACK: &str = "Kettle Track";
 fn dome(x: f32, z: f32, r: f32, h: f32) -> Bump {
@@ -122,7 +124,7 @@ pub fn layout() -> Layout {
         dome(2990.0, 700.0, 330.0, -34.0),
     ];
     Layout {
-        hills: [saltgrass::hill()].into_iter().chain(nab::hills()).collect(),
+        hills: [saltgrass::hill()].into_iter().chain(nab::hills()).chain(whaleback::hills()).collect(),
         craters: vec![kettle()],
         vales: vec![far_vale()],
         lakes: vec![
@@ -134,8 +136,8 @@ pub fn layout() -> Layout {
         .collect(),
         river: spill::river(),
         bumps: bumps.into_iter().chain(lamp::bumps()).collect(),
-        roads: roads().into_iter().chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).collect(),
-        places: places().into_iter().chain(lamp::places()).chain(spill::places()).chain(nab::places()).collect(),
+        roads: roads().into_iter().chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).chain(whaleback::roads()).collect(),
+        places: places().into_iter().chain(lamp::places()).chain(spill::places()).chain(nab::places()).chain(whaleback::places()).collect(),
         kept: vec![(VILLAGE, 190.0), (FAR_HOUSE, 30.0), lamp::KEPT],
     }
 }
@@ -636,6 +638,7 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         // Where the Far Road leaves it, and where the Kettle Track leaves that.
         (2950.0, 2262.0, &[WIND_GAP, KETTLE_LAKE, FARSIDE]),
         (2850.0, 1796.0, &[KETTLE_LAKE, FARSIDE, SHOULDER]),
+        (2954.0, 906.0, &[whaleback::COVE, WIND_GAP]),
         (2858.0, 2484.0, &[SHOULDER, "Saltgrass Depot", WRACK_SANDS, nab::GUT]),
         // The west end of the village, where the road leaves for the headland.
         (2432.0, 2440.0, &[lamp::LAMP, lamp::STRAND_END, spill::SPILL_POOL, "Saltgrass Depot"]),
