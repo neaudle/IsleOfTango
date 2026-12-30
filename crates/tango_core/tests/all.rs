@@ -28,6 +28,7 @@ mod halls;
 mod hearths;
 mod inspect;
 mod island;
+mod kettle;
 mod kit;
 mod land;
 mod neighbours;

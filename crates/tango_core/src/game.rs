@@ -363,6 +363,7 @@ impl Game {
         if survey {
             self.check_jetty_power();
             self.step_scree();
+            self.step_lid();
             self.mend_ground();
         }
         self.service_rover();

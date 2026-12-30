@@ -30,6 +30,8 @@ use serde::{Deserialize, Serialize};
 const WITNESS: f32 = 45.0;
 /// A rock coming down off a bank is heard a good deal further off.
 const RUMBLE: f32 = 300.0;
+/// And something the size of a shed bounding down the mountain is seen.
+const SKYLINE: f32 = 900.0;
 /// How near the rover has to stand to make out the words, m.
 pub const EARSHOT: f32 = 8.0;
 /// How long a story goes round before it is old, island seconds.
@@ -98,7 +100,7 @@ enum Take {
 /// Whether anybody would think a thing worth repeating, and how they take it.
 fn take(deed: &Deed) -> Option<Take> {
     Some(match deed {
-        Deed::Tipped | Deed::Floored(_) | Deed::Broke(..) | Deed::Dislodged(_) => Take::Funny,
+        Deed::Tipped | Deed::Floored(_) | Deed::Broke(..) | Deed::Dislodged(_) | Deed::LidLanded(_) => Take::Funny,
         Deed::BroughtWrack(..) | Deed::WhaleWhole(_) | Deed::BroughtWood(_) | Deed::BroughtTimber(_) | Deed::BuiltBridge(..) => Take::Good,
         Deed::Fell(_, v) if *v > 4.0 => Take::Funny,
         Deed::Knock(v) if *v > 14.0 => Take::Bad,
@@ -118,7 +120,7 @@ fn party(deed: &Deed) -> Option<usize> {
 
 /// Whether the rover is what it is about, so that one standing by gets a look.
 fn about_rover(deed: &Deed) -> bool {
-    !matches!(deed, Deed::StoneFell(_) | Deed::Cradle(_) | Deed::WhaleWhole(_) | Deed::BuiltBridge(..))
+    !matches!(deed, Deed::StoneFell(_) | Deed::Cradle(_) | Deed::WhaleWhole(_) | Deed::BuiltBridge(..) | Deed::LidLanded(_))
 }
 
 fn same_kind<T>(a: &T, b: &T) -> bool {
@@ -143,7 +145,12 @@ impl Game {
         if take(&deed).is_none() {
             return;
         }
-        let range = if matches!(deed, Deed::StoneFell(_)) { RUMBLE } else { WITNESS };
+        let range = match deed {
+            // The whole village has had it on the skyline all their lives.
+            Deed::LidLanded(_) => SKYLINE,
+            Deed::StoneFell(_) => RUMBLE,
+            _ => WITNESS,
+        };
         let party = party(&deed);
         let saw = |i: &usize| party == Some(*i) || (self.people[*i].outdoors() && self.people[*i].at().distance(at) < range);
         let knows: Vec<_> = (0..self.people.len()).filter(saw).map(|i| (i, None)).collect();

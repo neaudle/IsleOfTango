@@ -9,7 +9,7 @@
 //!
 //! Later forms go over earlier ones, in this order: domes and cones add up,
 //! spines stand out of them, troughs are cut through both, and cliffs lift
-//! whatever land is left at the edge of the sea.
+//! whatever land is left at the edge of the sea. A crater goes over the lot.
 
 use super::{CELL, GD, GW, Layout, cover};
 use crate::noise::{fbm, mix, rand01, ridged, smoothstep};
@@ -55,6 +55,44 @@ pub struct Cliff {
     pub centre: Vec2,
     pub reach: f32,
     pub height: f32,
+}
+
+/// What is left of a volcano that has blown its top off: a ring of crags
+/// round a level floor, worn right through on one side.
+pub struct Crater {
+    pub centre: Vec2,
+    /// How far out the floor goes, where the crest of the ring stands, and
+    /// where the mountain is itself again.
+    pub floor: f32,
+    pub crest: f32,
+    pub foot: f32,
+    /// How high the floor lies, and how far the crags stand over it.
+    pub level: f32,
+    pub crags: f32,
+    /// The way out of the gap, and how far either side of that it goes, radians.
+    pub gap: Vec2,
+    pub wide: f32,
+}
+
+impl Crater {
+    fn shape(&self, p: Vec2, land: f32, seed: u32) -> f32 {
+        let out = p - self.centre;
+        let d = out.length();
+        if d >= self.foot {
+            return land;
+        }
+        // Crags and dips along the crest, and buttresses down inside it.
+        let ragged = fbm(p.x / 70.0, p.y / 70.0, 4, seed ^ 41);
+        let shut = smoothstep(self.wide * 0.35, self.wide, out.angle_to(self.gap).abs());
+        let d = d + ragged * 26.0 * shut * smoothstep(self.floor, self.crest, d) * (1.0 - smoothstep(self.crest, self.foot, d));
+        let crest = self.level + mix(5.0, self.crags * (1.0 + 0.9 * ragged), shut);
+        if d < self.crest {
+            let up = ((d - self.floor) / (self.crest - self.floor)).max(0.0);
+            // A gentle shore, then steeper all the way to the top.
+            return mix(self.level + 0.02 * d, crest, up.powf(1.6));
+        }
+        mix(crest, land, smoothstep(self.crest, self.foot, d))
+    }
 }
 
 fn bump_height(b: &Bump, p: Vec2) -> f32 {
@@ -129,7 +167,7 @@ fn raw_height(layout: &Layout, seed: u32, x: f32, z: f32) -> f32 {
         // (It takes a few cells to rise, or its edge would be a staircase.)
         e = e.max(top * smoothstep(0.0, 8.0, edge));
     }
-    e
+    layout.craters.iter().fold(e, |e, c| c.shape(Vec2::new(x, z), e, seed))
 }
 
 /// The height of every cell of the world.

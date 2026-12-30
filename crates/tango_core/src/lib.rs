@@ -23,6 +23,7 @@ pub mod inspect;
 pub mod island;
 pub mod ledger;
 pub mod kit;
+pub mod lid;
 pub mod light;
 pub mod marks;
 mod net;

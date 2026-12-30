@@ -19,8 +19,12 @@ const STIFF: f32 = 12_000.0;
 /// What a bounce loses, on something hard and in the grass.
 const LIVELY: f32 = 32.0;
 const DULL: f32 = 62.0;
-/// Turf gives under a ball and holds it back more than it does a wheel.
+/// Turf gives under a football and holds it back more than it does a wheel.
+/// Under something bigger the same tussocks matter less.
 const DRAG: f32 = 1.75;
+const FOOTBALL: f32 = 0.11;
+/// Wider than this and a ball takes in more ground than one spot, m.
+const WIDE: f32 = 0.4;
 
 /// One place a ball is touching something: where, the way out of that
 /// something, and how far in it is.
@@ -56,6 +60,17 @@ fn tread(hub: Vec3, axle: Vec3, wheel: f32, half: f32, centre: Vec3, radius: f32
     (far < radius).then_some((near, n, radius - far))
 }
 
+/// What a big ball lies on: the bit of ground that comes nearest its middle,
+/// wherever under it that is. The slope of one tussock says nothing to it.
+fn lies_on(world: &World, c: Vec3, radius: f32) -> (Vec3, f32) {
+    let ring = |far: f32, turn: f32| (0..8).map(move |k| glam::Vec2::from_angle((k as f32 + turn) * std::f32::consts::FRAC_PI_4) * far * radius);
+    let under = |by: glam::Vec2| c - Vec3::new(c.x + by.x, world.height(c.x + by.x, c.z + by.y), c.z + by.y);
+    let near = std::iter::once(glam::Vec2::ZERO).chain(ring(0.3, 0.0)).chain(ring(0.6, 0.5)).chain(ring(0.88, 0.0)).map(under);
+    let up = near.min_by(|a, b| a.y.signum().total_cmp(&b.y.signum()).then(a.length_squared().total_cmp(&b.length_squared()))).expect("the ground is somewhere");
+    // Sunk past its middle it comes straight up.
+    if up.y <= 0.0 { (Vec3::Y, radius - up.y) } else { (up.normalize(), radius - up.length()) }
+}
+
 /// Push a ball out of what it is touching and rub it along the surface.
 /// `rel` is how fast its skin is moving past, `mass` what has to be moved.
 /// Rubbing never does more in a step than stop the slip.
@@ -70,20 +85,27 @@ fn bounce(mass: f32, stiff: f32, damp: f32, mu: f32, (_, n, depth): Touch, rel: 
 /// does to a rover is handed to that rover.
 pub(super) fn forces(it: &mut Item, radius: f32, world: &World, rovers: &mut [&mut Rover], dt: f32) {
     let (m, c) = (it.mass, it.pos);
+    // A big one gives further for the same knock, and comes back slower.
+    let give = if radius > WIDE { (FOOTBALL / radius).sqrt() } else { 1.0 };
+    let stiff = STIFF * give * give;
     it.force += Vec3::NEG_Y * m * GRAVITY;
     let ground = world.ground(c.x, c.z);
-    let n = world.normal(c.x, c.z);
-    // Down a slope the ground is nearer than straight down.
-    let depth = radius - (c.y - ground.height) * n.y;
+    let (n, depth) = if radius > WIDE {
+        lies_on(world, c, radius)
+    } else {
+        let n = world.normal(c.x, c.z);
+        // Down a slope the ground is nearer than straight down.
+        (n, radius - (c.y - ground.height) * n.y)
+    };
     if depth > 0.0 {
         let soft = !matches!(ground.surface, Surface::Asphalt | Surface::Rock | Surface::Deck);
         let touch = (c - n * (radius - depth), n, depth);
-        let f = bounce(m, STIFF, if soft { DULL } else { LIVELY }, ground.surface.grip(), touch, it.point_vel(touch.0), dt);
+        let f = bounce(m, stiff, if soft { DULL } else { LIVELY } * give, ground.surface.grip(), touch, it.point_vel(touch.0), dt);
         it.shove_quietly(touch.0, f);
         // Rolling is held back by the grass, and stopped by it.
         let spin = it.ang.length();
         if spin > 1e-4 {
-            let hold = DRAG * ground.surface.rolling() * f.dot(n) * radius;
+            let hold = DRAG * (FOOTBALL / radius).sqrt().min(1.0) * ground.surface.rolling() * f.dot(n) * radius;
             it.torque -= it.ang * (hold / spin).min(0.9 * it.inertia().x / dt);
         }
     }
@@ -97,7 +119,7 @@ pub(super) fn forces(it: &mut Item, radius: f32, world: &World, rovers: &mut [&m
         let (gap, n) = crate::touch::outside(ob, c);
         if gap < radius {
             let touch = (c - n * gap.max(0.0), n, (radius - gap).min(2.0 * radius));
-            let f = bounce(m, STIFF, LIVELY, 0.5, touch, it.point_vel(touch.0), dt);
+            let f = bounce(m, stiff, LIVELY * give, 0.5, touch, it.point_vel(touch.0), dt);
             wall += n * f.dot(n);
             it.shove_quietly(touch.0, f);
         }
@@ -114,9 +136,13 @@ pub(super) fn forces(it: &mut Item, radius: f32, world: &World, rovers: &mut [&m
             tread(hub, axle, rover.spec.wheel_radius, rover.spec.tyre_half(), c, radius)
         });
         let mut bearing = Bearing::default();
-        for touch in solids.chain(wheels).collect::<Vec<_>>() {
+        let touches: Vec<_> = solids.chain(wheels).collect();
+        // Something as heavy as the rover gives way to it no more than it
+        // gives way itself, and a wide one leans on it in several places.
+        let m = m * rover.spec.mass / (m + rover.spec.mass) / (touches.len().max(1) as f32).sqrt();
+        for touch in touches {
             let rel = it.point_vel(touch.0) - rover.point_vel(touch.0);
-            let f = bounce(m, STIFF, LIVELY, 0.6, touch, rel, dt);
+            let f = bounce(m, stiff, LIVELY * give, 0.6, touch, rel, dt);
             bearing.record(touch.0 - c, -touch.1, f.dot(touch.1));
             it.shove_quietly(touch.0, f);
             rover.shove(touch.0, -f);

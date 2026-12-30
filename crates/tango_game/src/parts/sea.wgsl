@@ -44,6 +44,7 @@ const DEEPEST: f32 = 30.0;
 // As light: over sand, over the drop, and white water.
 const SHALLOW: vec3<f32> = vec3<f32>(0.026, 0.094, 0.088);
 const DEEP: vec3<f32> = vec3<f32>(0.008, 0.029, 0.043);
+const MILK: vec3<f32> = vec3<f32>(0.050, 0.300, 0.290);
 const FOAM: vec3<f32> = vec3<f32>(0.66, 0.72, 0.74);
 
 // How each train of waves runs: its turn off the wind, its length in
@@ -214,7 +215,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // What comes up out of it.
     let light = max(air.sun.w, 0.0);
     let gloom = shaded(air, at, cover, cover_s, cloud, cloud_s) * light * (1.0 - 0.75 * air.drift.w);
-    var body = mix(SHALLOW, DEEP, 1.0 - exp(-max(deep, 0.0) / 4.5));
+    // A lake high in the rock is full of flour the ice ground off it, and
+    // what light goes in comes back out green.
+    let milk = smoothstep(200.0, 300.0, at.y);
+    var body = mix(mix(SHALLOW, MILK, milk), mix(DEEP, MILK * 0.72, milk), 1.0 - exp(-max(deep, 0.0) / 4.5));
     // Light comes through the thin tops of the waves.
     body += vec3<f32>(0.004, 0.022, 0.020) * clamp(high * 1.4, 0.0, 1.0) * (1.0 - smoothstep(1.0, 20.0, span)) * light;
     var solid = clamp(1.0 - exp(-max(deep, 0.0) * 0.62), 0.16, 0.995);

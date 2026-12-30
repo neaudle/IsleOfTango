@@ -78,7 +78,7 @@ impl ItemKind {
 
     /// How big a ball it is, if it is one: everything else is a box.
     pub fn round(self) -> Option<f32> {
-        matches!(self, ItemKind::Ball | ItemKind::Cabbage | ItemKind::Umbrella).then_some(self.facts().half.y)
+        matches!(self, ItemKind::Ball | ItemKind::Cabbage | ItemKind::Umbrella | ItemKind::Lid).then_some(self.facts().half.y)
     }
 
     /// The kind a save wrote down, if the island still has such things.
@@ -777,7 +777,9 @@ pub fn integrate(items: &mut [Item], dt: f32) {
             it.torque = Vec3::ZERO;
             continue;
         }
-        it.force -= it.vel * it.vel.length() * 0.02;
+        // Something big and light has the air to push through as well.
+        let air = it.kind.round().map_or(0.02, |r| (0.88 * r * r).max(0.02));
+        it.force -= it.vel * it.vel.length() * air;
         it.vel += it.force / it.mass * dt;
         let m = glam::Mat3::from_quat(it.rot);
         let inertia = m * glam::Mat3::from_diagonal(it.inertia()) * m.transpose();

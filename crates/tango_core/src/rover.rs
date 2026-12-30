@@ -859,8 +859,16 @@ impl Rover {
         let inertia = spec.inertia();
         let m = Mat3::from_quat(self.rot);
         let world_inertia = m * Mat3::from_diagonal(inertia) * m.transpose();
-        let gyro = self.ang.cross(world_inertia * self.ang);
-        self.ang += world_inertia.inverse() * (torque - gyro) * dt;
+        self.ang += world_inertia.inverse() * torque * dt;
+        // What a spinning thing does to its own spin, taken from the end of
+        // the step. Taken from the start it gains on itself, and a long
+        // tumble down a mountain ends in numbers no save can hold.
+        let w = m.transpose() * self.ang;
+        let turning = inertia * w;
+        let across = |v: Vec3| Mat3::from_cols(Vec3::new(0.0, v.z, -v.y), Vec3::new(-v.z, 0.0, v.x), Vec3::new(v.y, -v.x, 0.0));
+        let held = Mat3::from_diagonal(inertia);
+        let slope = held + (across(w) * held - across(turning)) * dt;
+        self.ang = m * (w - slope.inverse() * (w.cross(turning) * dt));
         self.ang *= 1.0 - 0.15 * dt;
         let spin = self.ang.length();
         if spin > 1e-6 {

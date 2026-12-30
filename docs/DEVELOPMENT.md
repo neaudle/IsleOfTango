@@ -22,8 +22,9 @@ does yet, teach `Frame` and `RoverSpec::on` first. Parts are free and go on or
 come off in either hall's bay (`Game::in_bay`), one to a
 `Slot`. `Game::fit` and `take_off` are for play; `Game::rig` is for tools and tests. Every
 combination has to drive and has to be drawn, and tests go through all of them:
-`cargo test -p tango_core --test all -- kit::` and the `chassis_view` tests. Nothing in the
-world may need a part: a part makes a road easier, or a short cut possible.
+`cargo test -p tango_core --test all -- kit::` and the `chassis_view` tests. No village,
+errand or person may be out of reach without a part. A place worth seeing may be: the top of
+the Kettle wants front shafts, and shows itself from the village long before.
 The rover can change at any moment, so read `rover.spec` each time and keep no copy.
 
 The pedal asks for a speed, and the motor gives all it has until the rover is doing it.
@@ -194,6 +195,11 @@ before editing generated registrations.
   water. `people/soak.rs` is the bathing. A `bath` stretch in a schedule sends
   somebody up only while the pool is warm; otherwise they do as they usually
   would. Check with `cargo test -p tango_core spring::`.
+- `island/kettle.rs` is all of the Kettle: crater, lake, roads, places, and the
+  Lid's seat on the lip. `lid.rs` notices when the Lid has come down. Both ends
+  of the climb are held nearly level by short roads laid first, or their banks
+  put steps in it. After moving anything there run
+  `cargo test -p tango_core kettle::` and drive "Crag Track" with `roads`.
 - In `island::roads`, order matters: a yard listed before a road is laid at the
   height of the hill, and the road meets it there. Listed after, it takes the
   road's height. Moving a road also moves where loose stones come down
@@ -296,7 +302,7 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   in `paint` there.
 - The shape of the land is `layout` in `tango_core/src/island.rs`: bumps for
   broad hills, spines for ridges and sand bars, troughs for valleys and sounds,
-  cliffs for steep coast. `world/landform.rs` puts them together in that order
+  cliffs for steep coast, craters for volcanoes. `world/landform.rs` puts them together in that order
   and then rains on them, which cuts the gullies. Prefer spines and troughs to
   more bumps. Every headland needs a road or somewhere to go: three that had
   neither were taken off. Where land goes, `leave_lost_land` in

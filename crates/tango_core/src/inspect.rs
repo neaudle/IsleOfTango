@@ -511,6 +511,10 @@ pub fn card(game: &Game, s: Subject) -> Card {
                     card.about.push("The pack that runs the Saltgrass Jetty charger. Set in the cradle beside the yellow post, it keeps the charger live for as long as it lies there.".into());
                     card.about.push(if game.jetty_powered() { "The charger is live.".into() } else { "The charger is dark without it.".into() });
                 }
+                ItemKind::Lid => {
+                    card.about.push("It came off a ship nobody can name, and it has sat in the mouth of the Kettle for longer than anybody has been asking. Five people know how it got up there, and none of them agree.".into());
+                    card.about.push(if game.lid.down { "It is a good deal easier to look at from here.".into() } else { "It is mostly air. One good nudge would do it.".into() });
+                }
                 ItemKind::Ball => {
                     if let Some(m) = game.kickabouts.with(&game.items, i) {
                         let side = |s: usize| m.captain(s).map_or("one side".to_string(), |p| format!("{}'s side", who(game, p)));

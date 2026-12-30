@@ -12,6 +12,7 @@
 
 mod growth;
 mod households;
+pub mod kettle;
 mod lots;
 mod residents;
 mod stavewick;
@@ -186,9 +187,8 @@ pub fn layout() -> Layout {
         // the sea leaves bare twice a day.
         dome(3124.0, 3222.0, 118.0, 47.0),
         dome(3106.0, 3112.0, 122.0, 31.0),
-        // The old volcano and its crater.
-        cone(2250.0, 1450.0, 1050.0, 520.0),
-        dome(2250.0, 1450.0, 150.0, -70.0),
+        // The old volcano.
+        cone(kettle::MIDDLE.x, kettle::MIDDLE.y, 1050.0, 520.0),
         // The eastern peak and the ridge out to the west point.
         cone(3350.0, 1850.0, 700.0, 310.0),
         cone(1650.0, 2250.0, 560.0, 190.0),
@@ -208,6 +208,7 @@ pub fn layout() -> Layout {
     ];
     let lakes = vec![
         Lake { centre: Vec2::new(2080.0, 2200.0), radius: 115.0, level: 4.0 },
+        kettle::lake(),
         // The lochans behind the Table, strung along one old channel.
         Lake { centre: Vec2::new(6640.0, 1980.0), radius: 88.0, level: 3.0 },
         Lake { centre: Vec2::new(6790.0, 2180.0), radius: 120.0, level: 3.5 },
@@ -248,7 +249,7 @@ pub fn layout() -> Layout {
         cliff(6480.0, 1300.0, 430.0, 46.0),
         cliff(6920.0, 3320.0, 300.0, 38.0),
     ];
-    Layout { bumps, spines, troughs, cliffs, lakes, roads: roads().into_iter().chain(stavewick::roads()).chain([lamb_back()]).collect(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0), (SPRING.pool, 33.0)], kept: vec![(STAVEWICK + Vec2::new(20.0, 25.0), 105.0), ((KELP_EAST + KELP_WEST) * 0.5, 15.0)], spring: Some(SPRING), spans: vec![SpanPlan { name: "Kelp Bridge", from: KELP_EAST, to: KELP_WEST }] }
+    Layout { bumps, spines, troughs, cliffs, craters: vec![kettle::crater()], lakes, roads: roads().into_iter().chain(stavewick::roads()).chain(kettle::roads()).chain([lamb_back()]).collect(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0), (SPRING.pool, 33.0)], kept: vec![(STAVEWICK + Vec2::new(20.0, 25.0), 105.0), ((KELP_EAST + KELP_WEST) * 0.5, 15.0)], spring: Some(SPRING), spans: vec![SpanPlan { name: "Kelp Bridge", from: KELP_EAST, to: KELP_WEST }] }
 }
 
 /// A short, hard pull over the knoll. The long way round by
@@ -807,14 +808,6 @@ fn places() -> Vec<Place> {
             note: "The crook of the bay, where the swell gives up and the kelp lies flat. Sea otters raft here, wound up in the weed so they do not drift off asleep. They do not care for noise or hurry. Stand still a while and see who comes to look at you.",
             charger: false,
         },
-        place(
-            "The Kettle",
-            PlaceKind::Summit,
-            2250.0,
-            1450.0,
-            190.0,
-            "The crater of the old volcano. No road comes here. You found a way anyway.",
-        ),
         Place {
             name: WEST_SLIP,
             kind: PlaceKind::Shore,
@@ -865,6 +858,7 @@ fn places() -> Vec<Place> {
         ),
     ];
     all.push(stavewick::place());
+    all.extend(kettle::places());
     all
 }
 
@@ -1225,6 +1219,11 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             stand(look, at.x, at.y, half, yaw, tint);
         }
     }
+    if world.place_named(kettle::KETTLE).is_some() {
+        for (look, at, half, yaw) in kettle::things() {
+            stand(look, at.x, at.y, half, yaw, 1);
+        }
+    }
     // By the end of the road at each place a bridge is wanted.
     for (k, span) in world.spans.iter().enumerate() {
         let (at, back) = (span.at(3.1, -5.0), -span.way());
@@ -1309,7 +1308,7 @@ pub(crate) fn clear_of_things(world: &World, at: Vec2, room: f32) -> bool {
 /// is worked out from the roads as built: which way the route sets off, and
 /// how far it is.
 pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
-    let wanted: [(f32, f32, &[&str]); 22] = [
+    let wanted: [(f32, f32, &[&str]); 25] = [
         (2611.0, 2392.0, &["Saltgrass Jetty", SHOULDER, "Lantern Point", WEST_SLIP]),
         (2646.0, 2399.0, &[SHOULDER, HUT,"Windy Saddle", "Cinder Strand"]),
         (2798.0, 2064.0, &["Windy Saddle", "Saltgrass Depot"]),
@@ -1317,6 +1316,10 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2238.0, 2590.0, &["Lantern Point", "Mirror Tarn", "Saltgrass Depot"]),
         (2104.0, 2552.0, &["Mirror Tarn", "Lantern Point", "Saltgrass Depot"]),
         (2470.5, 2436.0, &[KETTLE_SPRING, "Lantern Point", "Saltgrass Depot"]),
+        // Round the Kettle.
+        (2850.0, 1732.0, &[kettle::HANDLE, "Windy Saddle", "Saltgrass Depot"]),
+        (2424.0, 1862.0, &[kettle::KETTLE, KETTLE_SPRING, "Windy Saddle"]),
+        (2418.0, 2362.0, &[KETTLE_SPRING, kettle::HANDLE, "Saltgrass Depot"]),
         // The way to the ferry, and the posts of the low island.
         (3090.0, 2790.0, &[WEST_SLIP, HOLM, "Saltgrass Depot"]),
         (5240.0, 2470.0, &[WORKS, "Ramsfold", LAMP_ROOMS]),

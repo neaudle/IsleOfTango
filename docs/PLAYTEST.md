@@ -26,6 +26,7 @@ cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example roads -- "Saddle Road"
 cargo run --release -p tango_core --example handling -- rash
 cargo run --release -p tango_core --example ledges
+cargo run --release -p tango_core --example grid -- 2260 1540 2420 1880 20
 ```
 
 [Examples](../crates/tango_core/examples) include a whole or cropped map
@@ -48,6 +49,7 @@ that went over, with what was near. `rash 27` tells one of them step by step.
 without boost: run it before and after touching the drive or the tyres.
 `ledges` lists every place by a road where the ground drops with no width at all.
 Run it after changing any rule that digs or banks the land.
+`grid` prints how high the bare land is (from X Z to X Z, step), to lay a road by.
 
 ## Captures
 

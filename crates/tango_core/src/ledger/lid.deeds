@@ -1,0 +1,10 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+|game, about, it, name, near| {
+    /// The Lid came down off the Kettle and stopped here.
+    LidLanded(i: usize => items)
+        => about == Subject::Rover || about == Subject::Item(i) || near(),
+        "you knocked the Lid off the Kettle, and this is where it stopped".into();
+}

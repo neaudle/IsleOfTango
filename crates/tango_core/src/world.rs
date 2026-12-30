@@ -28,7 +28,7 @@ pub mod spring;
 mod survey;
 mod tint;
 
-pub use landform::{Bump, Cliff, Spine, Trough};
+pub use landform::{Bump, Cliff, Crater, Spine, Trough};
 
 /// World extent in metres. X runs east, Z runs south, Y is up.
 pub const WORLD_W: f32 = 8192.0;
@@ -647,12 +647,13 @@ pub struct Lake {
     pub level: f32,
 }
 
-/// The plan of the islands. `landform.rs` makes the ground from the first four.
+/// The plan of the islands. `landform.rs` makes the ground from the first five.
 pub struct Layout {
     pub bumps: Vec<Bump>,
     pub spines: Vec<Spine>,
     pub troughs: Vec<Trough>,
     pub cliffs: Vec<Cliff>,
+    pub craters: Vec<Crater>,
     pub lakes: Vec<Lake>,
     pub roads: Vec<RoadPlan>,
     pub burns: Vec<BurnPlan>,
