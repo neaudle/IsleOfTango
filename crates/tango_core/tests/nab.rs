@@ -32,6 +32,44 @@ fn at_the_bridge(laid: &[usize], parts: &[&str]) -> Game {
     game
 }
 
+#[test]
+fn the_floats_can_launch_and_come_back_up_the_beach_at_either_tide() {
+    let high = tango_core::tide::high(0);
+    for clock in [high, high - tango_core::tide::TURN / 2.0] {
+        let mut game = at_the_bridge(&[], &["floats"]);
+        game.clock = clock;
+        let hat = tagged(&game.items, "hard-hat").unwrap();
+        game.fit(hat);
+        let brae = game.world.roads.iter().find(|r| r.name == "Button Brae").unwrap();
+        let mut path: Vec<_> = brae.pts.iter().map(|p| p.xz()).collect();
+        let slip = *path.last().unwrap();
+        let rock = game.world.places[game.world.place_named(nab::BUTTON).unwrap()].pos;
+        let out = (rock - slip).normalize();
+        let home = path.iter().rev().copied().collect::<Vec<_>>();
+        // Turn in open water, then come back between the poles.
+        for (along, across) in [(30.0, 0.0), (37.0, 3.0), (40.0, 0.0), (37.0, -3.0), (30.0, 0.0)] {
+            path.push(slip + out * along + out.perp() * across);
+        }
+        path.extend(home);
+        let way = path[1] - path[0];
+        game.place_rover(path[0], way.x.atan2(-way.y));
+        let mut driver = Driver::along(path, 4.5);
+        let mut afloat = false;
+        for _ in 0..80 * 60 {
+            let input = driver.controls(&game.rover);
+            game.tick(&input, FRAME);
+            afloat |= game.rover.afloat > 0.2;
+            assert!(!game.rover.tipped() && !game.rover.swimming(), "at {}", game.rover.pos);
+            if driver.arrived() {
+                break;
+            }
+        }
+        assert!(game.items[hat].fitted);
+        assert!(afloat, "never left the shore");
+        assert!(driver.arrived(), "stuck at {}", game.rover.pos);
+    }
+}
+
 fn track(game: &Game) -> Vec<Vec2> {
     let road = |name: &str| game.world.roads.iter().find(|r| r.name == name).unwrap().pts.iter().map(|p| p.xz()).collect::<Vec<_>>();
     let (mut near, far) = (road("Bay Road"), road("Nab Track"));

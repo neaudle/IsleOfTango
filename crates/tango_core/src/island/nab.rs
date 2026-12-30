@@ -64,6 +64,16 @@ pub(super) fn hills() -> Vec<Hillside> {
         Hillside { centre: Vec2::new(3100.0, 2914.0), reach: 22.0, foot: 46.0, bow: 0.0, ragged: 0.0, up: vec![(3100.0, 11.5), (2800.0, 11.5)] },
         nab(3120.0, 3048.0, 46.0, 72.0),
         nab(3158.0, 3112.0, 50.0, 82.0),
+        // A scoop in the west cliff. The beach shelves out beyond low
+        // water so the floats can touch down on the way home at any tide.
+        Hillside {
+            centre: Vec2::new(3056.0, 3048.0),
+            reach: 27.0,
+            foot: 44.0,
+            bow: 8.0,
+            ragged: 5.0,
+            up: vec![(3074.0, -8.0), (3063.0, -2.3), (3053.0, 0.0), (3042.0, 1.9), (3034.0, 5.4), (3019.0, 11.5)],
+        },
         nab(3114.0, 3164.0, 36.0, 64.0),
         Hillside { centre: BUTTON_AT, reach: 9.0, foot: 60.0, bow: 0.0, ragged: 26.0, up: vec![(3300.0, 3.4), (2800.0, 3.4)] },
     ]
@@ -73,6 +83,8 @@ pub(super) fn hills() -> Vec<Hillside> {
 fn view() -> Vec2 {
     (WATCHES - LOOKOUT).normalize()
 }
+
+const SLIP: Vec2 = Vec2::new(3065.0, 3042.0);
 
 pub(super) fn roads() -> Vec<RoadPlan> {
     let back = |by: f32| (LOOKOUT - view() * by).into();
@@ -84,6 +96,13 @@ pub(super) fn roads() -> Vec<RoadPlan> {
             half_width: 1.2,
             max_grade: 0.3,
             through: vec![FAR_END, (3113.0, 3024.0), (3125.0, 3042.0), (3144.0, 3062.0), (3154.0, 3092.0), (3144.0, 3122.0), (3126.0, 3148.0), back(8.0)],
+        },
+        RoadPlan {
+            name: "Button Brae",
+            kind: Surface::Dirt,
+            half_width: 1.35,
+            max_grade: 0.25,
+            through: vec![(3125.0, 3042.0), (3108.0, 3039.0), (3092.0, 3032.0), (3081.0, 3033.0), (3073.0, 3037.0), SLIP.into()],
         },
     ]
 }
@@ -244,7 +263,16 @@ pub(super) fn built(world: &World) -> Vec<Obstacle> {
 /// What stands about: look, where, half its size, turn, tint.
 pub(super) fn things() -> Vec<(Look, Vec2, Vec3, f32, u8)> {
     let (ahead, side) = (view(), view().perp());
+    // Line up the two sides of the slip with the rock. From out on the
+    // water the painted poles pick out the way back up the beach.
+    let out = (BUTTON_AT - SLIP).normalize();
+    let mark = |distance: f32, side: f32| SLIP + out * distance + out.perp() * side;
+    let yaw = out.x.atan2(out.y);
     vec![
+        (Look::Bollard, mark(0.0, 2.6), Vec3::new(0.13, 0.28, 0.13), yaw, 0),
+        (Look::Bollard, mark(0.0, -2.6), Vec3::new(0.13, 0.28, 0.13), yaw, 0),
+        (Look::Withy, mark(18.0, 2.6), Vec3::new(0.06, 1.35, 0.06), yaw, 0),
+        (Look::Withy, mark(18.0, -2.6), Vec3::new(0.06, 1.35, 0.06), yaw, 1),
         (Look::Bench, LOOKOUT + side * 6.4 + ahead, Vec3::new(1.05, 0.5 * SEAT, 0.21), ahead.x.atan2(ahead.y), 1),
         // By the hut and off the gravel, to be seen from the road.
         (Look::Pennant, LOOKOUT - side * 6.2 + ahead * 2.0, Vec3::new(0.02, 1.7, 0.02), 0.8, 0),

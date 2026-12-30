@@ -131,7 +131,12 @@ fn yards_leave_the_doors_and_roads_clear() {
     let count = |look: Look| world.obstacles.iter().filter(|o| o.look == look).count();
     assert!(yard.iter().all(|&l| count(l) > 0));
     assert!(count(Look::StreetLamp) >= 6, "only {} street lamps", count(Look::StreetLamp));
-    assert!(count(Look::Pile) >= 8 && count(Look::Bollard) == 2);
+    assert!(count(Look::Pile) >= 8);
+    for name in ["Jetty", "Button Brae"] {
+        let end = world.roads.iter().find(|r| r.name == name).unwrap().pts.last().unwrap().xz();
+        let posts = world.obstacles.iter().filter(|o| o.look == Look::Bollard && o.centre.xz().distance(end) < 4.0);
+        assert_eq!(posts.count(), 2, "mooring posts at {name}");
+    }
     for o in &world.obstacles {
         let at = o.centre.xz();
         if !yard.contains(&o.look) && o.look != Look::StreetLamp {
