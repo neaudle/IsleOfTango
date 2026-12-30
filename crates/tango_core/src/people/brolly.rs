@@ -11,7 +11,7 @@
 //! It is a real thing with a real wind on it: they lean it into the gusts,
 //! a hard one turns it inside out, and a harder one has it out of their
 //! hands and away across the island, where it bowls along until something
-//! stops it. They run after it (`shopping` has the running). A rover in the
+//! stops it. They run after it (`chase` has the running). A rover in the
 //! way stops it as well as anything does. A stray belongs to whoever picks it
 //! up: anybody who comes across it, or whose step it has turned up on.
 //!
@@ -255,7 +255,7 @@ impl Umbrella {
                     // The one that took it goes some of the way with it.
                     let took = ((7.0 - self.astray) / 3.0).clamp(0.0, 1.0);
                     let blow = air.wind * (0.2 + 0.55 * air.weather.gust(air.clock, it.pos.xz()).max(took)) * if had { 0.3 } else { 1.0 };
-                    if !had && shopping::against(rover, it) {
+                    if !had && chase::against(rover, it) {
                         // Its ribs are hooked on the rover, and it is out of the wind there.
                         it.vel *= (-3.5 * air.dt).exp();
                         it.ang *= (-3.5 * air.dt).exp();
@@ -342,7 +342,7 @@ impl Umbrella {
             return;
         }
         let awake = (6.0 * 3600.0..22.0 * 3600.0).contains(&air.clock.rem_euclid(86_400.0));
-        if !awake || it.carried || it.vel.length() > 0.6 || shopping::afloat(world, it) || had && rover.vel.length() > 0.35 {
+        if !awake || it.carried || it.vel.length() > 0.6 || chase::afloat(world, it) || had && rover.vel.length() > 0.35 {
             return;
         }
         // Whoever lost it, if they come across it again. Later on, anybody.
@@ -352,7 +352,7 @@ impl Umbrella {
         };
         let others = (0..people.len()).filter(|_| self.astray > LOST);
         if let Some(i) = self.who.into_iter().chain(others).find(could) {
-            people[i].basket = Some(shopping::Basket::of(k));
+            people[i].basket = Some(chase::Chase::of(k));
             people[i].doing = Doing::Chasing;
             self.who = Some(i);
             return;
@@ -466,7 +466,7 @@ pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
                 }
                 p.brolly = None;
                 p.path.clear();
-                p.basket = Some(shopping::Basket::of(b.item));
+                p.basket = Some(chase::Chase::of(b.item));
                 p.doing = Doing::Fumbling(0.0);
             } else if t > RIGHTED + 0.7 {
                 b.calm = CALM;

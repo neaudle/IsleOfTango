@@ -345,10 +345,10 @@ pub(super) fn step(p: &mut Resident, world: &World, movers: &mut [&mut Rover], i
                 if p.basket.is_some() {
                     // A step aside is one thing. Shins are another: up it goes.
                     let shaken = matches!(next, Doing::Pause(_));
-                    shopping::resume(p);
+                    chase::resume(p);
                     if shaken {
                         let v = b.drift + dir(p.heading) * 1.3;
-                        shopping::drop(p, items, Vec3::new(v.x, 1.6, v.y));
+                        chase::drop(p, items, Vec3::new(v.x, 1.6, v.y));
                     }
                     return;
                 }

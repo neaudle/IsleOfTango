@@ -182,7 +182,7 @@ before editing generated registrations.
 - An item has its own size (`Item::half`), so ask `Item::round()`, not its kind, how it rolls.
 - `people/brolly.rs` is umbrellas. There are fewer than there are houses (`TAGS`). One stands by a
   door, whoever comes out of there into the rain takes it, and it stays at whichever house they go
-  into. `Weather::gust` turns them inside out or carries them off, and `shopping` has
+  into. `Weather::gust` turns them inside out or carries them off, and `chase` has
   the running after. A neighbour being talked to gets half of one. After a minute anyone free
   nearby can pick up a stray. Check with `cargo test -p tango_core umbrellas::`.
 - Never list who does a thing by name. Say what they need to have, be near or be free of, and let

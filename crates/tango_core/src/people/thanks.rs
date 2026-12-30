@@ -31,7 +31,7 @@ pub(crate) fn credit(items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item],
         let near = it.pos.distance_squared(rover.pos) < 9.0;
         let favour = if near && aboard(items, i) {
             f32::MAX
-        } else if near && (it.favour > 0.0 || it.vel.length().max(rover.vel.length()) > 0.3) && shopping::against(rover, it) {
+        } else if near && (it.favour > 0.0 || it.vel.length().max(rover.vel.length()) > 0.3) && chase::against(rover, it) {
             it.favour.max(LATELY)
         } else {
             (it.favour - dt).max(0.0)

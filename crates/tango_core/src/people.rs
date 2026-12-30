@@ -23,6 +23,7 @@ pub mod balance;
 pub mod brolly;
 mod build;
 mod carry;
+pub mod chase;
 mod company;
 pub mod crowd;
 mod feet;
@@ -197,8 +198,8 @@ pub struct Resident {
     behind: Option<f32>,
     /// Their part in a game of football, while they are in one.
     pub game: Option<kickabout::Go>,
-    /// Something they bought and have to get home.
-    pub basket: Option<shopping::Basket>,
+    /// The cabbage they are fetching or the umbrella they are chasing.
+    pub basket: Option<chase::Chase>,
     /// The umbrella they have with them, whether there is one by their door,
     /// and how hard it is raining where they are (see `brolly`).
     pub brolly: Option<brolly::Brolly>,
@@ -426,8 +427,8 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     let spills: Vec<Vec3> = people.iter().filter(|p| matches!(p.doing, Doing::Sprawled(_) | Doing::Rising(_))).filter_map(|p| p.body.map(|b| b.head())).collect();
     // So is a game of football.
     let played: Vec<Vec3> = people.iter().filter(|p| kickabout::on_it(p)).filter_map(|p| p.gaze).collect();
-    // And there is nothing like somebody else's cabbage.
-    let runaways = shopping::runaways(people, a.items);
+    // A runaway cabbage or umbrella draws eyes too.
+    let runaways = chase::runaways(people, a.items);
     company::step(people, a.world, a.clock);
     // Somebody has worked out a way to somewhere this step. It is the one
     // slow thing anybody does, so the next of them waits a step to do it.
@@ -523,11 +524,12 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             Doing::ToRover | Doing::Righting(_) | Doing::ToPush | Doing::Pushing(_) => {
                 help::step(p, &mut a, dt)
             }
-            Doing::Choosing(_) | Doing::Lugging | Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) | Doing::Puffing(_) => shopping::step(p, &mut a, dt),
+            Doing::Choosing(_) | Doing::Lugging => shopping::step(p, &mut a, dt),
+            Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) | Doing::Puffing(_) => chase::step(p, &mut a, dt),
             Doing::Wrestling(_) =>brolly::step(p, &mut a, dt),
             Doing::Walking | Doing::At(_) => {
                 if p.basket.is_some() {
-                    shopping::resume(p);
+                    chase::resume(p);
                     0.0
                 } else if let Some(job) = carry::in_reach(p, i, &a) {
                     // Up from the work, if they were at any.
