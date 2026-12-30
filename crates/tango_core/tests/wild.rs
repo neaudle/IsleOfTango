@@ -27,29 +27,42 @@ const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, r
 #[test]
 fn a_boulder_stops_the_rover() {
     let world = world();
-    // A proper boulder on easy ground, with a clear run at it from the south.
-    let rock = world
+    // Proper boulders on easy ground, each run at from the south. Wet turf
+    // often spins the wheels away before the rover is moving, so what is
+    // tested is the first three that it does meet at speed.
+    let rocks = world
         .obstacles
         .iter()
         .filter(|o| o.look == Look::Rock && o.half.x.min(o.half.z) > 0.8 && o.half.y > 0.6)
-        .find(|o| (0..8).all(|k| world.slope_at(o.centre.x, o.centre.z + k as f32) < 0.2))
-        .expect("the island should have a boulder on gentle ground");
-    let from = rock.centre.xz() + Vec2::new(0.0, rock.half.x.hypot(rock.half.z) + 3.0);
-    let mut game = Game::in_world(world.clone(), from, heading_to(rock.centre.xz() - from));
-    run(&mut game, IDLE, 1.0);
-    // It may glance off a corner afterwards and drive on round, so what
-    // counts is that it met the rock at speed and lost nearly all of it.
-    let (mut fastest, mut after) = (0.0f32, f32::MAX);
-    for _ in 0..60 * 3 {
-        game.tick(&GO, 1.0 / 60.0);
-        let v = game.rover.vel.length();
-        fastest = fastest.max(v);
-        after = if v == fastest { v } else { after.min(v) };
+        .filter(|o| (0..8).all(|k| world.slope_at(o.centre.x, o.centre.z + k as f32) < 0.2));
+    let mut met = 0;
+    for rock in rocks {
+        let from = rock.centre.xz() + Vec2::new(0.0, rock.half.x.hypot(rock.half.z) + 3.0);
+        let mut game = Game::in_world(world.clone(), from, heading_to(rock.centre.xz() - from));
+        run(&mut game, IDLE, 1.0);
+        // It may glance off a corner afterwards and drive on round, so what
+        // counts is that it met the rock at speed and lost nearly all of it.
+        let (mut fastest, mut after) = (0.0f32, f32::MAX);
+        for _ in 0..60 * 3 {
+            game.tick(&GO, 1.0 / 60.0);
+            let v = game.rover.vel.length();
+            fastest = fastest.max(v);
+            after = if v == fastest { v } else { after.min(v) };
+        }
+        let at = rock.centre;
+        let q = rock.to_local(Vec3::new(game.rover.pos.x, at.y, game.rover.pos.z)).abs();
+        assert!(q.x > rock.half.x || q.z > rock.half.z, "the rover is inside the rock at {at}: {q}");
+        if fastest <= 2.5 {
+            continue;
+        }
+        assert!(game.rover.pos.z > at.z - 0.2, "the rover went through the rock at {at}");
+        assert!(after < 0.6, "met the boulder at {at} at {fastest} m/s and never dropped below {after} m/s");
+        met += 1;
+        if met == 3 {
+            return;
+        }
     }
-    let q = rock.to_local(Vec3::new(game.rover.pos.x, rock.centre.y, game.rover.pos.z)).abs();
-    assert!(q.x > rock.half.x || q.z > rock.half.z, "the rover is inside the rock: {q}");
-    assert!(game.rover.pos.z > rock.centre.z - 0.2, "the rover went through the rock");
-    assert!(fastest > 2.5 && after < 0.6, "met a boulder at {fastest} m/s and never dropped below {after} m/s");
+    panic!("only {met} boulders on gentle ground could be met at speed");
 }
 
 #[test]

@@ -1008,7 +1008,7 @@ mod tests {
     fn an_evening_goes_to_company_and_the_island_and_homes_are_left_alone() {
         let mut game = island_at(21.0, 0.0);
         let mut cinema = Director::new(&game);
-        let (mut home, mut pub_, mut hidden, mut frames) = (0, 0, 0, 0);
+        let (mut home, mut dance, mut pub_, mut hidden, mut frames) = (0, 0, 0, 0, 0);
         run(&mut game, &mut cinema, 120.0, |game, cinema, view| {
             frames += 1;
             let Some(s) = cinema.now.as_ref().filter(|s| s.scene == Scene::Room) else { return };
@@ -1018,9 +1018,11 @@ mod tests {
                 hidden += !rooms::sees_in(&game.world.obstacles[game.people[i].under().unwrap()], view.eye, s.at) as i32;
             } else {
                 home += 1;
+                dance += (game.people[i].act() == Some(Act::Dance)) as i32;
             }
         });
-        assert!(home * 5 < frames, "a home is only for a dance or a sleepless night: {home} of {frames}");
+        // A whole dance may fall inside two minutes, but it is not the evening.
+        assert!(home * 2 < frames && (home - dance) * 5 < frames, "a home is only for a dance or a sleepless night: {home} of {frames}, {dance} of them dancing");
         assert!(pub_ > 0 && hidden * 20 < pub_, "the pub is on, and can be seen: hidden for {hidden} of {pub_}");
     }
 

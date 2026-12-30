@@ -115,8 +115,14 @@ fn every_burn_falls_all_the_way_to_the_sea_and_keeps_to_its_bed() {
         }
         assert!(wet > n / 2, "{} is mostly dry in a cloudburst: {wet} of {n}", burn.name);
         // Where a road goes through it, it is gravel or dirt: nobody
-        // fords asphalt. The burn out of the tarn meets no road at all.
-        assert_eq!(burn.fords.len(), (burn.name != "Tarn Burn") as usize, "{} and its roads", burn.name);
+        // fords asphalt. The burn out of the tarn meets no road at all, and
+        // Fold Water meets the Lagoon Track as well, near the end of it.
+        let crossed = match burn.name {
+            "Tarn Burn" => 0,
+            "Fold Water" => 2,
+            _ => 1,
+        };
+        assert_eq!(burn.fords.len(), crossed, "{} and its roads", burn.name);
         for (k, (at, road)) in burn.fords.iter().enumerate() {
             assert_ne!(world.roads[*road].kind, Surface::Asphalt);
             // The road comes down to the water a step, not into a pit: a

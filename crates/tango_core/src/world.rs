@@ -28,7 +28,7 @@ pub mod spring;
 mod survey;
 mod tint;
 
-pub use landform::{Bump, Cliff, Crater, Spine, Trough};
+pub use landform::{Bump, Cliff, Crater, Flows, Spine, Trough};
 
 /// World extent in metres. X runs east, Z runs south, Y is up.
 pub const WORLD_W: f32 = 8192.0;
@@ -647,8 +647,9 @@ pub struct Lake {
     pub level: f32,
 }
 
-/// The plan of the islands. `landform.rs` makes the ground from the first five.
+/// The plan of the islands. `landform.rs` makes the ground from the first six.
 pub struct Layout {
+    pub flows: Vec<Flows>,
     pub bumps: Vec<Bump>,
     pub spines: Vec<Spine>,
     pub troughs: Vec<Trough>,
@@ -841,7 +842,10 @@ impl World {
                 let along = (pts[(near + 1).min(pts.len() - 1)] - pts[near.saturating_sub(1)]).xz().normalize_or_zero();
                 let off = Vec2::new(-along.y, along.x);
                 let off = if off.dot(down) < 0.0 { -off } else { off };
-                let p = at + off * (world.roads[road].half_width + 1.3);
+                // From the middle of the road, which need not be quite where
+                // the burn was found to cross it.
+                let middle = at - off * (at - pts[near].xz()).dot(off);
+                let p = middle + off * (world.roads[road].half_width + 1.3);
                 let bed = world.burns[b].ford_beds[k];
                 Obstacle { look: Look::Gauge, centre: Vec3::new(p.x, bed + GAUGE * 0.5, p.y), half: Vec3::new(0.035, GAUGE * 0.5, 0.035), yaw: down.x.atan2(-down.y), tint: b as u8 }
             })

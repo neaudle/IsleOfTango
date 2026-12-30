@@ -12,6 +12,8 @@ pub enum FlockEvent {
     Followed,
     /// A sheep that had strayed is back with the others, with the rover's help.
     Herded(usize),
+    /// They have come to something to eat that the rover brought, the first time.
+    Fed,
 }
 
 impl FlockEvent {
@@ -20,6 +22,7 @@ impl FlockEvent {
         Some(match self {
             Self::Followed => (Deed::Followed, here),
             Self::Herded(i) => (Deed::Herded(i), here),
+            Self::Fed => (Deed::Fed, here),
         })
     }
 }

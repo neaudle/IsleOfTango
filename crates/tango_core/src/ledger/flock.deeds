@@ -11,4 +11,8 @@
     Herded(sheep: usize)
         => about == Subject::Rover || about == Subject::Sheep(sheep),
         "you walked a strayed sheep back to the others".into();
+    /// The rover brought the flock something to eat, and they came to it.
+    Fed
+        => about == Subject::Rover || matches!(about, Subject::Sheep(_)),
+        "you brought the sheep something to eat".into();
 }

@@ -25,34 +25,40 @@ fn main() {
             let (x, z): (f32, f32) = (pair[0].parse().unwrap(), pair[1].parse().unwrap());
             let g = world.land(x, z);
             println!("{x} {z}: h {:.1} {:?} slope {:.2} water {:?} {:.2?}", g.height, g.surface, world.slope_at(x, z), g.water, world.habitat(x, z));
+            for o in world.obstacles.iter().filter(|o| (o.centre.x - x).hypot(o.centre.z - z) < 4.0) {
+                println!("    {:?} at {:.1} half {:.2}", o.look, o.centre, o.half);
+            }
         }
         return;
     }
-    let mut img = image::RgbImage::new(w, h);
-    for py in 0..h {
-        for px in 0..w {
-            let (x, z) = (x0 + px as f32 * m, z0 + py as f32 * m);
-            let g = world.land(x, z);
-            let mut c = world.colour(x, z, &g);
-            let e = m.max(2.0);
-            let shade = (0.75 + ((world.height(x - e, z - e) - world.height(x + e, z + e)) / e) * 0.45).clamp(0.35, 1.3);
-            if g.water.is_some() {
-                let deep = ((g.water.unwrap() - g.height) / 12.0).clamp(0.0, 1.0);
-                c = [0.25 - 0.12 * deep, 0.45 - 0.17 * deep, 0.55 - 0.15 * deep];
-            } else {
-                for v in &mut c {
-                    *v *= shade;
-                }
-                // Contours every 50 m.
-                if (g.height / 50.0).fract() < 0.035 && span > 1500.0 {
-                    for v in &mut c {
-                        *v *= 0.8;
-                    }
-                }
-            }
-            img.put_pixel(px, py, image::Rgb(c.map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8)));
+    let paint = |px: u32, py: u32| {
+        let (x, z) = (x0 + px as f32 * m, z0 + py as f32 * m);
+        let g = world.land(x, z);
+        if let Some(water) = g.water {
+            let deep = ((water - g.height) / 12.0).clamp(0.0, 1.0);
+            return [0.25 - 0.12 * deep, 0.45 - 0.17 * deep, 0.55 - 0.15 * deep];
         }
-    }
+        let e = m.max(2.0);
+        let shade = (0.75 + ((world.height(x - e, z - e) - world.height(x + e, z + e)) / e) * 0.45).clamp(0.35, 1.3);
+        // Contours every 50 m.
+        let line = if (g.height / 50.0).fract() < 0.035 && span > 1500.0 { 0.8 } else { 1.0 };
+        world.colour(x, z, &g).map(|v| v * shade * line)
+    };
+    // Each row stands by itself, so they are shared out.
+    let mut raw = vec![0u8; (w * h * 3) as usize];
+    let hands = std::thread::available_parallelism().map_or(4, |n| n.get()).min(16);
+    let share = (h as usize).div_ceil(hands);
+    std::thread::scope(|all| {
+        for (part, rows) in raw.chunks_mut(share * w as usize * 3).enumerate() {
+            let paint = &paint;
+            all.spawn(move || {
+                for (k, pixel) in rows.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                    *pixel = paint(k as u32 % w, (part * share) as u32 + k as u32 / w).map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8);
+                }
+            });
+        }
+    });
+    let mut img = image::RgbImage::from_raw(w, h, raw).unwrap();
     // Trees and thickets, as wide as they are.
     for o in &world.obstacles {
         let (wide, ink) = match o.look {

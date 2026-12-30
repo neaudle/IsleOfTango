@@ -515,6 +515,10 @@ pub fn card(game: &Game, s: Subject) -> Card {
                     card.about.push("It came off a ship nobody can name, and it has sat in the mouth of the Kettle for longer than anybody has been asking. Five people know how it got up there, and none of them agree.".into());
                     card.about.push(if game.lid.down { "It is a good deal easier to look at from here.".into() } else { "It is mostly air. One good nudge would do it.".into() });
                 }
+                ItemKind::Hay => {
+                    card.about.push("Light for its size and round all over. It goes where it is pushed, and on a hill it goes without.".into());
+                    card.about.push("Sheep come to it, wherever it stops.".into());
+                }
                 ItemKind::Ball => {
                     if let Some(m) = game.kickabouts.with(&game.items, i) {
                         let side = |s: usize| m.captain(s).map_or("one side".to_string(), |p| format!("{}'s side", who(game, p)));

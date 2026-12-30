@@ -6,10 +6,13 @@
 //! on the walk, the open brow of the hill behind it. Nothing about them is scripted
 //! beyond the hours: each one keeps near the others, keeps clear of
 //! anything on wheels that is moving, goes after Sorrel when she comes for
-//! them morning and evening, and wants to be home when the light goes. A
-//! rover can therefore part them, drive them, lose one and bring it back.
+//! them morning and evening, comes to anything good to eat that is lying
+//! about, and wants to be home when the light goes. A rover can therefore
+//! part them, drive them, lose one and bring it back, or lead the lot of
+//! them somewhere by the stomach.
 
-use crate::game::events::FlockEvent::{Followed, Herded};
+use crate::cargo::Item;
+use crate::game::events::FlockEvent::{Fed, Followed, Herded};
 use crate::game::Event;
 use crate::island::{FOLD_ALONG, FOLD_SOUTH, PEN, PEN_HALF, SORREL};
 use crate::people::{Resident, heading_to};
@@ -38,6 +41,11 @@ const ASTRAY: f32 = 50.0;
 const SIGHT: f32 = 48.0;
 /// The dark ewe will not follow wheels further from home than this, m.
 const NERVE: f32 = 220.0;
+
+/// They get wind of something to eat from this far off, m.
+const SMELLS: f32 = 40.0;
+/// Lying this far from where it belongs, it was brought, m.
+const BROUGHT: f32 = 8.0;
 
 /// What one of them is up to, for anybody watching.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -105,12 +113,16 @@ pub struct SheepSave {
 pub struct FlockSave {
     pub sheep: Vec<SheepSave>,
     pub followed: bool,
+    #[serde(default)]
+    pub fed: bool,
 }
 
 pub struct Flock {
     pub sheep: Vec<Sheep>,
     /// The dark ewe has trailed after the rover at least once.
     pub followed: bool,
+    /// They have come to something it brought them at least once.
+    pub fed: bool,
     carry: f32,
 }
 
@@ -329,7 +341,7 @@ impl Flock {
         for s in &mut sheep {
             s.roll();
         }
-        let mut flock = Flock { sheep, followed: false, carry: 0.0 };
+        let mut flock = Flock { sheep, followed: false, fed: false, carry: 0.0 };
         flock.settle(world, minute);
         flock
     }
@@ -366,11 +378,11 @@ impl Flock {
     }
 
     pub fn save(&self) -> FlockSave {
-        FlockSave { sheep: self.sheep.iter().map(|s| SheepSave { pos: s.at().to_array(), heading: s.heading }).collect(), followed: self.followed }
+        FlockSave { sheep: self.sheep.iter().map(|s| SheepSave { pos: s.at().to_array(), heading: s.heading }).collect(), followed: self.followed, fed: self.fed }
     }
 
     pub fn restore(&mut self, world: &World, save: &FlockSave) {
-        self.followed = save.followed;
+        (self.followed, self.fed) = (save.followed, save.fed);
         for (s, was) in self.sheep.iter_mut().zip(&save.sheep) {
             let at = Vec2::from(was.pos);
             if at.is_finite() && was.heading.is_finite() && world.dry(at.x, at.y) {
@@ -399,7 +411,7 @@ impl Flock {
     /// One step of the island's clock. `rovers` are every machine on wheels
     /// that could worry them, the player's first. True if the player's rover
     /// ran into one of them hard.
-    pub fn step(&mut self, world: &World, rovers: &mut [&mut Rover], people: &[Resident], minute: f32, dt: f32, events: &mut Vec<Event>) -> bool {
+    pub fn step(&mut self, world: &World, rovers: &mut [&mut Rover], people: &[Resident], items: &[Item], minute: f32, dt: f32, events: &mut Vec<Event>) -> bool {
         let mut hit = false;
         // They are solid, and heavier than a cooler: every step, for the ones in reach.
         for (k, rover) in rovers.iter_mut().enumerate() {
@@ -424,6 +436,13 @@ impl Flock {
         let walkers: Vec<Vec2> = people.iter().filter(|p| p.outdoors()).map(|p| p.at()).collect();
         let spots: Vec<Vec2> = self.sheep.iter().map(|s| s.at()).collect();
         let sizes: Vec<f32> = self.sheep.iter().map(|s| s.size).collect();
+        let loose = || items.iter().filter(|it| !it.carried && it.sunk <= 0.0);
+        // Something to eat, how far back from it they stand, and whether it
+        // was brought.
+        let fodder: Vec<(Vec2, f32, bool)> = loose().filter(|it| it.kind.fodder() && it.vel.length() < 1.2).map(|it| (it.pos.xz(), it.half.x + 0.75, it.pos.distance(it.home.0) > BROUGHT)).collect();
+        // And anything big enough to flatten one of them, on its way down a hill.
+        let rolling: Vec<(Vec3, Vec2)> = loose().filter(|it| it.kind.round().is_some_and(|r| r > 0.4) && it.vel.xz().length() > 2.0).map(|it| (it.pos, it.vel.xz())).collect();
+        let mut eating = 0;
         let night = !(5.0 * 60.0 + 40.0..20.0 * 60.0 + 30.0).contains(&minute);
         let noon = (12.5 * 60.0..14.5 * 60.0).contains(&minute);
         for i in 0..self.sheep.len() {
@@ -463,6 +482,17 @@ impl Flock {
                     lure = Some(r.pos.xz());
                 }
             }
+            for (p, v) in &rolling {
+                let rel = at - p.xz();
+                let (d, ahead) = (rel.length(), rel.dot(*v));
+                if d < 12.0 && ahead > 0.0 {
+                    s.gaze = Some(*p);
+                    // Off its line, to whichever side of that she is already.
+                    let aside = rel - *v * (ahead / v.length_squared());
+                    flee += aside.normalize_or(v.perp().normalize_or_zero()) + rel / d.max(0.01) * 0.3;
+                    fright = fright.max(1.0 - 0.5 * d / 12.0);
+                }
+            }
             if fright > 0.0 {
                 s.fear = s.fear.max(fright);
                 s.flee = flee.normalize_or_zero();
@@ -487,6 +517,8 @@ impl Flock {
             // What she wants: a direction, a pace, and what it looks like.
             let (mut want, mut pace) = (Vec2::ZERO, 0.0);
             let doing;
+            let hungry = !led && !night && home != Ground::Pen;
+            let food = fodder.iter().filter(|_| hungry).map(|f| (f.0.distance(at), f)).filter(|(d, _)| *d < SMELLS).min_by(|a, b| a.0.total_cmp(&b.0));
             if s.frightened() {
                 // Away from it, and in among the others.
                 let mut mates: Vec<(f32, Vec2)> = spots.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, p)| (p.distance(at), *p)).filter(|(d, _)| *d < 18.0).collect();
@@ -513,6 +545,22 @@ impl Flock {
                 if !self.followed && d < 6.0 {
                     self.followed = true;
                     events.push(Event::Flock(Followed));
+                }
+            } else if let Some((d, &(food, room, brought))) = food {
+                // Up to it, then head down until something disturbs her.
+                (s.wander, s.anchor, s.timer) = (at, at, 0.0);
+                if brought {
+                    s.moved_by_rover = 60.0;
+                }
+                if d > room + 1.6 || d > room && s.doing != Doing::Grazing {
+                    want = (via(at, food) - at).normalize_or_zero();
+                    pace = if d > 9.0 { 1.9 } else { 1.0 };
+                    doing = Doing::Walking;
+                } else {
+                    doing = Doing::Grazing;
+                    let off = wrap(heading_to(food - at) - s.heading);
+                    s.heading = wrap(s.heading + off.clamp(-1.5 * dt, 1.5 * dt));
+                    eating += brought as usize;
                 }
             } else if let Some(m) = mother.filter(|m| m.distance(at) > 2.6) {
                 let to = via(at, m);
@@ -618,6 +666,10 @@ impl Flock {
                     events.push(Event::Flock(Herded(i)));
                 }
             }
+        }
+        if eating >= 3 && !self.fed {
+            self.fed = true;
+            events.push(Event::Flock(Fed));
         }
         hit
     }

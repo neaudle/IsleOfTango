@@ -9,7 +9,8 @@
 //!
 //! Later forms go over earlier ones, in this order: domes and cones add up,
 //! spines stand out of them, troughs are cut through both, and cliffs lift
-//! whatever land is left at the edge of the sea. A crater goes over the lot.
+//! whatever land is left at the edge of the sea. Lava flows cut the domes and
+//! spines into steps where there are any, and a crater goes over the lot.
 
 use super::{CELL, GD, GW, Layout, cover};
 use crate::noise::{fbm, mix, rand01, ridged, smoothstep};
@@ -95,6 +96,49 @@ impl Crater {
     }
 }
 
+/// Country made of old lava, one flow lying on another. Wherever the land
+/// climbs it goes up in steps: a long green tread, then a scarp where the
+/// edge of the next flow stands bare. The whole pile has been tipped, so
+/// every tread is a ramp up one way and a drop the other.
+pub struct Flows {
+    pub centre: Vec2,
+    /// It is all steps this far out from the middle, and none past `foot`.
+    pub reach: f32,
+    pub foot: f32,
+    /// How thick a flow is, m.
+    pub thick: f32,
+    /// Which way they are tipped up, and how much, in metres per metre.
+    pub dip: Vec2,
+    /// Ground where people settled is left as it was: centre, radius.
+    pub clear: Vec<(Vec2, f32)>,
+}
+
+/// How much of the climb over one flow is scarp, and how much of its height
+/// is left to the tread.
+const SCARP: f32 = 0.2;
+const TREAD: f32 = 0.16;
+
+impl Flows {
+    /// How high the land is once it is stepped, and how much of it that is.
+    fn shape(&self, p: Vec2, land: f32, seed: u32) -> (f32, f32) {
+        let within = 1.0 -smoothstep(self.reach, self.foot, p.distance(self.centre));
+        let clear = self.clear.iter().map(|&(c, r)| smoothstep(r, r + 130.0, p.distance(c))).fold(1.0, f32::min);
+        // The shore keeps its beaches.
+        let much = within * clear * smoothstep(5.0, 16.0, land);
+        if much <= 0.0 {
+            return (land, 0.0);
+        }
+        // No flow is quite as thick in one place as in another.
+        let datum = self.dip.dot(p - self.centre) + 0.45 * self.thick * fbm(p.x / 380.0, p.y / 380.0, 3, seed ^ 51);
+        let up = (land - datum) / self.thick;
+        let (flow, part) = (up.floor(), up - up.floor());
+        let step = TREAD * (part / (1.0 - SCARP)).min(1.0) + (1.0 - TREAD) * smoothstep(1.0 - SCARP, 1.0, part);
+        // Where a tread would run out under the sea there was nothing to cut.
+        let stepped = (datum + self.thick * (flow + step)).max(land.min(11.0));
+        (mix(land, stepped, much), much)
+    }
+}
+
 fn bump_height(b: &Bump, p: Vec2) -> f32 {
     let d = p.distance(Vec2::new(b.x, b.z)) / b.r;
     if d >= 1.0 {
@@ -152,7 +196,15 @@ fn raw_height(layout: &Layout, seed: u32, x: f32, z: f32) -> f32 {
         e = -over(-e, -(floor + t.wall * up * up), 14.0);
     }
     let land = smoothstep(-4.0, 22.0, e);
+    // Lava lies flat: the steps are cut in the broad land, and there is less
+    // of everything smaller on them.
+    let mut even = 0.0f32;
+    for f in &layout.flows {
+        let (stepped, much) = f.shape(Vec2::new(x, z), e, seed);
+        (e, even) = (stepped, even.max(much));
+    }
     let high = e.max(0.0);
+    let land = land * (1.0 - 0.8 * even);
     e += (ridged(x / 420.0, z / 420.0, 5, seed ^ 21) - 0.5) * (14.0 + 0.42 * high) * land;
     e += fbm(x / 150.0, z / 150.0, 4, seed ^ 22) * 7.0 * land;
     let edge = e;
@@ -163,7 +215,7 @@ fn raw_height(layout: &Layout, seed: u32, x: f32, z: f32) -> f32 {
     }
     let cliff = layout.cliffs.iter().map(|c| c.height * (1.0 - smoothstep(0.6, 1.0, p.distance(c.centre) / c.reach))).fold(0.0, f32::max);
     if cliff > 0.0 && edge > 0.0 {
-        let top = cliff * (1.0 + 0.5 * fbm(x / 95.0, z / 95.0, 3, seed ^ 23));
+        let top = cliff * (1.0 + mix(0.5, 0.06, even) * fbm(x / 95.0, z / 95.0, 3, seed ^ 23));
         // (It takes a few cells to rise, or its edge would be a staircase.)
         e = e.max(top * smoothstep(0.0, 8.0, edge));
     }
@@ -186,8 +238,23 @@ pub(super) fn raise(layout: &Layout, seed: u32) -> Vec<f32> {
             });
         }
     });
+    for f in &layout.flows {
+        weather(&mut base, f);
+    }
     wash(&mut base, &soft(layout));
     base
+}
+
+/// Take the corners off the scarps. One that is only a cell wide would follow
+/// the grid and not the hill.
+fn weather(base: &mut [f32], flows: &Flows) {
+    let from = base.to_vec();
+    for (k, h) in base.iter_mut().enumerate().filter(|(k, _)| from[*k] > 0.0) {
+        let at = Vec2::new((k % GW) as f32, (k / GW) as f32) * CELL;
+        if at.distance(flows.centre) < flows.foot {
+            *h = from[k] * 0.25 + cover::beside(k).map(|(n, far)| from[n].max(0.0) * if far > CELL { 0.0625 } else { 0.125 }).sum::<f32>();
+        }
+    }
 }
 
 /// How far a road may stand off the land on a bank or in a cutting, m.

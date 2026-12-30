@@ -71,7 +71,8 @@ fn drive(world: Arc<World>, name: &str, path: Vec<Vec2>, back: bool, build: &[&s
     game.truck = None;
     game.rig(&build.iter().map(|k| kit::part(k).unwrap()).collect::<Vec<_>>());
     let long: f32 = path.windows(2).map(|p| p[0].distance(p[1])).sum();
-    let mut driver = Driver::along(path, 3.0);
+    // It starts on the second point: the first is behind it.
+    let mut driver = Driver::along(path[2..].to_vec(), 3.0);
     let (mut t, mut still, mut spun) = (0.0, 0.0, 0.0);
     let dt = 1.0 / 60.0;
     while !driver.arrived() && t < 1100.0 && still < 6.0 {

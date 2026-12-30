@@ -200,6 +200,14 @@ before editing generated registrations.
   of the climb are held nearly level by short roads laid first, or their banks
   put steps in it. After moving anything there run
   `cargo test -p tango_core kettle::` and drive "Crag Track" with `roads`.
+- `island/stair.rs` is the high half of the east island: the tipped lava flows
+  its steps are cut from (`Flows` in `world/landform.rs`), the loop of roads
+  round it, its places, and where the hay stands. `Flows::clear` keeps steps
+  away from what cannot stand in one. Nobody lives out there yet; the ground
+  by the Lochans would take a hamlet. Check with `cargo test -p tango_core
+  stair::`, then `land::` and `burns::`, which look at every road and ford.
+- Sheep go to any loose thing whose kind is `fodder` in `cargo.rs`, wherever
+  it lies and whoever put it there (`flock.rs`).
 - In `island::roads`, order matters: a yard listed before a road is laid at the
   height of the hill, and the road meets it there. Listed after, it takes the
   road's height. Moving a road also moves where loose stones come down

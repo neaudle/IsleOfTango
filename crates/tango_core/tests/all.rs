@@ -47,6 +47,7 @@ mod shopping;
 mod skiff;
 mod slack_tide;
 mod spring;
+mod stair;
 mod tides;
 mod towns;
 mod tracks;

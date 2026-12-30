@@ -6,15 +6,18 @@
 //! what stands in the settlements. Everything else grows from this plan.
 //!
 //! West is the high volcanic island with the harbour village in its southern
-//! bay, and a sawyers' village over the pass at the head of the Long Sound. East, across the Narrows, is the low green island: sheep country,
-//! with the hamlet of Ramsfold above its landing and grow rooms in the old
-//! bunker on the hill. A ferry runs between the two slips.
+//! bay, and a sawyers' village over the pass at the head of the Long Sound.
+//! East, across the Narrows, is the green island: sheep country, with the
+//! hamlet of Ramsfold above its landing, and behind that the Stair (`stair`),
+//! with grow rooms in the old bunker at the top. A ferry runs between the two
+//! slips.
 
 mod growth;
 mod households;
 pub mod kettle;
 mod lots;
 mod residents;
+pub mod stair;
 mod stavewick;
 mod stock;
 mod towns;
@@ -192,11 +195,12 @@ pub fn layout() -> Layout {
         // The eastern peak and the ridge out to the west point.
         cone(3350.0, 1850.0, 700.0, 310.0),
         cone(1650.0, 2250.0, 560.0, 190.0),
-        // East island: broad, low and rolling, with one flat-topped hill.
+        // East island: low and rolling where Ramsfold is, and behind it one
+        // broad hill for the old lava flows to be cut out of (`stair`).
         dome(6100.0, 2000.0, 1500.0, 56.0),
         dome(6900.0, 2600.0, 900.0, 50.0),
         dome(5500.0, 2700.0, 800.0, 48.0),
-        dome(6350.0, 1600.0, 520.0, 110.0),
+        dome(6420.0, 1580.0, 820.0, 165.0),
         dome(6350.0, 2900.0, 450.0, -50.0),
         // The knoll between the sheep walks and Twin Cairns.
         dome(5735.0, 2690.0, 104.0, 23.0),
@@ -246,10 +250,10 @@ pub fn layout() -> Layout {
         cliff(1430.0, 830.0, 330.0, 66.0),
         cliff(2390.0, 470.0, 200.0, 44.0),
         // The north side of the Table falls straight into the sea.
-        cliff(6480.0, 1300.0, 430.0, 46.0),
-        cliff(6920.0, 3320.0, 300.0, 38.0),
+        cliff(6480.0, 1270.0, 480.0, 118.0),
+        cliff(6920.0, 3320.0, 380.0, 64.0),
     ];
-    Layout { bumps, spines, troughs, cliffs, craters: vec![kettle::crater()], lakes, roads: roads().into_iter().chain(stavewick::roads()).chain(kettle::roads()).chain([lamb_back()]).collect(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0), (SPRING.pool, 33.0)], kept: vec![(STAVEWICK + Vec2::new(20.0, 25.0), 105.0), ((KELP_EAST + KELP_WEST) * 0.5, 15.0)], spring: Some(SPRING), spans: vec![SpanPlan { name: "Kelp Bridge", from: KELP_EAST, to: KELP_WEST }] }
+    Layout { flows: vec![stair::flows()], bumps, spines, troughs, cliffs, craters: vec![kettle::crater()], lakes, roads: roads().into_iter().chain(stavewick::roads()).chain(kettle::roads()).chain([lamb_back()]).chain(stair::roads()).collect(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0), (SPRING.pool, 33.0), (stair::TOP, 55.0)], kept: vec![(STAVEWICK + Vec2::new(20.0, 25.0), 105.0), ((KELP_EAST + KELP_WEST) * 0.5, 15.0)], spring: Some(SPRING), spans: vec![SpanPlan { name: "Kelp Bridge", from: KELP_EAST, to: KELP_WEST }] }
 }
 
 /// A short, hard pull over the knoll. The long way round by
@@ -702,7 +706,7 @@ fn places() -> Vec<Place> {
             2643.0,
             2560.0,
             9.0,
-            "The end of the stone jetty. From here the whole village fits in one look, and across the strait the low green island sits on the horizon. The ferry to it goes from the slip round the headland.",
+            "The end of the stone jetty. From here the whole village fits in one look, and across the strait the green island climbs away in steps to its far edge. The ferry to it goes from the slip round the headland.",
         ),
         Place {
             name: HUT,
@@ -821,7 +825,7 @@ fn places() -> Vec<Place> {
             kind: PlaceKind::Shore,
             pos: on_slip(true, 20.0, 0.0),
             radius: 13.0,
-            note: "The low island's one way in. The boat goes back at eight, twelve, four and eight. The road climbs from the slip to the roofs of Ramsfold, and the hill with the flat top stands behind everything.",
+            note: "The green island's one way in. The boat goes back at eight, twelve, four and eight. The road climbs from the slip to the roofs of Ramsfold and goes on climbing, a ramp at a time, to the top of the Stair.",
             charger: false,
         },
         Place {
@@ -859,6 +863,7 @@ fn places() -> Vec<Place> {
     ];
     all.push(stavewick::place());
     all.extend(kettle::places());
+    all.extend(stair::places());
     all
 }
 
@@ -1224,6 +1229,11 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             stand(look, at.x, at.y, half, yaw, 1);
         }
     }
+    if world.place_named(stair::SOUTH_HEAD).is_some() {
+        for (look, at, half, yaw, tint) in stair::things() {
+            stand(look, at.x, at.y, half, yaw, tint);
+        }
+    }
     // By the end of the road at each place a bridge is wanted.
     for (k, span) in world.spans.iter().enumerate() {
         let (at, back) = (span.at(3.1, -5.0), -span.way());
@@ -1341,7 +1351,7 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
     ];
     let mut signs = Vec::new();
     let mut posts = Vec::new();
-    for (x, z, names) in wanted {
+    for (x, z, names) in wanted.into_iter().chain(stair::signs()) {
         // The nearest bit of verge: off the carriageway, clear of walls.
         let near = Vec2::new(x, z);
         let mut spot = None;

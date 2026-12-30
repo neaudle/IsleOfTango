@@ -105,7 +105,7 @@ impl Game {
     fn step_flock(&mut self, minute: f32) {
         let start = self.events.len();
         if let Some(flock) = &mut self.flock {
-            flock.step(&self.world, &mut [&mut self.rover], &self.people, minute, self.beat, &mut self.events);
+            flock.step(&self.world, &mut [&mut self.rover], &self.people, &self.items, minute, self.beat, &mut self.events);
             // Sorrel sees one of hers brought back.
             if self.events[start..].iter().any(|e| matches!(e, Event::Flock(Herded(_))))
                 && let Some(p) = self.people.get_mut(island::SORREL).filter(|p| p.outdoors() && p.pos.distance(self.rover.pos) < 70.0)

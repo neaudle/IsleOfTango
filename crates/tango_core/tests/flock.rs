@@ -47,7 +47,7 @@ fn pass(game: &mut Game, until_hour: f64, mut each: impl FnMut(&Game)) -> Vec<Ev
         people::step(&mut game.people, around, dt, &mut events);
         let minute = game.minute_of_day();
         let mut flock = game.flock.take().unwrap();
-        flock.step(&game.world, &mut [&mut game.rover], &game.people, minute, dt, &mut events);
+        flock.step(&game.world, &mut [&mut game.rover], &game.people, &game.items, minute, dt, &mut events);
         game.flock = Some(flock);
         each(game);
     }
