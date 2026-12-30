@@ -22,9 +22,6 @@ pub struct Settings {
     pub inverted: bool,
     /// The menu has a Playtest page.
     pub playtest: bool,
-    /// Chompy fetches what the driver looks at. Off, the claw only closes
-    /// where it is, as it did before.
-    pub chompy: bool,
     /// Which key each control is on.
     pub keys: Keymap,
     /// What the player has put on buttons and keys from the operating menu.
@@ -33,7 +30,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { autosave: false, fullscreen: false, look_speed: 1.0, inverted: false, playtest: false, chompy: true, keys: Keymap::default(), binds: Binds::default() }
+        Self { autosave: false, fullscreen: false, look_speed: 1.0, inverted: false, playtest: false, keys: Keymap::default(), binds: Binds::default() }
     }
 }
 
@@ -59,7 +56,6 @@ impl Settings {
                 "fullscreen" => s.fullscreen = on,
                 "inverted" => s.inverted = on,
                 "playtest" => s.playtest = on,
-                "chompy" => s.chompy = value != "off",
                 "button" | "shortcut" => s.binds.read(name, value),
                 "look_speed" => {
                     if let Some(v) = value.parse::<f32>().ok().filter(|v| v.is_finite()) {
@@ -75,8 +71,8 @@ impl Settings {
     fn print(&self) -> String {
         let word = |on| if on { "on" } else { "off" };
         format!(
-            "autosave {}\nfullscreen {}\nlook_speed {}\ninverted {}\nplaytest {}\nchompy {}\n{}{}",
-            word(self.autosave), word(self.fullscreen), self.look_speed, word(self.inverted), word(self.playtest), word(self.chompy), self.keys.write(), self.binds.write(),
+            "autosave {}\nfullscreen {}\nlook_speed {}\ninverted {}\nplaytest {}\n{}{}",
+            word(self.autosave), word(self.fullscreen), self.look_speed, word(self.inverted), word(self.playtest), self.keys.write(), self.binds.write(),
         )
     }
 
@@ -107,7 +103,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("tango-settings-{}", std::process::id()));
         let slot = Slot::new(dir.clone());
         assert_eq!(Settings::read(&slot), Settings::default());
-        let mut mine = Settings { autosave: true, fullscreen: true, look_speed: 1.0, inverted: true, playtest: true, chompy: false, ..Default::default() };
+        let mut mine = Settings { autosave: true, fullscreen: true, look_speed: 1.0, inverted: true, playtest: true, ..Default::default() };
         assert!(mine.keys.put(KeyCode::F6, KeyCode::Backquote) && mine.keys.put(KeyCode::KeyR, KeyCode::KeyE));
         mine.binds.put(crate::osd::Tool::Lamps, crate::osd::Slot::Pad(crate::pad::Btn::Rb));
         mine.binds.put(crate::osd::Tool::Blower, crate::osd::Slot::Key(KeyCode::KeyL));
@@ -117,7 +113,7 @@ mod tests {
         assert_eq!(mine.look(Vec2::ONE), Vec2::new(1.25, -1.25));
         for _ in 0..20 { mine.turn_speed(false); }
         assert_eq!(mine.look_speed, 0.25);
-        assert_eq!(Settings::parse("look_speed NaN\nautosave\n\nwings on\nbutton A lamps\nbutton Rb wings\nshortcut L panel3\nshortcut\nlook_speed"), Settings::default());
+        assert_eq!(Settings::parse("chompy off\nlook_speed NaN\nautosave\n\nwings on\nbutton A lamps\nbutton Rb wings\nshortcut L panel3\nshortcut\nlook_speed"), Settings::default());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -61,7 +61,7 @@ pub(super) fn hands(play: &mut Play, mut desk: Desk, habit: &mut Habit) {
         if play.chomping() {
             let left = MouseButton::Left;
             crate::chomp::hands(play, desk.mouse.just_pressed(left), desk.mouse.pressed(left), desk.dt);
-        } else if desk.mouse.just_pressed(MouseButton::Left) {
+        } else if play.mouse_arm && desk.mouse.just_pressed(MouseButton::Left) {
             play.claw(true);
         }
         if desk.mouse.just_pressed(MouseButton::Right) {

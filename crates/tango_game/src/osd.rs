@@ -329,7 +329,7 @@ impl Tool {
             Tool::Gears => format!("{}", rover.gears.gear + 1),
             Tool::Lamps if dead && game.lights_asked() => return ("NO POWER".into(), true),
             Tool::Lamps => on(game.lights_asked()),
-            Tool::Crane => if play.mouse_arm { "BY HAND" } else if play.chomping() { "CHOMPY" } else { "AT REST" }.into(),
+            Tool::Crane => if play.mouse_arm { "BY HAND" } else { "CHOMPY" }.into(),
             Tool::Winch if dead => return ("NO POWER".into(), true),
             Tool::Winch => match (game.winch.hook, game.winch.lever) {
                 (Hook::Stowed, _) => "ON THE DRUM",

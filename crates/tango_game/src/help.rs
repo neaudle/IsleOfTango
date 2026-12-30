@@ -56,7 +56,7 @@ Driving:
                          wagon's nose and its bar drops on the hook by itself)
   Tab (hold)             let time pass while parked or riding the ferry
 
-The arm (Chompy, unless Settings turns it off for the plain crane):
+The arm (Chompy):
   Left click             fetch whatever is marked near the middle of the view. Loaded, set it
                          down where the view points, or on the rack; off the rack, on the
                          ground. Click while it is moving to let go at once
