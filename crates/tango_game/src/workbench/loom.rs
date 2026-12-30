@@ -11,7 +11,7 @@
 use crate::Play;
 use bevy::prelude::*;
 use tango_core::kit::Fitting;
-use tango_core::loom::{Feed, Loom, Wire};
+use tango_core::loom::{Feed, Loom, MotorLead, Wire};
 
 /// The size of the card, and how far it stands off the edge of the screen,
 /// in screen heights.
@@ -29,6 +29,7 @@ const STUD: f32 = 0.022;
 pub enum End {
     Wire(Wire),
     Feed(Feed),
+    Motor(MotorLead),
 }
 
 /// Where the diagram is, in screen heights from the centre, down positive.
@@ -66,11 +67,20 @@ impl Board {
         at + Vec2::new(-SUPPLY.x, (wire as usize as f32 - 3.0) * 0.018)
     }
 
+    pub fn motor(&self, lead: MotorLead) -> Vec2 {
+        self.corner + Vec2::new(0.285 + lead as usize as f32 * 0.115, 0.63)
+    }
+
     /// What is under the pointer. With a wire in hand only a supply will do.
     pub fn tip(&self, cursor: Vec2, holding: bool) -> Option<End> {
         let feed = Feed::ALL.into_iter().find(|f| (cursor - self.supply(*f)).abs().cmple(SUPPLY + 0.008).all()).map(End::Feed);
         if holding {
             return feed;
+        }
+        for lead in MotorLead::ALL {
+            if (cursor - self.motor(lead)).abs().cmple(Vec2::new(0.056, 0.024)).all() {
+                return Some(End::Motor(lead));
+            }
         }
         let on = |w: &Wire| {
             let d = cursor - self.row(*w);
@@ -109,8 +119,12 @@ impl Play {
     /// The keys: down the wires of what is on the rover, or up them.
     pub fn wiring_step(&mut self, by: i32) {
         let on: Vec<Wire> = Wire::ALL.into_iter().filter(|w| self.game.wire_live(*w)).collect();
-        let at = on.iter().position(|w| *w == self.hand.tail).unwrap_or(0) as i32;
-        self.hand.tail = on[(at + by).rem_euclid(on.len() as i32) as usize];
+        let at = if self.hand.motor_focus { on.len() } else { on.iter().position(|w| *w == self.hand.tail).unwrap_or(0) };
+        let next = (at as i32 + by).rem_euclid(on.len() as i32 + 1) as usize;
+        self.hand.motor_focus = next == on.len();
+        if let Some(&wire) = on.get(next) {
+            self.hand.tail = wire;
+        }
         (self.hand.pointing, self.hand.strand) = (false, None);
     }
 
@@ -119,11 +133,24 @@ impl Play {
     pub fn wiring_move(&mut self, by: i32) {
         let wire = self.hand.tail;
         (self.hand.pointing, self.hand.strand) = (false, None);
+        if self.hand.motor_focus {
+            let routes = MotorLead::ALL;
+            let next = (self.game.kit.loom.motor as i32 + by).rem_euclid(routes.len() as i32);
+            self.put_motor(routes[next as usize]);
+            return;
+        }
         let mut stops = vec![None];
         stops.extend(Feed::ALL.into_iter().filter(|f| Loom::clash(wire, *f).is_none() && self.feed_there(*f)).map(Some));
         let now = self.game.kit.loom.feed(wire);
         let at = stops.iter().position(|s| *s == now).unwrap_or(0) as i32;
         self.loom_put(wire, stops[(at + by).rem_euclid(stops.len() as i32) as usize]);
+    }
+
+    fn put_motor(&mut self, lead: MotorLead) {
+        self.hand.motor_focus = true;
+        if let Err(why) = self.game.route_motor(lead) {
+            self.say(why);
+        }
     }
 
     fn feed_there(&self, feed: Feed) -> bool {
@@ -147,7 +174,9 @@ impl Play {
                     self.loom_put(wire, None);
                 }
             }
+            (None, Some(End::Motor(lead))) => self.put_motor(lead),
             (None, Some(End::Wire(wire))) => {
+                self.hand.motor_focus = false;
                 self.hand.tail = wire;
                 self.hand.strand = Some(wire).filter(|w| self.game.wire_live(*w));
             }
@@ -251,6 +280,19 @@ mod tests {
         // Nothing to wire on the winch, blower or pump that are not there.
         play.wiring_step(1);
         assert_eq!(play.hand.tail, Wire::Converter);
+    }
+
+    #[test]
+    fn selecting_a_motor_route_does_not_move_a_power_wire() {
+        let mut play = stringing();
+        let board = play.board();
+        let mut expected = play.game.kit.loom;
+        for lead in MotorLead::ALL {
+            click(&mut play, board.motor(lead));
+            expected.motor = lead;
+            assert_eq!(play.game.rover.spec.loom, expected);
+            assert!(!play.wire_held());
+        }
     }
 
     #[test]

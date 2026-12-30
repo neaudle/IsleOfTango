@@ -10,7 +10,7 @@
 use super::*;
 use crate::workbench::{CARD, LoomEnd as End, SUPPLY, project};
 use egui::epaint::CubicBezierShape;
-use tango_core::loom::{Feed, Loom, Wire};
+use tango_core::loom::{Feed, Loom, MotorLead, Wire};
 use tango_core::power::{BREAKER_W, CONVERTER_W, PACK_WH};
 
 const PLATE: Color32 = Color32::from_rgb(38, 40, 38);
@@ -50,6 +50,7 @@ pub(super) fn loom(ctx: &egui::Context, play: &Play) {
     let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("wiring")));
     let text = |at: Pos2, align: Align2, size: f32, words: &str, ink: Color32| p.text(at, align, words, mono(size * u), ink);
     let tip = play.loom_tip();
+    let motor = matches!(tip, Some(End::Motor(_))) || (tip.is_none() && hand.motor_focus);
     let chosen = match (hand.strand, tip) {
         (Some(wire), _) | (None, Some(End::Wire(wire))) => wire,
         _ => hand.tail,
@@ -57,7 +58,7 @@ pub(super) fn loom(ctx: &egui::Context, play: &Play) {
 
     // From the wire in question to what it belongs to on the rover.
     let card = Rect::from_min_size(on(b.corner), V2::new(CARD.x, CARD.y) * screen.height());
-    if game.wire_live(chosen)
+    if !motor && game.wire_live(chosen)
         && let Some((q, _)) = project(play.view, play.wire_place(chosen))
     {
         let (part, edge) = (on(q), Pos2::new(card.left(), on(b.stud(chosen)).y));
@@ -69,7 +70,7 @@ pub(super) fn loom(ctx: &egui::Context, play: &Play) {
 
     p.rect(card, 5.0, CASE, Stroke::new(2.0_f32, Color32::from_rgb(56, 56, 54)), egui::StrokeKind::Inside);
     let left = card.left() + 18.0 * u;
-    text(Pos2::new(left, card.top() + 16.0 * u), Align2::LEFT_TOP, 16.0, "POWER WIRING", GLOW);
+    text(Pos2::new(left, card.top() + 16.0 * u), Align2::LEFT_TOP, 16.0, "POWER + DRIVE WIRING", GLOW);
     let view = play.pad.say("<V> overview   Alt + mouse orbit", "{Y} overview   right stick orbit");
     text(Pos2::new(left, card.top() + 40.0 * u), Align2::LEFT_TOP, 12.0, &view, PAPER);
 
@@ -115,14 +116,14 @@ pub(super) fn loom(ctx: &egui::Context, play: &Play) {
         let (stud, live) = (on(b.stud(wire)), game.wire_live(wire));
         if !wire.supplies() {
             let row = on(b.row(wire));
-            if wire == chosen {
+            if !motor && wire == chosen {
                 let bar = Rect::from_min_max(row - V2::new(8.0, 20.0) * u, stud + V2::new(14.0, 20.0) * u);
                 p.rect_filled(bar, 3.0, PLATE);
             }
-            let ink = if !live { OFF } else if bad(wire) { AMBER } else if wire == chosen { GLOW } else { DIM };
+            let ink = if !live { OFF } else if bad(wire) { AMBER } else if !motor && wire == chosen { GLOW } else { DIM };
             let name = if live { wire.name().to_owned() } else { format!("{} (none)", wire.name()) };
             text(row, Align2::LEFT_CENTER, 14.0, &name, ink);
-        } else if wire == chosen {
+        } else if !motor && wire == chosen {
             p.circle_stroke(stud, 11.0 * u, Stroke::new(1.5 * u, GLOW));
         }
         // Its stud is lit while anything comes down the wire. The generator's
@@ -162,15 +163,46 @@ pub(super) fn loom(ctx: &egui::Context, play: &Play) {
         cable(&p, points, ink, u);
     }
 
+    let active = rover.spec.drive_controller();
+    let ink = if active.is_none() { AMBER } else if motor { GLOW } else { PAPER };
+    let y = on(b.motor(loom.motor)).y;
+    text(Pos2::new(left, y), Align2::LEFT_CENTER, 14.0, "MOTOR COMMAND", ink);
+    for lead in MotorLead::ALL {
+        let at = on(b.motor(lead));
+        let button = Rect::from_center_size(at, V2::new(96.0, 36.0) * u);
+        let selected = lead == loom.motor;
+        let focused = tip == Some(End::Motor(lead)) || (motor && tip.is_none() && selected);
+        let border = if focused { GLOW } else { EDGE };
+        p.rect(button, 3.0, if selected { ink } else { PLATE }, Stroke::new(if focused { 3.0 } else { 1.0 } * u, border), egui::StrokeKind::Inside);
+        text(at, Align2::CENTER_CENTER, 14.0, &lead.key().to_uppercase(), if selected { CASE } else { PAPER });
+    }
+    use tango_core::gearing::Controller;
+    let path = match active {
+        None if !rover.spec.motor_on => "MOTOR MISSING     NO DRIVE",
+        None => "COMPUTER  ->  ESC MISSING     NO DRIVE",
+        Some(Controller::Own) => "COMPUTER  ->  MOTOR",
+        Some(Controller::Race) => "COMPUTER  ->  RACE ESC  ->  MOTOR",
+        Some(Controller::Field) => "COMPUTER  ->  FIELD ESC  ->  MOTOR",
+    };
+    text(Pos2::new(left, y + 35.0 * u), Align2::LEFT_CENTER, 14.0, path, ink);
+
     // What is pointed at, or what is wrong with it.
-    let mut y = card.top() + 0.63 * screen.height();
+    let mut y = card.top() + 0.69 * screen.height();
     let mut say = |words: &str, ink: Color32| {
         let lines = p.layout(words.to_owned(), mono(13.0 * u), ink, card.width() - 36.0 * u);
         let tall = lines.size().y;
+        if y + tall > card.bottom() - 54.0 * u { return; }
         p.galley(Pos2::new(left, y), lines, ink);
         y += tall + 7.0 * u;
     };
     match tip {
+        _ if motor => {
+            say("Auto uses a fitted speed controller (ESC). Direct bypasses it. ESC needs one fitted.", PAPER);
+            if let Some(controller) = active {
+                let m = controller.manner();
+                say(&format!("Full throttle in {:.2} s    Boost x{:.2}    Revs x{:.2}", 1.0 / m.follows, m.boost, m.revs), GLOW);
+            }
+        }
         Some(End::Feed(feed)) => say(feed.does(), PAPER),
         _ => {
             say(chosen.does(), PAPER);
@@ -179,12 +211,17 @@ pub(super) fn loom(ctx: &egui::Context, play: &Play) {
             }
         }
     }
-    for trouble in Wire::ALL.into_iter().filter_map(|w| game.wire_trouble(w)).take(4) {
+    // Keep the selected fault visible even with several loose wires.
+    let mut faults = Wire::ALL;
+    faults.sort_by_key(|w| *w != chosen);
+    for trouble in faults.into_iter().filter_map(|w| game.wire_trouble(w)) {
         say(&trouble, AMBER);
     }
 
     let how = if hand.strand.is_some() {
         play.pad.say("click a supply to connect it, or nothing to leave it off\nright click leaves it as it was", "{B} leaves it as it was")
+    } else if motor {
+        play.pad.say("click a route or <A> <D> change   <W> <S> choose   <U> done", "D-pad left / right route   up / down choose   {B} done")
     } else {
         play.pad.say("click a part, then a supply   or <W> <S> choose  <A> <D> move\n<U> done", "D-pad up / down choose   left / right move its wire\n{B} done")
     };

@@ -17,6 +17,37 @@
 //! `game/loom.rs` can say what is wrong. To add something that draws power,
 //! give it a `Wire` and add its watts to `draws` in `Rover::step_on`.
 
+/// The computer's throttle output. Auto follows the installed hardware.
+/// A pinned route survives a swap, even if that leaves the input open.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum MotorLead {
+    Direct,
+    #[default]
+    Auto,
+    Esc,
+}
+
+impl MotorLead {
+    pub const ALL: [Self; 3] = [Self::Direct, Self::Auto, Self::Esc];
+
+    pub fn controller(self, fitted: crate::gearing::Controller) -> Option<crate::gearing::Controller> {
+        use crate::gearing::Controller;
+        match self {
+            Self::Direct => Some(Controller::Own),
+            Self::Esc if fitted == Controller::Own => None,
+            _ => Some(fitted),
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::Auto => "auto",
+            Self::Esc => "esc",
+        }
+    }
+}
+
 /// A terminal a wire can end on.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Feed {
@@ -127,6 +158,7 @@ pub enum Bus {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Loom {
+    pub motor: MotorLead,
     ends: [Option<Feed>; Wire::ALL.len()],
 }
 
@@ -134,7 +166,7 @@ impl Default for Loom {
     /// As the depot wires it, in the order of `Wire::ALL`.
     fn default() -> Self {
         let (battery, converter) = (Some(Feed::Battery), Some(Feed::Converter));
-        Loom { ends: [converter, converter, converter, converter, battery, battery, battery, battery] }
+        Loom { motor: MotorLead::Auto, ends: [converter, converter, converter, converter, battery, battery, battery, battery] }
     }
 }
 

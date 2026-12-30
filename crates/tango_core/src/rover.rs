@@ -406,6 +406,13 @@ impl RoverSpec {
     /// this much each, of what a wheel gets with all four at work.
     const ONE_PAIR: f32 = 1.7;
 
+    /// Which speed controller actually drives the motor. The fitted ESC
+    /// stays on the chassis (including its mass) even when bypassed.
+    pub fn drive_controller(&self) -> Option<Controller> {
+        if !self.motor_on { return None; }
+        self.loom.motor.controller(self.controller)
+    }
+
     /// Whether the main drive turns all four wheels and not only one pair.
     pub fn all_driven(&self) -> bool {
         self.motor_on && self.second
@@ -1257,8 +1264,9 @@ impl Rover {
         let speed = self.vel.dot(fwd);
 
         // The driver's hands: quick, but not instant.
-        let want = input.throttle.clamp(-1.0, 1.0);
-        let manner = spec.controller.manner();
+        let controller = spec.drive_controller();
+        let want = if controller.is_some() { input.throttle.clamp(-1.0, 1.0) } else { 0.0 };
+        let manner = controller.unwrap_or_default().manner();
         // Letting go is always quick.
         let follows = if want.abs() < self.throttle.abs() || want * self.throttle < 0.0 { manner.follows.max(7.0) } else { manner.follows };
         self.throttle += (want - self.throttle).clamp(-follows * dt, follows * dt);
@@ -1275,7 +1283,7 @@ impl Rover {
         let beat = (self.cough * 7.3).sin() * (self.cough * 2.9).sin() + 0.35 * (self.cough * 17.0).sin();
         self.coughing = live && self.damp > 0.0 && beat > 1.05 - 0.8 * wetness;
         // A flat battery still crawls home.
-        let power = if !live || self.coughing || spec.battery_wh <= 0.0 {
+        let power = if controller.is_none() || !live || self.coughing || spec.battery_wh <= 0.0 {
             0.0
         } else if self.battery_wh <= 0.0 {
             0.12

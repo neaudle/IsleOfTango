@@ -24,6 +24,15 @@ impl Game {
         }
     }
 
+    pub fn route_motor(&mut self, lead: crate::loom::MotorLead) -> Result<(), &'static str> {
+        if !self.at_post() {
+            return Err(super::bench::NO_SPANNERS);
+        }
+        self.kit.loom.motor = lead;
+        self.keep_kit();
+        Ok(())
+    }
+
     /// Put the end of a wire on a terminal, or leave it off them all. It
     /// takes the tools off a charging post.
     pub fn feed(&mut self, wire: Wire, feed: Option<Feed>) -> Result<(), &'static str> {
