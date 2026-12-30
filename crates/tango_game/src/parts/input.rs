@@ -322,6 +322,45 @@ mod tests {
     }
 
     #[test]
+    fn recover_a_drive_without_closing() {
+        use std::time::{Duration, Instant};
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/checkpoint-{}.save", std::process::id()));
+        let mut app = desk();
+        crate::save::checkpoints(&mut app, path.to_str().unwrap().to_owned(), 3.0);
+        let recover = || {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !path.exists() {
+                assert!(Instant::now() < deadline, "no checkpoint");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let saved = crate::save::open(&path).unwrap().unwrap();
+            std::fs::remove_file(&path).unwrap();
+            saved
+        };
+
+        hold(&mut app, "W", 0.8);
+        assert!(!path.exists());
+        hold(&mut app, "ESC", 0.1);
+        assert!(play(&app).paused);
+        let (paused, mode) = recover();
+        assert_eq!(mode, CamMode::Chase);
+        assert_eq!(paused.clock, play(&app).game.clock);
+        assert_eq!(paused.rover.pos, play(&app).game.rover.pos);
+        frames(&mut app, 2); // Release Escape before tapping it again.
+
+        hold(&mut app, "ESC", 0.1);
+        hold(&mut app, "C", 0.1);
+        assert!(!play(&app).paused);
+        hold(&mut app, "SPACE", 3.0);
+        let (later, mode) = recover();
+        assert_eq!(mode, CamMode::Mount);
+        let elapsed = (later.clock - paused.clock) / tango_core::game::TIME_RATE;
+        assert!((3.0..3.02).contains(&elapsed));
+        assert!(later.rover.vel.length() < 0.2);
+    }
+
+    #[test]
     fn close_and_resume_a_drive() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/drive-{}.save", std::process::id()));
         let mut app = desk();

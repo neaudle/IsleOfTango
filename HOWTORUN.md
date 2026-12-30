@@ -20,8 +20,9 @@ A new island starts in Cinema Tango. Press N (Y on a controller) to take the
 wheel, and again to go back to watching.
 
 To keep an island, run the same command each time, for example
-`cargo run --locked -p tango_game -- --save my-island.save`. Close the
-window normally to write the file. Without `--save`, play is temporary.
+`cargo run --locked -p tango_game -- --save my-island.save`. The game saves
+every minute of play, when you pause after playing, and on normal exit.
+Use the same file in only one running game at a time. Without `--save`, play is temporary.
 Use a different filename for another island. The seed, `--at` and `--minute`
 are for new islands only.
 

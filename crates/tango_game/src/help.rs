@@ -26,7 +26,7 @@ Driving, with a controller's buttons in brackets:
 
 Flags:
   -h, --help                 print this help and exit
-  --save FILE                resume or start an island and save on normal exit
+  --save FILE                resume or start an island and save every minute, on pause and on exit
   --minute M                 at island minute M (default 5060: day 3, 12:20)
   --at X Z [HEADING]         with the rover at X,Z facing HEADING degrees
   --window-size W H          window or capture size (default 1440 900)

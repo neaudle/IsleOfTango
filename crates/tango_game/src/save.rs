@@ -32,18 +32,25 @@ pub fn open(path: &Path) -> Result<Option<(Game, CamMode)>, String> {
     Ok(Some((resume(data)?, camera)))
 }
 
-fn store(path: &Path, play: &Play) -> Result<(), String> {
+fn capture(play: &Play) -> Result<String, String> {
     let data = snapshot(&play.game)?;
     let mode = match play.cam {
         CamMode::Chase => "drive",
         CamMode::Mount => "mount",
         CamMode::Cinema | CamMode::Free => "cinema",
     };
+    Ok(format!("{mode}\n{data}"))
+}
+
+fn store(path: &Path, data: &str) -> Result<(), String> {
     // Finish writing beside the destination before replacing a good save.
     let mut temp = path.as_os_str().to_owned();
-    temp.push(format!(".{}.tmp", std::process::id()));
+    // A crash can leave the previous temporary file behind, even with
+    // the same process ID after a restart.
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    temp.push(format!(".{}.{}.tmp", std::process::id(), stamp.as_nanos()));
     let mut file = File::create_new(&temp).map_err(|e| e.to_string())?;
-    let written = writeln!(file, "{mode}").and_then(|_| file.write_all(data.as_bytes())).and_then(|_| file.sync_all());
+    let written = file.write_all(data.as_bytes()).and_then(|_| file.sync_all());
     drop(file);
     written.and_then(|_| fs::rename(&temp, path)).map_err(|e| {
         let _ = fs::remove_file(temp);
@@ -51,12 +58,50 @@ fn store(path: &Path, play: &Play) -> Result<(), String> {
     })
 }
 
+type WriteTask = std::thread::JoinHandle<Result<(), String>>;
+
+fn finish(task: WriteTask, path: &str) {
+    if let Err(why) = task.join().unwrap_or_else(|_| Err("save thread stopped".into())) {
+        eprintln!("Could not save island to {path}: {why}");
+    }
+}
+
 pub fn install(app: &mut App, path: String) {
+    checkpoints(app, path, 60.0);
+}
+
+pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64) {
+    // Count time actually spent on the island, including time watching it.
+    let mut last = app.world().resource::<Play>().game.clock;
+    let mut pending: Option<WriteTask> = None;
+    let mut pause_requested = false;
     app.add_systems(Last, move |mut exit: MessageReader<AppExit>, play: Res<Play>| {
-        if exit.read().any(|event| matches!(event, AppExit::Success)) {
-            match store(Path::new(&path), &play) {
+        let closing = exit.read().any(|event| matches!(event, AppExit::Success));
+        let now = play.game.clock;
+        pause_requested |= play.paused && now > last;
+        // One writer per session. Never let an earlier checkpoint replace
+        // the last frame, even if the player closes while the disk is busy.
+        if pending.as_ref().is_some_and(|task| closing || task.is_finished()) {
+            finish(pending.take().unwrap(), &path);
+        }
+        if closing {
+            match capture(&play).and_then(|data| store(Path::new(&path), &data)) {
                 Ok(()) => println!("Saved island to {path}"),
                 Err(e) => eprintln!("Could not save island to {path}: {e}"),
+            }
+        } else if pending.is_none() && (pause_requested || now - last >= seconds * tango_core::game::TIME_RATE) {
+            last = now;
+            pause_requested = false;
+            // Freeze one coherent frame before releasing the simulation.
+            // Only the owned bytes cross threads, never live tracks or tide.
+            let target = path.clone();
+            match capture(&play).and_then(|data| {
+                std::thread::Builder::new()
+                    .spawn(move || store(Path::new(&target), &data))
+                    .map_err(|e| e.to_string())
+            }) {
+                Ok(task) => pending = Some(task),
+                Err(e) => eprintln!("Could not start save to {path}: {e}"),
             }
         }
     });

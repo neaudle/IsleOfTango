@@ -61,7 +61,11 @@ everything.
 ## Saving a running island
 
 [Simulation snapshots](../crates/tango_core/src/game/save.rs) include the fixed-step
-remainder and ongoing actions. The window [writes on normal exit](../crates/tango_game/src/save.rs).
+remainder and ongoing actions. The [session](../crates/tango_game/src/save.rs)
+captures a frame on pause and every minute of active simulation. Disk writes
+run in the background. Normal exit waits for any pending write before saving
+the final frame. Check recovery without an exit with
+`cargo test -p tango_game recover_a_drive_without_closing`.
 Use `cargo test --test all save::` to check that a resumed drive stays in step
 and `cargo test -p tango_game close_and_resume_a_drive` for controls through exit.
 
