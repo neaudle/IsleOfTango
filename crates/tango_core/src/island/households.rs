@@ -8,8 +8,8 @@
 //! A file's `household` gives its people through [`Home::person`]: a name
 //! nobody else has ever had, how they look and where they live. Nobody here is
 //! given an hour to be anywhere. Everybody is at home until something out there
-//! draws them (`Resident::drawn`): a ball on the green, a ripe cabbage,
-//! a neighbour with a fire in.
+//! draws them (`Resident::drawn`): a ball on the green, wood on the
+//! shore, a neighbour with a fire in.
 
 use super::build;
 use crate::people::{Build, Cut, Extra, Features, Hair, Kind, Marking, Resident};

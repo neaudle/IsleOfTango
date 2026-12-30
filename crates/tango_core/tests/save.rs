@@ -83,7 +83,6 @@ fn households_survive_a_different_scenery_and_rack_order() {
     let visitor = game.people.iter_mut().find(|p| p.house != Some(home)).unwrap();
     visitor.guest = Some(home);
     game.lit.insert(home);
-    game.shopping.all.iter_mut().find(|c| c.house == home).unwrap().day = 2;
     game.woodpiles.piles[0].wood = 1.25;
     game.umbrellas.all[0].house = home;
     let expected = snapshot(&game).unwrap();
@@ -99,9 +98,6 @@ fn households_survive_a_different_scenery_and_rack_order() {
     }
     for u in &mut game.umbrellas.all {
         u.house = reverse(u.house);
-    }
-    for c in &mut game.shopping.all {
-        c.house = reverse(c.house);
     }
     game.lit = game.lit.iter().copied().map(reverse).collect();
     let yards = std::sync::Arc::make_mut(&mut game.woodpiles.yards);

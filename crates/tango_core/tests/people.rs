@@ -34,7 +34,7 @@ fn who(game: &Game, name: &str) -> usize {
 
 #[test]
 fn nobody_out_for_a_reason_of_their_own_walks_through_anything() {
-    // From when the first of them go out for a ball or a cabbage, with the
+    // From when the first of them go out for a ball or for wood, with the
     // rover parked far away, on dry ground and outside every wall.
     let mut game = Game::in_world(crate::shared_island(), Vec2::new(2300.0, 2500.0), 0.0);
     game.force_sky(Some(tango_core::weather::Sky::FAIR));

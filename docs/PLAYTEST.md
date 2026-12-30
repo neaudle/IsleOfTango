@@ -14,7 +14,6 @@ cargo run -p tango_core --example airtime -- 3
 cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example lapse -- 8
 cargo run --release -p tango_core --example wood -- 3
-cargo run --release -p tango_core --example larder -- 2
 cargo run --release -p tango_core --example fences -- 2
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
@@ -36,8 +35,6 @@ leave the fingerprint as it was.
 houses, on the shore and at sea. A few houses run out of an evening and nearly all are stocked
 again by the next afternoon. It also says who told whom where there was some, who came home
 without and why. Run it after changing how much is burnt or washed in, or what people know.
-`larder DAYS` does the same for cabbages and umbrellas: how many are ripe and on tables, how
-many households have had one.
 `fences DAYS` lists the gardens with a fence and who lives there, then the boards that are off and
 the wind every three island hours. One or two off at a time is usual, and a night is as long as one stays off.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each

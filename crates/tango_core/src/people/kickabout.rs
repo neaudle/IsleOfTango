@@ -463,7 +463,7 @@ impl crate::game::Game {
             let it = &self.items[b];
             let at = Vec3::new(spot.x, self.world.height(spot.x, spot.y) + it.half.y, spot.y);
             let to = Put { at, stand: spot - m.pitch.along * 0.5, lie: it.rot, fix: 0.0 };
-            let fit = |p: &Resident| p.young && !p.sheltering && p.body.is_none() && p.carrying.is_none() && p.basket.is_none() && (p.free() || !p.outdoors() && p.guest.is_none());
+            let fit = |p: &Resident| p.young && !p.sheltering && p.body.is_none() && p.carrying.is_none() && p.chase.is_none() && (p.free() || !p.outdoors() && p.guest.is_none());
             let near = |i: &usize| self.people[*i].pos.distance(it.pos);
             if let Some(who) = (0..self.people.len()).filter(|&i| fit(&self.people[i]) && !errands.busy(i) && !self.engaged(i)).min_by(|a, b| near(a).total_cmp(&near(b))) {
                 errands.all.push(crate::errand::Errand::new(who, b, to, true));

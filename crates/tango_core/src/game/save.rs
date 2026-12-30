@@ -5,7 +5,7 @@
 //! Island snapshots. Terrain is generated once from the seed. Only
 //! mutable terrain and simulation state travel with the player.
 use super::*;
-use crate::people::{brolly::Umbrellas, kickabout::Kickabouts, shopping::Shopping};
+use crate::people::{brolly::Umbrellas, kickabout::Kickabouts};
 use serde::{Deserialize, Serialize};
 
 pub(super) mod terrain {
@@ -31,7 +31,7 @@ type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
 struct In(#[serde(with = "Game")] Game);
 
 /// Goes up whenever what is saved changes, and older islands stop opening.
-const HEADER: &str = "Tango island 22\n";
+const HEADER: &str = "Tango island 23\n";
 
 mod homes;
 use homes::Addresses;
@@ -59,8 +59,6 @@ fn frame(g: &Game) -> Game<Terrain> {
         world: (w.seed, w.tide(), w.risen(), w.marks.freeze()),
         kickabouts: g.kickabouts.clone(),
         otters: g.otters.clone(),
-        shopping: g.shopping.clone(),
-        garden: g.garden.clone(),
         flotsam: g.flotsam.clone(),
         tracks: g.tracks.clone(),
         umbrellas: g.umbrellas.clone(),
@@ -123,12 +121,10 @@ pub fn resume(data: &str) -> Result<Game, String> {
     items.extend(crate::fences::boards(&bays));
     game.fences.bind(world, bays)?;
     game.woodpiles.yards = crate::woodpiles::Yard::all(world, &people).into();
-    let shopping = Shopping::new(world, &people);
     let umbrellas = Umbrellas::new(world, &people);
     let matches = Kickabouts::new(world);
     if people.len() != game.people.len()
         || game.woodpiles.yards.len() != game.woodpiles.piles.len()
-        || shopping.all.len() != game.shopping.all.len()
         || umbrellas.all.len() != game.umbrellas.all.len()
         || matches.all.len() != game.kickabouts.all.len()
     {
@@ -144,15 +140,11 @@ pub fn resume(data: &str) -> Result<Game, String> {
     for (play, original) in game.kickabouts.all.iter_mut().zip(matches.all) {
         play.pitch.ball = original.pitch.ball;
     }
-    if let Some(site) = crate::garden::Site::of(&game.world) {
-        game.shopping.stand_at(&site);
-        game.garden.site = Some(Arc::new(site));
-    }
     // Check the original representation before translating any indices.
     if encode(&frame(&game), &addresses)? != data {
         return Err("save no longer matches this island".into());
     }
-    addresses.bind(&mut game, &people, &shopping)?;
+    addresses.bind(&mut game, &people)?;
     game.items.extend(additions);
     game.see_what_is_laid();
     Ok(game)

@@ -24,10 +24,8 @@
 use crate::Play;
 use crate::sight::sight;
 use bevy::prelude::*;
-use tango_core::cargo::ItemKind;
 use tango_core::chompy::{self, Balk, Task};
 use tango_core::game::Game;
-use tango_core::people::Put;
 
 /// How far from the middle of the view something can be and still be meant, radians.
 const CONE: f32 = 0.5;
@@ -66,8 +64,7 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
     let score = |i: usize| {
         let it = &game.items[i];
         let far = it.pos.distance(shoulder);
-        let rooted = it.carried && game.garden.growing(i);
-        if (it.carried && !rooted) || far > NOTICE {
+        if it.carried || far > NOTICE {
             return None;
         }
         let to = it.pos - eye;
@@ -79,13 +76,10 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
         }
         let aboard = if stowed { 0.3 } else { 0.0 };
         let away = (far - game.arm.spec.max_len).max(0.0);
-        // Something that will come is sooner meant than something that will not.
-        let stuck = if rooted { 0.3 } else { 0.0 };
-        (off < CONE).then_some(off + aboard + away + stuck)
+        (off < CONE).then_some(off + aboard + away)
     };
     let i = (0..game.items.len()).filter_map(|i| score(i).map(|s| (i, s))).min_by(|a, b| a.1.total_cmp(&b.1))?.0;
-    let balk = if game.items[i].carried { Some(Balk::Rooted) } else { chompy::would_balk(&game.arm, &game.world, &game.rover, &game.items, i) };
-    Some((i, balk))
+    Some((i, chompy::would_balk(&game.arm, &game.world, &game.rover, &game.items, i)))
 }
 
 /// Where the load would go: where the view points, or a place on the rack. One
@@ -93,15 +87,9 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
 fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Vec3> {
     let held = game.arm.held?.item;
     let reachable = |p: Vec3| chompy::cannot_reach(&game.arm, &game.world, &game.rover, &game.items, Some(held), p).is_none();
-    // Nobody holding a board over a hole in a bridge means anything else,
-    // or kelp with a bed in front of them.
+    // Nobody holding a board over a hole in a bridge means anything else.
     let shoulder = game.rover.pos + game.rover.rot * game.arm.spec.base;
-    let off = |put: &Put| (put.at - view.0).angle_between(view.1);
-    let bed = || {
-        let site = game.garden.site.as_ref().filter(|_| game.items[held].kind == ItemKind::Kelp)?;
-        site.feeds.iter().filter(|put| put.at.distance(shoulder) < NOTICE && off(put) < CONE).min_by(|a, b| off(a).total_cmp(&off(b))).copied()
-    };
-    if let Some(put) = game.place_near(game.items[held].kind).or_else(bed) {
+    if let Some(put) = game.place_near(game.items[held].kind) {
         let steps = if game.items[held].spans_rack() { 24 } else { 6 };
         // Or as near as it can get to it: the board slides the rest of the way.
         let (grip, back) = (put.at + Vec3::Y * if steps == 6 { 0.12 } else { 0.05 }, (shoulder - put.at).with_y(0.0).normalize_or_zero());
@@ -245,6 +233,7 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tango_core::cargo::ItemKind;
     use std::sync::Arc;
     use tango_core::cargo::Item;
     use tango_core::{island::tagged, rover::Controls, world::World};
@@ -321,60 +310,12 @@ mod tests {
     }
 
     #[test]
-    fn kelp_goes_on_the_bed_the_driver_is_looking_at() {
-        for (row, along) in [(0, 0.0), (1, 0.0), (0, 0.4), (1, 0.4)] {
-            let mut game = Game::new(42);
-            let site = game.garden.site.clone().unwrap();
-            // Parked in the lane, with a hank on the rack.
-            let way = (site.places[1] - site.places[0]).xz().normalize();
-            game.place_rover(site.middle + way * along, way.x.atan2(-way.y));
-            wait(&mut game, 0.5, 0.0);
-            let i = tagged(&game.items, "kelp-a").unwrap();
-            let at = tango_core::cargo::on_rack(&game.rover, game.items[i].half);
-            game.items[i].stand(at, game.rover.rot);
-            wait(&mut game, 0.4, 0.0);
-            game.arm.chompy.start(Task::Fetch(i));
-            wait(&mut game, 2.5, 0.0);
-            assert_eq!(game.arm.chompy.task, Task::Carry);
-            let eye = game.rover.pos + Vec3::Y * 2.0;
-            let bed = site.beds[row].centre;
-            let spot = place(&game, (eye, (bed - eye).normalize()), true).expect("nowhere to put it");
-            game.arm.chompy.start(Task::Lay(spot));
-            wait(&mut game, 3.0, 0.0);
-            let fed: Vec<usize> = (0..game.garden.plants.len()).filter(|&k| game.garden.plants[k].feed > 0.0).map(|k| k / 4).collect();
-            assert_eq!(fed, [row; 2], "{along} m along, put at {spot}: it is at {}", game.items[i].pos);
-        }
-    }
-
-    #[test]
-    fn a_cabbage_that_is_not_ripe_is_meant_but_will_not_come() {
-        let mut game = Game::new(42);
-        let site = game.garden.site.clone().unwrap();
-        // In the lane, beside a seedling in the far bed.
-        let row = site.places.len() / 2;
-        let k = row + 1;
-        let i = game.garden.plants[k].item.unwrap();
-        assert!(game.items[i].carried, "it is ripe");
-        let (over, along) = ((site.places[1] - site.places[k]).xz().normalize(), (site.places[1] - site.places[0]).xz());
-        game.place_rover(site.places[k].xz() + over * 0.74, along.x.atan2(-along.y));
-        wait(&mut game, 0.5, 0.0);
-        let eye = game.rover.pos + Vec3::Y;
-        let view = (eye, (game.items[i].pos - eye).normalize());
-        assert_eq!(meant(&game, view), Some((i, Some(Balk::Rooted))));
-        // With kelp dropped beside it, the kelp is what is wanted.
-        let kelp = (0..game.items.len()).find(|&n| game.items[n].kind == ItemKind::Kelp).unwrap();
-        let at = game.items[i].pos + Vec3::Y * 0.1;
-        game.items[kelp].stand(at, Quat::IDENTITY);
-        assert_eq!(meant(&game, view).unwrap().0, kelp);
-    }
-
-    #[test]
     fn chompy_loads_the_trailer_it_is_driven_up_to_and_empties_it_again() {
         use tango_core::trailer::Trailer;
         let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2600.0, 2404.0), 1.57);
         wait(&mut game, 0.5, 0.0);
         let r = &game.rover;
-        // Side on across the nose, with a length of wood on the ground beside it.
+        // Side on across the nose, with a part on the ground beside it.
         let side = (r.rot * Vec3::X).xz().normalize();
         let ahead = r.forward().xz().normalize();
         let at = r.pos.xz() + ahead * 1.05 + side * 0.25;
@@ -385,9 +326,9 @@ mod tests {
             }
         }
         game.trailer = Some(trailer);
-        let i = (0..game.items.len()).find(|&i| game.items[i].kind == ItemKind::Kelp).unwrap();
+        let i = (0..game.items.len()).find(|&i| game.items[i].kind == ItemKind::LongSprings).unwrap();
         let by = game.rover.pos.xz() + ahead * 0.35 - side * 0.65;
-        let laid = Item::on_ground(ItemKind::Kelp, &game.world, by.x, by.y, 0.0);
+        let laid = Item::on_ground(ItemKind::LongSprings, &game.world, by.x, by.y, 0.0);
         game.items[i].stand(laid.pos, laid.rot);
         wait(&mut game, 0.5, 0.0);
         game.arm.chompy.start(Task::Fetch(i));

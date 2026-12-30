@@ -68,7 +68,7 @@ impl ItemKind {
 
     /// Whether it is a ball: everything else is a box.
     fn is_round(self) -> bool {
-        matches!(self, ItemKind::Ball | ItemKind::Cabbage | ItemKind::Umbrella)
+        matches!(self, ItemKind::Ball | ItemKind::Umbrella)
     }
 }
 
@@ -144,7 +144,7 @@ impl Item {
         self
     }
 
-    /// How big a ball it is, if it is one. Cabbages come in all sizes.
+    /// How big a ball it is, if it is one.
     pub fn round(&self) -> Option<f32> {
         self.kind.is_round().then_some(self.half.y)
     }

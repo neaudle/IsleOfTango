@@ -354,14 +354,8 @@ pub(super) fn step(p: &mut Resident, world: &World, movers: &mut [&mut Rover], i
                 p.body = None;
                 p.pos = Vec3::new(b.weight.x, world.height(b.weight.x, b.weight.y), b.weight.y);
                 let next = p.after.take().unwrap_or(Doing::Pause(0.0));
-                if p.basket.is_some() {
-                    // A step aside is one thing. Shins are another: up it goes.
-                    let shaken = matches!(next, Doing::Pause(_));
+                if p.chase.is_some() {
                     chase::resume(p);
-                    if shaken {
-                        let v = b.drift + dir(p.heading) * 1.3;
-                        chase::drop(p, items, Vec3::new(v.x, 1.6, v.y));
-                    }
                     return;
                 }
                 p.doing = if p.carrying.is_some() { Doing::Carrying } else { next };

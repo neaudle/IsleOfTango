@@ -78,7 +78,7 @@ fn a_parcel_anywhere_in_reach_comes_back_in_one_quick_motion() {
 
 #[test]
 fn it_puts_each_sort_of_thing_on_the_rack_and_leaves_what_is_too_heavy() {
-    for kind in [ItemKind::Ball, ItemKind::Cabbage] {
+    for kind in [ItemKind::Ball, ItemKind::HardHat] {
         let mut game = yard(&[]);
         let i = put(&mut game, kind, 0.1, 0.55, 0.3);
         assert!(fetch(&mut game, i).is_some(), "{kind:?}: {:?}", game.arm.chompy);
@@ -100,7 +100,7 @@ fn it_bends_round_a_post_but_not_through_a_fence_or_past_its_reach() {
     let mut open = yard(&[]);
     let from = shoulder(&open).xz() - HERE;
     let mut post = yard(&[from + Vec2::new(0.42, 0.0)]);
-    let i = put(&mut post, ItemKind::Cabbage, 0.75, 0.0, 0.0);
+    let i = put(&mut post, ItemKind::Ball, 0.75, 0.0, 0.0);
     post.arm.chompy.start(Task::Fetch(i));
     let mut bent = 0.0_f32;
     for _ in 0..120 {
@@ -112,7 +112,7 @@ fn it_bends_round_a_post_but_not_through_a_fence_or_past_its_reach() {
     // A row of posts is a fence.
     let row: Vec<Vec2> = (-6..=6).map(|k| from + Vec2::new(0.45, k as f32 * 0.085)).collect();
     let mut fenced = yard(&row);
-    let i = put(&mut fenced, ItemKind::Cabbage, 0.75, 0.0, 0.0);
+    let i = put(&mut fenced, ItemKind::Ball, 0.75, 0.0, 0.0);
     assert_eq!(balk(&fenced, i), Some(Balk::Blocked));
     assert_eq!(fetch(&mut fenced, i), None);
     assert!(fenced.arm.chompy.task == Task::Rest && fenced.arm.held.is_none());
@@ -125,11 +125,11 @@ fn it_bends_round_a_post_but_not_through_a_fence_or_past_its_reach() {
 }
 
 #[test]
-fn when_a_swung_cabbage_is_let_go_decides_where_it_lands() {
+fn when_a_swung_ball_is_let_go_decides_where_it_lands() {
     let mut landed = Vec::new();
     for late in [0.0, 0.06, 0.12, 0.18] {
         let mut game = yard(&[]);
-        let i = put(&mut game, ItemKind::Cabbage, 0.6, 0.3, 0.0);
+        let i = put(&mut game, ItemKind::Ball, 0.6, 0.3, 0.0);
         assert!(fetch(&mut game, i).is_some());
         game.arm.chompy.start(Task::Swing(std::f32::consts::FRAC_PI_2));
         // Part-way up the second rock, once it has turned that way.
@@ -156,7 +156,7 @@ fn it_takes_one_thing_out_of_a_load_while_the_rover_rolls() {
     let mut game = yard(&[]);
     let deck = cargo::rack_centre(&game.rover);
     for z in [-0.1, 0.13] {
-        game.items.push(Item::at(ItemKind::Cabbage, deck + Vec3::new(0.0, 0.12, z), Quat::IDENTITY));
+        game.items.push(Item::at(ItemKind::Ball, deck + Vec3::new(0.0, 0.12, z), Quat::IDENTITY));
     }
     let (a, b) = (game.items.len() - 2, game.items.len() - 1);
     run(&mut game, 0.2, 1.0);

@@ -5,7 +5,7 @@
 //! What the sea has, and gives back. Whatever goes under, or floats about on it,
 //! is out there until the next high water, and then it lies on the beach nearest
 //! to where it went in, for somebody to find. Nothing lost goes back to where it came from by itself.
-//! What is burnt or dug in goes the same way, and may come ashore anywhere.
+//! What is burnt goes the same way, and may come ashore anywhere.
 
 use crate::cargo::{Item, ItemKind};
 use crate::game::Game;
@@ -156,28 +156,22 @@ impl Game {
                 self.cast_adrift(i, Some(at.xz()));
             }
         }
-        let garden = self.garden.site.clone();
         // A different stretch of the shore each time.
         let gale = self.sky.wind.length() > 8.0;
         let mut wood = if gale { 15 } else { 13 };
-        let mut kelp = if gale { 6 } else { 3 };
         for (i, from) in std::mem::take(&mut self.flotsam.all) {
             let spot = if let Some(p) = from {
                 self.nearest_beach(&shore, p)
             } else {
                 // Only replenishment is rationed. Lost cargo can always come back.
-                let (strand, quota, salt) = match self.items[i].kind {
-                    ItemKind::Kelp => (garden.as_ref().map_or(&*shore, |g| &g.strand), Some(&mut kelp), 1301),
-                    ItemKind::Driftwood => (&*shore, Some(&mut wood), 1201),
-                    _ => (&*shore, None, 1201),
-                };
+                let quota = (self.items[i].kind == ItemKind::Driftwood).then_some(&mut wood);
                 if quota.as_deref() == Some(&0) {
                     self.flotsam.all.push((i, from));
                     continue;
                 }
-                let start = self.world.scatter(now as i32, 0, salt);
-                let n = strand.len();
-                let spot = (0..n).map(|k| strand[(k * 5 + (start * n as f32) as usize) % n]).find(|s| self.clear_beach(s.0));
+                let start = self.world.scatter(now as i32, 0, 1201);
+                let n = shore.len();
+                let spot = (0..n).map(|k| shore[(k * 5 + (start * n as f32) as usize) % n]).find(|s| self.clear_beach(s.0));
                 if let (Some(left), Some(_)) = (quota, spot) {
                     *left -= 1;
                 }
@@ -189,7 +183,7 @@ impl Game {
             };
             let it = &mut self.items[i];
             // The strand is where a length of wood lies. This may be fatter.
-            let lift = if from.is_none() && it.kind == ItemKind::Kelp { 0.0 } else { it.half.y - ItemKind::Driftwood.build().0.y };
+            let lift = it.half.y - ItemKind::Driftwood.build().0.y;
             it.stand(at + lie * Vec3::Y * lift, lie);
             (it.carried, it.asleep) = (false, true);
         }

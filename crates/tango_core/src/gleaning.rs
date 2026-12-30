@@ -48,8 +48,6 @@ pub struct Search {
 #[derive(Clone, Debug, Default)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Gleaning {
-    // Not `out`: searches saved while there was an evening fire read differently.
-    #[serde(default, rename = "looking")]
     pub out: Vec<Search>,
     glance: f32,
 }

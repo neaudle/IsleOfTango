@@ -2,11 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Running after something that has got away from somebody. A loose cabbage
-//! rolls downhill, and an umbrella can blow away in a gust.
+//! Running after an umbrella that has blown away in a gust.
 
 use super::*;
-use crate::cargo::ItemKind;
 
 /// Seconds of clutching at the air.
 const FUMBLE: f32 = 0.5;
@@ -17,14 +15,14 @@ const FAR: f32 = 9.0;
 const ENOUGH: f32 = 70.0;
 const GONE: f32 = 70.0;
 
-/// What somebody is after, including the trip home with a cabbage.
+/// What somebody is after.
 #[derive(Clone, Copy, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Chase {
     pub item: usize,
     /// Seconds they have been after it, and how far they have come.
     after: f32,
-    pub(super) ran: f32,
+    ran: f32,
 }
 
 impl Chase {
@@ -37,7 +35,7 @@ impl Resident {
     /// Out of the door for something that has turned up at it.
     pub(super) fn fetch_in(&mut self, world: &World, item: usize) {
         self.come_out(world);
-        self.basket = Some(Chase::of(item));
+        self.chase = Some(Chase::of(item));
         self.doing = Doing::Chasing;
     }
 }
@@ -56,40 +54,28 @@ pub(super) fn afloat(world: &World, it: &Item) -> bool {
 
 /// The ones on the run, for everybody else to look at.
 pub(super) fn runaways(people: &[Resident], items: &[Item]) -> Vec<Vec3> {
-    people.iter().filter(|p| matches!(p.doing, Doing::Fumbling(_) | Doing::Chasing)).filter_map(|p| items.get(p.basket?.item)).map(|it| it.pos).collect()
+    people.iter().filter(|p| matches!(p.doing, Doing::Fumbling(_) | Doing::Chasing)).filter_map(|p| items.get(p.chase?.item)).map(|it| it.pos).collect()
 }
 
 /// On their feet and able to get out of a rover's way.
 pub(super) fn afoot(p: &Resident) -> bool {
-    matches!(p.doing, Doing::Lugging | Doing::Chasing)
+    p.doing == Doing::Chasing
 }
 
 /// Back to it, after whatever got in the way.
 pub(super) fn resume(p: &mut Resident) {
     p.path.clear();
     p.target = None;
-    p.doing = if p.carrying.is_some() { Doing::Lugging } else { Doing::Chasing };
-}
-
-/// Out of their arms it goes, at this speed.
-pub(super) fn drop(p: &mut Resident, items: &mut [Item], vel: Vec3) {
-    let Some(it) = p.carrying.take().and_then(|k| items.get_mut(k)) else { return };
-    it.carried = false;
-    it.kick(vel);
-    if let Some(b) = &mut p.basket {
-        (b.after, b.ran) = (0.0, 0.0);
-    }
-    p.path.clear();
-    p.doing = Doing::Fumbling(0.0);
+    p.doing = Doing::Chasing;
 }
 
 /// One step of getting it back. Returns how far down they are.
 pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
-    if let (Doing::Puffing(t), None) = (p.doing, p.basket) {
+    if let Doing::Puffing(t) = p.doing {
         return puff(p, t, dt);
     }
-    let Some(mut b) = p.basket.filter(|b| b.item < a.items.len()) else {
-        p.basket = None;
+    let Some(mut b) = p.chase.filter(|b| b.item < a.items.len()) else {
+        p.chase = None;
         p.target = None;
         p.doing = Doing::Walking;
         return 0.0;
@@ -113,7 +99,7 @@ pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
             let off_with_it = riding && a.rover.vel.length() > 0.5 && off.length() > 16.0;
             if it.carried || b.after > ENOUGH || off.length() > GONE || off_with_it || afloat(a.world, it) && (off.length() < 4.0 || b.after > 6.0) {
                 // That is that, then.
-                p.basket = None;
+                p.chase = None;
                 p.shrug = 1.9;
                 p.put_off = 45.0;
                 p.doing = Doing::Puffing(0.0);
@@ -173,34 +159,20 @@ pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
                     }
                     it.stand(at, it.rot);
                     it.carried = true;
-                    if it.kind == ItemKind::Umbrella {
-                        // Not something to be taken home: up with it.
-                        brolly::regain(p, b.item);
-                        (p.basket, p.target) = (None, None);
-                        p.doing = if b.ran > FAR { Doing::Puffing(0.0) } else { Doing::Walking };
-                        return 0.0;
-                    }
-                    p.carrying = Some(b.item);
-                    if b.ran > FAR { p.doing = Doing::Puffing(0.0) } else { resume(p) }
-                    b.ran = 0.0;
+                    brolly::regain(p, b.item);
+                    (p.chase, p.target) = (None, None);
+                    p.doing = if b.ran > FAR { Doing::Puffing(0.0) } else { Doing::Walking };
+                    return 0.0;
                 }
-            }
-        }
-        Doing::Puffing(t) => {
-            p.speed = 0.0;
-            crouch = if p.wave > 0.0 { 0.0 } else { 0.3 };
-            p.doing = Doing::Puffing(t + dt);
-            if t > PUFF {
-                resume(p);
             }
         }
         _ => {}
     }
-    p.basket = Some(b);
+    p.chase = Some(b);
     crouch
 }
 
-/// Somebody with nothing to show for it, getting their breath back.
+/// Getting their breath back, with it or without.
 fn puff(p: &mut Resident, t: f32, dt: f32) -> f32 {
     p.speed = 0.0;
     p.target = None;

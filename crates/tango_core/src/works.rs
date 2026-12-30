@@ -143,6 +143,5 @@ impl Game {
         let minute = self.minute_of_day();
         self.step_gleaning(minute, BEAT);
         self.step_woodpiles(minute, BEAT);
-        self.step_garden(BEAT);
     }
 }

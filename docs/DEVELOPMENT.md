@@ -142,8 +142,8 @@ before editing generated registrations.
   Three boards carry a rover across flat out, six at a brisk pace, and eight at any. Check with `nab::`.
 - `island/households/` says who lives in each house. Nobody has a timetable. Everybody is at
   home until something draws them out: `Resident::drawn` is a `Spot` they would sooner be at, and
-  it is the only reason to be outside besides a chore. The ball on the green, a ripe cabbage in
-  the patch and a neighbour with a fire in each set it, and clear it when the reason has gone. The first lines of
+  it is the only reason to be outside besides a chore. The ball on the green, wood on the shore
+  and a neighbour with a fire in each set it, and clear it when the reason has gone. The first lines of
   each file say what that person cares about. Still to do, and most of the island is waiting for
   it: wants for grown-ups. Walks along the tideline, the bench at the
   Lamp and evenings in the pub all used to happen because of the hour and were taken out. Bring
@@ -174,10 +174,10 @@ before editing generated registrations.
   noticed (`Game::lies_free`). `gleaning.rs` is going to look for it: a `Search` goes to what that person
   knows of, or along beaches nobody at home has looked at since high water, and turns into an `Errand` when they set eyes on
   a length. Never hand out an errand for something far off that the person could not know about.
-  Still to do: ripe cabbages, boards and lost umbrellas are still known by magic, nobody can be told a
+  Still to do: boards and lost umbrellas are still known by magic, nobody can be told a
   beach was bare, and the rover cannot tell anybody anything. Check with `cargo test -p tango_core finds::` and the `wood` example.
 - `cinema.rs` picks what Cinema Tango shows by each story's `pull`. Homes are
-  private: when a resident the viewer follows goes in, it waits outside. Dances, stirring an empty pan and pub stories came round on a timer and were taken out.
+  private: when a resident the viewer follows goes in, it waits outside, and `channels` has only who is out. Dances, stirring an empty pan and pub stories came round on a timer and were taken out.
   Bring one back when something in the world gives somebody a reason for it. Give a new activity its pull in
   `person`, then see what the day looks like with the `airtime` example.
 - `people/kickabout.rs` is football on the greens. `island::pitches` marks
@@ -187,19 +187,13 @@ before editing generated registrations.
   (`fetch_ball`). One further off stays there until somebody brings it. `cargo/round.rs` moves the ball. Any
   `Item` with a `round()` radius rolls and bounces instead of sliding.
   Check with `cargo test -p tango_core football::`.
-- `people/shopping.rs` is dinner fetched on foot. Every household (`Larder`) wants a
-  cabbage a day, and somebody grown up from whichever has gone longest without goes to the patch
-  and pulls the biggest. With nothing ripe nobody goes, and most go without. A claw can be quicker. One brought to any door with none in will do as
-  well. A knock can send it rolling, and they run after it. Check with
-  `cargo test -p tango_core shopping::` and the `larder` example.
-- `garden.rs` is where those cabbages come from: eight plants in two beds by the road.
-  They grow slowly unless there is kelp on the bed, and an eaten one is a seedling again
-  next morning. The tide leaves the kelp, more in a gale. Nobody but the rover brings any: people used
-  to, and had the job done before a driver knew there was one. Chompy lays it on the bed the driver looks at.
-  Without kelp the patch feeds about four households a day.
-  Nothing here restocks by itself, so keep it that way when adding a crop. Still to do:
-  other crops and gardens, somebody else's cabbage to beat, and cooking what is brought home.
-  Check with `cargo test -p tango_core garden::`.
+- There is no food. There was a cabbage patch: eight plants for fifty-one households, a daily quota for
+  each, one or two people at a time sent out by a list, and kelp that only the rover could bring. In two
+  days seven households had any, and nobody was the worse for going without. It was taken out, with the cabbages,
+  the kelp, the beds and the running after a dropped one. Still to do: dinner. Start from somebody
+  hungry in a kitchen, not from a thing to be handed out. People should be able to feed themselves with
+  no rover about, by more than one way (the sea is right there), what they eat should be used up, and going short
+  should show in what they do. Then a rover with a full rack is a help and not the supply line.
 - `people/lift.rs` is getting a lift. Anybody walking `WORTH` metres or more, for whatever reason,
   looks out for a hitched trailer with nothing on it, waves to it, and climbs on if it stops near
   them: one grown-up, or two children. They point the way now and then, and get down where it stops
@@ -214,7 +208,6 @@ before editing generated registrations.
   Still to do: Chompy can put cargo down where somebody is sitting, whoever is thrown off falls
   through the trailer, nobody rides on the rover itself, and nobody asks to be taken anywhere:
   they only take a lift to where they were walking already.
-- An item has its own size (`Item::half`), so ask `Item::round()`, not its kind, how it rolls.
 - `people/brolly.rs` is umbrellas. There are fewer than there are houses (`TAGS`). One stands by a
   door, whoever comes out of there into the rain takes it, and it stays at whichever house they go
   into. `Weather::gust` turns them inside out or carries them off, and `chase` has
@@ -344,8 +337,8 @@ before editing generated registrations.
 - [`flotsam.rs`](../crates/tango_core/src/flotsam.rs) handles lost cargo and the trailer.
   High water can leave them on the nearest clear beach. The beaches are `STRAND`, and those out of
   anybody's walk keep what comes in for a rover. Floating things and the loose trailer
-  stay put within 30 m of the rover. Burnt wood and dug-in kelp go out with
-  `cast_adrift(item, None)` and replenish in batches, with more coming in during gales.
+  stay put within 30 m of the rover. Burnt wood goes out with
+  `cast_adrift(item, None)` and replenishes in batches, with more coming in during gales.
 - A load that is `Item::spans_rack` (a board) lies across the side rails, clear of the crane,
   and stacks. Chompy clears the bumper with it, levels it and swings it slowly; `sight.rs`
   says where it goes. `cargo::rides` holds it on until a knock or a steep hill. Check with

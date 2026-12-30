@@ -34,7 +34,6 @@ pub mod lift;
 pub mod news;
 mod notice;
 mod pace;
-pub mod shopping;
 pub(crate) mod thanks;
 pub(crate) mod trailer;
 mod way;
@@ -51,13 +50,9 @@ pub(crate) use way::footway;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum Act {
-    // The others are what people did at the evening fire, in islands saved before it went.
-    #[serde(alias = "Sit", alias = "Warm")]
     Stand,
     /// On a pitch, for a game: standing about until there is one (see `kickabout`).
     Football,
-    /// At the cabbage patch, for one to take home (see `shopping`).
-    Shop,
     /// On a neighbour's step, and then in by their fire (see `woodpiles`).
     Visit,
     /// Down on the shore, looking for what the sea has left (see `gleaning`).
@@ -110,11 +105,7 @@ pub enum Doing {
     Kicking(f32),
     /// It went in: seconds of making the most of it.
     Cheering(f32),
-    /// Looking the cabbages over: seconds so far (see `shopping`).
-    Choosing(f32),
-    /// On the way home with one in both arms.
-    Lugging,
-    /// It has got out of them: seconds of clutching at it.
+    /// Their umbrella has got away from them: seconds of clutching at it (see `chase`).
     Fumbling(f32),
     /// After it, down the hill or wherever it went.
     Chasing,
@@ -187,7 +178,7 @@ pub struct Resident {
     called_out: bool,
     /// Something is going on out there that they would sooner be at than at
     /// home, and where they mean to be for it. Whatever draws them sets it and
-    /// clears it: `woodpiles`, `kickabout`, `shopping`. With nothing, home it is.
+    /// clears it: `woodpiles`, `kickabout`. With nothing, home it is.
     pub drawn: Option<Spot>,
     /// Seconds before they try again to reach a rover they could not get round.
     put_off: f32,
@@ -203,8 +194,8 @@ pub struct Resident {
     behind: Option<f32>,
     /// Their part in a game of football, while they are in one.
     pub game: Option<kickabout::Go>,
-    /// The cabbage they are fetching or the umbrella they are chasing.
-    pub basket: Option<chase::Chase>,
+    /// The umbrella they are running after.
+    pub chase: Option<chase::Chase>,
     /// The umbrella they have with them, whether there is one by their door,
     /// and how hard it is raining where they are (see `brolly`).
     pub brolly: Option<brolly::Brolly>,
@@ -283,7 +274,7 @@ impl Resident {
             hurry: 1.0,
             behind: None,
             game: None,
-            basket: None,
+            chase: None,
             brolly: None,
             keeps_brolly: false,
             rain: 0.0,
@@ -416,7 +407,7 @@ pub fn settle(people: &mut [Resident], world: &World) {
         p.ride = None;
         p.after = None;
         p.game = None;
-        p.basket = None;
+        p.chase = None;
         p.brolly = None;
         p.talk = None;
         p.crouch = 0.0;
@@ -450,7 +441,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     let spills: Vec<Vec3> = people.iter().filter(|p| matches!(p.doing, Doing::Sprawled(_) | Doing::Rising(_))).filter_map(|p| p.body.map(|b| b.head())).collect();
     // So is a game of football.
     let played: Vec<Vec3> = people.iter().filter(|p| kickabout::on_it(p)).filter_map(|p| p.gaze).collect();
-    // A runaway cabbage or umbrella draws eyes too.
+    // A runaway umbrella draws eyes too.
     let runaways = chase::runaways(people, a.items);
     company::step(people, a.world, a.clock);
     // Somebody has worked out a way to somewhere this step. It is the one
@@ -555,7 +546,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             Doing::ToRover | Doing::Righting(_) | Doing::ToPush | Doing::Pushing(_) => {
                 help::step(p, &mut a, dt)
             }
-            Doing::Choosing(_) | Doing::Lugging => shopping::step(p, &mut a, dt),
             Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) | Doing::Puffing(_) => chase::step(p, &mut a, dt),
             Doing::Wrestling(_) => brolly::step(p, &mut a, dt),
             // Whoever has a place on the trailer had their turn above.
@@ -564,7 +554,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 0.0
             }
             Doing::Walking | Doing::At(_) => {
-                if p.basket.is_some() {
+                if p.chase.is_some() {
                     chase::resume(p);
                     0.0
                 } else if let Some(job) = carry::in_reach(p, i, &a) {
@@ -618,7 +608,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             came_in.push(i);
         }
         p.crouch += (crouch - p.crouch).clamp(-1.6 * dt, 1.6 * dt);
-        if let (Doing::Carrying | Doing::Lugging | Doing::Puffing(_), Some(item)) = (p.doing, p.carrying) {
+        if let (Doing::Carrying, Some(item)) = (p.doing, p.carrying) {
             let it = &mut a.items[item];
             // Led by as much as the easing leaves it behind, or walking they are inside it.
             let hands = p.hands() + p.forward() * p.speed / 10.0;
