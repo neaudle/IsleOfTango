@@ -36,6 +36,9 @@ const LUNGE: f32 = 0.5;
 /// rover says something about it.
 pub const SORE: f32 = 25.0;
 
+/// Seconds they sit on a moving machine before they get off it.
+const SHAKEN: f32 = 2.2;
+
 const PELVIS: usize = 0;
 const CHEST: usize = 1;
 const HEAD: usize = 2;
@@ -83,6 +86,8 @@ pub struct Body {
     /// Seconds since they were last thrown about.
     still: f32,
     by: Culprit,
+    /// How fast it was coming at them, m/s.
+    struck: f32,
     /// They are doing this on purpose.
     aside: Option<Aside>,
 }
@@ -150,6 +155,9 @@ impl Body {
     pub fn floored_by_player(&self) -> bool {
         self.by == Culprit::Player
     }
+    pub(super) fn struck(&self) -> f32 {
+        self.struck
+    }
     pub fn is_finite(&self) -> bool {
         self.at.iter().chain(&self.vel).all(|v| v.is_finite()) && self.front.is_finite()
     }
@@ -199,6 +207,7 @@ pub(super) fn unbalance(p: &mut Resident, world: &World, over: Vec2, drift: Vec2
         shoved: 0.0,
         still: 0.0,
         by,
+        struck: 0.0,
         aside: None,
     });
     p.doing = Doing::Reeling(0.0);
@@ -275,7 +284,7 @@ pub(super) fn strike(p: &mut Resident, me: usize, world: &World, rover: &Rover, 
     };
     let closing = rover.vel.xz().dot(out);
     // Set for it, they are not so easily moved.
-    if closing < if matches!(p.doing, Doing::Bracing(_)) { enough::SET } else { NUDGE } {
+    if closing < if matches!(p.doing, Doing::Bracing(_)) { p.set() } else { NUDGE } {
         return false;
     }
     if by == Culprit::Player {
@@ -288,6 +297,9 @@ pub(super) fn strike(p: &mut Resident, me: usize, world: &World, rover: &Rover, 
     }
     let going = dir(p.heading) * p.speed;
     unbalance(p, world, Vec2::ZERO, going, by);
+    if let Some(b) = &mut p.body {
+        b.struck = closing;
+    }
     true
 }
 
@@ -352,6 +364,7 @@ pub(super) fn step(p: &mut Resident, me: usize, world: &World, movers: &mut [&mu
                 if b.by == Culprit::Player {
                     p.cross = SORE;
                     p.hurt(enough::KNOCKED);
+                    p.run_down(b.struck);
                     events.push(Event::People(Floored(me)));
                 }
                 Doing::Sprawled(0.0)
@@ -381,11 +394,14 @@ pub(super) fn step(p: &mut Resident, me: usize, world: &World, movers: &mut [&mu
             }
         }
         Doing::Sprawled(t) => {
+            if t < SHAKEN && t + dt >= SHAKEN {
+                push_off(&mut b, movers);
+            }
             sprawl(p, &mut b, world, movers, dt);
             let seat = b.at[PELVIS];
             let ridden = movers.iter().any(|r| r.pos.xz().distance(seat.xz()) < 0.75 && seat.y > r.pos.y && r.vel.length() > 0.6);
             // A moment to take stock. Nobody gets down off something that is moving.
-            if (b.still > 0.9 && !ridden) || t > if ridden { 20.0 } else { 7.0 } {
+            if (b.still > 0.9 && !ridden) || t > if ridden { 9.0 } else { 7.0 } {
                 b.still = 0.0;
                 stand_clear(p, &b, world, movers);
                 Doing::Rising(0.0)
@@ -646,6 +662,20 @@ fn catch(p: &Resident, b: &mut Body, world: &World, movers: &[&mut Rover], t: f3
     (ahead, base)
 }
 
+/// Carried off on a machine that is still going, they have had enough of the
+/// ride: a shove off the nearer side of it, and down.
+fn push_off(b: &mut Body, movers: &mut [&mut Rover]) {
+    let seat = b.at[PELVIS];
+    for r in movers.iter_mut().filter(|r| r.pos.xz().distance(seat.xz()) < 0.75 && seat.y > r.pos.y && r.vel.length() > 0.6) {
+        let side = (r.rot * Vec3::X).with_y(0.0).normalize_or(Vec3::X);
+        let side = if (seat - r.pos).dot(side) < 0.0 { -side } else { side };
+        for v in &mut b.vel {
+            *v += side * 2.4 + Vec3::Y * 1.6;
+        }
+        r.vel -= side * 0.6;
+    }
+}
+
 /// Off their feet: seven weights on strings, some of which are trying.
 fn sprawl(p: &mut Resident, b: &mut Body, world: &World, movers: &mut [&mut Rover], dt: f32) {
     let h = p.build.height;
@@ -810,6 +840,8 @@ fn sprawl(p: &mut Resident, b: &mut Body, world: &World, movers: &mut [&mut Rove
         // Sat on a machine they go where it goes, round and round if need
         // be, and it has the hauling of them.
         if let Some(r) = seat.and_then(|which| movers.get_mut(which)) {
+            // Getting off it, they are not holding on.
+            let calm = if t >= SHAKEN && r.vel.length() > 0.6 { 0.0 } else { calm };
             let centre = r.centre_of_mass();
             let (mut vel, mut ang) = (r.point_vel(centre), r.ang);
             for i in 0..7 {

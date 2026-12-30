@@ -4,8 +4,8 @@
 
 //! Throwing a rover, for somebody who has had to move it before.
 //!
-//! The first time most of them only carry it off (see `enough`). After that
-//! it goes through the air, further each time, and everybody has a way of
+//! Over a few knocks most of them only carry it off the first time (see
+//! `enough`). After that, or once it has run somebody down, it goes through the air, further each time, and everybody has a way of
 //! doing it. Before letting go they look where it would come down: never in
 //! the sea, a wall or a neighbour. Where nothing suits they throw it less
 //! far, or put it down after all. A heavy build goes less far too.
@@ -50,7 +50,7 @@ pub fn habit(name: &str) -> Toss {
 
 /// The slowest and fastest anybody means to let go of a stock rover, m/s.
 const SLOW: f32 = 8.0;
-const FAST: f32 = 24.0;
+const FAST: f32 = 27.0;
 /// Turns before letting go of a spin, and seconds they take.
 const TURNS: f32 = 2.0;
 const WHIRL: f32 = 1.9;

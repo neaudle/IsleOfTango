@@ -288,11 +288,14 @@ testing whether a player can actually reach or perform it.
   `provoke anybody` that of the nearest adult who is out. `TIMES`
   (0–4) is how often they have already had to get rid of the rover today:
   from 1 up they throw it, further each time. The report gives
-  each resident's `temper`, `strikes`, `grudge` and how much a sorry has already
+  each resident's `temper`, `livid` (seconds), `strikes`, `grudge` and how much a sorry has already
   `excused`, and the rover's `bent` wheels; `wiggle` near them afterwards should not get a wave.
   `charge NAME KMH [DEGREES] [METRES]` sets up a moving impact. From 2 m or
   more they should step out of the way. Use `watch NAME` first to see it, or
   afterwards to check recovery. Inspect speech, gestures and reactions.
+  `charge NAME 28` runs them down: they should get up, run after the rover,
+  take hold of it and throw it, with no more from you. To see the run, follow
+  it with `at X Z` some 8 m off and `watch rover 5`.
 - `pub` parks at a window of the Slack Tide. It is busiest from about 20:40
   to 22:00 (`clock 21`), with a story to the whole room every half hour or so.
 - `favour NAME` settles the qualifying errand and moves near the guide.

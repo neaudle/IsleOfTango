@@ -167,22 +167,22 @@ fn what_they_were_carrying_goes_flying_and_is_only_dropped() {
 
 #[test]
 fn a_wiggle_afterwards_is_as_good_as_an_apology() {
-    let mut game = run_at("Maro", Surface::Asphalt, 0.0, 0.0, 6.5);
+    // Enough to put somebody patient down, and no more than that.
+    let mut game = run_at("Sorrel", Surface::Asphalt, 0.0, 0.0, 4.8);
     let tale = watch(&mut game);
-    assert!(tale.fell && game.people[0].cross > 5.0);
-    // Back off a little, nose to him, and wag.
+    assert!(tale.fell && game.people[0].cross > 5.0 && game.people[0].livid == 0.0);
+    // Back off a little, nose to them, and wag.
     let at = game.people[0].at();
     game.place_rover(at + Vec2::new(0.0, -2.5), std::f32::consts::PI);
-    let mut wagged = 0.0f32;
-    for frame in 0..60 * 6 {
+    for frame in 0..60 * 10 {
         let steer = if (frame / 14) % 2 == 0 { 1.0 } else { -1.0 };
         game.tick(&Controls { steer, ..Default::default() }, 1.0 / 60.0);
         if game.people[0].cross == 0.0 {
-            wagged = frame as f32 / 60.0;
             break;
         }
     }
-    assert!(wagged > 0.0, "still cross: {}", game.people[0].cross);
+    let p = &game.people[0];
+    assert!(p.cross == 0.0 && p.grudge == 0.0 && p.excused > 0.0, "still cross: {}, {}, {}", p.cross, p.grudge, p.excused);
 }
 
 /// However they land on it, the pair of them settle: it does not spin or buzz

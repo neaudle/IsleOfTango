@@ -381,28 +381,156 @@ fn bringing_what_they_wanted_mends_it_and_so_does_time() {
     assert!(!game.people[0].sour(), "{}", game.people[0].grudge);
 }
 
-#[test]
-fn a_first_word_gets_it_put_down_gently_and_no_more_than_that() {
-    let mut game = yard("Maro", 3.0);
-    game.people[0].temper = 4.0;
-    game.people[0].grudge = 4.0;
-    for _ in 0..60 * 12 {
-        game.tick(&IDLE, 1.0 / 60.0);
-        if matches!(game.people[0].doing, Doing::Hauling(_)) {
+/// Somebody run down from the front at `pace`, by a rover that then does
+/// `input`, or lies on its back if it is `over`. `strikes` is how often they
+/// have thrown it already. How it went, the fastest they ran, and where it
+/// was picked up from.
+fn run_down(name: &str, pace: f32, input: Controls, over: bool, strikes: f32) -> (Tale, f32, Vec2, Game) {
+    let mut game = yard(name, 2.0);
+    game.people[0].doing = Doing::Thanking(0.0);
+    game.people[0].strikes = strikes;
+    at_pace(&mut game, pace);
+    let (mut tale, mut ran, mut from) = (Tale::default(), 0.0f32, None);
+    for _ in 0..60 * 22 {
+        let next = watch(&mut game, input, 1.0 / 60.0);
+        if next.fell && !tale.fell && over {
+            game.rover.rot = Quat::from_rotation_z(std::f32::consts::PI) * game.rover.rot;
+            game.rover.pos.y += 0.5;
+        }
+        tale.fell |= next.fell;
+        tale.how = tale.how.or(next.how);
+        tale.highest = tale.highest.max(next.highest);
+        ran = ran.max(game.people[0].speed);
+        if from.is_none() && game.people[0].holding_rover() {
+            from = Some(game.rover.pos.xz());
+        }
+        if tale.how.is_some() {
             break;
         }
     }
-    assert!(matches!(game.people[0].doing, Doing::Hauling(_)), "{:?}", game.people[0].doing);
-    game.events.clear();
-    // Held up off its wheels it still has its lamps.
-    game.toggle_lights();
-    watch(&mut game, IDLE, 0.25);
-    game.toggle_lights();
-    let tale = watch(&mut game, IDLE, 6.0);
-    assert!(tale.how.is_none(), "{tale:?}");
-    let p = &game.people[0];
-    assert!(!p.had_enough() && p.cross == 0.0 && p.sour(), "{} {}", p.temper, p.grudge);
-    assert!(game.rover.up().y > 0.95 && tale.fastest < 2.5, "{tale:?}");
+    watch_on(&mut game, 7.0);
+    let from = from.unwrap_or(game.rover.pos.xz());
+    (tale, ran, from, game)
+}
+
+#[test]
+fn run_down_once_they_come_running_and_throw_it() {
+    for name in ["Toma", "Hedda", "Bram", "Jory", "Tamsin"] {
+        let (tale, ran, from, game) = run_down(name, 8.0, IDLE, false, 0.0);
+        let gone = game.rover.pos.xz().distance(from);
+        println!("{name}: ran {ran:.1} m/s, threw it {gone:.1} m, {tale:?}");
+        assert!(tale.fell && tale.how == Some(Manner::Throw), "{name}: {tale:?} {:?}", game.people[0].doing);
+        assert!(gone > 8.0, "{name}: {gone}");
+    }
+}
+
+#[test]
+fn lying_on_its_back_does_not_save_it() {
+    for name in ["Toma", "Hedda", "Jory"] {
+        let (tale, _, from, game) = run_down(name, 8.0, IDLE, true, 0.0);
+        assert_eq!(tale.how, Some(Manner::Throw), "{name}: {tale:?} {:?}", game.people[0].doing);
+        assert!(game.rover.pos.xz().distance(from) > 8.0, "{name}");
+    }
+}
+
+#[test]
+fn whichever_way_they_come_at_it_they_take_hold_at_once() {
+    for name in ["Greta", "Toma", "Hedda", "Bram"] {
+        for k in 0..12 {
+            let mut game = yard(name, 2.0);
+            let from = game.rover.pos.xz() + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 12.0) * 8.1;
+            (game.people.clear(), game.tasks.clear(), game.sore.clear());
+            join(&mut game, name, from);
+            game.people[0].livid = 60.0;
+            game.people[0].grudge = 2.0;
+            let mut beside = 0;
+            for _ in 0..60 * 8 {
+                watch(&mut game, IDLE, 1.0 / 60.0);
+                if game.people[0].holding_rover() {
+                    break;
+                }
+                beside += (game.people[0].at().distance(game.rover.pos.xz()) < 1.0) as u32;
+            }
+            let p = &game.people[0];
+            assert!(p.holding_rover() && beside < 24, "{name} from {k} stood over it for {beside} frames: {:?}", p.doing);
+        }
+    }
+}
+
+#[test]
+fn creeping_off_does_not_get_it_away_and_flooring_it_does() {
+    let (slow, ran, ..) = run_down("Toma", 8.0, Controls { throttle: 0.45, ..IDLE }, false, 0.0);
+    assert!(slow.how == Some(Manner::Throw) && ran > 3.5, "ran {ran}: {slow:?}");
+    let (quick, _, _, game) = run_down("Toma", 8.0, GO, false, 0.0);
+    println!("{quick:?}, {:.0} m off", game.rover.pos.xz().distance(game.people[0].at()));
+    assert!(quick.fell && quick.how.is_none(), "{quick:?}");
+}
+
+#[test]
+fn a_bump_is_not_being_run_down() {
+    let (tale, _, _, game) = run_down("Toma", 3.6, IDLE, false, 0.0);
+    assert!(tale.how.is_none() && game.people[0].livid == 0.0 && game.people[0].temper > 0.2, "{tale:?}");
+}
+
+#[test]
+fn doing_it_again_costs_the_rover_more() {
+    let harm = |strikes: f32| {
+        let mut all = 0.0;
+        for name in ["Toma", "Hedda", "Bram", "Maro"] {
+            let (tale, _, from, game) = run_down(name, 8.0, IDLE, false, strikes);
+            assert_eq!(tale.how, Some(Manner::Throw), "{name}: {tale:?}");
+            let bent: f32 = game.rover.wheels.iter().map(|w| w.bent.abs()).sum();
+            println!("{name} after {strikes}: {:.1} m, {:.1} up, bent {bent:.2}", game.rover.pos.xz().distance(from), tale.highest);
+            all += bent;
+        }
+        all
+    };
+    let (first, third) = (harm(0.0), harm(2.0));
+    assert!(third > 1.3 * first, "{first} then {third}");
+}
+
+#[test]
+fn a_wave_does_not_call_them_off() {
+    let mut game = yard("Toma", 2.0);
+    game.people[0].doing = Doing::Thanking(0.0);
+    at_pace(&mut game, 8.0);
+    let mut how = None;
+    for k in 0..60 * 22 {
+        // Blinking at them the whole time.
+        if k % 40 == 0 {
+            game.toggle_lights();
+        }
+        how = how.or(watch(&mut game, IDLE, 1.0 / 60.0).how);
+        assert!(how.is_some() || game.people[0].temper < 1.5 || game.people[0].sour(), "won round at {k}");
+    }
+    assert_eq!(how, Some(Manner::Throw));
+
+    // Nor somebody a few knocks have driven to it.
+    let mut game = yard("Maro", 3.0);
+    (game.people[0].temper, game.people[0].grudge) = (4.0, 4.0);
+    let mut how = None;
+    for k in 0..60 * 25 {
+        if k % 40 == 0 {
+            game.toggle_lights();
+        }
+        how = how.or(watch(&mut game, IDLE, 1.0 / 60.0).how);
+    }
+    assert_eq!(how, Some(Manner::March));
+}
+
+#[test]
+fn nobody_sits_on_a_moving_rover_for_long() {
+    let mut game = yard("Toma", 2.0);
+    game.people[0].doing = Doing::Thanking(0.0);
+    at_pace(&mut game, 7.0);
+    let mut ridden = 0.0f32;
+    for _ in 0..60 * 15 {
+        watch(&mut game, Controls { throttle: 0.5, ..IDLE }, 1.0 / 60.0);
+        let p = &game.people[0];
+        let on = matches!(p.doing, Doing::Sprawled(_)) && p.body.is_some_and(|b| b.pelvis().distance(game.rover.pos) < 0.7);
+        ridden += if on { 1.0 / 60.0 } else { 0.0 };
+    }
+    assert!(ridden < 4.0, "{ridden} s");
 }
 
 #[test]

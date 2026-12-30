@@ -300,6 +300,8 @@ pub struct Resident {
     pub excused: f32,
     /// How many times lately they have had to get rid of it (see `toss`).
     pub strikes: f32,
+    /// Seconds more of being after it for running them down (see `enough`).
+    pub livid: f32,
     /// What the rover's engine has done for their sleep (see `racket`).
     racket: racket::Racket,
     /// Seconds more of seeing the funny side of somebody else doing so.
@@ -496,6 +498,8 @@ pub struct PersonSave {
     pub excused: f32,
     #[serde(default)]
     pub strikes: f32,
+    #[serde(default)]
+    pub livid: f32,
     /// And that it is over a night's sleep.
     #[serde(default)]
     woken: bool,
@@ -561,6 +565,7 @@ impl Resident {
             grudge: 0.0,
             excused: 0.0,
             strikes: 0.0,
+            livid: 0.0,
             racket: Default::default(),
             amused: 0.0,
             snub: 0.0,
@@ -879,6 +884,7 @@ impl Resident {
             grudge: self.grudge,
             excused: self.excused,
             strikes: self.strikes,
+            livid: self.livid,
             woken: self.racket.minds,
         }
     }
@@ -935,6 +941,7 @@ impl Resident {
         self.cranked = s.cranked;
         let sane = |v: f32| if v.is_finite() { v.clamp(0.0, 10.0) } else { 0.0 };
         (self.temper, self.grudge, self.excused, self.strikes) = (sane(s.temper), sane(s.grudge), sane(s.excused), sane(s.strikes));
+        self.livid = if s.livid.is_finite() { s.livid.clamp(0.0, 60.0) } else { 0.0 };
         self.racket.minds = s.woken;
         let at = Vec2::from(s.pos);
         // Somebody left on the far side of the water is out there still.
@@ -1276,6 +1283,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     });
     if let Some(who) = thrower {
         toss::applaud(people, who);
+        // That will do for everybody else it had coming.
+        people.iter_mut().for_each(|p| p.livid = 0.0);
     }
     pace::note(people);
     asked.note(errands);

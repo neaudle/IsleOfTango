@@ -70,7 +70,7 @@ pub(super) fn call(people: &mut [Resident], a: &Around) {
         fit.min_by(|x, y| near(x.1).total_cmp(&near(y.1))).map(|(i, _)| i)
     };
     // One neighbour goes to a rover lying on its side.
-    let downed = if a.over > 1.5 && !a.rover.flooded {
+    let downed = if a.over > 1.5 && !a.rover.flooded && !people.iter().any(enough::roused) {
         Some((a.rover.pos, false))
     } else {
         a.bot.as_deref().filter(|b| a.bot_over > 2.5 && !b.flooded).map(|b| (b.pos, true))

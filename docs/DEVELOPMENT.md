@@ -150,6 +150,12 @@ before editing generated registrations.
   out of the way of, `balance.rs` staying upright, `feet.rs`
   and `way.rs` walking. For a new activity add `Doing` variants, a file with a `step`
   and one arm in `step`. Ask `noticed()` before anybody reacts to the rover.
+- `people/enough.rs` is patience with the rover, and what they do when it runs
+  out. A knock adds to `temper` and `grudge`; being floored at more than
+  1.5 m/s over somebody's `patience` makes them `livid`, and they run it down,
+  take hold and throw it (`toss.rs`), whatever way up it is and whatever it
+  says for itself. `NATURES` is who minds what. Check with
+  `cargo test -p tango_core enough::`.
 - `people/taproom.rs` is the pub. Give a resident an evening there with
   `evening(world, from, to)` in their schedule. It has 14 places, filled in
   the order of `PLACES`. `gossip/tale.rs` holds the stories told in it: news
