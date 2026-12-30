@@ -19,9 +19,14 @@ The rover's arm ([`arm.rs`](../crates/tango_core/src/arm.rs)) is Chompy's alone
 reach, strain and collisions are the arm's. There is no working it by hand.
 A hold on the island itself is in [`hold.rs`](../crates/tango_core/src/hold.rs): the claw stays put
 and the arm moves the rover. `Task::Brace` pushes it up off its side or back, and is the only thing
-that does but a neighbour or a tow. `Task::Haul` drags it along by the ground or a post, but not by
-paving. Another use of a hold (steadying it on a slope, pulling something over) is a `Task` with a
-place in `step` and a force in `pull`. Check with `cargo test -p tango_core --test all hold::`.
+that does but a neighbour or a tow. Check with `cargo test -p tango_core --test all hold::`.
+Further off than the boom goes, his jaws leave on a cable
+([`line.rs`](../crates/tango_core/src/line.rs), `Task::Line`). `Around::first` is the first thing on a
+straight way, `throw` lobs them over what is in the way, and `meant` is what the driver is looking at.
+`End` is what they have shut on: the island, an `Item` or the unhitched trailer. What a pull does to
+the two ends comes from their own weight, so another kind of `End` (a boat, a gate) needs only a place, a speed,
+how readily it comes, and what it takes to pull the jaws off. The cable lies round corners in `lie`.
+Check with `cargo test -p tango_core --test all line::`, and by eye with the `line` and `fetch` examples.
 `would_balk` says beforehand what would stop it, and `climb` how high
 to go to clear an edge. Chompy's button, choice of
 target and choice of landing are in `tango_game/src/chomp.rs`. Check with

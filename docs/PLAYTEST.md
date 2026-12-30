@@ -181,6 +181,9 @@ commands below are shown in individual code spans.
   The river is up at once in held rain.
 - `topple [DEGREES]` rolls the rover to its right, onto its side unless told how far. Then
   `keys CLICK` has Chompy push it up. The drive keys do not.
+- `at 2144 2227 45` and `keys CLICK 9` has Chompy wind the rover up a bank to a tree on his line, and
+  `at 2602 2381 13` and `keys CLICK 0.1` has him bring a board in. The `chompy` report has `would_cast`,
+  what his jaws would shut on from here, and `line`, where they are and how hard the cable pulls.
 - `map` opens the map and `map off` puts it away. `map at X Z SPAN` looks at a place, SPAN metres
   from top to bottom. `map to PLACE` marks a stop there and `map clear` rubs them all out.
   `keys TAB 0.1` keeps it in the corner, which only shows while driving. The `map` report has the

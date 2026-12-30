@@ -40,6 +40,13 @@ fn gazing(dir: Vec3) -> Quat {
     Quat::from_mat3(&Mat3::from_cols(up, -dir, up.cross(-dir)))
 }
 
+/// The head off the end of the boom, at a place in the rover's frame and with
+/// its mouth that way.
+pub(super) fn on_the_line(a: &Arm, at: Vec3, way: Vec3) -> Transform {
+    let back = (Quat::from_rotation_y(-a.swing) * Quat::from_rotation_x(a.elev)).inverse();
+    Transform::from_translation(back * (at - a.spec.base)).with_rotation(back * gazing(way))
+}
+
 impl Joint {
     pub(super) fn pose(&self, a: &Arm) -> Transform {
         match *self {

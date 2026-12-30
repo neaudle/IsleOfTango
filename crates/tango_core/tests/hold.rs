@@ -2,15 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Chompy with a hold on the island: up off its back, up a bank the wheels
-//! will not climb, and along by a post.
+//! Chompy pushing on the island: up off its back and its sides.
 
 use std::sync::Arc;
-use tango_core::chompy::Task;
 use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec2, Vec3};
 use tango_core::rover::Controls;
-use tango_core::world::{Look, Obstacle, Surface, World};
+use tango_core::world::{Surface, World};
 
 const HERE: Vec2 = Vec2::new(1000.0, 1000.0);
 
@@ -24,18 +22,6 @@ fn run(game: &mut Game, throttle: f32, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {
         game.tick(&Controls { throttle, ..Default::default() }, 1.0 / 60.0);
     }
-}
-
-/// How far up a slope it gets, straight ahead, with a foot down or without.
-fn hauled(surface: Surface, grade: f32, throttle: f32, haul: bool) -> f32 {
-    let mut game = on(World::bench(surface, 0.0, -grade));
-    let from = game.rover.pos.z;
-    if haul {
-        game.arm.chompy.start(Task::Haul(0.0));
-    }
-    run(&mut game, throttle, 5.0);
-    assert!(!game.rover.tipped());
-    from - game.rover.pos.z
 }
 
 #[test]
@@ -117,29 +103,4 @@ fn it_rights_itself_nearly_anywhere_in_the_village() {
         }
     }
     assert!(down > 10 && stuck.len() * 12 <= down, "{} of {down}: {stuck:?}", stuck.len());
-}
-
-#[test]
-fn it_hauls_the_rover_where_the_wheels_only_spin() {
-    for surface in [Surface::Mud, Surface::Snow] {
-        let (spun, both) = (hauled(surface, 0.4, 1.0, false), hauled(surface, 0.4, 1.0, true));
-        assert!(spun < 1.0 && both > 2.0, "{surface:?}: {spun} m on the wheels, {both} m with a hand");
-    }
-    assert!(hauled(Surface::Grass, 0.0, 0.0, true) > 2.0, "hand over hand on the flat");
-    assert!(hauled(Surface::Asphalt, 0.0, 0.0, true) < 0.2, "nothing to bite on");
-}
-
-#[test]
-fn a_post_is_something_to_pull_on() {
-    let mut world = World::bench(Surface::Asphalt, 0.0, 0.0);
-    let floor = world.height(HERE.x, HERE.y);
-    let half = Vec3::new(0.05, 0.5, 0.05);
-    world.add_obstacle(Obstacle { look: Look::Post, centre: Vec3::new(HERE.x, floor + 0.5, HERE.y - 1.15), half, yaw: 0.0, tint: 0 });
-    let mut game = on(world);
-    let from = game.rover.pos.z;
-    game.arm.chompy.start(Task::Haul(0.0));
-    run(&mut game, 0.0, 1.5);
-    let moved = from - game.rover.pos.z;
-    assert!((0.2..1.0).contains(&moved), "{moved} m, {:?}", game.arm.plant);
-    assert!(game.rover.up().y > 0.95);
 }

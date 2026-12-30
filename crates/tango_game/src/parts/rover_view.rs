@@ -86,7 +86,17 @@ fn sync(
 ) {
     let (at, rotation) = play.game.shown_rover();
     whole.settle(Transform::from_translation(at).with_rotation(rotation));
+    let arms = &play.game.arm;
+    // The head is wherever the cable ends, while it is out on one.
+    let away = play.game.shown_line().map(|(path, way)| {
+        let way = rotation.inverse() * way;
+        let end = rotation.inverse() * (path[path.len() - 1] - at) - way * arms.spec.drop;
+        crane::on_the_line(arms, end, way)
+    });
     for (mut at, joint) in &mut arm {
-        at.settle(joint.pose(&play.game.arm));
+        at.settle(match (joint, away) {
+            (crane::Joint::Wrist, Some(away)) => away,
+            _ => joint.pose(arms),
+        });
     }
 }

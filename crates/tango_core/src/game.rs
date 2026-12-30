@@ -335,6 +335,7 @@ impl Game {
         let (at, heading) = (island::START, island::START_HEADING);
         self.sky = self.sky_at(at);
         self.arm.open();
+        self.arm.go_limp();
         self.set_rover(at, heading);
         // The trailer comes too if it was on. What was in that does not.
         if self.trailer.as_ref().is_some_and(|t| t.hitched) {
@@ -345,6 +346,7 @@ impl Game {
     /// Put the rover somewhere on purpose (tools and tests, not play).
     pub fn place_rover(&mut self, at: Vec2, heading: f32) {
         self.arm.open();
+        self.arm.go_limp();
         if let Some(trailer) = &mut self.trailer {
             trailer.let_go();
         }

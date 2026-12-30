@@ -17,6 +17,7 @@
 use crate::cargo::{Item, Solid, rover_solids};
 use crate::chompy::{Chompy, bowed};
 use crate::hold::{self, Plant};
+use crate::line::Line;
 use crate::rover::{Rover, RoverSpec};
 use crate::world::World;
 use glam::{Quat, Vec3};
@@ -115,6 +116,9 @@ pub struct Arm {
     /// Left out of a save when there is none, so older saves still open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plant: Option<Plant>,
+    /// The jaws out on their cable (`line.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<Line>,
     pub want_len: f32,
     pub want_wrist: f32,
     len_rate: f32,
@@ -161,6 +165,7 @@ impl Arm {
             last_grip: Vec3::ZERO,
             chompy: Chompy::default(),
             plant: None,
+            line: None,
             want_len: spec.min_len,
             want_wrist: 0.0,
             len_rate: 0.0,
@@ -176,12 +181,12 @@ impl Arm {
         arm
     }
 
-    /// Stop where it is, with whatever it has.
+    /// Stop where it is, with whatever it has in the claw. A line that is out is let go.
     pub fn go_limp(&mut self) {
         (self.want_swing, self.want_elev, self.want_len, self.want_wrist) = (self.swing, self.elev, self.len, self.wrist);
         (self.want_bow, self.gaze) = (self.bow, 0.0);
         self.wary.clear();
-        self.plant = None;
+        (self.plant, self.line) = (None, None);
         self.chompy.start(Default::default());
     }
 
@@ -395,6 +400,11 @@ impl Arm {
         let v = rover.point_vel(g) + rover.rot * ((g_local - self.last_grip) / dt);
         self.last_grip = g_local;
         self.strain = hold::pull(self, rover);
+        if let Some(line) = &self.line {
+            // The claw is not on the end of the boom.
+            self.strain = (line.pull / crate::line::WINCH).min(1.0);
+            return None;
+        }
         if self.plant.is_some() {
             return None;
         }

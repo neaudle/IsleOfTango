@@ -2,20 +2,18 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Chompy with a hold on the island itself. The claw goes to one place in the
-//! world and stays there, and the arm moves the rover instead: up off its side
-//! (`Task::Brace`), or along the ground, one reach after another
-//! (`Task::Haul`). Nothing else rights a rover but a neighbour or a tow.
+//! Chompy pushing on the ground. The claw goes to one place in the world and
+//! stays there, and the arm moves the rover instead: up off its side
+//! (`Task::Brace`). Nothing else rights a rover but a neighbour, a tow or a
+//! pull on the line (`line.rs`).
 //!
 //! The force is the arm's own, so its reach and strength decide what it can
-//! do, and all of it goes through the claw. Another way of using a hold is a
-//! `Task` with a place to take it and a force in `pull`.
+//! do, and all of it goes through the claw.
 
 use crate::arm::Arm;
-use crate::chompy::Task;
 use crate::rover::Rover;
 use crate::touch::outside;
-use crate::world::{Surface, World};
+use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
 /// The middle of the claw is this far off whatever it presses on or grips, m.
@@ -29,21 +27,14 @@ const REACHES: f32 = 0.9;
 const STALLS: f32 = 1.0;
 /// How long it takes to put its weight on, s.
 const LEANS: f32 = 0.1;
-/// How fast it turns the rover over, rad/s, and hauls it along, m/s.
+/// How fast it turns the rover over, rad/s.
 const TURNS: f32 = 2.9;
-const HAULS: f32 = 1.3;
-/// What a clawful of ground takes before it tears out, N.
-const TURF: f32 = 150.0;
-/// Drawn in to this, it reaches out again, m.
-const DRAWN: f32 = 0.33;
 
 /// Where the claw has hold, or is going to take it.
 #[derive(Clone, Copy, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Plant {
     pub at: Vec3,
-    /// Something standing there, and not the ground.
-    pub solid: bool,
     /// It has got there.
     pub firm: bool,
     /// Seconds since it set out, or since it got there.
@@ -105,35 +96,10 @@ fn brace_at(arm: &Arm, world: &World, rover: &Rover) -> Option<Plant> {
         good.then_some((at, worth * (1.0 + 2.0 * kept as f32)))
     })
     .max_by(|a, b| a.1.total_cmp(&b.1))
-    .map(|(at, _)| Plant { at, solid: false, firm: false, since: 0.0 })
+    .map(|(at, _)| Plant { at, firm: false, since: 0.0 })
 }
 
-/// Where to get a grip, that way from the shoulder: the first solid thing, or
-/// else the ground as far out as it can. There is no biting into paving.
-fn haul_at(arm: &Arm, world: &World, rover: &Rover, bearing: f32) -> Option<Plant> {
-    let shoulder = rover.pos + rover.rot * arm.spec.base;
-    let way = way(bearing);
-    let mut last = None;
-    for k in 8..=20 {
-        let flat = shoulder + way * (k as f32 * 0.05);
-        let ground = world.ground(flat.x, flat.z);
-        let low = flat.with_y(ground.height + OFF);
-        for high in [low + Vec3::Y * 0.12, low] {
-            if stands(world, high) {
-                // The near face of it.
-                let at = high - way * 0.05;
-                return arm.solve(rover, at).map(|_| Plant { at, solid: true, firm: false, since: 0.0 });
-            }
-        }
-        let bites = !matches!(ground.surface, Surface::Asphalt | Surface::Deck) && ground.water.is_none();
-        if k >= 10 && bites && arm.solve(rover, low).is_some() {
-            last = Some(Plant { at: low, solid: false, firm: false, since: 0.0 });
-        }
-    }
-    last
-}
-
-/// The most the arm can push or pull along `way` with the claw there, N: all
+/// The most the arm can push along `way` with the claw there, N: all
 /// its strength straight along the boom, and what the shoulder can bear across it.
 fn most(arm: &Arm, rover: &Rover, at: Vec3, way: Vec3) -> f32 {
     let across = (at - rover.pos - rover.rot * arm.spec.base).cross(way).length();
@@ -143,14 +109,9 @@ fn most(arm: &Arm, rover: &Rover, at: Vec3, way: Vec3) -> f32 {
 /// Aim the joints to take a hold, or to keep one while the rover moves about it.
 /// False when there is none to be had.
 pub(crate) fn step(arm: &mut Arm, world: &World, rover: &Rover, dt: f32) -> bool {
-    let shoulder = rover.pos + rover.rot * arm.spec.base;
-    let hauling = matches!(arm.chompy.task, Task::Haul(_));
-    let spent = |p: &Plant| p.firm && if hauling { p.at.distance(shoulder) < DRAWN } else { p.since > STALLS };
+    let spent = |p: &Plant| p.firm && p.since > STALLS;
     let kept = arm.plant.filter(|p| !spent(p) && arm.solve(rover, p.at).is_some() && !(p.firm && !arm.at(rover, p.at, LOST)));
-    let next = kept.or_else(|| match arm.chompy.task {
-        Task::Haul(bearing) => haul_at(arm, world, rover, bearing),
-        _ => brace_at(arm, world, rover),
-    });
+    let next = kept.or_else(|| brace_at(arm, world, rover));
     arm.plant = next;
     let Some(mut p) = next else { return false };
     let Some((swing, elev, len)) = arm.solve(rover, p.at) else { return false };
@@ -169,14 +130,6 @@ pub(crate) fn step(arm: &mut Arm, world: &World, rover: &Rover, dt: f32) -> bool
 pub(crate) fn pull(arm: &Arm, rover: &mut Rover) -> f32 {
     let Some(p) = arm.plant.filter(|p| p.firm) else { return 0.0 };
     let ease = (p.since / LEANS).min(1.0);
-    if let Task::Haul(_) = arm.chompy.task {
-        let way = (p.at - rover.pos - rover.rot * arm.spec.base).normalize_or_zero();
-        let most = if p.solid { arm.spec.strength } else { arm.spec.strength.min(TURF) };
-        let share = ((HAULS - rover.vel.dot(way)) / 0.3).clamp(0.0, 1.0) * ease;
-        rover.shove(p.at, way * most * share);
-        rover.hauled = true;
-        return most * share / arm.spec.strength;
-    }
     let h = lid_faces(rover);
     let axis = Vec3::new(h.x, 0.0, h.y).cross(Vec3::Y);
     // Near the top it only has to be let down.
@@ -186,9 +139,4 @@ pub(crate) fn pull(arm: &Arm, rover: &mut Rover) -> f32 {
     let slides = rover.vel.with_y(0.0) * -60.0;
     rover.shove(p.at, Vec3::Y * load + slides.clamp_length_max(0.6 * load));
     share
-}
-
-/// The way a bearing points.
-pub(crate) fn way(bearing: f32) -> Vec3 {
-    Quat::from_rotation_y(-bearing) * Vec3::NEG_Z
 }

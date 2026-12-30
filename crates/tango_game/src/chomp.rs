@@ -16,8 +16,9 @@
 //!   and leaves the old one in its mouth, to be set down like anything else;
 //! - loaded, holding it swings the load the way the view faces, and letting
 //!   go of the button lets go of the load;
-//! - with nothing loose to mean, it takes hold of the island that way, and hauls
-//!   the rover along for as long as the button is held;
+//! - with nothing loose in reach, its jaws go out on their cable for whatever the
+//!   view is on (`tango_core/src/line.rs`). A loose thing comes in by itself. Fast to the island
+//!   they pull the rover along for as long as the button is held, and let go with it;
 //! - with the rover on its side or its back, a press pushes it up again;
 //! - pressed while a load is on the move, it lets go there and then.
 
@@ -26,6 +27,7 @@ use crate::sight::sight;
 use bevy::prelude::*;
 use tango_core::chompy::{self, Balk, Task};
 use tango_core::game::Game;
+use tango_core::line::{End, REACH, head};
 
 /// How far from the middle of the view something can be and still be meant, radians.
 const CONE: f32 = 0.5;
@@ -34,19 +36,21 @@ const NOTICE: f32 = 1.7;
 /// Held this long, the button swings the load instead of setting it down, s.
 const HOLD: f32 = 0.2;
 /// A tap is good for one tug this long, s.
-const TUG: f32 = 0.5;
-/// Faster than this there is no getting hold of anything standing still, m/s.
-const PASSING: f32 = 2.0;
+const TUG: f32 = 0.2;
 
 #[derive(Default)]
 pub struct Chomp {
     /// What it would go for, and what would stop it.
     pub item: Option<(usize, Option<Balk>)>,
+    /// What its jaws would shut on if they were sent out on the cable, and where.
+    pub cast: Option<(Vec3, End)>,
     /// Where the load would go.
     pub spot: Option<Vec3>,
     /// The load came off the rack, so it is wanted somewhere else.
     unloading: bool,
     pressed: Option<f32>,
+    /// Pressed again before the jaws were home, and still down.
+    again: bool,
 }
 
 impl Play {
@@ -143,20 +147,35 @@ fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Vec3> {
 /// Once a frame, before the hands: what is in sight.
 pub fn look(play: &mut Play) {
     let on = play.chomping();
-    let looking = on && play.at_the_wheel() && play.shot.is_none();
+    // The jaws can go out from a rover that swims, or hangs by them.
+    let looking_out = play.at_the_wheel() && play.shot.is_none();
+    let looking = on && looking_out;
     play.chomp.item = if looking && play.game.arm.held.is_none() { meant(&play.game, play.view) } else { None };
     play.chomp.spot = if looking && play.game.arm.chompy.task == Task::Carry { place(&play.game, play.view, play.chomp.unloading) } else { None };
-    // It has an eye on whatever is in its reach, and on anybody close by.
+    // Nothing on the ground beside it: something further off, then.
+    let within = play.chomp.item.is_some_and(|(_, balk)| !matches!(balk, Some(Balk::Far)));
     let game = &play.game;
+    let idle = matches!(game.arm.chompy.task, Task::Rest | Task::Miss(_)) && game.arm.held.is_none() && !game.rover.toppled();
+    play.chomp.cast = if looking_out && idle && !within { game.around().meant(play.view, head(&game.arm, &game.rover)) } else { None };
+    // It has an eye on whatever is in its reach, and on anybody close by.
     let shoulder = game.rover.pos + Vec3::Y * 0.3;
     let face = || {
         let near = game.people.iter().filter(|p| p.outdoors()).map(|p| p.pos + Vec3::Y * p.build.height * 0.9);
         near.filter(|at| at.distance(shoulder) < 3.0).min_by(|a, b| a.distance(shoulder).total_cmp(&b.distance(shoulder)))
     };
-    let notice = play.chomp.item.map(|(i, _)| game.items[i].pos).or_else(face);
+    let notice = play.chomp.item.map(|(i, _)| game.items[i].pos).or_else(face).or(play.chomp.cast.filter(|c| c.1.solid()).map(|c| c.0));
     play.game.arm.chompy.notice = notice;
-    if !looking {
+    if !looking_out || !looking && play.game.arm.line.is_none() {
         let_go(play);
+    }
+}
+
+/// Out go the jaws, to what the driver is looking at or just that way.
+fn cast(play: &mut Play) {
+    let (eye, way) = play.view;
+    let to = play.chomp.cast.map_or(eye + way * (REACH + 2.0), |(at, _)| at);
+    if play.game.cast(to) {
+        play.chomp.unloading = false;
     }
 }
 
@@ -165,13 +184,29 @@ pub fn let_go(play: &mut Play) {
     play.chomp.pressed = None;
     match play.game.arm.chompy.task {
         Task::Swing(_) => play.game.arm.chompy.start(Task::Draw),
-        Task::Haul(_) => play.game.arm.chompy.start(Task::Rest),
+        Task::Line => play.game.uncast(),
         _ => {}
     }
 }
 
 /// The one button, as it goes down, stays down and comes up.
 pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
+    // Pressed with the jaws on their way home, it is meant for when they are.
+    let again = std::mem::take(&mut play.chomp.again) && down;
+    let tapped = tapped || again && play.game.arm.line.is_none();
+    if let Some(line) = &play.game.arm.line {
+        play.chomp.again |= down && (tapped || again) && line.fast().is_none();
+        // It keeps hold of a loose thing by itself, until asked to let go.
+        let done = match line.fast() {
+            None => false,
+            Some(End::Item { .. }) => tapped,
+            Some(_) => !down && line.since > TUG,
+        };
+        if done {
+            play.game.uncast();
+        }
+        return;
+    }
     if play.game.rover.toppled() {
         if tapped {
             play.game.brace();
@@ -179,32 +214,26 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
         return;
     }
     if !play.chomping() {
+        if tapped && play.game.rover.swimming() {
+            cast(play);
+        }
         return;
     }
     let task = play.game.arm.chompy.task;
     let bearing = play.view.1.x.atan2(-play.view.1.z);
-    if let Task::Haul(was) = &mut play.game.arm.chompy.task {
-        // It goes the way the driver looks, and stops when they let go.
-        *was = bearing;
-        if !down && play.game.arm.chompy.since > TUG {
-            play.game.arm.chompy.start(Task::Rest);
-        }
-        return;
-    }
     if tapped {
         if play.game.arm.held.is_none() {
-            let at = match play.chomp.item {
+            match play.chomp.item {
                 Some((i, None | Some(Balk::Heavy))) => {
                     play.chomp.unloading = play.game.on_rover(i) || play.game.on_trailer(i);
-                    return play.game.arm.chompy.start(Task::Fetch(i));
+                    play.game.arm.chompy.start(Task::Fetch(i));
                 }
-                Some((i, _)) => play.game.items[i].pos,
-                None if play.game.rover.vel.length() < PASSING => return play.game.arm.chompy.start(Task::Haul(bearing)),
-                None => play.game.rover.pos + play.view.1.with_y(0.0).normalize_or_zero() * 2.0,
-            };
-            if !matches!(task, Task::Fetch(_)) {
-                play.game.arm.chompy.start(Task::Miss(at));
-                play.game.arm.chompy.balked = true;
+                Some((i, Some(Balk::Blocked | Balk::Wide))) if !matches!(task, Task::Fetch(_)) => {
+                    play.game.arm.chompy.start(Task::Miss(play.game.items[i].pos));
+                    play.game.arm.chompy.balked = true;
+                }
+                Some((_, Some(Balk::Far))) | None => cast(play),
+                _ => {}
             }
         } else if play.game.arm.chompy.moving() {
             play.game.claw_open();
