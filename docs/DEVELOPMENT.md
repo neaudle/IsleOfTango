@@ -182,6 +182,11 @@ before editing generated registrations.
   On foot, a porch blocks only at its rails (`Plots::aside`, `rail_between`).
   Skip `Look::Porch` boxes in walking code. Check with
   `cargo test -p tango_core plots::`.
+- `World::core` shapes the land by rules: road banks, houses' ground, halls, burns.
+  Each must fade to nothing where it ends, or meet its neighbour at the same
+  height. One that stops short leaves a drop with no width, which nobody can see
+  and a rover rolls off. `World::other_legs` does it for the inside of bends. Check with
+  `cargo test -p tango_core land::` and the `ledges` example, which names the places.
 - `world/halls.rs` is a building to drive into: a `Hall` is a level slab with
   walls and a roof round it and a doorway the rover fits through. There are
   two: the depot and Ramsfold Works. To add another, list it in `island::halls`, furnish it in

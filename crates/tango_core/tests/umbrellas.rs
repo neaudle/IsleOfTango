@@ -203,6 +203,9 @@ fn a_dry_lens_under_one_and_a_wet_one_without() {
         game.people[p].met &= held;
         if held {
             until(&mut game, 40.0, "over the lens", &mut Vec::new(), |g| g.umbrellas.over_lens);
+        } else {
+            // Out where nobody is walking by to take pity on it.
+            game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
         }
         game.rover.glass = Default::default();
         for _ in 0..8 * 60 {

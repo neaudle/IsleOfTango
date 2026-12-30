@@ -26,6 +26,8 @@ cargo run -p tango_core --example cost
 cargo run -p tango_core --example power
 cargo run -p tango_core --example grades
 cargo run --release -p tango_core --example roads -- "Saddle Road"
+cargo run --release -p tango_core --example handling -- rash
+cargo run --release -p tango_core --example ledges
 ```
 
 [Examples](../crates/tango_core/examples) include a whole or cropped map
@@ -42,6 +44,11 @@ several places. Run it before and after adding anything to the simulation.
 the second pack. `grades` tables the steepest bank each drive climbs. `roads`
 tries front drive, back drive and the second drive on one road or on all of
 them. Run both after changing traction, tyres or a road's line.
+`handling` leans the rover flat out on every surface and slope, `corner` clips
+the depot's door, and `rash` makes 320 careless departures and lists the ones
+that went over, with what was near. `rash 27` tells one of them step by step.
+`ledges` lists every place by a road where the ground drops with no width at all.
+Run it after changing any rule that digs or banks the land.
 
 ## Captures
 
@@ -221,6 +228,8 @@ testing whether a player can actually reach or perform it.
   `at 5425.8 2426.6 262`, `engine full`, then observe 8 s at MAX. `at` stops the engine.
 - Inspect `panel` for what the blower, diff locks and dusk relay have been told in the
   rover's menu. Null is left to itself.
+- `motors N` makes the motors N times as strong (0.25 to 4) until `motors 1` or
+  the next load. It is never saved.
 - `battery PERCENT`, `heat C [auklet]`, `tip`, `mud V` (0–1) and `keepsakes`
   set conditions directly. For water recovery, place the rover in water
   with `at X Z` and inspect `flooded` and `drive_damp`. `bogged` tracks wheel spin.

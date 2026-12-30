@@ -48,6 +48,9 @@ const CLIMBABLE: f32 = 0.15;
 /// A steep edge lifts a wheel in no time at all. This is as much of that as
 /// the tyre passes on to the strut.
 const STEEPEST: f32 = 0.5;
+/// How much of a motion one contact of the body may take away in one step.
+/// Several can bear on the same corner at once.
+const SETTLES: f32 = 0.4;
 
 #[derive(Clone, Copy, Debug)]
 pub struct WheelSpec {
@@ -679,9 +682,23 @@ pub struct Drive {
     // Keep the converter off through cooldown, even across mode changes.
     #[serde(default)]
     tripped: bool,
+    // A tool's setting, never saved: how much stronger than their own the
+    // motors are, so 0 is as they come.
+    #[serde(skip)]
+    stronger: f32,
 }
 
 impl Drive {
+    /// How strong the motors are against what they should be, for trying a
+    /// change out. They run no hotter for it: it stands for a better motor,
+    /// not a harder-driven one.
+    pub fn strength(&self) -> f32 {
+        1.0 + self.stronger
+    }
+    pub fn set_strength(&mut self, times: f32) {
+        self.stronger = times.clamp(0.25, 4.0) - 1.0;
+    }
+
     pub fn cycle(&mut self) {
         self.mode = match self.mode {
             DriveMode::Crawl => DriveMode::Normal,
@@ -990,6 +1007,22 @@ impl Rover {
     pub fn heft(&self, p: Vec3) -> f32 {
         1.0 / (1.0 / self.spec.mass + (p - self.centre_of_mass()).length_squared() / self.spec.inertia().min_element())
     }
+    /// The same for a push one way only, along `n`.
+    fn heft_along(&self, p: Vec3, n: Vec3) -> f32 {
+        let arm = (p - self.centre_of_mass()).cross(n);
+        1.0 / (1.0 / self.spec.mass + arm.dot(self.turned_by(arm)))
+    }
+    /// What a hard surface does to a point of the body sliding over it: the
+    /// rub of it, for this grip and load. A step of friction may stop the
+    /// slide but never turn it round, or pinned against a post it would shake
+    /// itself harder and harder until it flew off.
+    fn rub(&self, p: Vec3, vt: Vec3, grip: f32, load: f32, dt: f32) -> Vec3 {
+        let speed = vt.length();
+        if speed < 1e-5 {
+            return Vec3::ZERO;
+        }
+        -vt * (grip * load / speed.max(0.25)).min(SETTLES * self.heft_along(p, vt / speed) / dt)
+    }
     /// How fast its turning changes under a twist of so much, rad/s².
     pub fn turned_by(&self, twist: Vec3) -> Vec3 {
         self.rot * (self.rot.inverse() * twist / self.spec.inertia())
@@ -1252,6 +1285,7 @@ impl Rover {
     pub(crate) fn step_on(&mut self, world: &mut crate::world::Terrain, input: &Controls, dt: f32, air: Air) {
         let sun = air.light;
         let spec = self.spec.clone();
+        let strength = self.drive.strength();
         // Up on blocks it stays where it is.
         let blocked = Controls { handbrake: true, throttle: 0.0, steer: 0.0, ..*input };
         let input = if spec.rolls() { input } else { &blocked };
@@ -1399,18 +1433,18 @@ impl Rover {
                 let shaft = shafts[usize::from(i >= 4)] / free_speed * geared;
                 let turn = self.drive.torque(self.throttle, shaft, manner.boost);
                 if turn * shaft >= 0.0 {
-                    spec.pull(i) * turn * through
+                    spec.pull(i) * turn * through * strength
                 } else if spec.gearbox != Gearbox::Fixed && !crawling && self.throttle * shaft > 0.0 {
                     // Turned faster than it can go in this gear, the motor
                     // holds back. The trailing axle's freewheels.
-                    if i < 4 { spec.pull(i) * turn * through } else { 0.0 }
+                    if i < 4 { spec.pull(i) * turn * through * strength } else { 0.0 }
                 } else {
                     // Against the way it is going: the brakes, on every wheel.
                     // A stronger motor comes with brakes to match.
                     braked = true;
                     let rel = w.spin / free_speed * if crawling { ratio } else { 1.0 };
                     let hold = self.drive.torque(self.throttle, rel, manner.boost);
-                    if hold * rel < 0.0 { spec.motor() * hold } else { 0.0 }
+                    if hold * rel < 0.0 { spec.motor() * hold * strength } else { 0.0 }
                 }
             } else {
                 -spec.drag_brake * spec.stall_torque * (w.spin / 5.0).clamp(-1.0, 1.0)
@@ -1505,7 +1539,7 @@ impl Rover {
             // Brakes make theirs out at the wheels.
             if ws.driven && !braked && (!parked || self.throttle.abs() > 0.02) && spec.stall_torque > 0.0 {
                 let share = if i < 4 && !spec.all_driven() { 0.5 } else { 1.0 };
-                let current = drive / spec.stall_torque / if i < 4 { ratio * spec.gearbox.keeps() * spec.reduction() } else { 1.0 };
+                let current = drive / (spec.stall_torque * strength) / if i < 4 { ratio * spec.gearbox.keeps() * spec.reduction() } else { 1.0 };
                 losses += 42.0 * share * current.powi(2) * manner.losses;
             }
             let shaft_w = if ws.driven { drive * w.spin } else { 0.0 };
@@ -1688,7 +1722,7 @@ impl Rover {
                             knock = knock.max(-vn);
                         }
                         let vt = v - n * vn;
-                        let rub = -vt * (ground.surface.grip() * 0.8 * load / vt.length().max(0.25));
+                        let rub = self.rub(p, vt, ground.surface.grip() * 0.8, load, dt);
                         let push = n * load + rub;
                         force += push;
                         torque += r.cross(push);
@@ -1739,7 +1773,8 @@ impl Rover {
             let r = self.rot * local;
             let v = self.vel + self.ang.cross(r);
             let vn = v.dot(n);
-            let load = (40_000.0 * depth - 900.0 * vn).clamp(0.0, spec.mass * GRAVITY * 25.0);
+            let damping = (2.0 * SETTLES * self.heft_along(self.pos + r, n) / dt).min(900.0);
+            let load = (40_000.0 * depth - damping * vn).clamp(0.0, spec.mass * GRAVITY * 25.0);
             if vn < -1.2 {
                 // A wheel against a wall takes the corner of the tub with it.
                 if -vn > knock {
@@ -1752,7 +1787,7 @@ impl Rover {
                 }
             }
             let vt = v - n * vn;
-            let rub = -vt * (0.5 * load / vt.length().max(0.25));
+            let rub = self.rub(self.pos + r, vt, 0.5, load, dt);
             let push = n * load + rub;
             force += push;
             torque += r.cross(push);

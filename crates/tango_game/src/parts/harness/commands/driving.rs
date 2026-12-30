@@ -81,6 +81,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             Ok(("The rover is on its side.".into(), 1.0))
         }
         "heat" => heat(play, cmd),
+        "motors" => motors(play, cmd),
         "creep" => creep(play, cmd),
         "drive" => drive(play, cmd),
         "pace" => pace(play, cmd),
@@ -103,6 +104,15 @@ fn heat(play: &mut Play, cmd: &Cmd) -> Reply {
         _ => play.game.rover.drive.heat_to(celsius),
     }
     Ok((format!("The drive is at {celsius:.0} C."), 0.2))
+}
+
+/// A tool: the motors this many times as strong as they should be, until the
+/// game is loaded again. `motors N`, and `motors 1` puts them back.
+fn motors(play: &mut Play, cmd: &Cmd) -> Reply {
+    let times = cmd.number(1).ok_or("motors needs how many times as strong, from 0.25 to 4")?;
+    let drive = &mut play.game.rover.drive;
+    drive.set_strength(times);
+    Ok((format!("The motors are {:.2} times as strong as they come.", drive.strength()), 0.2))
 }
 
 fn throttle(play: &mut Play, cmd: &Cmd) -> Reply {

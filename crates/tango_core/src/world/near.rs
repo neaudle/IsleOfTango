@@ -73,7 +73,7 @@ fn the_stretch_listed_is_the_nearest_there_is() {
     let pts: Vec<Vec3> = (0..120).map(|i| i as f32).map(|i| Vec3::new(300.0 + (i * 0.37).sin() * 40.0 + i, 0.0, 300.0 + (i * 0.37).cos() * 25.0)).collect();
     let reach = 35.0;
     let mut lines = Lines::default();
-    lines.lay(7, &pts, reach);
+    lines.lay(7, &pts, reach, 0.0);
     let far = |p: Vec2, i: usize| {
         let (a, b) = (pts[i].xz(), pts[i + 1].xz());
         p.distance(a + (b - a) * ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0))
@@ -91,8 +91,9 @@ pub(super) type Lines = Near<(u16, u16), 8>;
 
 impl Lines {
     /// Lay a line down. A square lists only the stretches of it that could
-    /// be the nearest to somewhere inside, out to `reach` from the line.
-    pub fn lay(&mut self, line: u16, pts: &[Vec3], reach: f32) {
+    /// be the nearest to somewhere inside, or no more than `slack` further
+    /// than that, out to `reach` from the line.
+    pub fn lay(&mut self, line: u16, pts: &[Vec3], reach: f32, slack: f32) {
         // From the middle of a square to its corner, and a little for rounding.
         let corner = Self::FINE * std::f32::consts::FRAC_1_SQRT_2 + 0.01;
         let mut found: BTreeMap<(usize, usize), Vec<(u16, f32)>> = BTreeMap::new();
@@ -109,7 +110,7 @@ impl Lines {
         }
         for ((z, x), stretches) in found {
             let nearest = stretches.iter().map(|s| s.1).fold(f32::MAX, f32::min);
-            for (i, _) in stretches.into_iter().filter(|s| s.1 <= nearest + corner * 2.0) {
+            for (i, _) in stretches.into_iter().filter(|s| s.1 <= nearest + corner * 2.0 + slack) {
                 self.put(x, z, (line, i));
             }
         }

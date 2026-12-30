@@ -50,6 +50,9 @@ const SHOULDER: f32 = 5.0;
 const BANK: f32 = 32.0;
 /// Anything with more than this to each side of its middle is a yard, m.
 const YARD: f32 = 3.0;
+/// Beside a road, stretches of it this much further off than the nearest no
+/// longer count for how high the ground is, m.
+const LEGS: f32 = 5.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Surface {
@@ -292,6 +295,8 @@ pub struct Road {
     pub worn: Vec<f32>,
     /// Holes and patches, by the stretch between two points they lie in.
     pub flaws: Vec<Vec<paving::Flaw>>,
+    /// Which way each of `pts` faces, square to where it is measured from.
+    across: Vec<Vec2>,
 }
 
 impl Road {
@@ -300,15 +305,23 @@ impl Road {
     /// corners, so a climbing road turns smoothly: square to the stretch,
     /// the inside of every steep bend would have a stair across it.
     fn height_beside(&self, seg: usize, p: Vec2) -> f32 {
-        let way = |i: usize| (self.pts[i + 1].xz() - self.pts[i].xz()).normalize_or_zero();
-        let here = way(seg);
-        let back = if seg > 0 { way(seg - 1) } else { here };
-        let on = if seg + 2 < self.pts.len() { way(seg + 1) } else { here };
         let (a, b) = (self.pts[seg], self.pts[seg + 1]);
-        let from = (p - a.xz()).dot((back + here).normalize_or(here)).max(0.0);
-        let left = (b.xz() - p).dot((here + on).normalize_or(here)).max(0.0);
+        let from = (p - a.xz()).dot(self.across[seg]).max(0.0);
+        let left = (b.xz() - p).dot(self.across[seg + 1]).max(0.0);
         mix(a.y, b.y, if from + left > 1e-4 { from / (from + left) } else { 0.5 })
     }
+
+    /// Which way each point of a line faces: along the line that halves its corner.
+    fn facing(pts: &[Vec3]) -> Vec<Vec2> {
+        let way = |i: usize| (pts[i + 1].xz() - pts[i].xz()).normalize_or_zero();
+        let last = pts.len() - 2;
+        (0..pts.len()).map(|i| (way(i.saturating_sub(1).min(last)) + way(i.min(last))).normalize_or(way(i.min(last)))).collect()
+    }
+}
+
+/// How far out the bank goes from a road this much above or below the land, m.
+fn bank(by: f32) -> f32 {
+    (by * 1.8).clamp(SHOULDER, BANK)
 }
 
 /// How a road is described before it is laid on the ground.
@@ -341,7 +354,7 @@ const FORD_RIM: f32 = 0.40;
 pub const GAUGE: f32 = 0.8;
 /// The farthest from its middle a burn still shapes the ground: a road's
 /// long ramps down to a ford.
-const BURN_REACH: f32 = 33.0;
+const BURN_REACH: f32 = 42.0;
 /// The farthest its own wild banks go.
 const BURN_BANKS: f32 = 18.0;
 
@@ -1005,12 +1018,13 @@ impl World {
         let pts: Vec<Vec3> = flat.iter().zip(&h).map(|(p, h)| Vec3::new(p.x, *h, p.y)).collect();
         landform::meet(&mut Arc::make_mut(&mut self.base)[..], &pts);
         let road = self.roads.len() as u16;
-        Arc::make_mut(&mut self.road_hash).lay(road, &pts, plan.half_width + BANK);
+        Arc::make_mut(&mut self.road_hash).lay(road, &pts, plan.half_width + BANK, LEGS);
         self.net = OnceLock::new();
         self.roads.push(Road {
             name: plan.name,
             kind: plan.kind,
             half_width: plan.half_width,
+            across: Road::facing(&pts),
             pts,
             worn: Vec::new(),
             flaws: Vec::new(),
@@ -1062,7 +1076,7 @@ impl World {
         self.skiff_away.store(away, Ordering::Relaxed);
     }
 
-    fn road_hits(&self, x: f32, z: f32, out: &mut [Option<RoadHit>; 3]) {
+    fn road_hits(&self, x: f32, z: f32, land: f32, out: &mut [Option<RoadHit>; 3]) {
         if !(0.0..WORLD_W).contains(&x) || !(0.0..WORLD_D).contains(&z) {
             return;
         }
@@ -1086,19 +1100,66 @@ impl World {
                 h: mix(a.y, b.y, t),
                 road: r as usize,
             };
-            // One best hit per road, up to three roads at a junction.
+            // One best hit per road, up to three roads at a junction: the
+            // three nearest, whatever order they come in.
+            let past = |o: &RoadHit| o.d - self.roads[o.road].half_width;
             let slot = out
                 .iter()
                 .position(|o| o.as_ref().is_some_and(|o| o.road == hit.road))
                 .or_else(|| out.iter().position(|o| o.is_none()));
-            if let Some(slot) = slot
-                && out[slot].as_ref().is_none_or(|o| hit.d < o.d)
+            if let Some(slot) = slot {
+                if out[slot].as_ref().is_none_or(|o| hit.d < o.d) {
+                    out[slot] = Some(hit);
+                }
+            } else if let Some(far) = out.iter_mut().flatten().max_by(|a, b| past(a).total_cmp(&past(b)))
+                && past(&hit) < past(far)
             {
-                out[slot] = Some(hit);
+                *far = hit;
             }
         }
+        let yard = out.iter().flatten().any(|o| self.roads[o.road].half_width > YARD);
         for hit in out.iter_mut().flatten() {
             hit.h = self.roads[hit.road].height_beside(hit.seg, p);
+            self.other_legs(p, (!yard).then_some(land), hit);
+        }
+    }
+
+    /// Inside a bend the nearest stretch of road is suddenly another one,
+    /// which may be metres higher. So beside the carriageway every stretch
+    /// counts for the height of the bank, by how nearly it is the nearest.
+    /// A stretch comes in at nothing, and none takes over all at once.
+    /// With `land`, how high the land is here, roads that cannot matter are
+    /// passed over. A yard goes by the height of every road near it.
+    fn other_legs(&self, p: Vec2, land: Option<f32>, hit: &mut RoadHit) {
+        let road = &self.roads[hit.road];
+        // The carriageway itself keeps its own height.
+        let clear = smoothstep(road.half_width, road.half_width + 1.5, hit.d);
+        if clear <= 0.0 {
+            return;
+        }
+        let near = || self.road_hash.at(p).iter().filter(|l| l.0 as usize == hit.road).map(|l| l.1 as usize);
+        // Most of the land by a road is out past the foot of any bank it
+        // could have here, whichever stretch it went by.
+        if let Some(land) = land {
+            let most = near().map(|s| (land - road.pts[s].y).abs().max((land - road.pts[s + 1].y).abs())).fold(0.0, f32::max);
+            if hit.d - road.half_width >= bank(most) {
+                return;
+            }
+        }
+        let (mut sum, mut all) = (0.0, 0.0);
+        let far = (hit.d + LEGS).powi(2);
+        for s in near() {
+            let (a, b) = (road.pts[s].xz(), road.pts[s + 1].xz());
+            let t = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+            let d = p.distance_squared(a + (b - a) * t);
+            if d < far {
+                let w = 1.0 - smoothstep(0.0, LEGS, d.sqrt() - hit.d);
+                sum += road.height_beside(s, p) * w;
+                all += w;
+            }
+        }
+        if all > 0.0 {
+            hit.h = mix(hit.h, sum / all, clear);
         }
     }
 
@@ -1107,7 +1168,7 @@ impl World {
     fn core(&self, x: f32, z: f32) -> Core {
         let b = self.base_at(x, z);
         let mut hits = [None, None, None];
-        self.road_hits(x, z, &mut hits);
+        self.road_hits(x, z, b, &mut hits);
         let (mut wsum, mut hsum, mut blend) = (0.0, 0.0, 0.0f32);
         // How much of a carriageway or its verge this is.
         let mut kept = 0.0f32;
@@ -1118,8 +1179,8 @@ impl World {
             // Deep cuts and high fills get long banks, never walls. A level
             // yard beside a climbing road eases into it at a grade that
             // wheels can manage.
-            let step = if hw > YARD { hits.iter().flatten().map(|o| (o.h - hit.h).abs()).fold(0.0, f32::max) } else { 0.0 };
-            let shoulder = ((b - hit.h).abs() * 1.8).max(step * 12.0).clamp(SHOULDER, BANK);
+            let step = if hw > YARD { hits.iter().flatten().map(|o| (o.h - hit.h).abs() * (1.0 - smoothstep(BANK * 0.4, BANK, o.d - self.roads[o.road].half_width))).fold(0.0, f32::max) } else { 0.0 };
+            let shoulder = bank((b - hit.h).abs()).max((step * 12.0).min(BANK));
             let t = 1.0 - smoothstep(hw, hw + shoulder, hit.d);
             let w = t * t + 1e-4;
             wsum += w;
@@ -1145,7 +1206,7 @@ impl World {
             let mut at_ford = (0.0, h);
             if let (true, Some(k)) = (kept > 0.0, (0..b.fords.len()).min_by(|&i, &j| b.fords[i].0.distance_squared(here).total_cmp(&b.fords[j].0.distance_squared(here)))) {
                 let out = b.fords[k].0.distance(here);
-                let near = kept * (1.0 - smoothstep(BURN_REACH, BURN_REACH + 9.0, out));
+                let near = kept * (1.0 - smoothstep(BURN_REACH - 9.0, BURN_REACH, out));
                 let level = b.ford_beds[k];
                 // The road comes down to the water and climbs away again
                 // at one steady grade until it is back on its own line.
@@ -1177,7 +1238,7 @@ impl World {
         }
         // Nobody digs up the road to put a house beside it.
         if on.is_none() {
-            h = self.plots.dug(Vec2::new(x, z), h);
+            h = self.plots.dug(Vec2::new(x, z), h, -rim);
         }
         let mut sinter = 0.0;
         if let Some(spring) = &self.spring {
@@ -1284,7 +1345,7 @@ impl World {
         }
         let pts: Vec<Vec3> = flat.iter().zip(&bed).map(|(p, h)| Vec3::new(p.x, *h, p.y)).collect();
         let burn = self.burns.len() as u16;
-        Arc::make_mut(&mut self.burn_hash).lay(burn, &pts, BURN_REACH);
+        Arc::make_mut(&mut self.burn_hash).lay(burn, &pts, BURN_REACH, 0.0);
         self.burns.push(Burn { name: plan.name, pts, ford, fords, ford_beds, spate: Arc::default() });
     }
 
@@ -1385,7 +1446,8 @@ impl World {
         let bare = 0.75 * smoothstep(0.16, 0.62, slope) + 0.25 * smoothstep(110.0, 300.0, core.h);
         // Big bare shoulders first, broken up by finer ribs.
         let rib = fbm(x / 13.0, z / 13.0, 3, self.seed ^ 33) + 0.35 * fbm(x / 85.0, z / 85.0, 2, self.seed ^ 34);
-        let clear = 1.0 - smoothstep(0.1, 0.35, core.blend);
+        // It thins out to nothing before any of the places that have none.
+        let clear = (1.0 - smoothstep(0.1, 0.35, core.blend)) * smoothstep(3.5, 4.5, core.h) * smoothstep(0.16, 0.2, slope).max(smoothstep(110.0, 118.0, core.h));
         cliff.max(smoothstep(-0.05, 0.05, rib - mix(0.62, 0.1, bare)) * clear)
     }
 

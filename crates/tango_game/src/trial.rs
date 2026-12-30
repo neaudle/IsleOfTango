@@ -45,6 +45,9 @@ pub const SHELVES: &[Shelf] = &[
         ("BATTERY 12%", "battery 12"), ("BATTERY FULL", "battery 100"), ("GENERATOR, LOW BATTERY", "kit generator; fuel 100; battery 12"), ("DRIVE AT 90 C", "heat 90"),
         ("CAKED IN MUD", "mud 1"), ("WASHED", "mud 0"), ("100 CREDIT", "credit 100"), ("KEEPSAKES", "keepsakes"),
     ] },
+    Shelf { name: "MOTOR STRENGTH", stays: true, things: &[
+        ("HALF", "motors 0.5"), ("STOCK, 1X", "motors 1"), ("1.5X", "motors 1.5"), ("2X", "motors 2"), ("3X", "motors 3"),
+    ] },
     Shelf { name: "BELOW THE STEEPEST PART OF", stays: false, things: &[
         ("SADDLE ROAD", "climb Saddle Road"), ("SPRING TRACK", "climb Spring Track"), ("TARN TRACK", "climb Tarn Track"),
         ("NECK TRACK", "climb Neck Track"), ("GOAT TRACK", "climb Goat Track"),

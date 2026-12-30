@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock};
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::events::PeopleEvent::{Bumped, Floored};
 use tango_core::game::{Event, Game};
-use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
+use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::ledger::Deed;
 use tango_core::people::{Act, Doing, Plan, Resident, Spot, balance};
@@ -228,4 +228,27 @@ fn whoever_lands_on_a_rover_settles_and_gets_off_it_once() {
             }
         }
     });
+}
+
+/// A big islander, lying across an upturned rover that weighs far less than
+/// they do, used to spin it like a top when all they meant was to lie still.
+#[test]
+fn somebody_lying_on_an_upturned_rover_does_not_set_it_spinning() {
+    let mut game = run_at("Bram", Surface::Asphalt, 0.0, 0.0, 6.5);
+    let mut down = 0;
+    for tick in 0..60 * 8 {
+        let throttle = if (tick / 90) % 2 == 0 { 1.0 } else { -1.0 };
+        game.tick(&Controls { throttle, steer: 1.0, ..Default::default() }, 1.0 / 60.0);
+        if !matches!(game.people[0].doing, Doing::Sprawled(_)) {
+            continue;
+        }
+        down += 1;
+        if down == 1 {
+            game.rover.rot = Quat::from_rotation_z(3.1) * game.rover.rot;
+        } else if down > 40 {
+            let spin = game.rover.ang.length();
+            assert!(spin < 20.0, "turning at {spin:.0} rad/s, {tick} ticks in");
+        }
+    }
+    assert!(down > 40, "Bram never went down");
 }

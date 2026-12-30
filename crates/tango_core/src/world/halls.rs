@@ -12,7 +12,7 @@
 //! Every one has the same rack for the driver's own parts (`game/shelves.rs`).
 
 use super::{Look, Obstacle, World};
-use crate::noise::mix;
+use crate::noise::{mix, smoothstep};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
 /// Half the width of the doorway and how high it is, m.
@@ -23,9 +23,10 @@ pub const SILL: f32 = 1.0;
 pub const THICK: f32 = 0.3;
 /// A drain is left round the outside, this wide and this deep, m.
 const DRAIN: Vec2 = Vec2::new(0.7, 0.25);
-/// How steeply the hill is cut back beyond that.
-const BANK: f32 = 0.9;
-const REACH: f32 = 9.0;
+/// How steeply the hill is cut back beyond that: gently enough to drive down
+/// by accident, and then steeper, to come out at the top of it.
+const BANK: f32 = 0.5;
+const REACH: f32 = 12.0;
 /// Each step of the parts rack: how far its middle is in from the foot of the
 /// roof, half how deep it is and how high, m.
 const RACK: [(f32, f32, f32); 2] = [(1.48, 0.22, 0.3), (0.96, 0.3, 0.62)];
@@ -113,13 +114,10 @@ impl Hall {
     /// The highest the ground is left standing here.
     pub(super) fn ceiling(&self, p: Vec2) -> f32 {
         let q = self.local(p);
-        if q.y > self.half.y {
-            // The yard side is kept flush.
-            let past = (q.abs() - self.half).max(Vec2::ZERO).length();
-            return if past > REACH { f32::MAX } else { self.floor - 0.03 + BANK * past };
-        }
-        let past = (q.abs() - self.half - DRAIN.x).max(Vec2::ZERO).length();
-        if past > REACH { f32::MAX } else { self.floor - DRAIN.y + BANK * past }
+        // The yard side is kept flush, and the drain runs out before it.
+        let drain = 1.0 - smoothstep(self.half.y - 2.0, self.half.y, q.y);
+        let past = (q.abs() - self.half - DRAIN.x * drain).max(Vec2::ZERO).length();
+        if past > REACH { f32::MAX } else { self.floor - mix(0.03, DRAIN.y, drain) + BANK * past + 0.12 * (past - 3.0).max(0.0).powi(2) }
     }
 
     /// Everything solid about it, and one `Look::Depot` that is the building

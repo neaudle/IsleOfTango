@@ -32,8 +32,15 @@ const STEEP: f32 = 1.3;
 /// Level ground kept beside a house and behind it, m.
 const APRON: Vec2 = Vec2::new(2.4, 1.2);
 /// How steeply the cut bank rises beyond that, and how far out it can reach, m.
+/// Past `STEEPENS` it gets steeper as it goes, so that it comes out at the top
+/// of any hill before it has to end.
 const BANK: f32 = 1.4;
-const REACH: f32 = 8.0;
+const REACH: f32 = 11.0;
+const STEEPENS: f32 = 4.0;
+/// The same of a bank down from the edge of a road.
+const VERGE: f32 = 1.6;
+/// The least step that has a side to it, m. A wheel rolls over less.
+const KERB: f32 = 0.1;
 /// What anybody can squeeze by a rail with, m.
 const SNUG: f32 = 0.28;
 /// Half the width of a trodden path, m.
@@ -111,7 +118,7 @@ impl Plot {
     /// The highest the ground is left standing here.
     fn ceiling(&self, p: Vec2) -> f32 {
         let past = (self.local(p).abs() - self.half - APRON).max(Vec2::ZERO).length();
-        if past > REACH { f32::MAX } else { self.floor - LIP + BANK * past }
+        if past > REACH { f32::MAX } else { self.floor - LIP + BANK * past + 0.25 * (past - STEEPENS).max(0.0).powi(2) }
     }
 
     /// The landing or the steps here, if they are here.
@@ -176,9 +183,11 @@ impl Plot {
         Some(Vec2::new(c * by.x + s * by.y, -s * by.x + c * by.y))
     }
 
-    /// The solid part of a porch: the landing, and the upper half of its steps.
+    /// The solid part of a porch or a doorstep: the landing, and the upper half
+    /// of its steps. A wheel meets the side of it as a kerb. Without one it
+    /// would be in under the boards before the floor threw it up again.
     pub fn boxes(&self) -> Vec<Obstacle> {
-        if !self.railed() {
+        if self.rise() < KERB {
             return Vec::new();
         }
         let solid = |top: f32, half: Vec2, z: f32, tint: u8| {
@@ -216,10 +225,13 @@ impl Plots {
         Plots { all, halls, near, ..Default::default() }
     }
 
-    /// The ground here once whatever is too high for a house has been dug away.
-    pub(super) fn dug(&self, p: Vec2, h: f32) -> f32 {
-        let h = self.halls.iter().fold(h, |h, hall| h.min(hall.ceiling(p)));
-        self.near.at(p).iter().fold(h, |h, &k| h.min(self.all[k as usize].ceiling(p)))
+    /// The ground here once whatever is too high for a house has been dug
+    /// away, this far from the edge of the nearest road. The digging starts
+    /// from nothing at the road, or that would be left standing on a wall.
+    pub(super) fn dug(&self, p: Vec2, h: f32, off_road: f32) -> f32 {
+        let low = self.halls.iter().fold(h, |h, hall| h.min(hall.ceiling(p)));
+        let low = self.near.at(p).iter().fold(low, |h, &k| h.min(self.all[k as usize].ceiling(p)));
+        low.max(h - VERGE * off_road.max(0.0))
     }
 
     /// The landing or the step somebody stands on here.

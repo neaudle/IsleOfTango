@@ -202,3 +202,24 @@ fn one_box_goes_on_in_place_of_the_other_and_is_kept() {
     assert_eq!(game.rover.spec.gearbox, Gearbox::Fixed);
     assert!(!game.kit.has(Fitting::Gearbox));
 }
+
+/// Trying stronger motors out changes how it goes, and nothing that is kept.
+#[test]
+fn the_motor_strength_dial_is_stock_until_turned_and_is_not_saved() {
+    let go = |times: Option<f32>| {
+        let mut game = bench(Surface::Gravel, 0.12, &[]);
+        if let Some(times) = times {
+            game.rover.drive.set_strength(times);
+        }
+        run(&mut game, GO, 6.0);
+        (game.rover.pos, kmh(&game))
+    };
+    let (stock, one, two, half) = (go(None), go(Some(1.0)), go(Some(2.0)), go(Some(0.5)));
+    assert_eq!(stock, one);
+    assert!(two.1 > stock.1 * 1.15 && half.1 < stock.1 * 0.8, "half {} stock {} double {}", half.1, stock.1, two.1);
+    let mut game = crate::new_game();
+    game.rover.drive.set_strength(3.0);
+    let mut later = crate::new_game();
+    later.load(&game.save()).unwrap();
+    assert_eq!(later.rover.drive.strength(), 1.0);
+}

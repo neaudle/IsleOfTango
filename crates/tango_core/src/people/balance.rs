@@ -807,17 +807,29 @@ fn sprawl(p: &mut Resident, b: &mut Body, world: &World, movers: &mut [&mut Rove
     // Landed, the fight goes out of it: they stop rocking and sit there.
     if touching && let Doing::Sprawled(t) = p.doing {
         let calm = 1.0 - (-(0.6 + 2.5 * t).min(6.0) * dt).exp();
-        for i in 0..7 {
-            // Sat on a machine they go where it goes, round and round if need
-            // be, and it has the hauling of them.
-            let Some(r) = seat.and_then(|which| movers.get_mut(which)) else {
-                b.vel[i] *= 1.0 - calm;
-                continue;
-            };
-            let hold = Vec3::new(b.at[i].x, b.at[PELVIS].y, b.at[i].z);
-            let change = (r.point_vel(hold) - b.vel[i]) * calm;
-            b.vel[i] += change;
-            r.shove(hold, -change * (m * SHARE[i] / dt));
+        // Sat on a machine they go where it goes, round and round if need
+        // be, and it has the hauling of them.
+        if let Some(r) = seat.and_then(|which| movers.get_mut(which)) {
+            let centre = r.centre_of_mass();
+            let (mut vel, mut ang) = (r.point_vel(centre), r.ang);
+            for i in 0..7 {
+                let hold = Vec3::new(b.at[i].x, b.at[PELVIS].y, b.at[i].z);
+                // They weigh more than it does. An arm's length out they
+                // could stop it and throw it back harder than it came, so
+                // each takes no more than a share of what is between them,
+                // after what the others have already done.
+                let (mi, heft) = (m * SHARE[i], r.heft(hold));
+                let change = (vel + ang.cross(hold - centre) - b.vel[i]) * calm.min(0.15 * heft / (mi + heft));
+                b.vel[i] += change;
+                let f = -change * (mi / dt);
+                vel += f / r.spec.mass * dt;
+                ang += r.turned_by((hold - centre).cross(f)) * dt;
+                r.shove(hold, f);
+            }
+        } else {
+            for v in &mut b.vel {
+                *v *= 1.0 - calm;
+            }
         }
     }
     let on = seat.and_then(|which| movers.get(which)).map_or(Vec3::ZERO, |r| {

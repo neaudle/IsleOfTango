@@ -86,8 +86,10 @@ fn everybody_keeps_their_own_day_without_the_rover() {
             assert!(game.world.ground(p.pos.x, p.pos.z).water.is_none(), "{} walked into the water at {}", p.name, p.at());
             for ob in game.world.obstacles_near(p.pos.x, p.pos.z) {
                 // A porch is under them when they come out, and the lowest of
-                // its steps can be stepped onto from beside them.
-                if ob.look == Look::Porch && ob.centre.y + ob.half.y < p.pos.y + 0.2 {
+                // its steps can be stepped onto from beside them. So can the
+                // whole of one too low to have rails.
+                let open = || game.world.plots.all.iter().min_by(|a, b| a.centre.distance(p.at()).total_cmp(&b.centre.distance(p.at()))).is_some_and(|plot| !plot.railed());
+                if ob.look == Look::Porch && (ob.centre.y + ob.half.y < p.pos.y + 0.2 || open()) {
                     continue;
                 }
                 let q = ob.to_local(Vec3::new(p.pos.x, ob.centre.y, p.pos.z)).abs();
