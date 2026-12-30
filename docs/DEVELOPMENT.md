@@ -92,11 +92,16 @@ from the island. After changing these, run
 and the next few frames against uninterrupted play.
 
 Include new mutable state in the snapshot. Rebuild derived caches and bind
-static names from island content on load. This format assumes the same build
-and registration order. Bump the header on incompatible content changes.
-Cross-build saves will need stable identifiers and migration for index references
-before that restriction can go away. It matters more now that players have a folder of islands:
-every bump of the header strands all of them as `OTHER VERSION`.
+static names from island content on load. Loose cargo can be added or
+reordered without bumping the save header. Keep each existing tag unique
+and attached to the same kind. Saved items retain their indices, so a
+resident holding a board keeps that exact board. New loose items follow
+them in stock order at their authored positions. Choose locations that
+are unlikely to be occupied on an existing island.
+
+Removing or renaming stock, adding items that start carried or fitted,
+and changing other indexed rosters still need explicit migration or a
+header bump. Every bump strands older islands as `OTHER VERSION`.
 
 [`shelf.rs`](../crates/tango_game/src/shelf.rs) is that folder, and `slots.rs` a file named on the
 command line. The menu is [`parts/menu/`](../crates/tango_game/src/parts/menu): `mod.rs` has its pages

@@ -78,8 +78,7 @@ pub struct Item {
     pub kind: ItemKind,
     /// This one thing's own name, whatever else joins the island. Empty for
     /// something made up on the spot.
-    #[serde(skip_deserializing)]
-    pub tag: &'static str,
+    pub tag: std::borrow::Cow<'static, str>,
     pub half: Vec3,
     pub mass: f32,
     pub pos: Vec3,
@@ -119,7 +118,7 @@ impl Item {
         let (half, mass) = kind.build();
         Item {
             kind,
-            tag: "",
+            tag: "".into(),
             half,
             mass,
             pos,
@@ -141,7 +140,7 @@ impl Item {
 
     /// The same thing, with a name of its own.
     pub fn tagged(mut self, tag: &'static str) -> Item {
-        self.tag = tag;
+        self.tag = tag.into();
         self
     }
 
