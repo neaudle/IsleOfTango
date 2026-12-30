@@ -11,7 +11,7 @@
 use crate::scene::srgb;
 use crate::rest::Settle;
 use bevy::prelude::*;
-use tango_core::rover::RoverSpec;
+use tango_core::rover::{Frame, RoverSpec};
 
 #[derive(Component)]
 pub struct RoverBody;
@@ -36,11 +36,21 @@ fn part(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, mesh: 
 pub(crate) mod crane;
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, setup).add_systems(Update, (sync, lights).in_set(crate::Stage::Show));
+    app.add_systems(Startup, build)
+        .add_systems(Update, (build.in_set(crate::Stage::Simulate).after(crate::play::simulate), (sync, lights).in_set(crate::Stage::Show)));
 }
 
-fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
+/// Put it together, and again from nothing whenever it has become something
+/// else: a part was fitted, or another game was opened.
+fn build(mut commands: Commands, play: Res<crate::Play>, mut drawn: Local<Option<Frame>>, old: Query<Entity, With<RoverBody>>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
     let spec: RoverSpec = play.game.rover.spec.clone();
+    if !old.is_empty() && *drawn == Some(spec.frame) {
+        return;
+    }
+    *drawn = Some(spec.frame);
+    for body in &old {
+        commands.entity(body).despawn();
+    }
     let teal = paint(&mut materials, 0x2c8a86, 0.55, 0.0);
     let cream = paint(&mut materials, 0xe6dcc3, 0.6, 0.0);
     let olive = paint(&mut materials, 0x4b5340, 0.75, 0.3);
@@ -178,7 +188,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
                     .spawn((
                         Mesh3d(bolt.clone()),
                         MeshMaterial3d(olive.clone()),
-                        Transform::from_xyz(w.attach.x.signum() * 0.05, a.cos() * r * 0.3, a.sin() * r * 0.3).with_rotation(Quat::from_rotation_x(a)),
+                        Transform::from_xyz(w.attach.x.signum() * spec.tyre_half() * 0.84, a.cos() * r * 0.3, a.sin() * r * 0.3).with_rotation(Quat::from_rotation_x(a)),
                     ))
                     .id(),
             );

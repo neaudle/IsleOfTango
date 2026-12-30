@@ -19,6 +19,23 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             Some(Ok(("The rover wears every keepsake.".into(), 0.2)))
         }
         "mud" => Some(mud(play, cmd)),
+        // In the depot's bay, with the parts sheet up.
+        "bay" => {
+            super::hands_off(play);
+            let game = &mut play.game;
+            let (at, heading) = game.world.plots.halls.first().map(|h| (h.out(tango_core::glam::Vec2::new(0.0, 0.6)), std::f32::consts::PI - h.yaw))?;
+            game.place_rover(at, heading);
+            game.tick(&Default::default(), 0.25);
+            Some(Ok(("In the depot's bay.".into(), 1.0)))
+        }
+        // `rig front-shafts hot-motor` fits those for nothing, `rig` none.
+        "rig" => {
+            let parts: Option<Vec<_>> = cmd.words[1..].iter().map(|k| tango_core::kit::part(k)).collect();
+            Some(parts.ok_or("rig [front-shafts] [balloon-tyres] [long-rails] [hot-motor]".into()).map(|parts| {
+                play.game.rig(&parts);
+                (format!("Fitted: {}.", cmd.rest), 1.0)
+            }))
+        }
         // So much in the depot's stores book.
         "credit" => Some(cmd.number(1).ok_or("credit needs an amount".into()).map(|n| {
             play.game.stores.credit = n.max(0.0) as u32;

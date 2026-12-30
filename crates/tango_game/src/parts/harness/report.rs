@@ -74,7 +74,9 @@ fn map(play: &Play) -> Value {
 
 /// The stores book.
 fn stores(play: &Play) -> Value {
-    json!({"credit": play.game.stores.credit})
+    let game = &play.game;
+    let fitted: Vec<_> = tango_core::kit::PARTS.iter().filter(|p| game.parts.has(p)).map(|p| p.key).collect();
+    json!({"credit": game.stores.credit, "fitted": fitted, "in_bay": game.in_bay(), "kg": game.rover.spec.mass})
 }
 
 pub fn state(play: &Play) -> Value {

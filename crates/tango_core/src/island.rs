@@ -775,7 +775,7 @@ fn places() -> Vec<Place> {
             kind: PlaceKind::Shore,
             pos: SOUND_HEAD,
             radius: 14.0,
-            note: "The head of the Long Sound. Ice came down off the volcano, cut this as deep as the mountain is high, and let the sea in when it left. It is always quieter here than on the other side of the pass. Whoever put up the charging post runs it off the stream, and there are roofs up the valley side behind it. A dirt track goes on round the shore to Gannet Neck, and it is too steep for front wheels alone.",
+            note: "The head of the Long Sound. Ice came down off the volcano, cut this as deep as the mountain is high, and let the sea in when it left. It is always quieter here than on the other side of the pass. Whoever put up the charging post runs it off the stream, and there are roofs up the valley side behind it. A dirt track goes on round the shore to Gannet Neck, and it is steep and loose: easier with all four wheels pulling.",
             charger: true,
         },
         place(

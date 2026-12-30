@@ -38,7 +38,10 @@ impl Game {
 
     /// What somebody is saying this moment to the rover itself.
     pub fn aside(&self, i: usize) -> Option<Aside> {
-        self.telling(i).map(|(pay, t, lasts)| Aside { words: format!("That's {pay} in the stores book for you."), icons: vec![Icon::Depot, Icon::Heart], t, lasts })
+        self.telling(i).map(|(pay, t, lasts)| {
+            let more = self.brought_within_reach(pay).map(|p| format!(" The depot would fit {} for that.", p.name.to_lowercase())).unwrap_or_default();
+            Aside { words: format!("That's {pay} in the stores book for you.{more}"), icons: vec![Icon::Depot, Icon::Heart], t, lasts }
+        })
     }
 
     /// What somebody is saying this moment, in pictures.

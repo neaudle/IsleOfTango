@@ -121,7 +121,7 @@ enum Place {
 fn place(play: &Play) -> Place {
     match play.panel {
         Panel::Map => Place::Map,
-        Panel::Menu => Place::Sheet,
+        Panel::Menu | Panel::Bay => Place::Sheet,
         Panel::None if play.paused => Place::Paused,
         Panel::None => match play.cam {
             CamMode::Cinema => Place::Cinema,
@@ -242,6 +242,7 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
         Btn::Right if play.mouse_arm => Act::Key(KeyX),
         Btn::Up => Act::Key(KeyH),
         Btn::Down if play.game.rover.tipped() || play.game.rover.flooded => Act::Key(Backspace),
+        Btn::Down if play.game.in_bay() && play.game.towing().is_none() => Act::Key(KeyB),
         Btn::Down => Act::Key(Enter),
         Btn::Left => Act::Key(KeyV),
         Btn::Right => Act::Key(Tab),

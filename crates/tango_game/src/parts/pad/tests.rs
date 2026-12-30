@@ -275,8 +275,10 @@ fn menu_controls() -> (impl Fn(&mut App), impl Fn(&mut App, Btn)) {
         };
         let _ = ctx.run(input, |ctx| {
             // Closed menus must lose focus between visits, as they do in play.
-            if session.panel == Panel::Menu {
-                crate::hud::panels(ctx, &mut session);
+            match session.panel {
+                Panel::Menu => crate::hud::panels(ctx, &mut session),
+                Panel::Bay => crate::hud::bay(ctx, &mut session),
+                _ => {}
             }
         });
     };
@@ -456,4 +458,38 @@ fn walk_the_menu_to_a_button_and_press_it() {
     push(&mut app, Btn::Down);
     push(&mut app, Btn::A);
     assert!(play(&app).storage_error.is_some() && play(&app).panel == Panel::Menu);
+}
+
+#[test]
+fn work_down_the_parts_sheet_in_the_depot_and_drive_out() {
+    let mut app = driving_desk();
+    let (shown, push) = menu_controls();
+    {
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let hall = game.world.plots.halls[0];
+        game.place_rover(hall.out(tango_core::glam::Vec2::new(0.6, 1.5)), 0.0);
+        game.stores.credit = 11;
+    }
+    for _ in 0..60 { app.update(); }
+    push(&mut app, Btn::Down);
+    assert!(play(&app).panel == Panel::Bay);
+    for _ in 0..3 { shown(&mut app); }
+    // The hand starts on the first part, and stays put while the rover hops.
+    for b in [Btn::A, Btn::Down, Btn::A] {
+        push(&mut app, b);
+    }
+    let p = play(&app);
+    assert!(p.panel == Panel::Bay, "the hop off the jack shut the sheet");
+    let on: Vec<_> = tango_core::kit::PARTS.iter().map(|part| p.game.parts.has(part)).collect();
+    assert_eq!((on, p.game.stores.credit), (vec![true, true, false, false], 0));
+    // Again takes it off, for what it cost.
+    push(&mut app, Btn::A);
+    assert_eq!(play(&app).game.stores.credit, 5);
+    with(&mut app, 30, |raw| raw.rt = 1.0);
+    assert_eq!(play(&app).held.throttle, 0.0, "nobody is driving");
+    with(&mut app, 2, |raw| raw.rt = 0.0);
+    push(&mut app, Btn::B);
+    assert!(play(&app).panel == Panel::None);
+    with(&mut app, 60, |raw| raw.rt = 0.6);
+    assert!(play(&app).game.rover.speed() > 0.5);
 }

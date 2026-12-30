@@ -13,6 +13,8 @@ pub struct Rig {
     pub yaw: f32,
     handoff: Handoff,
     pub focus: Vec3,
+    /// Round, up and out from the rover while it is worked on in a bay.
+    bay: Option<Vec3>,
     /// Where the ferry had the rover last frame, and which way round.
     rode: Option<(Vec3, f32)>,
     pub free_eye: Vec3,
@@ -27,6 +29,7 @@ impl Rig {
             yaw: rover.heading(),
             handoff: Handoff::default(),
             focus: rover.pos,
+            bay: None,
             rode: None,
             free_eye: rover.pos + Vec3::new(0.0, 3.0, 6.0),
             free_yaw: 0.0,
@@ -189,12 +192,36 @@ pub(crate) fn place(
     }
     rig.focus = rig.focus.lerp(want, snap);
 
+    if play.panel != crate::Panel::Bay {
+        rig.bay = None;
+    }
     let toward = |eye: Vec3, look: Vec3| Transform::from_translation(eye).looking_at(look, Vec3::Y);
     let (mut to, look) = if let Some(shot) = play.shot {
         fov = shot.fov;
         (toward(shot.eye, shot.target), shot.target)
     } else {
         match play.cam {
+            CamMode::Chase if play.panel == crate::Panel::Bay => {
+                // Round the rover to the end a part goes on, from outside the
+                // sheet: it is up on the right of the picture.
+                use tango_core::kit::Slot;
+                let (round, pitch, far) = match play.bay.at {
+                    Some(Slot::FrontAxle) => (2.9, 0.02, 1.15),
+                    Some(Slot::Tyres) => (2.1, 0.3, 1.6),
+                    Some(Slot::Motor) => (0.45, 0.18, 1.3),
+                    Some(Slot::Rails) | None => (1.2, 0.42, 1.8),
+                };
+                let want = Vec3::new(round, pitch, far);
+                let was = rig.bay.unwrap_or(want);
+                let view = was.lerp(want, 1.0 - (-5.0 * dt).exp());
+                rig.bay = Some(view);
+                let yaw = heading + view.x;
+                let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
+                let right = Vec3::new(yaw.cos(), 0.0, yaw.sin());
+                let look = at + right * view.z * 0.34;
+                let eye = look + back * view.z * view.y.cos() + Vec3::Y * view.z * view.y.sin();
+                (toward(eye, look), look)
+            }
             CamMode::Chase => {
                 rig.handoff.take_over(&mut play.chase);
                 let (orbit, distance, close) = play.chase.framing();

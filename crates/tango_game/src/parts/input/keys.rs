@@ -34,11 +34,11 @@ const NAMES: &[(KeyCode, &str)] = {
 };
 
 /// The controls that can be moved, by the keys they are on to begin with.
-pub(crate) const CONTROLS: [KeyCode; 26] = {
+pub(crate) const CONTROLS: [KeyCode; 27] = {
     use KeyCode::*;
     [
         KeyW, KeyA, KeyS, KeyD, ShiftLeft, ControlLeft, Space, KeyH, KeyQ, KeyR, KeyF, KeyZ, KeyX,
-        Backspace, Enter, KeyV, KeyC, KeyJ, KeyK, KeyI, KeyN, KeyM, Tab, KeyP, F6, F9,
+        Backspace, Enter, KeyV, KeyC, KeyJ, KeyK, KeyI, KeyN, KeyM, Tab, KeyP, F6, F9, KeyB,
     ]
 };
 

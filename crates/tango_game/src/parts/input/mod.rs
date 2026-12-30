@@ -267,8 +267,12 @@ fn turn_pages(play: &mut Play, desk: &Desk) {
                 Panel::None => (play.panel, play.paused) = (Panel::Menu, true),
                 Panel::Menu => play.back(),
                 Panel::Map => (play.panel, play.paused) = (Panel::None, false),
+                Panel::Bay => play.toggle_bay(),
             }
         }
+    }
+    if desk.tapped(KeyCode::KeyB) {
+        play.toggle_bay();
     }
     if desk.tapped(KeyCode::KeyP) {
         play.paused = !play.paused;

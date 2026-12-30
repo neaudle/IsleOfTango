@@ -9,6 +9,7 @@
 //! Each one draws itself from a file of its own.
 
 mod banner;
+mod bay;
 mod card;
 mod chomp;
 mod glass;
@@ -22,6 +23,7 @@ mod speech;
 mod cinema;
 mod waiting;
 
+pub use bay::{Bay, bay};
 pub use signal::Supply;
 
 use card::closer;
@@ -174,9 +176,11 @@ fn draw(
         *placement = Default::default();
     }
     passing(ctx, &play);
+    bay::hint(ctx, &play);
     sheets.start(&play.game.world);
     match play.panel {
         Panel::Menu => panels(ctx, &mut play),
+        Panel::Bay => bay(ctx, &mut play),
         Panel::Map => map_panel(ctx, &mut play, &mut sheets),
         Panel::None if mini => mini_map(ctx, &play, &mut sheets),
         Panel::None => {}

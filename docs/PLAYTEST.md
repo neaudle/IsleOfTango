@@ -24,8 +24,6 @@ cargo run -p tango_core --example lead -- 0
 cargo run -p tango_core --example story
 cargo run -p tango_core --example same -- 120 > before.txt
 cargo run -p tango_core --example cost
-cargo run -p tango_core --example power
-cargo run -p tango_core --example grades
 cargo run --release -p tango_core --example roads -- "Saddle Road"
 cargo run --release -p tango_core --example handling -- rash
 cargo run --release -p tango_core --example ledges
@@ -42,7 +40,7 @@ moving their code: equal output means those scenes played out the same. It
 counts the activities that came up, so check that yours is among them. `cost`
 times making the island, asking about the ground and a minute of play in
 several places. Run it before and after adding anything to the simulation.
-`roads` tries the rover as it is and with all four wheels driven on one road or
+`roads` tries the rover as it is and with several sets of parts (`BUILDS`) on one road or
 on all of them. Run it after changing traction, tyres or a road's line.
 `handling` leans the rover flat out on every surface and slope, `corner` clips
 the depot's door, and `rash` makes 320 careless departures and lists the ones
@@ -176,6 +174,10 @@ testing whether a player can actually reach or perform it.
 
 - `load KIND` puts loose cargo on the rack.
 - `credit N` sets what is in the stores book. To see a job paid, bring one with `run`.
+- `bay` parks in the depot's workshop, where `pad tap down` or the B key opens the
+  parts sheet. `rig KEY...` puts exactly those parts on for nothing, anywhere, and
+  `rig` alone takes everything off. Keys are in `kit.rs`. `stores` in the state says
+  what is fitted, what it weighs and whether the rover is in a bay.
 - Inspect `rail` for how well the converter is feeding the camera and lamps, and
   `counted_kmh` for the speed the wheels count.
 - `motors N` makes the motors N times as strong (0.25 to 4) until `motors 1` or

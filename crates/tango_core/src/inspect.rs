@@ -524,7 +524,11 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 card.now.push("The lens wants a wipe.".into());
             }
             if game.stores.credit > 0 {
-                card.now.push(format!("{} to its name in the depot's stores book.", game.stores.credit));
+                card.now.push(format!("{} to its name in the depot's stores book. Park in the hall there to have parts fitted.", game.stores.credit));
+            }
+            let fitted = game.parts.names();
+            if !fitted.is_empty() {
+                card.now.push(format!("Fitted: {}.", fitted.join(", ")));
             }
             let wear = &game.wear;
             if let Some(grime) = wear.grime() {

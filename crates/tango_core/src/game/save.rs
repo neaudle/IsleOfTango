@@ -161,6 +161,9 @@ impl Game {
             places: self.load_exploration(&save.exploration),
             holes: Map::same(0),
         };
+        // What it is made of comes first: the crane and the deck stand on it.
+        self.parts = save.sections.parts.clone();
+        self.assemble();
         self.load_machine(save.machine);
         self.load_cargo(fresh, &save.cargo, &now);
         self.load_community(&save.community, &now, &residents);
@@ -171,6 +174,7 @@ impl Game {
         now.holes = self.load_walls(save.walls, &now);
         let surveyed = !save.sections.ledger.last.is_empty();
         save.sections.load(self, &now);
+        self.stores.credit = self.stores.credit.saturating_add(self.parts.retire());
         self.hitch.restore(&self.items);
         self.owe();
         // Only the state of charge carries over from a bigger starter.

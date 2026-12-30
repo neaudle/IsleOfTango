@@ -35,6 +35,8 @@ pub enum Panel {
     None,
     Map,
     Menu,
+    /// Working on the rover in a workshop (`hud/bay.rs`).
+    Bay,
 }
 
 /// What the menu is open at.
@@ -96,6 +98,7 @@ pub struct Play {
     pub banner: Option<(String, f32)>,
     /// A pin dropped on the map to steer by.
     pub pin: Option<Vec2>,
+    pub bay: hud::Bay,
     /// Which part of the map is open.
     pub chart: hud::Chart,
     pub minimap: bool,
@@ -168,6 +171,7 @@ impl Play {
             wait: Default::default(),
             banner: None,
             pin: None,
+            bay: Default::default(),
             chart: Default::default(),
             minimap: false,
             gps: false,
@@ -208,6 +212,17 @@ impl Play {
     /// The driver has the rover's controls in hand, and can see where it goes.
     pub fn at_the_wheel(&self) -> bool {
         self.panel == Panel::None && !self.paused && !self.title && matches!(self.cam, CamMode::Chase | CamMode::Mount)
+    }
+
+    /// Get to work on the rover, if it stands where that can be done, or
+    /// back in the seat.
+    pub fn toggle_bay(&mut self) {
+        if self.panel == Panel::Bay {
+            self.panel = Panel::None;
+        } else if self.at_the_wheel() && self.game.in_bay() {
+            (self.panel, self.cam, self.look) = (Panel::Bay, CamMode::Chase, None);
+            self.held = Controls::default();
+        }
     }
 
     pub fn toggle_minimap(&mut self) {
@@ -537,7 +552,7 @@ pub fn plugin(app: &mut App) {
     app.add_systems(Update, (simulate.in_set(Stage::Simulate), fill_the_screen.in_set(Stage::Show), leave.after(crate::harness::capture).in_set(Stage::Report)));
 }
 
-fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
+pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     let dt = play.fixed_dt.unwrap_or(play.frame_dt);
     play.age += dt;
     if play.panel != Panel::Menu { play.page = Page::Top; }

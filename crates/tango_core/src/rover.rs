@@ -56,6 +56,8 @@ pub struct WheelSpec {
 
 #[derive(Clone, Debug)]
 pub struct RoverSpec {
+    /// What all of the below was worked out from.
+    pub frame: Frame,
     pub mass: f32,
     /// Balance point relative to the fixed chassis origin, in local metres.
     pub balance: Vec3,
@@ -97,19 +99,29 @@ pub struct Frame {
     pub track: f32,
     /// Whether the motor turns the front pair, and the back pair.
     pub driven: [bool; 2],
+    /// Half the height and half the width of a tyre, m.
+    pub tyre: [f32; 2],
+    /// The motor's torque and its top speed, against the first one's.
+    pub pull: f32,
+    pub speed: f32,
 }
 
 impl Default for Frame {
     /// The back pair drives. Pulling away, going uphill and a load on the
     /// deck all press it harder onto the road.
     fn default() -> Frame {
-        Frame { length: 0.70, wheelbase: 0.44, track: 0.54, driven: [false, true] }
+        Frame { length: 0.70, wheelbase: 0.44, track: 0.54, driven: [false, true], tyre: [0.13, 0.06], pull: 1.0, speed: 1.0 }
     }
 }
 
 impl RoverSpec {
     /// What the starter weighs, kg.
     pub(crate) const STOCK_KG: f32 = 26.0;
+    /// And of what can be changed on it: a second differential and its shafts,
+    /// the four tyres it has, and the motor.
+    const SHAFTS_KG: f32 = 2.4;
+    const TYRES_KG: f32 = 4.0;
+    const MOTOR_KG: f32 = 3.6;
 
     /// Optical centre of the wide-angle lens on the right cheek, in the
     /// rover's own frame.
@@ -134,8 +146,16 @@ impl RoverSpec {
             steers: front,
             driven: frame.driven[!front as usize],
         };
+        let stock = Frame::default();
+        let [radius, half] = frame.tyre;
+        // Against the first one: how much rubber there is, and how hard it is
+        // to get turning.
+        let rubber = radius * half / (stock.tyre[0] * stock.tyre[1]);
+        let round = radius / stock.tyre[0];
+        let shafts = if frame.driven[0] { Self::SHAFTS_KG } else { 0.0 };
         RoverSpec {
-            mass: Self::STOCK_KG * (0.6 + 0.4 * frame.length / Frame::default().length),
+            frame: *frame,
+            mass: Self::STOCK_KG * (0.6 + 0.4 * frame.length / stock.length) + shafts + Self::TYRES_KG * (rubber - 1.0) + Self::MOTOR_KG * (frame.pull - 1.0),
             // The wheels, the axles and the battery between the rails are the
             // heavy things, and hang below the deck.
             balance: Vec3::new(0.0, -0.03, 0.0),
@@ -146,16 +166,16 @@ impl RoverSpec {
             body_offset: Vec3::ZERO,
             wheels: vec![wheel(-1.0, true), wheel(1.0, true), wheel(-1.0, false), wheel(1.0, false)],
             matting: false,
-            wheel_radius: 0.13,
-            wheel_inertia: 0.017,
+            wheel_radius: radius,
+            wheel_inertia: 0.017 * rubber * round * round,
             strut: 0.10,
             travel: 0.09,
             spring: 2100.0,
             damper: 115.0,
             // Four tenths more pull at the road than the first one had, once
             // the bigger wheel is allowed for.
-            stall_torque: 3.4 * 1.4 * 0.13 / 0.11,
-            free_speed: 66.0,
+            stall_torque: 3.4 * 1.4 * 0.13 / 0.11 * frame.pull,
+            free_speed: 66.0 * frame.speed,
             drag_brake: 0.45,
             max_steer: 0.62,
             battery_wh: power::OWN_WH,
@@ -189,7 +209,7 @@ impl RoverSpec {
 
     /// Allow for the bulge of the loaded sidewall.
     pub fn tyre_half(&self) -> f32 {
-        0.06
+        self.frame.tyre[1]
     }
 
     pub fn inertia(&self) -> Vec3 {

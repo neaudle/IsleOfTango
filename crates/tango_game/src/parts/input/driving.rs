@@ -98,8 +98,9 @@ const GENTLY: f32 = 0.2;
 
 /// What is held down for as long as it is wanted.
 fn pedals(play: &mut Play, desk: &Desk, working: bool) {
-    // On the open map the driving keys are the map's.
-    if play.paused || play.panel == Panel::Map {
+    // On the open map the driving keys are the map's, and nobody drives a
+    // rover that is up on the jack.
+    if play.paused || matches!(play.panel, Panel::Map | Panel::Bay) {
         play.held = Controls::default();
         return;
     }

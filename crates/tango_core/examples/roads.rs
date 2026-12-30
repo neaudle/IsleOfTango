@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Which roads a rover can drive end to end by itself, both ways, as it comes
-//! and with all four wheels driven.
+//! and with some of the parts there are for it (`BUILDS`).
 //!
 //! cargo run --release --offline -p tango_core --example roads -- [road] [from m] [length m]
 //!
@@ -12,8 +12,11 @@
 use std::sync::Arc;
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
+use tango_core::kit;
 use tango_core::weather::Sky;
 use tango_core::world::World;
+
+const BUILDS: &[&[&str]] = &[&[], &["front-shafts"], &["balloon-tyres"], &["front-shafts", "balloon-tyres"]];
 
 fn main() {
     let world = Arc::new(World::new(42));
@@ -45,13 +48,13 @@ fn main() {
                 }
             }
             for back in [false, true] {
-                for turns in ["stock", "all four"] {
+                for &build in BUILDS {
                     let world = world.clone();
                     let mut path = cut.clone();
                     if back {
                         path.reverse();
                     }
-                    runs.push(scope.spawn(move || drive(world, road.name, path, back, turns)));
+                    runs.push(scope.spawn(move || drive(world, road.name, path, back, build)));
                 }
             }
         }
@@ -61,14 +64,12 @@ fn main() {
     });
 }
 
-fn drive(world: Arc<World>, name: &str, path: Vec<Vec2>, back: bool, turns: &str) -> String {
+fn drive(world: Arc<World>, name: &str, path: Vec<Vec2>, back: bool, build: &[&str]) -> String {
     let d = path[3] - path[0];
     let mut game = Game::in_world(world, path[1], d.x.atan2(-d.y));
     game.force_sky(Some(Sky::FAIR));
     game.truck = None;
-    if turns == "all four" {
-        game.rover.spec.wheels.iter_mut().for_each(|w| w.driven = true);
-    }
+    game.rig(&build.iter().map(|k| kit::part(k).unwrap()).collect::<Vec<_>>());
     let long: f32 = path.windows(2).map(|p| p[0].distance(p[1])).sum();
     let mut driver = Driver::along(path, 3.0);
     let (mut t, mut still, mut spun) = (0.0, 0.0, 0.0);
@@ -85,8 +86,9 @@ fn drive(world: Arc<World>, name: &str, path: Vec<Vec2>, back: bool, turns: &str
     let here = game.rover.pos;
     let beside: Vec<_> = game.items.iter().filter(|i| i.pos.distance(here) < 2.0).map(|i| i.tag.to_string()).collect();
     format!(
-        "{name:<14} {} {turns:<8} {} {:>4.0} of {long:.0} m in {t:.0} s, spinning {spun:.0} s, at {:.0}, pitch {:.2}, on {:?} {}",
+        "{name:<14} {} {:<26} {} {:>4.0} of {long:.0} m in {t:.0} s, spinning {spun:.0} s, at {:.0}, pitch {:.2}, on {:?} {}",
         if back { "back" } else { "out " },
+        build.join(" "),
         if driver.arrived() { "ok   " } else { "STUCK" },
         game.rover.odometer,
         here.xz(),

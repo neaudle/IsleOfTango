@@ -10,18 +10,27 @@ the session, input, cameras, interface, rendering and playtest harness.
 Test physical and world rules in the core. Check input paths and visible
 results in the game.
 
-There is one rover, `RoverSpec::starter()`: Chompy on the nose of an open ladder frame.
-It is made from a `Frame` (length, wheelbase, track and which pairs are driven) by
+The rover starts as `RoverSpec::starter()`: Chompy on the nose of an open ladder frame.
+It is made from a `Frame` (length, wheelbase, track, tyres, motor and which pairs are driven) by
 `RoverSpec::on(&frame)`, and `chassis_view.rs` draws whatever that comes to. A longer frame
-or a second driven pair is another `Frame`, not another rover. Nothing can be fitted or
-bought yet, so nothing may ask for a part. Take sizes from `RoverSpec` (`hull`, `over_lid`,
+or a second driven pair is another `Frame`, not another rover. Take sizes from `RoverSpec` (`hull`, `over_lid`,
 `body_half`, `tyre_half()`), not from numbers of your own.
+
+[`kit.rs`](../crates/tango_core/src/kit.rs) holds the parts. A part changes the `Frame` and
+has no rule of its own anywhere: add a row to `PARTS`, and if the frame cannot say what it
+does yet, teach `Frame` and `RoverSpec::on` first. The depot signs parts out against stores
+credit and takes them back for the same, in either hall's bay (`Game::in_bay`), one to a
+`Slot`. `Game::fit` and `take_off` are for play; `Game::rig` is for tools and tests. Every
+combination has to drive and has to be drawn, and tests go through all of them:
+`cargo test -p tango_core --test all -- kit::` and the `chassis_view` tests. Nothing in the
+world may need a part: a part makes a road easier, or a short cut possible.
+The rover can change at any moment, so read `rover.spec` each time and keep no copy.
 
 The pedal asks for a speed, and the motor gives all it has until the rover is doing it.
 There are no modes. Boost is `rover.drive.boost`, true only while its key is held. It heats
 the drive, is never saved and is not in `Controls`.
 
-One motor turns the back pair through an open differential, so the wheel with least grip
+As it starts, one motor turns the back pair through an open differential, so the wheel with least grip
 limits both. The motor eases off before those wheels lose their sideways hold, except bogged
 down, when they dig, and in boost, when the tail may swing. Do not assume the rover can
 climb what four driven wheels can: every made road must suit it. Run the `roads` example
@@ -187,7 +196,7 @@ before editing generated registrations.
   `cargo test -p tango_core --test all -- drops::`.
 - `game/stores.rs` is the stores book. `pay` works out what a posted job is
   worth from how far, how high and how awkward it is, and the card shows the
-  same figure. There is nothing to spend it on at present.
+  same figure. It is spent on parts (`kit.rs`).
   Check with `cargo test -p tango_core stores::`.
 - The sea rises and falls (`tide.rs`). `World::water_level` is where it stands
   now. Anything built, planted or walked to must use `high_water` or `dry`,
@@ -314,8 +323,8 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   `game/save/machine.rs` puts old saves on a road. A road pulls the hillside toward itself (`meet`), so give its
   line in `roads` a height near the land's and expect the ground beside it to
   move a little. After a change run `cargo test -p tango_core island::` and
-  drive the road with the `roads` example. The Neck Track is meant to need the
-  second drive.
+  drive the road with the `roads` example. The steep tracks are where
+  the front shafts earn their keep.
 - What grows where comes from `World::habitat` in `world/cover.rs`: water
   running downhill, shelter from the west wind, height and slope. Read it
   for anything that depends on bog, meadow, heath, fell or wood; do not

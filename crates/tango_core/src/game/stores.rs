@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The stores book. Work off the job boards is paid into it as credit, more
-//! for a long haul, a climb, the ferry or the sands. Nothing is for sale yet:
-//! what a rover can be made into is spent here when there is something.
+//! for a long haul, a climb, the ferry or the sands. The depot signs parts for
+//! the rover out against it (`kit.rs`).
 
 use crate::board::Job;
 use crate::game::events::StoresEvent::Paid;

@@ -29,6 +29,7 @@ mod halls;
 mod hearths;
 mod inspect;
 mod island;
+mod kit;
 mod land;
 mod neighbours;
 mod notice;
