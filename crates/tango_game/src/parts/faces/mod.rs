@@ -708,7 +708,7 @@ fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &
         let (t, who) = (puppet.clock, puppet.who);
         // By where the head is being taken.
         let blown = puppet.momentum.ears;
-        let shut = blink(t, who);
+        let shut = blink(t, who).max(crate::people_view::nod(p).shut);
         let eyes = glance(p, t, who, puppet.want - puppet.head);
         // A still picture opens on the look and not on the flinch before it.
         let start = if head.sent.is_some() { take(mood, head.since) } else { 1.0 };

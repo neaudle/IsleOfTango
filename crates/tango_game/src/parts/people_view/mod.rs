@@ -386,6 +386,35 @@ fn arms_back(p: &Resident) -> bool {
 }
 
 #[derive(Default)]
+pub(crate) struct Nod {
+    pitch: f32,
+    pub shut: f32,
+}
+
+/// Let them find the rover first. Lift the chin, dip hard and hold,
+/// then give a smaller answer with eyes already back on the driver.
+pub(crate) fn nod(p: &Resident) -> Nod {
+    if p.nod <= 0.0 {
+        return Nod::default();
+    }
+    let t = 1.4 - p.nod;
+    let rise = |a: f32, b: f32| {
+        let x = ((t - a) / (b - a)).clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    let lift = rise(0.02, 0.18) - rise(0.20, 0.32);
+    let dip = rise(0.20, 0.34) - rise(0.43, 0.65);
+    let rebound = rise(0.48, 0.66) - rise(0.66, 0.78);
+    let echo = rise(0.68, 0.81) - rise(0.85, 1.12);
+    // Keep clear of a load, and keep a passing greeting small.
+    let full = matches!(p.doing, Doing::Answering(_));
+    Nod {
+        pitch: (0.11 * lift - 0.40 * dip + 0.06 * rebound - 0.22 * echo) * if full { 1.0 } else { 0.68 },
+        shut: if full { rise(0.21, 0.29) - rise(0.36, 0.50) } else { 0.0 },
+    }
+}
+
+#[derive(Default)]
 pub(crate) struct Laugh {
     lean: f32,
     pitch: f32,
@@ -538,15 +567,14 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
 
     let neck = chest + torso * Vec3::new(0.0, 0.05 * h, -0.008 * h);
     // Running, or looking down, the chin goes out over the chest and not into it.
-    let crane = 0.1 * (-head.y).clamp(0.0, 1.0) * (1.0 - 0.6 * c) + 0.025 * run;
+    let pitch = head.y + nod(p).pitch;
+    let crane = 0.1 * (-pitch).clamp(0.0, 1.0) * (1.0 - 0.6 * c) + 0.025 * run;
     let skull = neck + Vec3::new(0.0, 0.085 + 0.2 * crane, -0.02 - 0.03 * c) * h + Quat::from_rotation_y(-head.x) * Vec3::NEG_Z * crane * h;
     // The neck goes some of the way round with the head.
-    out.push((Bone::Nape, Transform::from_translation(neck).with_rotation(Quat::from_rotation_y(-head.x * 0.5) * Quat::from_rotation_x(head.y * 0.4))));
-    // A nod: two dips of the muzzle.
-    let nod = if p.nod > 0.0 { -0.32 * ((1.4 - p.nod) * TAU / 0.6).sin().max(0.0) * (p.nod / 0.3).min(1.0) } else { 0.0 };
+    out.push((Bone::Nape, Transform::from_translation(neck).with_rotation(Quat::from_rotation_y(-head.x * 0.5) * Quat::from_rotation_x(pitch * 0.4))));
     let big = head_scale(p.young);
     let face = Transform::from_translation(skull + Vec3::Y * 0.012 * h * shrug)
-        .with_rotation(Quat::from_rotation_y(-head.x) * Quat::from_rotation_x(head.y + nod + laugh.pitch) * Quat::from_rotation_z(cock - 0.5 * tilt.x))
+        .with_rotation(Quat::from_rotation_y(-head.x) * Quat::from_rotation_x(pitch + laugh.pitch) * Quat::from_rotation_z(cock - 0.5 * tilt.x))
         .with_scale(Vec3::splat(big));
     out.push((Bone::Head, face));
 
@@ -788,6 +816,25 @@ mod tests {
     use super::*;
 
     const DT: f32 = 1.0 / 60.0;
+
+    #[test]
+    fn a_reply_to_the_rover_opens_its_eyes_for_the_smaller_second_dip() {
+        let game = tango_core::game::Game::new(42);
+        let mut p = game.people[tango_core::island::MARO].clone();
+        p.doing = Doing::Answering(0.0);
+        let mut sample = |t: f32| {
+            p.nod = 1.4 - t;
+            nod(&p)
+        };
+        let (first, second) = (sample(0.35), sample(0.83));
+        assert!(first.pitch < second.pitch && second.pitch < 0.0);
+        assert!(first.shut > 0.9 && second.shut == 0.0);
+        assert!(sample(0.65).pitch > 0.0);
+        assert_eq!(sample(1.4).pitch, 0.0);
+        p.doing = Doing::Carrying;
+        p.nod = 1.4 - 0.35;
+        assert!(nod(&p).pitch > first.pitch && nod(&p).shut == 0.0);
+    }
 
     #[test]
     fn a_foot_that_is_down_stays_where_it_was_put_and_only_a_run_leaves_the_ground() {
