@@ -220,6 +220,8 @@ pub fn layout() -> Layout {
         dome(5500.0, 2700.0, 800.0, 48.0),
         dome(6350.0, 1600.0, 520.0, 110.0),
         dome(6350.0, 2900.0, 450.0, -50.0),
+        // The knoll between the sheep walks and Twin Cairns.
+        dome(5735.0, 2690.0, 104.0, 23.0),
         // Stacks: what the sea has left of the headlands.
         dome(1235.0, 545.0, 60.0, 74.0),
         dome(2440.0, 215.0, 48.0, 62.0),
@@ -268,7 +270,32 @@ pub fn layout() -> Layout {
         cliff(6480.0, 1300.0, 430.0, 46.0),
         cliff(6920.0, 3320.0, 300.0, 38.0),
     ];
-    Layout { bumps, spines, troughs, cliffs, lakes, roads: roads().into_iter().chain(stavewick::roads()).collect(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0), (SPRING.pool, 33.0)], kept: vec![(STAVEWICK + Vec2::new(20.0, 25.0), 105.0), ((KELP_EAST + KELP_WEST) * 0.5, 15.0)], spring: Some(SPRING), spans: vec![SpanPlan { name: "Kelp Bridge", from: KELP_EAST, to: KELP_WEST }] }
+    Layout { bumps, spines, troughs, cliffs, lakes, roads: roads().into_iter().chain(stavewick::roads()).chain([lamb_back()]).collect(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0), (SPRING.pool, 33.0)], kept: vec![(STAVEWICK + Vec2::new(20.0, 25.0), 105.0), ((KELP_EAST + KELP_WEST) * 0.5, 15.0)], spring: Some(SPRING), spans: vec![SpanPlan { name: "Kelp Bridge", from: KELP_EAST, to: KELP_WEST }] }
+}
+
+/// A short, hard pull over the knoll. The long way round by
+/// the lagoon reaches the same stones on a gentler grade.
+fn lamb_back() -> RoadPlan {
+    RoadPlan {
+        name: "Lamb Back",
+        kind: Surface::Dirt,
+        half_width: 1.15,
+        max_grade: 0.39,
+        through: vec![
+            (5560.0, 2610.0),
+            (5597.0, 2621.0),
+            (5622.0, 2649.0),
+            (5649.0, 2667.0),
+            (5680.0, 2664.0),
+            (5712.0, 2674.0),
+            (5734.0, 2694.0),
+            (5742.0, 2720.0),
+            (5762.0, 2744.0),
+            (5787.0, 2756.0),
+            (5814.0, 2753.0),
+            (5850.0, 2750.0),
+        ],
+    }
 }
 
 fn roads() -> Vec<RoadPlan> {
@@ -774,7 +801,7 @@ fn places() -> Vec<Place> {
             5850.0,
             2750.0,
             12.0,
-            "The shepherds built the first pile to find the turn in fog. The second went up when a lamb took to sleeping behind the first. Look between them for the end of Long Bar.",
+            "The shepherds built the first pile to find the turn in fog. The second went up when a lamb took to sleeping behind the first. Look between them for the end of Long Bar. For a quick way home, take Lamb Back west to the Bar Track. The steep side is downhill that way.",
         ),
         place(
             "Mirror Tarn",
@@ -1328,7 +1355,7 @@ pub(crate) fn clear_of_things(world: &World, at: Vec2, room: f32) -> bool {
 /// is worked out from the roads as built: which way the route sets off, and
 /// how far it is.
 pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
-    let wanted: [(f32, f32, &[&str]); 20] = [
+    let wanted: [(f32, f32, &[&str]); 22] = [
         (2611.0, 2392.0, &["Saltgrass Jetty", TV_DISH, "Lantern Point", WEST_SLIP]),
         (2646.0, 2399.0, &[TV_DISH, HUT,"Windy Saddle", "Cinder Strand"]),
         (2798.0, 2064.0, &["Windy Saddle", "Saltgrass Depot"]),
@@ -1342,6 +1369,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (5408.0, 2396.0, &[LAMP_ROOMS, EAST_SLIP]),
         (6074.0, 1994.0, &[LAMP_ROOMS, "Ramsfold", EAST_SLIP]),
         (5980.0, 2062.0, &[LAMP_ROOMS, TWIN_CAIRNS, "Ramsfold"]),
+        (5560.0, 2610.0, &[TWIN_CAIRNS, LONG_BAR, "Ramsfold"]),
+        (5850.0, 2750.0, &["Ramsfold", LONG_BAR, LAMP_ROOMS]),
         (5720.0, 2990.0, &[LONG_BAR, TWIN_CAIRNS, "Ramsfold"]),
         // The far ends.
         (1955.0, 2592.0, &["Stavewick", SOUND, "Lantern Point", "Saltgrass Depot"]),

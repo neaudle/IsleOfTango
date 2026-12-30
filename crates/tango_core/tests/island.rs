@@ -125,6 +125,20 @@ fn twin_cairns_is_reachable_from_either_end_without_backtracking_to_ramsfold() {
 }
 
 #[test]
+fn the_bar_track_fork_sends_drivers_over_lamb_back_or_on_to_the_bar() {
+    let world = world();
+    let fork = Vec2::new(5560.0, 2610.0);
+    let sign = world.signs.iter().find(|s| s.pos.distance(fork) < 6.0).unwrap();
+    let board = |name: &str| sign.fingers.iter().find(|f| world.places[f.place].name == name).unwrap();
+    let short = board("Twin Cairns");
+    assert!(short.metres < 400.0 && short.heading.sin() > 0.7);
+    assert!(-board(island::LONG_BAR).heading.cos() > 0.7);
+    let crest = Vec2::new(5734.0, 2694.0);
+    let home = world.route(world.places[short.place].pos, island::RAMSFOLD);
+    assert!(home.iter().any(|p| p.distance(crest) < 5.0));
+}
+
+#[test]
 fn the_two_islands_stand_apart_across_open_water() {
     let world = world();
     assert!(world.ground(6100.0, 2000.0).water.is_none(), "the east island should be land");
