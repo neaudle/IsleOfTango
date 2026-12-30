@@ -252,21 +252,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             0.95
         }
         Doing::Puffing(_) => 0.9,
-        Doing::Confronting => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos);
-            0.96
-        }
-        Doing::Hoisting(_) | Doing::Dumping(_) => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos);
-            0.99
-        }
-        Doing::SeeingOff(_) => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos).filter(|r| r.distance(p.pos) < 13.0);
-            0.99
-        }
         // On their way over to the rover, or stood at it, about something.
         Doing::ToGift | Doing::ToCharge | Doing::ToPush | Doing::ToPeer => {
             scene = Scene::Pair;

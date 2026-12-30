@@ -209,7 +209,7 @@ fn lift(p: &mut Resident, me: usize, errands: &mut [Errand], a: &mut Around, t: 
         p.path.clear();
         if told {
             events.push(Event::People(Handed(me, item)));
-            p.make_up();
+            p.cross = 0.0;
         }
     }
     crouch

@@ -84,8 +84,7 @@ pub fn mood(p: &Resident) -> Mood {
         // Up to the neck in it.
         Doing::Soaking(_) if p.shrug <= 0.0 => return Mood::Warm,
         // That is better.
-        Doing::SeeingOff(t) if t > 1.6 => return Mood::Warm,
-        Doing::Righting(_) | Doing::Pushing(_) | Doing::Hoisting(_) | Doing::Dumping(_) => return Mood::Straining,
+        Doing::Righting(_) | Doing::Pushing(_) => return Mood::Straining,
         Doing::Peering(t) => return if t > 1.4 && (t - 1.4).rem_euclid(3.4) < 2.1 { Mood::Gurning } else { Mood::Curious },
         _ => {}
     }

@@ -521,7 +521,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let pull = if let (Some(g), Some(Act::Saw)) = (grips, act) { 0.55 * (-local(g[0]).z - 0.36) } else if act == Some(Act::Split) { 0.36 * strike } else if grips.is_some() { 0.1 * (t * std::f32::consts::TAU / 1.7).sin() } else { 0.0 };
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.05 + heave + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run + 0.55 * halfway + 0.06 * seat - if matches!(p.doing, Doing::Dumping(_)) { 0.16 * (1.0 - c) } else { 0.0 } + if laughing { 0.12 + 0.05 * (t * 17.0).sin() } else { 0.0 } - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
+    let lean = 0.05 + heave + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run + 0.55 * halfway + 0.06 * seat + if laughing { 0.12 + 0.05 * (t * 17.0).sin() } else { 0.0 } - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
     let twist = 0.1 * walk * ph.sin() + boot.map_or(0.0, |b| 0.3 * b.out);
     let torso = Quat::from_rotation_y(twist) * Quat::from_rotation_x(-lean);
     let spine = pelvis + Vec3::Y * 0.03 * h;
@@ -645,22 +645,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
             pole = Vec3::new(sf * 0.7, -0.9, 0.2);
             grip = Grip::new(Vec3::new(inwards.x, 0.0, -0.4), 1.25);
             local(held.hand) + to_local * (held.rot * Vec3::Y) * if s > 0 { 0.1 } else { 0.0 }
-        } else if p.holding_rover() {
-            // Under either end of it, with the elbows in.
-            pole = Vec3::new(sf * 0.35, -0.8, 0.5);
-            grip = Grip::new(Vec3::new(inwards.x, 0.5, 0.0), 0.45);
-            local(p.hold.hands[n])
-        } else if let Doing::SeeingOff(at) = p.doing {
-            // Arms still out after it, then a hand up against the light, and
-            // then the two of them brushed off against each other.
-            let ease = |from: f32, to: f32| ((at - from) / (to - from)).clamp(0.0, 1.0);
-            let (shade, dust, done) = (ease(0.4, 0.8), ease(1.8, 2.1), ease(3.0, 3.4));
-            let out = shoulder + Vec3::new(sf * 0.05, 0.1, -0.27) * h;
-            let brow = if s > 0 { skull + Vec3::new(0.05, 0.045, -0.12) * h } else { hang };
-            let clap = chest + Vec3::new(sf * 0.02, -0.06 + sf * 0.028 * (t * 15.0).sin(), -0.2) * h;
-            pole = Vec3::new(sf * 0.8, -0.7, 0.3);
-            grip = if dust > 0.5 { Grip::flat(Vec3::X * -sf, Vec3::new(0.0, 0.5, -1.0)) } else if shade > 0.5 && s > 0 { Grip::flat(Vec3::NEG_Y, Vec3::new(-1.0, 0.0, -0.3)) } else { Grip::new(inwards, 0.1) };
-            out.lerp(brow, shade).lerp(clap, dust).lerp(hang, done)
         } else if matches!(p.doing, Doing::Chasing) {
             // Both arms out for it, and not getting there.
             pole = Vec3::new(sf * 0.8, -0.5, 0.3);

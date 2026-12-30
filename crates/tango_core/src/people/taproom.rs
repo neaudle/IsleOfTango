@@ -207,7 +207,7 @@ impl Resident {
 
     /// Laughing with the rest of the room.
     pub fn merry(&self) -> bool {
-        self.merry || self.laughing_at_it()
+        self.merry
     }
 
     /// Get on with telling it, and sit down when it is told.

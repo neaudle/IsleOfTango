@@ -466,9 +466,6 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Puffing(_) if p.brolly.is_some() => "Out of breath, but has the umbrella.".into(),
         Doing::Puffing(_) if p.basket.is_some() => "Out of breath, but still has the cabbage.".into(),
         Doing::Puffing(_) => "Out of breath, with nothing to show for it.".into(),
-        Doing::Confronting => "Coming after your rover for running them down.".into(),
-        Doing::Hoisting(_) | Doing::Dumping(_) => "Has your rover, and is getting rid of it.".into(),
-        Doing::SeeingOff(_) => "Seeing your rover off.".into(),
         Doing::Showing(_) => "Down on their haunches, looking at what they brought you to see.".into(),
     }
 }

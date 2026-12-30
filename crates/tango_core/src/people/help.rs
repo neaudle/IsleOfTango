@@ -72,7 +72,6 @@ pub(super) fn call(people: &mut [Resident], a: &Around) {
     let at = a.rover.pos;
     if a.over > 1.5
         && !a.rover.flooded
-        && !people.iter().any(enough::roused)
         && !people.iter().any(|p| matches!(p.doing, Doing::ToRover | Doing::Righting(_)))
         && let Some(i) = nearest(people, at, &|_, p| (p.pos.y - at.y).abs() < 6.0)
     {

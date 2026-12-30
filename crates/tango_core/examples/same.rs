@@ -110,7 +110,7 @@ fn play(scene: u64) -> Option<(u64, String, Seen)> {
             hands = match (manner, dice.roll(6)) {
                 // Straight at them, over and over.
                 (2 | 3, _) => {
-                    let far = toward.length() > 6.0 && !game.people[who].holding_rover();
+                    let far = toward.length() > 6.0;
                     if far || dice.roll(3) == 0 {
                         let at = game.people[who].at() - toward.normalize_or_zero() * 3.5;
                         game.place_rover(at, heading_to(toward));

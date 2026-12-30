@@ -278,7 +278,7 @@ impl Purchase {
                 if !self.fault {
                     events.push(Event::Shopping(Saved(i, k)));
                 }
-                p.make_up();
+                p.cross = 0.0;
             }
             self.at = Whereabouts::Arms;
             return;

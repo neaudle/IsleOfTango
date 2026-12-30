@@ -28,7 +28,6 @@ mod build;
 mod carry;
 mod company;
 pub mod crowd;
-pub mod enough;
 mod feet;
 mod help;
 pub mod kickabout;
@@ -40,7 +39,6 @@ mod passage;
 pub mod rooms;
 pub mod shopping;
 mod soak;
-pub mod toss;
 pub mod taproom;
 mod way;
 mod young;
@@ -239,14 +237,6 @@ pub enum Doing {
     Wrestling(f32),
     /// Holding it over a rover's lens: seconds since they got it there.
     Shielding(f32),
-    /// Run down: going over to have it out with the rover (see `enough`).
-    Confronting,
-    /// Down with both hands under it, and up it comes: seconds since.
-    Hoisting(f32),
-    /// Getting rid of it, in their own way: seconds since they stopped.
-    Dumping(f32),
-    /// It has left their hands: watching it go, seconds since (see `toss`).
-    SeeingOff(f32),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -286,12 +276,6 @@ pub struct Resident {
     pub wave: f32,
     /// Seconds of being cross with the rover left.
     pub cross: f32,
-    /// Seconds more of being after it for running them down (see `enough`).
-    pub livid: f32,
-    /// Seconds more of seeing the funny side of somebody else doing so.
-    amused: f32,
-    /// The rover, while they have their hands on it over that.
-    pub hold: enough::Hold,
     /// Seconds of nodding and of shrugging left.
     pub nod: f32,
     pub shrug: f32,
@@ -468,8 +452,6 @@ pub struct PersonSave {
     pub met: bool,
     #[serde(default)]
     pub cranked: Option<u32>,
-    #[serde(default)]
-    pub livid: f32,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -528,9 +510,6 @@ impl Resident {
             gaze: None,
             wave: 0.0,
             cross: 0.0,
-            livid: 0.0,
-            amused: 0.0,
-            hold: Default::default(),
             nod: 0.0,
             shrug: 0.0,
             point: None,
@@ -833,7 +812,6 @@ impl Resident {
             heading,
             met: self.met,
             cranked: self.cranked,
-            livid: self.livid,
         }
     }
 }
@@ -887,7 +865,6 @@ impl Resident {
     pub fn restore(&mut self, world: &World, ferry: &crate::ferry::Ferry, population: usize, s: &PersonSave) {
         self.met = s.met;
         self.cranked = s.cranked;
-        self.livid = if s.livid.is_finite() { s.livid.clamp(0.0, 60.0) } else { 0.0 };
         let at = Vec2::from(s.pos);
         // Somebody left on the far side of the water is out there still.
         let over = self.station.is_none() && (passage::east(at) != passage::east(self.door) || world.deck.as_ref().is_some_and(|deck| deck.covers(at)));
@@ -980,13 +957,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     // They leave the pub one at a time, as there is one door.
     let mut going = people.iter().any(Resident::seeing_themself_out);
     company::step(people, a.world, a.clock);
-    enough::witness(people);
-    let mut handled = people.iter().any(enough::roused);
-    // Nobody throws a rover at a neighbour.
-    let crowd: Vec<Vec2> = if handled { people.iter().filter(|p| p.outdoors()).map(Resident::at).collect() } else { Vec::new() };
-    // One going over is not to be missed.
-    let flown = people.iter().any(|p| matches!(p.doing, Doing::SeeingOff(t) if t < 2.4)).then_some(a.rover.pos);
-    let start = events.len();
     // Where the children already round the rover have put themselves.
     let mut taken: Vec<i8> = people.iter().filter(|p| young::after_rover(p)).map(|p| p.lane).collect();
     // Somebody has worked out a way to somewhere this step. It is the one
@@ -1013,7 +983,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         p.cross = (p.cross - dt).max(0.0);
         p.nod = (p.nod - dt).max(0.0);
         p.shrug = (p.shrug - dt).max(0.0);
-        enough::cool(p, dt);
         let near = a.rover.pos.xz().distance(p.at());
         let level = p.level_with(a.rover);
         // Their parcel is coming down the road on the rover.
@@ -1074,8 +1043,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         let spill = spills.iter().copied().find(|s| s.distance(p.pos) < 16.0);
         let ball = played.iter().copied().find(|b| spill.is_none() && p.job.is_none() && b.distance(p.pos) < 18.0);
         let runaway = runaways.iter().copied().find(|c| c.distance(p.pos) < 22.0);
-        let flown = flown.filter(|at| at.distance(p.pos) < 45.0);
-        for at in [p.hail, ball, spill, runaway, flown].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
+        for at in [p.hail, ball, spill, runaway].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
             p.gaze = Some(at);
             if p.doing == Doing::At(Act::Stand) {
                 p.turn(heading_to(at.xz() - p.at()), dt * 1.2);
@@ -1117,8 +1085,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 p.on_way = 0.0;
             }
         }
-        enough::notice(p, a.rover, handled);
-        handled |= enough::roused(p);
         p.reach = None;
         // A child's ordinary way of getting about is half a skip.
         p.hurry = if p.young { 1.4 } else { 1.0 };
@@ -1138,11 +1104,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) => {
                 let stays = matches!(p.wanted(minute, stage, task), Target::Spot(s) if s.act == Act::Football);
                 kickabout::step(p, &mut a, stays, dt);
-                0.0
-            }
-            Doing::Confronting | Doing::Hoisting(_) | Doing::Dumping(_) => enough::step(p, i, &mut a, &crowd, dt, events),
-            Doing::SeeingOff(t) => {
-                toss::see_off(p, a.rover, t, dt);
                 0.0
             }
             Doing::ToInvite | Doing::Inviting(_) | Doing::Leading(_) | Doing::Showing(_) => lead::step(p, i, &mut a, dt, events),
@@ -1202,7 +1163,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             it.pos = it.pos.lerp(p.hands(), 1.0 - (-10.0 * dt).exp());
             it.rot = it.rot.slerp(Quat::from_rotation_y(-p.heading), 1.0 - (-10.0 * dt).exp());
         }
-        if p.bathing() || p.holding_rover() || help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) || matches!(p.doing, Doing::SeeingOff(t) if t < 1.0) {
+        if p.bathing() || help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) {
             continue;
         }
         if level && near < reach + p.speed && !balance::strike(p, i, a.world, a.rover, balance::Culprit::Player, events) {
@@ -1214,15 +1175,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         if !balance::loose(p) {
             notice::skirt(p, a.world, a.items, &wagons);
         }
-    }
-    let thrower = events[start..].iter().find_map(|e| match e {
-        Event::People(crate::game::events::PeopleEvent::Threw(who)) => Some(*who),
-        _ => None,
-    });
-    if let Some(who) = thrower {
-        toss::applaud(people, who);
-        // That will do for everybody else it had coming.
-        people.iter_mut().for_each(|p| p.livid = 0.0);
     }
     pace::note(people);
     asked.note(errands);

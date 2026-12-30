@@ -125,7 +125,6 @@ fn a_real_knock_sits_a_grown_islander_down_on_the_lid_and_they_get_up_again() {
             // The rover does not come out the other side of anybody still stood up.
             assert!(tale.through > 0.2, "{tale:?}");
             let p = &game.people[0];
-            assert!(p.cross > 0.0, "and not a word about it");
             assert!(p.at().distance(game.rover.pos.xz()) > 0.4, "got up in the middle of the machine");
             assert_eq!(game.ledger.count(|d| matches!(d, Deed::Floored(0))), 1);
         }

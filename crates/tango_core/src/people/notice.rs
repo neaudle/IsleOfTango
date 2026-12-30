@@ -146,7 +146,7 @@ pub(super) fn mind(p: &mut Resident, world: &World, rover: &mut Rover, ready: bo
     // As it looks to them: one keeping pace behind is not coming at them.
     let v = rover.vel.xz() - dir(p.heading) * p.speed;
     // Nor does anybody give ground who is after it.
-    if on_foot && ready && !enough::after_it(p) && rover.vel.length() > 0.8 && v.length() > 0.8 {
+    if on_foot && ready && rover.vel.length() > 0.8 && v.length() > 0.8 {
         let t = rel.dot(v) / v.length_squared();
         let miss = rel - v * t;
         let short = ROOM + p.radius() - miss.length();

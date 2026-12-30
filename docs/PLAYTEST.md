@@ -234,15 +234,9 @@ testing whether a player can actually reach or perform it.
 ### People, cargo and travel
 
 - `listen` parks near a conversation. `listen NAME` visits that person.
-  `provoke NAME` sets an outdoor resident after the rover as if it had
-  run them down, and `provoke anybody` the nearest adult who is out. The report
-  gives each resident's `livid` and `cross` (seconds) and the rover's `bent` wheels.
   `charge NAME KMH [DEGREES] [METRES]` sets up a moving impact. From 2 m or
   more they should step out of the way. Use `watch NAME` first to see it, or
   afterwards to check recovery. Inspect speech, gestures and reactions.
-  `charge NAME 28` runs them down: they should get up, run after the rover,
-  take hold of it and throw it, with no more from you. To see the run, follow
-  it with `at X Z` some 8 m off and `watch rover 5`.
 - `pub` parks at a window of the Slack Tide. It is busiest from about 20:40
   to 22:00 (`clock 21`), with a story to the whole room every half hour or so.
 - `favour NAME` settles the qualifying errand and moves near the guide.

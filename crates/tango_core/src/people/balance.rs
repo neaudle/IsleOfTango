@@ -32,8 +32,6 @@ const MIDDLE: f32 = 0.56;
 const GONE: f32 = 0.36;
 /// The longest step anybody can throw out, as a share of their height.
 const LUNGE: f32 = 0.5;
-/// How long they stay cross about being put on the ground, s.
-pub const SORE: f32 = 25.0;
 
 /// Seconds they sit on a moving machine before they get off it.
 const SHAKEN: f32 = 2.2;
@@ -84,8 +82,6 @@ pub struct Body {
     /// Seconds since they were last thrown about.
     still: f32,
     by: Culprit,
-    /// How fast it was coming at them, m/s.
-    struck: f32,
     /// They are doing this on purpose.
     aside: Option<Aside>,
 }
@@ -149,13 +145,6 @@ impl Body {
     pub fn steps(&self) -> u32 {
         self.steps
     }
-    /// It was the player's rover that did it.
-    pub fn floored_by_player(&self) -> bool {
-        self.by == Culprit::Player
-    }
-    pub(super) fn struck(&self) -> f32 {
-        self.struck
-    }
     pub fn is_finite(&self) -> bool {
         self.at.iter().chain(&self.vel).all(|v| v.is_finite()) && self.front.is_finite()
     }
@@ -205,7 +194,6 @@ pub(super) fn unbalance(p: &mut Resident, world: &World, over: Vec2, drift: Vec2
         shoved: 0.0,
         still: 0.0,
         by,
-        struck: 0.0,
         aside: None,
     });
     p.doing = Doing::Reeling(0.0);
@@ -281,8 +269,7 @@ pub(super) fn strike(p: &mut Resident, me: usize, world: &World, rover: &Rover, 
         return false;
     };
     let closing = rover.vel.xz().dot(out);
-    // Coming for it, they are not so easily moved.
-    if closing < if p.doing == Doing::Confronting { enough::SET } else { NUDGE } {
+    if closing < NUDGE {
         return false;
     }
     p.jolted = false;
@@ -291,9 +278,6 @@ pub(super) fn strike(p: &mut Resident, me: usize, world: &World, rover: &Rover, 
     }
     let going = dir(p.heading) * p.speed;
     unbalance(p, world, Vec2::ZERO, going, by);
-    if let Some(b) = &mut p.body {
-        b.struck = closing;
-    }
     true
 }
 
@@ -357,7 +341,7 @@ pub(super) fn step(p: &mut Resident, me: usize, world: &World, movers: &mut [&mu
                 let hit = |foot: &Vec3| underfoot(r, *foot, 0.05 * p.build.height).map(|(out, _)| r.vel.xz().dot(out));
                 let closing = b.at[FEET..].iter().filter_map(hit).fold(0.0, f32::max);
                 if closing > NUDGE {
-                    (b.by, b.struck) = (Culprit::Player, closing);
+                    b.by = Culprit::Player;
                     blame(p, me, closing, events);
                 }
             }
@@ -372,8 +356,6 @@ pub(super) fn step(p: &mut Resident, me: usize, world: &World, movers: &mut [&mu
                 p.after = None;
                 b.still = 0.0;
                 if b.by == Culprit::Player {
-                    p.hurt(1.0);
-                    p.run_down(b.struck);
                     events.push(Event::People(Floored(me)));
                 }
                 Doing::Sprawled(0.0)

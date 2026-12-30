@@ -58,7 +58,7 @@ pub const SHELVES: &[Shelf] = &[
     Shelf { name: "PEOPLE", stays: false, things: &[
         ("FOOTBALL", "clock 15.2; football"), ("FULL PUB", "clock 21; pub"),
         ("LOST UMBRELLA", "clock 10; umbrella Greta gone"), ("RUNAWAY CABBAGE", "cabbage Marit drop"),
-        ("HAD ENOUGH OF YOU", "clock 12.5; provoke anybody"), ("BATHERS", "clock 18.6; spring warm"),
+        ("BATHERS", "clock 18.6; spring warm"),
         ("TANGO TV, THE PART ABOARD", "telly dish"), ("TANGO TV, JUST BACK ON", "clock 11; telly on"),
     ] },
     Shelf { name: "ON THE MOVE", stays: false, things: &[

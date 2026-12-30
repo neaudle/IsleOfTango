@@ -409,7 +409,7 @@ impl Umbrella {
                 p.wave = 2.2;
                 p.put_off = 0.0;
                 events.push(Event::Umbrella(Saved(i, k)));
-                p.make_up();
+                p.cross = 0.0;
             }
             self.at = Keeping::Hand;
             return;

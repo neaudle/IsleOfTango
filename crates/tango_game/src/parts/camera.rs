@@ -110,7 +110,6 @@ impl Handoff {
         self.turn += (turn - self.turn) * ease;
         self.pan = self.pan.lerp(pan, ease);
         self.weight += (weight - self.weight) * ease;
-        let carried = game.people.iter().any(|p| p.holding_rover() || matches!(p.doing, SeeingOff(_)));
         // The same when backing up to one: its nose is behind the tail,
         // where a driver looking ahead cannot see it.
         let backing = rover.speed() < -0.05
@@ -119,7 +118,7 @@ impl Handoff {
                 to.length() < 3.2 && to.dot(rover.forward()) < 0.0
             });
         // Going backwards the wagon is what is being driven.
-        let trail: f32 = if game.towing().is_some() && rover.speed() < -0.05 { 1.5 } else if game.towing().is_some() || backing || carried { 1.0 } else { 0.0 };
+        let trail: f32 = if game.towing().is_some() && rover.speed() < -0.05 { 1.5 } else if game.towing().is_some() || backing { 1.0 } else { 0.0 };
         self.trail += (trail - self.trail) * (1.0 - (-1.6 * dt).exp());
     }
 }
@@ -176,13 +175,7 @@ pub(crate) fn place(
     // Keep the rig following even when another view is showing.
     let moving = rover.vel.length() > 0.8;
     let ease = 1.0 - (-3.2 * dt).exp();
-    // In somebody's hands, or out of them and turning over in the air, the
-    // nose is no guide to anything: hold still and watch it go.
-    use tango_core::people::Doing;
-    let flung = play.game.people.iter().any(|p| matches!(p.doing, Doing::Dumping(_)) || matches!(p.doing, Doing::SeeingOff(t) if t < 3.0));
-    if !flung {
-        rig.yaw += wrap(nose.x.atan2(-nose.z) - rig.yaw) * ease;
-    }
+    rig.yaw += wrap(nose.x.atan2(-nose.z) - rig.yaw) * ease;
     if play.cam != CamMode::Chase {
         play.chase.held = false;
     }

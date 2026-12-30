@@ -98,11 +98,6 @@ before editing generated registrations.
   out of the way of, `balance.rs` staying upright, `feet.rs`
   and `way.rs` walking. For a new activity add `Doing` variants, a file with a `step`
   and one arm in `step`. Ask `noticed()` before anybody reacts to the rover.
-- `people/enough.rs` is what comes of running somebody down. A bump is let go.
-  Being floored faster than `SERIOUS` makes them `livid`: they run after the
-  rover, take hold and throw it once (`toss.rs`), whatever way up it is, and
-  that is the end of it. Nothing is counted or held against the rover. Check
-  with `cargo test -p tango_core enough::`.
 - `people/taproom.rs` is the pub. Give a resident an evening there with
   `evening(world, from, to)` in their schedule. It has 14 places, filled in
   the order of `PLACES`. `gossip/tale.rs` holds the stories told in it: news
