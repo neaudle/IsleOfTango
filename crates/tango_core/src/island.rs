@@ -580,7 +580,9 @@ fn roads() -> Vec<RoadPlan> {
             kind: Surface::Gravel,
             half_width: 5.5,
             max_grade: 0.03,
-            through: vec![(5280.8, 2451.6), (5287.1, 2448.6), (5293.4, 2445.7)],
+            // Grade from the uphill end so the yard meets the climb
+            // without cutting a hollow across the ferry road.
+            through: vec![(5293.4, 2445.7), (5287.1, 2448.6), (5280.8, 2451.6)],
         },
         // Up the hill to the grow rooms: steep, rutted and worth the view.
         RoadPlan {

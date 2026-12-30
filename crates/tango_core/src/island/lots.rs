@@ -118,7 +118,10 @@ pub fn lots(world: &World) -> Lots {
                 }
                 let half = Vec2::new(3.1 + pick(72) * 1.3, 2.6 + pick(73) * 0.7);
                 let out = uphill * side;
-                let centre = a + out * (street.half_width + 3.2 + half.y + back);
+                // Below Ramsfold the houses stand back from the climb.
+                // Even a full flight of steps leaves a grass shoulder.
+                let verge = if town == Town::Ramsfold && a.x < 5360.0 { 5.4 } else { 3.2 };
+                let centre = a + out * (street.half_width + verge + half.y + back);
                 let reach = half.length();
                 if world.ground(centre.x, centre.y).height < 3.0 || world.slope_at(centre.x, centre.y) > steepest || !clear_of_roads(world, centre, reach) {
                     continue;
