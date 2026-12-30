@@ -62,7 +62,17 @@ fn weather(play: &mut Play, cmd: &Cmd) -> Reply {
 }
 
 /// `wood NAME LENGTHS` puts that much on the pile of the house NAME lives in.
+/// `wood none` has the sea take every length lying on the shore.
 fn wood(play: &mut Play, cmd: &Cmd) -> Reply {
+    if cmd.word(1) == Some("none") {
+        use tango_core::cargo::ItemKind;
+        let game = &mut play.game;
+        let lying: Vec<usize> = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Driftwood && !game.items[i].carried && game.items[i].pos.y < 1.0).collect();
+        for &i in &lying {
+            game.cast_adrift(i, None);
+        }
+        return Ok((format!("{} lengths gone out to sea.", lying.len()), 0.5));
+    }
     let (name, much) = (cmd.word(1).ok_or("wood NAME LENGTHS")?, cmd.number(2).ok_or("wood NAME LENGTHS")?);
     let game = &mut play.game;
     let p = game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;

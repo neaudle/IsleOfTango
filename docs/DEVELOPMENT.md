@@ -145,9 +145,16 @@ before editing generated registrations.
   telling: with nothing the other has not heard there is a nod or silence, never small talk by dice.
   The last they heard of the rover decides whether it gets a wave or a wide berth
   (`Known::rover`). A new activity needs a `Deed` and an arm in `of` to be talked about.
-  Still to do: people act on little of what they hear. People still know by magic where
-  driftwood and a ripe cabbage are, and should go by `Known` instead.
+  Still to do: people act on little of what they hear.
   Check with `cargo test -p tango_core news::`, and see who talks to whom with the `day` example.
+- `people/finds.rs` is where people know there is something useful lying: what they saw, or
+  were told, and when. It can be out of date. `Finds::want` is how badly they could do with some, and
+  somebody who knows of some points it out to a neighbour who does not (`Deed::Spotted`). So far only driftwood is
+  noticed (`Game::lies_free`). `gleaning.rs` is going to look for it: a `Search` goes to what that person
+  knows of, or along beaches nobody at home has looked at since high water, and turns into an `Errand` when they set eyes on
+  a length. Never hand out an errand for something far off that the person could not know about.
+  Still to do: ripe cabbages, boards and lost umbrellas are still known by magic, nobody can be told a
+  beach was bare, and the rover cannot tell anybody anything. Check with `cargo test -p tango_core finds::` and the `wood` example.
 - `cinema.rs` picks what Cinema Tango shows by each story's `pull`. Homes are
   private: when a resident the viewer follows goes in, it waits outside. Dances, stirring an empty pan and pub stories came round on a timer and were taken out.
   Bring one back when something in the world gives somebody a reason for it. Give a new activity its pull in
@@ -307,8 +314,7 @@ before editing generated registrations.
   none, nobody. With a little, three neighbours. With plenty, one for every seat, until it is time to walk home.
   `Chore.far` lets a chore take somebody out of the house and any distance.
   Check with `cargo test -p tango_core hearth::`.
-  The same driftwood is what the houses burn. While there is little by the fire they leave it
-  the nearest few (`SPARED`). Beaches on `STRAND` out of anybody's walk keep theirs for a rover.
+  The same driftwood is what the houses burn, and whoever sees a length first has it. Beaches on `STRAND` out of anybody's walk keep theirs for a rover.
   Still to do: more than one fire.
 - [`flotsam.rs`](../crates/tango_core/src/flotsam.rs) handles lost cargo and the trailer.
   High water can leave them on the nearest clear beach. Floating things and the loose trailer

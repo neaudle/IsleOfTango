@@ -430,7 +430,7 @@ impl Game {
                         it.kind == ItemKind::Plank && !it.carried && it.vel.length() < 0.35 && gap(i) < HERE && (still || !self.aboard(*i)) && !self.put_by(*i) && !errands.spoken(*i) && !self.building.spoken(*i)
                     };
                     let Some(item) = (0..self.items.len()).filter(lies).min_by(|a, b| gap(a).total_cmp(&gap(b))) else { continue };
-                    if let Some(who) = self.spare_hands(&errands, bay.house, |p| p.at().distance(bay.put.stand) < 60.0) {
+                    if let Some(who) = self.spare_hands(&errands, bay.house, false, |p| p.at().distance(bay.put.stand) < 60.0) {
                         errands.all.push(Errand::new(who, item, bay.put, true));
                     }
                 }

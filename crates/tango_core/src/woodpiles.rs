@@ -18,6 +18,7 @@
 use crate::cargo::{Item, ItemKind};
 use crate::errand::{Errand, Errands};
 use crate::game::Game;
+use crate::gleaning::For;
 use crate::hearth::idle;
 use crate::homes;
 use crate::people::{Act, Doing, Put, Resident, Spot};
@@ -31,12 +32,9 @@ const LASTS: f32 = 16.0 * 3600.0;
 /// How much the most careful household likes to have in hand. The least
 /// careful goes for more when there is none.
 const CAREFUL: f32 = 1.8;
-/// While there is not much by the evening fire, this many of the lengths
-/// nearest it are left for whoever sees to that.
-const SPARED: usize = 3;
 /// Minutes of the day: for going down to the shore, for seeing to wood that
 /// has turned up, and for sitting with the neighbours.
-const DAYTIME: std::ops::Range<f32> = 480.0..1020.0;
+const DAYTIME: std::ops::Range<f32> = 480.0..990.0;
 const AWAKE: std::ops::Range<f32> = 390.0..1350.0;
 const EVENING: std::ops::Range<f32> = 1000.0..1335.0;
 /// Wood this near a pile, or the front door, has been brought to it, m.
@@ -60,6 +58,9 @@ pub struct Yard {
     door: Vec2,
     /// With less than this left, somebody goes for more.
     low: f32,
+    /// Some are down there before breakfast is cleared, and some get round to it
+    /// after lunch: minutes of the day. With none at all it does not wait.
+    ready: f32,
 }
 
 impl Yard {
@@ -91,6 +92,7 @@ impl Yard {
                 },
                 door: homes::doorstep(&world.obstacles[house]),
                 low: (world.scatter(ob.centre.x as i32, ob.centre.z as i32, 1402) * 1.5 - 0.5).max(0.01) * CAREFUL,
+                ready: DAYTIME.start + 390.0 * world.scatter(ob.centre.x as i32, ob.centre.z as i32, 1403),
             });
         }
         all
@@ -138,7 +140,7 @@ impl Woodpiles {
         Woodpiles { piles: yards.iter().map(had).collect(), yards: yards.into(), ..Default::default() }
     }
 
-    fn of(&self, house: usize) -> Option<usize> {
+    pub(crate) fn of(&self, house: usize) -> Option<usize> {
         self.yards.iter().position(|y| y.house == house)
     }
 
@@ -150,6 +152,11 @@ impl Woodpiles {
     /// Whether this house has nothing to light.
     pub fn cold(&self, house: usize) -> bool {
         self.left(house).is_some_and(|wood| wood <= 0.0)
+    }
+
+    /// Whether the household of this yard would still go out for more.
+    pub(crate) fn short(&self, yard: usize) -> bool {
+        self.piles[yard].wood < self.yards[yard].low
     }
 
     /// Somebody is seeing to this length for their own pile.
@@ -224,7 +231,7 @@ impl Game {
                 if near(yard) > HERE || fire.is_some_and(|f| f.distance(at) < near(yard)) || self.woodpiles.piles[k].wood + coming > FULL - 0.5 {
                     continue;
                 }
-                if let Some(who) = self.spare_hands(&errands, yard.house, |p| p.at().distance(at) < ROUND) {
+                if let Some(who) = self.spare_hands(&errands, yard.house, true, |p| p.at().distance(at) < ROUND) {
                     errands.all.push(Errand::new(who, i, yard.onto, true));
                     continue;
                 }
@@ -242,7 +249,8 @@ impl Game {
     }
 
     /// Somebody of this household who could go and see to it.
-    pub(crate) fn spare_hands(&self, errands: &Errands, house: usize, fit: impl Fn(&Resident) -> bool) -> Option<usize> {
+    /// Only wood arriving at home can interrupt a search along the shore.
+    pub(crate) fn spare_hands(&self, errands: &Errands, house: usize, wood_delivery: bool, fit: impl Fn(&Resident) -> bool) -> Option<usize> {
         (0..self.people.len()).find(|&i| {
             let p = &self.people[i];
             p.house == Some(house)
@@ -252,36 +260,22 @@ impl Game {
                 && p.body.is_none()
                 && matches!(p.doing, Doing::Indoors | Doing::Walking | Doing::At(_))
                 && !errands.busy(i)
-                && !self.engaged(i)
+                && (!self.engaged(i) || wood_delivery && self.gleaning.busy(i))
                 && fit(p)
         })
     }
 
-    /// Whoever has least left goes first, for the nearest there is.
+    /// Whoever has least left goes first, to see what there is (`gleaning.rs`).
     fn send_for_wood(&mut self, yards: &[Yard], minute: f32) {
         if !DAYTIME.contains(&minute) || self.sky.rain > 0.1 {
             return;
         }
-        let tide = self.world.tide();
-        let lies = |i: &usize| {
-            let it = &self.items[*i];
-            it.kind == ItemKind::Driftwood && !it.carried && it.asleep && !self.on_trailer(*i) && it.pos.y > tide && it.pos.distance(self.rover.pos) > 5.0 && !self.woodpiles.wants(*i) && !self.hearth.errands.spoken(*i)
-                // What is by the evening fire is everybody's, and stays there.
-                && self.hearth.site.as_ref().is_none_or(|s| s.rim.distance(it.pos) > 15.0)
-        };
-        let mut lying: Vec<usize> = (0..self.items.len()).filter(lies).collect();
-        if let Some(site) = self.hearth.site.as_ref().filter(|_| self.hearth.store(&self.items) < crate::hearth::ENOUGH) {
-            let gap = |i: &usize| self.items[*i].pos.distance(site.rim);
-            lying.sort_by(|a, b| gap(a).total_cmp(&gap(b)));
-            lying.drain(..SPARED.min(lying.len()));
-        }
-        let mut low: Vec<usize> = (0..yards.len()).filter(|&k| self.woodpiles.piles[k].wood < yards[k].low && !self.woodpiles.errands.all.iter().any(|e| e.to == yards[k].onto)).collect();
+        let mut low: Vec<usize> = (0..yards.len()).filter(|&k| self.woodpiles.short(k) && (minute > yards[k].ready || self.woodpiles.piles[k].wood <= 0.0) && self.gleaning.count(For::Pile(k)) == 0 && !self.woodpiles.errands.all.iter().any(|e| e.to == yards[k].onto)).collect();
         low.sort_by(|&a, &b| self.woodpiles.piles[a].wood.total_cmp(&self.woodpiles.piles[b].wood));
         for k in low {
-            let gap = |i: &usize| self.items[*i].pos.xz().distance(yards[k].door);
-            let Some(item) = lying.iter().copied().filter(|i| gap(i) < AFIELD).min_by(|a, b| gap(a).total_cmp(&gap(b))) else { continue };
-            if let Some(who) = self.spare_hands(&self.woodpiles.errands, yards[k].house, |p| !p.outdoors() && idle(p)) {
-                self.woodpiles.errands.all.push(Errand::new(who, item, yards[k].onto, true));
+            if let Some(who) = self.spare_hands(&self.woodpiles.errands, yards[k].house, false, |p| !p.outdoors() && idle(p))
+                && self.go_gleaning(who, For::Pile(k), AFIELD)
+            {
                 return;
             }
         }

@@ -42,7 +42,7 @@ impl Flotsam {
 
 impl Game {
     /// Away out to sea with it.
-    pub(crate) fn cast_adrift(&mut self, item: usize, from: Option<Vec2>) {
+    pub fn cast_adrift(&mut self, item: usize, from: Option<Vec2>) {
         self.items[item].stand(ADRIFT, Quat::IDENTITY);
         self.items[item].carried = true;
         self.flotsam.all.push((item, from));

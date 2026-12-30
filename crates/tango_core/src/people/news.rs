@@ -39,6 +39,9 @@ pub enum Deed {
     Rescued,
     /// The rover did them a good turn.
     Helped,
+    /// Saw something useful lying there. Told to whoever is after one, and
+    /// kept with what they know of such things (`finds`), not here.
+    Spotted,
 }
 
 impl Deed {
@@ -158,6 +161,7 @@ pub(super) fn at_home(people: &mut [Resident], i: usize, clock: f64) {
                 let Some(news) = tell(from, &people[from], to, &people[to], clock) else { break };
                 people[to].news.learn(news);
             }
+            finds::share(people, from, to);
         }
     }
 }

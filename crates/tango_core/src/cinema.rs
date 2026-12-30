@@ -92,6 +92,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 // Nobody tunes in to see somebody stand there.
                 Act::Stand => 0.12,
                 Act::Football | Act::Shop | Act::Visit => 0.3,
+                Act::Look => 0.55,
             }
         }
         Doing::Fetching => {

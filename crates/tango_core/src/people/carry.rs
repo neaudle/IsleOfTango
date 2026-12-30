@@ -113,6 +113,10 @@ fn fetch(p: &mut Resident, a: &Around, dt: f32) {
     match p.job {
         Some(Chore { item, far, .. }) if within_reach(p, item, a, if far { f32::MAX } else { range(&p.job.unwrap(), a) + FOLLOW }) => {
             let at = a.items[item].pos.xz();
+            // They have seen it, and have eyes for nothing else.
+            if at.distance(p.at()) < finds::SIGHT {
+                p.gaze = p.gaze.or(Some(a.items[item].pos));
+            }
             // There may be a wall between them and it, with a door in it.
             if p.path.last().is_none_or(|end| end.distance(at) > BESIDE + 0.1) || lost(p) {
                 p.path = path(a.world, p.at(), beside(p, a.world, at), p.radius());

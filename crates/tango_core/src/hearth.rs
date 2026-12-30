@@ -17,6 +17,7 @@
 use crate::cargo::{Item, ItemKind};
 use crate::errand::{Errand, Errands};
 use crate::game::Game;
+use crate::gleaning::For;
 use crate::people::{Doing, Put, Resident, Spot};
 use crate::rover::STEP;
 use crate::world::{Look, World};
@@ -35,14 +36,14 @@ const FEW: usize = 3;
 /// is let go down.
 const EVENING: std::ops::Range<f32> = 990.0..1385.0;
 /// When anybody goes down to the shore for wood.
-const DAYTIME: std::ops::Range<f32> = 480.0..1050.0;
+const DAYTIME: std::ops::Range<f32> = 480.0..990.0;
 /// How much there should be by the fire before nobody bothers going for more,
 /// and how many go at once.
 pub(crate) const ENOUGH: usize = 5;
 const PARTY: usize = 2;
 /// Wood this near the fire has arrived, and somebody there will see to it, m.
 const HERE: f32 = 13.0;
-/// How far anybody goes for it, m from the fire.
+/// How far from home anybody goes to look for it, m.
 const AFIELD: f32 = 230.0;
 /// How far a neighbour comes for a blaze, m.
 const DRAWS: f32 = 170.0;
@@ -204,6 +205,7 @@ impl Game {
     pub(crate) fn step_hearth(&mut self, dt: f32) {
         let Some(site) = self.hearth.site.clone() else { return };
         let minute = self.minute_of_day();
+        self.step_gleaning(minute, dt);
         self.step_woodpiles(minute, dt);
         self.burning(&site, minute, dt);
         self.see_to_wood(&site, minute, dt);
@@ -281,32 +283,34 @@ impl Game {
             errands.all.push(Errand::new(who, i, to, false));
         }
         // And down to the shore, when there is not much left.
-        let out = errands.all.iter().filter(|e| e.far).count();
+        let mut sent = None;
+        let out = errands.all.iter().filter(|e| e.far).count() + self.gleaning.count(For::Fire);
         if DAYTIME.contains(&minute) && out < PARTY && self.hearth.store(&self.items) + out < ENOUGH && self.sky.rain < 0.1 {
-            let lies = |i: &&usize| {
-                let it = &self.items[**i];
-                it.asleep && !near(it) && !self.on_trailer(**i) && it.pos.xz().distance(fire) < AFIELD && it.pos.distance(self.rover.pos) > 5.0 && self.world.tide() < it.pos.y
-            };
-            let nearest = |i: &&usize| self.items[**i].pos.xz().distance(fire);
-            let taken: Vec<Put> = errands.all.iter().map(|e| e.to).collect();
             let free = |i: &usize| {
                 let p = &self.people[*i];
                 !p.outdoors() && !p.young && idle(p) && !self.hearth.been.contains(i) && !errands.busy(*i) && !self.engaged(*i)
             };
             let walk = |i: &usize| self.people[*i].door.distance(fire);
-            if let Some(&item) = wood.iter().filter(lies).min_by(|a, b| nearest(a).total_cmp(&nearest(b)))
-                && let Some(to) = site.gap(&self.items, &taken)
-                && let Some(who) = (0..self.people.len()).filter(free).min_by(|a, b| walk(a).total_cmp(&walk(b)))
-            {
-                errands.all.push(Errand::new(who, item, to, true));
-                self.hearth.been.push(who);
-                if self.hearth.been.len() > 9 {
-                    self.hearth.been.remove(0);
-                }
-            }
+            sent = (0..self.people.len()).filter(free).min_by(|a, b| walk(a).total_cmp(&walk(b)));
         }
         self.chores.extend(errands.all.iter().map(Errand::chore));
         self.hearth.errands = errands;
+        if let Some(who) = sent {
+            // If they can think of nowhere to look, it is somebody else's turn next.
+            self.hearth.been.push(who);
+            if self.hearth.been.len() > 9 {
+                self.hearth.been.remove(0);
+            }
+            self.go_gleaning(who, For::Fire, AFIELD);
+        }
+    }
+
+    /// Where the next length for the evening fire goes, while there is not much by it.
+    pub(crate) fn fire_wants(&self) -> Option<Put> {
+        let site = self.hearth.site.as_ref()?;
+        let taken: Vec<Put> = self.hearth.errands.all.iter().map(|e| e.to).collect();
+        let coming = self.hearth.errands.all.iter().filter(|e| e.far).count();
+        if self.hearth.store(&self.items) + coming < ENOUGH { site.gap(&self.items, &taken) } else { None }
     }
 
     /// Who the fire brings out, and when they go home from it.

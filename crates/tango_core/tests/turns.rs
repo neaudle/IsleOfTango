@@ -65,7 +65,9 @@ fn a_walk_is_drawn_evenly_though_it_is_lived_a_few_steps_at_a_time() {
 #[test]
 fn a_rover_beside_them_has_their_whole_attention() {
     let mut game = island();
-    let off = |game: &Game| game.people.iter().position(|p| p.doing == Doing::Walking && p.talk.is_none() && p.speed > 1.0 && p.way().first().is_some_and(|w| w.distance(p.at()) > 4.0));
+    // Not on the doorstep: there has to be room for a rover next to them.
+    let clear = |game: &Game, at: Vec2| game.world.obstacles.iter().all(|o| o.centre.xz().distance(at) > o.half.xz().length() + 5.0);
+    let off = |game: &Game| game.people.iter().position(|p| clear(game, p.at()) && p.doing == Doing::Walking && p.talk.is_none() && p.speed > 1.0 && p.way().first().is_some_and(|w| w.distance(p.at()) > 4.0));
     let who = (0..60 * 60)
         .find_map(|_| {
             game.tick(&Controls::default(), 1.0 / 60.0);

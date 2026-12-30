@@ -17,6 +17,7 @@ mod cargo;
 mod chompy;
 mod driving;
 mod fences;
+mod finds;
 mod football;
 mod garden;
 mod gesture;

@@ -382,11 +382,9 @@ fn whoever_has_set_off_for_the_shore_turns_back_for_a_load_at_the_door() {
         pile.wood = 0.0;
     }
     let sent = |game: &Game| {
-        game.chores.iter().find_map(|c| {
-            let k = yards.iter().position(|y| y.onto == c.to)?;
-            let p = &game.people[c.who];
-            let far = game.items[c.item].pos.xz().distance(p.at()) > 40.0;
-            (p.outdoors() && p.carrying.is_none() && far).then_some((k, c.who))
+        game.gleaning.out.iter().find_map(|s| match s.to {
+            tango_core::gleaning::For::Pile(k) if game.people[s.who].outdoors() => Some((k, s.who)),
+            _ => None,
         })
     };
     let (k, who) = (0..120 * 60)
@@ -403,6 +401,7 @@ fn whoever_has_set_off_for_the_shore_turns_back_for_a_load_at_the_door() {
     game.trailer = Some(brought);
     run(&mut game, IDLE, 1.0);
     assert!(game.chores.iter().any(|c| c.who == who && c.item == i), "walked on past it");
+    assert!(!game.gleaning.busy(who), "still off to look for some as well");
     for _ in 0..90 * 60 {
         game.tick(&IDLE, 1.0 / 60.0);
         if game.woodpiles.piles[k].wood > 0.5 {

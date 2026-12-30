@@ -84,6 +84,9 @@ pub struct Game {
     pub hearth: crate::hearth::Hearth,
     /// The firewood by the houses.
     pub woodpiles: crate::woodpiles::Woodpiles,
+    /// Who is down on the shore looking for more.
+    #[serde(default)]
+    pub gleaning: crate::gleaning::Gleaning,
     /// The weather over the whole map, and the sky over the rover as of
     /// the last second.
     pub weather: Weather,
@@ -135,6 +138,7 @@ impl Game {
             building: Default::default(),
             hearth: crate::hearth::Hearth::new(&world),
             woodpiles: crate::woodpiles::Woodpiles::new(&world, &people),
+            gleaning: Default::default(),
             people,
             over: 0.0,
             bogged: 0.0,

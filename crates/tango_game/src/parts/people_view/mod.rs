@@ -460,7 +460,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let pelvis = pelvis.lerp(Vec3::new(0.0, SEAT + 0.05 * h, PERCH - 0.02 * h), seat);
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.05 + heave + 0.9 * c + 0.07 * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + 0.55 * halfway + 0.06 * seat + laugh.lean - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
+    let lean = 0.05 + heave + 0.9 * c + 0.07 * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + 0.55 * halfway + 0.06 * seat + if act == Some(Act::Look) { 0.12 } else { 0.0 } + laugh.lean - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
     // Shoulders against the hips, and round first into a turn.
     let twist = (0.1 + 0.12 * run) * walk * ph.cos() + boot.map_or(0.0, |b| 0.3 * b.out) - (0.07 * gait.turning).clamp(-0.3, 0.3);
     // A shrug: shoulders up, palms out, head on one side. It rises and settles.
@@ -575,7 +575,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             pole = Vec3::new(sf, -0.2, 0.4);
             grip = Grip::flat(Vec3::NEG_Y, Vec3::new(-sf * 0.25, -0.25, -1.0));
             Vec3::new(sf * 0.1 * h * k, 0.27 * h, -0.13 * h)
-        } else if let (Some((at, half)), false) = (carried, s > 0 && p.wave > 0.0 && p.basket.is_some()) {
+        } else if let (Some((at, half)), false) = (carried, s > 0 && (p.wave > 0.0 && p.basket.is_some() || p.points().is_some())) {
             grip.curl = 0.25;
             manner = GRASP;
             at + Vec3::new(sf * (half + 0.02), 0.0, 0.0)
@@ -610,6 +610,12 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             pole = Vec3::new(0.6, -0.9, 0.3);
             grip = Grip::new(Vec3::NEG_Y, 0.15);
             shoulder + (way * 0.27 + Vec3::Y * 0.03) * h
+        } else if act == Some(Act::Look) && s > 0 {
+            // A paw up over the eyes, and the whole of them behind it.
+            pole = Vec3::new(1.0, -0.15, -0.1);
+            grip = Grip::flat(Vec3::new(0.0, -0.95, 0.3), Vec3::new(-0.85, 0.15, -0.5));
+            let brow = face.rotation * Vec3::new(0.07, 0.078, -0.135) * big;
+            skull + brow * h
         } else if laugh.clutch > 0.0 && s > 0 {
             // Bring a free paw across the belly as the shoulders come over.
             let reach = laugh.clutch;

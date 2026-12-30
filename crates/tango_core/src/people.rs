@@ -26,6 +26,7 @@ mod carry;
 mod company;
 pub mod crowd;
 mod feet;
+pub mod finds;
 mod help;
 pub mod kickabout;
 pub mod news;
@@ -59,6 +60,8 @@ pub enum Act {
     Shop,
     /// On a neighbour's step, and then in by their fire (see `woodpiles`).
     Visit,
+    /// Down on the shore, looking for what the sea has left (see `gleaning`).
+    Look,
 }
 
 /// How high a bench's seat is off the ground, and how far in front of the
@@ -167,6 +170,9 @@ pub struct Resident {
     noticed: notice::Noticed,
     /// What they know has been going on (see `news`).
     pub news: news::Known,
+    /// Where they know there is something useful lying about (see `finds`).
+    #[serde(default)]
+    pub finds: finds::Finds,
     path: Vec<Vec2>,
     target: Option<Target>,
     /// The last gesture of the rover's they answered.
@@ -263,6 +269,7 @@ impl Resident {
             carrying: None,
             noticed: Default::default(),
             news: Default::default(),
+            finds: Default::default(),
             path: Vec::new(),
             target: None,
             beckon: 0.0,
@@ -529,7 +536,10 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 kickabout::step(p, &mut a, stays, dt);
                 0.0
             }
-            Doing::Fetching | Doing::Lifting(_) | Doing::Carrying | Doing::Setting(_) => carry::step(p, &mut a, dt),
+            // They may stop with their arms full, to say where there is more.
+            Doing::Fetching | Doing::Lifting(_) | Doing::Carrying | Doing::Setting(_) => {
+                if company::hold(p, other, dt) { 0.0 } else { carry::step(p, &mut a, dt) }
+            }
             Doing::ToRover | Doing::Righting(_) | Doing::ToPush | Doing::Pushing(_) => {
                 help::step(p, &mut a, dt)
             }
@@ -554,6 +564,9 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 } else {
                     let passing = (watching && coming).then_some(face);
                     work(p, a.rover, p.wanted(), other, passing, dt);
+                    if p.doing == Doing::At(Act::Look) {
+                        finds::scan(p, a.clock);
+                    }
                     0.0
                 }
             }

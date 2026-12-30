@@ -34,7 +34,8 @@ take and a fingerprint of how it all ended. A change meant only to make things f
 leave the fingerprint as it was.
 `wood DAYS` runs the island on with the rover parked and prints how much firewood is by the
 houses, on the shore and at sea. A few houses run out of an evening and nearly all are stocked
-again by the next afternoon. Run it after changing how much is burnt or washed in.
+again by the next afternoon. It also says who told whom where there was some, who came home
+without and why. Run it after changing how much is burnt or washed in, or what people know.
 `larder DAYS` does the same for cabbages and umbrellas: how many are ripe and on tables, how
 many households have had one.
 `fences DAYS` lists the gardens with a fence and who lives there, then the boards that are off and
@@ -166,7 +167,8 @@ commands below are shown in individual code spans.
   how far the pair is folded and how far out the bar is.
 - `wood NAME LENGTHS` puts that many lengths (0 to 6) on the woodpile of the house somebody lives in,
   and says where it and the door are. The `cold` report lists who has none, and whose fire they
-  are sat at instead.
+  are sat at instead. `wood none` has the sea take all there is on the shore until the next high water.
+  The `gleaning` report lists who is out looking for some, where, and whether they know of any there.
 - `fence NAME [METRES]` puts the rover square on to the garden fence of the house somebody lives in.
   Then `cinema off` and `keys W 1.5` goes through it. Drive off again, or they cannot get at the
   board. The `fences` report counts the boards and lists each gap and whose it is. Boards that are up

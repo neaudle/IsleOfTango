@@ -29,6 +29,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("people", people),
     ("cold", cold),
     ("fences", fences),
+    ("gleaning", gleaning),
     ("sky", sky),
     ("cinema", cinema),
     ("map", map),
@@ -165,6 +166,16 @@ fn cold(play: &Play) -> Value {
     let of = |house: usize| game.people.iter().filter(move |p| p.house == Some(house)).map(|p| p.name).collect::<Vec<_>>();
     let out = game.people.iter().filter(|p| p.house.is_some_and(|h| game.woodpiles.cold(h)));
     out.map(|p| json!({"name": p.name, "with": p.guest.map(of)})).collect()
+}
+
+/// Who is down on the shore looking for wood, and what they are going by.
+fn gleaning(play: &Play) -> Value {
+    let game = &play.game;
+    let one = |s: &tango_core::gleaning::Search| {
+        let p = &game.people[s.who];
+        json!({"name": p.name, "for": format!("{:?}", s.to), "knows_of_some": s.beach.is_none(), "bound_for": p.drawn.map(|d| [d.at.x, d.at.y]), "looking": p.act() == Some(tango_core::people::Act::Look)})
+    };
+    game.gleaning.out.iter().map(one).collect()
 }
 
 /// Which boards are off, and whose fence each is.
