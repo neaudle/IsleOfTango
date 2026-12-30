@@ -32,7 +32,7 @@ struct Out<'a>(#[serde(with = "Game")] &'a Game);
 #[derive(Deserialize)]
 struct In(#[serde(with = "Game")] Game);
 
-const HEADER: &str = "Tango island 9\n";
+const HEADER: &str = "Tango island 10\n";
 
 pub fn snapshot(game: &Game) -> Result<String, String> {
     let body = ron::to_string(&Out(game)).map_err(|e| e.to_string())?;
@@ -54,11 +54,13 @@ pub fn resume(data: &str) -> Result<Game, String> {
     // them from the island, then check that every identity still matches.
     let people = island::people(world);
     let items = island::stock(world);
+    game.woodpiles.yards = crate::woodpiles::Yard::all(world, &people).into();
     let shopping = Shopping::new(world);
     let umbrellas = Umbrellas::new();
     let matches = Kickabouts::new(world);
     if people.len() != game.people.len()
         || items.len() != game.items.len()
+        || game.woodpiles.yards.len() != game.woodpiles.piles.len()
         || shopping.all.len() != game.shopping.all.len()
         || umbrellas.all.len() != game.umbrellas.all.len()
         || matches.all.len() != game.kickabouts.all.len()

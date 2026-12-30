@@ -246,7 +246,7 @@ fn toward(from: f32, to: f32, by: f32) -> f32 {
 impl Umbrella {
     #[allow(clippy::too_many_arguments)]
     fn follow(&mut self, i: usize, k: usize, world: &World, p: &mut Resident, friend: Option<Vec2>, it: &mut Item, rover: &Rover, had: bool, air: &Blowing) {
-        if let Some(home) = p.house.and_then(|h| by_the_door(world, h, 0.78)) {
+        if let Some(home) = p.under().and_then(|h| by_the_door(world, h, 0.78)) {
             it.home = home;
         }
         if std::mem::take(&mut self.fresh) {

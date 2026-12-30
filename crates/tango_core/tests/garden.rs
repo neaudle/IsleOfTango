@@ -20,6 +20,8 @@ fn at_hour(hour: f64) -> Game {
     let mut game = new_game();
     game.force_sky(Some(Sky::FAIR));
     game.clock = (3.0 * 24.0 + hour) * 3600.0;
+    // Plenty by every house, so nobody is off down the shore for their own.
+    game.woodpiles.piles.iter_mut().for_each(|p| p.wood = 5.0);
     game.gather();
     game
 }

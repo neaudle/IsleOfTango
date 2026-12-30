@@ -61,6 +61,8 @@ pub enum Act {
     Football,
     /// At a stall, for something to take home (see `shopping`).
     Shop,
+    /// On a neighbour's step, and then in by their fire (see `woodpiles`).
+    Visit,
 }
 
 /// How high a bench's seat is off the ground, and how far in front of the
@@ -72,7 +74,7 @@ impl Act {
     /// How far down the work takes them: 0 upright, 1 on their haunches.
     pub fn crouch(self) -> f32 {
         match self {
-            Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Football | Act::Shop => 0.0,
+            Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Football | Act::Shop | Act::Visit => 0.0,
             Act::Play => 0.95,
         }
     }
@@ -194,7 +196,6 @@ pub struct Resident {
     noticed: notice::Noticed,
     path: Vec<Vec2>,
     target: Option<Target>,
-    greeted: f64,
     /// The last gesture of the rover's they answered.
     gestured: u32,
     beckon: f32,
@@ -255,6 +256,8 @@ pub struct Resident {
     /// The house they live in, if it is one with a room to be seen in, and
     /// where in it they are while they are home (see `rooms`).
     pub house: Option<usize>,
+    /// A neighbour's house, while they are in it.
+    pub guest: Option<usize>,
     pub room: Option<rooms::Room>,
     /// When they next get to do anything (see `pace`).
     turn: pace::Turn,
@@ -299,7 +302,6 @@ impl Resident {
             noticed: Default::default(),
             path: Vec::new(),
             target: None,
-            greeted: f64::MIN,
             beckon: 0.0,
             stuck: 0.0,
             job: None,
@@ -328,6 +330,7 @@ impl Resident {
             held_up: 0.0,
             seat: 0.0,
             house: None,
+            guest: None,
             room: None,
             turn: Default::default(),
         }
@@ -367,7 +370,7 @@ impl Resident {
         self.room = None;
         self.seat = 0.0;
         self.crouch = 0.0;
-        let step = self.door;
+        let step = self.guest.take().map_or(self.door, |h| rooms::doorstep(&world.obstacles[h]));
         self.pos = Vec3::new(step.x, world.height(step.x, step.y), step.y);
         self.doing = Doing::Walking;
         self.target = None;
@@ -401,6 +404,17 @@ impl Resident {
         self.pos + Vec3::Y * (self.build.height * 0.55) + self.forward() * (0.17 * self.build.height)
     }
 
+    /// In at a neighbour's, if there is a house behind this door.
+    fn call_on(&mut self, world: &World, door: Vec2) -> Doing {
+        self.guest = rooms::house_at(world, door).filter(|&h| self.house != Some(h));
+        if self.guest.is_some() { Doing::Indoors } else { Doing::At(Act::Visit) }
+    }
+
+    /// The house they are in, or would be if they were in: their own, or a neighbour's.
+    pub fn under(&self) -> Option<usize> {
+        self.guest.or(self.house)
+    }
+
     /// Where they mean to be: out at whatever draws them, unless it is too wet for that.
     fn wanted(&self) -> Target {
         match self.drawn {
@@ -418,6 +432,8 @@ pub fn settle(people: &mut [Resident], world: &World, clock: f64) {
             Target::Home => (p.door, 0.0, Doing::Indoors),
             Target::Spot(s) => (s.at, s.face, Doing::At(s.act)),
         };
+        p.guest = None;
+        let doing = if doing == Doing::At(Act::Visit) { p.call_on(world, at) } else { doing };
         p.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
         p.heading = heading;
         p.doing = doing;
@@ -496,8 +512,10 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         if p.doing == Doing::Indoors {
             p.gaze = None;
             company::attend(p, other, None);
-            rooms::notice(p, a.rover, a.world, a.clock);
-            let leaving = p.wanted() != Target::Home || a.chores.iter().any(|c| c.who == i && c.far);
+            rooms::notice(p, a.rover, a.world);
+            // Rain does not send a guest home. Only having no reason to be there does.
+            let settled = if p.guest.is_some() { p.drawn.is_some_and(|s| s.act == Act::Visit) } else { p.wanted() == Target::Home };
+            let leaving = !settled || a.chores.iter().any(|c| c.who == i && c.far);
             if rooms::live(p, at_home, leaving, a.world, dt) {
                 p.come_out(a.world);
             }
@@ -515,7 +533,8 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             continue;
         }
         notice::listen(p, &a, dt);
-        let watching = near < 12.0 && level && p.noticed();
+        // A look, and then back to their own affairs, unless it has something for them.
+        let watching = near < 12.0 && level && (notice::fresh(p) || coming && p.noticed());
         let face = a.rover.pos + Vec3::Y * 0.15;
         p.gaze = watching.then_some(face);
         // Somebody on the ground is worth a turn of the head.
@@ -532,9 +551,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         // On or off a bench: nobody drops onto one, or is off it at once.
         let sat = if p.doing == Doing::At(Act::Sit) && p.speed < 0.05 { 1.0 } else { 0.0 };
         p.seat += (sat - p.seat).clamp(-1.7 * dt, 1.3 * dt);
-        if watching && near < 8.5 && p.free() {
-            answers::greet(p, a.clock);
-        }
         answers::attend(p, &a);
         // Flag it down.
         if coming && p.noticed() && p.free() {
@@ -581,7 +597,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                     go(p, a.world, p.wanted(), other, &mut planned, dt);
                     0.0
                 } else {
-                    let passing = (watching && near < 8.0).then_some((face, coming));
+                    let passing = (watching && coming).then_some(face);
                     work(p, a.rover, p.wanted(), other, passing, dt)
                 }
             }
@@ -676,15 +692,15 @@ fn go(p: &mut Resident, world: &World, want: Target, other: Option<Vec3>, planne
         Target::Home => p.doing = Doing::Indoors,
         Target::Spot(s) => {
             if p.turn(s.face, dt).abs() < 0.1 {
-                p.doing = Doing::At(s.act);
+                p.doing = if s.act == Act::Visit { p.call_on(world, s.at) } else { Doing::At(s.act) };
             }
         }
     }
 }
 
-/// At their work. `passing` is a rover going by, if they have an eye on one,
-/// and whether it has something of theirs. Returns how far down they are.
-fn work(p: &mut Resident, rover: &Rover, want: Target, other: Option<Vec3>, passing: Option<(Vec3, bool)>, dt: f32) -> f32 {
+/// At their work. `passing` is a rover coming by with something of theirs, if
+/// they have an eye on one. Returns how far down they are.
+fn work(p: &mut Resident, rover: &Rover, want: Target, other: Option<Vec3>, passing: Option<Vec3>, dt: f32) -> f32 {
     let Doing::At(act) = p.doing else { return 0.0 };
     p.speed = 0.0;
     // Still their spot, though the work there may have moved on.
@@ -708,10 +724,7 @@ fn work(p: &mut Resident, rover: &Rover, want: Target, other: Option<Vec3>, pass
     } else if s.act != Act::Sit && company::hold(p, other, dt) {
         // Up from the work, and turned to them.
         return 0.0;
-    } else if let Some((face, coming)) = passing
-        && (coming || s.act == Act::Stand)
-    {
-        // Nothing in their hands: turn and watch it go by.
+    } else if let Some(face) = passing {
         p.turn(heading_to(face.xz() - p.at()), dt * 0.6);
     } else {
         p.turn(s.face, dt * 0.6);

@@ -8,6 +8,7 @@
 pub mod arm;
 pub mod cargo;
 pub mod chompy;
+mod errand;
 pub mod fires;
 pub mod garden;
 pub mod game;
@@ -27,6 +28,7 @@ pub mod tide;
 pub mod touch;
 pub mod cinema;
 pub mod weather;
+pub mod woodpiles;
 pub mod works;
 pub mod world;
 

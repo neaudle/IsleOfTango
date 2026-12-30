@@ -29,6 +29,9 @@ const FORGETS: f32 = 4.0;
 /// Known about, or not there to be seen, and standing still: seconds before
 /// they look again.
 const GLANCES: f32 = 0.4;
+/// How long a rover that is only going by, or only standing there, holds
+/// anybody's eye, s.
+const LOOKS: f32 = 2.5;
 /// Seconds from noticing it to doing anything about it.
 const WITS: f32 = 0.2;
 /// It is coming at them if it would be on them within this long, s.
@@ -87,6 +90,11 @@ pub(super) fn listen(p: &mut Resident, a: &Around, dt: f32) {
     };
     p.noticed.left = if sensed { FORGETS } else { (p.noticed.left - dt).max(0.0) };
     p.noticed.since = if knew { p.noticed.since + dt } else { 0.0 };
+}
+
+/// It is still news to them.
+pub(super) fn fresh(p: &Resident) -> bool {
+    p.noticed() && p.noticed.since < LOOKS
 }
 
 /// They have known about the player's rover long enough to do something about it.

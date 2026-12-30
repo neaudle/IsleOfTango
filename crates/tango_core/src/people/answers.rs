@@ -32,15 +32,6 @@ impl Resident {
     }
 }
 
-/// A wave for a rover that comes by, once every few hours.
-pub(super) fn greet(p: &mut Resident, clock: f64) {
-    if clock - p.greeted <= 3.0 * 3600.0 {
-        return;
-    }
-    p.greeted = clock;
-    p.wave = 2.0;
-}
-
 /// Take in whatever the rover is saying, and make up their mind about it.
 pub(super) fn attend(p: &mut Resident, a: &Around) {
     // Acknowledge a greeting on the way to or from a handoff. Leave

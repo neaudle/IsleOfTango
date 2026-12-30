@@ -15,8 +15,9 @@
 //! is what changes.
 
 use crate::cargo::{Item, ItemKind};
+use crate::errand::{Errand, Errands};
 use crate::game::Game;
-use crate::people::{Chore, Doing, Put, Resident, Spot};
+use crate::people::{Doing, Put, Resident, Spot};
 use crate::rover::STEP;
 use crate::tide;
 use crate::world::{Look, World};
@@ -38,7 +39,7 @@ const EVENING: std::ops::Range<f32> = 990.0..1385.0;
 const DAYTIME: std::ops::Range<f32> = 480.0..1050.0;
 /// How much there should be by the fire before nobody bothers going for more,
 /// and how many go at once.
-const ENOUGH: usize = 5;
+pub(crate) const ENOUGH: usize = 5;
 const PARTY: usize = 2;
 /// Wood this near the fire has arrived, and somebody there will see to it, m.
 const HERE: f32 = 13.0;
@@ -50,21 +51,17 @@ const DRAWS: f32 = 170.0;
 /// walk is, island minutes for each metre as the gull flies.
 const BEDTIME: f32 = 1400.0;
 const AMBLE: f32 = 0.5;
-/// Somebody who has not got on with it for this long has let it go, s.
-const PATIENCE: f32 = 40.0;
-/// And nobody tries longer than this to get their hands on one, near by and
-/// down at the shore, s.
-const FIDDLY: f32 = 25.0;
-const LOST: f32 = 420.0;
 /// How many a tide brings in, and what a gale adds.
-const FLOTSAM: usize = 3;
+const FLOTSAM: usize = 13;
 const GALE: f32 = 8.0;
 /// Where wood is while it is still out at sea: under all of it.
-const ADRIFT: Vec3 = Vec3::new(20.0, -60.0, 20.0);
+pub const ADRIFT: Vec3 = Vec3::new(20.0, -60.0, 20.0);
 
 /// Along the shore, x and about how far down: where wood fetches up. By the
-/// jetty first, within a walk of the fire, then out on Wrack Sands.
-const STRAND: [(f32, f32); 14] = [
+/// jetty first, within a walk of the fire, and on Wrack Sands. The rest is all
+/// round the coast by the roads, where what comes in lies until somebody with
+/// wheels goes for it. Their number must not divide by 5 (`flotsam`).
+const STRAND: [(f32, f32); 34] = [
     (2614.0, 2539.0),
     (2670.0, 2534.0),
     (2908.0, 2570.0),
@@ -79,6 +76,29 @@ const STRAND: [(f32, f32); 14] = [
     (2703.0, 2525.0),
     (2882.0, 2561.0),
     (2946.0, 2575.0),
+    // Either side of the village.
+    (2494.0, 2524.0),
+    (2742.0, 2510.0),
+    (2465.0, 2510.0),
+    (2790.0, 2511.0),
+    (2443.0, 2493.0),
+    (2813.0, 2524.0),
+    (2415.0, 2474.0),
+    (2841.0, 2541.0),
+    // By the house at the end of the Far Road, and by the Lamp.
+    (2950.0, 886.0),
+    (2127.0, 3167.0),
+    (2980.0, 900.0),
+    (2080.0, 3163.0),
+    // Nobody's: west along the bay, out to the headland, and down the Nab side.
+    (2344.0, 2486.0),
+    (2976.0, 2605.0),
+    (3010.0, 2675.0),
+    (3071.0, 2958.0),
+    (3132.0, 2970.0),
+    (2116.0, 2872.0),
+    (3001.0, 2731.0),
+    (2119.0, 2912.0),
 ];
 
 /// Where the fire is and where its wood goes.
@@ -138,25 +158,13 @@ impl Site {
 
 /// Just above high water, on this line down the beach.
 fn ashore(world: &World, x: f32, z: f32, turn: f32) -> (Vec3, Quat) {
-    let down = (-24..24).map(|k| z + k as f32 * 0.5).find(|&z| world.height(x, z) < 0.3).unwrap_or(z);
+    // Not on the lip of a bank, or it is in the sea again directly.
+    let firm = |z: f32| [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y].iter().all(|d| world.height(x + d.x * 1.3, z + d.y * 1.3) > -0.15);
+    let line = |z: &f32| (0.12..0.45).contains(&world.height(x, *z)) && firm(*z);
+    let down = (0..48).flat_map(|k| [z + k as f32 * 0.25, z - k as f32 * 0.25]).find(line).unwrap_or(z);
     // Along the tide line more or less, as the last wave rolled it.
     let it = Item::on_ground(ItemKind::Driftwood, world, x, down, std::f32::consts::FRAC_PI_2 + 0.5 * turn.sin());
     (it.pos, it.rot)
-}
-
-/// Somebody seeing to one length of wood.
-#[derive(Clone, Copy, Debug)]
-#[derive(serde::Serialize, serde::Deserialize)]
-struct Errand {
-    who: usize,
-    item: usize,
-    to: Put,
-    /// They had to go and get it.
-    far: bool,
-    /// Seconds they have been doing something else, and seconds they have been
-    /// after it without having it.
-    idle: f32,
-    after: f32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -169,9 +177,7 @@ pub struct Hearth {
     adrift: Vec<usize>,
     /// The last high water that brought any in.
     tide: i64,
-    errands: Vec<Errand>,
-    /// Lengths nobody could get at, and where. Moved, they are worth another try.
-    wedged: Vec<(usize, Vec3)>,
+    pub(crate) errands: Errands,
     /// Who has been down for wood lately, the last of them last.
     been: Vec<usize>,
     /// Seconds with nobody round it, and until anybody else thinks of coming.
@@ -182,8 +188,9 @@ pub struct Hearth {
 }
 
 impl Hearth {
-    pub fn new(world: &World, clock: f64) -> Hearth {
-        Hearth { wood: 0.7, tide: tide::high_waters(clock), site: Site::of(world).map(Arc::new), ..Default::default() }
+    pub fn new(world: &World, items: &[Item], clock: f64) -> Hearth {
+        let adrift = (0..items.len()).filter(|&i| items[i].kind == ItemKind::Driftwood && items[i].pos == ADRIFT).collect();
+        Hearth { wood: 0.7, adrift, tide: tide::high_waters(clock), site: Site::of(world).map(Arc::new), ..Default::default() }
     }
 
     /// How many lengths are by the fire or on it.
@@ -192,8 +199,13 @@ impl Hearth {
         items.iter().filter(|it| it.kind == ItemKind::Driftwood && !it.carried && site.stacked(it)).count() + self.wood.round() as usize
     }
 
-    fn burn(&mut self, items: &mut [Item], item: usize) {
-        self.wood += 1.0;
+    /// Whether this one is out at sea, or as good as.
+    pub(crate) fn at_sea(&self, item: usize) -> bool {
+        self.adrift.contains(&item)
+    }
+
+    /// It has been used, and there is no more to it. Another comes in some day.
+    pub(crate) fn spend(&mut self, items: &mut [Item], item: usize) {
         self.adrift.push(item);
         items[item].stand(ADRIFT, Quat::IDENTITY);
         items[item].carried = true;
@@ -201,7 +213,7 @@ impl Hearth {
 }
 
 /// With nothing else to go out for, and no reason not to.
-fn idle(p: &Resident) -> bool {
+pub(crate) fn idle(p: &Resident) -> bool {
     !p.sheltering && p.carrying.is_none() && p.basket.is_none() && p.body.is_none() && p.drawn.is_none()
 }
 
@@ -216,6 +228,7 @@ impl Game {
         let Some(site) = self.hearth.site.clone() else { return };
         let minute = self.minute_of_day();
         self.flotsam(&site);
+        self.step_woodpiles(minute, dt);
         self.burning(&site, minute, dt);
         self.see_to_wood(&site, minute, dt);
         self.round_the_fire(&site, minute, dt);
@@ -269,93 +282,83 @@ impl Game {
         // What has got where it was going.
         for i in 0..self.items.len() {
             let it = &self.items[i];
-            if it.kind != ItemKind::Driftwood || !it.carried || self.hearth.adrift.contains(&i) || self.people.iter().any(|p| p.carrying == Some(i)) {
+            if it.kind != ItemKind::Driftwood || !it.carried || self.hearth.at_sea(i) || self.people.iter().any(|p| p.carrying == Some(i)) {
                 continue;
             }
             if it.pos.distance(site.onto.at) < 0.05 {
-                self.hearth.burn(&mut self.items, i);
+                self.hearth.wood += 1.0;
+                self.hearth.spend(&mut self.items, i);
             } else {
                 // In the stack, or let go of on the way: either way it lies there.
                 let (at, lie) = (it.pos, it.rot);
                 self.items[i].carried = false;
                 self.items[i].stand(at, lie);
             }
-            errands.retain(|e| e.item != i);
+            errands.all.retain(|e| e.item != i);
         }
         let near = |it: &Item| it.pos.xz().distance(fire) < HERE;
-        errands.retain_mut(|e| {
-            let p = &self.people[e.who];
-            e.idle = if p.after() == Some(e.item) { 0.0 } else { e.idle + dt };
-            let theirs = p.carrying == Some(e.item);
-            // Somebody else got it there first, or got it aboard.
-            let gone = !theirs && (self.items[e.item].carried || e.far && (near(&self.items[e.item]) || self.aboard(e.item)));
-            e.after += if theirs { 0.0 } else { dt };
-            let beaten = !theirs && e.after > if e.far { LOST } else { FIDDLY };
-            if beaten {
-                self.hearth.wedged.push((e.item, self.items[e.item].pos));
-            }
-            e.idle < PATIENCE && !gone && !beaten
-        });
-        self.hearth.wedged.retain(|&(i, at)| self.items[i].pos.distance(at) < 0.3);
-        let spoken = |errands: &[Errand], i: usize| errands.iter().any(|e| e.item == i);
-        let wood: Vec<usize> = (0..self.items.len()).filter(|&i| self.items[i].kind == ItemKind::Driftwood && !self.items[i].carried && !self.hearth.wedged.iter().any(|w| w.0 == i)).collect();
+        // Somebody else got it there first, or got it aboard.
+        errands.keep(&self.people, &self.items, dt, |e| e.far && (near(&self.items[e.item]) || self.aboard(e.item)));
+        let wood: Vec<usize> = (0..self.items.len())
+            .filter(|&i| self.items[i].kind == ItemKind::Driftwood && !self.items[i].carried && !errands.spoken(i) && !self.woodpiles.wants(i))
+            .collect();
         let still = self.rover.vel.length() < 0.3;
-        let by: Vec<usize> = wood.iter().copied().filter(|&i| near(&self.items[i]) && (still || !self.aboard(i)) && !spoken(&errands, i)).collect();
+        let by: Vec<usize> = wood.iter().copied().filter(|&i| near(&self.items[i]) && (still || !self.aboard(i))).collect();
         // The nearest pair of hands about the place.
-        let hands = |errands: &[Errand], at: Vec2, far: f32| {
+        let hands = |errands: &Errands, at: Vec2, far: f32| {
             let gap = |i: &usize| self.people[*i].at().distance(at);
             let fit = |i: &usize| {
                 let p = &self.people[*i];
-                p.outdoors() && !p.young && !p.sheltering && p.basket.is_none() && matches!(p.doing, Doing::Walking | Doing::At(_)) && p.talk.is_none() && !errands.iter().any(|e| e.who == *i) && !self.chores.iter().any(|c| c.who == *i)
+                p.outdoors() && !p.young && !p.sheltering && p.basket.is_none() && matches!(p.doing, Doing::Walking | Doing::At(_)) && p.talk.is_none() && !errands.busy(*i) && !self.chores.iter().any(|c| c.who == *i)
             };
             (0..self.people.len()).filter(fit).filter(|i| gap(i) < far).min_by(|a, b| gap(a).total_cmp(&gap(b)))
         };
         // On to the fire, while there is anybody round it to want one.
         let want = if EVENING.contains(&minute) { FULL } else if minute < EVENING.start { 0.7 } else { 0.0 };
-        let feeding = errands.iter().any(|e| e.to == site.onto);
+        let feeding = errands.all.iter().any(|e| e.to == site.onto);
         if self.hearth.wood + 0.6 < want && !feeding && self.hearth.alone == 0.0
             // Off the top of the stack first.
             && let Some(&i) = by.iter().max_by(|&&a, &&b| (site.stacked(&self.items[a]), self.items[a].pos.y).partial_cmp(&(site.stacked(&self.items[b]), self.items[b].pos.y)).unwrap())
             && let Some(who) = hands(&errands, fire, 3.0)
         {
-            errands.push(Errand { who, item: i, to: site.onto, far: false, idle: 0.0, after: 0.0 });
+            errands.all.push(Errand::new(who, i, site.onto, false));
         }
         // What has been brought, on to the stack.
         for &i in &by {
-            if spoken(&errands, i) || site.stacked(&self.items[i]) {
+            if errands.spoken(i) || site.stacked(&self.items[i]) {
                 continue;
             }
-            let taken: Vec<Put> = errands.iter().map(|e| e.to).collect();
+            let taken: Vec<Put> = errands.all.iter().map(|e| e.to).collect();
             let Some(to) = site.gap(&self.items, &taken) else { break };
             let Some(who) = hands(&errands, self.items[i].pos.xz(), 24.0) else { break };
-            errands.push(Errand { who, item: i, to, far: false, idle: 0.0, after: 0.0 });
+            errands.all.push(Errand::new(who, i, to, false));
         }
         // And down to the shore, when there is not much left.
-        let out = errands.iter().filter(|e| e.far).count();
+        let out = errands.all.iter().filter(|e| e.far).count();
         if DAYTIME.contains(&minute) && out < PARTY && self.hearth.store(&self.items) + out < ENOUGH && self.sky.rain < 0.1 {
             let lies = |i: &&usize| {
                 let it = &self.items[**i];
-                it.asleep && !near(it) && it.pos.xz().distance(fire) < AFIELD && it.pos.distance(self.rover.pos) > 5.0 && !spoken(&errands, **i) && self.world.tide() < it.pos.y
+                it.asleep && !near(it) && it.pos.xz().distance(fire) < AFIELD && it.pos.distance(self.rover.pos) > 5.0 && self.world.tide() < it.pos.y
             };
             let nearest = |i: &&usize| self.items[**i].pos.xz().distance(fire);
-            let taken: Vec<Put> = errands.iter().map(|e| e.to).collect();
+            let taken: Vec<Put> = errands.all.iter().map(|e| e.to).collect();
             let free = |i: &usize| {
                 let p = &self.people[*i];
-                !p.outdoors() && !p.young && idle(p) && !self.hearth.been.contains(i) && !errands.iter().any(|e| e.who == *i)
+                !p.outdoors() && !p.young && idle(p) && !self.hearth.been.contains(i) && !errands.busy(*i) && !self.chores.iter().any(|c| c.who == *i)
             };
             let walk = |i: &usize| self.people[*i].door.distance(fire);
             if let Some(&item) = wood.iter().filter(lies).min_by(|a, b| nearest(a).total_cmp(&nearest(b)))
                 && let Some(to) = site.gap(&self.items, &taken)
                 && let Some(who) = (0..self.people.len()).filter(free).min_by(|a, b| walk(a).total_cmp(&walk(b)))
             {
-                errands.push(Errand { who, item, to, far: true, idle: 0.0, after: 0.0 });
+                errands.all.push(Errand::new(who, item, to, true));
                 self.hearth.been.push(who);
                 if self.hearth.been.len() > 9 {
                     self.hearth.been.remove(0);
                 }
             }
         }
-        self.chores.extend(errands.iter().map(|e| Chore { who: e.who, item: e.item, to: e.to, far: e.far }));
+        self.chores.extend(errands.all.iter().map(Errand::chore));
         self.hearth.errands = errands;
     }
 
@@ -385,7 +388,7 @@ impl Game {
         let fit = |i: &usize| {
             let p = &self.people[*i];
             // Worth it only with the walk there and an hour by it still to come.
-            idle(p) && !late(p, fire, minute + 60.0 + p.at().distance(fire) * AMBLE) && !p.young && gap(i) < DRAWS && !self.hearth.errands.iter().any(|e| e.who == *i)
+            idle(p) && !late(p, fire, minute + 60.0 + p.at().distance(fire) * AMBLE) && !p.young && gap(i) < DRAWS && !self.chores.iter().any(|c| c.who == *i)
         };
         if let Some(i) = (0..self.people.len()).filter(fit).min_by(|a, b| gap(a).total_cmp(&gap(b))) {
             self.people[i].drawn = Some(seat);

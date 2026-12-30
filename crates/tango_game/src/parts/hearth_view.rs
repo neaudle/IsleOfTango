@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Fires (`tango_core::fires`) and the firewood racked by the houses.
+//! Fires (`tango_core::fires`) and the firewood racked by the houses
+//! (`tango_core::woodpiles`), as much of it as there is.
 //! Every house with a fire in has smoke at its chimney.
 
 use crate::scene::{paint, srgb};
@@ -13,6 +14,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use std::f32::consts::FRAC_PI_2;
 use tango_core::fires;
+use tango_core::woodpiles::FULL;
 use tango_core::world::Look;
 
 const BARK: u32 = 0x6d5641;
@@ -43,6 +45,11 @@ struct Smoke {
     clock: f32,
 }
 
+/// Some of the splits on a rack: whose pile, and how much there has to be of
+/// it for these to be there.
+#[derive(Component)]
+struct Splits(usize, f32);
+
 /// Which flue, and which puff of its smoke.
 #[derive(Component)]
 struct Puff(usize, usize);
@@ -61,7 +68,7 @@ pub(crate) fn wisp() -> Image {
 }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Smoke>().add_systems(Startup, setup).add_systems(Update, smoke.in_set(crate::Stage::Surroundings));
+    app.init_resource::<Smoke>().add_systems(Startup, setup).add_systems(Update, (smoke, splits).in_set(crate::Stage::Surroundings));
 }
 
 /// Half a log lying along z, flat side down: its bark, and the split wood
@@ -77,7 +84,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let game = &play.game;
     let world = &game.world;
     let [bark, split, grey] = [BARK, SPLIT, 0x8f8676].map(|hex| paint(&mut materials, hex, 0.95));
-    for ob in world.obstacles.iter().filter(|o| o.look == Look::Woodpile) {
+    for (place, ob) in world.obstacles.iter().enumerate().filter(|(_, o)| o.look == Look::Woodpile) {
         let (h, floor) = (ob.half, world.height(ob.centre.x, ob.centre.z) - ob.centre.y);
         let root = commands.spawn((Transform::from_translation(ob.centre).with_rotation(Quat::from_rotation_y(ob.yaw)), Visibility::Visible)).id();
         // Two bearers and a pair of stakes at either end.
@@ -91,22 +98,31 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         for z in [-1.0, 1.0] {
             rack.block(&grey, Vec3::new(h.x * 1.5, 0.05, 0.04), Vec3::new(0.0, h.y - 0.1, z * (h.z - 0.03)));
         }
-        // Splits across it in rows.
+        rack.spawn(&mut commands, &mut meshes, root);
+        // Splits across it in rows, for a house with somebody to burn them. The
+        // rest stand empty.
+        let Some(pile) = game.woodpiles.yards.iter().position(|y| y.rack == place) else { continue };
         const THICK: f32 = 0.082;
         let rows = ((h.y - floor - 0.08) / (THICK * 1.75)).floor().max(1.0) as usize;
         let per = ((h.z * 2.0 - 0.14) / (THICK * 1.95)).floor() as usize;
         for row in 0..rows {
+            // Half a row at a time, so that the top one goes down from one end.
+            let mut halves = [Bag::default(), Bag::default()];
             for n in 0..per {
                 let draw = |salt: u32| world.scatter(ob.centre.x as i32 * 7 + n as i32, ob.centre.z as i32 * 5 + row as i32, 960 + salt);
                 let z = (n as f32 - (per - 1) as f32 * 0.5) * THICK * 1.95;
                 let turn = Quat::from_rotation_y(FRAC_PI_2) * Quat::from_rotation_z(draw(0) * 6.3);
                 let at = Transform::from_xyz((draw(1) - 0.5) * 0.06, floor + 0.08 + THICK + row as f32 * THICK * 1.75, z).with_rotation(turn);
                 for (mesh, inner) in split_log(THICK * (1.0 + 0.2 * draw(2)), h.x * 2.0) {
-                    rack.add(if inner { &split } else { &bark }, mesh, at);
+                    halves[(n * 2 >= per) as usize].add(if inner { &split } else { &bark }, mesh, at);
                 }
             }
+            for (k, half) in halves.into_iter().enumerate() {
+                let needs = (row as f32 + 0.5 * k as f32) / rows as f32 * FULL;
+                let there = commands.spawn((Splits(pile, needs), Transform::IDENTITY, Visibility::Hidden, ChildOf(root))).id();
+                half.spawn(&mut commands, &mut meshes, there);
+            }
         }
-        rack.spawn(&mut commands, &mut meshes, root);
     }
 
     // A flue for every house anybody lives in. The rest have no use for one.
@@ -126,6 +142,14 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         for n in 0..PUFFS {
             commands.spawn((Puff(f, n), Mesh3d(sheet.clone()), MeshMaterial3d(smoke.shades[0].clone()), Transform::from_translation(top), Visibility::Hidden, NotShadowCaster));
         }
+    }
+}
+
+/// Show as much on every rack as the household has.
+fn splits(play: Res<crate::Play>, mut splits: Query<(&Splits, &mut Visibility)>) {
+    for (Splits(pile, needs), mut seen) in &mut splits {
+        let there = play.game.woodpiles.piles.get(*pile).is_some_and(|p| p.wood > *needs);
+        seen.set_if_neq(if there { Visibility::Inherited } else { Visibility::Hidden });
     }
 }
 

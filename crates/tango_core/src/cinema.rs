@@ -101,7 +101,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Sit | Act::Warm | Act::Eat | Act::Read => 0.22,
                 // Nobody tunes in to see somebody stand there.
                 Act::Stand => 0.12,
-                Act::Play | Act::Football | Act::Shop => 0.3,
+                Act::Play | Act::Football | Act::Shop | Act::Visit => 0.3,
             }
         }
         Doing::Fetching => {
@@ -714,7 +714,7 @@ impl Director {
         let world = &game.world;
         // The four walls round them, if they are at home.
         let room = match s.subject {
-            Subject::Person(i) if s.scene == Scene::Room => game.people[i].house.map(|h| &world.obstacles[h]),
+            Subject::Person(i) if s.scene == Scene::Room => game.people[i].under().map(|h| &world.obstacles[h]),
             _ => None,
         };
         // Where the lens points: between the two of a pair, a little ahead of a traveller.
@@ -757,8 +757,8 @@ impl Director {
                 Some(ob) => {
                     // Everybody else in there, from the feet up to the tips of the horns.
                     let Subject::Person(me) = s.subject else { unreachable!("only people have rooms") };
-                    let house = game.people[me].house;
-                    let others = game.people.iter().enumerate().filter(|(k, q)| *k != me && q.house == house && q.in_sight() && !q.outdoors());
+                    let house = game.people[me].under();
+                    let others = game.people.iter().enumerate().filter(|(k, q)| *k != me && q.under() == house && q.in_sight() && !q.outdoors());
                     let crowd: Vec<(Vec3, f32)> = others.map(|(_, q)| (q.pos, q.face_at().y + 0.45)).collect();
                     self.look_in(ob, &s, &crowd)
                 }
@@ -856,7 +856,7 @@ mod tests {
         run(&mut game, &mut cinema, 60.0, |game, cinema, view| {
             let p = &game.people[who];
             if cinema.now.as_ref().is_some_and(|s| s.scene == Scene::Room) {
-                let ob = &game.world.obstacles[p.house.unwrap()];
+                let ob = &game.world.obstacles[p.under().unwrap()];
                 let at = ob.to_local(view.eye).abs();
                 assert!(at.x < ob.half.x && at.z < ob.half.z, "out in the street at {at:?}");
                 inside += 1;

@@ -120,7 +120,7 @@ before editing generated registrations.
   it is the only reason to be outside besides a chore. The ball on the green, a cabbage on the
   stall and wood on the fire each set it, and clear it when the reason has gone. The first lines of
   each file say what that person cares about. Still to do, and most of the island is waiting for
-  it: wants for grown-ups. Visits between neighbours, walks along the tideline, the bench at the
+  it: wants for grown-ups. Walks along the tideline, the bench at the
   Lamp and evenings in the pub all used to happen because of the hour and were taken out. Bring
   each back as something in the world that is different afterwards, never a pose at an hour.
   `Game::gather` puts everybody where the hour would have drawn them, after moving the clock.
@@ -202,8 +202,21 @@ before editing generated registrations.
   height of the hill, and the road meets it there. Listed after, it takes the
   road's height.
 - `fires.rs` says which houses have a fire in (`Game::lit`): somebody home, in the
-  morning, the evening or the rain. Nothing burns the woodpiles down and nobody fills them.
-  `hearth_view.rs` draws the wood and the smoke.
+  morning, the evening or the rain, and something to burn. `hearth_view.rs` draws the wood and the smoke.
+- [`woodpiles.rs`](../crates/tango_core/src/woodpiles.rs) is that wood. Every lived-in house with a
+  `Look::Woodpile` burns `Pile::wood` and sends an adult to the shore when it is low, some
+  households later than others (`Yard::low`). A length left by the pile or the front door, held up on a
+  parked rover or let go of on top of the pile goes on it. With none there is no smoke, and in
+  the evening the household goes to a neighbour who has some: `Act::Visit` is a `Spot` on a
+  doorstep, and `Resident::guest` is the house they are in while they are there. Use
+  `Resident::under`, not `house`, for where somebody is indoors. A visit can be for anything:
+  set `drawn`, and clear it when the reason has gone. Check with
+  `cargo test -p tango_core woodpiles::` and the `wood` example.
+  Still to do: something for a guest to bring, and houses with no woodpile, whose fires cost nothing yet.
+  The `shore` example lists beaches near a road where wood could wash in.
+- [`errand.rs`](../crates/tango_core/src/errand.rs) is one person seeing to one thing, for anywhere
+  that wants things brought to it (`hearth`, `garden`, `woodpiles`): when they give up, and
+  what is not worth trying again. A new place like that keeps an `Errands` and picks who goes for what.
 - `cargo/kinds/tote.rs` defines `ItemKind::Tote`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
   to a box of the specified size. Place individual items through
@@ -225,10 +238,11 @@ before editing generated registrations.
   `STRAND`. `see_to_wood` hands out the walking and stacking as chores, and a load off the rover
   is treated the same as an armful. `Hearth::wood` sets the flames, the light and who comes: with
   none, nobody. With a little, three neighbours. With plenty, one for every seat, until it is time to walk home.
-  `Chore.far` lets a chore take somebody out of the house and any distance. An errand needs a
-  time limit (`FIDDLY`, `LOST`), or one wedged item keeps somebody at it for ever.
+  `Chore.far` lets a chore take somebody out of the house and any distance.
   Check with `cargo test -p tango_core hearth::`.
-  Still to do: house woodpiles that run down the same way, and more than one fire.
+  The same driftwood is what the houses burn. While there is little by the fire they leave it
+  the nearest few (`SPARED`). Beaches on `STRAND` out of anybody's walk keep theirs for a rover.
+  Still to do: more than one fire.
 - A load that is `Item::spans_rack` (a board) lies across the side rails, clear of the crane,
   and stacks. Chompy clears the bumper with it, levels it and swings it slowly; `sight.rs`
   says where it goes. `cargo::rides` holds it on until a knock or a steep hill. Check with

@@ -26,6 +26,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("face", face),
     ("otters", otters),
     ("people", people),
+    ("cold", cold),
     ("sky", sky),
     ("cinema", cinema),
 ];
@@ -112,8 +113,8 @@ fn cargo(play: &Play) -> Value {
     game.items
         .iter()
         .enumerate()
-        // What is bolted on is under "parts".
-        .filter(|(_, it)| !it.fitted)
+        // What is bolted on is under "parts", and what is out at sea is nowhere.
+        .filter(|(_, it)| !it.fitted && it.pos.y > -20.0)
         .map(|(i, it)| {
             if it.pos.distance(r.pos) > CLOSE {
                 return json!({"kind": it.kind.name(), "position": it.pos.to_array()});
@@ -124,6 +125,14 @@ fn cargo(play: &Play) -> Value {
             })
         })
         .collect()
+}
+
+/// Who has no firewood left, and whose fire each of them is sat at if it is not their own.
+fn cold(play: &Play) -> Value {
+    let game = &play.game;
+    let of = |house: usize| game.people.iter().filter(move |p| p.house == Some(house)).map(|p| p.name).collect::<Vec<_>>();
+    let out = game.people.iter().filter(|p| p.house.is_some_and(|h| game.woodpiles.cold(h)));
+    out.map(|p| json!({"name": p.name, "with": p.guest.map(of)})).collect()
 }
 
 fn people(play: &Play) -> Value {

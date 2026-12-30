@@ -17,6 +17,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "topple" => topple(play, cmd),
         "fit" => fit(play, cmd),
         "weather" => weather(play, cmd),
+        "wood" => wood(play, cmd),
         _ => return None,
     })
 }
@@ -56,6 +57,19 @@ fn weather(play: &mut Play, cmd: &Cmd) -> Reply {
     };
     play.game.force_sky(sky);
     Ok(("The weather is changed.".into(), 1.0))
+}
+
+/// `wood NAME LENGTHS` puts that much on the pile of the house NAME lives in.
+fn wood(play: &mut Play, cmd: &Cmd) -> Reply {
+    let (name, much) = (cmd.word(1).ok_or("wood NAME LENGTHS")?, cmd.number(2).ok_or("wood NAME LENGTHS")?);
+    let game = &mut play.game;
+    let p = game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
+    let door = p.door;
+    let k = game.woodpiles.yards.iter().position(|y| Some(y.house) == p.house).ok_or(format!("{name} has no woodpile"))?;
+    game.woodpiles.piles[k].wood = much.clamp(0.0, tango_core::woodpiles::FULL);
+    let at = game.woodpiles.yards[k].onto.stand;
+    game.look_up();
+    Ok((format!("{much:.1} by the wall at {:.0},{:.0}, door at {:.0},{:.0}.", at.x, at.y, door.x, door.y), 0.5))
 }
 
 /// `topple [DEGREES]` rolls the rover over to the right, onto its side unless told.

@@ -209,10 +209,15 @@ pub fn through(ob: &Obstacle, eye: Vec3, at: Vec3) -> Option<Vec2> {
     })
 }
 
+/// The front step of a house, just outside the door.
+pub fn doorstep(ob: &Obstacle) -> Vec2 {
+    ob.centre.xz() + ob.dir_to_world(Vec3::Z).xz() * (ob.half.z + 0.9)
+}
+
 /// Which house has its front step here, if it is a house and not a bunker
 /// or a boat.
 pub fn house_at(world: &World, door: Vec2) -> Option<usize> {
-    world.obstacles.iter().position(|o| o.look == Look::House && (o.centre.xz() + o.dir_to_world(Vec3::Z).xz() * (o.half.z + 0.9)).distance(door) < 0.6)
+    world.obstacles.iter().position(|o| o.look == Look::House && doorstep(o).distance(door) < 0.6)
 }
 
 /// Give everybody the key to their own front door.
@@ -278,13 +283,13 @@ fn abed(p: &Resident, minute: f32) -> bool {
 pub(super) fn plan(people: &[Resident], i: usize, clock: f64) -> Option<(Place, Act)> {
     let minute = (clock.rem_euclid(86_400.0) / 60.0) as f32;
     let p = &people[i];
-    let house = p.house.filter(|_| p.doing == Doing::Indoors)?;
+    let house = p.under().filter(|_| p.doing == Doing::Indoors)?;
     if abed(p, minute) {
         return Some((Place::Stair, Act::Stand));
     }
     // A place at the table depends on how many are up and their order
     // in the household.
-    let up = |some: &[Resident]| some.iter().filter(|q| q.house == Some(house) && q.doing == Doing::Indoors && !abed(q, minute)).count();
+    let up = |some: &[Resident]| some.iter().filter(|q| q.under() == Some(house) && q.doing == Doing::Indoors && !abed(q, minute)).count();
     let k = up(&people[..i]);
     Some(pastime(house, clock, p.young, k, k + up(&people[i..])))
 }
@@ -294,7 +299,7 @@ pub(super) fn settle(people: &mut [Resident], world: &World, clock: f64) {
     let plans: Vec<_> = (0..people.len()).map(|i| plan(people, i, clock)).collect();
     for (p, plan) in people.iter_mut().zip(plans) {
         p.room = None;
-        let (Some(house), Some((place, act))) = (p.house, plan) else { continue };
+        let (Some(house), Some((place, act))) = (p.under(), plan) else { continue };
         let ob = &world.obstacles[house];
         let (at, way, _) = Layout::of(ob).spot(place);
         let upstairs = place == Place::Stair;
@@ -314,7 +319,7 @@ fn bearing(ob: &Obstacle, way: Vec2) -> f32 {
 /// Get on with it. True once they are stood at the door to go out, if
 /// `leaving`, or if there is no room round them to cross first.
 pub(super) fn live(p: &mut Resident, plan: Option<(Place, Act)>, leaving: bool, world: &World, dt: f32) -> bool {
-    let Some(house) = p.house else { return leaving };
+    let Some(house) = p.under() else { return leaving };
     let ob = &world.obstacles[house];
     let lay = Layout::of(ob);
     let (place, act) = plan.filter(|_| !leaving).unwrap_or((Place::Door, Act::Stand));
@@ -412,8 +417,8 @@ impl Resident {
     }
 }
 
-/// A rover outside the glass is worth a look, and once in a while a wave.
-pub(super) fn notice(p: &mut Resident, rover: &Rover, world: &World, clock: f64) {
+/// A rover that has pulled up outside the glass is worth a look.
+pub(super) fn notice(p: &mut Resident, rover: &Rover, world: &World) {
     let Some(room) = p.room.as_ref().filter(|r| !r.upstairs) else { return };
     let lens = rover.pos + Vec3::Y * 0.3;
     let face = company::face(p);
@@ -423,11 +428,6 @@ pub(super) fn notice(p: &mut Resident, rover: &Rover, world: &World, clock: f64)
     if p.talk.is_none_or(|t| !t.speaking()) {
         p.gaze = Some(lens);
     }
-    if clock - p.greeted < 3.0 * 3600.0 {
-        return;
-    }
-    p.greeted = clock;
-    p.wave = 2.0;
 }
 
 #[cfg(test)]
@@ -508,7 +508,7 @@ mod tests {
     }
 
     #[test]
-    fn a_rover_at_the_window_gets_a_wave() {
+    fn a_rover_at_the_window_gets_a_look_and_no_wave() {
         let mut game = island_at(20.95);
         // Some houses stand too high over the street for it to see in.
         let supper = |p: &&Resident| {
@@ -520,11 +520,14 @@ mod tests {
         let (house, who) = game.people.iter().find(supper).and_then(|p| Some((p.house?, p.pos))).expect("somebody at supper");
         let ob = game.world.obstacles[house];
         game.place_rover(outside(&ob, who, 2.6), 0.0);
-        let mut waved = false;
+        let (mut looked, mut waved) = (false, false);
         for _ in 0..(60 * 20) {
             game.tick(&Controls::default(), 1.0 / 60.0);
-            waved |= game.people.iter().any(|p| p.room.is_some() && p.wave > 0.0);
+            let lens = game.rover.pos + Vec3::Y * 0.3;
+            looked |= game.people.iter().any(|p| p.room.is_some() && p.gaze.is_some_and(|g| g.distance(lens) < 0.1));
+            waved |= game.people.iter().any(|p| p.room.is_some() && p.talk.is_none() && p.wave > 0.0);
         }
-        assert!(waved, "somebody in there saw it and waved");
+        assert!(looked, "nobody in there saw it");
+        assert!(!waved, "it did nothing to be waved at for");
     }
 }

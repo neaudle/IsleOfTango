@@ -13,6 +13,7 @@ cargo run -p tango_core --example crowd -- 18 300
 cargo run -p tango_core --example airtime -- 3
 cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example lapse -- 8
+cargo run --release -p tango_core --example wood -- 3
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example ledges
@@ -27,6 +28,9 @@ several places. Run it before and after adding anything to the simulation.
 `lapse HOURS` runs the island on with the rover parked, and prints how long the island hours
 take and a fingerprint of how it all ended. A change meant only to make things faster must
 leave the fingerprint as it was.
+`wood DAYS` runs the island on with the rover parked and prints how much firewood is by the
+houses, on the shore and at sea. A few houses run out of an evening and nearly all are stocked
+again by the next afternoon. Run it after changing how much is burnt or washed in.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
 surface, and finds the steepest slope it climbs there. Run it before and after touching
 the rover. `feel road NAME [CRUISE]` drives one road both ways and says how fast it
@@ -146,6 +150,9 @@ commands below are shown in individual code spans.
   `long-springs`, `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,
   `stock-motor`, `stock-springs`, `duck`, `captains-cap`, `floats`, `step-boards`.
   The `parts` report lists what is on it.
+- `wood NAME LENGTHS` puts that many lengths (0 to 6) on the woodpile of the house somebody lives in,
+  and says where it and the door are. The `cold` report lists who has none, and whose fire they
+  are sat at instead.
 - `weather rain`, `weather fair` and `weather auto` hold the sky or let it go again.
   The river is up at once in held rain.
 - `topple [DEGREES]` rolls the rover to its right, onto its side unless told how far. Then

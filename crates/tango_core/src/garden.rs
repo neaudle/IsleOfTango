@@ -18,6 +18,7 @@
 //! is what changes. `tango_game/src/parts/garden_view.rs` draws both.
 
 use crate::cargo::{Item, ItemKind};
+use crate::errand::{Errand, Errands};
 use crate::game::Game;
 use crate::people::{Chore, Doing, Put};
 use crate::tide;
@@ -64,12 +65,6 @@ const SHORE: std::ops::Range<f32> = 8.0..17.0;
 const HERE: f32 = 13.0;
 /// How far down the shore is worth it for one hank, m from the patch.
 const AFIELD: f32 = 230.0;
-/// Seconds of doing something else before a job has been let go, and the
-/// longest anybody tries to get their hands on a thing: near by, from
-/// indoors, and down at the shore.
-const PATIENCE: f32 = 40.0;
-const FIDDLY: f32 = 60.0;
-const LOST: f32 = 420.0;
 /// How many hanks a tide brings in, and what a gale adds.
 const FLOTSAM: usize = 3;
 const GALE: f32 = 8.0;
@@ -185,18 +180,6 @@ pub struct Plant {
     pub feed: f32,
 }
 
-/// The gardener seeing to one thing.
-#[derive(Clone, Copy, Debug)]
-#[derive(serde::Serialize, serde::Deserialize)]
-struct Errand {
-    item: usize,
-    to: Put,
-    far: bool,
-    /// Seconds of doing something else, and of being after it without having it.
-    idle: f32,
-    after: f32,
-}
-
 #[derive(Clone, Debug, Default)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Garden {
@@ -204,10 +187,8 @@ pub struct Garden {
     /// Which hanks are out at sea, and the last high water that brought any in.
     adrift: Vec<usize>,
     tide: i64,
-    errand: Option<Errand>,
-    /// Things there was no getting at, and where. Moved, or in the morning,
-    /// they are worth another try.
-    wedged: Vec<(usize, Vec3)>,
+    /// What the gardener is seeing to: one thing at a time.
+    errands: Errands,
     /// Cabbages nobody is minding, and since when.
     strays: Vec<(usize, f64)>,
     #[serde(skip)]
@@ -340,7 +321,7 @@ impl Game {
         for i in 0..self.items.len() {
             let it = &self.items[i];
             let ours = matches!(it.kind, ItemKind::Kelp | ItemKind::Cabbage);
-            if !ours || !it.carried || buried(it) || self.people.iter().any(|p| p.carrying == Some(i)) || self.garden.errand.is_some_and(|e| e.item == i && it.pos.distance(e.to.at) < 0.02) {
+            if !ours || !it.carried || buried(it) || self.people.iter().any(|p| p.carrying == Some(i)) || self.garden.errands.all.iter().any(|e| e.item == i && it.pos.distance(e.to.at) < 0.02) {
                 continue;
             }
             if it.kind == ItemKind::Kelp || self.stray(site, i) {
@@ -417,31 +398,23 @@ impl Game {
         let Some(who) = self.people.iter().position(|p| p.name == GARDENER) else { return };
         let hour = self.minute_of_day() / 60.0;
         let night = !AWAKE.contains(&hour);
-        self.garden.wedged.retain(|&(i, at)| !night && self.items[i].pos.distance(at) < 0.3);
-        if let Some(mut e) = self.garden.errand.take() {
-            let (it, p) = (&self.items[e.item], &self.people[who]);
-            let theirs = p.carrying == Some(e.item);
-            if it.carried && !theirs && it.pos.distance(e.to.at) < 0.02 {
-                if it.kind == ItemKind::Kelp {
-                    self.feed(site, e.item, e.to.at);
-                }
-            } else {
-                e.idle = if p.after() == Some(e.item) { 0.0 } else { e.idle + dt };
-                e.after += if theirs { 0.0 } else { dt };
-                // Somebody else has it, or the rover is off with it.
-                let gone = !theirs && (it.carried || self.aboard(e.item) && (e.far || self.rover.vel.length() > 0.5));
-                // The walk there from home is not time wasted.
-                let beaten = !theirs && e.after > if e.far { LOST } else { FIDDLY + 1.5 * p.at().distance(it.pos.xz()) };
-                if beaten {
-                    self.garden.wedged.push((e.item, it.pos));
-                }
-                if e.idle < PATIENCE && !gone && !beaten {
-                    self.garden.errand = Some(e);
-                }
+        if night {
+            self.garden.errands.try_again();
+        }
+        // Where it goes: a hank is dug in, and a cabbage stays on the stall.
+        let there = |e: &Errand| self.items[e.item].carried && self.people[who].carrying != Some(e.item) && self.items[e.item].pos.distance(e.to.at) < 0.02;
+        if let Some(e) = self.garden.errands.all.iter().copied().find(there) {
+            self.garden.errands.all.clear();
+            if self.items[e.item].kind == ItemKind::Kelp {
+                self.feed(site, e.item, e.to.at);
             }
         }
+        // Or the rover is off with it.
+        let mut errands = std::mem::take(&mut self.garden.errands);
+        errands.keep(&self.people, &self.items, dt, |e| self.aboard(e.item) && (e.far || self.rover.vel.length() > 0.5));
+        self.garden.errands = errands;
         let p = &self.people[who];
-        if self.garden.errand.is_none()
+        if self.garden.errands.all.is_empty()
             && !night
             && !p.sheltering
             && p.carrying.is_none()
@@ -449,11 +422,9 @@ impl Game {
             && matches!(p.doing, Doing::Indoors | Doing::Walking | Doing::At(_))
             && let Some((item, to, far)) = self.next_job(site, hour)
         {
-            self.garden.errand = Some(Errand { item, to, far, idle: 0.0, after: 0.0 });
+            self.garden.errands.all.push(Errand::new(who, item, to, far));
         }
-        if let Some(e) = self.garden.errand {
-            self.chores.push(Chore { who, item: e.item, to: e.to, far: true });
-        }
+        self.chores.extend(self.garden.errands.all.iter().map(|e| Chore { far: true, ..e.chore() }));
     }
 
     /// What wants doing most: what, where it goes, and whether it is a walk.
@@ -462,7 +433,7 @@ impl Game {
         let held = self.arm.held.map(|h| h.item);
         let to_hand = |i: &usize| {
             let it = &self.items[*i];
-            !it.carried && it.vel.length() < 0.3 && held != Some(*i) && (still || !self.aboard(*i)) && !self.garden.wedged.iter().any(|w| w.0 == *i)
+            !it.carried && it.vel.length() < 0.3 && held != Some(*i) && (still || !self.aboard(*i)) && !self.garden.errands.spoken(*i)
         };
         let of = |kind: ItemKind| (0..self.items.len()).filter(move |&i| self.items[i].kind == kind).filter(to_hand);
         let away = |i: &usize| self.items[*i].pos.xz().distance(site.middle);
