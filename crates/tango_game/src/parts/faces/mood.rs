@@ -74,6 +74,17 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Puffing(_) => return Mood::Glum,
         Doing::Kicking(_) => return Mood::Straining,
         Doing::Football if p.shrug <= 0.0 => return if p.speed > 1.5 { Mood::Intent } else { Mood::Warm },
+        Doing::Hooked => {
+            use tango_core::fishing::Stage;
+            return match p.rod.map(|r| (r.stage, r.t, r.bend)) {
+                // Something is there.
+                Some((Stage::Playing, t, _)) if t < 0.6 => Mood::Shocked,
+                Some((Stage::Playing, _, bend)) => if bend > 0.5 { Mood::Straining } else { Mood::Intent },
+                Some((Stage::Landing, ..)) => Mood::Delighted,
+                Some((Stage::Lost, t, _)) if t < 0.5 => Mood::Shocked,
+                _ => Mood::Glum,
+            };
+        }
         // That is better.
         Doing::Righting(_) | Doing::Pushing(_) => return Mood::Straining,
         _ => {}

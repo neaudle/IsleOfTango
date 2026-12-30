@@ -40,6 +40,7 @@ mod plots;
 mod push;
 mod river;
 mod save;
+mod supper;
 mod tides;
 mod tracks;
 mod trailer;

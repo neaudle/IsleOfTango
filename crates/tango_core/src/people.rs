@@ -57,6 +57,8 @@ pub enum Act {
     Visit,
     /// Down on the shore, looking for what the sea has left (see `gleaning`).
     Look,
+    /// By the water with a rod (see `fishing`).
+    Fish,
 }
 
 /// A place to stand, which way to face there and what to do.
@@ -119,6 +121,8 @@ pub enum Doing {
     Boarding,
     /// Sat on the back of it.
     Riding,
+    /// Something is on the end of their line, or was until just now (see `fishing`).
+    Hooked,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -201,6 +205,9 @@ pub struct Resident {
     pub brolly: Option<brolly::Brolly>,
     pub(crate) keeps_brolly: bool,
     pub(crate) rain: f32,
+    /// The rod they have with them (see `fishing`).
+    #[serde(default)]
+    pub rod: Option<crate::fishing::Rod>,
     /// Their place on the trailer, from when they go over to it, and until when
     /// they would sooner walk, on the island clock (see `lift`).
     #[serde(default)]
@@ -278,6 +285,7 @@ impl Resident {
             brolly: None,
             keeps_brolly: false,
             rain: 0.0,
+            rod: None,
             ride: None,
             walks_until: 0.0,
             body: None,
@@ -411,6 +419,7 @@ pub fn settle(people: &mut [Resident], world: &World) {
         p.brolly = None;
         p.talk = None;
         p.crouch = 0.0;
+        p.rod = p.rod.filter(|_| doing == Doing::At(Act::Fish));
     }
 }
 
@@ -548,6 +557,18 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             }
             Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) | Doing::Puffing(_) => chase::step(p, &mut a, dt),
             Doing::Wrestling(_) => brolly::step(p, &mut a, dt),
+            // The rest of it is between them and the fish.
+            Doing::Hooked => {
+                p.speed = 0.0;
+                match p.rod {
+                    Some(rod) => {
+                        p.gaze = Some(rod.item.and_then(|i| a.items.get(i)).map_or(rod.end, |it| it.pos));
+                        p.turn(heading_to(rod.end.xz() - p.at()), dt * 0.4);
+                    }
+                    None => p.doing = Doing::Walking,
+                }
+                0.0
+            }
             // Whoever has a place on the trailer had their turn above.
             Doing::Boarding | Doing::Riding => {
                 p.doing = Doing::Walking;
@@ -574,6 +595,10 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                     work(p, a.rover, p.wanted(), other, passing, dt);
                     if p.doing == Doing::At(Act::Look) {
                         finds::scan(p, a.clock);
+                    }
+                    // With nobody to look at, there is the float.
+                    if p.doing == Doing::At(Act::Fish) && p.talk.is_none() {
+                        p.gaze = p.gaze.or(p.rod.filter(|r| r.stage != crate::fishing::Stage::Slung).map(|r| r.end));
                     }
                     0.0
                 }

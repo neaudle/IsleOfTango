@@ -34,6 +34,10 @@ pub struct Chore {
 
 /// How a thing lies in somebody's arms: a long one across them.
 pub(super) fn held(heading: f32, it: &Item) -> Quat {
+    if it.kind == ItemKind::Fish {
+        // Back up against their chest, and its side to whoever comes the other way.
+        return Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2 - heading) * Quat::from_rotation_z(1.05);
+    }
     let across = if it.half.z > crate::cargo::LONG || it.kind == ItemKind::Driftwood { std::f32::consts::FRAC_PI_2 } else { 0.0 };
     Quat::from_rotation_y(across - heading)
 }
@@ -70,6 +74,16 @@ fn range(c: &Chore, a: &Around) -> f32 {
 /// Something of theirs near enough to go and get.
 pub(super) fn in_reach(p: &Resident, me: usize, a: &Around) -> Option<Chore> {
     a.chores.iter().copied().find(|c| c.who == me && within_reach(p, c.item, a, range(c, a)))
+}
+
+impl Resident {
+    /// What they had in their hands is indoors, and so nearly are they.
+    pub(crate) fn hand_over(&mut self) {
+        (self.carrying, self.job) = (None, None);
+        self.path.clear();
+        self.target = None;
+        self.doing = Doing::Walking;
+    }
 }
 
 /// Something of theirs is on the rover, or in its claw.

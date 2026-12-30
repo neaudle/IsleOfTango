@@ -10,6 +10,7 @@ impl Game {
     pub(super) fn step_community(&mut self) {
         self.step_kickabouts();
         self.step_residents();
+        self.step_rods();
     }
 
     fn step_residents(&mut self) {

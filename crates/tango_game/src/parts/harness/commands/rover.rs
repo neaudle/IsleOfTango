@@ -6,7 +6,7 @@
 
 use super::{Cmd, Reply};
 use crate::Play;
-use tango_core::glam::{Quat, Vec2, Vec3Swizzles};
+use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::weather::Sky;
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
@@ -21,6 +21,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "weather" => weather(play, cmd),
         "wood" => wood(play, cmd),
         "fence" => fence(play, cmd),
+        "fish" => fish(play, cmd),
         _ => return None,
     })
 }
@@ -97,6 +98,41 @@ fn wood(play: &mut Play, cmd: &Cmd) -> Reply {
     let at = game.woodpiles.yards[k].onto.stand;
     game.look_up();
     Ok((format!("{much:.1} by the wall at {:.0},{:.0}, door at {:.0},{:.0}.", at.x, at.y, door.x, door.y), 0.5))
+}
+
+/// `fish NAME` has somebody already stood at the nearest water to their door with a rod and an empty
+/// larder, `fish NAME bite` has something take the bait, and `fish here KG` puts a fish of that size on the ground by the rover's nose.
+/// The rover is left where it is, so `at` can put it wherever they are.
+fn fish(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::cargo::{Item, ItemKind};
+    let name = cmd.word(1).ok_or("fish NAME, or fish here KG")?;
+    let game = &mut play.game;
+    if let Some(kg) = cmd.number(2) {
+        let i = game.items.iter().position(|it| it.kind == ItemKind::Fish && it.carried && it.pos.y < -20.0).ok_or("every fish is out of the sea")?;
+        let at = game.rover.pos + game.rover.forward() * 0.8;
+        let kg = kg.clamp(1.0, 10.0);
+        let lies = Item::on_ground(ItemKind::Fish, &game.world, at.x, at.z, 1.2);
+        let it = &mut game.items[i];
+        (it.half, it.mass, it.carried) = (tango_core::fishing::sized(kg), kg, false);
+        it.stand(lies.pos + Vec3::Y * 0.05, lies.rot);
+        return Ok((format!("A fish of {kg:.1} kg by its nose."), 1.0));
+    }
+    let who = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
+    if cmd.word(2) == Some("bite") {
+        let out = game.people[who].rod.as_mut().is_some_and(|r| r.hurry());
+        return if out { Ok((format!("Something takes {name}'s bait."), 2.0)) } else { Err("their float is not in the water".into()) };
+    }
+    let door = game.people[who].door;
+    let kitchen = game.supper.kitchens.iter().position(|k| Some(k.house) == game.people[who].house).ok_or("nobody eats there")?;
+    let near = |m: &&tango_core::fishing::Mark| m.at.distance(door);
+    let mark = *game.supper.marks.iter().filter(|m| !game.people.iter().any(|p| p.at().distance(m.at) < 1.0)).min_by(|a, b| near(a).total_cmp(&near(b))).ok_or("there is no water")?;
+    game.supper.larders[kitchen] = 0.0;
+    game.supper.out.retain(|o| o.who != who);
+    game.go_fishing(who, kitchen, &mark);
+    let p = &mut game.people[who];
+    p.stand_at(&game.world, mark.at);
+    p.heading = tango_core::people::heading_to(mark.out - mark.at);
+    Ok((format!("{name} is at {:.0},{:.0}, casting to {:.0},{:.0}. Their door is at {:.0},{:.0}.", mark.at.x, mark.at.y, mark.out.x, mark.out.y, door.x, door.y), 0.5))
 }
 
 /// `topple [DEGREES]` rolls the rover over to the right, onto its side unless told.

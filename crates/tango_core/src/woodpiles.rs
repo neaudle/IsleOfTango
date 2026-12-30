@@ -9,8 +9,9 @@
 //! straight out of a claw, goes on the pile like any other.
 //!
 //! With none left there is no fire and no smoke, and nobody sits in a cold
-//! house all evening if a neighbour has one in. They go round there, and come
-//! home to bed, or as soon as there is something to burn.
+//! house all evening, or one with nothing to eat (`supper.rs`), if a neighbour has
+//! a fire in and a pot on it. They go round there, and come home to bed, or as
+//! soon as home has what it was short of.
 //!
 //! [`Yard`] is where a pile is, worked out from the island. [`Pile`] is what
 //! changes. The tides that bring the wood are in `flotsam.rs`.
@@ -289,7 +290,7 @@ impl Game {
         for p in &mut self.people {
             if let Some(there) = visiting(p) {
                 let warm = self.lit.iter().any(|&h| homes::doorstep(&self.world.obstacles[h]).distance(there) < 0.1);
-                if !evening || !warm || p.house.is_none_or(|h| !self.woodpiles.cold(h)) {
+                if !evening || !warm || p.house.is_none_or(|h| !self.woodpiles.cold(h) && !self.supper.bare(h)) {
                     p.drawn = None;
                 }
             }
@@ -297,8 +298,9 @@ impl Game {
         if !evening || !ask {
             return;
         }
-        let shivers = |p: &&Resident| !p.outdoors() && p.guest.is_none() && idle(p) && p.after().is_none() && p.house.is_some_and(|h| self.woodpiles.cold(h));
-        let warm: Vec<(usize, Vec2)> = self.lit.iter().map(|&h| (h, homes::doorstep(&self.world.obstacles[h]))).collect();
+        let shivers = |p: &&Resident| !p.outdoors() && p.guest.is_none() && idle(p) && p.after().is_none() && p.house.is_some_and(|h| self.woodpiles.cold(h) || self.supper.bare(h));
+        // A fire, and something in the pot.
+        let warm: Vec<(usize, Vec2)> = self.lit.iter().filter(|h| !self.supper.bare(**h)).map(|&h| (h, homes::doorstep(&self.world.obstacles[h]))).collect();
         let found = self.people.iter().enumerate().filter(|(_, p)| shivers(p)).find_map(|(i, p)| {
             let far = |at: Vec2| {
                 // Wherever the rest of the household has gone, for choice.

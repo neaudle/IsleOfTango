@@ -477,7 +477,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let under = ph - duty * PI;
     // Nobody stands square for long: the weight goes over onto one leg, stays
     // there, and goes back to the other. Walking, it does so every step.
-    let braced = hop != 0.0 || boot.is_some() || matches!(p.doing, Doing::Pushing(_) | Doing::Puffing(_));
+    let braced = hop != 0.0 || boot.is_some() || matches!(p.doing, Doing::Pushing(_) | Doing::Puffing(_) | Doing::Hooked);
     let at_ease = if braced { 0.0 } else { (1.0 - walk) * (1.0 - c) * (1.0 - shuffle) };
     let slouch = (4.0 * (t * 0.42).sin()).tanh() * at_ease;
     let onto = slouch - under.cos() * 0.45 * walk * (1.0 - 0.5 * run);
@@ -496,7 +496,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     );
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.05 + heave + 0.9 * c + 0.07 * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + if act == Some(Act::Look) { 0.12 } else { 0.0 } + laugh.lean - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
+    let lean = 0.05 + heave + 0.9 * c + 0.07 * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + if act == Some(Act::Look) { 0.12 } else { 0.0 } + laugh.lean - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0))
+        // Their weight against the fish's.
+        - p.rod.filter(|_| p.doing == Doing::Hooked).map_or(0.0, |r| 0.34 * r.bend);
     // Shoulders against the hips, and round first into a turn.
     let twist = (0.1 + 0.12 * run) * walk * ph.cos() + boot.map_or(0.0, |b| 0.3 * b.out) - (0.07 * gait.turning).clamp(-0.3, 0.3);
     // A shrug: shoulders up, palms out, head on one side. It rises and settles.
@@ -528,7 +530,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
         // Heels up behind at a run.
         let heel = (v * 1.6 * PI).sin().max(0.0) * run * walk;
         // Braced to push: one foot planted well back, until the thing moves and they step after it.
-        let brace = if matches!(p.doing, Doing::Pushing(_)) { sf * 0.11 * h * (1.0 - walk) } else { 0.0 };
+        let brace = if matches!(p.doing, Doing::Pushing(_) | Doing::Hooked) { sf * 0.11 * h * (1.0 - walk) } else { 0.0 };
         // The leg with nothing on it goes out a little in front, picked up on the way.
         let idle = (-sf * slouch).clamp(0.0, 1.0);
         let narrow = 1.0 - 0.45 * run;
@@ -582,6 +584,8 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     // of them are when the wind wants it.
     let brolly = p.holds_brolly(&now).filter(|held| !held.tucked);
     let wrestling = matches!(p.doing, Doing::Wrestling(_));
+    // The right one has the rod, and the left helps when it is free.
+    let rod = p.holds_rod(&now).filter(|hold| !hold.slung);
 
     for (n, s) in [-1i8, 1].into_iter().enumerate() {
         let sf = s as f32;
@@ -604,6 +608,11 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             pole = Vec3::new(sf * 0.7, -0.9, 0.2);
             grip = Grip::new(Vec3::new(inwards.x, 0.0, -0.4), 1.25);
             local(held.hand) + to_local * (held.rot * Vec3::Y) * if s > 0 { 0.1 } else { 0.0 }
+        } else if let (Some(hold), true) = (rod, s > 0 || p.wave <= 0.0 && !telling) {
+            pole = Vec3::new(sf * 0.8, -0.8, 0.3);
+            grip = Grip::new(Vec3::new(inwards.x, 0.2, -0.3), 1.2);
+            manner = GRASP;
+            local(hold.hands[if s > 0 { 0 } else { 1 }]) + Vec3::X * sf * 0.015
         } else if matches!(p.doing, Doing::Chasing) {
             // Both arms out for it, and not getting there.
             pole = Vec3::new(sf * 0.8, -0.5, 0.3);
@@ -622,11 +631,13 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             grip.curl = 0.35;
             manner = GRASP;
             local(at) + Vec3::new(sf * 0.1, 0.02, 0.0)
-        } else if p.wave > 0.0 && s > 0 {
+        } else if p.wave > 0.0 && (s > 0) != rod.is_some() {
+            // With whichever is free.
             let (sweep, open) = wave(p.wave, p.young);
-            pole = Vec3::new(1.0, -0.3, -0.25);
-            grip = open;
-            shoulder + sweep * h
+            let side = Vec3::new(sf, 1.0, 1.0);
+            pole = Vec3::new(sf, -0.3, -0.25);
+            grip = Grip { palm: open.palm * side, flick: open.flick * sf, ..open };
+            shoulder + sweep * side * h
         } else if let Some(b) = boot {
             // Out to the side to balance it, each going the other way from its leg.
             pole = Vec3::new(sf, -0.5, 0.5);

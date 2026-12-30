@@ -97,7 +97,7 @@ pub struct Flotsam {
 
 impl Flotsam {
     pub fn new(world: &World, items: &[Item], clock: f64) -> Flotsam {
-        let out = (0..items.len()).filter(|&i| items[i].pos == ADRIFT);
+        let out = (0..items.len()).filter(|&i| items[i].pos == ADRIFT && items[i].kind != ItemKind::Fish);
         Flotsam { all: out.map(|i| (i, None)).collect(), tide: tide::high_waters(clock), strand: strand(world).into() }
     }
 
@@ -112,7 +112,10 @@ impl Game {
     pub fn cast_adrift(&mut self, item: usize, from: Option<Vec2>) {
         self.items[item].stand(ADRIFT, Quat::IDENTITY);
         self.items[item].carried = true;
-        self.flotsam.all.push((item, from));
+        // A fish in the sea is not lost.
+        if self.items[item].kind != ItemKind::Fish {
+            self.flotsam.all.push((item, from));
+        }
     }
 
     /// Whatever has been under water for long enough. A load the rover still
@@ -124,7 +127,9 @@ impl Game {
                 continue;
             }
             let broken = !it.pos.is_finite() || !it.vel.is_finite() || !it.rot.is_finite();
-            let deep = !broken && self.world.water_level(it.pos.x, it.pos.z) > it.pos.y + 0.3 && !self.aboard(i);
+            // A fish has only to be back in it.
+            let under = if it.kind == ItemKind::Fish { -0.1 } else { 0.3 };
+            let deep = !broken && self.world.water_level(it.pos.x, it.pos.z) > it.pos.y + under && !self.aboard(i);
             let sunk = if deep { it.sunk + dt } else { 0.0 };
             self.items[i].sunk = sunk;
             if broken || sunk > TAKEN {

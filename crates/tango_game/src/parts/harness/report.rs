@@ -31,6 +31,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("cold", cold),
     ("fences", fences),
     ("gleaning", gleaning),
+    ("supper", supper),
     ("sky", sky),
     ("cinema", cinema),
     ("map", map),
@@ -170,6 +171,20 @@ fn gleaning(play: &Play) -> Value {
         json!({"name": p.name, "yard": s.yard, "knows_of_some": s.beach.is_none(), "bound_for": p.drawn.map(|d| [d.at.x, d.at.y]), "looking": p.act() == Some(tango_core::people::Act::Look)})
     };
     game.gleaning.out.iter().map(one).collect()
+}
+
+/// Who has nothing in to eat, and how everybody with a rod is getting on.
+fn supper(play: &Play) -> Value {
+    let game = &play.game;
+    let rods = game.people.iter().filter_map(|p| Some((p, p.rod?)));
+    json!({
+        "biting": tango_core::fishing::biting(game.clock),
+        "bare": game.people.iter().filter(|p| p.house.is_some_and(|h| game.supper.bare(h))).map(|p| p.name).collect::<Vec<_>>(),
+        "rods": rods.map(|(p, r)| json!({
+            "name": p.name, "at": [p.pos.x, p.pos.z], "door": [p.door.x, p.door.y], "stage": format!("{:?}", r.stage), "seconds": r.t,
+            "float": r.end.to_array(), "bend": r.bend, "kg": r.kg,
+        })).collect::<Vec<_>>(),
+    })
 }
 
 /// Which boards are off, and whose fence each is.
