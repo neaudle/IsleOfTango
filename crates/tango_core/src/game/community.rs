@@ -39,6 +39,7 @@ impl Game {
             gesture,
             world: &self.world,
             rover: &mut self.rover,
+            trailer: self.trailer.as_mut(),
             arm: &mut self.arm,
             items: &mut self.items,
             clock: self.clock,

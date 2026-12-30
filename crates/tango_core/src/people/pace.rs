@@ -77,6 +77,7 @@ impl Resident {
 fn hands_on(p: &Resident) -> bool {
     balance::loose(p)
         || p.carrying.is_some()
+        || p.ride.is_some()
         || matches!(p.doing, Doing::Kicking(_) | Doing::Lifting(_) | Doing::Setting(_) | Doing::Choosing(_) | Doing::Fumbling(_) | Doing::Scooping(_) | Doing::Righting(_) | Doing::Pushing(_))
 }
 

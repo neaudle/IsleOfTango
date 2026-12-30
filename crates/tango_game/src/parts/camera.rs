@@ -7,6 +7,7 @@
 use crate::focus::{Focus, Spot};
 use crate::{CamMode, MainCam, Play, harness, mount, scene};
 use bevy::prelude::*;
+use tango_core::people::Doing;
 
 #[derive(Resource, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Rig {
@@ -16,6 +17,10 @@ pub struct Rig {
     steady: f32,
     /// How much further back it is for the trailer, m.
     tow: f32,
+    /// How much of the view somebody sat on the trailer takes up: 1 for a
+    /// grown-up two metres tall, 0 with nobody there.
+    #[serde(default)]
+    rider: f32,
     pub free_eye: Vec3,
     pub free_yaw: f32,
     pub free_pitch: f32,
@@ -25,6 +30,9 @@ pub struct Rig {
 const TOWING: f32 = 1.2;
 /// The furthest the view trails behind the rover, m.
 const TRAILS: f32 = 0.9;
+/// To see past a passenger: this much further back, to one side and up, m,
+/// m and radians, and this far round, radians.
+const PAST: (f32, f32, f32, f32) = (1.5, 0.6, 0.08, 0.2);
 
 impl Rig {
     /// Settled behind a rover that has just been set down.
@@ -34,6 +42,7 @@ impl Rig {
             focus: rover.pos,
             steady: 1.0,
             tow: 0.0,
+            rider: 0.0,
             free_eye: rover.pos + Vec3::new(0.0, 3.0, 6.0),
             free_yaw: 0.0,
             free_pitch: -0.3,
@@ -120,14 +129,20 @@ pub(crate) fn place(
         match play.cam {
             CamMode::Chase => {
                 let orbit = play.chase.orbit;
-                let yaw = rig.yaw + orbit.x;
-                let pitch = (0.3 + orbit.y).clamp(0.05, 1.45);
+                // Over the shoulder of whoever is sat up behind it.
+                let tall = play.game.people.iter().filter(|p| p.doing == Doing::Riding).map(|p| p.build.height).fold(0.0, f32::max);
+                rig.rider += ((tall / 2.0).min(1.1) - rig.rider) * (1.0 - (-1.6 * dt).exp());
+                let (further, aside, up, round) = PAST;
+                // Looked at from anywhere but behind, they are not in the way.
+                let hides = rig.rider * orbit.x.cos().max(0.0);
+                let yaw = rig.yaw + orbit.x - round * hides;
+                let pitch = (0.3 + up * hides + orbit.y).clamp(0.05, 1.45);
                 let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
                 // Back far enough to have what is in tow in front of it too.
                 let tow = if play.game.trailer.as_ref().is_some_and(|t| t.hitched) { TOWING } else { 0.0 };
                 rig.tow += (tow - rig.tow) * (1.0 - (-2.0 * dt).exp());
-                let dist = play.chase.distance + rig.tow;
-                let pivot = rig.focus;
+                let dist = play.chase.distance + rig.tow + further * rig.rider;
+                let pivot = rig.focus + Vec3::new(yaw.cos(), 0.0, yaw.sin()) * (aside * hides);
                 let mut eye = play.chase.eye(world, pivot, back, pitch, dist, dt);
                 // Never under the ground.
                 eye.y = eye.y.max(world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z)) + 0.25);

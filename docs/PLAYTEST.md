@@ -162,7 +162,12 @@ commands below are shown in individual code spans.
   The `parts` report lists what is on it, and `lamps_burning` is how many street lamps are lit.
 - `trailer` hitches the trailer on behind the rover with what is on it, and `trailer X Z [HEADING]`
   stands it somewhere by itself. `keys H 0.1` lets it go. The `trailer` report has what is on it,
-  how far the pair is folded and how far out the bar is.
+  how far the pair is folded and how far out the bar is. `trailer empty` leaves its load behind, which
+  makes room for a passenger.
+- `stroll NAME [METRES]` puts somebody on foot beside the rover, on their way home. After
+  `at 2937 2263 308`, `trailer empty` and `stroll Maro 1`, wait five seconds and Maro is sat on the trailer.
+  Each person's `lift` report has where they are going, how far it is, whether they are pointing and
+  their `strain`: at 1 they come off. `watch Maro 4 70` shows the seat from the side.
 - `wood NAME LENGTHS` puts that many lengths (0 to 6) on the woodpile of the house somebody lives in,
   and says where it and the door are. The `cold` report lists who has none, and whose fire they
   are sat at instead. `wood none` has the sea take all there is on the shore until the next high water.

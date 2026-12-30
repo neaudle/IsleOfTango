@@ -30,6 +30,7 @@ mod feet;
 pub mod finds;
 mod help;
 pub mod kickabout;
+pub mod lift;
 pub mod news;
 mod notice;
 mod pace;
@@ -123,6 +124,10 @@ pub enum Doing {
     Puffing(f32),
     /// The wind has their umbrella inside out: seconds of hanging on to it (see `brolly`).
     Wrestling(f32),
+    /// On the way over to a trailer that has stopped for them (see `lift`).
+    Boarding,
+    /// Sat on the back of it.
+    Riding,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -205,6 +210,12 @@ pub struct Resident {
     pub brolly: Option<brolly::Brolly>,
     pub(crate) keeps_brolly: bool,
     pub(crate) rain: f32,
+    /// Their place on the trailer, from when they go over to it, and until when
+    /// they would sooner walk, on the island clock (see `lift`).
+    #[serde(default)]
+    ride: Option<lift::Ride>,
+    #[serde(default)]
+    walks_until: f64,
     /// Where all of them has got to, while they are not in charge of it.
     pub body: Option<balance::Body>,
     /// What they go on with if they keep their feet.
@@ -276,6 +287,8 @@ impl Resident {
             brolly: None,
             keeps_brolly: false,
             rain: 0.0,
+            ride: None,
+            walks_until: 0.0,
             body: None,
             after: None,
             talk: None,
@@ -323,6 +336,14 @@ impl Resident {
         self.pos = Vec3::new(step.x, world.height(step.x, step.y), step.y);
         self.doing = Doing::Walking;
         self.target = None;
+    }
+
+    /// Out on their feet here, with all the way home still to walk (tools and tests, not play).
+    pub fn stand_at(&mut self, world: &World, at: Vec2) {
+        self.guest = None;
+        self.come_out(world);
+        self.path.clear();
+        self.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
     }
 
     pub fn outdoors(&self) -> bool {
@@ -392,6 +413,7 @@ pub fn settle(people: &mut [Resident], world: &World) {
         p.carrying = None;
         p.job = None;
         p.body = None;
+        p.ride = None;
         p.after = None;
         p.game = None;
         p.basket = None;
@@ -405,6 +427,7 @@ pub fn settle(people: &mut [Resident], world: &World) {
 pub struct Around<'a> {
     pub world: &'a World,
     pub rover: &'a mut Rover,
+    pub trailer: Option<&'a mut crate::trailer::Trailer>,
     pub arm: &'a mut Arm,
     pub items: &'a mut [Item],
     pub clock: f64,
@@ -435,6 +458,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     let mut planned = false;
     let reach = notice::reach(a.rover);
     let mut came_in = Vec::new();
+    let mut seats = lift::taken(people);
     let flying = a.items.iter().any(|it| !it.carried && !it.asleep);
     for i in 0..people.len() {
         let dt = people[i].turn.lives;
@@ -463,6 +487,10 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             if leaving {
                 p.come_out(a.world);
             }
+            continue;
+        }
+        if p.ride.is_some() {
+            lift::step(p, &mut a, dt);
             continue;
         }
         if balance::loose(p) {
@@ -506,6 +534,9 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 p.wave = 1.6;
             }
         }
+        if lift::look_out(p, &mut seats, &a, dt) {
+            continue;
+        }
         p.put_off = (p.put_off - dt).max(0.0);
         p.reach = None;
         // A child's ordinary way of getting about is half a skip.
@@ -526,7 +557,12 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             }
             Doing::Choosing(_) | Doing::Lugging => shopping::step(p, &mut a, dt),
             Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) | Doing::Puffing(_) => chase::step(p, &mut a, dt),
-            Doing::Wrestling(_) =>brolly::step(p, &mut a, dt),
+            Doing::Wrestling(_) => brolly::step(p, &mut a, dt),
+            // Whoever has a place on the trailer had their turn above.
+            Doing::Boarding | Doing::Riding => {
+                p.doing = Doing::Walking;
+                0.0
+            }
             Doing::Walking | Doing::At(_) => {
                 if p.basket.is_some() {
                     chase::resume(p);
@@ -601,6 +637,9 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     }
     for i in came_in {
         news::at_home(people, i, a.clock);
+    }
+    if let Some(t) = &mut a.trailer {
+        lift::weigh(people, t);
     }
     news::spread(people, a.world, a.clock);
     pace::note(people);

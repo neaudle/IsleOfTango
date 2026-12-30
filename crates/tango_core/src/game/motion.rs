@@ -26,7 +26,9 @@ impl Game {
     /// Somebody as drawn this frame, wherever in their turn it falls.
     pub fn shown_person(&self, p: &Resident) -> Bearing {
         let now = p.now(self.carry);
-        Bearing { pos: self.shown(now.pos, Vec3::ZERO), ..now }
+        // Sat on something that is moving, they go with it.
+        let vel = p.lift().and(p.body.as_ref()).map_or(Vec3::ZERO, |b| b.pace());
+        Bearing { pos: self.shown(now.pos, vel), ..now }
     }
 
     /// The same for something that turns as well.

@@ -61,7 +61,7 @@ impl Errands {
         self.all.retain_mut(|e| {
             let (p, it) = (&people[e.who], &items[e.item]);
             // Out of reach, and they have gone home: that is not seeing to it.
-            let at_it = p.after() == Some(e.item) && matches!(p.doing, Doing::Fetching | Doing::Lifting(_) | Doing::Carrying | Doing::Setting(_));
+            let at_it = p.after() == Some(e.item) && matches!(p.doing, Doing::Fetching | Doing::Lifting(_) | Doing::Carrying | Doing::Setting(_) | Doing::Boarding | Doing::Riding);
             e.idle = if at_it { 0.0 } else { e.idle + dt };
             if p.carrying == Some(e.item) {
                 return e.idle < PATIENCE;

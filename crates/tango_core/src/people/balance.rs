@@ -42,8 +42,8 @@ const FEET: usize = 5;
 const SHARE: [f32; 7] = [0.42, 0.32, 0.08, 0.04, 0.04, 0.05, 0.05];
 const SIZE: [f32; 7] = [0.085, 0.08, 0.075, 0.02, 0.02, 0.015, 0.015];
 /// Hips to chest, and chest to the middle of the head, as shares of height.
-const SPINE: f32 = 0.32;
-const NECK: f32 = 0.15;
+pub(super) const SPINE: f32 = 0.32;
+pub(super) const NECK: f32 = 0.15;
 
 /// What put them off their feet, for them to look at.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -106,6 +106,27 @@ impl Resident {
 }
 
 impl Body {
+    /// Put exactly here, and going this fast.
+    pub(super) fn posed(at: [Vec3; 7], vel: Vec3, front: Vec3, by: Culprit) -> Body {
+        Body {
+            at,
+            over: [Vec3::ZERO; 7],
+            vel: [vel; 7],
+            front,
+            weight: at[PELVIS].xz(),
+            drift: vel.xz(),
+            swing: None,
+            tidy: false,
+            steps: 0,
+            shoved: 0.0,
+            still: 0.0,
+            by,
+            aside: None,
+        }
+    }
+    pub(super) fn all(&self) -> [Vec3; 7] {
+        self.at
+    }
     pub fn pelvis(&self) -> Vec3 {
         self.at[PELVIS]
     }
@@ -161,11 +182,10 @@ fn flat(v: Vec2) -> Vec3 {
     Vec3::new(v.x, 0.0, v.y)
 }
 
-/// Take somebody off balance. Their weight goes on at `drift`, starting
-/// `over` from between their feet, and what happens next is up to their feet.
-pub(super) fn unbalance(p: &mut Resident, world: &World, over: Vec2, drift: Vec2, by: Culprit) {
+/// Where every part of somebody is while they stand there.
+pub(super) fn stood(p: &Resident, world: &World) -> [Vec3; 7] {
     let (h, k) = (p.build.height, p.build.bulk);
-    let (front, right) = (p.forward(), dir(p.heading).perp());
+    let right = dir(p.heading).perp();
     let foot = |side: f32| {
         let at = p.at() + right * side * 0.085 * h * k;
         Vec3::new(at.x, world.height(at.x, at.y), at.y)
@@ -173,21 +193,13 @@ pub(super) fn unbalance(p: &mut Resident, world: &World, over: Vec2, drift: Vec2
     let hips = p.pos + Vec3::Y * (0.5 - 0.21 * p.crouch) * h;
     let chest = hips + Vec3::Y * SPINE * h;
     let hand = |side: f32| chest + flat(right) * side * 0.15 * h * k - Vec3::Y * 0.3 * h;
-    p.body = Some(Body {
-        at: [hips, chest, chest + Vec3::Y * NECK * h, hand(-1.0), hand(1.0), foot(-1.0), foot(1.0)],
-        over: [Vec3::ZERO; 7],
-        vel: [flat(drift); 7],
-        front,
-        weight: p.at() + over,
-        drift,
-        swing: None,
-        tidy: false,
-        steps: 0,
-        shoved: 0.0,
-        still: 0.0,
-        by,
-        aside: None,
-    });
+    [hips, chest, chest + Vec3::Y * NECK * h, hand(-1.0), hand(1.0), foot(-1.0), foot(1.0)]
+}
+
+/// Take somebody off balance. Their weight goes on at `drift`, starting
+/// `over` from between their feet, and what happens next is up to their feet.
+pub(super) fn unbalance(p: &mut Resident, world: &World, over: Vec2, drift: Vec2, by: Culprit) {
+    p.body = Some(Body { weight: p.at() + over, ..Body::posed(stood(p, world), flat(drift), p.forward(), by) });
     p.doing = Doing::Reeling(0.0);
     p.speed = 0.0;
     p.reach = None;

@@ -13,6 +13,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
         "at" => at(play, cmd),
         "charge" => charge(play, cmd),
+        "stroll" => stroll(play, cmd),
         "bring" => bring(play, cmd),
         "trailer" => trailer(play, cmd),
         "topple" => topple(play, cmd),
@@ -47,6 +48,20 @@ fn charge(play: &mut Play, cmd: &Cmd) -> Reply {
     play.game.place_rover(at - way * 1.8, tango_core::people::heading_to(way));
     play.game.rover.vel = play.game.rover.forward() * speed;
     Ok((format!("At {name}, {speed:.0} m/s."), 0.5))
+}
+
+/// `stroll NAME [METRES]` puts somebody out on foot beside the rover, a little
+/// behind it, with all the way home to walk.
+fn stroll(play: &mut Play, cmd: &Cmd) -> Reply {
+    let name = cmd.word(1).ok_or("stroll NAME [METRES]")?;
+    let game = &mut play.game;
+    let who = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
+    let ahead = game.rover.forward().xz().normalize_or_zero();
+    let at = game.rover.pos.xz() + ahead.perp() * 2.5 - ahead * cmd.number(2).unwrap_or(1.0);
+    let p = &mut game.people[who];
+    p.stand_at(&game.world, at);
+    let far = p.door.distance(at);
+    Ok((format!("{name} is {far:.0} m from home."), 0.5))
 }
 
 /// `weather rain`, `weather fair` everywhere from now on, or `weather auto`.
@@ -130,7 +145,7 @@ fn bring(play: &mut Play, cmd: &Cmd) -> Reply {
 }
 
 /// `trailer [X Z HEADING]` hitches the trailer on behind with what is in it,
-/// or stands it there by itself.
+/// or stands it there by itself. `trailer empty` leaves what is in it behind.
 fn trailer(play: &mut Play, cmd: &Cmd) -> Reply {
     use tango_core::trailer::Trailer;
     let game = &mut play.game;
@@ -139,7 +154,8 @@ fn trailer(play: &mut Play, cmd: &Cmd) -> Reply {
         (Some(x), Some(z)) => Trailer::parked(&game.world, Vec2::new(x, z), cmd.number(3).unwrap_or(0.0).to_radians()),
         _ => Trailer::behind(&game.world, &game.rover),
     };
-    for i in (0..game.items.len()).filter(|&i| game.on_trailer(i)).collect::<Vec<_>>() {
+    let brings = cmd.word(1) != Some("empty");
+    for i in (0..game.items.len()).filter(|&i| brings && game.on_trailer(i)).collect::<Vec<_>>() {
         let it = &mut game.items[i];
         let (at, lie) = (old.rot.inverse() * (it.pos - old.pos), old.rot.inverse() * it.rot);
         it.stand(new.body.pos + new.body.rot * at, new.body.rot * lie);
