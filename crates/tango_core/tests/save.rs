@@ -54,3 +54,44 @@ fn damaged_save_is_rejected_before_loading() {
     data.pop();
     assert_eq!(resume(&data).err().as_deref(), Some("damaged island save"));
 }
+
+#[test]
+fn households_survive_a_different_scenery_and_rack_order() {
+    let mut game = super::new_game();
+    let home = game.woodpiles.yards[0].house;
+    let visitor = game.people.iter_mut().find(|p| p.house != Some(home)).unwrap();
+    visitor.guest = Some(home);
+    game.lit.insert(home);
+    game.shopping.all.iter_mut().find(|c| c.house == home).unwrap().day = 2;
+    game.woodpiles.piles[0].wood = 1.25;
+    game.umbrellas.all[0].house = home;
+    let expected = snapshot(&game).unwrap();
+
+    // Model the same island authored in reverse order in the previous build.
+    // No simulation runs against the temporary obstacle list.
+    let world = std::sync::Arc::make_mut(&mut game.world);
+    world.obstacles.reverse();
+    let reverse = |i: usize| world.obstacles.len() - 1 - i;
+    for p in &mut game.people {
+        p.house = p.house.map(reverse);
+        p.guest = p.guest.map(reverse);
+    }
+    for u in &mut game.umbrellas.all {
+        u.house = reverse(u.house);
+    }
+    for c in &mut game.shopping.all {
+        c.house = reverse(c.house);
+    }
+    game.lit = game.lit.iter().copied().map(reverse).collect();
+    let yards = std::sync::Arc::make_mut(&mut game.woodpiles.yards);
+    for y in yards.iter_mut() {
+        y.house = reverse(y.house);
+        y.rack = reverse(y.rack);
+    }
+    yards.reverse();
+    game.woodpiles.piles.reverse();
+
+    let restored = resume(&snapshot(&game).unwrap()).unwrap();
+    assert_eq!(restored.woodpiles.left(home), Some(1.25));
+    assert!(snapshot(&restored).unwrap() == expected);
+}

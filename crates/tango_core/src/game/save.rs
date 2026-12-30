@@ -32,20 +32,37 @@ struct Out<'a>(#[serde(with = "Game")] &'a Game);
 #[derive(Deserialize)]
 struct In(#[serde(with = "Game")] Game);
 
-const HEADER: &str = "Tango island 17\n";
+const LEGACY: &str = "Tango island 17\n";
+const HEADER: &str = "Tango island 18\n";
+
+mod homes;
+use homes::Addresses;
 
 pub fn snapshot(game: &Game) -> Result<String, String> {
-    let body = ron::to_string(&Out(game)).map_err(|e| e.to_string())?;
-    Ok(format!("{HEADER}{:08x}\n{body}", crc32fast::hash(body.as_bytes())))
+    encode(game, Some(&Addresses::of(game)?))
+}
+
+fn encode(game: &Game, addresses: Option<&Addresses>) -> Result<String, String> {
+    let (header, body) = match addresses {
+        Some(a) => (HEADER, ron::to_string(&(a, Out(game)))),
+        None => (LEGACY, ron::to_string(&Out(game))),
+    };
+    let body = body.map_err(|e| e.to_string())?;
+    Ok(format!("{header}{:08x}\n{body}", crc32fast::hash(body.as_bytes())))
 }
 
 pub fn resume(data: &str) -> Result<Game, String> {
-    let body = data.strip_prefix(HEADER).ok_or("unrecognized island save")?;
+    let legacy = data.starts_with(LEGACY);
+    let body = data.strip_prefix(if legacy { LEGACY } else { HEADER }).ok_or("unrecognized island save")?;
     let (check, body) = body.split_once('\n').ok_or("incomplete island save")?;
     if check != format!("{:08x}", crc32fast::hash(body.as_bytes())) {
         return Err("damaged island save".into());
     }
-    let In(mut game) = ron::from_str(body).map_err(|e| e.to_string())?;
+    let (addresses, In(mut game)) = if legacy {
+        ron::from_str(body).map(|game| (None, game))
+    } else {
+        ron::from_str::<(Addresses, In)>(body).map(|(a, game)| (Some(a), game))
+    }.map_err(|e| e.to_string())?;
     let world = &game.world;
     game.works = crate::works::all(world);
     game.hearth.site = crate::hearth::Site::of(world).map(Arc::new);
@@ -67,7 +84,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
     {
         return Err("island population or stock has changed".into());
     }
-    for (person, original) in game.people.iter_mut().zip(people) {
+    for (person, original) in game.people.iter_mut().zip(&people) {
         person.name = original.name;
     }
     for (item, original) in game.items.iter_mut().zip(items) {
@@ -84,8 +101,23 @@ pub fn resume(data: &str) -> Result<Game, String> {
         game.garden.site = Some(Arc::new(site));
     }
     game.see_what_is_laid();
-    if snapshot(&game)? != data {
+    // Check the original representation before translating any indices.
+    if encode(&game, addresses.as_ref())? != data {
         return Err("save no longer matches this island".into());
     }
+    // Version 17 assumed the same obstacle and rack order.
+    let addresses = match addresses {
+        Some(a) => a,
+        None => Addresses::of(&game)?,
+    };
+    addresses.bind(&mut game, &people, &shopping)?;
     Ok(game)
+}
+
+#[test]
+fn previous_format_upgrades_on_the_same_island() {
+    let game = Game::new(42);
+    let old = encode(&game, None).unwrap();
+    let restored = resume(&old).unwrap();
+    assert!(snapshot(&restored).unwrap() == snapshot(&game).unwrap());
 }
