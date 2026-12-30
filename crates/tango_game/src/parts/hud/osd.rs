@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The readout that goes along with the rover, just under it in the picture:
-//! how fast, how much charge is left, and how far to the flag if there is one.
+//! speed and remaining charge.
 //! Heat only joins in while it matters. Parked with nothing to say it
 //! fades away, and only what needs doing now (`instrument.rs`) stays.
 
@@ -77,14 +77,6 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play, under: Option<Pos2>) {
             bar(47.0, 2.5, heat.max(0.04), if rover.drive.limited() { RED } else { AMBER });
         }
         foot = on(0.0, 52.0).y;
-        if let Some(way) = &play.way {
-            let words = way.distance();
-            let wide = p.layout_no_wrap(words.clone(), mono(13.0 * s), GLOW).size().x;
-            let left = Pos2::new(at.x - (wide - 14.0 * s) * 0.5, foot + 16.0 * s);
-            letter(&p, left, 13.0, s, &words, GLOW);
-            pennant(&p, left - V2::new(12.0, 2.0) * s, s);
-            foot += 18.0 * s;
-        }
     }
 
     // What needs doing now is there whether or not the rest is.
@@ -101,14 +93,6 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play, under: Option<Pos2>) {
         p.rect_filled(bar.expand(1.5 * s), 1.0, Color32::from_black_alpha(190));
         p.rect_filled(bar.with_max_x(bar.left() + bar.width() * play.recover_hold), 0.0, AMBER);
     }
-}
-
-/// A flag on its stick, standing on `foot`.
-fn pennant(p: &egui::Painter, foot: Pos2, s: f32) {
-    let on = |x: f32, y: f32| foot + V2::new(x, y) * s;
-    p.line_segment([on(0.0, 0.0), on(0.0, -12.0)], Stroke::new(3.5 * s, Color32::BLACK));
-    p.add(egui::Shape::convex_polygon(vec![on(0.0, -12.0), on(8.0, -9.0), on(0.0, -5.5)], RED, Stroke::new(1.0 * s, Color32::BLACK)));
-    p.line_segment([on(0.0, 0.0), on(0.0, -12.0)], Stroke::new(1.5 * s, GLOW));
 }
 
 #[test]

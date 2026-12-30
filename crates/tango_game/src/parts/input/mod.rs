@@ -173,7 +173,7 @@ pub fn hands(
     let mut desk = Desk {
         mouse: mouse.clone(),
         motion: motion.delta + play.pad.look * dt * sweep,
-        scroll: scroll + play.pad.zoom * dt * 9.0,
+        scroll,
         keys, size, dt,
     };
     // Nor does what stopped a wait send Chompy for anything, or work the hitch.
@@ -184,13 +184,6 @@ pub fn hands(
     turn_pages(play, &desk);
     crate::chomp::look(play);
     inspect(play, &mut desk);
-    if play.panel == Panel::Map {
-        // A pinch is as much closer as the fingers have spread. The wheel
-        // takes three notches or so to halve what is in view.
-        let notches = desk.scroll - pinch * 10.0 + desk.axis(KeyCode::Equal, KeyCode::Minus) * dt * 6.0;
-        play.chart.zoom += notches * 0.3 + (1.0 + pinch).max(0.1).log2();
-        play.chart.push += Vec2::new(desk.across(), -desk.ahead()) * dt;
-    }
     if play.cam == CamMode::Cinema {
         return watch(play, &desk);
     }
@@ -264,7 +257,6 @@ fn turn_pages(play: &mut Play, desk: &Desk) {
             match play.panel {
                 Panel::None => (play.panel, play.paused) = (Panel::Menu, true),
                 Panel::Menu => play.back(),
-                Panel::Map => (play.panel, play.paused) = (Panel::None, false),
                 Panel::Bay => play.toggle_bay(),
             }
         }
@@ -272,10 +264,6 @@ fn turn_pages(play: &mut Play, desk: &Desk) {
     if desk.tapped(KeyCode::KeyB) {
         play.toggle_bay();
     }
-    if desk.tapped(KeyCode::KeyM) {
-        play.panel = if play.panel == Panel::Map { Panel::None } else { Panel::Map };
-    }
-    // Nobody changes cameras behind an open map.
     if play.panel == Panel::None {
         if desk.tapped(KeyCode::KeyV) {
             play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };

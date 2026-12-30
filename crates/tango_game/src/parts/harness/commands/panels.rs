@@ -2,17 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The map, the pause and the save.
+//! Pause and the save.
 
 use super::{Cmd, Reply};
 use crate::input::keys::named;
 use crate::{Page, Panel, Play};
-use bevy::prelude::*;
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
-        "flag" => flag(play, cmd),
-        "map" => map(play, cmd),
         "close" => {
             play.panel = Panel::None;
             Ok(("Panel closed.".into(), 0.3))
@@ -65,29 +62,6 @@ fn controls(play: &mut Play, cmd: &Cmd) -> Result<Page, String> {
     }
     play.set(crate::settings::Settings { keys, ..play.settings });
     Ok(Page::Settings(None))
-}
-
-/// `map` opens it, and `map X Z METRES` on a piece that many metres across.
-fn map(play: &mut Play, cmd: &Cmd) -> Reply {
-    if let (Some(x), Some(z), Some(across)) = (cmd.number(1), cmd.number(2), cmd.number(3)) {
-        play.chart.show(Vec2::new(x, z), across);
-    }
-    play.panel = Panel::Map;
-    Ok(("Map opened.".into(), 1.5))
-}
-
-/// `flag X Z` clicks the map there, open or not. `flag off` takes it up.
-fn flag(play: &mut Play, cmd: &Cmd) -> Reply {
-    if cmd.word(1) == Some("off") {
-        play.plant_flag(None);
-        return Ok(("No flag.".into(), 0.2));
-    }
-    let (Some(x), Some(z)) = (cmd.number(1), cmd.number(2)) else { return Err("flag X Z, or flag off".into()) };
-    if !(0.0..=tango_core::world::WORLD_W).contains(&x) || !(0.0..=tango_core::world::WORLD_D).contains(&z) {
-        return Err("Outside the chart".into());
-    }
-    crate::hud::flag_at(play, Vec2::new(x, z));
-    Ok((play.way.as_ref().map_or("No flag.".into(), |way| format!("Flag at {}: {}.", way.flag, way.words())), 0.5))
 }
 
 fn save(play: &mut Play) -> Reply {

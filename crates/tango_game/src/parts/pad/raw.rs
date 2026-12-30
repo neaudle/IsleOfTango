@@ -17,7 +17,6 @@ pub enum Btn {
     Y,
     Lb,
     Rb,
-    View,
     Menu,
     L3,
     R3,
@@ -31,8 +30,8 @@ pub enum Btn {
 }
 
 impl Btn {
-    pub const ALL: [Btn; 16] = [
-        Btn::A, Btn::B, Btn::X, Btn::Y, Btn::Lb, Btn::Rb, Btn::View, Btn::Menu,
+    pub const ALL: [Btn; 15] = [
+        Btn::A, Btn::B, Btn::X, Btn::Y, Btn::Lb, Btn::Rb, Btn::Menu,
         Btn::L3, Btn::R3, Btn::Up, Btn::Down, Btn::Left, Btn::Right, Btn::Lt, Btn::Rt,
     ];
 

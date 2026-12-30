@@ -307,14 +307,7 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   Keep [printed help](../crates/tango_game/src/help.rs) current.
 - `hud/mod.rs` selects visible panels. `hud/osd.rs` letters the few
   readings under the rover, and they go when it is parked. Keep the corners
-  empty: what the rover or Chompy can show, they should. The way to the flag is
-  [`way.rs`](../crates/tango_game/src/way.rs). `chomp.rs` hands Chompy the
-  road a little ahead as `Chompy.way`, which it looks along whenever nothing
-  nearer has its eye. The map is
-  in `hud/map/`: `sheet.rs` draws the ground from `World::survey` on threads of
-  its own, at five scales, and `view.rs` rules and letters over it. New roads,
-  burns and houses appear by themselves. A new kind of building needs a colour
-  in `paint` there.
+  empty: what the rover or Chompy can show, they should.
 - The shape of the land is `layout` in `tango_core/src/island.rs`: bumps for
   broad hills, spines for ridges and sand bars, troughs for valleys and sounds,
   cliffs for steep coast, craters for volcanoes. `world/landform.rs` puts them together in that order

@@ -252,8 +252,6 @@ const KEYS: &[(&str, &str)] = &[
     ("scroll or Mac pinch", "zoom"),
     ("<E>", "look closely / close, hold + mouse to point"),
     ("<N>", "Cinema Tango: watch the island"),
-    ("<M>", "map"),
-    ("drag, scroll, click", "on the map: move, zoom, put a flag down"),
     ("<TAB>", "parked: tap to wait for what is next, hold to let time go by"),
     ("ESC", "pause and menu, or back"),
     ("<F6> <F9>", "save / load"),
@@ -274,7 +272,6 @@ fn controls_list(ui: &mut egui::Ui, play: &Play, waiting: Option<KeyCode>, act: 
         ("CLICK RIGHT STICK", "claw view, or wipe the nose camera"),
         ("D-PAD UP / DOWN", "headlamps / hitch, parts or recovery"),
         ("D-PAD LEFT / RIGHT", "chase or nose camera / wait"),
-        ("{VIEW}", "map, then {LT} {RT} zoom, {A} flag"),
         ("{MENU}", "pause, with a tow to the depot"),
     ];
     // Whichever the player has in their hands.

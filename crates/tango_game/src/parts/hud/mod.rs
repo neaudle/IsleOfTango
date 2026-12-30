@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What the rover tells its driver: a small readout that goes along with it, and
-//! the map and menu on demand. The view of the world stays clear.
+//! the menu on demand. The view of the world stays clear.
 //!
 //! This file holds the look they share and decides which of them are up.
 //! Each one draws itself from a file of its own.
@@ -15,7 +15,6 @@ mod chomp;
 mod glass;
 mod hand;
 mod instrument;
-mod map;
 mod menu;
 mod osd;
 mod signal;
@@ -28,9 +27,6 @@ pub use signal::Supply;
 
 use card::closer;
 use glass::glass;
-pub use map::Chart;
-pub(crate) use map::flag_at;
-use map::{Sheets, map_panel};
 use menu::menu_panel;
 use osd::osd;
 use cinema::show_cinema;
@@ -40,7 +36,6 @@ use crate::{Panel, Play};
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Stroke, Vec2 as V2};
-use tango_core::world::{ Surface, WORLD_D, WORLD_W, World};
 
 const RED: Color32 = Color32::from_rgb(196, 58, 44);
 const GLOW: Color32 = Color32::from_rgb(236, 238, 230);
@@ -96,7 +91,6 @@ fn draw(
     heads: Query<(&GlobalTransform, &InheritedVisibility, &crate::people_view::FaceRadius)>,
     mut contexts: EguiContexts,
     mut play: ResMut<Play>,
-    mut sheets: Local<Sheets>,
     cam: Single<(&Camera, &GlobalTransform), With<crate::MainCam>>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
@@ -171,11 +165,9 @@ fn draw(
     }
     passing(ctx, &play);
     bay::hint(ctx, &play);
-    sheets.start(&play.game.world);
     match play.panel {
         Panel::Menu => panels(ctx, &mut play),
         Panel::Bay => bay(ctx, &mut play),
-        Panel::Map => map_panel(ctx, &mut play, &mut sheets),
         Panel::None => {}
     }
     Ok(())

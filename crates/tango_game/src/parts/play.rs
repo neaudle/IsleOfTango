@@ -33,7 +33,6 @@ pub enum CamMode {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Panel {
     None,
-    Map,
     Menu,
     /// Working on the rover in a workshop (`hud/bay.rs`).
     Bay,
@@ -91,10 +90,6 @@ pub struct Play {
     pub wait: crate::waiting::Waiting,
     pub banner: Option<(String, f32)>,
     pub bay: hud::Bay,
-    /// The way to the flag on the map, if the driver has put one down.
-    pub way: Option<crate::way::Way>,
-    /// Which part of the map is open.
-    pub chart: hud::Chart,
     /// Frame time to use instead of the real clock (windowless runs).
     pub fixed_dt: Option<f32>,
     /// Frame duration shared by the controls, simulation and camera.
@@ -156,8 +151,6 @@ impl Play {
             wait: Default::default(),
             banner: None,
             bay: Default::default(),
-            way: None,
-            chart: Default::default(),
             frame_dt: 1.0 / 60.0,
             storage_frames: 0,
             fixed_dt: windowless.then_some(1.0 / 60.0),
@@ -183,13 +176,6 @@ impl Play {
         }
     }
 
-    /// The map fills the screen, so a rover on the move stops where it is,
-    /// and the island with it, until its driver can see the road again.
-    /// Parked, there is nothing to miss and life goes on.
-    pub fn unseen(&self) -> bool {
-        self.panel == Panel::Map && !self.game.parked()
-    }
-
     /// The driver has the rover's controls in hand, and can see where it goes.
     pub fn at_the_wheel(&self) -> bool {
         self.panel == Panel::None && !self.paused && !self.title && matches!(self.cam, CamMode::Chase | CamMode::Mount)
@@ -204,11 +190,6 @@ impl Play {
             (self.panel, self.cam, self.look) = (Panel::Bay, CamMode::Chase, None);
             self.held = Controls::default();
         }
-    }
-
-    /// Put the flag down here, or take it up with `None`.
-    pub fn plant_flag(&mut self, at: Option<Vec2>) {
-        self.way = at.map(|flag| crate::way::Way::to(&self.game.world, self.game.rover.pos.xz(), flag));
     }
 
     /// Have the rover fetched home to the depot. It costs half an hour.
@@ -515,7 +496,7 @@ pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) 
             play.banner = None;
         }
     }
-    if play.paused || play.waiting || play.unseen() {
+    if play.paused || play.waiting {
         return;
     }
     if crate::waiting::pass(&mut play, dt) {
@@ -531,7 +512,6 @@ pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) 
         let play = &mut *play;
         play.supply.step(&play.game, dt);
     }
-    follow_the_way(&mut play, dt);
     // What happens is there to be seen, and the ledger has kept it already.
     play.game.events.clear();
 }
@@ -543,23 +523,6 @@ fn drive(play: &mut Play, spray: &mut spray::Spray, dt: f32) {
             spray.step(rover);
             play.mount.step(rover.rot);
         });
-    }
-}
-
-/// Keep the way to the flag up with the rover. At the end of it Chompy is
-/// pleased, and the flag comes up.
-fn follow_the_way(play: &mut Play, dt: f32) {
-    use tango_core::chompy::Task;
-    let Play { way: Some(way), game, .. } = play else { return };
-    if !way.step(game, dt) {
-        return;
-    }
-    play.way = None;
-    let arm = &play.game.arm;
-    if play.chomping() && arm.held.is_none() && arm.chompy.task == Task::Rest {
-        let rover = &play.game.rover;
-        let sky = rover.pos + rover.rot * Vec3::new(0.0, 1.6, -0.9);
-        play.game.arm.chompy.start(Task::Miss(sky));
     }
 }
 

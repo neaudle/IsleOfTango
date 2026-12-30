@@ -58,9 +58,6 @@ Looking:
                          (A / D pick somebody, W let the island choose, Tab faster,
                          N or V back to the rover, C fly on from there)
   Alt (hold) + mouse     hold viewing angle; scroll or pinch (Mac) to zoom
-  M                      map. On it: drag or W A S D to move, scroll, pinch or - / +
-                         to zoom, click to put a flag down or take it up. Chompy looks
-                         along the way to the flag as you drive
   Escape                 close a panel, or pause and open the menu
   F6 / F9                save / load
 
@@ -72,7 +69,7 @@ Controller (alone, or along with the keys and mouse):
                          RB on the move: handbrake
   D-pad                  up headlights, left camera, right wait
                          down hitch, parts in a workshop, or a tow when stuck
-  View / Menu            map / pause, with Cinema Tango and a tow; Settings there lists every button
+  Menu                   pause, with Cinema Tango and a tow; Settings there lists every button
 
 Flags:
   -h, --help                 print this help and exit

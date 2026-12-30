@@ -70,7 +70,6 @@ impl Reader {
             (0x0004, Btn::Left),
             (0x0008, Btn::Right),
             (0x0010, Btn::Menu),
-            (0x0020, Btn::View),
             (0x0040, Btn::L3),
             (0x0080, Btn::R3),
             (0x0100, Btn::Lb),

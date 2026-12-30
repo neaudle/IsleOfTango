@@ -33,7 +33,6 @@ const SECTIONS: &[(&str, Section)] = &[
     ("look", look),
     ("wait", wait),
     ("pad", pad),
-    ("map", map),
     ("people", people),
     ("sky", sky),
     ("parts", parts),
@@ -57,14 +56,8 @@ fn wait(play: &Play) -> Value {
 fn pad(play: &Play) -> Value {
     json!({
         "in_hand": play.pad.active,
-        "chart": play.pad.chart.map(|p| p.to_array()),
         "manual_arm": play.mouse_arm,
     })
-}
-
-/// Where the map is open and how many of its sheets are still being drawn.
-fn map(play: &Play) -> Value {
-    json!({"centre": play.chart.centre.to_array(), "across_m": play.chart.across, "owed": play.chart.owed, "flag": play.way.as_ref().map(|w| json!({"at": w.flag.to_array(), "left_m": w.left(), "ferry": w.ferry}))})
 }
 
 /// What is fitted.

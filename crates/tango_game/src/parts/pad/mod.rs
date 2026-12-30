@@ -10,8 +10,7 @@
 //! reads the two boards as one. A new key works from a pad as soon as some
 //! button is given to it. Sticks and triggers keep their travel and are added to the keys' all or nothing.
 //!
-//! A button keeps the meaning it had when it went down until it is let go,
-//! so opening the map never turns a held brake into something else.
+//! A button keeps the meaning it had when it went down until it is let go.
 
 mod raw;
 #[cfg(test)]
@@ -75,12 +74,6 @@ pub struct Pad {
     /// The left stick as a direction to go, the right as one to look.
     pub walk: Vec2,
     pub look: Vec2,
-    pub zoom: f32,
-    /// The triggers have been let go since the map was opened: until then
-    /// they are still a foot on the pedals.
-    map_triggers: bool,
-    /// Where the crosshair stands on the open map, in world metres.
-    pub chart: Option<Vec2>,
     /// Waiting for the open panel to act on.
     pub nav: Vec<Nav>,
     /// A playtest's hands on a controller that is not there.
@@ -111,7 +104,6 @@ fn poll(_: bevy::ecs::system::NonSendMarker, target: Res<harness::Target>, time:
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Place {
     Sheet,
-    Map,
     Cinema,
     Free,
     Wheel,
@@ -119,7 +111,6 @@ enum Place {
 
 fn place(play: &Play) -> Place {
     match play.panel {
-        Panel::Map => Place::Map,
         Panel::Menu | Panel::Bay => Place::Sheet,
         Panel::None => match play.cam {
             CamMode::Cinema => Place::Cinema,
@@ -149,17 +140,6 @@ fn press(play: &mut Play, b: Btn) -> Act {
                 Act::None
             }
             Btn::B => Act::Key(Escape),
-            Btn::View => Act::Key(KeyM),
-            _ => Act::None,
-        },
-        Place::Map => match b {
-            Btn::A => {
-                if let Some(at) = play.pad.chart {
-                    crate::hud::flag_at(play, at);
-                }
-                Act::None
-            }
-            Btn::B | Btn::View => Act::Key(KeyM),
             _ => Act::None,
         },
         Place::Cinema => match b {
@@ -170,7 +150,6 @@ fn press(play: &mut Play, b: Btn) -> Act {
             Btn::X => Act::Key(KeyE),
             Btn::Y => Act::Key(KeyC),
             Btn::Rt => Act::Key(Tab),
-            Btn::View => Act::Key(KeyM),
             _ => Act::None,
         },
         Place::Free => match b {
@@ -180,7 +159,6 @@ fn press(play: &mut Play, b: Btn) -> Act {
             Btn::Rt => Act::Key(Space),
             Btn::Lt => Act::Key(ControlLeft),
             Btn::Lb | Btn::Rb | Btn::L3 => Act::Key(ShiftLeft),
-            Btn::View => Act::Key(KeyM),
             _ => Act::None,
         },
         Place::Wheel => at_the_wheel(play, b),
@@ -217,7 +195,6 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
         Btn::Lb if play.mouse_arm => Act::Key(KeyF),
         Btn::Rb if play.mouse_arm => Act::Key(KeyR),
         Btn::Rb => Act::Key(Space),
-        Btn::View => Act::Key(KeyM),
         Btn::R3 if play.cam == CamMode::Mount => Act::Key(KeyK),
         Btn::R3 => Act::Mouse(MouseButton::Middle),
         Btn::Left if play.mouse_arm => Act::Key(KeyZ),
@@ -241,7 +218,6 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
     pad.keys.clear();
     pad.mouse.clear();
     pad.nav.clear();
-    pad.zoom = 0.0;
     pad.family = now.family;
     pad.gas = pulled(now.rt);
     pad.brake = pulled(now.lt);
@@ -285,24 +261,6 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
             },
             _ => {}
         }
-    }
-    if play.panel == Panel::Map {
-        play.pad.map_triggers |= play.pad.gas == 0.0 && play.pad.brake == 0.0;
-        if play.pad.map_triggers {
-            play.pad.zoom = play.pad.gas - play.pad.brake;
-        }
-    } else {
-        play.pad.map_triggers = false;
-    }
-
-    // The crosshair starts from the rover.
-    if play.panel == Panel::Map {
-        use tango_core::world::{WORLD_D, WORLD_W};
-        let from = play.pad.chart.unwrap_or(play.game.rover.pos.xz());
-        let to = from + (play.pad.walk + play.pad.look * 0.3) * play.chart.across * 0.5 * dt;
-        play.pad.chart = Some(to.clamp(Vec2::ZERO, Vec2::new(WORLD_W, WORLD_D)));
-    } else {
-        play.pad.chart = None;
     }
 }
 
@@ -370,7 +328,6 @@ impl Pad {
             ("{LT}", "LT", "L2"),
             ("{RT}", "RT", "R2"),
             ("{R3}", "RS", "R3"),
-            ("{VIEW}", "VIEW", "CREATE"),
             ("{MENU}", "MENU", "OPTIONS"),
         ]
         .into_iter()

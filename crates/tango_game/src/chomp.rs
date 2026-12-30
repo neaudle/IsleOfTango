@@ -135,14 +135,7 @@ pub fn look(play: &mut Play) {
         near.filter(|at| at.distance(shoulder) < 3.0).min_by(|a, b| a.distance(shoulder).total_cmp(&b.distance(shoulder)))
     };
     let notice = play.chomp.item.map(|(i, _)| game.items[i].pos).or_else(face);
-    // With neither, it looks where the flag says to go: far enough up the road
-    // to see a turning coming at the speed it is going.
-    let way = play.way.as_ref().filter(|_| looking).map(|way| {
-        let at = way.ahead(8.0 + game.rover.vel.length() * 1.3);
-        at.extend(game.world.survey(at.x, at.y).height + 0.3).xzy()
-    });
     play.game.arm.chompy.notice = notice;
-    play.game.arm.chompy.way = way;
     if !looking {
         let_go(play);
     }

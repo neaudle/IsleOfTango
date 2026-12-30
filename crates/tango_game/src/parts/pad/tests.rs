@@ -226,41 +226,6 @@ fn the_d_pad_and_a_shoulder_work_the_rest_of_the_rover() {
     assert!(play(&app).game.clock - clock < 1800.0, "a shoulder leaned on is no call for a tow");
 }
 
-#[test]
-fn a_held_button_means_what_it_meant_when_it_went_down() {
-    let mut app = driving_desk();
-    with(&mut app, 2, |raw| raw.set(Btn::B, true));
-    assert!(play(&app).held.handbrake);
-    press(&mut app, Btn::View);
-    assert!(play(&app).panel == Panel::Map, "the brake did not turn into closing the map");
-    with(&mut app, 2, |raw| raw.set(Btn::B, false));
-    assert!(!play(&app).held.handbrake && play(&app).panel == Panel::Map);
-    // The stick has the crosshair now and the rover stays where it is.
-    let from = play(&app).pad.chart.unwrap();
-    with(&mut app, 30, |raw| raw.left.x = 1.0);
-    assert!(play(&app).pad.chart.unwrap().x > from.x + 200.0);
-    assert_eq!(play(&app).held.steer, 0.0);
-    with(&mut app, 1, |raw| raw.left.x = 0.0);
-    // The triggers look closer. One held since before the map opened is
-    // still the accelerator.
-    let asked = |app: &App| play(app).chart.zoom;
-    with(&mut app, 5, |raw| raw.rt = 1.0);
-    assert!(asked(&app) > 0.0 && play(&app).held.throttle == 0.0);
-    press(&mut app, Btn::View);
-    press(&mut app, Btn::View);
-    let before = asked(&app);
-    with(&mut app, 5, |_| {});
-    assert!(play(&app).panel == Panel::Map && asked(&app) == before);
-    with(&mut app, 1, |raw| raw.rt = 0.0);
-    with(&mut app, 5, |raw| raw.lt = 1.0);
-    assert!(asked(&app) < before);
-    with(&mut app, 1, |raw| raw.lt = 0.0);
-    press(&mut app, Btn::A);
-    assert!(play(&app).way.is_some());
-    press(&mut app, Btn::B);
-    assert!(play(&app).panel == Panel::None);
-}
-
 fn menu_controls() -> (impl Fn(&mut App), impl Fn(&mut App, Btn)) {
     let ctx = egui::Context::default();
     let shown = move |app: &mut App| {
@@ -415,7 +380,7 @@ fn from_the_title_to_the_wheel_leaves_the_save_as_it_was() {
     let saved = play(&app).game.clock;
     let (shown, push) = menu_controls();
     // The island goes on behind it, the keys drive nothing and Escape stays.
-    for _ in 0..30 { hold(&mut app, &[KeyCode::KeyW, KeyCode::KeyM]); }
+    for _ in 0..30 { hold(&mut app, &[KeyCode::KeyW]); }
     tap(&mut app, &[KeyCode::Escape]);
     assert!(play(&app).title && play(&app).panel == Panel::Menu);
     assert_eq!(play(&app).held.throttle, 0.0);
