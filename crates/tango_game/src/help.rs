@@ -8,7 +8,8 @@ pub const HELP: &str = "Isle of Tango.
 
 usage: tango_game [SEED] [FLAGS...]
 
-New islands start in Cinema Tango. Use --save FILE to keep playing across sessions.
+Starts on the main menu, and keeps your islands between sessions.
+Watching, in Cinema Tango:
   A / D                  previous or next subject
   W                      automatic subject selection
   N                      switch between Cinema Tango and driving
@@ -26,12 +27,16 @@ Driving, with a controller's buttons in brackets:
   Tab                    keep the map in the corner, or not [hold Right]
   Hold R                 tow home [hold Down]
   T                      tap for the time and tides, hold to let time go by [View]
-  Escape                 pause or resume [Menu]
+  Escape                 pause and the main menu, or resume [Menu]
 
 Flags:
   -h, --help                 print this help and exit
-  --save FILE                resume or start an island and save every minute, on pause and on exit
+  --islands FOLDER           keep islands here instead of the usual place
+  --open NAME                go straight to a kept island
+  --new                      start another
+  --save FILE                resume or start an island in a file of its own
   --from FILE                play a temporary copy, or add --save NEW_FILE to keep the copy
+With a SEED, --minute or --at the island is not kept unless --save or --islands says so.
   --minute M                 at island minute M (default 5060: day 3, 12:20)
   --at X Z [HEADING]         with the rover at X,Z facing HEADING degrees
   --window-size W H          window or capture size (default 1440 900)

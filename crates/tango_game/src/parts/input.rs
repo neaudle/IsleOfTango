@@ -11,7 +11,7 @@
 
 use crate::camera::{Rig, wrap};
 use crate::pad::{Btn, Pad};
-use crate::{CamMode, Play, Stage, chart, chomp};
+use crate::{CamMode, Play, Stage, chart, chomp, menu};
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
@@ -89,6 +89,7 @@ impl Finger {
             "SPACE" => Space,
             "SHIFT" => ShiftLeft,
             "ESC" => Escape,
+            "ENTER" => Enter,
             _ => return None,
         }))
     }
@@ -135,7 +136,7 @@ fn press(mut fingers: ResMut<Fingers>, play: Res<Play>, mut keys: ResMut<ButtonI
 fn hold_mouse(window: Option<Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>>, play: Res<Play>) {
     let Some(window) = window else { return };
     let (window, mut cursor) = window.into_inner();
-    let hold = window.focused && !play.paused && !play.chart.open && play.cam != CamMode::Cinema;
+    let hold = window.focused && !play.menu_up() && !play.chart.open && play.cam != CamMode::Cinema;
     let grab = if hold { CursorGrabMode::Locked } else { CursorGrabMode::None };
     if cursor.grab_mode != grab {
         cursor.grab_mode = grab;
@@ -212,15 +213,22 @@ pub fn hands(
         return play.chart.unfold(&play.game);
     }
     // A click to focus the window must never set a moving rover loose.
-    if tapped(Escape, Btn::Menu) {
-        habit.was_paused = play.paused;
-        play.paused = !play.paused;
-    }
-    if play.paused {
+    let esc = tapped(Escape, Btn::Menu);
+    let up = play.menu_up();
+    if up || esc {
         habit.was_paused = true;
         habit.tow = 0.0;
         crate::hurry::ask(play, false, dt.max(1.0));
-        return;
+        if !up {
+            play.paused = true;
+            play.menu.unfold();
+            return;
+        }
+        let cursor = window.and_then(|w| w.cursor_position());
+        let moved = motion.delta != Vec2::ZERO;
+        if !menu::hands(play, menu::Hands { esc, keys: &keys, mouse: &mouse, pad: &pad, moved, scroll, cursor }) {
+            return;
+        }
     }
     // Releasing the button while away cancels a wind-up without throwing.
     if std::mem::take(&mut habit.was_paused) {

@@ -124,6 +124,10 @@ Cargo more than 60 m from the rover is left out, as are residents that far
 away who are indoors. Other distant or indoor residents get a short entry.
 To end a raw session, rename the mailbox directory after the last response.
 The game exits when the original directory disappears.
+Unless told otherwise a session starts on a new island with no title up, and keeps its islands in
+`MAILBOX/islands`. `keys ESC 0.1` brings up the main menu. If it is sent to another island,
+the program starts again and answers that same request from there. Give a key time to come up between
+taps by holding something harmless: `keys DOWN 0.1 F 0.1 DOWN 0.1 F 0.1 ENTER 1`.
 
 **When using the play tool** instead of writing files, build the current
 checkout first. Use `start`, send commands as
@@ -143,7 +147,7 @@ commands below are shown in individual code spans.
 - `keys` presses the player's own keys, which tests the controls themselves. Name
   what is held, then for how many seconds, as often as you like up to 20 s:
   `keys W 2 W D 1.5 SPACE 1`. Letters, `UP`, `DOWN`, `LEFT`, `RIGHT`, `SPACE`, `SHIFT`,
-  and `ESC` are keys. `CLICK` is the left button, `LOOK300x-40` the mouse moving
+  `ENTER` and `ESC` are keys. `CLICK` is the left button, `LOOK300x-40` the mouse moving
   that many pixels a second. A `watch` shot stays up while driving.
   `keys T 8` lets nearly seven island hours go by, unless something wakes the driver first.
 - `cinema` enters Cinema Tango. `cinema NAME`,

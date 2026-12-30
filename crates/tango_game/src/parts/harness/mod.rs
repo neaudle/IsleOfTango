@@ -238,7 +238,13 @@ impl Pace {
 
 impl Session {
     pub fn new(launch: Launch) -> Session {
-        Session { launch, phase: Phase::Opening, index: 0, step: 0, steady: 0, frames: 0, outcome: Ok(String::new()), saved: Saved::default(), pace: Pace::default(), strip: None }
+        // Going to another island is another run of the game, which answers
+        // the request that sent it there.
+        let step = match &launch {
+            Launch::Mailbox { root, .. } => (0..).find(|n| !root.join(format!("response-{n}.json")).exists()).unwrap_or(0),
+            _ => 0,
+        };
+        Session { launch, phase: Phase::Opening, index: 0, step,steady: 0, frames: 0, outcome: Ok(String::new()), saved: Saved::default(), pace: Pace::default(), strip: None }
     }
 }
 

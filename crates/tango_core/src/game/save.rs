@@ -99,6 +99,11 @@ fn encode(game: &Game<Terrain>, addresses: &Addresses) -> Result<String, String>
     Ok(format!("{HEADER}{:08x}\n{body}", crc32fast::hash(body.as_bytes())))
 }
 
+/// Whether this build reads an island that begins with this line.
+pub fn opens(first: &str) -> bool {
+    first == HEADER.trim_end()
+}
+
 pub fn resume(data: &str) -> Result<Game, String> {
     let body = data.strip_prefix(HEADER).ok_or("this island was saved by a different build of the game")?;
     let (check, body) = body.split_once('\n').ok_or("incomplete island save")?;

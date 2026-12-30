@@ -13,7 +13,7 @@ pub struct Slot {
 }
 
 impl Slot {
-    fn claim(path: &str) -> Result<Self, String> {
+    pub fn claim(path: &str) -> Result<Self, String> {
         // A checkpoint replaces the island file. Lock a stable sibling instead,
         // and never unlink it (another process may already have it open).
         let lock = OpenOptions::new()
@@ -44,7 +44,7 @@ fn file<'a>(args: &'a [String], flag: &str) -> Result<Option<&'a str>, String> {
         .map(|p| Some(p.as_str())).ok_or_else(|| format!("{flag} needs a file path"))
 }
 
-type Island = (Game, save::Session);
+pub type Island = (Game, save::Session);
 
 pub fn start(args: &[String], capture: bool) -> Result<(Option<Slot>, Option<Island>), String> {
     let from = file(args, "--from")?;

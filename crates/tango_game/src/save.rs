@@ -2,13 +2,17 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! An explicit save path keeps playtests and separate islands independent.
+//! One file to an island. `slots` and `shelf` say which.
 use crate::{CamMode, Game, Play, camera::Rig, chase::Chase, mount::Mount};
 use bevy::prelude::*;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::Path;
-use tango_core::game::save::{Checkpoint, resume};
+use std::sync::atomic::{AtomicBool, Ordering};
+use tango_core::game::save::{Checkpoint, opens, resume};
+
+/// The last save did not reach the disk. The menu says so.
+pub static FAILED: AtomicBool = AtomicBool::new(false);
 
 // The lens filters and director's current shot belong to this session,
 // independently of the simulation. Never restore pressed buttons.
@@ -21,6 +25,9 @@ pub struct Session {
     glance: f32,
     cinema: Option<tango_core::cinema::Director>,
     folded: bool,
+    /// Island time, for a list of islands to show without opening them.
+    #[serde(default)]
+    clock: f64,
 }
 
 impl Session {
@@ -42,7 +49,7 @@ impl Session {
         Self {
             mode, rig, mount: default(), chase: default(), glance: 0.0,
             cinema: (mode == CamMode::Cinema).then(|| tango_core::cinema::Director::new(game)),
-            folded: false,
+            folded: false, clock: game.clock,
         }
     }
 }
@@ -65,15 +72,27 @@ pub fn open(path: &Path) -> Result<Option<(Game, Session)>, String> {
         "drive" => Session::legacy(&game, CamMode::Chase),
         "mount" => Session::legacy(&game, CamMode::Mount),
         "cinema" => Session::legacy(&game, CamMode::Cinema),
-        _ => {
-            let (check, view) = header.strip_prefix("View 1 ").and_then(|v| v.split_once(' ')).ok_or("unrecognized session")?;
-            if check != format!("{:08x}", crc32fast::hash(view.as_bytes())) {
-                return Err("damaged session view".into());
-            }
-            ron::from_str(view).map_err(|e| e.to_string())?
-        }
+        _ => view(header)?,
     };
     Ok(Some((game, session)))
+}
+
+fn view(header: &str) -> Result<Session, String> {
+    let (check, view) = header.strip_prefix("View 1 ").and_then(|v| v.split_once(' ')).ok_or("unrecognized session")?;
+    if check != format!("{:08x}", crc32fast::hash(view.as_bytes())) {
+        return Err("damaged session view".into());
+    }
+    ron::from_str(view).map_err(|e| e.to_string())
+}
+
+/// The island time of a save, from its first two lines, if this build opens it.
+pub fn peek(header: &str, island: &str) -> Option<f64> {
+    view(header).ok().filter(|_| opens(island)).map(|v| v.clock)
+}
+
+#[cfg(test)]
+pub fn now(play: &Play, rig: &Rig, path: &str) -> Result<(), String> {
+    Save::capture(play, rig)?.write(path)
 }
 
 struct Save {
@@ -91,6 +110,7 @@ impl Save {
             glance: play.glance,
             cinema: play.cinema.clone(),
             folded: play.chart.folded,
+            clock: play.game.clock,
         };
         Ok(Self { island: Checkpoint::capture(&play.game)?, session })
     }
@@ -121,7 +141,9 @@ fn store(path: &Path, data: &str) -> Result<(), String> {
 type WriteTask = std::thread::JoinHandle<Result<(), String>>;
 
 fn finish(task: WriteTask, path: &str) {
-    if let Err(why) = task.join().unwrap_or_else(|_| Err("save thread stopped".into())) {
+    let done = task.join().unwrap_or_else(|_| Err("save thread stopped".into()));
+    FAILED.store(done.is_err(), Ordering::Relaxed);
+    if let Err(why) = done {
         eprintln!("Could not save island to {path}: {why}");
     }
 }
@@ -144,7 +166,10 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64) {
         if pending.as_ref().is_some_and(|task| closing || task.is_finished()) {
             finish(pending.take().unwrap(), &path);
         }
-        if closing {
+        if play.menu.untouched() {
+            // Nobody has begun to play, or it is being thrown away.
+            (last, pause_requested) = (now, false);
+        } else if closing {
             match Save::capture(&play, &rig).and_then(|save| save.write(&path)) {
                 Ok(()) => println!("Saved island to {path}"),
                 Err(e) => eprintln!("Could not save island to {path}: {e}"),

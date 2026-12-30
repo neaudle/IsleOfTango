@@ -14,6 +14,7 @@ mod rest;
 mod roadside;
 mod sight;
 mod save;
+mod shelf;
 mod slots;
 
 use bevy::prelude::*;
@@ -57,6 +58,9 @@ macro_rules! parts {
 
 include!(concat!(env!("OUT_DIR"), "/parts.rs"));
 
+/// What the menu wants done once the window has closed.
+static THEN: std::sync::Mutex<shelf::Next> = std::sync::Mutex::new(shelf::Next::Quit);
+
 fn arg_after<'a>(args: &'a [String], flag: &str) -> Option<&'a [String]> {
     args.iter().position(|a| a == flag).map(|i| &args[i + 1..])
 }
@@ -81,12 +85,44 @@ fn main() {
         .filter(|(w, h)| (640..=4096).contains(w) && (480..=4096).contains(h))
         .unwrap_or((1440, 900));
 
-    let (slot, resumed) = slots::start(&args, matches!(launch, harness::Launch::Capture { .. }))
-        .unwrap_or_else(|why| {
-            eprintln!("{why}");
-            std::process::exit(2);
-        });
-    if resumed.is_some() && args.iter().any(|a| a == "--at" || a == "--minute") {
+    let give_up = |why: String| -> ! {
+        eprintln!("{why}");
+        std::process::exit(2)
+    };
+    let playing = matches!(launch, harness::Launch::Play);
+    let mut unkept = false;
+    let kept = match &launch {
+        harness::Launch::Mailbox { root, .. } if !args.iter().any(|a| ["--islands", "--save", "--from"].contains(&a.as_str())) => {
+            // A playtest has a shelf of its own, thrown away with it.
+            shelf::Shelf::at(root.join("islands")).map(Some)
+        }
+        _ => shelf::Shelf::from_args(&args, playing),
+    };
+    let shelf = kept.unwrap_or_else(|why| {
+        if !playing || args.iter().any(|a| a == "--islands") {
+            give_up(why);
+        }
+        // Better a visit that is not kept than no island at all.
+        eprintln!("{why}");
+        unkept = true;
+        None
+    });
+    let asked_new = args.iter().any(|a| a == "--new");
+    let wanted = arg_after(&args, "--open").and_then(|rest| rest.first()).map(String::as_str);
+    let mut trouble = None;
+    let (slot, resumed) = match &shelf {
+        // A playtest starts afresh unless it says otherwise.
+        Some(shelf) => match shelf.open(wanted, asked_new || !playing && wanted.is_none()) {
+            Ok(opened) => {
+                trouble = opened.trouble;
+                (Some(opened.slot), opened.island)
+            }
+            Err(why) => give_up(why),
+        },
+        None => slots::start(&args, matches!(launch, harness::Launch::Capture { .. })).unwrap_or_else(|why| give_up(why)),
+    };
+    let new = resumed.is_none();
+    if resumed.is_some() && shelf.is_none() && args.iter().any(|a| a == "--at" || a == "--minute") {
         eprintln!("--at and --minute only apply to new islands");
         std::process::exit(2);
     }
@@ -96,10 +132,10 @@ fn main() {
     };
     let seed = game.world.seed;
     let world = game.world.clone();
-    if let Some(m) = arg_after(&args, "--minute").and_then(|r| r.first()?.parse::<f64>().ok()) {
+    if new && let Some(m) = arg_after(&args, "--minute").and_then(|r| r.first()?.parse::<f64>().ok()) {
         game.clock = m * 60.0;
     }
-    if let Some(rest) = arg_after(&args, "--at")
+    if new && let Some(rest) = arg_after(&args, "--at")
         && let (Some(x), Some(z)) = (rest.first().and_then(|v| v.parse().ok()), rest.get(1).and_then(|v| v.parse().ok()))
     {
         let heading = rest.get(2).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0).to_radians();
@@ -118,7 +154,7 @@ fn main() {
         }
         game.clock = minute;
     }
-    let (play, rig) = if let Some(session) = saved_view {
+    let (mut play, rig) = if let Some(session) = saved_view {
         session.load(game, windowless)
     } else {
         let mut play = Play::new(game, windowless);
@@ -130,7 +166,15 @@ fn main() {
         let rig = camera::Rig::behind(&play.game.rover);
         (play, rig)
     };
-    println!("Isle of Tango seed {seed}, minute {:.0}", play.game.clock / 60.0);
+    if let (Some(shelf), Some(slot)) = (shelf, &slot) {
+        // One that was picked from the menu opens as it was left, paused.
+        let title = if new { playing || asked_new } else { playing && wanted.is_none() || trouble.is_some() };
+        play.menu.set_up(shelf, &slot.path, new, title, trouble);
+    } else if unkept {
+        play.menu.title = true;
+        play.menu.say("THIS ISLAND WILL NOT BE KEPT");
+    }
+    println!("Isle of Tango seed {seed},minute {:.0}", play.game.clock / 60.0);
 
     let mut plugins = DefaultPlugins.set(WindowPlugin {
         primary_window: (!windowless).then(|| Window {
@@ -172,5 +216,19 @@ fn main() {
         && windowless
     {
         std::process::exit(i32::from(code.get()));
+    }
+    let next = THEN.lock().map_or(shelf::Next::Quit, |next| next.clone());
+    if next == shelf::Next::Quit {
+        return;
+    }
+    let open = slot.map(|slot| slot.path.clone());
+    if let (shelf::Next::Discard, Some(path)) = (&next, open)
+        && let Err(why) = std::fs::remove_file(&path)
+        && why.kind() != std::io::ErrorKind::NotFound
+    {
+        eprintln!("Cannot delete {path}: {why}");
+    }
+    if let Err(why) = shelf::go(&args, &next) {
+        give_up(format!("Cannot open another island: {why}"));
     }
 }

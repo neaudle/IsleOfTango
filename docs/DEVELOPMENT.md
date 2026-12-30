@@ -95,7 +95,18 @@ Include new mutable state in the snapshot. Rebuild derived caches and bind
 static names from island content on load. This format assumes the same build
 and registration order. Bump the header on incompatible content changes.
 Cross-build saves will need stable identifiers and migration for index references
-before that restriction can go away.
+before that restriction can go away. It matters more now that players have a folder of islands:
+every bump of the header strands all of them as `OTHER VERSION`.
+
+[`shelf.rs`](../crates/tango_game/src/shelf.rs) is that folder, and `slots.rs` a file named on the
+command line. The menu is [`parts/menu/`](../crates/tango_game/src/parts/menu): `mod.rs` has its pages
+as lists of rows, each with what it `Do`es, and `glass.rs` draws whatever rows there are. A new page
+is a `Page` and an arm in `rows`, `up` and `heading`. `Play::menu_up` says the hands are off the island.
+Scenery is built once from its `World`, so going to another island is another run of the program
+(`shelf::go`, after the window has closed and the island is saved). Nothing is written until
+somebody begins to play (`Menu::untouched`). Check with `cargo test -p tango_game menu::` and `shelf::`.
+Still to do: naming an island, changing the controls (the lists in `glass.rs` are written by hand,
+and must follow `input.rs`), and swapping islands without closing the window.
 
 ## Content and stable identity
 

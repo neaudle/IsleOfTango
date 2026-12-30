@@ -16,19 +16,27 @@ cargo run --locked -p tango_game -- --help
 optimized build. With dependencies already cached or vendored, use
 `cargo build --locked --offline -p tango_game`.
 
-A new island starts in Cinema Tango. Press N (Y on a controller) to take the
-wheel, and again to go back to watching.
+The game opens on its main menu, over the last island you played or a new one.
+Take the wheel or watch. N (Y on a controller) changes between the two at any time.
+Escape (Menu) brings the menu back. Choose with the mouse, the arrows and Enter, or the
+D-pad and A. From there you can start another island, go to or delete one you have kept,
+and look up the controls. Going to another island closes the window and opens it again.
 
-To keep an island, run the same command each time, for example
-`cargo run --locked -p tango_game -- --save my-island.save`. The game saves
+An island is kept from the moment you begin to play on it. The game saves
 every minute of play, when you pause after playing, and on normal exit.
+Islands are in `~/.local/share/isle-of-tango/islands` (or under `XDG_DATA_HOME`),
+`~/Library/Application Support/Isle of Tango/islands` on a Mac and
+`%APPDATA%\Isle of Tango\islands` on Windows. `--islands FOLDER` keeps them somewhere else,
+`--open NAME` goes straight to one and `--new` starts one.
+
+`--save my-island.save` uses that file instead, whether or not it exists yet.
+Starting with a seed, `--at` or `--minute` and no `--save` gives a passing visit that is not kept.
+Those three are for new islands only.
 Only one running game can write each island. Leave its empty `.lock` file
 beside it. The system releases the lock when the game exits or crashes.
-Without `--save`, play is temporary.
-Use a different filename for another island. The seed, `--at` and `--minute`
-are for new islands only.
 
-Saves are for the same game build. An existing island opens paused.
+Saves are for the same game build. The menu lists one it cannot open as `OTHER VERSION`
+and leaves it alone. An existing island opens paused.
 Press Escape or Menu to continue. A moving rover keeps its momentum,
 so you can hold the brake as you resume.
 All four views resume where you left them, including the angle of the
@@ -64,7 +72,7 @@ on the usual schedule and requires a new filename. Continue it later with
 | Tow home when stuck | Hold R | Hold Down |
 | Let time go by | Hold T | Hold View |
 | The time, and the sun, tide and rain to come | Tap T | Tap View |
-| Pause or resume | Escape | Menu |
+| Pause and the main menu, or resume | Escape | Menu |
 
 In Cinema Tango, A and D (LB and RB) change subject and W (A) leaves the choice to
 the director. The free camera flies with W A S D, E up, Q down and Shift to hurry

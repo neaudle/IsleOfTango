@@ -64,6 +64,8 @@ pub struct Play {
     pub view: (Vec3, Vec3),
     /// The map, spread out or folded away.
     pub chart: crate::chart::Chart,
+    /// The main menu, up or not.
+    pub menu: crate::menu::Menu,
 }
 
 impl Play {
@@ -93,11 +95,18 @@ impl Play {
             cinema: None,
             view: (Vec3::ZERO, Vec3::NEG_Z),
             chart: Default::default(),
+            menu: Default::default(),
         }
     }
 
+    /// The menu is over the picture and has the player's hands. A new island
+    /// goes on behind the title. Any other waits.
+    pub fn menu_up(&self) -> bool {
+        (self.paused || self.menu.title) && !self.still
+    }
+
     pub fn at_the_wheel(&self) -> bool {
-        !self.paused && !self.chart.open && matches!(self.cam, CamMode::Chase | CamMode::Mount)
+        !self.paused && !self.menu.title &&!self.chart.open && matches!(self.cam, CamMode::Chase | CamMode::Mount)
     }
 
     /// Switch Cinema Tango on or off. The rover stays where it is, hands off.
