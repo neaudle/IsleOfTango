@@ -9,7 +9,7 @@
 
 use bevy::prelude::*;
 use tango_core::people::news::Deed;
-use tango_core::people::{Act, Build, Doing, Resident};
+use tango_core::people::{Build, Doing, Resident};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mood {
@@ -86,12 +86,6 @@ pub fn mood(p: &Resident) -> Mood {
     }
     if p.wave > 0.0 || p.nod > 0.0 {
         return Mood::Warm;
-    }
-    match p.act().filter(|_| p.room.is_some()) {
-        Some(Act::Play) => return Mood::Delighted,
-        Some(Act::Read) if p.gaze.is_none() => return Mood::Intent,
-        Some(_) if p.gaze.is_none() => return Mood::Warm,
-        _ => {}
     }
     match p.doing {
         Doing::Lifting(_) | Doing::Setting(_) => Mood::Intent,
@@ -223,8 +217,7 @@ mod tests {
         let mut p = game.people[tango_core::island::MARO].clone();
         p.gaze = None;
         p.wave = 0.0;
-        p.room = None;
-        p.doing = Doing::At(Act::Stand);
+        p.doing = Doing::At(tango_core::people::Act::Stand);
         assert_eq!(mood(&p), Mood::Rest);
         p.wave = 1.0;
         assert_eq!(mood(&p), Mood::Warm);

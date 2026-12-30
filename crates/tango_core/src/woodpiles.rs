@@ -19,7 +19,8 @@ use crate::cargo::{Item, ItemKind};
 use crate::errand::{Errand, Errands};
 use crate::game::Game;
 use crate::hearth::idle;
-use crate::people::{Act, Doing, Put, Resident, Spot, rooms};
+use crate::homes;
+use crate::people::{Act, Doing, Put, Resident, Spot};
 use crate::world::{Look, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
@@ -88,7 +89,7 @@ impl Yard {
                     lie: Quat::from_rotation_y(ob.yaw + std::f32::consts::FRAC_PI_2),
                     fix: 0.0,
                 },
-                door: rooms::doorstep(&world.obstacles[house]),
+                door: homes::doorstep(&world.obstacles[house]),
                 low: (world.scatter(ob.centre.x as i32, ob.centre.z as i32, 1402) * 1.5 - 0.5).max(0.01) * CAREFUL,
             });
         }
@@ -291,7 +292,7 @@ impl Game {
         let evening = EVENING.contains(&minute);
         for p in &mut self.people {
             if let Some(there) = visiting(p) {
-                let warm = self.lit.iter().any(|&h| rooms::doorstep(&self.world.obstacles[h]).distance(there) < 0.1);
+                let warm = self.lit.iter().any(|&h| homes::doorstep(&self.world.obstacles[h]).distance(there) < 0.1);
                 if !evening || !warm || p.house.is_none_or(|h| !self.woodpiles.cold(h)) {
                     p.drawn = None;
                 }
@@ -301,7 +302,7 @@ impl Game {
             return;
         }
         let shivers = |p: &&Resident| !p.outdoors() && p.guest.is_none() && idle(p) && p.after().is_none() && p.house.is_some_and(|h| self.woodpiles.cold(h));
-        let warm: Vec<(usize, Vec2)> = self.lit.iter().map(|&h| (h, rooms::doorstep(&self.world.obstacles[h]))).collect();
+        let warm: Vec<(usize, Vec2)> = self.lit.iter().map(|&h| (h, homes::doorstep(&self.world.obstacles[h]))).collect();
         let found = self.people.iter().enumerate().filter(|(_, p)| shivers(p)).find_map(|(i, p)| {
             let far = |at: Vec2| {
                 // Wherever the rest of the household has gone, for choice.

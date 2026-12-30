@@ -116,7 +116,7 @@ pub fn tend(play: Res<crate::Play>, time: Res<Time<Real>>, mut focus: ResMut<Foc
                 None => busy += 1,
             }
         }
-        let off = play.game.people.get(puppet.who).filter(|p| p.in_sight()).map_or(f32::MAX, |p| away(now, p).min(away(coming, p)));
+        let off = play.game.people.get(puppet.who).filter(|p| p.outdoors()).map_or(f32::MAX, |p| away(now, p).min(away(coming, p)));
         let close = off < if figure.close { BEHIND } else { AHEAD };
         if close {
             figure.met = time.elapsed_secs();

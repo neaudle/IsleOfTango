@@ -9,7 +9,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use std::f32::consts::FRAC_PI_2;
-use tango_core::people::rooms::{self, Pane};
+use tango_core::homes::{self, Pane};
 use tango_core::world::Obstacle;
 
 /// Flat faces with their boards measured out in metres.
@@ -78,9 +78,9 @@ pub(super) fn shell(hx: f32, hz: f32, y0: f32, y1: f32, rise: f32, tile: Vec2) -
 /// Walls with the windows of a house cut out of them, on the sides asked
 /// for. The house's floor is at `floor`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn pierced(ob: &Obstacle, sides: &[Vec3], hx: f32, hz: f32, y0: f32, y1: f32, floor: f32, tile: Vec2) -> Mesh {
+pub(super) fn pierced(ob: &Obstacle, sides: &[Vec3], hx: f32, hz: f32, y0: f32, y1: f32, floor: f32, tile: Vec2) -> Mesh {
     let mut s = Shape::default();
-    let panes = rooms::panes(ob);
+    let panes = homes::panes(ob);
     for &out in sides {
         // Along the wall, left to right seen from outside.
         let u = Vec3::Y.cross(out);
@@ -107,8 +107,7 @@ pub(crate) fn pierced(ob: &Obstacle, sides: &[Vec3], hx: f32, hz: f32, y0: f32, 
     s.mesh()
 }
 
-/// The frame, bars and sill of a window somebody lives behind. The glass
-/// is let in separately, as it can be seen through.
+/// The frame, bars and sill of a window. The glass is let in separately.
 pub(super) fn casement(bag: &mut Bag, trim: &Handle<StandardMaterial>, pane: &Pane, half: Vec3, floor: f32) {
     let c = pane.centre(half) + Vec3::Y * floor - pane.out * 0.05;
     let side = if pane.out.x == 0.0 { Vec3::X } else { Vec3::Z };
@@ -158,10 +157,6 @@ impl Bag {
 
     pub(crate) fn round(&mut self, paint: &Handle<StandardMaterial>, radius: f32, long: f32, at: Transform) {
         self.add(paint, Cylinder::new(radius, long).mesh().resolution(10).build(), at);
-    }
-
-    pub(crate) fn into_parts(self) -> Vec<(Handle<StandardMaterial>, Mesh)> {
-        self.0
     }
 
     pub(crate) fn spawn(self, commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity) {

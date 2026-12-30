@@ -30,7 +30,7 @@ fn main() {
         let out = game.people.iter().filter(|p| p.outdoors()).count();
         let sample = |game: &Game, p: &people::Resident| {
             let pos = game.shown_person(p).pos;
-            (pos, p.room.is_none())
+            (pos, p.outdoors())
         };
         let mut previous: Vec<_> = game.people.iter().map(|p| sample(&game, p)).collect();
         let mut ashore = [0.0f32; 2];

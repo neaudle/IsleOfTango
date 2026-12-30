@@ -48,7 +48,7 @@ fn beside(name: &str, offset: Vec2, turn: f32) -> (Game, usize) {
     let i = who(&game, name);
     let stood = Spot { at: Vec2::new(2625.15, 2504.0), face: std::f32::consts::PI, act: Act::Stand };
     game.people[i].drawn = Some(stood);
-    people::settle(&mut game.people, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world);
     let at = game.people[i].at() + offset;
     game.place_rover(at, people::heading_to(-offset) + turn);
     run(&mut game, Controls::default(), 4.0);

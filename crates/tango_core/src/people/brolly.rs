@@ -212,7 +212,7 @@ fn by_the_door(world: &World, house: usize, along: f32) -> Option<(Vec3, Quat)> 
     let ob = world.obstacles.get(house)?;
     // On its point, handle to the wall.
     let lean = 0.16f32;
-    let at = rooms::out(ob, Vec2::new(along, ob.half.z + 0.13 + HANDLE * lean), CROWN * lean.cos() + 0.02);
+    let at = homes::out(ob, Vec2::new(along, ob.half.z + 0.13 + HANDLE * lean), CROWN * lean.cos() + 0.02);
     Some((at, Quat::from_rotation_y(ob.yaw) * Quat::from_rotation_x(std::f32::consts::PI - lean)))
 }
 
@@ -248,7 +248,7 @@ impl Umbrella {
                 (self.up, self.flip) = (0.0, 0.0);
                 let home = it.home;
                 set(it, home);
-                let step = rooms::doorstep(&world.obstacles[self.house]);
+                let step = homes::doorstep(&world.obstacles[self.house]);
                 if let Some(&i) = wet.iter().find(|&&i| people[i].brolly.is_none() && people[i].at().distance(step) < 1.5) {
                     (self.at, self.who) = (Keeping::Hand, Some(i));
                     people[i].brolly = Some(Brolly::of(k));
@@ -379,7 +379,7 @@ impl Umbrella {
             return;
         }
         // Or it is on somebody's step.
-        let gap = |i: &usize| people[*i].under().map_or(f32::MAX, |h| rooms::doorstep(&world.obstacles[h]).distance(it.pos.xz()));
+        let gap = |i: &usize| people[*i].under().map_or(f32::MAX, |h| homes::doorstep(&world.obstacles[h]).distance(it.pos.xz()));
         let home = |i: &usize| !people[*i].outdoors() && people[*i].guest.is_none() && people[*i].basket.is_none() && gap(i) < DOORSTEP;
         if let Some(i) = (0..people.len()).filter(home).min_by(|a, b| gap(a).total_cmp(&gap(b))) {
             people[i].fetch_in(world, k);

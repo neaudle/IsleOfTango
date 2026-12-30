@@ -109,7 +109,7 @@ impl Shopping {
         let fresh = |house| Larder { house, who: None, item: None, at: Whereabouts::Wanted, day: 0 };
         let mut all: Vec<Larder> = homes.into_iter().map(fresh).collect();
         if let Some(site) = &site {
-            let walk = |c: &Larder| rooms::doorstep(&world.obstacles[c.house]).distance(site.middle);
+            let walk = |c: &Larder| homes::doorstep(&world.obstacles[c.house]).distance(site.middle);
             all.sort_by(|a, b| walk(a).total_cmp(&walk(b)));
         }
         Shopping { all, eaten: Vec::new(), shelf: site.map(|s| s.shelf).unwrap_or_default() }
@@ -183,7 +183,7 @@ impl Shopping {
             it.kind == ItemKind::Cabbage && !it.carried && it.vel.length() < 0.35 && it.pos.distance(rover.pos) < DOORSTEP && !self.minds(k) && !afloat(world, it)
         });
         brought.into_iter().find_map(|k| {
-            let gap = |c: &Larder| rooms::doorstep(&world.obstacles[c.house]).distance(items[k].pos.xz());
+            let gap = |c: &Larder| homes::doorstep(&world.obstacles[c.house]).distance(items[k].pos.xz());
             let wanting = self.all.iter().enumerate().filter(|(_, c)| c.item.is_none() && c.at == Whereabouts::Wanted && gap(c) < DOORSTEP);
             wanting.filter_map(|(n, c)| Some((n, home(people, c.house)?, k))).min_by(|a, b| gap(&self.all[a.0]).total_cmp(&gap(&self.all[b.0])))
         })
@@ -248,8 +248,7 @@ impl Larder {
         }
         if self.at == Whereabouts::Home {
             let ob = &world.obstacles[self.house];
-            let up = rooms::TABLE.y + it.half.y - 0.01;
-            stand(it, rooms::out(ob, rooms::Layout::of(ob).table, up), Quat::from_rotation_y(ob.yaw));
+            stand(it, homes::out(ob, Vec2::ZERO, it.half.y), Quat::from_rotation_y(ob.yaw));
             return None;
         }
         let Some(i) = self.who else {
@@ -313,7 +312,7 @@ impl Larder {
             return;
         }
         // Back at the door, for whoever is in.
-        let door = rooms::doorstep(&world.obstacles[self.house]);
+        let door = homes::doorstep(&world.obstacles[self.house]);
         let near = it.pos.distance(rover.pos) < DOORSTEP && it.pos.xz().distance(door) < DOORSTEP && (it.pos.y - world.height(door.x, door.y)).abs() < 2.5;
         if near && AWAKE.contains(&clock.rem_euclid(86_400.0)) && let Some(i) = home(people, self.house) {
             people[i].fetch_in(world, k);

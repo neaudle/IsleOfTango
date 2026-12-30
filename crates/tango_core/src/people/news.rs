@@ -6,7 +6,7 @@
 //!
 //! Whatever anybody does that is worth a mention (`of`) is known to them and
 //! to whoever saw it. Everybody else only hears of it from somebody who
-//! knows, face to face (`company`). Nobody knows a thing any other way.
+//! knows, face to face (`company`) or at home (`at_home`). Nobody knows a thing any other way.
 //!
 //! What the rover did is news like the rest. Somebody who has heard it did a
 //! good turn has a wave for it when they next see it. Somebody who has heard
@@ -142,6 +142,22 @@ impl Known {
 pub(super) fn tell(from: usize, a: &Resident, to: usize, b: &Resident, clock: f64) -> Option<News> {
     let worth = |n: &&News| n.who != to && clock - n.when < STALE && (n.who == from || !n.deed.small()) && !b.news.has(n);
     a.news.all.iter().filter(worth).max_by(|x, y| x.when.total_cmp(&y.when)).copied()
+}
+
+/// Somebody has come in. Under one roof, what one of them knows the rest soon do.
+pub(super) fn at_home(people: &mut [Resident], i: usize, clock: f64) {
+    let Some(house) = people[i].under() else { return };
+    for k in 0..people.len() {
+        if k == i || people[k].outdoors() || people[k].under() != Some(house) {
+            continue;
+        }
+        for (from, to) in [(i, k), (k, i)] {
+            for _ in 0..MOST {
+                let Some(news) = tell(from, &people[from], to, &people[to], clock) else { break };
+                people[to].news.learn(news);
+            }
+        }
+    }
 }
 
 /// What anybody watching would say they are up to.

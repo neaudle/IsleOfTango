@@ -18,7 +18,7 @@ fn game_at(at: Vec2, heading: f32) -> Game {
     let mut game = Game::in_world(island(), at, heading);
     let maro = who(&game, "Maro");
     game.people[maro].drawn = Some(Spot { at: Vec2::new(2589.3, 2377.4), face: 0.0, act: Act::Stand });
-    people::settle(&mut game.people, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world);
     game
 }
 

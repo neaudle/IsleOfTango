@@ -49,6 +49,13 @@ fn a_load_brought_to_a_cold_house_lights_its_fire() {
     let mut game = at_hour(18.0);
     let (k, yard) = home_of(&game, "Orla");
     game.woodpiles.piles[k].wood = 0.0;
+    // Somebody has to be in for a fire: nobody is out at the evening one tonight.
+    let round = game.hearth.site.as_ref().unwrap().rim;
+    game.hearth.wood = 0.0;
+    for it in game.items.iter_mut().filter(|it| it.kind == ItemKind::Driftwood && it.pos.distance(round) < 15.0) {
+        let far = it.pos + Vec3::new(-60.0, 0.0, 0.0);
+        it.stand(Vec3::new(far.x, game.world.height(far.x, far.z) + it.half.y, far.z), it.rot);
+    }
     game.look_up();
     assert!(!game.lit.contains(&yard.house), "a fire with nothing on it");
     let door = game.people.iter().find(|p| p.name == "Orla").unwrap().door;
@@ -107,8 +114,7 @@ fn nobody_sits_in_the_cold_with_a_warm_neighbour() {
     let host = game.people[who].guest.unwrap();
     assert!(host != yard.house && game.lit.contains(&host));
     assert!(game.people.iter().any(|p| p.guest.is_none() && p.house == Some(host) && !p.outdoors()), "nobody was in");
-    // Settled in the same room, and still there when the game is opened again.
-    until(&mut game, 40.0, "sat down", |g| g.people[who].room.as_ref().is_some_and(|r| r.house == host && r.act.is_some()));
+    // Still there when the game is opened again.
     let mut game = resume(&snapshot(&game).unwrap()).unwrap();
     assert_eq!(game.people[who].guest, Some(host));
     // Something to burn turns up, and home they go to light it.

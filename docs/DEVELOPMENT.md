@@ -145,8 +145,7 @@ before editing generated registrations.
   wood, kelp and a full stall are, and should go by `Known` instead.
   Check with `cargo test -p tango_core news::`, and see who talks to whom with the `day` example.
 - `cinema.rs` picks what Cinema Tango shows by each story's `pull`. Homes are
-  private: it goes into one only behind a resident the viewer follows, and never to the
-  window. Dances, stirring an empty pan and pub stories came round on a timer and were taken out.
+  private: when a resident the viewer follows goes in, it waits outside. Dances, stirring an empty pan and pub stories came round on a timer and were taken out.
   Bring one back when something in the world gives somebody a reason for it. Give a new activity its pull in
   `person`, then see what the day looks like with the `airtime` example.
 - `people/kickabout.rs` is football on the greens. `island::pitches` marks
@@ -182,7 +181,12 @@ before editing generated registrations.
 - `island/lots.rs` chooses where houses stand. [World plots](../crates/tango_core/src/world/plots.rs)
   set each floor height, dig the hill out round it and lay the landing, steps
   and worn path. `homes.rs` picks a roof, walls and footing for each house.
-  `tango_game/src/parts/village/houses.rs` builds what those describe. A new
+  `tango_game/src/parts/village/houses.rs` builds what those describe. Nothing is
+  simulated or drawn indoors: a resident who is `Doing::Indoors` is out of sight. The windows
+  light up in the dark while somebody is in (`village::windows`, `homes::LAMPS`), and
+  whoever comes in shares what they know with the rest (`news::at_home`). The made-up meals, reading
+  and play went because they followed the clock and used nothing. Bring a room back only to show real
+  things being used. Still to do: most people are indoors by day with no reason to come out. A new
   roof needs a `Roof` variant, its height in `Home::over` and a shape in `Loft`.
   On foot, a porch blocks only at its rails (`Plots::aside`, `rail_between`).
   Skip `Look::Porch` boxes in walking code. Check with

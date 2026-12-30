@@ -98,7 +98,8 @@ fn search(world: &World, from: Vec2, to: Vec2, girth: f32, cell: f32, margin: f3
     // Use the same clearance as the forward search at both ends.
     let open = |j| {
         let p = at(j);
-        let ends = p.distance(from).min(p.distance(to)) < 0.9;
+        // Looking closely, any gap they fit through will do.
+        let ends = cell == FINE || p.distance(from).min(p.distance(to)) < 0.9;
         // Wedged in somewhere, they can squeeze out again the way they got in.
         let squeeze = p.distance(from) < 0.45;
         fits(world, p, if squeeze { close(girth) - 0.05 } else if ends { close(girth) } else { girth + ROOM })
