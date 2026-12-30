@@ -99,10 +99,12 @@ impl Game {
         }
         if self.charging {
             let (cap, gives) = (self.rover.spec.battery_wh, CHARGER_W * STEP / 3600.0);
-            if self.rover.battery_wh < cap {
-                self.rover.battery_wh = (self.rover.battery_wh + gives).min(cap);
-            } else if apart > 0.0 {
-                self.kit.pack_wh = (self.kit.pack_wh + gives).min(apart);
+            // Even the idle camera can leave the main pack a fraction
+            // short every step. Pass the rest of this step to the spare.
+            let main = (cap - self.rover.battery_wh).clamp(0.0, gives);
+            self.rover.battery_wh += main;
+            if apart > 0.0 {
+                self.kit.pack_wh = (self.kit.pack_wh + (gives - main)).min(apart);
             }
         }
         // The hose off the drum reaches the bay. Nobody pours petrol into one that is running.

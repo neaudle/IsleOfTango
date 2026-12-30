@@ -142,6 +142,32 @@ fn the_pack_stands_by_the_jetty_and_brings_and_takes_its_own_charge() {
 }
 
 #[test]
+fn earlier_batteries_keep_their_charge_fraction_in_storage_and_in_parallel() {
+    let mut game = crate::new_game();
+    run(&mut game, IDLE, 1.5);
+    let battery = island::tagged(&game.items, "kit-battery").unwrap();
+    let spare = pack(&game);
+    game.items[spare].pos = game.rover.pos + Vec3::X * 1.5;
+    game.bench_put(spare, Spot::At(Mount::new(0, 0, Turn::Nose))).unwrap();
+
+    let mut old: serde_json::Value = serde_json::from_str(&game.save()).unwrap();
+    old.as_object_mut().unwrap().remove("starter_capacity_wh");
+    old["rover"]["battery_wh"] = (0.75 * (240.0 + PACK_WH)).into();
+    game.load(&old.to_string()).unwrap();
+    assert_eq!(game.rover.charge(), 0.75);
+    game.bench_put(battery, Spot::Ground).unwrap();
+    assert_eq!(game.kit.own_wh, 0.75 * OWN_WH);
+    assert_eq!(game.rover.battery_wh, 0.75 * PACK_WH);
+
+    let mut stored: serde_json::Value = serde_json::from_str(&game.save()).unwrap();
+    stored.as_object_mut().unwrap().remove("starter_capacity_wh");
+    stored["kit"]["own_wh"] = 180.0.into();
+    game.load(&stored.to_string()).unwrap();
+    assert_eq!(game.kit.own_wh, 0.75 * OWN_WH);
+    assert_eq!(game.rover.battery_wh, 0.75 * PACK_WH);
+}
+
+#[test]
 fn a_flat_rover_wakes_when_the_pack_goes_on() {
     let mut game = hill(0.0, DriveMode::Normal);
     let limp = climbed(&mut game);

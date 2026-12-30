@@ -107,7 +107,7 @@ pub(super) fn load(world: &World, clock: f64, saved: Saved, _: &Remap) -> State 
         let fitted = match saved {
             Bolted::Laid { fitted, layout, pack_wh, own_wh, fuel_ml, loom, .. } => {
                 kit.loom = strung(&loom);
-                kit.own_wh = own_wh.clamp(0.0, crate::power::OWN_WH);
+                kit.own_wh = own_wh; // Rescaled and bounded with the fitted batteries in Game::load.
                 kit.fuel_ml = fuel_ml.clamp(0.0, crate::engine::TANK_ML);
                 kit.pack_wh = pack_wh.clamp(0.0, crate::power::PACK_WH);
                 kit.layout = match layout {

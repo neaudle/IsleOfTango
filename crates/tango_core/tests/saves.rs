@@ -99,7 +99,14 @@ fn as_counted_by(was: &Value, now: &Value) -> Value {
 #[test]
 fn todays_save_comes_back_exactly_as_it_was_written() {
     let mut changed = Vec::new();
-    let was = json(V5);
+    let mut was = json(V5);
+    // Both rovers had a single 240 Wh battery. Compare the same fill
+    // fraction in today's cells, keeping the original fixture intact.
+    for path in ["/rover/battery_wh", "/bot/rover/battery_wh"] {
+        let wh = was.pointer_mut(path).unwrap();
+        let expected = wh.as_f64().unwrap() as f32 / 240.0 * tango_core::power::OWN_WH;
+        *wh = json(&serde_json::to_string(&expected).unwrap());
+    }
     let mut again = json(&loaded(&island(), V5).save());
     // All four wheels were driven then without anything being fitted for it.
     again["kit"]["fitted"].as_array_mut().unwrap().retain(|t| t != "kit-rear");

@@ -190,7 +190,9 @@ fn rewiring_the_pack_loses_no_charge_and_is_saved() {
     game.rover.battery_wh = OWN_WH;
     let before = game.kit.pack_wh;
     run(&mut game, IDLE, 3.0);
-    assert!(game.charging && game.kit.pack_wh > before);
+    // The post supplies 1 Wh/s, less what the running rover takes.
+    let added = game.kit.pack_wh - before;
+    assert!(game.charging && (2.8..3.05).contains(&added), "spare received {added} Wh");
     let all = game.rover.battery_wh + game.kit.pack_wh;
     game.feed(Wire::Pack, Some(Feed::Battery)).unwrap();
     assert!((game.rover.battery_wh - all).abs() < 0.01 && game.kit.pack_wh == 0.0);

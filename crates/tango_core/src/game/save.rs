@@ -20,6 +20,7 @@ mod walls;
 use super::Game;
 use crate::ferry::Ferry;
 use crate::island;
+use crate::power::OWN_WH;
 use crate::roster::{Map, Remap};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -69,6 +70,9 @@ const VERSION: u32 = 5;
 struct Save {
     #[serde(deserialize_with = "current_version")]
     version: u32,
+    // Earlier saves recorded watt-hours alone, with a 240 Wh starter.
+    #[serde(default)]
+    starter_capacity_wh: Option<f32>,
     seed: u32,
     clock: f64,
     #[serde(default)]
@@ -109,6 +113,7 @@ impl Game {
     pub fn deferred_save(&self) -> impl FnOnce() -> String + Send + use<> {
         let save = Save {
             version: VERSION,
+            starter_capacity_wh: Some(OWN_WH),
             seed: self.world.seed,
             clock: self.clock,
             carry: self.carry,
@@ -172,6 +177,24 @@ impl Game {
         // The saved charge already counts what is in a fitted pack, so it
         // must not be added again as if the pack had just gone on.
         self.rover.fit_kit(&self.kit);
+        // A joined pair shares a state of charge. Only the starter changed
+        // capacity. A spare on its own circuit keeps its exact watt-hours.
+        let old = save.starter_capacity_wh.unwrap_or(240.0);
+        let restore = |wh: f32, spare: f32| {
+            let cap = OWN_WH + spare;
+            if old == OWN_WH {
+                wh.clamp(0.0, cap)
+            } else {
+                (wh / (old.max(1.0) + spare)).clamp(0.0, 1.0) * cap
+            }
+        };
+        if self.rover.spec.own_pack {
+            self.rover.battery_wh = restore(self.rover.battery_wh, self.rover.spec.packs()[1]);
+        }
+        self.kit.own_wh = restore(self.kit.own_wh, 0.0);
+        if let Some(bot) = &mut self.bot {
+            bot.rover.battery_wh = restore(bot.rover.battery_wh, 0.0);
+        }
         self.keep_kit();
         // Keep the last observation until the next survey. Taking a new
         // one here silently discards distance and changes of custody since

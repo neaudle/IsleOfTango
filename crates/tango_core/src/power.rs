@@ -15,7 +15,7 @@
 //! pack (`kit.rs`) shares the load, so both sag far less.
 
 /// What the cooler's own battery holds, and the second pack, Wh.
-pub const OWN_WH: f32 = 240.0;
+pub const OWN_WH: f32 = 120.0;
 pub const PACK_WH: f32 = 150.0;
 /// What is left in the second pack when it is found, Wh.
 pub const FOUND_WH: f32 = 90.0;
