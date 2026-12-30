@@ -3,7 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What the trailer does for the rover, next to the rover by itself: getting
-//! away, the steepest hill it gets up, stopping, turning, and backing up.
+//! away, the steepest hill it gets up, stopping, turning, straightening out
+//! after a bend, and backing up. Give words from the titles to see only those
+//! tables: `tow -- straightens`.
 
 use std::sync::Arc;
 use tango_core::cargo::{Item, ItemKind, rack_centre};
@@ -15,7 +17,7 @@ use tango_core::world::{Surface, World};
 
 /// The rover alone, with the trailer on and nothing in it, and with so many lengths of driftwood.
 const LOADS: [Option<usize>; 4] = [None, Some(0), Some(3), Some(6)];
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, surge: false };
 
 fn with(surface: Surface, grade: f32, load: Option<usize>) -> Game {
     let mut game = Game::in_world(Arc::new(World::bench(surface, 0.0, grade)), Vec2::splat(1000.0), 0.0);
@@ -47,6 +49,10 @@ fn state(game: &Game) -> String {
 
 /// Every cell of a table at once.
 fn table<T: Copy + Send + Sync>(title: &str, rows: &[(String, T)], cell: impl Fn(T, Option<usize>) -> String + Sync) {
+    let asked: Vec<String> = std::env::args().skip(1).collect();
+    if !asked.is_empty() && !asked.iter().any(|word| title.contains(word.as_str())) {
+        return;
+    }
     println!("\n{title}\n{:12}{:>26}{:>26}{:>26}{:>26}", "", "alone", "empty", "3 lengths", "6 lengths");
     let cell = &cell;
     std::thread::scope(|s| {
@@ -91,11 +97,26 @@ fn main() {
         run(&mut game, go, 3.0);
         let (mut most, mut round) = (0.0f32, 0.0);
         for _ in 0..72 {
-            game.tick(&Controls { throttle: 0.6, steer: 1.0, handbrake }, 1.0 / 60.0);
+            game.tick(&Controls { throttle: 0.6, steer: 1.0, handbrake, surge: false }, 1.0 / 60.0);
             round -= game.rover.ang.y / 60.0;
             most = most.max(game.trailer.as_ref().map_or(0.0, |t| t.folded(&game.rover).0.abs()));
         }
         format!("{:.0} {:.0} {}", f32::to_degrees(round), most.to_degrees(), state(&game))
+    });
+    let ways: Vec<_> = [Asphalt, Gravel, Grass, Sand, Mud, Snow].into_iter().flat_map(|s| [false, true].map(|l| (format!("{}{}", s.name(), if l { " crawl" } else { "" }), (s, l)))).collect();
+    table("straightens out: pedal down and hard over for 1.5 s, then the wheel let go and the pedal kept down. Most folded, how folded 1 s and 3 s on, degrees, m/s by then, and what is left", &ways, |(surface, crawl), load| {
+        let mut game = with(surface, 0.0, load);
+        run(&mut game, go, if crawl { 0.4 } else { 3.0 });
+        let fold = |game: &Game| game.trailer.as_ref().map_or(0.0, |t| t.folded(&game.rover).0.to_degrees().abs());
+        let mut most = 0.0f32;
+        for _ in 0..90 {
+            game.tick(&Controls { throttle: 1.0, steer: 1.0, ..IDLE }, 1.0 / 60.0);
+            most = most.max(fold(&game));
+        }
+        run(&mut game, go, 1.0);
+        let one = fold(&game);
+        run(&mut game, go, 2.0);
+        format!("{most:.0} {one:.0} {:.0} {:.1} {}", fold(&game), game.rover.vel.length(), state(&game))
     });
     let wheel: Vec<_> = [0.0, 0.25, 0.6, 1.0].map(|s| (format!("wheel {s}"), s)).into();
     table("backing up for 3 s: how far back and across, m, how far round and how folded, degrees", &wheel, |steer, load| {

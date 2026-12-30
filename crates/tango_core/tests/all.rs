@@ -24,6 +24,7 @@ mod hearth;
 mod hold;
 mod island;
 mod lakes;
+mod lamps;
 mod land;
 mod nab;
 mod neighbours;

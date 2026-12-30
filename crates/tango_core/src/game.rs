@@ -70,6 +70,8 @@ pub struct Game {
     #[serde(skip)]
     pub works: Vec<crate::works::Work>,
     pub(crate) works_timer: f32,
+    /// Where there is a street lamp burning just now (`lamps.rs`).
+    pub lamplight: Vec<Vec2>,
     /// Who is putting up which board.
     pub(crate) building: crate::errand::Errands,
     /// The evening fire, and the wood for it.
@@ -118,6 +120,7 @@ impl Game {
             chores: Vec::new(),
             works: crate::works::all(&world),
             works_timer: 0.0,
+            lamplight: Vec::new(),
             building: Default::default(),
             hearth: crate::hearth::Hearth::new(&world, &items, clock),
             woodpiles: crate::woodpiles::Woodpiles::new(&world, &people),
@@ -148,7 +151,8 @@ impl Game {
     /// Everybody already where this hour would have drawn them, for an island
     /// just opened or the clock put to some other time.
     pub fn gather(&mut self) {
-        self.kickabouts.call(&self.world, &mut self.people, self.clock);
+        self.see_lamps();
+        self.kickabouts.call(&self.world, &mut self.people, &self.lamplight, self.clock);
         self.shopping.call(&self.world, &mut self.people, &self.items, self.clock);
         people::settle(&mut self.people, &self.world);
     }
@@ -353,9 +357,9 @@ impl Game {
 
     /// The same machine, standing somewhere else.
     fn set_rover(&mut self, at: Vec2, heading: f32) {
-        let (odometer, lamps) = (self.rover.odometer, self.rover.head_override);
+        let (odometer, lamps, charge) = (self.rover.odometer, self.rover.head_override, self.rover.charge);
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
-        (self.rover.odometer, self.rover.head_override) = (odometer, lamps);
+        (self.rover.odometer, self.rover.head_override, self.rover.charge) = (odometer, lamps, charge);
     }
 }
 

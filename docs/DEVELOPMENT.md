@@ -250,6 +250,17 @@ before editing generated registrations.
   Still to do: parts and other trailers (another `RoverSpec` is most of one), a load lying on
   another load creeps downhill (`cargo::forces` has no grip between two items), nobody but the
   rover pulls it, and the map does not show where it was left.
+- [`lamps.rs`](../crates/tango_core/src/lamps.rs) makes every street lamp a `Work` with one place,
+  for an `ItemKind::Cell`. A lamp burns after dark because a cell is in it, `Game::lamplit` says
+  where that can be seen by, and `StreetLight` in `village/mod.rs` draws it. Loose cells lie by the
+  wrecks in `island/hulks.rs`: one for each dark lamp and two over, for the rover. Keep that sum if
+  you add either, and keep a wreck on level ground or its cell rolls away. On the rover a cell is a
+  part (`Slot::Cells`, `Slot::room`) and `Rover::run_cells` spends it. Neighbours put up a cell left
+  by a lamp, never one on the rover. Anything that loops over `works` must ask `Work::wants`.
+  Ask `lamplit` where light should matter to people. Football does, and so does work after dark.
+  Check with `cargo test -p tango_core lamps::`.
+  Still to do: more that people do by lamplight, thanks for a lamp lit, and cells for
+  anything else that wants power.
 - [`errand.rs`](../crates/tango_core/src/errand.rs) is one person seeing to one thing, for anywhere
   that wants things brought to it (`hearth`, `garden`, `woodpiles`): when they give up, and
   what is not worth trying again. A new place like that keeps an `Errands` and picks who goes for what.

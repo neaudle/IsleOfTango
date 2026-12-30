@@ -99,6 +99,9 @@ fn rover(play: &Play) -> Value {
         "knock": r.knock, "headlamps": r.lamps(play.game.light()).0,
         // Seconds spent spinning its wheels and getting nowhere.
         "bogged": play.game.bogged,
+        // Cells on it, what is left in them, and how much of a surge it is in.
+        "cells": r.spec.cells, "charge": r.charge, "surging": r.surging,
+        "lamps_burning": play.game.lamplight.len(),
         "odometer_m": r.odometer,
         "parts": tango_core::rover::parts::fitted(&play.game.items).map(|(_, kind)| kind.name()).collect::<Vec<_>>(),
     })

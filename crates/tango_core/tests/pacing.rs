@@ -14,7 +14,7 @@ use tango_core::glam::{Vec2, Vec3};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
-const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false };
+const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, surge: false };
 
 fn bench() -> Game {
     Game::in_world(Arc::new(World::bench(Surface::Asphalt, 0.0, 0.0)), Vec2::new(1000.0, 1000.0), 0.0)

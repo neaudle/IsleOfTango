@@ -25,6 +25,7 @@ use std::collections::HashMap;
 use std::f32::consts::{FRAC_PI_2, TAU};
 use tango_core::game::{sun_height, DUSK};
 use tango_core::homes::LAMPS;
+use tango_core::lamps::CRADLE;
 use tango_core::people::Resident;
 use tango_core::world::{Look, Obstacle, World};
 
@@ -62,6 +63,16 @@ pub struct Kit {
 /// A light that burns from dusk to dawn, and how bright.
 #[derive(Component)]
 pub struct NightLight(f32);
+
+/// The light of a street lamp, where it stands and its glass.
+#[derive(Component)]
+pub struct StreetLight {
+    at: Vec2,
+    lens: Handle<StandardMaterial>,
+}
+
+/// The glass of a lamp that is out.
+const OUT: u32 = 0x6a6250;
 
 /// What is alight in the fire barrel.
 #[derive(Component)]
@@ -119,7 +130,7 @@ impl Kit {
     }
 
     fn lens(&mut self, materials: &mut Assets<StandardMaterial>) -> Handle<StandardMaterial> {
-        self.lens.get_or_insert_with(|| materials.add(StandardMaterial { base_color: srgb(0x6a6250), ..default() })).clone()
+        self.lens.get_or_insert_with(|| materials.add(StandardMaterial { base_color: srgb(OUT), ..default() })).clone()
     }
 }
 
@@ -202,13 +213,25 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
             // A pole with an arm out over the road and a lamp under a tin shade.
             let wood = kit.flat(materials, TIMBER);
             let iron = kit.flat(materials, IRON);
-            let lens = kit.lens(materials);
+            // A lens of its own: it burns only with a cell in (`tango_core::lamps`).
+            let lens = materials.add(StandardMaterial { base_color: srgb(OUT), ..default() });
             bag.round(&wood, 0.075, h.y * 2.0, Transform::IDENTITY);
             bag.block(&iron, v(0.05, 0.05, 1.0), v(0.0, h.y - 0.25, 0.45));
             bag.turned(&iron, v(0.04, 0.04, 0.7), Transform::from_xyz(0.0, h.y - 0.5, 0.3).with_rotation(Quat::from_rotation_x(0.75)));
             bag.block(&iron, v(0.3, 0.06, 0.4), v(0.0, h.y - 0.3, 0.92));
             bag.block(&lens, v(0.2, 0.05, 0.28), v(0.0, h.y - 0.35, 0.92));
-            commands.spawn((NightLight(240_000.0), PointLight { color: Color::srgb(1.0, 0.84, 0.62), intensity: 0.0, range: 20.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.0, h.y - 0.6, 0.92), ChildOf(root)));
+            // The cradle for its cell, painted to be found empty, and a cable up the pole.
+            let bright = kit.flat(materials, 0xf0662a);
+            let (out, up) = (CRADLE.x, ground + CRADLE.y);
+            bag.block(&bright, v(0.17, 0.2, 0.014), v(0.0, up, 0.084));
+            bag.block(&iron, v(0.17, 0.022, 0.19), v(0.0, up - 0.099, out + 0.005));
+            for s in [-1.0, 1.0] {
+                bag.block(&iron, v(0.014, 0.09, 0.17), v(s * 0.079, up - 0.05, out));
+                bag.block(&iron, v(0.024, 0.05, 0.024), v(s * 0.045, up + 0.115, 0.1));
+            }
+            bag.block(&iron, v(0.018, h.y - 0.3 - up - 0.1, 0.018), v(0.03, (h.y - 0.3 + up + 0.1) * 0.5, 0.08));
+            let at = Vec2::new(ob.centre.x, ob.centre.z);
+            commands.spawn((StreetLight { at, lens }, PointLight { color: Color::srgb(1.0, 0.84, 0.62), intensity: 0.0, range: 20.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.0, h.y - 0.6, 0.92), ChildOf(root)));
         }
         Look::Brazier => {
             // Half an oil drum on bricks, holed for the draught, and what is
@@ -269,7 +292,7 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, (lights, windows, breeze, fires).in_set(crate::Stage::Surroundings));
+    app.add_systems(Update, (lights, street_lights, windows, breeze, fires).in_set(crate::Stage::Surroundings));
 }
 
 /// A house with somebody living in it, as far as the street can tell.
@@ -312,8 +335,25 @@ fn lights(play: Res<crate::Play>, mut kit: ResMut<Kit>, mut lamps: Query<(&Night
             light.intensity = if dark { lamp.0 } else { 0.0 };
         }
         if let Some(lens) = kit.lens.as_ref().and_then(|h| materials.get_mut(h)) {
-            lens.base_color = srgb(if dark { 0xffe2a8 } else { 0x6a6250 });
-            lens.emissive = if dark { LinearRgba::rgb(9.0, 5.6, 2.2) } else { LinearRgba::BLACK };
+            glass(lens, dark);
+        }
+    }
+}
+
+fn glass(lens: &mut StandardMaterial, lit: bool) {
+    lens.base_color = srgb(if lit { 0xffe2a8 } else { OUT });
+    lens.emissive = if lit { LinearRgba::rgb(9.0, 5.6, 2.2) } else { LinearRgba::BLACK };
+}
+
+/// A street lamp burns while the game says that one does.
+fn street_lights(play: Res<crate::Play>, mut lamps: Query<(&StreetLight, &mut PointLight)>, mut materials: ResMut<Assets<StandardMaterial>>) {
+    for (lamp, mut light) in &mut lamps {
+        let lit = play.game.lamplight.iter().any(|l| l.distance(lamp.at) < 0.5);
+        if lit != (light.intensity > 0.0) {
+            light.intensity = if lit { 240_000.0 } else { 0.0 };
+            if let Some(lens) = materials.get_mut(&lamp.lens) {
+                glass(lens, lit);
+            }
         }
     }
 }

@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Football on the green. While there is a ball there and light to see it by,
-//! the children come out to it (`Act::Football`). Whoever is there falls into two sides and plays with the ball that is really there. A kick
+//! Football on the green. While there is a ball there and light to see it by, the
+//! sun's or a street lamp's (`lamps.rs`), the children come out to it (`Act::Football`). Whoever is there falls into two sides and plays with the ball that is really there. A kick
 //! gives it a speed; where it goes after that is up to the grass, the slope,
 //! the posts, somebody's shins and any rover in the way (`cargo/round.rs`).
 //!
@@ -61,8 +61,9 @@ const ENOUGH: u32 = 12;
 const TIRED: f64 = 3.0 * 3600.0;
 /// Nobody waits longer than this for a ball that has gone, s.
 const PATIENCE: f32 = 90.0;
-/// Hours of the day that children are let out to play.
-const OUT: f64 = 9.0;
+/// Hours of the day that children are let out to play. The dark usually sends
+/// them in long before the second of them.
+const OUT: std::ops::Range<f64> = 9.0..21.5;
 
 impl Pitch {
     /// Along the pitch and across it, from the middle.
@@ -178,7 +179,7 @@ impl Kickabouts {
     /// Follow every ball for a step and give everybody playing something to
     /// do. `aboard` is whether the rover has hold of a thing.
     #[allow(clippy::too_many_arguments)]
-    pub fn step(&mut self, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, clock: f64, dt: f32) {
+    pub fn step(&mut self, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, lamps: &[Vec2], clock: f64, dt: f32) {
         for m in &mut self.all {
             if m.ball.is_none_or(|b| items.get(b).is_none_or(|it| it.tag != m.pitch.ball)) {
                 m.ball = items.iter().position(|it| it.tag == m.pitch.ball && it.kind == ItemKind::Ball);
@@ -187,15 +188,16 @@ impl Kickabouts {
             let had = aboard(items, b);
             m.follow(b, world, people, items, rover, had, clock, dt);
         }
-        self.call(world, people, clock);
+        self.call(world, people, lamps, clock);
     }
 
     /// Draw the children out to a ball they could be playing with, and let
     /// them go when there is no more of that to be had.
-    pub fn call(&mut self, world: &World, people: &mut [Resident], clock: f64) {
+    pub fn call(&mut self, world: &World, people: &mut [Resident], lamps: &[Vec2], clock: f64) {
         let day = clock.rem_euclid(86_400.0);
-        let light = day >= OUT * 3600.0 && crate::game::sun_height((day / 60.0) as f32) > crate::game::DUSK;
+        let sun = crate::game::sun_height((day / 60.0) as f32) > crate::game::DUSK;
         for m in &self.all {
+            let light = OUT.contains(&(day / 3600.0)) && (sun || crate::lamps::near(lamps, m.pitch.centre));
             let theirs = |p: &Resident| p.drawn.is_some_and(|s| s.act == Act::Football && s.at.distance(m.pitch.centre) < FAR);
             if !light || clock < m.tired || m.missing > PATIENCE {
                 for p in people.iter_mut().filter(|p| theirs(p)) {

@@ -338,6 +338,8 @@ pub enum Look {
     Span,
     /// What holds a bridge up, and its rails.
     Trestle,
+    /// An old carrier that stopped there long ago (`island/hulks.rs`).
+    Hulk,
 }
 
 /// One board on a signpost.

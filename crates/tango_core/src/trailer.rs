@@ -64,6 +64,14 @@ const LEANS: f32 = 0.2;
 /// radians, and how closely the front wheels mind that, per metre.
 const BACKS: f32 = 0.6;
 const MINDS: f32 = 2.5;
+/// Folded this much further than the bend being steered would have it, it stops
+/// pushing, and beyond that it drags with up to so much of its brakes until the
+/// rover has pulled it straight. Pushing all the while, it would shove the
+/// rover's tail round and keep the two of them going in a circle, radians.
+const STRAY: f32 = 0.09;
+const DRAGS: f32 = 0.5;
+/// And its front pair turns in after the rover by this much more for every radian of it.
+const COMES_IN: f32 = 1.2;
 /// The most it can hold any of that with, and what it rubs with so that the
 /// tail does not wag, N m.
 const STOPS: f32 = 160.0;
@@ -220,14 +228,35 @@ impl Trailer {
             return Controls { handbrake: true, ..Default::default() };
         }
         let v = self.body.rot.inverse() * rover.point_vel(ball(rover));
+        let stray = self.stray(rover, input);
         // The ball is a good way further from the back wheels than they are.
         let angle = if v.z.abs() < 0.15 { 0.0 } else { (-v.x / v.z * self.body.spec.wheelbase() / self.long()).atan() };
         Controls {
-            throttle: if rover.tipped() { 0.0 } else { input.throttle },
-            steer: (angle / self.body.spec.lock).clamp(-1.0, 1.0),
+            throttle: if rover.tipped() { 0.0 } else { self.pushes(rover, input.throttle, stray) },
+            steer: ((angle + stray * COMES_IN) / self.body.spec.lock).clamp(-1.0, 1.0),
             // While the bar draws it in its wheels are let roll.
             handbrake: input.handbrake && !self.body.hauled,
+            surge: false,
         }
+    }
+
+    /// How much further it is folded than the driver's wheel asks for, going
+    /// forwards. What the rover steers by itself to catch a slide does not count.
+    fn stray(&self, rover: &Rover, input: &Controls) -> f32 {
+        if rover.speed() < 0.5 || input.throttle < 0.0 {
+            return 0.0;
+        }
+        let (fold, side) = (self.folded(rover).0, self.folded(rover).0.signum());
+        let steer = (rover.steer * side).clamp(0.0, (input.steer * side).max(0.0) * rover.spec.lock);
+        let bend = (steer.tan() / rover.spec.wheelbase() * self.long()).atan();
+        side * (fold.abs() - bend).max(0.0)
+    }
+
+    /// How much of the pedal it takes up. Behind on a bend it pushes for all it is
+    /// worth, and once it has swung out past that it trails.
+    fn pushes(&self, rover: &Rover, pedal: f32, stray: f32) -> f32 {
+        let least = if rover.speed() > 1.5 { -DRAGS } else { 0.0 };
+        pedal * (1.5 - stray.abs() / STRAY).clamp(least, 1.0)
     }
 
     /// What the rover does with the driver's hands on it. Going back, the wheel
@@ -280,6 +309,8 @@ impl Trailer {
         if self.hitched {
             rover.rests_with(&mut self.body);
         }
+        // Its motor is on the same cells.
+        self.body.surging = if self.hitched { rover.surging } else { 0.0 };
         let (told, steered) = (self.told(rover, input), self.steers(rover, input));
         let moves = [rover.gather(world, &steered, dt, wet), self.body.gather(world, &told, dt, wet)];
         if self.hitched && (moves[0] || moves[1]) {

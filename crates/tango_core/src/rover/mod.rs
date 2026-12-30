@@ -85,6 +85,8 @@ pub struct RoverSpec {
     /// it if that leaves room for one, and how high the bed's rails are, m.
     pub bed_front: f32,
     pub rails: f32,
+    /// How many cells there are to surge on.
+    pub cells: f32,
 }
 
 impl RoverSpec {
@@ -120,6 +122,7 @@ impl RoverSpec {
             outrigger: 0.0,
             bed_front: RACK_FRONT,
             rails: RAIL_H,
+            cells: 0.0,
         }
     }
 
@@ -186,6 +189,8 @@ pub struct Controls {
     /// -1 full left .. 1 full right.
     pub steer: f32,
     pub handbrake: bool,
+    /// Everything the cells have, for as long as it lasts.
+    pub surge: bool,
 }
 
 /// A sliding contact, in world space.
@@ -252,6 +257,9 @@ pub struct Rover {
     pub throttle: f32,
     pub steer: f32,
     pub braking: bool,
+    /// What is in the cells, in cells, and how much of a surge it is in, 0..1.
+    pub charge: f32,
+    pub surging: f32,
     /// The lamp switch, if it has been set against what the dusk relay says.
     pub(crate) head_override: Option<bool>,
     pub odometer: f32,
@@ -289,6 +297,8 @@ impl Rover {
             throttle: 0.0,
             steer: 0.0,
             braking: false,
+            charge: 0.0,
+            surging: 0.0,
             head_override: None,
             odometer: 0.0,
             afloat: 0.0,

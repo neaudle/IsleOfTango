@@ -66,6 +66,22 @@ const STOP_D: f32 = 300.0;
 /// What the wheels push with as paddles, N.
 const PADDLES: f32 = 55.0;
 
+/// What a surge adds to the pull and the power of the motor, as a share of
+/// them, and to how fast it goes flat out, m/s.
+const SURGE: (f32, f32) = (0.9, 2.4);
+const SURGE_TOP: f32 = 5.0;
+/// Off the paving the tyres have no more to give an ordinary motor, let alone
+/// that one. It pulses, and the treads dig in: how much better they hold.
+const DIGS: f32 = 0.45;
+/// How long a cell lasts at that, s, and how long the sun on its lid takes to
+/// fill it again.
+const LASTS: f32 = 2.6;
+const FILLS: f32 = 30.0;
+/// And how long braking or coasting does, at 10 m/s, s.
+const REGAINS: f32 = 3.5;
+/// One that has run flat is not worth another go before it has this much.
+const WORTH: f32 = 0.2;
+
 /// How much of its hold a surface loses once a tyre is sliding on it. Paving
 /// lets go; loose ground never quite stops pushing back.
 fn lets_go(surface: Surface) -> f32 {
@@ -112,6 +128,7 @@ impl Rover {
     pub(crate) fn gather(&mut self, world: &World, input: &Controls, dt: f32, wet: f32) -> bool {
         self.throttle = towards(self.throttle, input.throttle.clamp(-1.0, 1.0), PEDAL * dt);
         self.turn_rack(input, dt);
+        self.run_cells(input, dt);
         if self.rests(world, input, dt) {
             return false;
         }
@@ -129,6 +146,29 @@ impl Rover {
         self.hasten(sum, dt);
         (self.knock, self.scraping, self.hauled) = (bump.knock, bump.scraping, false);
         true
+    }
+
+    /// Let the cells go while they are asked for, and fill them the rest of the time.
+    fn run_cells(&mut self, input: &Controls, dt: f32) {
+        // A trailer has none, and is told how hard to push.
+        if self.spec.cells == 0.0 {
+            return;
+        }
+        // Under way it goes on to the last of it.
+        let on = input.surge && input.throttle.abs() > 0.1 && self.charge > WORTH * (1.0 - self.surging);
+        self.surging = towards(self.surging, f32::from(on), 7.0 * dt);
+        let rolls = self.grounded_wheels() > 1 && (self.braking || input.throttle == 0.0);
+        let gains = if on {
+            -1.0 / LASTS
+        } else {
+            1.0 / FILLS + if rolls { self.speed().abs() / (10.0 * REGAINS) } else { 0.0 }
+        };
+        self.charge = (self.charge + gains * dt).clamp(0.0, self.spec.cells);
+    }
+
+    /// How fast it goes flat out at the moment, m/s.
+    fn flat_out(&self) -> f32 {
+        self.spec.top + SURGE_TOP * self.surging
     }
 
     /// Where the driver's hands leave the front wheels. At a walk that is an
@@ -214,10 +254,11 @@ impl Rover {
         if pedal * speed < 0.0 && speed.abs() > TURNS {
             return (pedal * spec.brakes, true);
         }
-        let top = if pedal > 0.0 { spec.top } else { spec.top_reverse };
+        let top = if pedal > 0.0 { self.flat_out() } else { spec.top_reverse };
+        let (pull, power) = (spec.pull * (1.0 + SURGE.0 * self.surging), spec.power * (1.0 + SURGE.1 * self.surging));
         let pace = speed.abs() / top;
         let left = if pace < 1.0 { 1.0 - pace.powi(5) } else { (1.0 - pace) * 2.0 };
-        (pedal * spec.pull.min(spec.power / speed.abs().max(0.1)) * left.max(-1.0), false)
+        (pedal * pull.min(power / speed.abs().max(0.1)) * left.max(-1.0), false)
     }
 
     /// Every wheel's spring and tyre for a step.
@@ -251,7 +292,7 @@ impl Rover {
                 };
             let Some(foot) = feet[i] else {
                 // Off the ground it runs up to whatever the pedal says.
-                let free = self.throttle * if self.throttle > 0.0 { spec.top } else { spec.top_reverse } / spec.wheel_radius;
+                let free = self.throttle * if self.throttle > 0.0 { self.flat_out() } else { spec.top_reverse } / spec.wheel_radius;
                 w.spin = if input.handbrake && !ws.steers { 0.0 } else { towards(w.spin, free, 120.0 * dt) };
                 w.compression = (w.compression - 1.5 * dt).max(0.0);
                 (w.load, w.slip, w.over, w.grounded, w.bend) = (0.0, 0.0, 0.0, false, Vec2::ZERO);
@@ -282,6 +323,8 @@ impl Rover {
             let (v_along, v_across) = (v.dot(along), v.dot(across));
             let (slick, heavy) = foot.surface.wet();
             let hold = spec.holds(foot.surface) * (1.0 - slick * wet) * foot.trod.0;
+            let paved = matches!(foot.surface, Surface::Asphalt | Surface::Deck | Surface::Rock);
+            let hold = if paved { hold } else { hold * (1.0 + DIGS * self.surging) };
             let limit = load * hold * (1.0 - lets_go(foot.surface) * (1.0 - (-w.slip / 1.2).exp()));
 
             // The lever locks the back pair, and pulled straight brakes all four.
@@ -333,7 +376,7 @@ impl Rover {
             let spare = if parked || stopping || lever { 0.0 } else { (f.x.abs() - limit).max(0.0) };
             f = f.clamp_length_max(limit);
             w.over = if spare > 0.0 {
-                let cap = (self.throttle.abs() * spec.top - v_along.abs()).clamp(0.0, 7.0);
+                let cap = (self.throttle.abs() * self.flat_out() - v_along.abs()).clamp(0.0, 7.0);
                 (w.over.abs() + spare / TREAD_KG * dt).min(cap) * asked.signum()
             } else {
                 w.over * (-14.0 * dt).exp()

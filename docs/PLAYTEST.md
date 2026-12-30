@@ -18,6 +18,7 @@ cargo run --release -p tango_core --example larder -- 2
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example tow
+cargo run --release -p tango_core --example tow -- straightens
 cargo run --release -p tango_core --example ledges
 ```
 
@@ -154,7 +155,9 @@ commands below are shown in individual code spans.
   `fit TAG` puts a part straight on, wherever it is: `bush-tyres`, `rally-motor`,
   `long-springs`, `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,
   `stock-motor`, `stock-springs`, `duck`, `captains-cap`, `floats`, `step-boards`.
-  The `parts` report lists what is on it.
+  `cell-a` to `cell-p` are the power cells. The `parts` report lists what is on it, `charge` is what
+  is left in its cells, `surging` how far into a surge it is and `lamps_burning` how many
+  street lamps are lit.
 - `trailer` hitches the trailer on behind the rover with what is on it, and `trailer X Z [HEADING]`
   stands it somewhere by itself. `keys H 0.1` lets it go. The `trailer` report has what is on it,
   how far the pair is folded and how far out the bar is.

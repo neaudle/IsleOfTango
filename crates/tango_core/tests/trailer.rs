@@ -15,7 +15,7 @@ use tango_core::rover::Controls;
 use tango_core::trailer::{IN, OUT, Trailer, ball};
 use tango_core::world::{Surface, World};
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, surge: false };
 const GO: Controls = Controls { throttle: 1.0, ..IDLE };
 
 fn run(game: &mut Game, input: Controls, seconds: f32) {
@@ -80,7 +80,7 @@ fn empty_it_is_quicker_away_and_gets_up_what_the_rover_cannot() {
 }
 
 #[test]
-fn a_full_load_is_slower_away_and_folds_it_up_on_a_bend_taken_flat_out() {
+fn a_full_load_is_slower_away_and_swings_out_further_on_a_bend_taken_flat_out() {
     let away = |lengths: usize| {
         let mut game = towing(Surface::Gravel, -0.2, lengths);
         run(&mut game, GO, 2.0);
@@ -101,7 +101,25 @@ fn a_full_load_is_slower_away_and_folds_it_up_on_a_bend_taken_flat_out() {
         most.to_degrees()
     };
     let (empty, full) = (folds(0), folds(6));
-    assert!(full > empty + 10.0, "{empty} degrees empty, {full} full");
+    assert!(full > empty + 3.0 && full < 30.0, "{empty} degrees empty, {full} full");
+}
+
+/// Hard over with the pedal down it folds. With the wheel let go it comes
+/// straight again, whatever is in it and whatever is underfoot, and nobody has
+/// to lift their foot for that.
+#[test]
+fn folded_up_on_a_bend_it_pulls_straight_with_the_pedal_held_down() {
+    for surface in [Surface::Asphalt, Surface::Gravel, Surface::Grass, Surface::Sand, Surface::Mud] {
+        for (lengths, gone) in [(0, 0.4), (3, 0.4), (6, 0.4), (6, 3.0)] {
+            let mut game = towing(surface, 0.0, lengths);
+            run(&mut game, GO, gone);
+            run(&mut game, Controls { steer: 1.0, ..GO }, 1.5);
+            run(&mut game, GO, 1.5);
+            let (fold, turning) = (trailer(&game).folded(&game.rover).0.to_degrees(), game.rover.ang.y);
+            let speed = game.rover.speed();
+            assert!(fold.abs() < 9.0 && turning.abs() < 0.6 && speed > 3.0, "{surface:?} with {lengths}, after {gone} s: {fold} degrees, {turning} rad/s, {speed} m/s");
+        }
+    }
 }
 
 #[test]
@@ -201,11 +219,11 @@ fn chompy_can_unload_it_from_where_they_stand() {
     run(&mut game, GO, 1.0);
     run(&mut game, Controls { handbrake: true, ..IDLE }, 4.0);
     // Slid back a little on the way, the middles of them are out of reach.
-    let back = trailer(&game).body.rot * Vec3::Z * 0.09;
+    let back = trailer(&game).body.rot * Vec3::Z * 0.11;
     game.items.iter_mut().for_each(|it| it.pos += back);
     for i in [4, 3, 5] {
         assert_eq!(trailer(&game).bar, IN);
-        assert!(game.arm.solve(&game.rover, game.items[i].pos).is_none());
+        assert!(game.arm.solve(&game.rover, game.items[i].pos).is_none(), "{i} is {} m from the shoulder, ball {}", game.items[i].pos.distance(game.rover.pos + game.rover.rot * game.arm.spec.base), apart(&game));
         assert_eq!(chompy::would_balk(&game.arm, &game.world, &game.rover, &game.items, i), None, "length {i}");
         game.arm.chompy.start(Task::Fetch(i));
         run(&mut game, IDLE, 3.0);

@@ -75,7 +75,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         return;
     }
     match ob.look {
-        Look::Rock | Look::Willow | Look::Spruce | Look::Alder | Look::Signpost | Look::Post | Look::Pennant | Look::Bench => {}
+        Look::Rock | Look::Willow | Look::Spruce | Look::Alder | Look::Signpost | Look::Post | Look::Pennant | Look::Bench | Look::Hulk => {}
         Look::Upright | Look::Beam => {
             // Off a wreck or up off the beach: squared once, by somebody else.
             let wood = paint(materials, [0x8d8271, 0x7f7565, 0x998c76][tint % 3], 0.95);

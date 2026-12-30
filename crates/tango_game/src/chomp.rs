@@ -12,6 +12,8 @@
 //!   on the ground the way the view faces if it came off either;
 //! - with a board, by a bridge with planks missing, a tap lays it in the nearest
 //!   place, so that the rover goes out over the last one to lay the next;
+//! - with a cell, beside a street lamp that has none, a tap puts it in, and with
+//!   nothing in its mouth there a tap has it take one off the rover to put in;
 //! - loaded with a part for the rover, where it can be fitted, a tap puts it on
 //!   and leaves the old one in its mouth, to be set down like anything else;
 //! - loaded, holding it swings the load the way the view faces, and letting
@@ -24,6 +26,7 @@
 use crate::Play;
 use crate::sight::sight;
 use bevy::prelude::*;
+use tango_core::cargo::ItemKind;
 use tango_core::chompy::{self, Balk, Task};
 use tango_core::game::Game;
 
@@ -91,14 +94,14 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
 fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Vec3> {
     let held = game.arm.held?.item;
     let reachable = |p: Vec3| chompy::cannot_reach(&game.arm, &game.world, &game.rover, &game.items, Some(held), p).is_none();
-    // Nobody holding a board over a hole in a bridge means anything else.
+    // Nobody holding a board over a hole in a bridge means anything else, or a
+    // cell beside a lamp without one.
     let shoulder = game.rover.pos + game.rover.rot * game.arm.spec.base;
-    if game.items[held].spans_rack()
-        && let Some(put) = game.free_place(shoulder)
-    {
+    if let Some(put) = game.place_near(game.items[held].kind) {
+        let steps = if game.items[held].spans_rack() { 24 } else { 6 };
         // Or as near as it can get to it: the board slides the rest of the way.
-        let (grip, back) = (put.at + Vec3::Y * 0.05, (shoulder - put.at).with_y(0.0).normalize_or_zero());
-        let near = (0..24).map(|k| grip + back * (0.07 * k as f32)).find(|&p| reachable(p));
+        let (grip, back) = (put.at + Vec3::Y * if steps == 6 { 0.12 } else { 0.05 }, (shoulder - put.at).with_y(0.0).normalize_or_zero());
+        let near = (0..steps).map(|k| grip + back * (0.07 * k as f32)).find(|&p| reachable(p));
         if near.is_some() {
             return near;
         }
@@ -158,7 +161,12 @@ pub fn look(play: &mut Play) {
         let near = game.people.iter().filter(|p| p.outdoors()).map(|p| p.pos + Vec3::Y * p.build.height * 0.9);
         near.filter(|at| at.distance(shoulder) < 3.0).min_by(|a, b| a.distance(shoulder).total_cmp(&b.distance(shoulder)))
     };
-    let notice = play.chomp.item.map(|(i, _)| game.items[i].pos).or_else(face);
+    // With a cell about it, a lamp that wants one catches its eye.
+    let bare = || {
+        let has = game.rover.spec.cells > 0.0 || game.arm.held.is_some_and(|h| game.items[h.item].kind == ItemKind::Cell);
+        has.then(|| game.place_near(ItemKind::Cell)).flatten().map(|put| put.at)
+    };
+    let notice = play.chomp.item.map(|(i, _)| game.items[i].pos).or_else(bare).or_else(face);
     play.game.arm.chompy.notice = notice;
     if !looking {
         let_go(play);
@@ -198,6 +206,9 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
     }
     if tapped {
         if play.game.arm.held.is_none() {
+            if play.chomp.item.is_none() && play.game.spare_a_cell() {
+                return;
+            }
             let at = match play.chomp.item {
                 Some((i, None | Some(Balk::Heavy))) => {
                     play.chomp.unloading = play.game.on_rover(i) || play.game.on_trailer(i);
@@ -239,7 +250,7 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
 mod tests {
     use super::*;
     use std::sync::Arc;
-    use tango_core::cargo::{Item, ItemKind};
+    use tango_core::cargo::Item;
     use tango_core::{island::tagged, rover::Controls, world::World};
 
     fn wait(game: &mut Game, seconds: f32, throttle: f32) {

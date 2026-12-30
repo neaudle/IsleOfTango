@@ -15,6 +15,8 @@
 //! nails (`Put::fix`), so Chompy can lay them. Let go of on the deck near a free place, one slides
 //! along into it.
 //!
+//! And every street lamp is one, for a cell (`lamps.rs`).
+//!
 //! For another one add it to `all`, with its posts and beams in `frame`.
 
 use crate::cargo::{Item, ItemKind};
@@ -46,11 +48,17 @@ const NEIGHBOURS: f32 = 90.0;
 /// upwards and across, m, and how fast it goes, m/s and share of a turn.
 const SLIDES_IN: Vec3 = Vec3::new(1.9, 0.55, 0.6);
 const SLIDES: f32 = 2.4;
+/// The same for a cell let go of by a lamp, which is guided in from any side.
+const GUIDED: Vec3 = Vec3::new(0.5, 0.7, 0.5);
+/// How near Chompy's shoulder a place has to be to be what a cell is for, m.
+const AT_HAND: f32 = 1.35;
 /// How long it takes to nail one down, s.
 const NAILS: f32 = 2.6;
 
 pub struct Work {
     pub centre: Vec2,
+    /// What goes in its places.
+    pub wants: ItemKind,
     pub places: Vec<Put>,
 }
 
@@ -90,8 +98,8 @@ pub fn frame(fire: &Obstacle) -> Vec<Obstacle> {
 /// Everything there is to build on this island.
 pub fn all(world: &World) -> Vec<Work> {
     let gap = crate::island::nab::gap(world);
-    let bridge = gap.get(gap.len() / 2).map(|middle| Work { centre: middle.at.xz(), places: gap.clone() });
-    let Some(fire) = world.obstacles.iter().find(|o| o.look == Look::Brazier) else { return bridge.into_iter().collect() };
+    let bridge = gap.get(gap.len() / 2).map(|middle| Work { centre: middle.at.xz(), wants: ItemKind::Plank, places: gap.clone() });
+    let Some(fire) = world.obstacles.iter().find(|o| o.look == Look::Brazier) else { return bridge.into_iter().chain(crate::lamps::all(world)).collect() };
     let thick = ItemKind::Plank.build().0.y;
     let fall = ((FRONT.y - BACK.y) / (FRONT.x - BACK.x)).atan();
     let middle = (FRONT + BACK) * 0.5;
@@ -107,7 +115,7 @@ pub fn all(world: &World) -> Vec<Work> {
             }
         })
     });
-    [Work { centre: fire.centre.xz(), places: places.collect() }].into_iter().chain(bridge).collect()
+    [Work { centre: fire.centre.xz(), wants: ItemKind::Plank, places: places.collect() }].into_iter().chain(bridge).chain(crate::lamps::all(world)).collect()
 }
 
 impl Work {
@@ -117,10 +125,15 @@ impl Work {
         self.places.first().is_some_and(|put| put.fix > 0.0)
     }
 
-    /// The board that is up in this place.
+    /// Whether Chompy can put one of these in by himself.
+    fn takes(&self, kind: ItemKind) -> bool {
+        self.wants == kind && (kind == ItemKind::Cell || !self.nailed())
+    }
+
+    /// The board, or whatever it wants, that is up in this place.
     pub fn board(&self, place: usize, items: &[Item]) -> Option<usize> {
         let put = &self.places[place];
-        items.iter().position(|it| it.kind == ItemKind::Plank && it.carried && it.pos.distance(put.at) < 0.01)
+        items.iter().position(|it| it.kind == self.wants && it.carried && it.pos.distance(put.at) < 0.01)
     }
 
     /// How many are up.
@@ -131,7 +144,8 @@ impl Work {
     /// Whether there is a board over this spot.
     pub fn covers(&self, at: Vec2, items: &[Item]) -> bool {
         let half = ItemKind::Plank.build().0;
-        at.distance(self.centre) < 6.0
+        self.wants == ItemKind::Plank
+            && at.distance(self.centre) < 6.0
             && (0..self.places.len()).any(|k| {
                 let put = &self.places[k];
                 let q = put.lie.inverse() * (Vec3::new(at.x, put.at.y, at.y) - put.at);
@@ -146,12 +160,19 @@ impl Game {
         self.works.iter().any(|w| w.covers(at, &self.items))
     }
 
-    /// Where a board would go from here where it only has to be laid: the
+    /// Where one of these would go from here if it only has to be put there: the
     /// nearest free place to a point.
-    pub fn free_place(&self, near: Vec3) -> Option<Put> {
-        let open = self.works.iter().filter(|w| !w.nailed() && w.centre.distance(near.xz()) < NEARBY);
+    pub fn free_place(&self, kind: ItemKind, near: Vec3) -> Option<Put> {
+        let open = self.works.iter().filter(|w| w.takes(kind) && w.centre.distance(near.xz()) < NEARBY);
         open.flat_map(|w| (0..w.places.len()).filter(|&k| w.board(k, &self.items).is_none()).map(|k| w.places[k]))
             .min_by(|a, b| a.at.distance(near).total_cmp(&b.at.distance(near)))
+    }
+
+    /// The free place that something in the claw is most likely for: anywhere
+    /// about a bridge for a board, and right beside a lamp for a cell.
+    pub fn place_near(&self, kind: ItemKind) -> Option<Put> {
+        let shoulder = self.rover.pos + self.rover.rot * self.arm.spec.base;
+        self.free_place(kind, shoulder).filter(|put| kind != ItemKind::Cell || put.at.distance(shoulder) < AT_HAND)
     }
 
     /// A board let go of over the bearers slides along them into the next free
@@ -159,21 +180,23 @@ impl Game {
     fn settle_boards(&mut self) {
         for i in 0..self.items.len() {
             let it = &self.items[i];
-            if it.kind != ItemKind::Plank || it.carried || it.vel.length() > 2.5 || self.aboard(i) {
+            let cell = it.kind == ItemKind::Cell;
+            if !(cell || it.kind == ItemKind::Plank) || it.carried || it.asleep && cell || it.vel.length() > 2.5 || self.aboard(i) {
                 continue;
             }
-            let Some(put) = self.free_place(it.pos) else { continue };
+            let Some(put) = self.free_place(it.kind, it.pos) else { continue };
             // Either end first, and either way up.
             let (long, flat) = ((it.rot * Vec3::Z).dot(put.lie * Vec3::Z).abs(), (it.rot * Vec3::Y).y.abs());
             let off = put.lie.inverse() * (it.pos - put.at);
-            if !off.abs().cmplt(SLIDES_IN).all() || off.y < -0.2 || long < 0.8 || flat < 0.8 {
+            let fits = if cell { off.abs().cmplt(GUIDED).all() } else { off.abs().cmplt(SLIDES_IN).all() && off.y >= -0.2 && long >= 0.8 && flat >= 0.8 };
+            if !fits {
                 continue;
             }
             let (pos, rot) = (it.pos, it.rot);
             let left = pos.distance(put.at);
             // Not through the rover.
             let along = (self.rover.pos - pos).dot((put.at - pos) / left.max(0.01));
-            if (0.0..left).contains(&along) {
+            if !cell && (0.0..left).contains(&along) {
                 continue;
             }
             let step = SLIDES * STEP;
@@ -192,7 +215,7 @@ impl Game {
 
     /// Tell the ground which planks of the bridge there are.
     pub(crate) fn see_what_is_laid(&self) {
-        let Some(bridge) = self.works.iter().find(|w| !w.nailed()) else { return };
+        let Some(bridge) = self.works.iter().find(|w| w.wants == ItemKind::Plank && !w.nailed()) else { return };
         let places = (0..bridge.places.len()).filter(|&k| bridge.board(k, &self.items).is_some());
         self.world.set_laid(places.fold(0, |all, k| all | 1 << k));
     }
@@ -207,10 +230,11 @@ impl Game {
         self.works_timer = crate::hearth::BEAT;
         self.chores.clear();
         self.see_what_is_laid();
+        self.see_lamps();
         // One that is up nowhere was let go of half way there.
         for i in 0..self.items.len() {
             let it = &self.items[i];
-            let loose = it.kind == ItemKind::Plank && it.carried && !self.people.iter().any(|p| p.carrying == Some(i));
+            let loose = matches!(it.kind, ItemKind::Plank | ItemKind::Cell) && it.carried && !it.fitted && !self.people.iter().any(|p| p.carrying == Some(i));
             if loose && !self.works.iter().any(|w| (0..w.places.len()).any(|k| w.board(k, &self.items) == Some(i))) {
                 self.items[i].carried = false;
                 self.items[i].wake();
@@ -226,7 +250,7 @@ impl Game {
         let mut errands = std::mem::take(&mut self.building);
         let held = |i: usize| self.people.iter().any(|p| p.carrying == Some(i));
         let still = self.rover.vel.length() < 0.35;
-        errands.keep(&self.people, &self.items, crate::hearth::BEAT, |e| self.aboard(e.item) && !still);
+        errands.keep(&self.people, &self.items, crate::hearth::BEAT, |e| self.aboard(e.item) && (!still || self.items[e.item].kind == ItemKind::Cell));
         self.building = errands;
         // By day somebody comes out of the house for a board that has turned up.
         let day = self.light() > crate::game::DUSK;
@@ -238,13 +262,18 @@ impl Game {
             let spoken = |put: &Put| self.building.all.iter().any(|e| e.to == *put);
             // One being nailed is not up until it has been let go of.
             let Some(k) = (0..work.places.len()).find(|&k| work.board(k, &self.items).is_none_or(held) && !spoken(&work.places[k])) else { continue };
+            // A cell has to be left there. On the rover it is the driver's.
+            let cell = work.wants == ItemKind::Cell;
+            let within = if cell { crate::lamps::LEFT_BY } else { NEARBY };
             let gap = |i: &usize| self.items[*i].pos.xz().distance(work.centre);
             let lies = |i: &usize| {
                 let it = &self.items[*i];
-                it.kind == ItemKind::Plank && !it.carried && it.vel.length() < 0.35 && gap(i) < NEARBY && (still || !self.aboard(*i)) && !self.building.spoken(*i)
+                it.kind == work.wants && !it.carried && it.vel.length() < 0.35 && gap(i) < within && (still && !cell || !self.aboard(*i)) && !self.building.spoken(*i)
             };
             let Some(item) = (0..self.items.len()).filter(lies).min_by(|a, b| gap(a).total_cmp(&gap(b))) else { continue };
-            if let Some(who) = self.nearest_hands(self.items[item].pos.xz(), NEIGHBOURS, day) {
+            // After dark they come out as long as they can see to do it, or that is the point.
+            let lit = day || self.lamplit(self.items[item].pos.xz()) || cell && crate::homes::LAMPS.contains(&self.minute_of_day());
+            if let Some(who) = self.nearest_hands(self.items[item].pos.xz(), NEIGHBOURS, lit) {
                 found.push(Errand::new(who, item, work.places[k], true));
             }
         }

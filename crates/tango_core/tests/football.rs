@@ -13,7 +13,7 @@ use tango_core::people::{self, Doing};
 use tango_core::rover::Controls;
 use tango_core::island;
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, surge: false };
 
 fn green(hour: f64) -> (Game, usize) {
     let mut game = crate::new_game();

@@ -36,6 +36,7 @@ and Cinema Tango reopen with a fresh director's choice.
 |---|---|---|
 | Drive | W A S D or arrows | RT and LT, left stick |
 | Handbrake | Space | A |
+| Surge, with a power cell on the rover | Hold Shift | Hold LB |
 | Look round, zoom | Mouse, wheel | Right stick |
 | Chompy fetches, sets down or fits a part | Left click | X or RB |
 | Chompy hauls the rover the way you look | Hold left click, nothing loose near | Hold X or RB |
@@ -65,11 +66,17 @@ Orange pennants mark parts for the rover. Bring one back to the depot yard: when
 bobs with it, click to fit it. What comes off is in Chompy's mouth, to keep or put back.
 Hats go on anywhere.
 
+They also mark wrecked carriers, each with a heavy power cell or two beside it. A cell goes on the
+rover anywhere, two at most, for a surge up a bank or along a road. The windows on its lid show
+what is left. Standing still fills it slowly, braking and rolling faster. Or it goes in a street
+lamp that has none: stop by the pole and click with the cell in his mouth. With nothing in his
+mouth there, a click takes one off the rover first.
+
 A trailer with some firewood on it stands in the depot yard. Back up to its bar and it is on, and
 H (B) lets it go or takes hold of it again. Its four wheels are driven off the rover's pedal and
 braked by its handbrake, so with it on you get away quicker and climb what you could not alone.
-Backing up, steer as you would without it. Loaded, it is slower away, and it will come round on
-you if you take a bend flat out. Stand still in line and it draws up close enough for Chompy to
+Backing up, steer as you would without it. Loaded, it is slower away and swings wide
+if you take a bend flat out. Let the wheel go and it pulls straight. Stand still in line and it draws up close enough for Chompy to
 load. If one of the two goes over, the other heaves it up again. Leave it by a house and they
 will help themselves to the wood.
 

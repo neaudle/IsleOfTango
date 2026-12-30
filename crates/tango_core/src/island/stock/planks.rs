@@ -25,7 +25,7 @@ const LYING: [(Vec2, f32, &[&str]); 7] = [
 
 pub(super) fn things(world: &World) -> Vec<Item> {
     let mut all = Vec::new();
-    for work in crate::works::all(world).iter().filter(|w| w.nailed()) {
+    for work in crate::works::all(world).iter().filter(|w| w.nailed() && w.wants == ItemKind::Plank) {
         for (tag, put) in UP.iter().zip(&work.places) {
             let mut it = Item::at(ItemKind::Plank, put.at, put.lie).tagged(tag);
             it.carried = true;

@@ -195,6 +195,7 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
                 }
             }
         }
+        Look::Hulk => crate::hulk::build(commands, meshes, materials, world, root, ob),
         _ => return false,
     }
     true

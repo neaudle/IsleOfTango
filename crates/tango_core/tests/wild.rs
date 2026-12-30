@@ -20,8 +20,8 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
     }
 }
 
-const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false };
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false };
+const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, surge: false };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, surge: false };
 
 #[test]
 fn a_boulder_stops_the_rover() {
