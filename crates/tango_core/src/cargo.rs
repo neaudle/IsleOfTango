@@ -584,7 +584,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 let under = ((level - p.y) / (it.half.y * 2.0)).clamp(0.0, 1.0);
                 // Sealed boxes float a little.
                 let float = 1.1_f32;
-                add(Vec3::Y * (1000.0 * GRAVITY * volume * float / 8.0 * under).min(it.mass * GRAVITY * float.max(1.0) / 4.0) - v * (it.mass * 1.2 * under));
+                add(Vec3::Y * (1000.0 * GRAVITY * volume * float / 8.0 * under).min(it.mass * GRAVITY * float.max(1.0) / 4.0) - (v - world.current(p.x, p.z)) * (it.mass * 1.2 * under));
             }
             // Houses, posts and crates.
             for ob in world.solids_near(p.x, p.z) {

@@ -32,7 +32,7 @@ impl ItemKind {
             ItemKind::RoadTyres | ItemKind::BushTyres => Slot::Tyres,
             ItemKind::StockMotor | ItemKind::RallyMotor => Slot::Motor,
             ItemKind::StockSprings | ItemKind::LongSprings => Slot::Springs,
-            ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester => Slot::Hat,
+            ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::Duck => Slot::Hat,
             _ => return None,
         })
     }

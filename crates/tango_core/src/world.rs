@@ -23,6 +23,7 @@ mod landform;
 mod near;
 pub mod paving;
 pub mod plots;
+pub mod river;
 mod tint;
 
 pub use landform::{Bump, Crater, Hillside, Lake, Vale};
@@ -263,6 +264,8 @@ struct Core {
     road: Option<On>,
     /// How far in from the edge of the nearest carriageway, m; below 0 off it.
     rim: f32,
+    /// The river, near enough that water here would be its.
+    river: Option<river::Beside>,
     /// How much bare rock shows, once anybody has worked it out (`stone`).
     stone: OnceCell<f32>,
 }
@@ -403,6 +406,8 @@ pub struct Layout {
     pub craters: Vec<Crater>,
     pub vales: Vec<Vale>,
     pub lakes: Vec<Lake>,
+    /// One river, from its spring to the sea.
+    pub river: Vec<river::Bend>,
     /// Kept and drained ground round a settlement: centre, radius.
     pub kept: Vec<(Vec2, f32)>,
 }
@@ -451,6 +456,9 @@ pub struct World {
     bench: Option<(Surface, f32, f32)>,
     /// Fresh water, which no tide moves.
     pub lakes: Vec<Lake>,
+    pub river: Arc<river::River>,
+    /// How far the river is above its ordinary level (`river::spate`), m.
+    risen: Arc<AtomicU32>,
     /// How high the sea stands (see `tide`): never above 0.
     tide: Arc<AtomicU32>,
     /// Where wheels and feet have pressed the ground.
@@ -475,6 +483,8 @@ impl World {
                 }
             }
         }
+        let river = river::River::new(&layout.river);
+        river.settle(&mut base, &layout.lakes);
         let mut world = World {
             seed,
             slope: Arc::default(),
@@ -490,6 +500,8 @@ impl World {
             dry: layout.kept,
             bench: None,
             lakes: layout.lakes,
+            river: Arc::new(river),
+            risen: Arc::default(),
             tide: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
@@ -499,6 +511,9 @@ impl World {
         for plan in layout.roads {
             world.lay_road(plan);
         }
+        // A hill that came up or down to meet a road may have taken the river's banks with it.
+        let river = world.river.clone();
+        river.settle(&mut Arc::make_mut(&mut world.base)[..], &world.lakes);
         let mut slope = vec![0.0f32; GW * GD];
         for iz in 1..GD - 1 {
             for ix in 1..GW - 1 {
@@ -524,7 +539,7 @@ impl World {
         world.plots = Arc::new(plots::Plots::tread(&world));
         // Last, what nobody put there: it grows and lies around whatever
         // has been built.
-        for o in crate::island::wild(&world) {
+        for o in crate::island::spill::boulders(&world).into_iter().chain(crate::island::wild(&world)) {
             world.add_obstacle(o);
         }
         world
@@ -548,6 +563,8 @@ impl World {
             dry: Vec::new(),
             bench: Some((surface, grade_x, grade_z)),
             lakes: Vec::new(),
+            river: Arc::default(),
+            risen: Arc::default(),
             tide: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
@@ -561,6 +578,7 @@ impl World {
         World {
             marks: Arc::default(),
             tide: Arc::default(),
+            risen: Arc::default(),
             ..self.clone()
         }
     }
@@ -581,8 +599,10 @@ impl World {
 
     /// Whether a spot and everything within `margin` of it is clear of every carriageway.
     pub fn off_road(&self, x: f32, z: f32, margin: f32) -> bool {
-        (0..8).all(|k| {
-            let a = k as f32 * std::f32::consts::FRAC_PI_4;
+        // Close enough together that the narrowest track cannot run between two of them.
+        let round = if margin > 2.5 { 16 } else { 8 };
+        (0..round).all(|k| {
+            let a = k as f32 * std::f32::consts::TAU / round as f32;
             self.core(x + a.cos() * margin, z + a.sin() * margin).road.is_none()
         }) && self.core(x, z).road.is_none()
     }
@@ -816,11 +836,22 @@ impl World {
             }
         }
         let mut h = if wsum == 0.0 { b } else { mix(b, hsum / wsum, blend) };
+        // The river goes through whatever is in its way, a track included.
+        let river = self.river.beside(Vec2::new(x, z));
+        if let Some(r) = &river {
+            h = r.shape(h);
+        }
+        // The grid is too coarse to hold the shape of a small pool, and a
+        // track into one digs. Its bed is where it says it is.
+        if let Some(l) = self.lake_at(x, z).filter(|l| l.r < CELL * 2.0) {
+            let past = (Vec2::new(x, z).distance(l.centre) - l.r * 1.2).max(0.0);
+            h = h.max(l.level - l.deep - past * 0.5);
+        }
         // Nobody digs up the road to put a house beside it.
         if on.is_none() {
             h = self.plots.dug(Vec2::new(x, z), h, -rim);
         }
-        Core { h, blend: if wsum == 0.0 { 0.0 } else { blend }, road: on, rim, stone: OnceCell::new() }
+        Core { h, blend: if wsum == 0.0 { 0.0 } else { blend }, road: on, rim, river: river.filter(river::Beside::wets), stone: OnceCell::new() }
     }
 
     pub fn tide(&self) -> f32 {
@@ -837,10 +868,42 @@ impl World {
         self.lakes.iter().find(|l| l.holds(Vec2::new(x, z)))
     }
 
+    pub fn risen(&self) -> f32 {
+        f32::from_bits(self.risen.load(Ordering::Relaxed))
+    }
+
+    /// Whoever keeps the weather says how far the river is up.
+    pub fn set_risen(&self, by: f32) {
+        self.risen.store(by.clamp(0.0, river::SPATE).to_bits(), Ordering::Relaxed);
+    }
+
+    /// The river beside a spot, if water there would be its.
+    pub fn river_at(&self, x: f32, z: f32) -> Option<river::Beside> {
+        self.river.beside(Vec2::new(x, z)).filter(river::Beside::wets)
+    }
+
+    /// How high fresh water stands by a lake, or by the river in dry weather.
+    pub fn fresh(&self, x: f32, z: f32) -> Option<f32> {
+        self.lake_at(x, z).map(|l| l.level).or_else(|| self.river_at(x, z).map(|r| r.level))
+    }
+
+    fn level_by(&self, x: f32, z: f32, river: Option<&river::Beside>) -> f32 {
+        // Down at its mouth the river is whichever of the two is higher.
+        self.lake_at(x, z).map_or_else(|| river.map_or(f32::MIN, |r| r.level + self.risen()).max(self.tide()), |l| l.level)
+    }
+
     /// How high water would stand here, if the ground were lower than that:
-    /// a lake's own level by a lake, and the sea's everywhere else.
+    /// fresh water's own level near any, and the sea's everywhere else.
     pub fn water_level(&self, x: f32, z: f32) -> f32 {
-        self.lake_at(x, z).map_or_else(|| self.tide(), |l| l.level)
+        self.level_by(x, z, self.river_at(x, z).as_ref())
+    }
+
+    /// Which way the water is going at a spot, m/s. Only the river goes anywhere.
+    pub fn current(&self, x: f32, z: f32) -> Vec3 {
+        self.river_at(x, z).filter(|r| r.level > self.tide()).map_or(Vec3::ZERO, |r| {
+            let along = r.current() * (1.0 + 0.4 * self.risen() / river::SPATE);
+            Vec3::new(along.x, 0.0, along.y)
+        })
     }
 
     /// Ground that no water ever reaches. People keep to it: what
@@ -861,12 +924,17 @@ impl World {
             return self.roads[on.road].kind;
         }
         let lake = self.lake_at(x, z);
-        if h < lake.map_or_else(|| self.tide(), |l| l.level) - 0.12 {
+        let fresh = lake.map(|l| l.level).or(core.river.map(|r| r.level));
+        if h < fresh.unwrap_or(f32::MIN).max(self.tide()) - 0.12 {
             return Surface::Water;
         }
         let n = noise(x / 23.0, z / 23.0, self.seed ^ 31);
         // A strip of black grit round a lake, wider here and narrower there.
         if lake.is_some_and(|l| h < l.level + 0.7 + n * 0.5) {
+            return Surface::Sand;
+        }
+        // By the river there are bars of it, on one side and then the other.
+        if core.river.is_some_and(|r| h < r.level + 0.1 + 0.25 * noise(x / 6.0, z / 6.0, self.seed ^ 36)) {
             return Surface::Sand;
         }
         let slope = self.slope_at(x, z);
@@ -1007,7 +1075,7 @@ impl World {
         let (flat, dug, worn) = self.pressed(x, z, || surface);
         let firm = core.h + detail - dug;
         let height = firm - flat;
-        let level = self.water_level(x, z);
+        let level = self.level_by(x, z, core.river.as_ref());
         let (beside, paved) = match core.road {
             Some(_) => {
                 // The edge frays: grass and grit creep in over the last half metre.

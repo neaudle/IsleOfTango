@@ -13,13 +13,14 @@ pub(super) mod terrain {
     use crate::marks::{Imprint, Marks};
 
     pub fn serialize<S: serde::Serializer>(world: &World, out: S) -> Result<S::Ok, S::Error> {
-        (world.seed, world.tide(), world.marks.imprint()).serialize(out)
+        (world.seed, world.tide(), world.risen(), world.marks.imprint()).serialize(out)
     }
 
     pub fn deserialize<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Arc<World>, D::Error> {
-        let (seed, tide, marks) = <(u32, f32, Imprint)>::deserialize(input)?;
+        let (seed, tide, risen, marks) = <(u32, f32, f32, Imprint)>::deserialize(input)?;
         let mut world = World::new(seed);
         world.set_tide(tide);
+        world.set_risen(risen);
         world.marks = Arc::new(Marks::restore(marks).ok_or_else(|| serde::de::Error::custom("invalid tracks"))?);
         Ok(Arc::new(world))
     }
@@ -31,7 +32,7 @@ struct Out<'a>(#[serde(with = "Game")] &'a Game);
 #[derive(Deserialize)]
 struct In(#[serde(with = "Game")] Game);
 
-const HEADER: &str = "Tango island 6\n";
+const HEADER: &str = "Tango island 7\n";
 
 pub fn snapshot(game: &Game) -> Result<String, String> {
     let body = ron::to_string(&Out(game)).map_err(|e| e.to_string())?;

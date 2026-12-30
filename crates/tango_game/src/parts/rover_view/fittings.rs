@@ -8,7 +8,7 @@
 use super::body::{AMBER, BRASS, CREAM, DARK, IRON, OAK, RUBBER, RUST, STEEL, TEAL, TREAD};
 use super::crane::Casting;
 use bevy::prelude::*;
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use tango_core::cargo::ItemKind;
 
 const YELLOW: u32 = 0xf6c21c;
@@ -17,6 +17,8 @@ const PALE: u32 = 0xf2d797;
 const CRIMSON: u32 = 0xb7322c;
 const OILSKIN: u32 = 0xffb400;
 const SEAM: u32 = 0xf2a000;
+const DUCK: u32 = 0xffcf1a;
+const BEAK: u32 = 0xf07a1c;
 /// The long springs, so that they show from across a yard.
 const FLAME: u32 = 0xe2502a;
 
@@ -111,9 +113,36 @@ pub(super) fn tail(kinds: &[ItemKind], half: Vec3) -> Casting {
     c
 }
 
+/// The rubber duck, sitting up.
+fn duck() -> Casting {
+    let mut c = Casting::default();
+    let ball = |paint: u32, r: f32| {
+        let ring: Vec<(f32, f32)> = (0..=12).map(|k| (PI * k as f32 / 12.0).sin_cos()).map(|(s, y)| (r * s, -r * y)).collect();
+        Casting::round(paint, &ring)
+    };
+    // Fat in front and running out to a tail that turns up.
+    let hull = Casting::round(DUCK, &[(0.0, -60.0), (26.0, -55.0), (46.0, -41.0), (57.0, -18.0), (58.0, 4.0), (50.0, 28.0), (36.0, 50.0), (20.0, 68.0), (7.0, 82.0), (0.0, 86.0)]);
+    c.set(hull, Quat::from_rotation_x(FRAC_PI_2 - 0.34), Vec3::new(0.0, -16.0, 2.0));
+    c.set(ball(DUCK, 37.0), Quat::IDENTITY, Vec3::new(0.0, 34.0, -32.0));
+    c.prism(BEAK, [0.0, 27.0, -72.0], Quat::from_rotation_x(-FRAC_PI_2 + 0.1), 9.0, &[[-17.0, -14.0], [17.0, -14.0], [13.0, 10.0], [0.0, 15.0], [-13.0, 10.0]]);
+    c.prism(BEAK, [0.0, 19.0, -69.0], Quat::from_rotation_x(-FRAC_PI_2 - 0.2), 6.0, &[[-14.0, -12.0], [14.0, -12.0], [9.0, 9.0], [-9.0, 9.0]]);
+    for s in [-1.0, 1.0] {
+        let out = Vec3::new(s * 0.62, 0.3, -0.72).normalize();
+        let head = Vec3::new(0.0, 34.0, -32.0);
+        c.boss(CREAM, (head + out * 34.5).to_array(), out, 9.5, 5.0);
+        c.boss(DARK, (head + out * 36.0).to_array(), out, 5.5, 5.0);
+        // A wing folded along each side.
+        c.set(ball(DUCK, 24.0), Quat::IDENTITY, Vec3::new(s * 36.0, -8.0, 16.0));
+    }
+    c
+}
+
 /// A hat the right way up on the ground, its front to -Z.
 fn hat(kind: ItemKind) -> Casting {
     let mut c = Casting::default();
+    if kind == ItemKind::Duck {
+        return duck();
+    }
     if kind == ItemKind::HardHat {
         c.set(Casting::round(YELLOW, &[(0.0, -32.0), (50.0, -32.0), (50.0, -27.0), (43.0, -24.0), (42.0, -6.0), (37.0, 10.0), (27.0, 22.0), (12.0, 28.0), (0.0, 29.0)]), Quat::IDENTITY, Vec3::ZERO);
         c.case(YELLOW, [0.0, -28.5, -46.0], [62.0, 6.0, 32.0], 2.5);
@@ -161,6 +190,7 @@ pub(super) fn worn(kind: ItemKind) -> Casting {
     let up = match kind {
         ItemKind::HardHat => 26.0,
         ItemKind::SouWester => 24.0,
+        ItemKind::Duck => 62.0,
         _ => 38.0,
     };
     // Tipped back a little, so that the eyes show under it.
@@ -207,7 +237,7 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
                 }
             }
         }
-        ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester => c = hat(kind),
+        ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::Duck => c = hat(kind),
         _ => return None,
     }
     Some(c.mesh())

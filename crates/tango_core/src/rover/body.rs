@@ -153,7 +153,7 @@ impl Rover {
             let volume = h.x * h.y * h.z * 8.0;
             // The deeper the hull, the more of it there is to drag.
             let cling = 122.0 * h.y * under;
-            sum.push(r, Vec3::Y * (WATER_DENSITY * GRAVITY * volume * SEALED / 8.0 * under) - v * cling);
+            sum.push(r, Vec3::Y * (WATER_DENSITY * GRAVITY * volume * SEALED / 8.0 * under) - (v - world.current(p.x, p.z)) * cling);
         }
         under
     }

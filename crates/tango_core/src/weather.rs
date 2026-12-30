@@ -100,7 +100,7 @@ impl Weather {
         smoothstep(-0.34, 0.42, bank + 0.2 * spell - 0.05)
     }
 
-    fn rain(&self, clock: f64, at: Vec2) -> f32 {
+    pub(crate) fn rain(&self, clock: f64, at: Vec2) -> f32 {
         if let Some(sky) = self.forced {
             return sky.rain;
         }

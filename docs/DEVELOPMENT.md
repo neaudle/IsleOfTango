@@ -222,13 +222,22 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
 
 - The shape of the land is `layout` in `tango_core/src/island.rs`: bumps for
   everything, and one `Hillside` for the village to stand on. `world/landform.rs`
-  puts them together and then rains on them, which cuts the gullies. It is a
-  plain cone and two ridges for now, waiting for a mountain worth driving up. Every headland needs a road or somewhere to go: three that had
+  puts them together and then rains on them, which cuts the gullies. Every headland needs a road or somewhere to go: three that had
   neither were taken off. A road pulls the hillside toward itself (`meet`), so give its
   line in `roads` a height near the land's and expect the ground beside it to
   move a little. After a change run `cargo test -p tango_core island::` and
   drive the road with `feel road NAME`. Anything much over 45% on dirt or grass
   only spins the wheels.
+- `world/river.rs` is the one river, the Spill, and `island/spill.rs` is where
+  it runs, with its tracks, boulders and pools. Each `Bend` has a level, a
+  half width and a depth. Speed comes from the fall, and `World::current`
+  pushes rovers, cargo and balls alike. `River::settle` brings the hills to
+  it, once before the roads are laid and once after. Rain on the mountain
+  raises it (`spate`), so ask `World::water_level` for the depth at a ford
+  and never the bend. The lower ford stops a low rover after rain. The upper
+  one, over the falls, takes bush tyres and long springs together. Anywhere
+  it can carry a rover needs a way out: `cargo test -p tango_core river::`
+  drives them all. `parts/river.rs` and `river.wgsl` draw it.
 - What grows where comes from `World::habitat` in `world/cover.rs`: water
   running downhill, shelter from the west wind, height and slope. Read it
   for anything that depends on bog, meadow, heath, fell or wood; do not

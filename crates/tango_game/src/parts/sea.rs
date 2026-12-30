@@ -80,7 +80,7 @@ fn chart(world: &World) -> Image {
             s.spawn(move || {
                 for (k, v) in part.iter_mut().enumerate() {
                     let (x, z) = (((k % w) as f32 + 0.5) * STEP, ((k / w + band * rows) as f32 + 0.5) * STEP);
-                    *v = sounding(world.lake_at(x, z).map_or(0.0, |l| l.level) - world.height(x, z));
+                    *v = sounding(world.fresh(x, z).unwrap_or(0.0).max(0.0) - world.height(x, z));
                 }
             });
         }

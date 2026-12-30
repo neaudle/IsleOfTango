@@ -7,12 +7,13 @@
 
 use bevy::prelude::*;
 use tango_core::rover::{GRAVITY, Rover, STEP};
-use tango_core::world::Surface;
+use tango_core::world::{Surface, World};
 
 #[derive(Resource, Default)]
 pub struct Spray {
     elapsed: f32,
     carry: [f32; 4],
+    wet: [f32; 4],
     seed: u32,
     launches: Vec<(Surface, Clod)>,
 }
@@ -65,6 +66,40 @@ impl Spray {
             self.launches.push((w.surface, clod));
         }
     }
+
+    /// Water thrown up by whatever wheels are going through it. `gone` is how
+    /// long they have been, s.
+    fn splash(&mut self, world: &World, rover: &Rover, gone: f32) {
+        for i in 0..rover.wheels.len() {
+            let hub = rover.hub(i);
+            let level = world.water_level(hub.x, hub.z);
+            let radius = rover.spec.wheel_radius;
+            // The foot of the wheel is in it, and the top of it is not.
+            if hub.y - radius > level - 0.02 || hub.y + radius < level {
+                continue;
+            }
+            // Faster than the water goes, or it only drifts.
+            let past = rover.point_vel(hub) - world.current(hub.x, hub.z);
+            let turning = (rover.wheels[i].spin * radius).abs();
+            let speed = past.with_y(0.0).length().max(turning * 0.6);
+            if speed < 0.5 {
+                continue;
+            }
+            self.wet[i] += gone * (speed * 22.0).min(130.0);
+            let way = past.with_y(0.0).normalize_or(rover.forward());
+            while self.wet[i] >= 1.0 {
+                self.wet[i] -= 1.0;
+                let side = way.cross(Vec3::Y) * (self.random() * 2.0 - 1.0);
+                let clod = Clod {
+                    pos: Vec3::new(hub.x, level, hub.z) + way * radius * 0.6 + side * 0.08,
+                    velocity: way * speed * (0.25 + 0.5 * self.random()) + side * speed.min(5.0) * 0.55 + Vec3::Y * (0.5 + speed.min(7.0) * (0.14 + 0.3 * self.random())),
+                    size: 0.006 + 0.014 * self.random(),
+                    age: 0.0,
+                };
+                self.launches.push((Surface::Water, clod));
+            }
+        }
+    }
 }
 
 #[derive(Resource)]
@@ -82,6 +117,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
         (Surface::Mud, 0x493125), (Surface::Grass, 0x788344),
         (Surface::Gravel, 0x867765), (Surface::Dirt, 0x74462d),
         (Surface::Sand, 0x756a61), (Surface::Snow, 0xeaf6ff),
+        (Surface::Water, 0xd3e6ea),
     ];
     commands.insert_resource(Grit {
         mesh: meshes.add(Sphere::new(1.0).mesh().ico(0).unwrap()),
@@ -100,6 +136,7 @@ pub fn draw(
     if dt == 0.0 {
         return;
     }
+    spray.splash(&play.game.world, &play.game.rover, dt.min(0.1));
     let pose = |clod: &mut Clod| {
         clod.age += dt;
         let t = clod.age;

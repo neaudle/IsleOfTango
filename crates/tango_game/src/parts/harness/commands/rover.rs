@@ -7,6 +7,7 @@
 use super::{Cmd, Reply};
 use crate::Play;
 use tango_core::glam::{Quat, Vec2, Vec3Swizzles};
+use tango_core::weather::Sky;
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
@@ -14,6 +15,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "bring" => bring(play, cmd),
         "topple" => topple(play, cmd),
         "fit" => fit(play, cmd),
+        "weather" => weather(play, cmd),
         _ => return None,
     })
 }
@@ -27,6 +29,18 @@ fn at(play: &mut Play, cmd: &Cmd) -> Reply {
     let heading = cmd.number(3).map_or(play.game.rover.heading(), f32::to_radians);
     play.game.place_rover(spot, heading);
     Ok((format!("Rover at {:.0},{:.0}.", spot.x, spot.y), 1.0))
+}
+
+/// `weather rain`, `weather fair` everywhere from now on, or `weather auto`.
+fn weather(play: &mut Play, cmd: &Cmd) -> Reply {
+    let sky = match cmd.word(1).unwrap_or_default() {
+        "rain" => Some(Sky { cover: 1.0, rain: 0.8, fog: 0.2, wet: 1.0, ..Sky::FAIR }),
+        "fair" => Some(Sky::FAIR),
+        "auto" => None,
+        _ => return Err("weather rain, fair or auto".into()),
+    };
+    play.game.force_sky(sky);
+    Ok(("The weather is changed.".into(), 1.0))
 }
 
 /// `topple [DEGREES]` rolls the rover over to the right, onto its side unless told.

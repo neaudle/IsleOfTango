@@ -112,7 +112,7 @@ pub(super) fn forces(it: &mut Item, radius: f32, world: &World, rovers: &mut [&m
     if let Some(level) = ground.water {
         let under = ((level - c.y + radius) / (radius * 2.0)).clamp(0.0, 1.0);
         let volume = 4.19 * radius.powi(3);
-        it.force += Vec3::Y * (1000.0 * GRAVITY * volume * under).min(4.0 * m * GRAVITY) - it.vel * (m * 3.0 * under);
+        it.force += Vec3::Y * (1000.0 * GRAVITY * volume * under).min(4.0 * m * GRAVITY) - (it.vel - world.current(c.x, c.z)) * (m * 3.0 * under);
     }
     let mut wall = Vec3::ZERO;
     for ob in world.solids_near(c.x, c.z) {

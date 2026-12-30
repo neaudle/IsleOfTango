@@ -8,6 +8,7 @@
 //! Saltgrass is on its southern bay, with a loop of road up over the Shoulder
 //! behind. From there the Far Road goes on through Wind Gap to a beach on the
 //! other side, and a track climbs off it to the lake in the old volcano.
+//! West of the village the Spill comes down off the volcano to the bay (`spill`).
 //! West along the bay is the Lamp, an island at high water (`lamp`).
 
 mod growth;
@@ -17,6 +18,7 @@ pub mod lamp;
 mod lots;
 mod residents;
 mod saltgrass;
+pub mod spill;
 mod stock;
 pub use growth::{cover_in, wild};
 pub use residents::*;
@@ -117,10 +119,14 @@ pub fn layout() -> Layout {
         lakes: vec![
             Lake { centre: KETTLE, r: 128.0, level: BRIM, deep: 26.0 },
             Lake { centre: HALFWAY, r: 48.0, level: 98.0, deep: 5.0 },
-        ],
+        ]
+        .into_iter()
+        .chain(spill::lakes())
+        .collect(),
+        river: spill::river(),
         bumps: bumps.into_iter().chain(lamp::bumps()).collect(),
-        roads: roads().into_iter().chain(saltgrass::roads()).chain(lamp::roads()).collect(),
-        places: places().into_iter().chain(lamp::places()).collect(),
+        roads: roads().into_iter().chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).collect(),
+        places: places().into_iter().chain(lamp::places()).chain(spill::places()).collect(),
         kept: vec![(VILLAGE, 190.0), (FAR_HOUSE, 30.0), lamp::KEPT],
     }
 }
@@ -515,7 +521,10 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         (Vec2::new(2843.5, 1722.0), Vec2::new(2985.0, 1480.0)),
         (Vec2::new(2270.0, 1609.0), KETTLE),
         (Vec2::new(2950.0, 893.0), Vec2::new(2990.0, 600.0)),
-    ] {
+    ]
+    .into_iter()
+    .chain(spill::SEATS)
+    {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * crate::people::SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
     // Marker poles down the gravel roads, one side then the other, so the
@@ -621,7 +630,9 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2850.0, 1796.0, &[KETTLE_LAKE, FARSIDE, SHOULDER]),
         (2858.0, 2484.0, &[SHOULDER, "Saltgrass Depot", WRACK_SANDS]),
         // The west end of the village, where the road leaves for the headland.
-        (2432.0, 2440.0, &[lamp::LAMP, lamp::STRAND_END, "Saltgrass Depot"]),
+        (2432.0, 2440.0, &[lamp::LAMP, lamp::STRAND_END, spill::SPILL_POOL, "Saltgrass Depot"]),
+        // Where the Spill Track leaves the Bay Road.
+        (2146.0, 2770.0, &[spill::SPILL_POOL, "Saltgrass Depot", lamp::LAMP]),
     ];
     let mut signs = Vec::new();
     let mut posts = Vec::new();

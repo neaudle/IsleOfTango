@@ -48,7 +48,7 @@ struct Smoke {
 struct Puff(usize, usize);
 
 /// A puff of smoke: thick in the middle and gone before the edge.
-fn wisp() -> Image {
+pub(crate) fn wisp() -> Image {
     const ACROSS: usize = 48;
     let mid = (ACROSS - 1) as f32 / 2.0;
     let data = (0..ACROSS * ACROSS)

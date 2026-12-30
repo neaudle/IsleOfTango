@@ -29,7 +29,9 @@ fn roads_have_no_steps_and_stay_above_the_tide() {
                 if road.kind == Surface::Sand {
                     continue;
                 }
-                assert!(g.water.is_none(), "{} is under water at {p}", road.name);
+                // And a ford is a ford (`river`), and one track ends in a bath (`island::spill`).
+                let meant = world.river_at(p.x, p.y).is_some() || p.distance(tango_core::island::spill::WARM) < 6.0;
+                assert!(g.water.is_none() || meant, "{} is under water at {p}", road.name);
                 // At a junction the better road's surface wins, but it is always a road.
                 assert!(
                     matches!(g.surface, Surface::Asphalt | Surface::Gravel | Surface::Dirt),

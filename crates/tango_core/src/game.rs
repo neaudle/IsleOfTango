@@ -200,6 +200,7 @@ impl Game {
     pub fn look_up(&mut self) {
         self.sky = self.sky_at(self.rover.pos.xz());
         self.follow_tide();
+        self.world.set_risen(crate::world::river::spate(&self.weather, self.clock, island::spill::HILL));
         for i in 0..self.people.len() {
             let p = &self.people[i];
             let at = if p.outdoors() { p.at() } else { p.door };

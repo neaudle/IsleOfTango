@@ -149,8 +149,10 @@ commands below are shown in individual code spans.
 - `at X Z [HEADING]` puts the rover there. `bring TAG` lays a tagged item by its nose and
   `fit TAG` puts a part straight on, wherever it is: `bush-tyres`, `rally-motor`,
   `long-springs`, `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,
-  `stock-motor`, `stock-springs`.
+  `stock-motor`, `stock-springs`, `duck`.
   The `parts` report lists what is on it.
+- `weather rain`, `weather fair` and `weather auto` hold the sky or let it go again.
+  The river is up at once in held rain.
 - `topple [DEGREES]` rolls the rover to its right, onto its side unless told how far. Then
   `keys CLICK` or any drive key has Chompy push it up.
 - Use `pause` and `resume` to stop and restart time.
