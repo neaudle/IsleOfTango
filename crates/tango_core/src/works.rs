@@ -18,12 +18,11 @@
 //! For another bridge add its ends to `Layout::spans`, a board for it
 //! (`Look::Works`) where the island is set out, and a line to [`SITES`].
 
-use crate::board::Trip;
 use crate::cargo::ItemKind;
 use crate::drift::AWAY;
 use crate::game::events::WorksEvent::{Built, Stacked};
 use crate::game::{DAY, Event, Game};
-use crate::inspect::{Card, cap, item_now, metres, who};
+use crate::inspect::{Card, cap, who};
 use crate::island;
 use crate::people::{Act, Chore, Doing, Put, Spot, heading_to};
 use crate::world::World;
@@ -31,7 +30,6 @@ use crate::world::spans::{BOARD, HALF};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
 
 /// Who lays the floors.
 pub const MENDER: &str = "Brynja";
@@ -44,9 +42,6 @@ pub struct Load {
     pub tag: &'static str,
     pub at: Vec2,
     pub yaw: f32,
-    /// What a job board says of it: from where, to where. One without has
-    /// been forgotten about, and is there to be come across.
-    pub sign: Option<[&'static str; 2]>,
     /// Where it is, for anybody who asks.
     pub lies: &'static str,
     pub note: &'static str,
@@ -71,7 +66,6 @@ pub const SITES: [Site; 1] = [Site {
             tag: "kelp-baulks-depot",
             at: Vec2::new(2602.4, 2373.4),
             yaw: 0.1,
-            sign: Some(["DEPOT", "KELP FORD"]),
             lies: "in the yard at the depot",
             note: "It came over on the ferry for the bridge, and got as far as the depot.",
         },
@@ -79,7 +73,6 @@ pub const SITES: [Site; 1] = [Site {
             tag: "kelp-baulks-mill",
             at: Vec2::new(1695.6, 1925.4),
             yaw: 0.29,
-            sign: Some(["STAVEWICK", "KELP FORD"]),
             lies: "in the timber yard at Stavewick",
             note: "Heart spruce, sawn for the bridge. The people who sawed it have to come through the water to deliver it.",
         },
@@ -87,7 +80,6 @@ pub const SITES: [Site; 1] = [Site {
             tag: "kelp-baulks-wreck",
             at: Vec2::new(2146.0, 2621.0),
             yaw: 0.9,
-            sign: None,
             lies: "on the black sand, somewhere below where the burn comes out",
             note: "There are old bolt holes all along it. The last bridge at Kelp Ford went out to sea one night, and this much of it thought better of it.",
         },
@@ -132,7 +124,6 @@ pub struct Work {
     since: f64,
     /// When the last board went down.
     pub done: Option<f64>,
-    trips: [OnceLock<Trip>; LOADS],
 }
 
 #[derive(Clone, Debug, Default)]
@@ -182,7 +173,7 @@ impl Works {
     pub fn new(world: &World, clock: f64) -> Works {
         let find = |(site, s): (usize, &Site)| {
             let span = world.spans.iter().position(|p| p.name == s.name)?;
-            Some(Work { site, span, boards: world.spans[span].boards(), came: [None; LOADS], rode: [false; LOADS], laid: 0.0, since: clock, done: None, trips: Default::default() })
+            Some(Work { site, span, boards: world.spans[span].boards(), came: [None; LOADS], rode: [false; LOADS], laid: 0.0, since: clock, done: None })
         };
         let works = Works { all: SITES.iter().enumerate().filter_map(find).collect(), clock };
         works.all.iter().for_each(|w| w.tell(world));
@@ -229,16 +220,6 @@ impl Works {
             work.came[k].is_none().then_some((w, k))
         })
     }
-
-    /// Every load a job board has a card for: which work, and which of its.
-    pub fn posted(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
-        self.all.iter().enumerate().flat_map(|(w, work)| work.site().loads.iter().enumerate().filter(|(_, l)| l.sign.is_some()).map(move |(k, _)| (w, k)))
-    }
-
-    pub fn trip(&self, world: &World, w: usize, k: usize) -> Trip {
-        let work = &self.all[w];
-        *work.trips[k].get_or_init(|| Trip::between(world, work.site().loads[k].at, work.site().pile))
-    }
 }
 
 /// Where whoever is laying the floor kneels to put down the next board: on
@@ -270,6 +251,13 @@ impl Game {
     /// Who lays the floors.
     pub fn road_mender(&self) -> Option<usize> {
         self.people.iter().position(|p| p.name == MENDER).filter(|_| !self.works.all.is_empty())
+    }
+
+    /// Who has a use for this thing, for what, and where they would like it.
+    pub fn wanted_at(&self, item: usize) -> Option<(usize, &'static str, Vec3)> {
+        let (w, _) = self.works.wants(self.items[item].tag)?;
+        let site = self.works.all[w].site();
+        Some((self.road_mender()?, site.name, Vec3::new(site.stand.x, self.world.height(site.stand.x, site.stand.y), site.stand.y)))
     }
 
     /// Who would stack which timber, and whether there is a floor to lay.
@@ -354,10 +342,6 @@ impl Game {
             let by_rover = self.works.all[w].rode[k];
             self.stack(w, k, by_rover);
             self.people[me].wave = 1.8;
-            if by_rover {
-                let trip = self.works.trip(&world, w, k);
-                self.put_in_book(me, 2 + (trip.metres / 700.0 + trip.climb / 60.0).round() as u32);
-            }
         }
         // Nobody has been near it for days: a neighbour with a barrow has.
         let work = &self.works.all[w];
@@ -474,9 +458,9 @@ pub(crate) fn notice(game: &Game, span: usize, card: &mut Card) {
         (_, true) => format!("{} of {} m of floor laid, and timber for more.", span.reach().round(), span.long().round()),
         (_, false) => format!("{} of {} m of floor laid. No timber left.", span.reach().round(), span.long().round()),
     });
-    for (k, load) in site.loads.iter().enumerate().filter(|(k, _)| w.came[*k].is_none()) {
+    for (_, load) in site.loads.iter().enumerate().filter(|(k, _)| w.came[*k].is_none()) {
         let aboard = island::tagged(&game.items, load.tag).is_some_and(|i| game.aboard(i));
-        card.now.push(if aboard { "You have a load of it with you.".into() } else { format!("Still to come: the timber {}, {} by road.", load.lies, metres(game.works.trip(&game.world, w.site, k).metres)) });
+        card.now.push(if aboard { "You have a load of it with you.".into() } else { format!("Still to come: the timber {}.", load.lies) });
     }
     card.about.push(site.about.into());
     card.about.push(format!("Leave timber anywhere near and {mender} stacks it and nails it down."));
@@ -491,15 +475,4 @@ pub(crate) fn about(game: &Game, item: usize, card: &mut Card) {
     let site = game.works.all[w].site();
     card.now.push(format!("Meant for {}, where the Point Road goes through the burn.", site.name));
     card.about.push(site.loads[k].note.into());
-}
-
-/// A job card for one load.
-pub(crate) fn job_card(game: &Game, w: usize, k: usize, card: &mut Card) {
-    let site = game.works.all[w].site();
-    card.title = "Bridge timber".into();
-    card.kind = format!("For {}, {}", game.road_mender().map_or("the road".into(), |p| game.people[p].name.to_string()), site.name);
-    if let Some(i) = island::tagged(&game.items, site.loads[k].tag) {
-        card.now.push(if game.items[i].pos.distance(game.items[i].home.0) < 1.5 { format!("It is {}.", site.loads[k].lies) } else { item_now(game, i) });
-    }
-    card.about.push("One of three loads for a bridge over the burn. Leave it by the end of the road and it gets built in.".into());
 }

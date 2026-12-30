@@ -29,9 +29,8 @@ as on a US keyboard, by where they sit.
 For controllers, Windows uses XInput and Linux needs read access to `/dev/input/js*`.
 
 A new game begins in the depot yard at the wheel of a complete rover, with Chompy
-aboard. There is nothing to set up. Work off the job boards earns credit in the stores
-book. Park in the painted bay inside the depot hall and press B, or D-pad down, to
-sign out parts for the rover. Bring one back and its credit is yours again.
+aboard. There is nothing to set up. Park in the painted bay inside the depot
+hall and press B, or D-pad down, to fit parts to the rover or take them off.
 
 ## Saves
 

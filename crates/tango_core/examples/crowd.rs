@@ -28,7 +28,7 @@ fn main() {
         people::crowd::fill(&mut game, n);
         game.clock = hour * 3600.0;
         game.sail();
-        people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+        people::settle(&mut game.people, &game.world, game.clock);
         let out = game.people.iter().filter(|p| p.outdoors()).count();
         let riders: Vec<_> = game.people.iter().filter(|p| p.riding()).collect();
         let shared = riders.iter().enumerate().filter(|(i, p)| riders[..*i].iter().any(|q| p.at().distance(q.at()) < 0.4)).count();
@@ -49,9 +49,9 @@ fn main() {
             game.clock += STEP as f64 * TIME_RATE;
             game.sail();
             game.step_truck(&Default::default(), STEP);
-            let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[] };
+            let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0 };
             let start = Instant::now();
-            people::step(&mut game.people, &mut game.errands, around, STEP, &mut events);
+            people::step(&mut game.people, around, STEP, &mut events);
             took.push(start.elapsed().as_secs_f64() * 1000.0);
             // Sample the picture at 60 Hz, outside the timed section.
             if k % 4 == 3 {

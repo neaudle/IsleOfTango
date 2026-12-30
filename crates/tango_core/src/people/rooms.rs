@@ -572,7 +572,7 @@ mod tests {
     fn island_at(hour: f64) -> Game {
         let mut game = Game::new(42);
         game.clock = 2.0 * DAY + hour * 3600.0;
-        super::super::settle(&mut game.people, &game.errands, &game.world, game.clock);
+        super::super::settle(&mut game.people, &game.world, game.clock);
         game
     }
 

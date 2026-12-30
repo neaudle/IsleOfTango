@@ -115,7 +115,7 @@ fn a_wall_stops_it_dead() {
 
 #[test]
 fn loose_things_go_the_way_they_are_hit() {
-    for kind in [ItemKind::Parcel, ItemKind::FuelCan, ItemKind::Battery] {
+    for kind in [ItemKind::Parcel, ItemKind::Tote, ItemKind::Battery] {
         for (side, yaw) in [(0.0, 0.0), (0.15, 0.6)] {
             let r = run(None, Some((kind, side, yaw)), 6.0);
             assert!(r.item_along > 1.5 && r.item_along > r.item_up * 1.5, "{kind:?} went up, not along: {r:?}");
@@ -125,14 +125,14 @@ fn loose_things_go_the_way_they_are_hit() {
 }
 
 #[test]
-fn a_can_pinned_against_a_wall_stops_the_bumper() {
+fn a_battery_pinned_against_a_wall_stops_the_bumper() {
     let mut wall = slab(0.55, Vec2::new(1.5, 0.2), 0.0).unwrap();
     wall.centre.z -= 0.45;
     for speed in [3.0, 6.0] {
-        let r = run(Some(wall.clone()), Some((ItemKind::FuelCan, 0.0, 0.0)), speed);
-        // Wall at 1.85 m, can 21 cm deep, bumper 32 cm ahead of centre.
-        assert!((1.28..1.39).contains(&r.made), "the bumper should stop against the can: {r:?}");
-        assert!(r.item_rose < 0.07 && r.back < speed * 0.25, "a pinned can should settle: {r:?}");
+        let r = run(Some(wall.clone()), Some((ItemKind::Battery, 0.0, 0.0)), speed);
+        // Wall at 1.85 m, battery 26 cm deep, bumper 32 cm ahead of centre.
+        assert!((1.23..1.34).contains(&r.made), "the bumper should stop against the battery: {r:?}");
+        assert!(r.item_rose < 0.07 && r.back < speed * 0.25, "a pinned battery should settle: {r:?}");
     }
 }
 

@@ -34,7 +34,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 (hm(9.0, 50.0), 50.0, vec![home.step(-1.0, "listening for a signal")]),
                 (hm(12.0, 45.0), 45.0, vec![home.step(-1.0, "keeping Haru company")]),
-                (hm(15.0, 0.0), 45.0, vec![board(Town::Saltgrass, -0.5)]),
+                (hm(15.0, 0.0), 45.0, vec![yard(Town::Saltgrass, -0.5)]),
                 (hm(20.0, 15.0), 60.0, vec![fire(world, Town::Saltgrass, 5)]),
                 indoors(hm(21.0, 25.0)),
             ],

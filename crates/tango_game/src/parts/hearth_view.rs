@@ -7,7 +7,7 @@
 //! by the block, and the axe is in the block until somebody picks it up.
 //! Every house with a fire in has smoke at its chimney.
 
-use crate::runs_view::wisp;
+use crate::smoke_view::wisp;
 use crate::scene::{paint, srgb};
 use crate::village::Bag;
 use bevy::light::NotShadowCaster;

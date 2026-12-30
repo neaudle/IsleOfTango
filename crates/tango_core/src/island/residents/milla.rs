@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Milla bakes for Stavewick, when there is flour to do it with.
+//! Milla bakes for Stavewick.
 
 use super::*;
 use crate::island::stavewick;
@@ -10,11 +10,7 @@ use crate::island::stavewick;
 pub(super) const OUTINGS: &[&str] = &[SOUND];
 
 pub(super) fn resident(world: &World) -> Resident {
-    let (bin, step) = (stavewick::BIN, (8.0, -4.4));
-    let day = vec![
-        stavewick::at((bin.0 - 0.95, bin.1), bin, Act::Sort),
-        stavewick::at(step, (0.0, 1.0), Act::Stand),
-    ];
+    let day = vec![stavewick::at((8.55, 0.2), (0.0, 1.0), Act::Stand), stavewick::at((8.0, -4.4), (0.0, 1.0), Act::Stand)];
     Resident::new(
         "Milla",
         "bakes for Stavewick",
@@ -28,7 +24,6 @@ pub(super) fn resident(world: &World) -> Resident {
 
 pub(super) fn work_line(act: Act, _: Vec2, _: bool) -> Option<&'static str> {
     Some(match act {
-        Act::Sort => "seeing how far the flour will go",
         Act::Stand => "letting the oven get on with it",
         _ => return None,
     })

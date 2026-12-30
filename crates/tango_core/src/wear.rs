@@ -9,7 +9,6 @@
 
 use crate::island;
 use crate::ledger::{Deed, Ledger};
-use crate::people::Errand;
 use crate::rover::{Rover, RoverSpec};
 use crate::world::Surface;
 use glam::{Vec2, Vec3};
@@ -30,38 +29,20 @@ pub struct Scuff {
 /// Something somebody fixed to the rover.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Keepsake {
-    /// Tove's leftover hull paint, brushed along the back of the tub.
-    RedStripe,
-    /// One of Ibuki's cork net floats, tied to the rack rail.
-    CorkFloat,
-    /// A strip of Renn's green aerial ribbon on the whip.
-    Ribbon,
-    /// A depot stores tag wired to the front of the rack.
-    StoresTag,
-    /// A tuft of carded wool from Bram's engine, tied to the rack.
-    WoolTuft,
     /// Sorrel's red flock mark, dabbed on the rump like one of her ewes.
     Raddle,
     /// A googly eye out of Yrsa's pocket, stuck on the nose beside the lens.
     GooglyEye,
-    /// Ribbed rubber off the ferry's old deck, cut by Maro to fit the lid.
-    /// The one keepsake that does a job: a load on it slides less.
-    DeckMat,
     /// A wooden token good for one bath at Kettle Spring, on a red cord.
     BathToken,
 }
 
-pub const KEEPSAKES: [Keepsake; 9] = [Keepsake::BathToken, Keepsake::RedStripe, Keepsake::CorkFloat, Keepsake::Ribbon, Keepsake::StoresTag, Keepsake::WoolTuft, Keepsake::Raddle, Keepsake::GooglyEye, Keepsake::DeckMat];
+pub const KEEPSAKES: [Keepsake; 3] = [Keepsake::BathToken, Keepsake::Raddle, Keepsake::GooglyEye];
 
 impl Keepsake {
     /// Whose it is to give.
     pub fn who(self) -> usize {
         match self {
-            Keepsake::RedStripe => island::TOVE,
-            Keepsake::CorkFloat => island::IBUKI,
-            Keepsake::Ribbon => island::RENN,
-            Keepsake::StoresTag | Keepsake::DeckMat => island::MARO,
-            Keepsake::WoolTuft => island::BRAM,
             Keepsake::Raddle => island::SORREL,
             Keepsake::GooglyEye => island::YRSA,
             Keepsake::BathToken => island::SANNA,
@@ -71,14 +52,8 @@ impl Keepsake {
     /// What it is, as it would be described on the rover.
     pub fn name(self) -> &'static str {
         match self {
-            Keepsake::RedStripe => "a stripe of red hull paint across the back of the tub",
-            Keepsake::CorkFloat => "a cork net float tied to the rack rail",
-            Keepsake::Ribbon => "a green aerial ribbon on the whip",
-            Keepsake::StoresTag => "a yellow depot stores tag wired to the rack",
-            Keepsake::WoolTuft => "a tuft of carded wool tied to the rack",
             Keepsake::Raddle => "a dab of red flock mark on the rump",
             Keepsake::GooglyEye => "a googly eye stuck on the nose beside the lens",
-            Keepsake::DeckMat => "ribbed matting on the lid, where a load slides less",
             Keepsake::BathToken => "a wooden bath token on a red cord, hung from the rack",
         }
     }
@@ -86,14 +61,8 @@ impl Keepsake {
     /// What they did to put it there, said to the rover.
     pub fn deed(self) -> &'static str {
         match self {
-            Keepsake::RedStripe => "brushed a stripe of red hull paint across the back of your tub",
-            Keepsake::CorkFloat => "tied a cork net float to your rack rail",
-            Keepsake::Ribbon => "tied a green aerial ribbon to your whip",
-            Keepsake::StoresTag => "wired a yellow depot stores tag to your rack",
-            Keepsake::WoolTuft => "tied a tuft of carded wool to your rack",
             Keepsake::Raddle => "dabbed her red flock mark on your rump",
             Keepsake::GooglyEye => "stuck a googly eye on your nose, beside the lens",
-            Keepsake::DeckMat => "laid ribbed matting on your lid, so loads slide less",
             Keepsake::BathToken => "hung a wooden bath token from your rack, on a red cord",
         }
     }
@@ -101,14 +70,8 @@ impl Keepsake {
     /// Why they gave it.
     pub fn why(self) -> &'static str {
         match self {
-            Keepsake::RedStripe => "what was left on the brush when the skiff was done",
-            Keepsake::CorkFloat => "for bringing the glass one home",
-            Keepsake::Ribbon => "the same as the relay's own guy wires wear",
-            Keepsake::StoresTag => "so the stores book has the rover in it too",
-            Keepsake::WoolTuft => "the first off the engine once it ran again",
             Keepsake::Raddle => "the same mark her ewes carry",
             Keepsake::GooglyEye => "so the lens has another eye to go with it",
-            Keepsake::DeckMat => "cut from the ferry's old deck for a rover that keeps turning up with what people are short of",
             Keepsake::BathToken => "good for one bath, at the spring you set running",
         }
     }
@@ -119,32 +82,19 @@ impl Keepsake {
         let h = spec.body_half;
         spec.body_offset
             + match self {
-                Keepsake::RedStripe => Vec3::new(0.0, h.y - 0.066, h.z),
-                Keepsake::CorkFloat => Vec3::new(h.x, h.y + 0.03, h.z - 0.03),
-                Keepsake::Ribbon => Vec3::new(-h.x + 0.03, h.y + 0.3, h.z - 0.04),
-                Keepsake::StoresTag => Vec3::new(-0.08, h.y + 0.04, -h.z + 0.13),
-                Keepsake::WoolTuft => Vec3::new(-h.x, h.y + 0.05, 0.02),
                 Keepsake::Raddle => Vec3::new(h.x * 0.68, h.y - 0.0225, h.z + 0.01),
                 Keepsake::GooglyEye => Vec3::new(-h.x + 0.055, h.y - 0.045, -h.z),
-                Keepsake::DeckMat => Vec3::new(-h.x, h.y + 0.02, 0.07),
                 Keepsake::BathToken => Vec3::new(h.x, h.y + 0.03, -0.05),
             }
     }
 
     /// Have they reason to give it yet?
-    pub fn earned(self, errands: &[Errand], ledger: &Ledger) -> bool {
-        let done = |e: usize| errands.get(e).is_some_and(|e| e.finished.is_some());
+    pub fn earned(self, ledger: &Ledger) -> bool {
         match self {
-            Keepsake::RedStripe => done(island::PAINT_ERRAND),
-            Keepsake::CorkFloat => done(island::FLOAT_ERRAND),
-            Keepsake::Ribbon => ledger.count(|d| matches!(d, Deed::Supplied(island::RENN, _))) > 0,
-            Keepsake::StoresTag => done(island::LAMP_ERRAND) || done(island::GREENS_ERRAND),
-            Keepsake::WoolTuft => done(island::BELT_ERRAND),
             Keepsake::Raddle => ledger.count(|d| matches!(d, Deed::Herded(_))) > 0,
             // Once they have had a proper look at it, it plainly needs one.
             Keepsake::GooglyEye => ledger.count(|d| matches!(d, Deed::Peered(_))) > 0,
             Keepsake::BathToken => ledger.count(|d| matches!(d, Deed::SpringFreed)) > 0,
-            Keepsake::DeckMat => ledger.count(|d| matches!(d, Deed::Supplied(..))) >= crate::runs::REGULAR,
         }
     }
 }
@@ -166,7 +116,20 @@ pub struct Wear {
     /// Road dirt on the tub and wheels, 0 clean .. 1 caked.
     pub mud: f32,
     pub scuffs: Vec<Scuff>,
+    /// One of a sort nobody gives any more is left out.
+    #[serde(deserialize_with = "known")]
     pub gifts: Vec<Gift>,
+}
+
+fn known<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<Gift>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Any {
+        Known(Gift),
+        Gone(serde::de::IgnoredAny),
+    }
+    let all = Vec::<Any>::deserialize(from)?;
+    Ok(all.into_iter().filter_map(|g| if let Any::Known(g) = g { Some(g) } else { None }).collect())
 }
 
 /// How much of itself a surface leaves on whatever drives over it.

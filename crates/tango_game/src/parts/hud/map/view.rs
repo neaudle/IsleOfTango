@@ -60,7 +60,7 @@ impl View<'_> {
         }
         self.ferry();
         let under = self.places(pointer);
-        self.errands();
+        self.wanted();
         if let Some(way) = &self.play.way {
             let at = self.on(way.flag);
             let on = |x: f32, y: f32| at + V2::new(x, y);
@@ -236,7 +236,7 @@ impl View<'_> {
     }
 
     /// Where the things the rover has aboard are wanted.
-    fn errands(&mut self) {
+    fn wanted(&mut self) {
         let game = &self.play.game;
         for i in (0..game.items.len()).filter(|&i| game.aboard(i)) {
             let Some((who, what, spot)) = game.wanted_at(i) else { continue };

@@ -166,7 +166,7 @@ fn build(mut commands: Commands, play: Res<crate::Play>, mut drawn: Local<Option
         .id();
     commands.entity(whip).add_children(&[rod, pennant]);
     let (tyre_paint, hub_paint) = crate::wear_view::wheel_paint(&mut materials);
-    crate::wear_view::install(&mut commands, &mut meshes, &mut materials, &mut images, root, whip, &spec, tyre_paint.clone(), hub_paint.clone());
+    crate::wear_view::install(&mut commands, &mut meshes, &mut materials, &mut images, root, &spec, tyre_paint.clone(), hub_paint.clone());
 
     // Wheels: cream hubs, on the carriers the wishbones hold.
     let r = spec.wheel_radius;

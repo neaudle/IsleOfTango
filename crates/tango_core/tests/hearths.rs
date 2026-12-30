@@ -23,7 +23,7 @@ fn at_hour(hour: f64) -> Game {
     let mut game = Game::in_world(island(), places::START, places::START_HEADING);
     game.force_sky(Some(Sky::FAIR));
     game.clock = 4.0 * DAY + hour * 3600.0;
-    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world, game.clock);
     run(&mut game, 2.0, |_, _| false);
     game
 }
@@ -105,7 +105,6 @@ fn a_bundle_the_rover_brings_goes_on_the_pile_and_is_thanked_for() {
     let k = burning(&game);
     game.hearths.piles[k].wood = 0.4;
     let i = places::tagged(&game.items, BUNDLES[0]).unwrap();
-    let credit = game.stores.credit;
 
     // On the lid for a moment, and then on the ground by the door.
     let lid = tango_core::cargo::on_rack(&game.rover, game.items[i].half);
@@ -124,7 +123,6 @@ fn a_bundle_the_rover_brings_goes_on_the_pile_and_is_thanked_for() {
     let warmed = |seen: &[HearthEvent]| seen.iter().any(|e| matches!(e, HearthEvent::Warmed(..)));
     assert!(run(&mut game, 90.0, |_, seen| warmed(seen)), "the bundle is at {}, {:?}", game.items[i].pos, game.people[who].doing);
     assert!(game.hearths.piles[k].wood > BUNDLE, "{}", game.hearths.piles[k].wood);
-    assert!(game.stores.credit > credit);
     assert!(game.items[i].pos.distance(game.items[i].home.0) < 0.5, "another waits where that one came from");
 }
 

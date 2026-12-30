@@ -13,7 +13,7 @@
 
 use crate::flock;
 use crate::game::{Game, TIME_RATE, sun_height};
-use crate::people::{Act, Doing, Resident, Stage, rooms};
+use crate::people::{Act, Doing, Resident, rooms};
 use crate::world::{Obstacle, World};
 use glam::{Vec2, Vec3};
 
@@ -76,10 +76,9 @@ fn flat(v: Vec3) -> Vec3 {
 
 fn person(game: &Game, i: usize, p: &Resident) -> Story {
     let minute = game.minute_of_day();
-    let item = p.busy_with(&game.errands);
+    let item = p.after();
     let item_at = item.and_then(|it| game.items.get(it)).map(|it| it.pos);
     let machine = Some(game.rover.pos);
-    let working = game.errands.iter().any(|e| e.who == i && e.stage == Stage::Working);
     let mut with = None;
     let mut scene = Scene::Still;
     let mut pull: f32 = match p.doing {
@@ -111,16 +110,13 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             if p.travelling() { 0.6 } else { 0.5 }
         }
         Doing::At(act) => {
-            let pull = match act {
+            match act {
                 Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink | Act::Soak => 0.22,
                 Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football | Act::Shop => 0.3,
                 Act::Sand | Act::Tinker | Act::Listen => 0.35,
                 Act::Saw | Act::Split => 0.6,
-                Act::Paint => 0.4,
                 Act::Mend => 0.7,
-            };
-            // Work the rover's delivery made possible is the thing to come back and see.
-            if working { pull + 0.25 } else { pull }
+            }
         }
         Doing::Fetching => {
             scene = Scene::Pair;
@@ -206,16 +202,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             scene = Scene::Travel;
             0.9
         }
-        Doing::ToInvite | Doing::Inviting(_) => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos);
-            0.88
-        }
-        Doing::Leading(_) => {
-            scene = Scene::Travel;
-            0.9
-        }
-        Doing::Showing(_) => 0.86,
         Doing::Soaking(_) => 0.62,
         Doing::Football | Doing::Kicking(_) => {
             scene = Scene::Pair;
@@ -973,7 +959,7 @@ mod tests {
     fn island_at(hour: f32, minute: f32) -> Game {
         let mut game = Game::new(42);
         game.clock = 2.0 * crate::game::DAY + ((hour * 60.0 + minute) * 60.0) as f64;
-        crate::people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+        crate::people::settle(&mut game.people, &game.world, game.clock);
         // Out of everybody's sight, so nobody is waving at it.
         game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
         game
@@ -1085,7 +1071,7 @@ mod tests {
         let mut game = island_at(0.0, 0.0);
         for minute in (0..300).step_by(10) {
             game.clock = 2.0 * crate::game::DAY + minute as f64 * 60.0;
-            crate::people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+            crate::people::settle(&mut game.people, &game.world, game.clock);
             assert!(!game.people.iter().any(|p| !p.outdoors() && p.in_sight()), "nobody gets up without a reason");
             let top = &stories(&game)[0];
             assert!(matches!(top.subject, Subject::Place(_) | Subject::Ferry | Subject::Flock), "with everybody asleep the island itself is the picture: {top:?}");

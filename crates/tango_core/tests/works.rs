@@ -6,11 +6,10 @@
 //! built carries people and rovers over the water.
 
 use crate::shared_island as island;
-use tango_core::board::{Job, Pinned};
 use tango_core::game::events::WorksEvent;
 use tango_core::game::{DAY, Driver, Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
-use tango_core::island::{self as places, Town};
+use tango_core::island::{self as places};
 use tango_core::people::{self, Act, Doing};
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
@@ -24,7 +23,7 @@ fn at_hour(hour: f64) -> Game {
     let mut game = Game::in_world(island(), places::START, places::START_HEADING);
     game.force_sky(Some(Sky::FAIR));
     game.clock = 4.0 * DAY + hour * 3600.0;
-    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world, game.clock);
     game
 }
 
@@ -97,13 +96,9 @@ fn a_bridge_is_wanted_and_its_timber_is_lying_about() {
             assert!(span.level(k as f32) > game.world.land_height(p.x, p.y) - 0.02, "{k} m along");
         }
     }
-    let (w, k) = game.works.posted().next().unwrap();
-    assert_eq!(game.pinned(Job::Timber(w, k)), Some(Pinned::Wanted));
-    let town = Town::at(game.works.all[w].site().loads[k].at);
-    assert!(game.nails(town).contains(&Job::Timber(w, k)));
-    for town in Town::ALL {
-        assert!(game.nails(town).len() <= tango_core::board::room(town), "no room on the board in {}", town.name());
-    }
+    // And there is somebody who wants each load of it.
+    let i = places::tagged(&game.items, SITES[0].loads[0].tag).unwrap();
+    assert_eq!(game.wanted_at(i).map(|(who, name, _)| (Some(who), name)), Some((game.road_mender(), SITES[0].name)));
 }
 
 #[test]
@@ -119,11 +114,9 @@ fn timber_that_is_brought_becomes_floor() {
     game.items[i].wake();
     run(&mut game, 1.5, |_, _| false);
     assert!(game.aboard(i), "it rides on the lid");
-    let before = game.stores.credit;
     let me = game.road_mender().unwrap();
     let came = run(&mut game, 90.0, |_, seen| seen.contains(&WorksEvent::Stacked(me, 0, true)));
     assert!(came, "{:?} at {}, timber at {}, {:?}", game.people[me].doing, game.people[me].pos, game.items[i].pos, game.tasks[me]);
-    assert!(game.stores.credit > before, "it is paid for");
     assert_eq!(game.works.wants(site.loads[0].tag), None);
     assert!(run(&mut game, 60.0, |g, _| g.works.all[0].laid >= 3.0), "{:?} at {} for {:?}", game.people[me].doing, game.people[me].pos, game.tasks[me]);
     // On to the other side of it for the next three, and down on the knees again.

@@ -20,7 +20,6 @@ cargo run -p tango_core --example airtime -- 3
 cargo run -p tango_core --example forecast -- 3
 cargo run -p tango_core --example tides -- 3
 cargo run -p tango_core --example burns
-cargo run -p tango_core --example lead -- 0
 cargo run -p tango_core --example story
 cargo run -p tango_core --example same -- 120 > before.txt
 cargo run -p tango_core --example cost
@@ -34,7 +33,7 @@ cargo run --release -p tango_core --example ledges
 a resident's day, crowd timing at an island hour for as many people as you
 say (today's number, 100 and 300 if you do not), what Cinema Tango chooses to
 show at each hour, watched for so many minutes, a forecast in days,
-high and low water with the hours Holm Strand lies bare, streams and fords, a guided walk by sight index, a save printed to stdout, and
+high and low water with the hours Holm Strand lies bare, streams and fords, a save printed to stdout, and
 a fingerprint of what residents do in staged scenes. Run `same` before and after
 moving their code: equal output means those scenes played out the same. It
 counts the activities that came up, so check that yours is among them. `cost`
@@ -173,10 +172,9 @@ testing whether a player can actually reach or perform it.
 ### Equipment and test conditions
 
 - `load KIND` puts loose cargo on the rack.
-- `credit N` sets what is in the stores book. To see a job paid, bring one with `run`.
 - `bay` parks in the depot's workshop, where `pad tap down` or the B key opens the
-  parts sheet. `rig KEY...` puts exactly those parts on for nothing, anywhere, and
-  `rig` alone takes everything off. Keys are in `kit.rs`. `stores` in the state says
+  parts sheet. `rig KEY...` puts exactly those parts on, anywhere, and
+  `rig` alone takes everything off. Keys are in `kit.rs`. `parts` in the state says
   what is fitted, what it weighs and whether the rover is in a bay.
 - Inspect `rail` for how well the converter is feeding the camera and lamps, and
   `counted_kmh` for the speed the wheels count.
@@ -214,7 +212,7 @@ testing whether a player can actually reach or perform it.
 - `look` inspects the current target. `look off` clears the card.
   `look TARGET` accepts a resident, cargo kind, `rover`, `ferry`,
   `truck`, `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
-  `relay`, `signpost`, `timetable`, `shelter`, `board`, `store`, `pub`, `engine`, `hut`, `mast`,
+  `relay`, `signpost`, `timetable`, `shelter`, `pub`, `engine`, `hut`, `mast`,
   `light`, `tide clock` or `lean-to` (also `leanto`). The `look` report contains the card text.
 - `map X Z METRES` opens the map on a point, that many metres across (150 to
   8192). The `map` report gives where it is and `owed`, the sheets of ground
@@ -240,15 +238,12 @@ testing whether a player can actually reach or perform it.
   afterwards to check recovery. Inspect speech, gestures and reactions.
 - `pub` parks at a window of the Slack Tide. It is busiest from about 20:40
   to 22:00 (`clock 21`), with a story to the whole room every half hour or so.
-- `favour NAME` settles the qualifying errand and moves near the guide.
-  Once they set off, `follow` hands driving to the stand-in.
 - `wagon` sets the rover down a metre ahead of the nearest wagon: `back` hitches it.
   `wagon here` brings it up behind the rover, load and all, already hitched, and
   `wagon KIND` (e.g. `wagon battery`) puts the nearest loose one in its bed. `hitch`
   works the pin. Inspect `wagon` for its bend, load, springs and the pull on the bar.
 - `ferry` places the player on deck. `ferry slip [METRES]` lines up on the
   slip. Inspect `ferry` for berth, ramps, departures and whether you're aboard.
-  `skiff` supplies the paint and paddle.
 - `truck` sets the rover down behind the island truck, wherever it is, and
   `truck ahead [METRES]` at the roadside in front of it. It is on the road from
   07:42, 11:42, 15:42 and 19:50 (`clock 12.2` finds it with people in the bed).
@@ -284,13 +279,6 @@ testing whether a player can actually reach or perform it.
   parks the rover in its way. `umbrella NAME hold` leaves them owing the rover:
   stay parked and they hold it over the lens. Greta, Mirren and Haru are near the
   depot. `weather auto` hands the sky back.
-- `board`, `board east` and `board stavewick` visit job boards. `look card N`
-  reads a single card on the nearest one, counted from 1 along the rows. For
-  `fish`, `fuel`, `feed`, `wool`, `oil`, `planks` or `flour`, use `run fish aboard` to load, `run fish there` to visit the
-  destination or `run fish 0.4` to set stock remaining (0–1). Inspect `runs`,
-  and `drops` for each mat, who it is for and whether its flag is up (`Out` or
-  `Coming`) or down (`There` or `Nothing`). `at` leaves behind whatever is
-  aboard, so park first and load second.
 - `wood NAME` parks beside somebody's woodpile, `wood NAME 0` empties it first
   and `wood aboard` puts a bundle of firewood on the rack. `clock 6.5` has a
   fire in at most houses.
@@ -300,7 +288,7 @@ testing whether a player can actually reach or perform it.
   rack; park beside the board and Brynja takes it off. They work 5:30 to 21:15.
 - `at 3100 2960 174` stands at the shore end of Holm Strand. The first low
   water is at 15:20 on day 3, so `clock 14` finds the road bare and `clock 21`
-  finds it gone. `run oil 1` fills the light. See it from the jetty after dark.
+  finds it gone. The light burns every night. See it from the jetty after dark.
 - `ram NAME` lines up with a wall for a forward drive. `hole NAME` creates
   a breach directly. Use `load boards`, `watch hole` and `look lean-to` to
   investigate repairs. The `holes` report includes witnesses and repair state.

@@ -208,8 +208,8 @@ fn knot(x: f32, z: f32, place: usize, line: &'static str) -> Job {
 
 /// Out on a green for a game of football, `place` being 0 to 5.
 fn football(world: &World, town: Town, place: usize) -> Job {
-    // An island with nowhere to play still has a board to stand at.
-    super::kick_off(world, town, place).map_or_else(|| board(town, place as f32 * 0.5 - 1.5), |spot| (spot, "out on the green for a game"))
+    // An island with nowhere to play still has a yard to stand in.
+    super::kick_off(world, town, place).map_or_else(|| yard(town, place as f32 * 0.5 - 1.5), |spot| (spot, "out on the green for a game"))
 }
 
 /// Up to the vegetable stall for a cabbage, from this time. They go home with
@@ -230,8 +230,8 @@ pub(crate) fn by_fire(world: &World, town: Town) -> Vec<Spot> {
 /// by side and 2 and 3 likewise; 4 to 6 are on their feet at the open side.
 fn fire(world: &World, town: Town, place: usize) -> Job {
     let barrel = world.obstacles.iter().find(|o| o.look == Look::Brazier && Town::at(o.centre.xz()) == town).copied();
-    // An island with nowhere to put one still has a board to stand at.
-    let Some(barrel) = barrel else { return board(town, place as f32 * 0.5 - 1.5) };
+    // An island with nowhere to put one still has a yard to stand in.
+    let Some(barrel) = barrel else { return yard(town, place as f32 * 0.5 - 1.5) };
     let near = super::HEARTH - PERCH;
     let (local, act, line) = match place {
         0 => (Vec2::new(-0.52, -near), Act::Sit, "sat by the fire"),
@@ -281,13 +281,12 @@ fn day_out(along: f32, act: Act, line: &'static str) -> Job {
     (Spot { at, face: heading_to(to - at), act }, line)
 }
 
-/// Reading a settlement's job board. Whoever it is stands off one end or the
-/// other, `side` metres further along, so as not to be in everybody's way.
-fn board(town: Town, side: f32) -> Job {
-    let (at, out) = town.board();
-    let along = (crate::board::half_width(town) - 0.3 + side.abs()).copysign(side);
-    let stand = at + out * 1.25 + Vec2::new(-out.y, out.x) * along;
-    (Spot { at: stand, face: heading_to(at - stand), act: Act::Stand }, "reading the job board")
+/// Passing the time in the corner of a settlement's yard, `side` metres
+/// along from the middle of it.
+fn yard(town: Town, side: f32) -> Job {
+    let (at, out) = town.corner();
+    let along = (1.0 + side.abs()).copysign(side);
+    (Spot { at: at + out * 1.25 + Vec2::new(-out.y, out.x) * along, face: heading_to(out), act: Act::Stand }, "passing the time in the yard")
 }
 
 /// A spot along the jetty or its road, looking out over the bay.

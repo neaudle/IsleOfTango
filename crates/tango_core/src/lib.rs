@@ -6,11 +6,9 @@
 //! renderer. The windowed game draws this; tests and tools drive it directly.
 
 pub mod arm;
-pub mod board;
 pub mod cargo;
 pub mod chompy;
 pub mod drift;
-pub mod drops;
 pub mod ferry;
 pub mod flock;
 pub mod game;
@@ -34,7 +32,6 @@ pub mod people;
 pub mod power;
 pub mod roster;
 pub mod rover;
-pub mod runs;
 pub mod scree;
 pub mod skiff;
 pub mod spring;

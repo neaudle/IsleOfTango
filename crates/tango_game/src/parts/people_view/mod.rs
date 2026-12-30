@@ -73,7 +73,6 @@ pub enum Bone {
     Line,
     Float,
     Block,
-    Brush,
     Hammer,
     Axe,
     /// The crank pack anybody keeps by the door for a flat battery.
@@ -236,10 +235,6 @@ fn arrive(mut commands: Commands, play: Res<crate::Play>, mut made: ResMut<Made>
             let cork = paint(&mut materials, paints, 0x9a7b55);
             let block = m.tool(Bone::Block);
             m.shape(block, Cuboid::new(0.12, 0.05, 0.07), &cork, Transform::IDENTITY);
-            let brush = m.tool(Bone::Brush);
-            let red = paint(&mut materials, paints, crate::scene::SKIFF_RED);
-            m.shape(brush, Cuboid::new(0.03, 0.16, 0.02), &cork, at(0.0, 0.0, 0.0));
-            m.shape(brush, Cuboid::new(0.09, 0.07, 0.025), &red, at(0.0, 0.11, 0.0));
         }
     }
 }
@@ -439,7 +434,7 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Tr
     }
     // Whatever tool they were using is not what they are thinking about.
     let gone = Transform::from_scale(Vec3::ZERO);
-    out.extend([Bone::Rod, Bone::Line, Bone::Float, Bone::Block, Bone::Brush, Bone::Hammer, Bone::Axe, Bone::Pack, Bone::Crank, Bone::Tongue, Bone::Mug, Bone::Book, Bone::Spoon].map(|tool| (tool, gone)));
+    out.extend([Bone::Rod, Bone::Line, Bone::Float, Bone::Block, Bone::Hammer, Bone::Axe, Bone::Pack, Bone::Crank, Bone::Tongue, Bone::Mug, Bone::Book, Bone::Spoon].map(|tool| (tool, gone)));
 }
 
 /// A swing of the right foot at a ball.
@@ -516,7 +511,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let seat = now.seat * now.seat * (3.0 - 2.0 * now.seat);
     let halfway = (now.seat * PI).sin();
     let pelvis = pelvis.lerp(Vec3::new(0.0, SEAT + 0.05 * h, PERCH - 0.02 * h), seat);
-    let at_hull = matches!(act, Some(Act::Sand | Act::Paint));
+    let at_hull = matches!(act, Some(Act::Sand));
     // The back goes into each stroke.
     let pull = if let (Some(g), Some(Act::Saw)) = (grips, act) { 0.55 * (-local(g[0]).z - 0.36) } else if act == Some(Act::Split) { 0.36 * strike } else if grips.is_some() { 0.1 * (t * std::f32::consts::TAU / 1.7).sin() } else { 0.0 };
     // Getting their breath back, all of them heaves.
@@ -737,8 +732,8 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
                 Some(Act::Hang) => Grip::new(Vec3::NEG_Z, 0.9),
                 Some(Act::Warm) => Grip::flat(Vec3::new(0.0, -0.75, -0.6), Vec3::new(0.0, 0.6, -0.75)),
                 // Round a tool, or flat on whatever is being steadied.
-                Some(Act::Sand | Act::Paint) if s > 0 => Grip { curl: 0.5, ..Grip::flat(Vec3::NEG_Z, Vec3::new(-0.35, 1.0, 0.0)) },
-                Some(Act::Sand | Act::Paint) => Grip::flat(Vec3::NEG_Z, Vec3::new(-0.4, 1.0, 0.0)),
+                Some(Act::Sand) if s > 0 => Grip { curl: 0.5, ..Grip::flat(Vec3::NEG_Z, Vec3::new(-0.35, 1.0, 0.0)) },
+                Some(Act::Sand) => Grip::flat(Vec3::NEG_Z, Vec3::new(-0.4, 1.0, 0.0)),
                 Some(Act::Mend) if s < 0 => Grip::flat(Vec3::NEG_Z, Vec3::new(-0.3, 1.0, 0.0)),
                 Some(Act::Fish | Act::Mend) => Grip::new(inwards, 1.35),
                 Some(Act::Sort | Act::Tinker) => Grip::new(Vec3::new(inwards.x, -0.6, 0.0), 0.7),
@@ -750,8 +745,8 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
                 _ => grip,
             };
             match act {
-                Some(Act::Sand | Act::Paint) if s > 0 => Vec3::new((0.02 + 0.14 * (t * 3.4).sin()) * h, (0.36 + 0.04 * (t * 1.3).sin()) * h, -0.33 * h),
-                Some(Act::Sand | Act::Paint) => Vec3::new(-0.1 * h, 0.42 * h, -0.3 * h),
+                Some(Act::Sand) if s > 0 => Vec3::new((0.02 + 0.14 * (t * 3.4).sin()) * h, (0.36 + 0.04 * (t * 1.3).sin()) * h, -0.33 * h),
+                Some(Act::Sand) => Vec3::new(-0.1 * h, 0.42 * h, -0.3 * h),
                 Some(Act::Sort) => Vec3::new(sf * 0.07 * h, (0.2 + sf * 0.05 * (t * 2.2).sin()) * h, -0.27 * h),
                 Some(Act::Tinker) => Vec3::new(sf * 0.06 * h, (0.14 + 0.02 * (t * 4.0 + sf).sin()) * h, -0.24 * h),
                 // Along the line from one peg to the next, and down for the one after.
@@ -796,7 +791,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     out.push((Bone::Float, if fishing { Transform::from_translation(float) } else { gone }));
     let in_hand = Transform::from_translation(hands[1] + Vec3::new(0.0, 0.0, -0.04)).with_rotation(Quat::from_rotation_x(-FRAC_PI_2));
     out.push((Bone::Block, if act == Some(Act::Sand) { in_hand } else { gone }));
-    out.push((Bone::Brush, if act == Some(Act::Paint) { in_hand } else { gone }));
     // The hammer lies back along the forearm at the top of the swing and comes down head first.
     let swing = ((t * 5.5).sin() * 0.5 + 0.5).powi(3);
     let hammer = Transform::from_translation(hands[1]).with_rotation(Quat::from_rotation_x(-FRAC_PI_2 + 1.1 * swing));
@@ -878,7 +872,7 @@ pub fn sync(
         // The head turns to what they are watching, as far as a neck goes;
         // otherwise it follows the work down.
         let rest = Vec2::new(0.0, -0.45 * now.crouch - match p.act() {
-            Some(Act::Sand | Act::Saw | Act::Split | Act::Paint | Act::Sort | Act::Warm) => 0.25,
+            Some(Act::Sand | Act::Saw | Act::Split | Act::Sort | Act::Warm) => 0.25,
             Some(Act::Cook | Act::Read) => 0.42,
             Some(Act::Eat) => 0.1,
             _ => 0.0,

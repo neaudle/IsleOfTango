@@ -47,15 +47,11 @@ pub fn bay(ctx: &egui::Context, play: &mut Play) {
             ui.spacing_mut().item_spacing = V2::new(8.0, 5.0);
             ui.horizontal(|ui| {
                 ui.label(RichText::new("DEPOT PARTS").font(mono(22.0)).color(INK));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(format!("{} credit", play.game.stores.credit)).font(mono(16.0)).color(INK));
-                });
             });
-            ui.label(RichText::new("Signed out against your work. Bring one back and the credit is yours again.").font(mono(12.0)).color(FAINT));
+            ui.label(RichText::new("Fit whatever you like. It all comes off again.").font(mono(12.0)).color(FAINT));
             ui.add_space(4.0);
             for part in PARTS {
                 let on = play.game.parts.has(part);
-                let short = if on { 0 } else { play.game.short_of(part) };
                 let (rect, row) = ui.allocate_exact_size(V2::new(430.0, 84.0), egui::Sense::click());
                 hand::mark(ui, &row);
                 let held = row.hovered() || ui.memory(|m| m.has_focus(row.id));
@@ -64,20 +60,14 @@ pub fn bay(ctx: &egui::Context, play: &mut Play) {
                 }
                 let p = ui.painter();
                 p.rect_filled(rect, 3.0, if on { Color32::from_rgb(206, 216, 190) } else if held { Color32::from_rgb(248, 242, 226) } else { Color32::from_rgb(226, 216, 192) });
-                let ink = if short > 0 { FAINT } else { INK };
-                p.text(rect.min + V2::new(12.0, 8.0), Align2::LEFT_TOP, part.name, mono(17.0), ink);
-                let (word, tone) = if on {
-                    ("ON THE ROVER".to_owned(), GREEN)
-                } else if short > 0 {
-                    (format!("{}  \u{b7}  {short} short", part.price), RUST)
-                } else {
-                    (part.price.to_string(), INK)
-                };
-                p.text(rect.right_top() + V2::new(-12.0, 9.0), Align2::RIGHT_TOP, word, mono(15.0), tone);
+                p.text(rect.min + V2::new(12.0, 8.0), Align2::LEFT_TOP, part.name, mono(17.0), INK);
+                if on {
+                    p.text(rect.right_top() + V2::new(-12.0, 9.0), Align2::RIGHT_TOP, "ON THE ROVER", mono(15.0), GREEN);
+                }
                 for (k, (sign, line)) in [("+", part.gives), ("-", part.takes)].into_iter().enumerate() {
                     let y = 34.0 + k as f32 * 22.0;
                     p.text(rect.min + V2::new(12.0, y), Align2::LEFT_TOP, sign, mono(13.0), if k == 0 { GREEN } else { RUST });
-                    p.text(rect.min + V2::new(28.0, y), Align2::LEFT_TOP, line, mono(12.0), ink);
+                    p.text(rect.min + V2::new(28.0, y), Align2::LEFT_TOP, line, mono(12.0), INK);
                 }
                 if row.clicked() {
                     chosen = Some(part);

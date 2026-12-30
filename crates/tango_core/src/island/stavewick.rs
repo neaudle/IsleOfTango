@@ -109,11 +109,5 @@ pub(super) fn things() -> Vec<(Look, Vec2, Vec3, f32, u8)> {
         (Look::Logs, yard(1.0, 14.5), Vec3::new(3.0, 0.75, 1.2), facing(-DOWN), 0),
         (Look::Logs, yard(9.6, 8.2), Vec3::new(2.4, 0.5, 0.9), facing(EAST), 1),
         (Look::Charger, yard(-7.3, -6.0), post, facing(EAST), 0),
-        (Look::Store, yard(BIN.0, BIN.1), Vec3::new(0.35, 0.35, 0.6), facing(-EAST), super::FLOUR_RUN as u8),
     ]
 }
-
-/// The flour bin, by the bakehouse door.
-pub(super) const BIN: (f32, f32) = (9.5, 0.2);
-/// Where the planks wait for whoever is going over the pass.
-pub(super) const PLANKS: (f32, f32) = (-5.2, 5.4);

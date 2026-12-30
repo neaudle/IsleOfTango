@@ -19,7 +19,6 @@ mod island;
 mod pad;
 mod panels;
 mod places;
-mod runs;
 mod sights;
 mod talk;
 mod truck;
@@ -49,7 +48,6 @@ const HANDLERS: &[Handler] = &[
     island::command,
     pad::command,
     panels::command,
-    runs::command,
     sights::command,
     talk::command,
     truck::command,

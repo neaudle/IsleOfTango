@@ -97,10 +97,9 @@ fn nothing_is_built_on_a_road() {
 #[test]
 fn every_place_with_a_road_can_be_reached_from_the_depot() {
     let world = world();
-    // Somewhere a neighbour shows you is off the roads: that is why they walk you there.
-    let shown = island::sights(&world);
-    for (i, place) in world.places.iter().enumerate() {
-        if place.kind == PlaceKind::Summit || shown.iter().any(|s| s.place == i) {
+    for place in &world.places {
+        // The otters lie up where no road goes.
+        if place.kind == PlaceKind::Summit || place.name == tango_core::otters::COVE {
             continue;
         }
         let route = world.route(island::START, place.pos);

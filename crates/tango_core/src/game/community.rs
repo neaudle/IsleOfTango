@@ -58,9 +58,8 @@ impl Game {
             clock: self.clock,
             over: self.over,
             bogged: self.bogged,
-            sights: &self.open_sights,
         };
-        people::step(&mut self.people, &mut self.errands, around, self.beat, &mut self.events);
+        people::step(&mut self.people, around, self.beat, &mut self.events);
         self.work_walls(self.beat);
     }
 
@@ -77,12 +76,10 @@ impl Game {
             let c = self.works.all[w].site().pile;
             Vec3::new(c.x, self.world.height(c.x, c.y) + 0.5, c.y)
         }));
-        // And whose regular load it is, and where that person is just now.
-        let whose = item.and_then(|i| self.bound_for(i).map(|(who, _)| who));
         // And which wall is waiting on boards: the village talks.
         let hole = item.filter(|&i| self.items[i].kind == ItemKind::Boards).and_then(|_| self.wants_boards()).map(|h| self.holes[h]);
         let belongs = belongs.or(hole.map(|h| h.sill(&self.world.obstacles[h.ob]) + Vec3::Y * 0.4));
-        let whose = whose.or(hole.and_then(|h| h.keeper));
+        let whose = hole.and_then(|h| h.keeper);
         let belongs = belongs.or(whose.map(|w| {
             let p = &self.people[w];
             let at = if p.outdoors() { p.pos } else { Vec3::new(p.door.x, self.world.height(p.door.x, p.door.y), p.door.y) };
@@ -96,7 +93,7 @@ impl Game {
             .filter(|_| flat)
             .filter(live)
             .min_by(|&x, &y| self.world.places[x].pos.distance(here).total_cmp(&self.world.places[y].pos.distance(here)));
-        Plight { flat, item, belongs, whose, post }
+        Plight { flat, belongs, whose, post }
     }
 
     fn step_kickabouts(&mut self) {
@@ -144,22 +141,10 @@ impl Game {
     }
 
     pub(super) fn check_chores(&mut self) {
-        self.mind_runs();
-        self.mind_stores();
         self.mind_walls();
         self.mind_works();
         self.mind_hearths();
         self.owe();
-        self.open_sights();
-    }
-
-    /// Who would take the rover somewhere if it stood beside them now: it
-    /// has brought them what they were waiting for, it has not been there,
-    /// and there is light to see by.
-    fn open_sights(&mut self) {
-        let day = self.light() > super::DUSK + 0.05 && self.sky.fog < 0.5;
-        let due = |s: &&people::Sight| day && self.found[s.place].is_none() && self.errands.get(s.errand).is_some_and(|e| e.delivered.is_some());
-        self.open_sights = self.sights.iter().filter(due).copied().collect();
     }
 
     pub(super) fn step_otters(&mut self) {
@@ -170,6 +155,6 @@ impl Game {
 
     /// Work out who has a keepsake for the rover that it does not wear yet.
     pub(super) fn owe(&mut self) {
-        self.owed = wear::KEEPSAKES.into_iter().filter(|&k| k.who() < self.people.len() && !self.wear.has(k) && k.earned(&self.errands, &self.ledger)).map(|k| (k.who(), k)).collect();
+        self.owed = wear::KEEPSAKES.into_iter().filter(|&k| k.who() < self.people.len() && !self.wear.has(k) && k.earned(&self.ledger)).map(|k| (k.who(), k)).collect();
     }
 }

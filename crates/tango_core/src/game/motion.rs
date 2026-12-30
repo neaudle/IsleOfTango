@@ -13,7 +13,6 @@ use crate::ferry::{self, Ferry};
 use crate::ledger::Deed;
 use crate::people::{Bearing, Resident};
 use crate::rover::{Air, Controls, STEP};
-use crate::wear::Keepsake;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
 impl Game {
@@ -168,7 +167,6 @@ impl Game {
             self.push_rover_and_cargo(input);
         }
         // Milla's mat is under whatever is on the lid, once it is given.
-        self.rover.spec.matting = self.wear.has(Keepsake::DeckMat);
         self.wear.step(&self.rover, if indoors { 0.0 } else { self.sky.rain }, self.sky.wet, self.beat);
     }
 

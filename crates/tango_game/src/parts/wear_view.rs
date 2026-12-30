@@ -87,7 +87,6 @@ pub fn install(
     materials: &mut Assets<StandardMaterial>,
     images: &mut Assets<Image>,
     root: Entity,
-    whip: Entity,
     spec: &RoverSpec,
     tyre: Handle<StandardMaterial>,
     hub: Handle<StandardMaterial>,
@@ -134,19 +133,9 @@ pub fn install(
         commands.spawn((ChildOf(parent), Mesh3d(meshes.add(mesh)), MeshMaterial3d(material.clone()), at)).id()
     };
     let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
-    let cord = paint(materials, 0x2b2622, 0.9);
     for k in KEEPSAKES {
         let at = k.mount(spec);
         match k {
-            Keepsake::RedStripe => {
-                // One pass of a loaded brush, running out to the right, and two runs.
-                let red = materials.add(StandardMaterial { base_color: srgb(crate::scene::SKIFF_RED), perceptual_roughness: 0.35, ..default() });
-                let t = token(commands, k, root, at + Vec3::new(0.0, 0.0, 0.006));
-                piece(commands, t, block(h.x * 1.5, 0.028, 0.003), &red, Transform::from_xyz(-0.02, 0.0, 0.0).with_rotation(Quat::from_rotation_z(0.035)));
-                piece(commands, t, block(h.x * 0.4, 0.018, 0.003), &red, Transform::from_xyz(h.x * 0.76, 0.008, 0.0).with_rotation(Quat::from_rotation_z(0.07)));
-                piece(commands, t, block(0.01, 0.02, 0.003), &red, Transform::from_xyz(-0.09, -0.014, 0.0));
-                piece(commands, t, block(0.008, 0.014, 0.003), &red, Transform::from_xyz(0.03, -0.012, 0.0));
-            }
             Keepsake::BathToken => {
                 // A disc of cedar as big as a biscuit, with a wave cut in it.
                 let cedar = paint(materials, 0xd8a468, 0.8);
@@ -160,38 +149,6 @@ pub fn install(
                     piece(commands, t, block(0.011, 0.005, 0.017), &burnt, Transform::from_xyz(0.034, y, z).with_rotation(Quat::from_rotation_x(if z == 0.0 { 0.0 } else { z.signum() * -0.5 })));
                 }
             }
-            Keepsake::CorkFloat => {
-                // On a short cord: it has to clear the tyre when the spring is right down.
-                let cork = paint(materials, 0xc58a4e, 0.9);
-                let band = paint(materials, 0x1f7a78, 0.6);
-                let t = token(commands, k, root, at);
-                piece(commands, t, Cylinder::new(0.003, 0.045).into(), &cord, Transform::from_xyz(0.02, -0.005, 0.0).with_rotation(Quat::from_rotation_z(0.75)));
-                piece(commands, t, Sphere::new(0.034).into(), &cork, Transform::from_xyz(0.038, -0.06, 0.0).with_scale(Vec3::new(1.0, 1.35, 1.0)));
-                piece(commands, t, Cylinder::new(0.0352, 0.012).into(), &band, Transform::from_xyz(0.038, -0.06, 0.0));
-            }
-            Keepsake::Ribbon => {
-                // On the whip itself, so it swings with it.
-                let green = paint(materials, 0x3f8f55, 0.7);
-                let t = token(commands, k, whip, Vec3::new(0.0, 0.3, 0.0));
-                piece(commands, t, block(0.012, 0.02, 0.012), &green, Transform::IDENTITY);
-                piece(commands, t, block(0.004, 0.026, 0.17), &green, Transform::from_xyz(0.0, -0.012, 0.09).with_rotation(Quat::from_rotation_x(0.18)));
-                piece(commands, t, block(0.004, 0.022, 0.11), &green, Transform::from_xyz(0.0, -0.03, 0.06).with_rotation(Quat::from_rotation_x(0.5)));
-            }
-            Keepsake::StoresTag => {
-                let yellow = paint(materials, 0xe0a81c, 0.6);
-                let t = token(commands, k, root, at);
-                piece(commands, t, Cylinder::new(0.002, 0.03).into(), &cord, Transform::from_xyz(0.0, -0.005, 0.0));
-                piece(commands, t, block(0.05, 0.07, 0.004), &yellow, Transform::from_xyz(0.0, -0.05, -0.012).with_rotation(Quat::from_rotation_x(-0.25) * Quat::from_rotation_z(0.12)));
-                piece(commands, t, block(0.03, 0.006, 0.005), &cord, Transform::from_xyz(0.0, -0.05, -0.0125).with_rotation(Quat::from_rotation_x(-0.25) * Quat::from_rotation_z(0.12)));
-                piece(commands, t, block(0.02, 0.006, 0.005), &cord, Transform::from_xyz(-0.004, -0.064, -0.016).with_rotation(Quat::from_rotation_x(-0.25) * Quat::from_rotation_z(0.12)));
-            }
-            Keepsake::WoolTuft => {
-                let wool = paint(materials, 0xf1ead9, 1.0);
-                let t = token(commands, k, root, at);
-                for (x, y, z, r) in [(-0.012, 0.0, 0.0, 0.034), (-0.02, -0.03, 0.022, 0.028), (-0.018, -0.028, -0.024, 0.026), (-0.03, -0.055, 0.0, 0.022)] {
-                    piece(commands, t, Sphere::new(r).into(), &wool, Transform::from_xyz(x, y, z));
-                }
-            }
             Keepsake::GooglyEye => {
                 // A white dome a good deal bigger than the lens beside it,
                 // stuck on a little crooked, with a pupil loose inside.
@@ -203,18 +160,6 @@ pub fn install(
                 piece(commands, t, Sphere::new(0.037).into(), &white, Transform::from_xyz(0.0, 0.0, -0.004).with_scale(Vec3::new(1.0, 1.0, 0.3)));
                 let pupil = piece(commands, t, Cylinder::new(0.018, 0.004).into(), &black, Transform::from_xyz(0.0, -ROLL, -0.015).with_rotation(flat));
                 commands.entity(pupil).insert(Pupil);
-            }
-            Keepsake::DeckMat => {
-                // Ferry-deck rubber across the load floor, ribs athwart, one
-                // corner cut a little short.
-                let rubber = paint(materials, 0x3a4043, 0.95);
-                let rib = paint(materials, 0x566065, 0.9);
-                let t = token(commands, k, root, at + Vec3::new(h.x, -0.0185, 0.0));
-                piece(commands, t, block(h.x * 1.8, 0.003, 0.4), &rubber, Transform::IDENTITY);
-                for n in 0..13 {
-                    let short = if n == 0 { 0.03 } else { 0.0 };
-                    piece(commands, t, block(h.x * 1.76 - short, 0.003, 0.01), &rib, Transform::from_xyz(short * 0.5, 0.002, (n as f32 - 6.0) * 0.03));
-                }
             }
             Keepsake::Raddle => {
                 let raddle = paint(materials, 0xa6402f, 0.95);

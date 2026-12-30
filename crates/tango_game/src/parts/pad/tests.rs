@@ -24,7 +24,7 @@ fn press(app: &mut App, b: Btn) {
 }
 
 #[test]
-fn inspect_depot_board_from_the_driving_seat() {
+fn inspect_a_thing_in_the_yard_from_the_driving_seat() {
     use tango_core::{inspect::Subject, world::Look};
     let mut app = driving_desk();
     app.init_resource::<crate::focus::Focus>()
@@ -32,11 +32,11 @@ fn inspect_depot_board_from_the_driving_seat() {
     crate::camera::plugin(&mut app);
     with(&mut app, 8, |_| {});
     let p = play(&app);
-    let (k, board) = p.game.world.obstacles.iter().enumerate()
-        .find(|(_, ob)| ob.look == Look::JobBoard && ob.centre.distance(p.game.rover.pos) < 20.0).unwrap();
+    let (k, post) = p.game.world.obstacles.iter().enumerate()
+        .find(|(_, ob)| ob.look == Look::Signpost && ob.centre.distance(p.game.rover.pos) < 25.0).unwrap();
     let (eye, forward) = p.view;
     let pose = Transform::from_translation(eye).looking_to(forward, Vec3::Y);
-    let local = pose.rotation.inverse() * (board.centre - eye);
+    let local = pose.rotation.inverse() * (post.centre - eye);
     let offset = Vec2::new(local.x, -local.y) / (-local.z * 2.0 * 0.525_f32.tan());
     let frames = (offset.length() * 60.0 / 0.75).round() as usize;
     with(&mut app, frames, |raw| {
@@ -44,9 +44,8 @@ fn inspect_depot_board_from_the_driving_seat() {
         raw.right = offset.normalize();
     });
     let p = play(&app);
-    // The middle of the board is a card, and it is the card that is read.
     let card = p.preview;
-    assert!(matches!(card, Some(Subject::Notice(on, _)) if on == k), "{card:?}: {offset:?} in {frames} frames, aimed at {:?}", p.aim);
+    assert_eq!(card, Some(Subject::Fixture(k)), "{card:?}: {offset:?} in {frames} frames, aimed at {:?}", p.aim);
     assert_eq!(p.chase.orbit, Vec2::ZERO);
     with(&mut app, 1, |raw| {
         raw.set(Btn::X, false);
@@ -468,7 +467,6 @@ fn work_down_the_parts_sheet_in_the_depot_and_drive_out() {
         let game = &mut app.world_mut().resource_mut::<Play>().game;
         let hall = game.world.plots.halls[0];
         game.place_rover(hall.out(tango_core::glam::Vec2::new(0.6, 1.5)), 0.0);
-        game.stores.credit = 11;
     }
     for _ in 0..60 { app.update(); }
     push(&mut app, Btn::Down);
@@ -481,10 +479,10 @@ fn work_down_the_parts_sheet_in_the_depot_and_drive_out() {
     let p = play(&app);
     assert!(p.panel == Panel::Bay, "the hop off the jack shut the sheet");
     let on: Vec<_> = tango_core::kit::PARTS.iter().map(|part| p.game.parts.has(part)).collect();
-    assert_eq!((on, p.game.stores.credit), (vec![true, true, false, false], 0));
-    // Again takes it off, for what it cost.
+    assert_eq!(on, [true, true, false, false]);
+    // Again takes it off.
     push(&mut app, Btn::A);
-    assert_eq!(play(&app).game.stores.credit, 5);
+    assert!(!play(&app).game.parts.has(&tango_core::kit::PARTS[1]));
     with(&mut app, 30, |raw| raw.rt = 1.0);
     assert_eq!(play(&app).held.throttle, 0.0, "nobody is driving");
     with(&mut app, 2, |raw| raw.rt = 0.0);

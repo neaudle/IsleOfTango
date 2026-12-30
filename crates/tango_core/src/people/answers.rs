@@ -31,11 +31,9 @@ pub enum Answer {
 pub struct Plight {
     /// It is running flat, and not on a charger.
     pub flat: bool,
-    /// The thing aboard that somebody is still without.
-    pub item: Option<usize>,
-    /// Where that thing goes, if it is the sort of thing everybody knows.
+    /// Where the thing aboard goes, if somebody has a use for it.
     pub belongs: Option<Vec3>,
-    /// And whose it is to deal with, if everybody knows that too.
+    /// And who that is, if it is anybody in particular.
     pub whose: Option<usize>,
     /// The nearest charging post that works, for a rover running flat.
     pub post: Option<usize>,
@@ -51,32 +49,14 @@ pub const LOW: f32 = 0.3;
 
 /// What all of them between them have to say to the rover in one step.
 pub(super) struct Asked {
-    /// Where each of them is to be found right now, for anybody pointing the way.
-    whereabouts: Vec<Vec3>,
-    /// Which errand, who pointed, and whereabouts they pointed.
-    told: Vec<(usize, usize, Vec2)>,
     /// One crank pack at a time is plenty.
     charging: bool,
 }
 
 impl Asked {
-    pub(super) fn new(people: &[Resident], a: &Around) -> Asked {
-        let whereabouts = |p: &Resident| {
-            let step = p.threshold();
-            let at = if p.outdoors() { p.pos } else { Vec3::new(step.x, a.world.height(step.x, step.y), step.y) };
-            at + Vec3::Y * p.build.height * 0.6
-        };
+    pub(super) fn new(people: &[Resident]) -> Asked {
         Asked {
-            whereabouts: people.iter().filter(|_| a.plight.is_some()).map(whereabouts).collect(),
-            told: Vec::new(),
             charging: people.iter().any(|p| matches!(p.doing, Doing::ToCharge | Doing::Charging(_))),
-        }
-    }
-
-    /// Whoever was asked about a lost thing, the errand has it from them.
-    pub(super) fn note(self, errands: &mut [Errand]) {
-        for (e, by, at) in self.told {
-            errands[e].told = Some((by, at));
         }
     }
 }
@@ -116,13 +96,6 @@ impl Resident {
             self.answer(me, Answer::Blame, clock, events);
         }
     }
-
-    /// Somebody knows where a lost thing belongs if it is theirs, or if
-    /// their own day takes them past the place it is missing from.
-    fn knows(&self, me: usize, errand: &Errand) -> bool {
-        let passes = |spots: &[Spot]| spots.iter().any(|s| s.at.distance(errand.bench.xz()) < 120.0);
-        !errand.find || errand.who == me || errand.sender == Some(me) || self.day.iter().any(|(_, plan)| matches!(plan, Plan::Round { spots, .. } if passes(spots)))
-    }
 }
 
 /// A wave for a rover that comes by, once every few hours.
@@ -148,7 +121,7 @@ pub(super) fn greet(p: &mut Resident, me: usize, sore: Option<Vec3>, clock: f64,
 }
 
 /// Take in whatever the rover is saying, and make up their mind about it.
-pub(super) fn attend(p: &mut Resident, me: usize, errands: &[Errand], a: &Around, sore: Option<Vec3>, asked: &mut Asked, events: &mut Vec<Event>) {
+pub(super) fn attend(p: &mut Resident, me: usize, a: &Around, sore: Option<Vec3>, asked: &mut Asked, events: &mut Vec<Event>) {
     // Acknowledge a greeting on the way to or from a handoff. Leave
     // the hands and the route alone, and concentrate during the lift.
     let on_job = sore.is_none()
@@ -161,7 +134,7 @@ pub(super) fn attend(p: &mut Resident, me: usize, errands: &[Errand], a: &Around
     let far = near > BODY_RANGE;
     // Hailed from close by, they look the machine over and see what it is after.
     let hailed = gesture != Gesture::Nod && !far && !on_job && sore.is_none() && p.cross == 0.0;
-    let seen = a.plight.filter(|_| hailed).and_then(|s| size_up(p, me, errands, a, s, asked));
+    let seen = a.plight.filter(|_| hailed).and_then(|s| size_up(p, me, a, s, asked));
     let answer = match gesture {
         _ if seen.is_some() => seen,
         // Still cross. Rocking its way out of the wreckage is no hello either.
@@ -188,7 +161,7 @@ pub(super) fn attend(p: &mut Resident, me: usize, errands: &[Errand], a: &Around
 }
 
 /// What they can do for a rover in this state. None if a hello is all it is after.
-fn size_up(p: &mut Resident, me: usize, errands: &[Errand], a: &Around, s: Plight, asked: &mut Asked) -> Option<Answer> {
+fn size_up(p: &mut Resident, me: usize, a: &Around, s: Plight, asked: &mut Asked) -> Option<Answer> {
     // Running flat, and it shows. Whoever has a wound pack brings it over;
     // anybody else knows where the nearest post is.
     if s.flat {
@@ -202,22 +175,14 @@ fn size_up(p: &mut Resident, me: usize, errands: &[Errand], a: &Around, s: Pligh
             Answer::Post(j)
         }));
     }
-    let about = s.item.and_then(|item| errands.iter().position(|e| e.item == item && e.stage == Stage::Waiting));
-    match about {
-        // Their own: they will have it off the rack as soon as it stops.
-        _ if about.is_some_and(|e| errands[e].who == me) || s.whose == Some(me) => None,
-        Some(e) if p.knows(me, &errands[e]) => {
-            let at = asked.whereabouts[errands[e].who];
-            p.point = Some(at);
-            asked.told.push((e, me, at.xz()));
-            Some(Answer::Point)
-        }
-        Some(_) => Some(Answer::Shrug),
-        None => s.belongs.map(|at| {
-            p.point = Some(at);
-            Answer::Point
-        }),
+    // Their own: they will have it off the rack as soon as it stops.
+    if s.whose == Some(me) {
+        return None;
     }
+    s.belongs.map(|at| {
+        p.point = Some(at);
+        Answer::Point
+    })
 }
 
 /// Stood there letting it know: seconds since they turned to it.

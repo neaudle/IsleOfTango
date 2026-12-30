@@ -20,7 +20,7 @@ fn green(hour: f64) -> (Game, usize) {
     let mut game = crate::all_wheels(crate::new_game());
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = 5.0 * 86_400.0 + hour * 3600.0;
-    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world, game.clock);
     let ball = island::tagged(&game.items, "saltgrass-ball").expect("a ball on the green");
     (game, ball)
 }

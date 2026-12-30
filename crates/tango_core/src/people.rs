@@ -7,10 +7,10 @@
 //! drives, step out of its way, stop it dead if it runs into them, lift a
 //! parcel off its rack with their own hands and tip it back onto its wheels.
 //!
-//! Nothing here knows about the player. A resident wants a particular thing
-//! and takes it when it comes within reach, however it got there.
+//! Nothing here knows about the player. A resident with a use for a thing
+//! takes it when it comes within reach, however it got there.
 
-use crate::game::events::PeopleEvent::{Bumped, Finished, Met};
+use crate::game::events::PeopleEvent::{Bumped, Met};
 use crate::arm::Arm;
 use crate::cargo::Item;
 use crate::game::Event;
@@ -31,7 +31,6 @@ pub mod crowd;
 mod feet;
 mod help;
 pub mod kickabout;
-mod lead;
 pub mod lift;
 mod notice;
 pub(crate) mod pace;
@@ -43,14 +42,13 @@ pub mod taproom;
 mod way;
 mod young;
 use answers::POINT;
-use carry::Job;
 use way::path;
 pub use answers::{Answer, LOW, Plight};
 pub use build::{Build, Cut, Extra, Features, Hair, Kind, Marking};
 pub use carry::{Chore, Put};
 pub use company::Talk;
 pub use help::{BOGGED, CRANK, CRANK_WH, PUSH, PUSH_RANGE, socket};
-pub use lead::{LOOK, Sight};pub use pace::Bearing;
+pub use pace::Bearing;
 pub(crate) use passage::BENCH_OUT;
 pub use taproom::Tale;
 pub(crate) use way::footway;
@@ -64,7 +62,6 @@ pub enum Act {
     Sort,
     /// Rubbing a hull down.
     Sand,
-    Paint,
     Fish,
     /// Down on their haunches at the foot of some equipment.
     Tinker,
@@ -118,7 +115,7 @@ impl Act {
         match self {
             Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell | Act::Soak | Act::Football | Act::Shop => 0.0,
             Act::Split => 0.1,
-            Act::Sand | Act::Paint | Act::Saw => 0.22,
+            Act::Sand | Act::Saw => 0.22,
             Act::Mend => 0.3,
             Act::Sort => 0.6,
             Act::Tinker => 0.9,
@@ -205,14 +202,6 @@ pub enum Doing {
     Scattering(f32),
     /// Running along beside a rover that is going somewhere: seconds at it.
     Racing(f32),
-    /// Going over to a rover that has done right by them (see `lead`).
-    ToInvite,
-    /// Waving it along, then an arm out the way they mean: seconds at it.
-    Inviting(f32),
-    /// Walking there with the rover behind: seconds under way.
-    Leading(f32),
-    /// There: pointing, then getting down to look too. Seconds since.
-    Showing(f32),
     /// In the hot spring, or on the way in or out: how far from the edge, m (see `soak`).
     Soaking(f32),
     /// Playing football: after the ball, or getting into some room for it (see `kickabout`).
@@ -295,7 +284,7 @@ pub struct Resident {
     /// Seconds spent pushing against something on the way.
     stuck: f32,
     /// The thing they have gone to fetch or have in their hands, and why.
-    job: Option<Job>,
+    job: Option<Chore>,
     /// Rain does not send them in.
     pub hardy: bool,
     /// It is raining hard where they are: they keep indoors until it eases,
@@ -326,8 +315,6 @@ pub struct Resident {
     behind: Option<f32>,
     /// Metres run beside it this time.
     raced: f32,
-    /// What they are taking the rover to see.
-    lead: Option<Sight>,
     /// Where they got into the spring, whether they are on the way out of
     /// it, and whether it is too cold to get into (see `soak`).
     dip: Vec2,
@@ -390,53 +377,6 @@ pub struct Resident {
     turn: pace::Turn,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub enum Stage {
-    /// The thing has not reached them yet.
-    Waiting,
-    /// They have it and are getting on with the job.
-    Working,
-    Done,
-}
-
-/// Something one resident is waiting for, and the work it unblocks.
-#[derive(Clone, Debug)]
-pub struct Errand {
-    pub who: usize,
-    pub item: usize,
-    /// What is in the parcel.
-    pub what: &'static str,
-    /// Where to find them, as the depot would describe it.
-    pub place: &'static str,
-    /// How things stand while waiting, while working and when done.
-    pub notes: [&'static str; 3],
-    /// Where they put it down, and where they stand to do so.
-    pub bench: Vec3,
-    pub stand: Vec2,
-    /// Which way the thing lies once it is set down, radians clockwise from north.
-    pub bench_yaw: f32,
-    /// Seconds of actual work the job takes once they have it. Nothing, for
-    /// a thing that only had to come home.
-    pub work: f32,
-    /// A thing somebody lost, lying wherever it ended up. Nobody sent for it.
-    pub find: bool,
-    /// Where from and where to, as lettered on a card for the job boards.
-    /// Without it nobody thought to pin one up.
-    pub sign: Option<[&'static str; 2]>,
-    /// The way it goes, once somebody has asked.
-    pub trip: std::sync::OnceLock<crate::board::Trip>,
-    /// Who sent it, if somebody did: they know where it is going.
-    pub sender: Option<usize>,
-    /// The rover has had it aboard, so the driver knows of it.
-    pub known: bool,
-    pub stage: Stage,
-    pub progress: f32,
-    pub delivered: Option<f64>,
-    pub finished: Option<f64>,
-    /// Who pointed the rover towards its owner, and whereabouts they pointed.
-    pub told: Option<(usize, Vec2)>,
-}
-
 #[derive(Clone, Serialize, Deserialize)]
 pub struct PersonSave {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -451,21 +391,6 @@ pub struct PersonSave {
     pub cranked: Option<u32>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-pub struct ErrandSave {
-    /// The tag of the thing it is about.
-    #[serde(default)]
-    pub key: String,
-    pub stage: Stage,
-    pub progress: f32,
-    pub delivered: Option<f64>,
-    pub finished: Option<f64>,
-    #[serde(default)]
-    pub known: bool,
-    #[serde(default)]
-    pub told: Option<(String, [f32; 2])>,
-}
-
 fn dir(heading: f32) -> Vec2 {
     Vec2::new(heading.sin(), -heading.cos())
 }
@@ -476,16 +401,6 @@ pub fn heading_to(d: Vec2) -> f32 {
 
 fn wrap(a: f32) -> f32 {
     (a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
-}
-
-/// The work a spot's act has become, given how their errand stands.
-fn act_for(act: Act, stage: Option<Stage>) -> Act {
-    match (act, stage) {
-        (Act::Sand, Some(Stage::Working)) => Act::Paint,
-        (Act::Sand | Act::Paint, Some(Stage::Done)) => Act::Stand,
-        (Act::Tinker, Some(Stage::Done)) => Act::Listen,
-        (act, _) => act,
-    }
 }
 
 impl Resident {
@@ -534,7 +449,6 @@ impl Resident {
             raced: 0.0,
             lane: 0,
             behind: None,
-            lead: None,
             dip: Vec2::ZERO,
             leaving: false,
             chill: true,
@@ -626,15 +540,6 @@ impl Resident {
         Vec3::new(d.x, 0.0, d.y)
     }
 
-    /// The thing they have gone to fetch or have in their hands, for
-    /// anybody watching.
-    pub fn busy_with(&self, errands: &[Errand]) -> Option<usize> {
-        match self.job? {
-            Job::Errand(e) => Some(errands.get(e)?.item),
-            Job::Chore(c) => Some(c.item),
-        }
-    }
-
     /// Where their feet are taking them, and what they mean to do there.
     /// Nothing to do means home.
     pub fn bound_for(&self) -> Option<(Vec2, Option<Act>)> {
@@ -684,7 +589,7 @@ impl Resident {
 
     /// It is their time for the stall, and they have not been yet.
     pub(crate) fn shopping_now(&self, minute: f32) -> bool {
-        !self.shopped && matches!(self.usual(minute, None), Target::Spot(Spot { act: Act::Shop, .. }))
+        !self.shopped && matches!(self.usual(minute), Target::Spot(Spot { act: Act::Shop, .. }))
     }
 
     pub fn outdoors(&self) -> bool {
@@ -692,11 +597,8 @@ impl Resident {
     }
 
     /// The thing they have gone to fetch or have in their hands, if any.
-    pub fn after(&self, errands: &[Errand]) -> Option<usize> {
-        match self.job? {
-            Job::Errand(e) => errands.get(e).map(|e| e.item),
-            Job::Chore(c) => Some(c.item),
-        }
+    pub fn after(&self) -> Option<usize> {
+        self.job.map(|c| c.item)
     }
 
     fn free(&self) -> bool {
@@ -712,7 +614,7 @@ impl Resident {
     pub fn arm_out(&self) -> f32 {
         let answering = if let Doing::Answering(t) = self.doing { Some(t) } else { None };
         let telling = self.talk.filter(|t| t.speaking() && t.look.is_some()).map(|t| t.into_turn());
-        let since = lead::pointing(self.doing).or(answering).or(telling);
+        let since = answering.or(telling);
         match (since, self.pointing_at()) {
             (Some(t), Some(_)) => ((t - 0.5) / 0.3).min((POINT - 0.5 - t) / 0.3).clamp(0.0, 1.0),
             _ => 0.0,
@@ -740,19 +642,19 @@ impl Resident {
     /// Where they mean to be: at their day's work, unless a wall of
     /// theirs has them elsewhere. That keeps to their working hours and
     /// out of the rain unless it will not wait.
-    fn wanted(&self, minute: f32, stage: Option<Stage>, task: Option<(Spot, bool)>) -> Target {
+    fn wanted(&self, minute: f32, task: Option<(Spot, bool)>) -> Target {
         match self.lift {
             Some(lift) => Target::Spot(lift.spot),
-            None => self.bound(minute, stage, task),
+            None => self.bound(minute, task),
         }
     }
 
     /// The same, wherever they mean to catch the truck on the way.
-    fn bound(&self, minute: f32, stage: Option<Stage>, task: Option<(Spot, bool)>) -> Target {
+    fn bound(&self, minute: f32, task: Option<(Spot, bool)>) -> Target {
         if let Some(trip) = self.trip {
             return Target::Spot(trip.spot);
         }
-        let usual = match self.usual(minute, stage) {
+        let usual = match self.usual(minute) {
             // Over the water, and no boat to it that is worth taking.
             Target::Spot(s) if self.station.is_none() && passage::east(s.at) != passage::east(self.at()) => Target::Home,
             // They have been, and one is enough.
@@ -767,7 +669,7 @@ impl Resident {
         }
     }
 
-    fn usual(&self, minute: f32, stage: Option<Stage>) -> Target {
+    fn usual(&self, minute: f32) -> Target {
         // Nobody walks up a hill to a cold bath: they stay with what they were at.
         let bath = |plan: &Plan| matches!(plan, Plan::Round { spots, .. } if matches!(spots[..], [Spot { act: Act::Soak, .. }]));
         let day = || self.day.iter().rev().filter(|(_, plan)| !self.chill || !bath(plan));
@@ -779,15 +681,9 @@ impl Resident {
             Some((start, Plan::Round { spots, dwell })) if !spots.is_empty() => {
                 let since = (minute - start).rem_euclid(1440.0);
                 let turn = (since / dwell) as usize;
-                let working = |s: &&Spot| matches!(act_for(s.act, stage), Act::Paint | Act::Tinker);
-                // With the job waiting on them, they keep to the spots where it gets done.
-                let job = spots.iter().filter(working).count();
-                let spot = match stage {
-                    Some(Stage::Working) if job > 0 => **spots.iter().filter(working).collect::<Vec<_>>().get(turn % job).unwrap(),
-                    _ => spots[turn % spots.len()],
-                };
+                let spot = spots[turn % spots.len()];
                 // Whoever keeps the pool can only look at a cold one.
-                let act = if spot.act == Act::Soak && self.chill { Act::Stand } else { act_for(spot.act, stage) };
+                let act = if spot.act == Act::Soak && self.chill { Act::Stand } else { spot.act };
                 Target::Spot(Spot { act, ..spot })
             }
             _ => Target::Home,
@@ -813,14 +709,12 @@ impl Resident {
     }
 }
 /// Stand everybody where their day has them at this hour.
-pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock: f64) {
+pub fn settle(people: &mut [Resident], world: &World, clock: f64) {
     let minute = (clock.rem_euclid(86_400.0) / 60.0) as f32;
     passage::settle(people, world, minute);
-    for (i, p) in people.iter_mut().enumerate() {
-        let errand = errands.iter().find(|e| e.who == i && !e.find);
-        let stage = errand.map(|e| e.stage);
+    for p in people.iter_mut() {
         p.chill = !world.spring.as_ref().is_some_and(|s| s.warm());
-        let want = p.wanted(minute, stage, None);
+        let want = p.wanted(minute, None);
         let (at, heading, doing) = match want {
             Target::Home => (p.door, 0.0, Doing::Indoors),
             Target::Spot(s) => (s.at, s.face, Doing::At(s.act)),
@@ -906,7 +800,7 @@ pub struct Around<'a> {
     pub plight: Option<Plight>,
     /// What it is saying with its body or its lamps, and which time this is.
     pub gesture: Option<(Gesture, u32)>,
-    /// What there is to carry about today, beyond the errands.
+    /// What there is to carry about today.
     pub chores: &'a [Chore],
     /// Who has a keepsake for the rover that it does not wear yet.
     pub owed: &'a [(usize, Keepsake)],
@@ -917,8 +811,6 @@ pub struct Around<'a> {
     pub sore: &'a [Option<Vec3>],
     /// Seconds the rover has spent spinning its wheels and getting nowhere.
     pub bogged: f32,
-    /// What there is to show it, by somebody with reason to, at this hour.
-    pub sights: &'a [Sight],
 }
 
 
@@ -936,11 +828,11 @@ impl Around<'_> {
 
 /// One step of everybody's life. Whatever has hold of somebody this instant
 /// has a file of its own beside this one; here is only who gets asked first.
-pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: f32, events: &mut Vec<Event>) {
+pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Event>) {
     let minute = (a.clock.rem_euclid(86_400.0) / 60.0) as f32;
     help::call(people, &a);
     pace::share(people, &a, dt);
-    let mut asked = answers::Asked::new(people, &a);
+    let mut asked = answers::Asked::new(people);
     // Somebody on the ground is worth looking up for.
     let spills: Vec<Vec3> = people.iter().filter(|p| matches!(p.doing, Doing::Sprawled(_) | Doing::Rising(_))).filter_map(|p| p.body.map(|b| b.head())).collect();
     // So is a game of football.
@@ -971,8 +863,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         // Whoever they are having a word with.
         let other = people[i].talk.and_then(|t| people.get(t.with)).map(company::face);
         let p = &mut people[i];
-        let errand = errands.iter().find(|e| e.who == i && !e.find);
-        let stage = errand.map(|e| e.stage);
         carry::follow(p, i, a.chores);
         let task = a.tasks.get(i).copied().flatten();
         let sore = a.sore.get(i).copied().flatten();
@@ -982,10 +872,10 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         p.shrug = (p.shrug - dt).max(0.0);
         let near = a.rover.pos.xz().distance(p.at());
         let level = p.level_with(a.rover);
-        // Their parcel is coming down the road on the rover.
-        let coming = near < 24.0 && level && carry::aboard(i, errands, &a);
+        // Something of theirs is coming down the road on the rover.
+        let coming = near < 24.0 && level && carry::aboard(i, &a);
         // That, or a job that will not wait, is worth getting wet for.
-        p.called_out = coming || task.is_some_and(|t| t.1) || p.job.is_some() || a.chores.iter().any(|c| c.who == i) || (p.sheltering && carry::in_reach(p, i, errands, &a).is_some());
+        p.called_out = coming || task.is_some_and(|t| t.1) || p.job.is_some() || a.chores.iter().any(|c| c.who == i) || (p.sheltering && carry::in_reach(p, i, &a).is_some());
         if p.doing == Doing::Indoors {
             p.gaze = None;
             company::attend(p, other, None);
@@ -996,7 +886,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 p.gaze = p.heed;
             }
             p.tell(dt);
-            let want = p.wanted(minute, stage, task);
+            let want = p.wanted(minute, task);
             let leaving = match p.visiting {
                 Some((_, step)) => {
                     let done = !matches!(want, Target::Spot(s) if s.act == Act::Drink && s.at == step);
@@ -1051,7 +941,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         if watching && near < 8.5 && (p.free() || p.soaking() && sore.is_none()) {
             answers::greet(p, i, sore, a.clock, events);
         }
-        answers::attend(p, i, errands, &a, sore, &mut asked, events);
+        answers::attend(p, i, &a, sore, &mut asked, events);
         // Flag it down, unless they are not on waving terms just now.
         if coming && p.cross == 0.0 && p.noticed() && p.free() {
             p.gaze = Some(face);
@@ -1063,22 +953,11 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         }
         p.put_off = (p.put_off - dt).max(0.0);
         // Something of theirs for a rover that helped, once it is standing
-        // still beside them with nothing else going on. Or, with nothing to
-        // give it, somewhere to take it.
+        // still beside them with nothing else going on.
         let gift = a.owed.iter().find(|(who, _)| *who == i).map(|(_, k)| *k);
-        if near < lead::ASK && level && a.standing() && !coming && sore.is_none() && p.cross == 0.0 && p.free() && p.job.is_none() && !p.sheltering && p.put_off == 0.0 && carry::in_reach(p, i, errands, &a).is_none() {
-            if gift.is_some() {
-                if near < 9.0 {
-                    p.doing = Doing::ToGift;
-                    p.on_way = 0.0;
-                }
-            } else if let Some(sight) = a.sights.iter().find(|s| s.who == i)
-                && task.is_none() && !a.arm.busy() && !p.travelling()
-            {
-                p.lead = Some(*sight);
-                p.doing = Doing::ToInvite;
-                p.on_way = 0.0;
-            }
+        if gift.is_some() && near < 9.0 && level && a.standing() && !coming && sore.is_none() && p.cross == 0.0 && p.free() && p.job.is_none() && !p.sheltering && p.put_off == 0.0 && carry::in_reach(p, i, &a).is_none() {
+            p.doing = Doing::ToGift;
+            p.on_way = 0.0;
         }
         p.reach = None;
         // A child's ordinary way of getting about is half a skip.
@@ -1092,17 +971,16 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             Doing::Boarding(_) | Doing::Aboard | Doing::Alighting(_) | Doing::ToRope | Doing::Roping(_) => 0.0,
             Doing::ToPeer | Doing::Peering(_) | Doing::Scattering(_) | Doing::Racing(_) => young::step(p, i, &mut a, dt, events),
             Doing::Soaking(t) => {
-                let stays = matches!(p.wanted(minute, stage, task), Target::Spot(s) if s.act == Act::Soak && s.at.distance(p.dip) < 1.0);
+                let stays = matches!(p.wanted(minute, task), Target::Spot(s) if s.act == Act::Soak && s.at.distance(p.dip) < 1.0);
                 soak::step(p, a.world, stays, t, dt);
                 0.0
             }
             Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) => {
-                let stays = matches!(p.wanted(minute, stage, task), Target::Spot(s) if s.act == Act::Football);
+                let stays = matches!(p.wanted(minute, task), Target::Spot(s) if s.act == Act::Football);
                 kickabout::step(p, &mut a, stays, dt);
                 0.0
             }
-            Doing::ToInvite | Doing::Inviting(_) | Doing::Leading(_) | Doing::Showing(_) => lead::step(p, i, &mut a, dt, events),
-            Doing::Fetching | Doing::Lifting(_) | Doing::Carrying | Doing::Setting(_) => carry::step(p, i, errands, &mut a, dt, events),
+            Doing::Fetching | Doing::Lifting(_) | Doing::Carrying | Doing::Setting(_) => carry::step(p, i, &mut a, dt, events),
             Doing::ToRover | Doing::Righting(_) | Doing::ToGift | Doing::Gifting(_) | Doing::ToCharge | Doing::Charging(_) | Doing::ToPush | Doing::Pushing(_) => {
                 help::step(p, i, &mut a, gift, dt, events)
             }
@@ -1112,7 +990,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 if p.basket.is_some() {
                     shopping::resume(p);
                     0.0
-                } else if let Some(job) = carry::in_reach(p, i, errands, &a) {
+                } else if let Some(job) = carry::in_reach(p, i, &a) {
                     // Up from the work, if they were at any.
                     let crouch = if let Doing::At(act) = p.doing { p.speed = 0.0; act.crouch() } else { 0.0 };
                     p.job = Some(job);
@@ -1120,11 +998,11 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     p.doing = Doing::Fetching;
                     crouch
                 } else if p.doing == Doing::Walking {
-                    go(p, a.world, p.wanted(minute, stage, task), other, &mut planned, dt);
+                    go(p, a.world, p.wanted(minute, task), other, &mut planned, dt);
                     0.0
                 } else {
                     let passing = (watching && looking && near < 8.0).then_some((face, coming));
-                    work(p, a.rover, p.wanted(minute, stage, task), other, passing, dt)
+                    work(p, a.rover, p.wanted(minute, task), other, passing, dt)
                 }
             }
             Doing::Answering(t) => {
@@ -1172,18 +1050,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         }
     }
     pace::note(people);
-    asked.note(errands);
-    // The work gets done only while somebody is actually doing it.
-    for (e, errand) in errands.iter_mut().enumerate() {
-        if errand.stage == Stage::Working && matches!(people[errand.who].doing, Doing::At(Act::Paint | Act::Tinker)) {
-            errand.progress = (errand.progress + dt / errand.work).min(1.0);
-            if errand.progress >= 1.0 {
-                errand.stage = Stage::Done;
-                errand.finished = Some(a.clock);
-                events.push(Event::People(Finished(e)));
-            }
-        }
-    }
 }
 
 /// How near their place on a pitch somebody has to be to be there, m.

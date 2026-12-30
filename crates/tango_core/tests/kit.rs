@@ -20,12 +20,11 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
     }
 }
 
-/// On the depot's floor, with this much in the stores book.
-fn in_the_depot(credit: u32) -> Game {
+/// On the depot's floor.
+fn in_the_depot() -> Game {
     let mut game = crate::new_game();
     let hall = game.world.plots.halls[0];
     game.place_rover(hall.out(Vec2::new(0.6, 1.5)), 0.0);
-    game.stores.credit = credit;
     run(&mut game, IDLE, 1.0);
     assert!(game.in_bay());
     game
@@ -47,19 +46,15 @@ fn run_out(surface: Surface, grade: f32, parts: &[&str], seconds: f32) -> f32 {
 }
 
 #[test]
-fn a_part_costs_what_is_in_the_book_and_comes_back_for_the_same() {
+fn a_part_goes_on_and_comes_off_again() {
     let shafts = part("front-shafts").unwrap();
-    let mut game = in_the_depot(shafts.price + 1);
+    let mut game = in_the_depot();
     let stock = game.rover.spec.mass;
     assert!(game.fit(shafts) && !game.fit(shafts));
-    assert_eq!(game.stores.credit, 1);
     assert!(game.rover.spec.all_driven() && game.rover.spec.mass > stock);
-    let dear = part("hot-motor").unwrap();
-    assert_eq!(game.short_of(dear), dear.price - 1);
-    assert!(!game.fit(dear));
     run(&mut game, IDLE, 1.5);
     assert!(game.take_off(shafts) && !game.take_off(shafts));
-    assert_eq!((game.stores.credit, game.rover.spec.mass), (shafts.price + 1, stock));
+    assert_eq!(game.rover.spec.mass, stock);
     assert!(!game.rover.spec.all_driven());
 }
 
@@ -67,7 +62,7 @@ fn a_part_costs_what_is_in_the_book_and_comes_back_for_the_same() {
 /// carry it off the floor.
 #[test]
 fn quick_hands_can_change_everything_at_once() {
-    let mut game = in_the_depot(50);
+    let mut game = in_the_depot();
     let floor = game.rover.pos.y;
     for _ in 0..6 {
         for p in PARTS {
@@ -81,33 +76,19 @@ fn quick_hands_can_change_everything_at_once() {
         assert!(game.rover.pos.y < floor + 0.25);
     }
     run(&mut game, IDLE, 1.5);
-    assert!(game.parked() && (game.rover.pos.y - floor).abs() < 0.02 && game.stores.credit == 50);
-}
-
-#[test]
-fn word_of_a_part_comes_with_the_pay_that_reaches_it() {
-    let mut game = in_the_depot(3);
-    let said = |game: &Game, pay| game.brought_within_reach(pay).map(|p| p.key);
-    assert_eq!(said(&game, 3), None);
-    game.stores.credit = 6;
-    assert_eq!(said(&game, 3), Some("front-shafts"));
-    assert_eq!(said(&game, 0), None);
-    game.stores.credit = 12;
-    assert!(game.fit(part("front-shafts").unwrap()));
-    assert_eq!(said(&game, 3), Some("balloon-tyres"));
+    assert!(game.parked() && (game.rover.pos.y - floor).abs() < 0.02);
 }
 
 #[test]
 fn nothing_is_fitted_out_on_the_road() {
     let mut game = crate::new_game();
-    game.stores.credit = 50;
     run(&mut game, IDLE, 1.0);
-    assert!(!game.in_bay() && !game.fit(&PARTS[0]) && game.stores.credit == 50);
+    assert!(!game.in_bay() && !game.fit(&PARTS[0]));
 }
 
 #[test]
 fn a_build_is_the_same_machine_after_a_save() {
-    let mut game = in_the_depot(50);
+    let mut game = in_the_depot();
     for p in PARTS {
         assert!(game.fit(p), "{}", p.key);
         run(&mut game, IDLE, 1.0);
@@ -115,19 +96,18 @@ fn a_build_is_the_same_machine_after_a_save() {
     let mut again = crate::new_game();
     again.load(&game.save()).unwrap();
     assert_eq!(again.rover.spec.frame, game.rover.spec.frame);
-    assert_eq!((again.arm.spec.base, again.stores.credit), (game.arm.spec.base, game.stores.credit));
+    assert_eq!(again.arm.spec.base, game.arm.spec.base);
     // And loading an older one into it leaves nothing of this one behind.
     again.load(&crate::new_game().save()).unwrap();
     assert_eq!(again.rover.spec.frame, Default::default());
 }
 
 #[test]
-fn a_part_the_depot_no_longer_keeps_is_paid_back() {
-    let mut save: serde_json::Value = serde_json::from_str(&in_the_depot(3).save()).unwrap();
+fn a_save_with_a_part_the_depot_no_longer_keeps_still_loads() {
+    let mut save: serde_json::Value = serde_json::from_str(&in_the_depot().save()).unwrap();
     save["parts"] = serde_json::json!({ "steam-whistle": 8, "long-rails": 4 });
     let mut game = crate::new_game();
     game.load(&save.to_string()).unwrap();
-    assert_eq!(game.stores.credit, 11);
     assert!(game.parts.has(part("long-rails").unwrap()));
 }
 

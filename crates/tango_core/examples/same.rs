@@ -16,10 +16,9 @@ use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use tango_core::cargo::rack_centre;
 use tango_core::game::Game;
 use tango_core::gesture::Gesture;
-use tango_core::glam::{Quat, Vec2, Vec3};
+use tango_core::glam::{Quat, Vec2};
 use tango_core::people::{self, heading_to};
 use tango_core::rover::Controls;
 use tango_core::world::World;
@@ -69,7 +68,7 @@ fn play(scene: u64) -> Option<(u64, String, Seen)> {
     let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2300.0, 2500.0), 0.0);
     game.clock = (7.0 + dice.roll(14) as f64) * 3600.0;
     game.sail();
-    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world, game.clock);
     let out: Vec<usize> = (0..game.people.len()).filter(|&i| game.people[i].outdoors()).collect();
     if out.is_empty() {
         return None;
@@ -79,21 +78,6 @@ fn play(scene: u64) -> Option<(u64, String, Seen)> {
     let off = Vec2::from_angle(dice.roll(628) as f32 / 100.0) * (2.5 + dice.roll(4) as f32);
     let at = game.people[who].at() + off;
     game.place_rover(at, heading_to(-off));
-    // One time in three it comes with whatever they are waiting for.
-    if let Some(e) = game.errands.iter().find(|e| e.who == who).filter(|_| dice.roll(3) == 0) {
-        let item = e.item;
-        game.items[item].carried = false;
-        game.items[item].pos = rack_centre(&game.rover) + Vec3::Y * 0.1;
-        game.items[item].wake();
-    }
-    // Or has already brought it, and is owed something.
-    if dice.roll(4) == 0 {
-        let clock = game.clock;
-        for e in game.errands.iter_mut().filter(|e| e.who == who) {
-            e.stage = people::Stage::Done;
-            (e.delivered, e.finished) = (Some(clock), Some(clock));
-        }
-    }
     let manner = dice.roll(6);
     if manner == 0 {
         game.rover.rot *= Quat::from_rotation_z(1.7);

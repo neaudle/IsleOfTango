@@ -13,37 +13,33 @@ use tango_core::game::Game;
 use tango_core::glam::{Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::ledger::{Deed, Entry};
-use tango_core::people::Stage;
 use tango_core::world::Look;
 
 struct Told {
     game: Game,
-    lamp: usize,
-    lamp_at: Vec3,
+    tote: usize,
+    tote_at: Vec3,
     tarn: usize,
     shed: usize,
 }
 
-/// A game with some history in it: a thing moved and ridden, a job done,
-/// somebody met, a place found and a hole in Tove's lean-to.
+/// A game with some history in it: a thing moved and ridden, somebody
+/// met, a place found and a hole in Tove's lean-to.
 fn told() -> Told {
     let mut game = Game::in_world(island(), island::START, island::START_HEADING);
-    let lamp = island::tagged(&game.items, "signal-lamp").unwrap();
-    let paint = island::tagged(&game.items, "hull-paint").unwrap();
+    let tote = island::tagged(&game.items, "jetty-tote").unwrap();
+    let box_a = island::tagged(&game.items, "yard-box-a").unwrap();
     let tarn = game.world.place_named("Mirror Tarn").unwrap();
     let at = game.rover.pos + game.rover.forward() * 3.0;
-    let lamp_at = Vec3::new(at.x, game.world.height(at.x, at.z) + game.items[lamp].half.y, at.z);
-    game.items[lamp].pos = lamp_at;
-    game.ledger.rides[lamp] = 123.0;
-    game.errands[island::BELT_ERRAND].stage = Stage::Done;
-    game.errands[island::BELT_ERRAND].finished = Some(game.clock);
+    let tote_at = Vec3::new(at.x, game.world.height(at.x, at.z) + game.items[tote].half.y, at.z);
+    game.items[tote].pos = tote_at;
+    game.ledger.rides[tote] = 123.0;
     game.people[island::KAEDE].met = true;
     let here = game.rover.pos.xz();
     for deed in [
-        Deed::Lifted(lamp),
-        Deed::Handed(island::TOVE, paint),
+        Deed::Lifted(tote),
+        Deed::Handed(island::TOVE, box_a),
         Deed::Found(tarn),
-        Deed::Finished(island::BELT_ERRAND),
         Deed::Met(island::KAEDE),
         Deed::Tipped,
     ] {
@@ -60,21 +56,18 @@ fn told() -> Told {
         .0;
     game.break_wall(shed, 3, 0.3, 20.0).unwrap();
     assert!(game.ledger.entries.iter().any(|e| matches!(e.deed, Deed::Broke(0, _))));
-    Told { game, lamp, lamp_at, tarn, shed }
+    Told { game, tote, tote_at, tarn, shed }
 }
 
 fn same_story(was: &Told, text: &str) {
     let mut later = Game::in_world(island(), island::START, island::START_HEADING);
-    // The outgoing session may have reordered jobs or retired residents.
+    // The outgoing session may have retired residents.
     // Its indices must never decide who inherits this story.
-    later.errands.reverse();
     later.people.clear();
     later.load(text).unwrap();
     assert_eq!(later.ledger.entries, was.game.ledger.entries, "every line still names who and what it did");
-    assert!(later.items[was.lamp].pos.distance(was.lamp_at) < 1e-3, "the lamp is where it was left");
-    assert_eq!(later.ledger.rides[was.lamp], 123.0);
-    assert_eq!(later.errands[island::BELT_ERRAND].stage, Stage::Done);
-    assert_eq!(later.errands[island::PAINT_ERRAND].stage, Stage::Waiting);
+    assert!(later.items[was.tote].pos.distance(was.tote_at) < 1e-3, "the tote is where it was left");
+    assert_eq!(later.ledger.rides[was.tote], 123.0);
     assert!(later.people[island::KAEDE].met && !later.people[island::BRAM].met);
     assert!(later.found[was.tarn].is_none(), "a line in the book is not a visit");
     assert_eq!(later.holes.len(), 1);
@@ -99,10 +92,6 @@ fn a_save_from_an_island_that_counted_differently_keeps_its_story_straight() {
     front(&mut save["items"], json!({"tag": "long-gone", "kind": "Parcel", "pos": [1.0, 2.0, 3.0], "rot": [0.0, 0.0, 0.0, 1.0], "vel": [0.0, 0.0, 0.0], "ang": [0.0, 0.0, 0.0]}));
     front(&mut save["people"], json!({"name": "Nobody", "pos": [0.0, 0.0], "heading": 0.0, "met": true}));
     front(&mut save["places"], json!("Nowhere"));
-    let mut gone = save["errands"][0].clone();
-    gone["key"] = json!("long-gone");
-    gone["stage"] = json!("Done");
-    front(&mut save["errands"], gone);
     // A hole in a shed that has since been pulled down.
     let mut hole = save["holes"][0].clone();
     hole["keeper"] = json!(0);
@@ -126,7 +115,6 @@ fn a_save_from_an_island_that_counted_differently_keeps_its_story_straight() {
                 Deed::Lifted(i) => Deed::Lifted(i + 1),
                 Deed::Handed(p, i) => Deed::Handed(p + 1, i + 1),
                 Deed::Found(p) => Deed::Found(p + 1),
-                Deed::Finished(x) => Deed::Finished(x + 1),
                 Deed::Met(p) => Deed::Met(p + 1),
                 Deed::Broke(h, kmh) => Deed::Broke(h + 1, kmh),
                 Deed::Noticed(p, h) => Deed::Noticed(p + 1, h + 1),
@@ -138,7 +126,7 @@ fn a_save_from_an_island_that_counted_differently_keeps_its_story_straight() {
         .collect();
     // What that island remembered about its strangers.
     let about = |deed| Entry { deed, ..entries[0] };
-    for deed in [Deed::Lifted(0), Deed::Handed(0, 3), Deed::Handed(2, 0), Deed::Found(0), Deed::Finished(0), Deed::Broke(0, 30.0), Deed::Noticed(1, 0)] {
+    for deed in [Deed::Lifted(0), Deed::Handed(0, 3), Deed::Handed(2, 0), Deed::Found(0), Deed::Broke(0, 30.0), Deed::Noticed(1, 0)] {
         shifted.insert(2, about(deed));
     }
     save["ledger"]["entries"] = serde_json::to_value(&shifted).unwrap();
@@ -155,5 +143,4 @@ fn everything_a_save_names_has_a_name_of_its_own() {
     all_differ(game.items.iter().map(|i| i.tag).collect(), "thing");
     all_differ(game.people.iter().map(|p| p.name).collect(), "resident");
     all_differ(game.world.places.iter().map(|p| p.name).collect(), "place");
-    all_differ(game.errands.iter().map(|e| game.items[e.item].tag).collect(), "errand");
 }

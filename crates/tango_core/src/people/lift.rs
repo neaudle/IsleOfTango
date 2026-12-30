@@ -200,7 +200,7 @@ fn decide(people: &mut [Resident], i: usize, truck: &Truck, minute: f32) {
     let p = &people[i];
     let was = p.lift;
     let leg = (p.job.is_none() && p.station.is_none() && !p.riding() && p.basket.is_none())
-        .then(|| match p.bound(minute, None, None) {
+        .then(|| match p.bound(minute, None) {
             Target::Home => p.door,
             Target::Spot(s) => s.at,
         })

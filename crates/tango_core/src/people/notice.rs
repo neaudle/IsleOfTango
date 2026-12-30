@@ -74,7 +74,7 @@ pub(super) fn listen(p: &mut Resident, a: &Around, dt: f32) {
     let knew = p.noticed();
     let far = a.rover.pos.xz().distance(p.at());
     // Whoever is in the middle of something with it need not be told.
-    let with_it = p.lead.is_some() || !p.free();
+    let with_it = !p.free();
     let kept = with_it || (knew && far < KEPT);
     // A look costs a line of sight over the ground. One that is not going
     // anywhere will still be there, or still be hidden, a moment from now.
@@ -95,7 +95,7 @@ pub(super) fn ready(p: &Resident) -> bool {
 
 /// On their own two feet and free to put them somewhere else.
 fn on_foot(p: &Resident) -> bool {
-    p.seat < 0.1 && (p.free() || p.doing == Doing::Carrying || young::afoot(p) || lead::afoot(p) || shopping::afoot(p) || p.doing == Doing::Football)
+    p.seat < 0.1 && (p.free() || p.doing == Doing::Carrying || young::afoot(p) || shopping::afoot(p) || p.doing == Doing::Football)
 }
 
 /// The wagons that are standing about.

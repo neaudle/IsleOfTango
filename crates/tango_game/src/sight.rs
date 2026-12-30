@@ -254,16 +254,16 @@ mod tests {
         // The parcel lying beside the rover, and another fetched from across
         // the yard: one that comes before it in the game's list, then one
         // that comes after. A stack stands the same whichever is on top.
-        for other in ["drive-belt", "fuel-can"] {
+        for other in ["jetty-battery", "yard-box-b"] {
             pack_and_stack(other);
         }
     }
 
     fn pack_and_stack(other: &str) {
         let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2590.4, 2375.65), 0.0);
-        let i = tango_core::island::tagged(&game.items, "hull-paint").unwrap();
+        let i = tango_core::island::tagged(&game.items, "yard-box-a").unwrap();
         let j = tango_core::island::tagged(&game.items, other).unwrap();
-        assert_eq!(i < j, other == "fuel-can", "one of the two stands before the paint and one after");
+        assert_eq!(i < j, other == "yard-box-b", "one of the two stands before the box and one after");
         let across = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
         let front = cargo::rack_centre(&game.rover) + Vec3::new(0.0, 0.065, -0.11);
         game.items[j] = Item::at(ItemKind::Parcel, front, across);
@@ -294,7 +294,7 @@ mod tests {
     #[test]
     fn load_a_wagon_with_the_crane_and_take_it_out_again() {
         let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2590.4, 2375.65), 0.0);
-        let i = tango_core::island::tagged(&game.items, "hull-paint").unwrap();
+        let i = tango_core::island::tagged(&game.items, "yard-box-a").unwrap();
         let w = tango_core::island::tagged(&game.items, "depot-wagon").unwrap();
         // Standing across the rover's nose, with its boards within reach.
         game.items[w] = wagon::standing(&game.world, Vec2::new(2590.75, 2374.9), std::f32::consts::FRAC_PI_2);
@@ -336,10 +336,12 @@ mod tests {
     }
 
     #[test]
-    fn turn_paddle_at_mirror_tarn() {
-        let at = island::PADDLE_AT + Vec2::new(0.0, 0.76);
+    fn turn_a_paddle_at_mirror_tarn() {
+        let lies = Vec2::new(2150.0, 2262.0);
+        let at = lies + Vec2::new(0.0, 0.76);
         let mut game = Game::in_world(Arc::new(World::new(42)), at, 0.0);
-        let i = game.item_of(ItemKind::Paddle).unwrap();
+        let i = tango_core::island::tagged(&game.items, "yard-box-a").unwrap();
+        game.items[i] = Item::on_ground(ItemKind::Paddle, &game.world, lies.x, lies.y, 0.9);
         let onto = |g: &Game| Some(grip_on(&g.arm, &g.rover, &g.items[i]));
         let rack = |g: &Game| above(g, 0.0, 0.13).map(|a| a.point);
         idle(&mut game, 1);
@@ -354,11 +356,6 @@ mod tests {
         // Which way it lies across the rover, however it hangs.
         let axis = |g: &Game| (g.rover.rot.inverse() * (g.items[i].rot * Vec3::Z)).with_y(0.0).normalize();
         let before = axis(&game);
-        let gap = game.arm.gap;
-        game.load(&game.save()).unwrap();
-        assert!((game.arm.gap - gap).abs() < 0.001);
-        idle(&mut game, 1);
-        assert!(before.dot(axis(&game)) > 0.99);
         work(&mut game, 32, -1.0, rack);
         idle(&mut game, 1);
         assert!(game.items[i].ang.length() < 0.2, "paddle still spinning");

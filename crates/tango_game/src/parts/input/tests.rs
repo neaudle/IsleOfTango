@@ -75,6 +75,13 @@ fn standing(aboard: bool) -> App {
 fn hold_tab_to_pass_time_on_land_and_aboard() {
     for aboard in [false, true] {
         let mut app = standing(aboard);
+        if !aboard {
+            // Out of the way, where nobody comes over and stops it.
+            let game = &mut app.world_mut().resource_mut::<Play>().game;
+            let at = game.world.places[game.world.place_named("Halfway Hut").unwrap()].pos;
+            game.place_rover(at, 0.0);
+            for _ in 0..90 { app.update(); }
+        }
         let start = play(&app).game.clock;
         for _ in 0..120 { hold(&mut app, &[KeyCode::Tab]); }
         let game = &play(&app).game;
@@ -84,7 +91,7 @@ fn hold_tab_to_pass_time_on_land_and_aboard() {
         // Let go, it is over, and nothing opens.
         tap(&mut app, &[]);
         tap(&mut app, &[]);
-        assert!(play(&app).wait.going.is_none());
+        assert!(play(&app).wait.going.is_none(), "aboard={aboard}: {:?}", play(&app).banner);
         let start = play(&app).game.clock;
         for _ in 0..30 { app.update(); }
         assert!((play(&app).game.clock - start - 15.0).abs() < 1.0);

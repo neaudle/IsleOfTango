@@ -138,7 +138,7 @@ impl Game {
             let end = length(&ground.runnel);
             self.spring = Spring { choked: false, tail: ground.gap_at(), front: end, warmth: 1.0, warmed: Some(self.clock), at: self.clock };
             self.spring.tell(&world);
-            crate::people::settle(&mut self.people, &self.errands, &world, self.clock);
+            crate::people::settle(&mut self.people, &world, self.clock);
         }
         Some(())
     }

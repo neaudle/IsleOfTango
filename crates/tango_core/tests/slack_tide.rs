@@ -15,7 +15,7 @@ fn it_fills_up_after_the_fire_and_empties_before_midnight() {
     let mut game = crate::new_game();
     let house = taproom::find(&game.world).expect("Saltgrass has a pub");
     game.clock = 2.0 * DAY + 19.7 * 3600.0;
-    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world, game.clock);
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     assert!(!game.people.iter().any(|p| p.out_for_the_evening()), "nobody before their time");
     let mut went_home = 0;
@@ -58,7 +58,7 @@ fn it_fills_up_after_the_fire_and_empties_before_midnight() {
 fn a_save_from_the_middle_of_the_evening_puts_everybody_back_in_their_seats() {
     let mut game = crate::new_game();
     game.clock = 2.0 * DAY + 21.5 * 3600.0;
-    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world, game.clock);
     let count = |game: &Game| game.people.iter().filter(|p| p.out_for_the_evening()).count();
     let was = count(&game);
     let mut back = crate::new_game();

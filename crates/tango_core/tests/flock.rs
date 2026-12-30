@@ -21,7 +21,7 @@ use tango_core::rover::Controls;
 fn game_at(at: Vec2, heading: f32, hour: f64) -> Game {
     let mut game = Game::in_world(island(), at, heading);
     game.clock = 3.0 * 86_400.0 + hour * 3600.0;
-    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world, game.clock);
     let minute = game.minute_of_day();
     game.flock.as_mut().unwrap().settle(&game.world, minute);
     game
@@ -43,8 +43,8 @@ fn pass(game: &mut Game, until_hour: f64, mut each: impl FnMut(&Game)) -> Vec<Ev
     let end = (game.clock / 86_400.0).floor() * 86_400.0 + until_hour * 3600.0;
     while game.clock < end {
         game.clock += dt as f64 * 30.0;
-        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[] };
-        people::step(&mut game.people, &mut game.errands, around, dt, &mut events);
+        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0 };
+        people::step(&mut game.people, around, dt, &mut events);
         let minute = game.minute_of_day();
         let mut flock = game.flock.take().unwrap();
         flock.step(&game.world, &mut [&mut game.rover], &game.people, minute, dt, &mut events);

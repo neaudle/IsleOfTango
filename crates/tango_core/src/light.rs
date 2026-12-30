@@ -3,8 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The light on Tern Holm and the clock that says when to go over to it.
-//! It burns the oil that comes by `island/runs/oil.rs`, from dusk to
-//! daylight and whenever fog shuts the bay in.
+//! It burns from dusk to daylight and whenever fog shuts the bay in.
 
 use crate::game::{DUSK, Game};
 use crate::inspect::{Card, cap, who};
@@ -24,8 +23,7 @@ fn hour(t: f64) -> String {
 impl Game {
     /// Is there a flame in it just now?
     pub fn light_burns(&self) -> bool {
-        let oil = self.world.place_named(island::HOLM).is_some() && self.runs.all.get(island::OIL_RUN).is_some_and(|r| r.store > 0.0);
-        oil && (self.light_at(island::LIGHT) < DUSK || self.sky_at(island::LIGHT).fog > 0.45)
+        self.world.place_named(island::HOLM).is_some() && (self.light_at(island::LIGHT) < DUSK || self.sky_at(island::LIGHT).fog > 0.45)
     }
 
     /// Whether the road over the sands is out of the water.
@@ -58,18 +56,7 @@ pub(crate) fn clock_card(game: &Game, card: &mut Card) {
 pub(crate) fn tower_card(game: &Game, card: &mut Card) {
     card.title = format!("The light on {}", island::HOLM);
     card.kind = "A stone tower with an oil lamp in the top of it".into();
-    let Some(run) = game.runs.all.get(island::OIL_RUN) else { return };
-    let oil = game.store_line(island::OIL_RUN);
-    card.now.push(match (game.light_burns(), run.store > 0.0) {
-        (true, _) => format!("Burning. The oil: {}", oil.to_lowercase()),
-        (_, true) => format!("Trimmed and ready for dusk. The oil: {}", oil.to_lowercase()),
-        _ => "Dark. There is no oil for it.".into(),
-    });
-    if game.aboard(run.item) && run.packed {
-        card.now.push("You have a drum of it with you.".into());
-    } else if run.packed && !game.run_taken(run) {
-        card.now.push(format!("A drum of it is waiting, {}.", run.route.pick));
-    }
+    card.now.push(if game.light_burns() { "Burning.".into() } else { "Trimmed and ready for dusk.".into() });
     card.now.push(game.strand_line());
-    card.about.push(format!("{} keeps it. Three nights to a drum, and it shows right across the bay.", cap(&who(game, island::VIGDIS))));
+    card.about.push(format!("{} keeps it, and it shows right across the bay.", cap(&who(game, island::VIGDIS))));
 }

@@ -2,8 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The island's painted pictures. The job boards and what people say to
-//! one another use the same ones, so learning either teaches the other.
+//! The island's painted pictures, for what people say to one another.
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Icon {
@@ -13,8 +12,6 @@ pub enum Icon {
     Sheep,
     Fish,
     Flame,
-    Grain,
-    Wool,
     /// The player's rover, on its wheels and off them.
     Rover,
     Over,
@@ -25,8 +22,6 @@ pub enum Icon {
     Parcel,
     Boat,
     Lamp,
-    /// The lighthouse on the holm.
-    Light,
     Bolt,
     Hut,
     Peak,
@@ -40,5 +35,4 @@ pub enum Icon {
     Mug,
     /// The end of a sawn log over a plank.
     Timber,
-    Loaf,
 }

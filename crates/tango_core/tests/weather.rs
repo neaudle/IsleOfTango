@@ -7,9 +7,8 @@
 
 use crate::shared_island as island;
 use std::sync::Arc;
-use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::game::{DUSK, Game};
-use tango_core::glam::{Vec2, Vec3};
+use tango_core::glam::Vec2;
 use tango_core::island;
 use tango_core::people::Doing;
 use tango_core::rover::Controls;
@@ -162,7 +161,7 @@ fn fog_at_noon_lights_the_lamps() {
 }
 
 #[test]
-fn a_shower_sends_people_in_but_not_the_fisherman_and_a_parcel_brings_them_out() {
+fn a_shower_sends_people_in_but_not_the_fisherman() {
     let mut game = Game::in_world(island(), Vec2::new(2300.0, 2500.0), 0.0);
     game.force_sky(Some(Sky::FAIR));
     let who = |game: &Game, name: &str| game.people.iter().position(|p| p.name == name).unwrap();
@@ -180,35 +179,12 @@ fn a_shower_sends_people_in_but_not_the_fisherman_and_a_parcel_brings_them_out()
     assert_eq!(game.people[tove].doing, Doing::Indoors, "Tove is still out after {seconds} s of rain");
     assert!(seconds > 3.0, "she was indoors at once: nobody saw her go");
     assert!(game.people[ibuki].outdoors(), "Ibuki packed up for a shower");
-    // Her paint turns up outside in the wet: she comes out for it.
-    let errand = game.errands.iter().position(|e| e.who == tove).unwrap();
-    let item = game.errands[errand].item;
-    let door = game.people[tove].door;
-    // On the path, clear of the yard wall.
-    game.place_rover(door + Vec2::new(2.4, -1.2), 0.0);
-    let pos = cargo::rack_centre(&game.rover) + Vec3::Y * 0.08;
-    game.items[item] = Item::at(ItemKind::Parcel, pos, game.rover.rot);
-    let held = Controls { handbrake: true, ..IDLE };
-    let mut seconds = 0.0;
-    while game.people[tove].carrying.is_none() && seconds < 40.0 {
-        run(&mut game, held, 0.5);
-        seconds += 0.5;
-    }
-    assert!(
-        game.people[tove].carrying.is_some(),
-        "she left her parcel on the rack in the rain: {:?}, she is at {:?}, the rover at {:?}, the parcel at {:?}, stage {:?}",
-        game.people[tove].doing,
-        game.people[tove].pos,
-        game.rover.pos,
-        game.items[item].pos,
-        game.errands[errand].stage
-    );
-    // The sky clears and she is back at the hull.
+    // The sky clears and she is back where she was.
     game.force_sky(Some(Sky::FAIR));
     let mut seconds = 0.0;
     while game.people[tove].at().distance(bench_spot) > 6.0 && seconds < 120.0 {
-        run(&mut game, held, 1.0);
+        run(&mut game, IDLE, 1.0);
         seconds += 1.0;
     }
-    assert!(game.people[tove].outdoors() && game.people[tove].at().distance(bench_spot) <= 6.0, "Tove never went back to the skiff: {:?}", game.people[tove].doing);
+    assert!(game.people[tove].outdoors() && game.people[tove].at().distance(bench_spot) <= 6.0, "Tove never went back to it: {:?}", game.people[tove].doing);
 }

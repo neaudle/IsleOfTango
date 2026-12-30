@@ -2,12 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Fetching and carrying: taking the thing somebody was waiting for off a
+//! Fetching and carrying: taking a thing somebody has a use for off a
 //! rack, off a shelf or out of a claw, and putting it where it goes.
 
 use super::*;
 use crate::wagon;
-use crate::game::events::PeopleEvent::{Finished, Handed};
+use crate::game::events::PeopleEvent::Handed;
 
 /// Where a chore puts a thing: set down on a shelf, standing at `stand` to
 /// do it, and left lying like `lie`.
@@ -25,19 +25,6 @@ pub struct Chore {
     pub who: usize,
     pub item: usize,
     pub to: Put,
-}
-
-/// What somebody has gone to fetch or has in their hands.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(super) enum Job {
-    Errand(usize),
-    Chore(Chore),
-}
-
-impl Errand {
-    fn wanted_by(&self, who: usize) -> bool {
-        self.who == who && self.stage == Stage::Waiting
-    }
 }
 
 /// On the rover, in its claw, or in the wagon on its hook.
@@ -71,53 +58,44 @@ fn range(item: usize, a: &Around) -> f32 {
 }
 
 /// Something of theirs near enough to go and get.
-pub(super) fn in_reach(p: &Resident, me: usize, errands: &[Errand], a: &Around) -> Option<Job> {
-    let errand = errands.iter().position(|e| e.wanted_by(me) && within_reach(p, e.item, a, range(e.item, a))).map(Job::Errand);
-    errand.or_else(|| a.chores.iter().copied().find(|c| c.who == me && within_reach(p, c.item, a, range(c.item, a))).map(Job::Chore))
+pub(super) fn in_reach(p: &Resident, me: usize, a: &Around) -> Option<Chore> {
+    a.chores.iter().copied().find(|c| c.who == me && within_reach(p, c.item, a, range(c.item, a)))
 }
 
 /// Something of theirs is on the rover, or in its claw.
-pub(super) fn aboard(me: usize, errands: &[Errand], a: &Around) -> bool {
-    errands.iter().any(|e| e.wanted_by(me) && riding(e.item, a)) || a.chores.iter().any(|c| c.who == me && riding(c.item, a))
+pub(super) fn aboard(me: usize, a: &Around) -> bool {
+    a.chores.iter().any(|c| c.who == me && riding(c.item, a))
 }
 
 /// A chore follows the thing: where it goes can change under them.
 pub(super) fn follow(p: &mut Resident, me: usize, chores: &[Chore]) {
-    let Some(Job::Chore(old)) = p.job else { return };
+    let Some(old) = p.job else { return };
     let new = chores.iter().copied().find(|c| c.who == me && c.item == old.item);
     // A hand's breadth off its shelf the thing already counts as put away.
     // That is no reason to leave it hanging there.
     if new.is_none() && matches!(p.doing, Doing::Setting(_)) {
         return;
     }
-    p.job = new.map(Job::Chore);
+    p.job = new;
     if new.is_some_and(|new| new.to != old.to) {
         p.path.clear();
     }
 }
 
 /// One step of it. Returns how far down they are.
-pub(super) fn step(p: &mut Resident, me: usize, errands: &mut [Errand], a: &mut Around, dt: f32, events: &mut Vec<Event>) -> f32 {
+pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events: &mut Vec<Event>) -> f32 {
     match p.doing {
-        Doing::Fetching => fetch(p, me, errands, a, dt),
-        Doing::Lifting(t) => return lift(p, me, errands, a, t, dt, events),
-        Doing::Carrying => take(p, errands, a, dt),
-        Doing::Setting(t) => return set_down(p, errands, a, t, dt, events),
+        Doing::Fetching => fetch(p, a, dt),
+        Doing::Lifting(t) => return lift(p, me, a, t, dt, events),
+        Doing::Carrying => take(p, a, dt),
+        Doing::Setting(t) => return set_down(p, a, t, dt),
         _ => {}
     }
     0.0
 }
 
-/// The thing they are after.
-fn waiting_for(p: &Resident, me: usize, errands: &[Errand]) -> Option<usize> {
-    match p.job? {
-        Job::Errand(e) => errands[e].wanted_by(me).then_some(errands[e].item),
-        Job::Chore(c) => Some(c.item),
-    }
-}
-
-fn fetch(p: &mut Resident, me: usize, errands: &[Errand], a: &Around, dt: f32) {
-    match waiting_for(p, me, errands) {
+fn fetch(p: &mut Resident, a: &Around, dt: f32) {
+    match p.after() {
         Some(item) if within_reach(p, item, a, range(item, a) + FOLLOW) => {
             let at = a.items[item].pos.xz();
             // There may be a wall between them and it, with a door in it.
@@ -157,14 +135,14 @@ fn give_up(p: &mut Resident) {
     p.doing = Doing::Pause(0.0);
 }
 
-fn lift(p: &mut Resident, me: usize, errands: &mut [Errand], a: &mut Around, t: f32, dt: f32, events: &mut Vec<Event>) -> f32 {
+fn lift(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &mut Vec<Event>) -> f32 {
     let near = |item: usize| !a.items[item].carried && a.items[item].pos.xz().distance(p.at()) < 1.05;
-    let Some(item) = waiting_for(p, me, errands).filter(|&item| near(item)) else {
+    let Some(item) = p.after().filter(|&item| near(item)) else {
         give_up(p);
         return 0.0;
     };
-    // Off the player's rack, or their own errand: worth telling.
-    let told = matches!(p.job, Some(Job::Errand(_))) || riding(item, a);
+    // Off the player's rack: worth telling.
+    let told = riding(item, a);
     let it = &mut a.items[item];
     p.speed = 0.0;
     p.turn(heading_to(it.pos.xz() - p.at()), dt);
@@ -190,15 +168,11 @@ fn lift(p: &mut Resident, me: usize, errands: &mut [Errand], a: &mut Around, t: 
     crouch
 }
 
-fn take(p: &mut Resident, errands: &[Errand], a: &Around, dt: f32) {
+fn take(p: &mut Resident, a: &Around, dt: f32) {
     // Where to stand, and what to face, to set it down.
-    let (stand, towards) = match p.job {
-        Some(Job::Errand(e)) => (errands[e].stand, errands[e].bench.xz()),
-        Some(Job::Chore(Chore { to: Put { at, stand, .. }, .. })) => (stand, at.xz()),
-        None => {
-            p.doing = Doing::Walking;
-            return;
-        }
+    let Some(Chore { to: Put { at, stand, .. }, .. }) = p.job else {
+        p.doing = Doing::Walking;
+        return;
     };
     if p.path.last().is_none_or(|end| end.distance(stand) > 0.3) {
         p.path = path(a.world, p.at(), stand, p.radius());
@@ -207,26 +181,22 @@ fn take(p: &mut Resident, errands: &[Errand], a: &Around, dt: f32) {
     if p.walk(a.world, p.path[0], p.corner(a.world), dt) {
         if !last {
             p.path.remove(0);
-        } else if p.turn(heading_to(towards - p.at()), dt).abs() < 0.15 {
+        } else if p.turn(heading_to(at.xz() - p.at()), dt).abs() < 0.15 {
             p.doing = Doing::Setting(0.0);
         }
     }
 }
 
-fn set_down(p: &mut Resident, errands: &mut [Errand], a: &mut Around, t: f32, dt: f32, events: &mut Vec<Event>) -> f32 {
+fn set_down(p: &mut Resident, a: &mut Around, t: f32, dt: f32) -> f32 {
     let Some(item) = p.carrying else {
         p.doing = Doing::Walking;
         return 0.0;
     };
     // Where it ends up and which way it lies there.
-    let (bench, lie) = match p.job {
-        Some(Job::Errand(e)) => (errands[e].bench, Quat::from_rotation_y(-errands[e].bench_yaw)),
-        Some(Job::Chore(Chore { to: Put { at, lie, .. }, .. })) => (at, lie),
-        None => {
-            p.doing = Doing::Carrying;
-            p.path.clear();
-            return 0.0;
-        }
+    let Some(Chore { to: Put { at: bench, lie, .. }, .. }) = p.job else {
+        p.doing = Doing::Carrying;
+        p.path.clear();
+        return 0.0;
     };
     let crouch = p.stoop(bench.y);
     p.doing = Doing::Setting(t + dt);
@@ -238,23 +208,8 @@ fn set_down(p: &mut Resident, errands: &mut [Errand], a: &mut Around, t: f32, dt
         it.pos = bench;
         it.rot = lie;
         p.carrying = None;
-        match p.job.take() {
-            Some(Job::Errand(e)) => {
-                let errand = &mut errands[e];
-                errand.delivered.get_or_insert(a.clock);
-                errand.known = true;
-                if errand.work > 0.0 {
-                    errand.stage = Stage::Working;
-                } else {
-                    // It only had to come home.
-                    errand.stage = Stage::Done;
-                    errand.finished = Some(a.clock);
-                    events.push(Event::People(Finished(e)));
-                }
-                p.doing = Doing::Thanking(0.0);
-            }
-            _ => p.doing = Doing::Pause(0.9),
-        }
+        p.job = None;
+        p.doing = Doing::Pause(0.9);
     }
     crouch
 }

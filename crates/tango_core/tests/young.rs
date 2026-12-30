@@ -48,7 +48,7 @@ fn until(game: &mut Game, input: Controls, seconds: f32, who: usize, want: impl 
 fn road(offset: Vec2) -> Game {
     let world = Arc::new(World::bench(Surface::Asphalt, 0.0, 0.0));
     let mut game = Game::in_world(world, START, 0.0);
-    let (people, _) = island::people(&crate::shared_island());
+    let people = island::people(&crate::shared_island());
     let mut p = people.into_iter().find(|p| p.name == "Yrsa").unwrap();
     let at = START + offset;
     p.door = at + Vec2::new(60.0, 0.0);
@@ -156,7 +156,7 @@ fn on_saltgrass_she_finds_the_rover_in_the_yard_and_leaves_it_a_googly_eye() {
 fn a_street_full_of_children_crowds_round_the_lens_and_scatters() {
     let mut game = crate::new_game();
     game.clock = 5.0 * 86_400.0 + 17.7 * 3600.0;
-    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world, game.clock);
     let gang = ["Pim", "Tuva", "Lalla"].map(|n| game.people.iter().position(|p| p.name == n).unwrap());
     let mid = gang.iter().map(|&i| game.people[i].at()).sum::<Vec2>() / 3.0;
     assert!(gang.iter().all(|&i| game.people[i].young && game.people[i].at().distance(mid) < 3.0), "they are not together");
@@ -191,7 +191,7 @@ fn a_street_full_of_children_crowds_round_the_lens_and_scatters() {
 #[test]
 fn where_she_stands_about_is_dry_open_ground() {
     let world = crate::shared_island();
-    let (people, _) = island::people(&world);
+    let people = island::people(&world);
     let p = people.iter().find(|p| p.name == "Yrsa").unwrap();
     for (_, plan) in &p.day {
         let Plan::Round { spots, .. } = plan else { continue };

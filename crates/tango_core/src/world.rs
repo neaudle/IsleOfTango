@@ -14,7 +14,7 @@ use crate::noise::{fbm, mix, noise, rand01, smoothstep};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::cell::OnceCell;
 use std::sync::{Arc, OnceLock};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use serde::{Deserialize, Serialize};
 
 pub mod cover;
@@ -492,8 +492,6 @@ pub enum Look {
     Cairn,
     Charger,
     JettyCharger,
-    /// A skiff hauled out on trestles.
-    Skiff,
     /// A radio relay mast.
     Relay,
     /// A boulder or a rib of bedrock standing out of the turf.
@@ -550,8 +548,6 @@ pub enum Look {
     Pile,
     /// A boat lying to a mooring off the jetty.
     Boat,
-    /// A board with a card pinned up for every load that wants carrying.
-    JobBoard,
     /// A board beside a bridge that is wanted, `tint` being which.
     Works,
     /// The whale on Wrack Sands: a foot of its jaw, or with `tint` 1 the
@@ -561,9 +557,6 @@ pub enum Look {
     GoalPost,
     /// A table of vegetables under a bit of roof, `tint` being which side.
     Stall,
-    /// What a regular load fills, `tint` being which run: a drying rack, a
-    /// wool bin, a trough.
-    Store,
     /// Half an oil drum that a settlement's evening fire is lit in.
     Brazier,
     /// A staff standing in a burn just below a ford, banded every ten
@@ -724,7 +717,6 @@ pub struct World {
     pub deck: Option<Arc<Deck>>,
     /// The skiff has gone from its trestles on the green: it is in the
     /// water, and whoever keeps the boat says where (see `skiff`).
-    skiff_away: Arc<AtomicBool>,
     /// How high the sea stands (see `tide`): never above 0.
     tide: Arc<AtomicU32>,
     /// Where wheels and feet have pressed the ground.
@@ -802,7 +794,6 @@ impl World {
             dry: layout.pads.iter().chain(&layout.kept).copied().collect(),
             bench: None,
             deck: None,
-            skiff_away: Arc::default(),
             tide: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
@@ -904,7 +895,6 @@ impl World {
             dry: Vec::new(),
             bench: Some((surface, grade_x, grade_z)),
             deck: None,
-            skiff_away: Arc::default(),
             tide: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
@@ -920,7 +910,6 @@ impl World {
         World {
             marks: Arc::default(),
             tide: Arc::default(),
-            skiff_away: Arc::default(),
             deck: self.deck.as_ref().map(|d| Arc::new(Deck::new(d.west, d.east, d.height))),
             burns: self.burns.iter().map(|b| Burn { spate: Arc::default(), ..b.clone() }).collect(),
             spring: self.spring.as_ref().map(|s| Arc::new(s.apart())),
@@ -1062,8 +1051,7 @@ impl World {
     pub fn solids_near(&self, x: f32, z: f32) -> impl Iterator<Item = &Obstacle> {
         let cx = ((x / HASH_CELL) as usize).min(HW - 1);
         let cz = ((z / HASH_CELL) as usize).min(HD - 1);
-        let away = self.skiff_away();
-        self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize]).filter(move |o| !(away && o.look == Look::Skiff) && !o.hollow()).chain(self.spans.iter().flat_map(move |s| s.solids(x, z)))
+        self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize]).filter(|o| !o.hollow()).chain(self.spans.iter().flat_map(move |s| s.solids(x, z)))
     }
 
     /// Is this spot under a house, or within `margin` of its walls? Nothing
@@ -1074,16 +1062,6 @@ impl World {
             let at = o.to_local(Vec3::new(x, o.centre.y, z));
             at.x.abs() < o.half.x + margin && at.z.abs() < o.half.z + margin
         })
-    }
-
-    /// Has the skiff gone from the green? Then nothing stands there to run into.
-    pub fn skiff_away(&self) -> bool {
-        self.skiff_away.load(Ordering::Relaxed)
-    }
-
-    /// Whoever keeps the boat says whether it is still up on its trestles.
-    pub fn set_skiff_away(&self, away: bool) {
-        self.skiff_away.store(away, Ordering::Relaxed);
     }
 
     fn road_hits(&self, x: f32, z: f32, land: f32, out: &mut [Option<RoadHit>; 3]) {

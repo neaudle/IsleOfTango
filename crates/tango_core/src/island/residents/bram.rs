@@ -21,9 +21,9 @@ pub(super) fn resident(world: &World) -> Resident {
     // The engine, the fleece crate and back to the engine.
     let engine_at = shed_door() + FOLD_SOUTH * 3.3 - FOLD_ALONG * 0.6;
     let wool = vec![
-        Spot { at: engine_at - FOLD_ALONG * 0.95, face: heading_to(FOLD_ALONG), act: Act::Tinker },
+        Spot { at: engine_at - FOLD_ALONG * 0.95, face: heading_to(FOLD_ALONG), act: Act::Listen },
         Spot { at: fleece_box(world).xz() - FOLD_ALONG * 0.95, face: heading_to(FOLD_ALONG), act: Act::Sort },
-        Spot { at: engine_at - FOLD_ALONG * 0.95, face: heading_to(FOLD_ALONG), act: Act::Tinker },
+        Spot { at: engine_at - FOLD_ALONG * 0.95, face: heading_to(FOLD_ALONG), act: Act::Listen },
     ];
     Resident::new(
         "Bram",
@@ -38,7 +38,6 @@ pub(super) fn resident(world: &World) -> Resident {
 
 pub(super) fn work_line(act: Act, _: Vec2, _: bool) -> Option<&'static str> {
     Some(match act {
-        Act::Tinker => "at the carding engine",
         Act::Listen => "listening to the carding engine run",
         Act::Sort => "sorting fleece",
         _ => return None,

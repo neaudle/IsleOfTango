@@ -150,7 +150,7 @@ impl Game {
             let fresh = room.iter().filter(|&&k| !n.known_to(k)).count() as f32;
             for &i in room.iter().filter(|&&i| n.known_to(i)) {
                 // It is best from whoever it happened to.
-                let own = if party(self, &n.entry.deed) == Some(i) { 4.0 } else { 0.0 };
+                let own = if party(&n.entry.deed) == Some(i) { 4.0 } else { 0.0 };
                 let worth = fresh + own + 3.0 * (1.0 - age as f32) + draw(i, 1, self.clock, 32);
                 if fresh > 0.0 && best.is_none_or(|(w, ..)| worth > w) {
                     best = Some((worth, i, what));
@@ -272,7 +272,7 @@ mod tests {
     fn pub_at(hour: f64) -> (Game, usize) {
         let mut game = Game::new(42);
         game.clock = 2.0 * DAY + hour * 3600.0;
-        people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+        people::settle(&mut game.people, &game.world, game.clock);
         game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
         let house = taproom::find(&game.world).expect("Saltgrass has a pub");
         (game, house)

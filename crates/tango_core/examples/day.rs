@@ -20,7 +20,7 @@ fn main() {
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     game.clock = 5.0 * 3600.0;
     game.sail();
-    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world, game.clock);
     let fires: Vec<Vec2> = game.world.obstacles.iter().filter(|o| o.look == Look::Brazier).map(|o| o.centre.xz()).collect();
     for f in &fires {
         println!("fire at {f}");
@@ -38,8 +38,8 @@ fn main() {
         game.clock += dt as f64 * 30.0;
         game.sail();
         game.step_truck(&Default::default(), dt);
-        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[] };
-        people::step(&mut game.people, &mut game.errands, around, dt, &mut events);
+        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0 };
+        people::step(&mut game.people, around, dt, &mut events);
         let at = format!("{:02}:{:02}", (game.clock / 3600.0) as u32, (game.clock / 60.0) as u32 % 60);
         for (i, p) in game.people.iter().enumerate() {
             let talk = p.talk.map(|t| t.with);

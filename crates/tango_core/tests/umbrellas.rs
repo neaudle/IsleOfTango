@@ -25,7 +25,7 @@ fn day(hour: f64, sky: Sky) -> Game {
     let mut game = crate::new_game();
     game.force_sky(Some(sky));
     game.clock = 5.0 * 86_400.0 + hour * 3600.0;
-    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world, game.clock);
     game
 }
 
@@ -101,7 +101,7 @@ fn rain_has_them_out_and_everybody_else_in() {
             }
         }
         game.clock += 1.5 * 3600.0;
-        people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+        people::settle(&mut game.people, &game.world, game.clock);
     }
     println!("out with one: {out:?}");
     assert!(out.len() >= 4, "only {out:?}");

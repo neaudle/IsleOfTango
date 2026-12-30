@@ -25,8 +25,6 @@ const SECTIONS: &[(&str, Section)] = &[
     ("arm", arm),
     ("cargo", cargo),
     ("drift", drift),
-    ("drops", drops),
-    ("errands", errands),
     ("face", face),
     ("ferry", ferry),
     ("flock", flock),
@@ -38,10 +36,9 @@ const SECTIONS: &[(&str, Section)] = &[
     ("pad", pad),
     ("map", map),
     ("people", people),
-    ("runs", runs),
     ("signposted", signposted),
     ("sky", sky),
-    ("stores", stores),
+    ("parts", parts),
     ("truck", truck),
     ("cinema", cinema),
     ("wagon", wagon),
@@ -72,11 +69,11 @@ fn map(play: &Play) -> Value {
     json!({"centre": play.chart.centre.to_array(), "across_m": play.chart.across, "owed": play.chart.owed, "flag": play.way.as_ref().map(|w| json!({"at": w.flag.to_array(), "left_m": w.left(), "ferry": w.ferry}))})
 }
 
-/// The stores book.
-fn stores(play: &Play) -> Value {
+/// What is fitted.
+fn parts(play: &Play) -> Value {
     let game = &play.game;
     let fitted: Vec<_> = tango_core::kit::PARTS.iter().filter(|p| game.parts.has(p)).map(|p| p.key).collect();
-    json!({"credit": game.stores.credit, "fitted": fitted, "in_bay": game.in_bay(), "kg": game.rover.spec.mass})
+    json!({"fitted": fitted, "in_bay": game.in_bay(), "kg": game.rover.spec.mass})
 }
 
 pub fn state(play: &Play) -> Value {
@@ -238,14 +235,6 @@ fn face(play: &Play) -> Value {
     })
 }
 
-fn errands(play: &Play) -> Value {
-    let game = &play.game;
-    game.errands
-        .iter()
-        .map(|e| json!({"for": game.people[e.who].name, "what": e.what, "found": e.find, "known": e.known, "stage": format!("{:?}", e.stage), "progress": e.progress}))
-        .collect()
-}
-
 fn truck(play: &Play) -> Value {
     let game = &play.game;
     json!(game.truck.as_ref().map(|t| json!({
@@ -254,29 +243,6 @@ fn truck(play: &Play) -> Value {
         "rope": t.rope.map(|r| json!({"nose": r.nose, "newtons": r.tension})),
         "seats": t.seats.iter().map(|s| s.map(|i| game.people[i].name)).collect::<Vec<_>>(), "metres_away": t.pos.distance(game.rover.pos),
     })))
-}
-
-fn runs(play: &Play) -> Value {
-    let game = &play.game;
-    game.runs
-        .all
-        .iter()
-        .map(|r| {
-            json!({
-                "load": r.route.load, "from": game.people[r.route.from].name, "to": game.people[r.route.to].name,
-                "card_up": r.packed, "aboard": game.aboard(r.item), "left": r.store, "brought": r.trips,
-                "position": game.items[r.item].pos.to_array(),
-            })
-        })
-        .collect()
-}
-
-fn drops(play: &Play) -> Value {
-    let game = &play.game;
-    game.drops()
-        .iter()
-        .map(|d| json!({"load": d.what, "for": game.people[d.who].name, "mat": d.at.to_array(), "want": format!("{:?}", game.want(d))}))
-        .collect()
 }
 
 fn flock(play: &Play) -> Value {

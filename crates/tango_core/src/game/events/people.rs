@@ -19,8 +19,6 @@ pub enum PeopleEvent {
     Floored(usize),
     /// A resident tipped the rover back onto its wheels.
     Righted(usize),
-    /// The work an errand was holding up is finished.
-    Finished(usize),
     /// The rover hailed a resident, who answered it: who, how.
     Answered(usize, Answer),
     /// A resident fixed a keepsake of theirs to the rover: who.
@@ -29,12 +27,8 @@ pub enum PeopleEvent {
     Charged(usize),
     /// A resident pushed the rover out of where it was spinning its wheels: who.
     Pushed(usize),
-    /// A resident got their boat off the green and into the water: who.
-    Launched(usize),
     /// A child got down in front of the rover's lens for a good look: who.
     Peered(usize),
-    /// A resident walked the rover to a place of theirs and is showing it: who, where.
-    Showed(usize, usize),
 }
 
 impl PeopleEvent {
@@ -42,7 +36,6 @@ impl PeopleEvent {
         let here = game.rover.pos.xz();
         let person_at = |p: usize| game.people[p].pos.xz();
         Some(match self {
-            Self::Finished(e) => (Deed::Finished(e), person_at(game.errands[e].who)),
             Self::Met(p) => (Deed::Met(p), person_at(p)),
             Self::Bumped(p) => (Deed::Bumped(p), person_at(p)),
             Self::Floored(p) => (Deed::Floored(p), person_at(p)),
@@ -51,12 +44,9 @@ impl PeopleEvent {
                 Some(i) => (Deed::Pointed(p, i), person_at(p)),
                 None => return None,
             },
-            Self::Gifted(p) if game.wear.latest_from(p) == Some(crate::wear::Keepsake::DeckMat) => (Deed::Matted(p), here),
             Self::Gifted(p) => (Deed::Gifted(p), here),
             Self::Charged(p) => (Deed::Charged(p), here),
             Self::Pushed(p) => (Deed::Pushed(p), here),
-            Self::Launched(p) => (Deed::Launched(p), person_at(p)),
-            Self::Showed(p, place) => (Deed::Showed(p, place), here),
             Self::Peered(p) => (Deed::Peered(p), here),
             Self::Answered(p, Answer::Post(place)) => (Deed::Directed(p, place), person_at(p)),
             Self::Handed(..) | Self::Answered(..) => return None,

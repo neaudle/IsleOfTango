@@ -19,7 +19,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             (hm(7.0, 30.0), 45.0, home.chores(&[Look::Woodpile, Look::Tank, Look::Line])),
             (hm(11.0, 20.0), 60.0, vec![home.step(1.0, "watching the road for anybody in trouble")]),
             (hm(13.0, 10.0), 45.0, home.chores(&[Look::Tank, Look::Woodpile])),
-            (hm(16.0, 0.0), 50.0, vec![board(Town::Stavewick, 0.5)]),
+            (hm(16.0, 0.0), 50.0, vec![yard(Town::Stavewick, 0.5)]),
             (hm(17.0, 30.0), 60.0, vec![fire(world, Town::Stavewick, 4)]),
             indoors(hm(21.0, 10.0)),
         ],

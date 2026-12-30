@@ -28,7 +28,7 @@ fn morning(at: Vec2, heading: f32, hour: f64) -> Game {
     let mut game = Game::in_world(island(), at, heading);
     game.force_sky(Some(Sky::FAIR));
     game.clock = 4.0 * DAY + hour * 3600.0;
-    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world, game.clock);
     for _ in 0..3 {
         game.tick(&IDLE, 1.0 / 60.0);
     }
@@ -260,7 +260,7 @@ fn a_day_passes_and_the_sea_keeps_bringing_things() {
     // Round both high waters of the day, and straight past the hours between.
     for high in [1, 2].map(tide::high) {
         game.clock = high - 50.0 * 60.0;
-        people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+        people::settle(&mut game.people, &game.world, game.clock);
         let before = landed;
         while game.clock < high + 25.0 * 60.0 {
             game.tick(&IDLE, 1.0 / 60.0);

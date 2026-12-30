@@ -3,14 +3,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The sea goes out and comes back, and Tern Holm is an island for only
-//! some of the day: over the sands in the dry, oil for the light, and
+//! some of the day: over the sands in the dry, the light, and
 //! what becomes of anybody who stays out there too long.
 
 use crate::shared_island as world;
 use tango_core::game::{DAY, Game};
-use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
+use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::inspect::{self, Subject};
-use tango_core::island::{self, HOLM, LIGHT, OIL_RUN, TIDE_CLOCK, VIGDIS};
+use tango_core::island::{self, HOLM, LIGHT, TIDE_CLOCK, VIGDIS};
 use tango_core::rover::Controls;
 use tango_core::tide::{self, RANGE};
 use tango_core::weather::Sky;
@@ -98,41 +98,13 @@ fn over_the_sands_dry_and_caught_by_the_sea() {
 }
 
 #[test]
-fn oil_brought_over_the_sands_lights_the_bay() {
-    let night = 3.0 * DAY + 23.5 * 3600.0;
-    let mut game = game_at(night);
-    assert!(!game.light_burns(), "no oil, no light");
-    game.clock = 4.0 * DAY + 14.0 * 3600.0;
-    game.tick(&Controls::default(), 0.5);
-    let run = &game.runs.all[OIL_RUN];
-    let (item, into) = (run.item, run.route.into);
-    assert!(run.packed && run.store == 0.0);
-    // Set down by the tower, near enough to where it goes.
-    let rests = game.world.height(LIGHT.x + 5.0, LIGHT.y - 5.0) + 0.12;
-    game.items[item].pos = Vec3::new(LIGHT.x + 5.0, rests, LIGHT.y - 5.0);
-    game.items[item].wake();
-    let mut waited = 0.0;
-    while game.runs.all[OIL_RUN].packed && waited < 240.0 {
-        game.tick(&Controls::default(), 0.1);
-        waited += 0.1;
-    }
-    assert!(!game.runs.all[OIL_RUN].packed, "{} never put it by the tower: {:?} at {}", game.people[VIGDIS].name, game.people[VIGDIS].doing, game.people[VIGDIS].pos);
-    assert!(game.items[item].pos.distance(into.at) < 0.4);
+fn the_light_burns_at_night_and_in_fog() {
+    let mut game = game_at(3.0 * DAY + 14.0 * 3600.0);
     assert!(!game.light_burns(), "not in broad daylight");
-    game.clock = 4.0 * DAY + 23.5 * 3600.0;
-    game.tick(&Controls::default(), 0.5);
-    assert!(game.light_burns());
-    game.clock = 5.0 * DAY + 14.0 * 3600.0;
     game.force_sky(Some(Sky { fog: 0.9, ..Sky::FAIR }));
     game.tick(&Controls::default(), 0.5);
-    assert!(game.light_burns(), "and in fog at any hour");
-    game.force_sky(Some(Sky::FAIR));
-    game.clock = 8.0 * DAY;
-    // (The stores are seen to once a second.)
-    for _ in 0..15 {
-        game.tick(&Controls::default(), 0.1);
-    }
-    assert!(!game.light_burns(), "three nights to a drum");
+    assert!(game.light_burns(), "in fog at any hour");
+    assert!(game_at(3.0 * DAY + 23.5 * 3600.0).light_burns());
 }
 
 #[test]
@@ -162,15 +134,7 @@ fn the_clock_and_the_tower_say_how_things_stand() {
     };
     let clock = of(&game, Look::TideClock);
     assert!(clock.now[0].starts_with("The road lies bare until 18:1"), "{:?}", clock.now);
-    assert!(of(&game, Look::Light).now[0].starts_with("Dark"));
-    assert!(of(&game, Look::Light).now[1].contains("depot"));
-    // The drum is not still at the depot once somebody has driven off with it.
-    let item = game.runs.all[OIL_RUN].item;
-    game.items[item].pos = game.rover.pos + game.rover.rot * Vec3::Y * 0.3;
-    game.items[item].vel = game.rover.vel;
-    assert!(of(&game, Look::Light).now[1].contains("with you"), "{:?}", of(&game, Look::Light).now);
-    game.items[item].pos += Vec3::X * 30.0;
-    assert!(!of(&game, Look::Light).now.iter().any(|line| line.contains("drum")));
+    assert!(of(&game, Look::Light).now[0].starts_with("Trimmed"));
     game.clock = LOW + tide::TURN * 0.5;
     game.tick(&Controls::default(), 0.1);
     let clock = of(&game, Look::TideClock);

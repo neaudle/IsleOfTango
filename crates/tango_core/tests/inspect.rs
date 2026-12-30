@@ -32,43 +32,6 @@ fn told(card: &inspect::Card, words: &str) -> bool {
 }
 
 #[test]
-fn a_parcel_remembers_its_ride_and_who_took_it() {
-    let mut game = game_at(island::START, 0.0);
-    let tove = island::TOVE;
-    let errand = island::PAINT_ERRAND;
-    let item = game.errands[errand].item;
-    let before = inspect::card(&game, Subject::Item(item));
-    assert_eq!(before.title, "Parcel for a horned, long-tailed islander in an apron", "nobody has met her yet");
-    assert!(before.past.is_empty(), "nothing has happened to it yet: {:?}", before.past);
-    assert!(before.now[0].contains("Lying loose at Saltgrass Depot"), "{:?}", before.now);
-
-    let at = game.people[tove].at() + Vec2::new(-1.6, 0.4);
-    game.place_rover(at, 0.0);
-    game.items[item] = Item::at(ItemKind::Parcel, cargo::rack_centre(&game.rover) + Vec3::Y * 0.08, game.rover.rot);
-    run(&mut game, Controls::default(), 14.0);
-    let card = inspect::card(&game, Subject::Item(item));
-    assert_eq!(card.title, "Hull paint");
-    assert!(told(&card, "It went on your rack"), "{:?}", card.past);
-    assert!(told(&card, "Tove took it"), "{:?}", card.past);
-    assert!(card.now[0].starts_with("Where Tove put it"), "{:?}", card.now);
-    // The same handover is on her card and on the rover's own.
-    let hers = inspect::card(&game, Subject::Person(tove));
-    assert_eq!(hers.title, "Tove");
-    assert!(told(&hers, "You met Tove") && told(&hers, "Tove took the hull paint") || told(&hers, "Tove took Tove's parcel"), "{:?}", hers.past);
-    assert!(hers.about.iter().any(|l| l.contains("Painting the skiff")), "{:?}", hers.about);
-    let mine = inspect::card(&game, Subject::Rover);
-    assert!(mine.about.iter().any(|l| l.contains("one thing handed over")), "{:?}", mine.about);
-
-    // A save keeps the story.
-    let text = game.save();
-    let mut later = game_at(island::START, 0.0);
-    later.load(&text).unwrap();
-    assert_eq!(inspect::card(&later, Subject::Item(item)).past, card.past);
-    // Loading did not write anything new.
-    assert_eq!(later.ledger.entries, game.ledger.entries);
-}
-
-#[test]
 fn reloading_between_surveys_keeps_the_last_stretch_and_the_fall() {
     let mut game = game_at(island::START, island::START_HEADING);
     let pack = island::tagged(&game.items, "jetty-battery").unwrap();
@@ -177,7 +140,7 @@ fn looking_picks_whatever_is_in_the_middle_of_the_view() {
     let mut night = game_at(island::START, 0.0);
     night.clock = 3.0 * 86_400.0 + 2.0 * 3600.0;
     night.people[island::MARO].met = true;
-    tango_core::people::settle(&mut night.people, &night.errands, &night.world, night.clock);
+    tango_core::people::settle(&mut night.people, &night.world, night.clock);
     assert!(inspect::place_of(&night, Subject::Person(island::MARO)).is_none());
     let home = night.world.obstacles.iter().position(|o| o.look == Look::House && inspect::tenant(&night, o) == Some(island::MARO)).unwrap();
     let card = inspect::card(&night, Subject::Fixture(home));
@@ -188,11 +151,11 @@ fn looking_picks_whatever_is_in_the_middle_of_the_view() {
 #[test]
 fn every_subject_has_something_to_say() {
     let game = Game::in_world(island(), island::START, 0.0);
-    let mut all = vec![Subject::Rover, Subject::Ferry];
+    let mut all = vec![Subject::Rover, Subject::Ferry, Subject::Skiff];
     all.extend((0..game.people.len()).map(Subject::Person));
     all.extend((0..game.items.len()).map(Subject::Item));
     all.extend((0..game.flock.as_ref().unwrap().sheep.len()).map(Subject::Sheep));
-    let looks = [Look::House, Look::Depot, Look::Bunker, Look::Charger, Look::JettyCharger, Look::Skiff, Look::Relay, Look::Signpost, Look::Timetable, Look::Engine, Look::Hut, Look::Mast];
+    let looks = [Look::House, Look::Depot, Look::Bunker, Look::Charger, Look::JettyCharger, Look::Relay, Look::Signpost, Look::Timetable, Look::Engine, Look::Hut, Look::Mast];
     all.extend(game.world.obstacles.iter().enumerate().filter(|(_, o)| looks.contains(&o.look)).map(|(k, _)| Subject::Fixture(k)));
     for s in all {
         let card = inspect::card(&game, s);

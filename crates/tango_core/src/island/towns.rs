@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The settlements. Whatever a settlement has one of, its streets, job
-//! board, evening fire and way of building, is asked of its [`Town`]. Which
+//! The settlements. Whatever a settlement has one of, its streets, yard,
+//! evening fire and way of building, is asked of its [`Town`]. Which
 //! island something is on is another question, and the ferry's.
 //!
 //! For another one, add it here, lay its streets in `island::roads`, stand
@@ -43,11 +43,6 @@ impl Town {
         }
     }
 
-    /// As its job board is numbered.
-    pub fn numbered(n: u8) -> Town {
-        Town::ALL[n as usize % Town::ALL.len()]
-    }
-
     pub fn name(self) -> &'static str {
         match self {
             Town::Saltgrass => "Saltgrass",
@@ -66,8 +61,9 @@ impl Town {
         }
     }
 
-    /// Where the job board stands, and which way it looks.
-    pub fn board(self) -> (Vec2, Vec2) {
+    /// The corner of the yard where people pass the time, and which way is
+    /// out into the yard.
+    pub fn corner(self) -> (Vec2, Vec2) {
         match self {
             Town::Saltgrass => {
                 // Back from the yard, for whoever sets off straight across it.
@@ -79,14 +75,6 @@ impl Town {
                 let at = yard(7.2, -6.3);
                 (at, (yard(-2.0, -2.5) - at).normalize())
             }
-        }
-    }
-
-    /// How many cards go side by side on it.
-    pub fn columns(self) -> usize {
-        match self {
-            Town::Saltgrass => 6,
-            Town::Ramsfold | Town::Stavewick => 2,
         }
     }
 

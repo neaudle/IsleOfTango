@@ -77,9 +77,9 @@ impl Handoff {
         } else {
             let active = game.people.iter().enumerate().filter(|(_, p)| {
                 p.pos.distance_squared(rover.pos) < 25.0 && match p.doing {
-                    Fetching | Lifting(_) => p.after(&game.errands).is_some_and(|i|
+                    Fetching | Lifting(_) => p.after().is_some_and(|i|
                         game.aboard(i) || game.items[i].pos.distance_squared(rover.pos) < 2.25),
-                    ToRover | Righting(_) | Answering(_) | ToGift | Gifting(_) | ToCharge | Charging(_) | Pushing(_) | ToInvite | Inviting(_) => true,
+                    ToRover | Righting(_) | Answering(_) | ToGift | Gifting(_) | ToCharge | Charging(_) | Pushing(_) => true,
                     _ => false,
                 }
             }).min_by_key(|(i, _)| Some(*i) != self.guest);

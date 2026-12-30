@@ -87,7 +87,7 @@ fn backed_up_to_it_takes_the_hook_and_follows_loaded() {
     let load = [
         set_in(&mut game, w, ItemKind::Battery, -0.1, -0.15),
         set_in(&mut game, w, ItemKind::Battery, 0.1, -0.15),
-        set_in(&mut game, w, ItemKind::FeedSack, 0.0, 0.17),
+        set_in(&mut game, w, ItemKind::Battery, 0.0, 0.17),
     ];
     hitch(&mut game, w);
     assert!(game.towed_kg() > 30.0, "{:.1} kg on the hook", game.towed_kg());
@@ -252,28 +252,4 @@ fn nobody_is_left_standing_in_it() {
     let half = game.items[w].half;
     assert!(feet.x.abs() > half.x || feet.z.abs() > half.z, "{} is standing in the wagon: {feet:.2}", game.people[who].name);
     assert!(game.people[who].at().distance(at) < 2.5, "a step, not a flight");
-}
-
-#[test]
-fn a_delivery_is_taken_out_of_the_wagon() {
-    use tango_core::game::events::PeopleEvent::Handed;
-    let mut game = Game::in_world(shared_island(), island::START, island::START_HEADING);
-    game.clock = 10.0 * 3600.0;
-    run(&mut game, Controls::default(), 1.0);
-    let tove = game.people.iter().position(|p| p.name == "Tove").unwrap();
-    let paint = island::tagged(&game.items, "hull-paint").unwrap();
-    let errand = game.errands.iter().position(|e| e.item == paint).unwrap();
-    let w = island::tagged(&game.items, "depot-wagon").unwrap();
-    // Pulled up past her, the wagon alongside.
-    let at = game.people[tove].at() + Vec2::new(-4.0, 0.4);
-    game.place_rover(at, 0.0);
-    let hook = wagon::hook(&game.rover);
-    game.items[w] = wagon::standing(&game.world, hook.xz() + Vec2::new(0.0, wagon::BAR + game.items[w].half.z), 0.0).tagged("depot-wagon");
-    hitch(&mut game, w);
-    let bed = game.items[w].pos + game.items[w].rot * Vec3::new(0.0, game.items[w].half.y + 0.07, 0.15);
-    game.items[paint] = Item::at(ItemKind::Parcel, bed, game.items[w].rot).tagged("hull-paint");
-    let seen = run(&mut game, Controls::default(), 30.0);
-    assert!(seen.iter().any(|e| matches!(e, Event::People(Handed(..)))), "{:?} {:?}", game.people[tove].doing, game.errands[errand].stage);
-    assert_ne!(game.errands[errand].stage, tango_core::people::Stage::Waiting);
-    assert_eq!(game.towing(), Some(w), "and the wagon is left on the hook");
 }

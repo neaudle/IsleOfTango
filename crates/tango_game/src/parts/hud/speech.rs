@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What people are saying to each other, over the head of whoever has the
-//! floor. From across the street it is a card of the same pictures the job
-//! boards use. Pull up beside them, or put a camera there, and the words
+//! floor. From across the street it is a card of
+//! pictures. Pull up beside them, or put a camera there, and the words
 //! come up under the nearest conversation. One at a time: the rest of them
 //! round a fire stay pictures until their turn.
 
@@ -72,9 +72,7 @@ pub(super) fn speech(ctx: &egui::Context, play: &Play, eye: Vec3, look: impl Fn(
             // A story told to a whole room, or a word between two.
             let tale = game.voice(i).map(|(_, tale)| tale);
             let talk = p.talk.filter(|t| t.speaking() && t.topic().is_some());
-            // Or something said to the rover itself.
-            let aside = game.aside(i);
-            let (t, lasts) = aside.as_ref().map(|a| (a.t, a.lasts)).or(tale.map(|t| (t.into_line(), Tale::LINE))).or(talk.map(|t| (t.into_turn(), 3.2)))?;
+            let (t, lasts) = tale.map(|t| (t.into_line(), Tale::LINE)).or(talk.map(|t| (t.into_turn(), 3.2)))?;
             let head = p.face_at();
             let away = head.distance(eye);
             if away > RANGE || !p.in_sight() {
@@ -85,7 +83,7 @@ pub(super) fn speech(ctx: &egui::Context, play: &Play, eye: Vec3, look: impl Fn(
             if face < FAINT || !sees(p, head) {
                 return None;
             }
-            let heard = if aside.is_some() { hears(p, face, EARSHOT) } else if tale.is_some() { hears(p, face, CARRIES) } else { hears(p, face, EARSHOT) && nearest(p) <= ear + 0.01 };
+            let heard = if tale.is_some() { hears(p, face, CARRIES) } else { hears(p, face, EARSHOT) && nearest(p) <= ear + 0.01 };
             let words = if heard { game.words(i) } else { None };
             let pictures = game.pictures(i);
             if pictures.is_empty() && words.is_none() {

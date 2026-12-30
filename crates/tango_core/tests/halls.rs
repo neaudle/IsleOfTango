@@ -143,7 +143,7 @@ fn whoever_works_in_it_finds_the_door() {
     // Some time in the morning he is at the bench.
     let found = (0..200).any(|k| {
         game.clock = 3.0 * 86_400.0 + 7.0 * 3600.0 + k as f64 * 120.0;
-        people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+        people::settle(&mut game.people, &game.world, game.clock);
         inside(&game)
     });
     assert!(found && matches!(game.people[MARO].doing, Doing::At(_)), "he is never in there");

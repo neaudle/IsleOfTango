@@ -9,7 +9,6 @@
 //! builds an island of its own.
 
 use tango_core::game::events::ExplorationEvent::Found;
-use tango_core::game::events::PeopleEvent::{Finished, Handed};
 use std::f32::consts::FRAC_PI_2;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::ferry::{self, CROSSING, Ferry, SAILINGS, TURNAROUND};
@@ -30,7 +29,7 @@ fn game() -> Game {
 fn at_time(game: &mut Game, hour: f64, minute: f64) {
     game.clock = 5.0 * 86_400.0 + hour * 3600.0 + minute * 60.0;
     game.sail();
-    tango_core::people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    tango_core::people::settle(&mut game.people, &game.world, game.clock);
 }
 
 fn run(game: &mut Game, input: Controls, seconds: f32) -> Vec<Event> {
@@ -157,32 +156,6 @@ fn a_save_made_in_mid_crossing_comes_back_on_the_deck() {
 }
 
 #[test]
-fn the_belt_starts_the_carding_engine_and_the_greens_reach_the_depot() {
-    let mut game = game();
-    at_time(&mut game, 11.0, 0.0);
-    // Each brought to its owner on the rack, as a parcel would be.
-    for (errand, who) in [(island::BELT_ERRAND, island::BRAM), (island::GREENS_ERRAND, island::MARO)] {
-        assert_eq!(game.errands[errand].who, who);
-        let item = game.errands[errand].item;
-        game.place_rover(game.people[who].at() + Vec2::new(-1.6, 0.4), 0.0);
-        let rack = cargo::rack_centre(&game.rover) + Vec3::Y * 0.08;
-        game.items[item] = Item::at(game.items[item].kind, rack, game.rover.rot);
-        let seen = run(&mut game, idle(), 16.0);
-        assert!(seen.contains(&Event::People(Handed(who, item))), "{} never took it: {:?}", game.people[who].name, game.people[who].doing);
-    }
-    assert_eq!(game.items[game.errands[island::GREENS_ERRAND].item].kind, ItemKind::Greens);
-    // The belt goes on in Bram's own time, and then the engine runs.
-    let mut seen = Vec::new();
-    for _ in 0..40 {
-        seen.extend(run(&mut game, idle(), 30.0));
-        if seen.contains(&Event::People(Finished(island::BELT_ERRAND))) {
-            break;
-        }
-    }
-    assert!(seen.contains(&Event::People(Finished(island::BELT_ERRAND))), "Bram never got the belt on: {:?}", game.errands[island::BELT_ERRAND].stage);
-}
-
-#[test]
 fn the_skipper_keeps_to_the_deck_all_day_and_the_shepherd_meets_the_afternoon_boat() {
     let mut game = game();
     // A dry day: what a shower does to it is in tests/weather.rs.
@@ -207,9 +180,9 @@ fn the_skipper_keeps_to_the_deck_all_day_and_the_shepherd_meets_the_afternoon_bo
             over: 0.0,
             plight: None,
             gesture: None,
-            chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[],
+            chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0,
         };
-        tango_core::people::step(&mut game.people, &mut game.errands, around, dt, &mut events);
+        tango_core::people::step(&mut game.people, around, dt, &mut events);
         let minute = game.minute_of_day();
         if (360.0..1270.0).contains(&minute) {
             let at = deck_of(&game);

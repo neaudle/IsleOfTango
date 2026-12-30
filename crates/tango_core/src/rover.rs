@@ -67,8 +67,6 @@ pub struct RoverSpec {
     pub body_offset: Vec3,
     /// Front pair, then rear pair.
     pub wheels: Vec<WheelSpec>,
-    /// Ribbed matting covers the lid (`wear.rs`): loads slide less.
-    pub matting: bool,
     pub wheel_radius: f32,
     pub wheel_inertia: f32,
     /// Strut length at full droop, from its top to the hub.
@@ -165,7 +163,6 @@ impl RoverSpec {
             body_half: Vec3::new(0.20, 0.11, frame.length * 0.5),
             body_offset: Vec3::ZERO,
             wheels: vec![wheel(-1.0, true), wheel(1.0, true), wheel(-1.0, false), wheel(1.0, false)],
-            matting: false,
             wheel_radius: radius,
             wheel_inertia: 0.017 * rubber * round * round,
             strut: 0.10,

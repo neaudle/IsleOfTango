@@ -3,13 +3,6 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 |game, about, it, name, near| {
-    /// The work a thing was wanted for is finished: which errand.
-    Finished(errand: usize => errands)
-        => game.errands.get(errand).is_some_and(|e| about == Subject::Person(e.who) || about == Subject::Item(e.item)),
-        {
-            let e = &game.errands[errand];
-            if e.find || e.work == 0.0 { format!("{} put {} where it belongs", name(e.who), it(e.item)) } else { format!("{} finished the work {} was wanted for", name(e.who), it(e.item)) }
-        };
     Met(p: usize => people)
         => about == Subject::Person(p) || near(),
         format!("you met {}", game.people[p].name);
@@ -40,14 +33,10 @@
     /// Somebody fixed a keepsake to the rover: who.
     Gifted(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p),
-        match game.wear.gifts.iter().map(|g| g.what).find(|k| k.who() == p && *k != crate::wear::Keepsake::DeckMat) {
+        match game.wear.gifts.iter().map(|g| g.what).find(|k| k.who() == p) {
             Some(k) => format!("{} {}", name(p), k.deed()),
             None => format!("{} fixed something of theirs to you", name(p)),
         };
-    /// Somebody laid matting on the lid for the loads it carries: who.
-    Matted(p: usize => people)
-        => about == Subject::Rover || about == Subject::Person(p),
-        format!("{} {}", name(p), crate::wear::Keepsake::DeckMat.deed());
     /// Somebody wound charge into a rover that was running flat: who.
     Charged(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p),
@@ -56,14 +45,6 @@
     Pushed(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p) || near(),
         format!("{} put both hands to you and pushed when your wheels were spinning", name(p));
-    /// Somebody's boat went back in the water, painted and with a paddle to its name: who.
-    Launched(p: usize => people)
-        => about == Subject::Person(p) || game.errands.get(crate::island::PADDLE_ERRAND).is_some_and(|e| about == Subject::Item(e.item)) || matches!(about, Subject::Fixture(k) if game.world.obstacles.get(k).is_some_and(|o| o.look == Look::Skiff)),
-        format!("{} took the skiff off the green and put it back in the water", name(p));
-    /// Somebody walked the rover to a place of theirs: who, where.
-    Showed(p: usize => people, place: usize => places)
-        => about == Subject::Rover || about == Subject::Person(p),
-        format!("{} walked you down to {} to show you", name(p), game.world.places[place].name);
     /// A child got down in front of the rover's lens and pulled faces at it: who.
     Peered(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p),

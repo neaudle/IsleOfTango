@@ -29,8 +29,6 @@ pub struct Thing {
     pub index: usize,
     /// Half size (x across, y up, z along), m.
     pub half: Vec3,
-    /// The colour of whoever it is for, if it is anybody's errand.
-    pub tape: Option<u32>,
     /// The name saves know it by: some kinds come in more than one colour.
     pub tag: &'static str,
 }
@@ -80,9 +78,8 @@ pub fn plugin(app: &mut App) {
 
 fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     for (index, item) in play.game.items.iter().enumerate() {
-        let tape = play.game.errands.iter().find(|e| e.item == index).and_then(|e| play.game.people.get(e.who)).map(|p| p.build.top);
         let root = commands.spawn((ItemView(index), Transform::from_translation(item.pos).with_rotation(item.rot), Visibility::Visible)).id();
-        draw(item.kind, &mut commands, &mut meshes, &mut materials, root, &Thing { index, half: item.half, tape, tag: item.tag });
+        draw(item.kind, &mut commands, &mut meshes, &mut materials, root, &Thing { index, half: item.half, tag: item.tag });
     }
 }
 

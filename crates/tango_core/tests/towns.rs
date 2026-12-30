@@ -10,13 +10,12 @@ use tango_core::people::{self, Act};
 use tango_core::world::Look;
 
 #[test]
-fn every_settlement_has_houses_people_a_board_and_a_fire() {
+fn every_settlement_has_houses_people_and_a_fire() {
     let game = crate::new_game();
-    for (k, town) in Town::ALL.into_iter().enumerate() {
-        assert_eq!(Town::numbered(k as u8), town);
+    for town in Town::ALL {
         let stands = |look: Look| game.world.obstacles.iter().filter(|o| o.look == look && Town::at(o.centre.xz()) == town).count();
         assert!(stands(Look::House) >= 8, "{} has {} houses", town.name(), stands(Look::House));
-        assert_eq!((stands(Look::JobBoard), stands(Look::Brazier)), (1, 1), "{}", town.name());
+        assert_eq!(stands(Look::Brazier), 1, "{}", town.name());
         let people = game.people.iter().filter(|p| Town::at(p.door) == town).count();
         assert!(people >= 10, "{people} live at {}", town.name());
     }
@@ -32,7 +31,7 @@ fn the_long_saw_has_somebody_on_each_end() {
     for hour in hours {
         game.clock = hour * 3600.0;
         game.sail();
-        people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+        people::settle(&mut game.people, &game.world, game.clock);
         let ends: Vec<_> = game.people.iter().filter(|p| p.act() == Some(Act::Saw)).collect();
         for p in &ends {
             let off = saw.to_local(p.pos);

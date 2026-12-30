@@ -150,13 +150,11 @@ impl Game {
         // Resolve every reference against the rosters we are about to
         // populate, never those of the session being replaced.
         let fresh = island::stock(&self.world);
-        (self.people, self.errands) = island::people(&self.world);
+        self.people = island::people(&self.world);
         let residents = index(self.people.iter().map(|p| p.name));
-        let jobs = index(self.errands.iter().map(|e| fresh[e.item].tag));
         let stock = index(fresh.iter().map(|i| i.tag));
         let mut now = Remap {
             people: remap(&residents, self.people.len(), &save.community.people, |p| &p.name),
-            errands: remap(&jobs, self.errands.len(), &save.community.errands, |e| &e.key),
             items: remap(&stock, fresh.len(), &save.cargo.items, |i| &i.tag),
             places: self.load_exploration(&save.exploration),
             holes: Map::same(0),
@@ -166,7 +164,7 @@ impl Game {
         self.assemble();
         self.load_machine(save.machine);
         self.load_cargo(fresh, &save.cargo, &now);
-        self.load_community(&save.community, &now, &residents);
+        self.load_community(&save.community, &now);
         self.over = 0.0;
         self.charging = false;
         self.events.clear();
@@ -174,7 +172,6 @@ impl Game {
         now.holes = self.load_walls(save.walls, &now);
         let surveyed = !save.sections.ledger.last.is_empty();
         save.sections.load(self, &now);
-        self.stores.credit = self.stores.credit.saturating_add(self.parts.retire());
         self.hitch.restore(&self.items);
         self.owe();
         // Only the state of charge carries over from a bigger starter.

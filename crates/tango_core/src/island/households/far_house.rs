@@ -19,7 +19,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Vest, 0xd0b080),
             vec![
                 (hm(8.0, 0.0), 50.0, home.chores(&[Look::Woodpile, Look::Tank])),
-                (hm(12.0, 0.0), 50.0, vec![board(Town::Ramsfold, -0.5)]),
+                (hm(12.0, 0.0), 50.0, vec![yard(Town::Ramsfold, -0.5)]),
                 (hm(14.0, 10.0), 50.0, home.chores(&[Look::Woodpile, Look::Tank])),
                 (hm(15.0, 20.0), 120.0, super::super::at_bench(world, 1, -0.5).map(|spot| (spot, "mending something at the works")).into_iter().collect()),
                 (hm(17.0, 40.0), 70.0, vec![top.call(-1.0, "waiting to see if there is bread left")]),
@@ -34,7 +34,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Coat, 0xd8dce8),
             vec![
                 (hm(9.0, 0.0), 50.0, home.chores(&[Look::Line, Look::Tank])),
-                (hm(12.0, 10.0), 60.0, vec![board(Town::Ramsfold, 1.3)]),
+                (hm(12.0, 10.0), 60.0, vec![yard(Town::Ramsfold, 1.3)]),
                 (hm(14.0, 20.0), 60.0, vec![home.step(-1.0, "writing to somebody far away")]),
                 (hm(17.0, 40.0), 70.0, vec![top.call(0.4, "reading Solveig a letter")]),
                 indoors(hm(20.0, 50.0)),

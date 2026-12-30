@@ -10,29 +10,23 @@
 //! with the hamlet of Ramsfold above its landing and grow rooms in the old
 //! bunker on the hill. A ferry runs between the two slips.
 
-mod errands;
 mod growth;
 mod households;
 mod lots;
 mod residents;
-mod runs;
-mod sights;
 mod stavewick;
 mod stock;
 mod towns;
-pub use errands::*;
 pub use growth::{cover_in, wild};
 pub(crate) use households::by_fire;
 pub use residents::*;
-pub use runs::*;
-pub use sights::sights;
 pub use stavewick::{SAW_REACH, STAVEWICK_MILL};
 pub use towns::{STAVEWICK, Town};
 
 use crate::cargo::{Item, ItemKind};
 use lots::{House, clear_of_roads, streets, wool_shed};
 pub use lots::{Lots, lots};
-use crate::people::{Act, Build, Cut, Errand, Extra, Features, Hair, Kind, Marking, Resident, Spot, heading_to, taproom};
+use crate::people::{Act, Build, Cut, Extra, Features, Hair, Kind, Marking, Resident, Spot, heading_to, taproom};
 use crate::people::kickabout::{HALF, POST, Pitch, TALL};
 use crate::world::halls::Hall;
 use crate::world::spans::SpanPlan;
@@ -49,8 +43,6 @@ pub const JETTY: &str = "Saltgrass Jetty";
 /// to its middle a battery has to lie to make contact.
 pub const JETTY_CRADLE: Vec2 = Vec2::new(2645.6, 2567.0);
 pub const CRADLE_REACH: f32 = 0.26;
-/// The skiff hauled out on the green beside the jetty road.
-pub const SKIFF: Vec2 = Vec2::new(2641.0, 2452.0);
 /// The lighthouse islet off the east headland, and what stands on it.
 pub const HOLM: &str = "Tern Holm";
 pub const LIGHT: Vec2 = Vec2::new(3136.0, 3214.5);
@@ -86,10 +78,6 @@ pub fn bathing(world: &World, place: usize) -> Option<Spot> {
 pub const TIDE_CLOCK: Vec2 = Vec2::new(3095.4, 2950.0);
 /// The radio relay at the top of the Saddle Road.
 pub const RELAY: Vec2 = Vec2::new(2844.3, 1655.5);
-/// Where each lost thing lies until somebody brings it in.
-pub const FLOAT_AT: Vec2 = Vec2::new(2622.0, 596.0);
-pub const LAMP_AT: Vec2 = Vec2::new(1259.6, 2695.2);
-pub const PADDLE_AT: Vec2 = Vec2::new(2150.0, 2262.0);
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
 /// The ends of the road either side of the burn at Kelp Ford, where the last
 /// bridge was and the next could be, and the road-mender's house.
@@ -119,8 +107,6 @@ pub const FOLD_SOUTH: Vec2 = Vec2::new(0.333, 0.943);
 /// The sheep pen, north of the road at the west end of the hamlet.
 pub const PEN: Vec2 = Vec2::new(5395.8, 2391.6);
 pub const PEN_HALF: Vec2 = Vec2::new(6.0, 4.5);
-/// Where the greens were left for collection, outside the Lamp Rooms.
-pub const GREENS_AT: Vec2 = Vec2::new(6366.2, 1667.4);
 
 /// A point on a slip: `back` metres inland of its seaward end and `side`
 /// metres to the south of its centreline.
@@ -813,6 +799,14 @@ fn places() -> Vec<Place> {
             14.0,
             "The old volcano still has some heat to spare. It comes out of the rocks here, runs down through a gap between two boulders and fills a pool. On a still day the steam shows from the village.",
         ),
+        Place {
+            name: crate::otters::COVE,
+            kind: PlaceKind::Shore,
+            pos: crate::otters::BEACH,
+            radius: 9.0,
+            note: "The crook of the bay, where the swell gives up and the kelp lies flat. Sea otters raft here, wound up in the weed so they do not drift off asleep. They do not care for noise or hurry. Stand still a while and see who comes to look at you.",
+            charger: false,
+        },
         place(
             "The Kettle",
             PlaceKind::Summit,
@@ -850,7 +844,7 @@ fn places() -> Vec<Place> {
             kind: PlaceKind::Lookout,
             pos: Vec2::new(3137.0, 3204.5),
             radius: 11.0,
-            note: "An island twice a day, and the end of a road the rest of the time. The light has stood here since before the village had a jetty, and it burns for as long as somebody brings it oil. The clock at the end of the Bay Road says how long the sands stay bare. The post by the road charges, for anybody who lost count.",
+            note: "An island twice a day, and the end of a road the rest of the time. The light has stood here since before the village had a jetty, and it burns every night. The clock at the end of the Bay Road says how long the sands stay bare. The post by the road charges, for anybody who lost count.",
             charger: true,
         },
         Place {
@@ -871,7 +865,6 @@ fn places() -> Vec<Place> {
         ),
     ];
     all.push(stavewick::place());
-    all.extend(sights::places());
     all
 }
 
@@ -952,7 +945,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             clear_of_roads(c, 2.6)
                 && world.slope_at(c.x, c.y) < 0.14
                 && world.ground(c.x, c.y).water.is_none()
-                && Town::ALL.iter().all(|t| t.board().0.distance(c) > 5.0)
+                && Town::ALL.iter().all(|t| t.corner().0.distance(c) > 5.0)
                 && plots.iter().all(|(p, r)| p.distance(c) > r + 3.1)
         });
         let Some(c) = level else { continue };
@@ -972,7 +965,8 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     // oil tank, firewood, washing, and by the harbour the gear of the
     // fishing. Each stands close in against its own walls, clear of the
     // door, the roads and the neighbours.
-    plots.push((SKIFF, 6.0));
+    // Tove's boat gear, on the green.
+    plots.push((residents::tove::TOOL_BOX, 6.0));
     for House { centre, half, yaw, harbour, .. } in houses.into_iter().filter(|h| h.yard) {
         let pick = |salt: u32| world.scatter(centre.x as i32, centre.y as i32, 300 + salt);
         let (s, c) = yaw.sin_cos();
@@ -1138,9 +1132,8 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     stand(Look::Bunker, 2840.5, 1650.0, Vec3::new(3.0, 1.1, 2.2), std::f32::consts::FRAC_PI_2, 0);
     stand(Look::Relay, RELAY.x, RELAY.y, Vec3::new(0.16, 2.7, 0.16), 0.3, 0);
     stand(Look::Crate, 2845.0, 1657.7, Vec3::new(0.32, 0.26, 0.32), 0.7, 1);
-    // A skiff up on trestles for the winter's work, and a box for the tools.
-    stand(Look::Skiff, SKIFF.x, SKIFF.y, Vec3::new(0.74, 0.52, 2.2), 0.1, 0);
-    stand(Look::Crate, 2639.4, 2455.4, Vec3::new(0.3, 0.3, 0.3), 0.4, 2);
+    let gear = residents::tove::TOOL_BOX;
+    stand(Look::Crate, gear.x, gear.y, Vec3::new(0.3, 0.3, 0.3), 0.4, 2);
     // A bench on the shoulder that looks out over the bay.
     if world.place_named(SHOULDER).is_some() {
         let (seat, view) = (Vec2::new(2936.6, 2272.6), Vec2::new(2700.0, 2560.0));
@@ -1226,18 +1219,8 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             }
         }
     }
-    // The job boards, one to a settlement, and what the regular loads fill: a drying
-    // rack and a wool bin along the edge of the depot yard, and a trough
-    // outside the pen. Each board looks at whoever drives into its yard.
     let facing = |d: Vec2| d.x.atan2(d.y);
-    for (n, town) in Town::ALL.into_iter().enumerate().filter(|(_, t)| t.on(world)) {
-        let (at, out) = town.board();
-        stand(Look::JobBoard, at.x, at.y, Vec3::new(crate::board::half_width(town), 1.18, 0.08), facing(out), n as u8);
-    }
-    stand(Look::Store, 2605.4, 2383.4, Vec3::new(0.3, 0.8, 1.0), 0.1, FISH_RUN as u8);
-    stand(Look::Store, 2605.4, 2386.1, Vec3::new(0.4, 0.36, 0.7), 0.1, WOOL_RUN as u8);
     if Town::Stavewick.on(world) {
-        stand(Look::Store, 2605.6, 2388.6, Vec3::new(0.4, 0.4, 0.95), 0.1, PLANKS_RUN as u8);
         for (look, at, half, yaw, tint) in stavewick::things() {
             stand(look, at.x, at.y, half, yaw, tint);
         }
@@ -1246,10 +1229,6 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     for (k, span) in world.spans.iter().enumerate() {
         let (at, back) = (span.at(3.1, -5.0), -span.way());
         stand(Look::Works, at.x, at.y, Vec3::new(0.6, 0.85, 0.06), facing(back + span.way().perp() * -0.7), k as u8);
-    }
-    if world.deck.is_some() {
-        let trough = PEN + FOLD_SOUTH * (PEN_HALF.y + 0.45) - FOLD_ALONG * 3.1;
-        stand(Look::Store, trough.x, trough.y, Vec3::new(0.9, 0.2, 0.2), -FOLD_ALONG.y.atan2(FOLD_ALONG.x), FEED_RUN as u8);
     }
     for pitch in pitches(world) {
         for (end, side) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
@@ -1411,16 +1390,11 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
     (signs, posts)
 }
 
-/// The loose things the island starts with, each where somebody left it:
-/// what the errands are about (a file each under `island/errands/`), the
-/// rest (`island/stock/`), then what the regular loads go round in
-/// (`island/runs/`). Each has a tag of its own, which is how a save finds
+/// The loose things the island starts with, each where somebody left it
+/// (`island/stock/`). Each has a tag of its own, which is how a save finds
 /// it again.
 pub fn stock(world: &World) -> Vec<Item> {
-    let mut all = errands::things(world);
-    all.extend(stock::things(world));
-    all.extend(runs::things(world));
-    all
+    stock::things(world)
 }
 
 /// A thing of this kind lying on the ground at `(x, z)`, turned `yaw`.
@@ -1455,23 +1429,18 @@ fn crate_top(world: &World, near: Vec2) -> Vec3 {
         .unwrap_or(Vec3::new(near.x, world.height(near.x, near.y) + 0.1, near.y))
 }
 
-/// Where a thing of this kind rests when it is set down on the ground at a spot.
-fn laid(world: &World, kind: ItemKind, at: Vec2) -> Vec3 {
-    Vec3::new(at.x, world.height(at.x, at.y) + kind.build().0.y + 0.002, at.y)
-}
-
 fn build(kind: Kind, height: f32, bulk: f32, tail: f32, lids: f32, colours: [u32; 6], extra: Extra) -> Build {
     let [fur, pale, paws, hair, top, legs] = colours;
     Build { kind, height, bulk, tail, lids, fur, pale, paws, hair, top, legs, cut: Cut::Jumper, trim: pale, extra, face: Features { iris: 0x8a5a2c, marking: Marking::Plain, mark: hair, hair: Hair::Bare, rest: 0.1, wry: 0.0, fang: false } }
 }
 
-/// Who lives here, what their days look like, and what each is waiting for.
+/// Who lives here and what their days look like.
 /// People with a part of their own to play are a file each under
 /// `island/residents/`, the rest of the neighbours a file to a house under
-/// `island/households/`, and errands a file each under `island/errands/`.
-pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
+/// `island/households/`.
+pub fn people(world: &World) -> Vec<Resident> {
     let mut all = residents::residents(world);
     all.extend(households::everybody(world));
     crate::people::rooms::move_in(&mut all, world);
-    (all, errands::errands(world))
+    all
 }

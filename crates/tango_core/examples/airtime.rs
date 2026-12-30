@@ -32,7 +32,7 @@ fn main() {
 fn watch(hour: u32, minutes: f32) -> (usize, Tally) {
     let mut game = Game::new(42);
     game.clock = 2.0 * DAY + hour as f64 * 3600.0;
-    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world, game.clock);
     // Out of the way, so nobody is waving at it.
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     let mut cinema = Director::new(&game);

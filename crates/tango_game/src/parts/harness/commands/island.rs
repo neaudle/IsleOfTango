@@ -12,7 +12,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "weather" => weather(play, cmd),
         "wait" => wait(play, cmd),
         "clock" => clock(play, cmd),
-        "skiff" => skiff(play),
         "crowd" => crowd(play, cmd),
         // What New Game on the menu does.
         "opening" => {
@@ -35,22 +34,6 @@ fn crowd(play: &mut Play, cmd: &Cmd) -> Reply {
     }
     tango_core::people::crowd::fill(&mut play.game, n);
     Ok((format!("{n} people on the islands. {} of them are made up.", n - here), 1.0))
-}
-
-/// A tool for reaching the day Tove's skiff floats: her paint is on and
-/// long dry, and her paddle is back. She does the rest in her own time.
-fn skiff(play: &mut Play) -> Reply {
-    use tango_core::island::{PADDLE_ERRAND, PAINT_ERRAND};
-    let then = play.game.clock - 6.0 * 3600.0;
-    for e in [PAINT_ERRAND, PADDLE_ERRAND] {
-        let errand = play.game.errands.get_mut(e).ok_or("no such errand on this island")?;
-        errand.stage = tango_core::people::Stage::Done;
-        errand.progress = 1.0;
-        errand.known = true;
-        errand.delivered.get_or_insert(then);
-        errand.finished.get_or_insert(then);
-    }
-    Ok(("The skiff has its paint and its paddle. It goes in the water in daylight, when the rover is not beside it.".into(), 1.0))
 }
 
 /// A tool for looking at a kind of day: one sky over the whole map.
@@ -108,7 +91,7 @@ fn clock(play: &mut Play, cmd: &Cmd) -> Reply {
 pub(super) fn set_clock(play: &mut Play, clock: f64) {
     play.game.clock = clock;
     play.game.sail();
-    tango_core::people::settle(&mut play.game.people, &play.game.errands, &play.game.world, clock);
+    tango_core::people::settle(&mut play.game.people, &play.game.world, clock);
     play.game.look_up();
     let minute = play.game.minute_of_day();
     if let Some(flock) = &mut play.game.flock {

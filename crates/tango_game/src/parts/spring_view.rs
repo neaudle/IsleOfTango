@@ -9,7 +9,7 @@
 //! the village.
 
 use crate::burn_view::{streaks, tiled};
-use crate::runs_view::wisp;
+use crate::smoke_view::wisp;
 use crate::scene::srgb;
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::NoFrustumCulling;

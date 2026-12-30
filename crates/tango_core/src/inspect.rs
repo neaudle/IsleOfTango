@@ -6,9 +6,7 @@
 //! right now, and what has happened to it. Every line is read off the
 //! game as it is and the ledger of what took place; nothing is kept here.
 
-use crate::board;
 use crate::cargo::ItemKind;
-use crate::drops::{self, Want};
 use crate::ferry;
 use crate::flock;
 use crate::otters;
@@ -18,7 +16,7 @@ use crate::ledger::{Deed, Entry};
 use crate::marks::{self, Maker};
 use crate::people::brolly::Keeping;
 use crate::people::shopping::Whereabouts;
-use crate::people::{Act, Doing, Extra, Kind, Stage, taproom};
+use crate::people::{Act, Doing, Extra, Kind, taproom};
 use crate::walls;
 use crate::world::{Look, Obstacle, Surface};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -34,12 +32,10 @@ pub enum Subject {
     Ferry,
     /// The island truck.
     Truck,
+    /// Tove's, wherever it floats.
+    Skiff,
     /// Something standing on the ground: an index into the world's obstacles.
     Fixture(usize),
-    /// One card on a job board: the board's index as a fixture, and which nail.
-    Notice(usize, usize),
-    /// The flag where a load is wanted (`drops.rs`).
-    Flag(board::Job),
     /// Marks on the ground: the cell they are in (`marks.rs`).
     Track(i32, i32),
 }
@@ -139,15 +135,7 @@ pub fn who(game: &Game, i: usize) -> String {
 
 /// A loose thing, as a neighbour would call it.
 pub fn thing(game: &Game, i: usize) -> String {
-    let errand = game.errands.iter().find(|e| e.item == i);
-    match game.items[i].kind {
-        ItemKind::Parcel => match errand {
-            Some(e) if game.people[e.who].met => format!("{}'s parcel", game.people[e.who].name),
-            Some(e) => format!("the parcel of {}", e.what.trim_start_matches("a ").trim_start_matches("an ")),
-            None => "a parcel".into(),
-        },
-        kind => kind.facts().called.into(),
-    }
+    game.items[i].kind.facts().called.into()
 }
 
 /// Whoever's door a building is, if anybody's.
@@ -165,7 +153,7 @@ pub fn at_fire(p: &crate::people::Resident, fire: Vec2) -> bool {
 fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
-        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Sawhorse | Look::Logs | Look::Signpost | Look::Timetable | Look::Shelter | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store | Look::Brazier
+        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Relay | Look::Sawhorse | Look::Logs | Look::Signpost | Look::Timetable | Look::Shelter | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::Brazier
             | Look::Light | Look::TideClock | Look::Stall | Look::Whale | Look::Woodpile | Look::Works
     )
 }
@@ -187,17 +175,10 @@ pub fn place_of(game: &Game, s: Subject) -> Option<(Vec3, f32)> {
             (Vec3::new(c.x, d.height + 1.0, c.y), 9.0)
         }),
         Subject::Truck => game.truck.as_ref().map(|t| (t.to_world(TRUCK_MIDDLE), 2.4)),
-        // The skiff is wherever it floats, once it has left the green.
-        Subject::Fixture(k) if game.skiff.afloat() && game.world.obstacles.get(k).is_some_and(|o| o.look == Look::Skiff) => game.skiff_at().map(|at| (at, 2.4)),
+        Subject::Skiff => game.skiff.afloat().then(|| (game.skiff.pos + Vec3::Y * 0.2, 2.4)),
         // All of the whale, whichever foot of it was pointed at.
         Subject::Fixture(k) if game.drift.yard.is_some() && game.world.obstacles.get(k).is_some_and(|o| o.look == Look::Whale) => game.drift.yard.map(|yard| (yard.middle(&game.world), 2.6)),
         Subject::Fixture(k) => game.world.obstacles.get(k).map(|o| (o.centre, o.half.length().clamp(0.6, 6.0))),
-        Subject::Notice(board, nail) => board::at(game, board, nail).map(|at| (at, board::CARD.y * 0.55)),
-        Subject::Flag(job) => {
-            let d = game.drops().into_iter().find(|d| d.job == job)?;
-            let up = matches!(game.want(&d), Want::Out | Want::Coming);
-            Some((d.cane(game) + Vec3::Y * if up { drops::TALL - 0.3 } else { 0.3 }, 0.4))
-        }
         Subject::Track(x, z) => {
             let at = track_at(x, z);
             // Gone once they have mended.
@@ -230,23 +211,12 @@ fn entry(origin: Vec3, dir: Vec3, half: Vec3) -> Option<f32> {
 /// Everything worth looking closely at from where the eye is, the thing
 /// nearest the middle of the view first.
 pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
-    let mut all = vec![Subject::Rover, Subject::Ferry, Subject::Truck];
+    let mut all = vec![Subject::Rover, Subject::Ferry, Subject::Truck, Subject::Skiff];
     all.extend((0..game.people.len()).map(Subject::Person));
     all.extend((0..game.items.len()).map(Subject::Item));
     all.extend((0..game.flock.as_ref().map_or(0, |f| f.sheep.len())).map(Subject::Sheep));
     all.extend((0..game.otters.as_ref().map_or(0, |o| o.all.len())).map(Subject::Otter));
-    all.extend(game.world.obstacles.iter().enumerate().filter(|(_, o)| worth_a_look(o.look) && if o.look == Look::Skiff { game.skiff_at().unwrap_or(o.centre) } else { o.centre }.distance(eye) < range + 8.0).map(|(k, _)| Subject::Fixture(k)));
-    // The cards on a board as well as the board they hang on.
-    let cards: Vec<Subject> = all
-        .iter()
-        .filter_map(|s| match *s {
-            Subject::Fixture(k) if game.world.obstacles[k].look == Look::JobBoard => Some(k),
-            _ => None,
-        })
-        .flat_map(|k| (0..board::room(island::Town::numbered(game.world.obstacles[k].tint))).map(move |n| Subject::Notice(k, n)))
-        .collect();
-    all.extend(cards);
-    all.extend(game.drops().into_iter().filter(|d| d.at.distance(eye) < range + 2.0).map(|d| Subject::Flag(d.job)));
+    all.extend(game.world.obstacles.iter().enumerate().filter(|(_, o)| worth_a_look(o.look) && o.centre.distance(eye) < range + 8.0).map(|(k, _)| Subject::Fixture(k)));
     let forward = forward.normalize_or_zero();
     let mut scored: Vec<(f32, Subject)> = all
         .into_iter()
@@ -258,7 +228,7 @@ pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
                 return None;
             }
             // Broad phase only. A house's bounding sphere includes a lot
-            // of sky, and a person's includes the parcel beside them.
+            // of sky, and a person's includes the thing beside them.
             if to.dot(forward) <= 0.0 || to.cross(forward).length() > radius + far * 0.025 {
                 return None;
             }
@@ -274,10 +244,6 @@ pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
                     let ob = &game.world.obstacles[k];
                     let local = glam::Quat::from_rotation_y(-ob.yaw);
                     (local * -to, local * forward, ob.half)
-                }
-                Subject::Notice(k, _) => {
-                    let local = glam::Quat::from_rotation_y(-game.world.obstacles[k].yaw);
-                    (local * -to, local * forward, Vec3::new(board::CARD.x * 0.5, board::CARD.y * 0.5, 0.06))
                 }
                 Subject::Item(i) => {
                     let it = &game.items[i];
@@ -342,7 +308,6 @@ pub(crate) fn item_now(game: &Game, i: usize) -> String {
         return format!("Built into the whale on {}.", crate::drift::SANDS);
     }
     let at = it.pos.xz();
-    let errand = game.errands.iter().find(|e| e.item == i);
     if game.arm.held.is_some_and(|h| h.item == i) {
         return "In your claw.".into();
     }
@@ -363,9 +328,6 @@ pub(crate) fn item_now(game: &Game, i: usize) -> String {
             _ => {}
         }
     }
-    if let Some(e) = errand.filter(|e| e.stage != Stage::Waiting) {
-        return format!("Where {} put it, {}.", who(game, e.who), whereabouts(game, at));
-    }
     if game.in_tow(i) {
         return "In the wagon behind you.".into();
     }
@@ -379,22 +341,6 @@ pub(crate) fn item_now(game: &Game, i: usize) -> String {
         return format!("In the water, {}.", whereabouts(game, at));
     }
     format!("Lying loose {}.", whereabouts(game, at))
-}
-
-fn errand_lines(game: &Game, e: &crate::people::Errand, card: &mut Card) {
-    let note = e.notes[e.stage as usize];
-    if !note.is_empty() {
-        card.about.push(note.to_string());
-    }
-    if e.stage == Stage::Working && e.work > 0.0 {
-        card.about.push(format!("About {:.0}% done.", (e.progress * 100.0).clamp(0.0, 99.0)));
-    }
-    if e.stage == Stage::Waiting
-        && e.find
-        && let Some((p, at)) = e.told
-    {
-        card.about.push(format!("{} pointed towards {}.", who(game, p), whereabouts(game, at).trim_start_matches("at ")));
-    }
 }
 
 fn doing(game: &Game, i: usize) -> String {
@@ -425,13 +371,13 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Soaking(_) => "Minding the step at the edge of the hot spring.".into(),
         Doing::At(Act::Football) if game.kickabouts.round(p.at()).is_some_and(|m| m.lost()) => "Here for a game of football, and no football.".into(),
         Doing::At(act) => p.work_line(i, act, p.at(), under_way).map_or("Standing about.".to_string(), |l| format!("{}.", cap(l))),
-        Doing::Fetching | Doing::Lifting(_) => p.after(&game.errands).map_or("Gone to fetch something.".to_string(), |item| format!("Gone to fetch {}.", thing(game, item))),
+        Doing::Fetching | Doing::Lifting(_) => p.after().map_or("Gone to fetch something.".to_string(), |item| format!("Gone to fetch {}.", thing(game, item))),
         Doing::Carrying => carried.map_or("Carrying something.".to_string(), |c| format!("Carrying {c}.")),
         Doing::Setting(_) => carried.map_or("Setting something down.".to_string(), |c| format!("Setting {c} down.")),
         Doing::Thanking(_) => "Pleased with what just arrived.".into(),
         Doing::ToRover | Doing::Righting(_) => "Setting a tipped rover back on its wheels.".into(),
         Doing::Pause(_) => "Stopped to look.".into(),
-        Doing::Rowing => "Out on the bay in the skiff, with the paddle that came back from the tarn.".into(),
+        Doing::Rowing => "Out on the bay in her skiff.".into(),
         Doing::Boarding(_) | Doing::Aboard | Doing::Alighting(_) | Doing::ToRope | Doing::Roping(_) => format!("{}.", cap(&p.lift_line().unwrap_or("on the truck".into()))),
         Doing::Reeling(_) => "Trying to keep their feet.".into(),
         Doing::Sprawled(_) => "On the ground, thinking about it.".into(),
@@ -446,8 +392,6 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Peering(_) => "Down in front of your lens, pulling faces at it.".into(),
         Doing::Scattering(_) => "Getting out of the way, fast.".into(),
         Doing::Racing(_) => "Racing your rover.".into(),
-        Doing::ToInvite | Doing::Inviting(_) => "Has something to show you. Follow along.".into(),
-        Doing::Leading(_) => "Showing you the way somewhere, and looking back to see that you are coming.".into(),
         Doing::Football | Doing::Kicking(_) => "Playing football.".into(),
         Doing::Cheering(_) => "It went in!".into(),
         Doing::Wrestling(_) => "Hanging on to an umbrella that would rather be elsewhere.".into(),
@@ -461,7 +405,6 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Puffing(_) if p.brolly.is_some() => "Out of breath, but has the umbrella.".into(),
         Doing::Puffing(_) if p.basket.is_some() => "Out of breath, but still has the cabbage.".into(),
         Doing::Puffing(_) => "Out of breath, with nothing to show for it.".into(),
-        Doing::Showing(_) => "Down on their haunches, looking at what they brought you to see.".into(),
     }
 }
 
@@ -518,9 +461,6 @@ pub fn card(game: &Game, s: Subject) -> Card {
             if !r.glass.spots.is_empty() {
                 card.now.push("The lens wants a wipe.".into());
             }
-            if game.stores.credit > 0 {
-                card.now.push(format!("{} to its name in the depot's stores book. Park in the hall there to have parts fitted.", game.stores.credit));
-            }
             let fitted = game.parts.names();
             if !fitted.is_empty() {
                 card.now.push(format!("Fitted: {}.", fitted.join(", ")));
@@ -574,9 +514,6 @@ pub fn card(game: &Game, s: Subject) -> Card {
             if !p.met {
                 card.about.push("Come up slowly and stop where they can see you.".into());
             } else {
-                for e in game.errands.iter().filter(|e| e.who == i && (!e.find || e.stage == Stage::Done) && (e.known || e.stage != Stage::Waiting)) {
-                    errand_lines(game, e, &mut card);
-                }
                 if let Some(h) = game.hole_of(i).map(|h| game.holes[h]) {
                     walls::keeper_lines(game, &h, &mut card.about);
                 }
@@ -588,13 +525,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
         }
         Subject::Item(i) => {
             let it = &game.items[i];
-            let errand = game.errands.iter().find(|e| e.item == i);
-            let owner = errand.map(|e| who(game, e.who));
-            card.title = match (it.kind, errand) {
-                (ItemKind::Parcel, Some(e)) if e.stage == Stage::Waiting => format!("Parcel for {}", owner.clone().unwrap_or_default()),
-                (ItemKind::Parcel, Some(e)) => cap(e.what.trim_start_matches("a ").trim_start_matches("an ")),
-                (kind, _) => kind.facts().title.into(),
-            };
+            card.title = it.kind.facts().title.into();
             let sort = it.kind.facts().sort;
             card.kind = format!("{:.1} kg  \u{00b7}  {sort}", it.mass);
             card.now.push(item_now(game, i));
@@ -605,20 +536,6 @@ pub fn card(game: &Game, s: Subject) -> Card {
             card.about.extend(crate::scree::about(game, i));
             crate::drift::about(game, i, &mut card);
             crate::works::about(game, i, &mut card);
-            if let Some(r) = game.runs.of(i) {
-                let to = who(game, r.route.to);
-                card.now.push(if r.packed {
-                    format!("{} for {to}, {}.", cap(r.route.load), r.route.drop)
-                } else {
-                    format!("Empty. {} fills it again when {to} runs short.", cap(&who(game, r.route.from)))
-                });
-                card.about.push(r.route.use_line.into());
-                match r.trips {
-                    0 => {}
-                    1 => card.about.push("You have brought one load of it.".into()),
-                    n => card.about.push(format!("You have brought {n} loads of it.")),
-                }
-            }
             match it.kind {
                 ItemKind::Battery => {
                     card.about.push("The pack that runs the Saltgrass Jetty charger. Set in the cradle beside the yellow post, it keeps the charger live for as long as it lies there.".into());
@@ -688,12 +605,6 @@ pub fn card(game: &Game, s: Subject) -> Card {
                     });
                 }
                 _ => {}
-            }
-            if let Some(e) = errand {
-                if e.stage == Stage::Waiting && e.delivered.is_none() && !e.find {
-                    card.about.push(format!("For {}, {}.", owner.unwrap_or_default(), e.place));
-                }
-                errand_lines(game, e, &mut card);
             }
         }
         Subject::Sheep(i) => {
@@ -773,20 +684,17 @@ pub fn card(game: &Game, s: Subject) -> Card {
             card.about.push(crate::truck::hours());
             card.about.push("Blink your lamps or wiggle your wheels at the roadside and it stops.".into());
         }
+        Subject::Skiff => {
+            card.title = if game.people[island::TOVE].met { "Tove's skiff".into() } else { "A skiff".into() };
+            card.kind = "Red from bow to stern".into();
+            card.now.push(if game.skiff.crewed { "Out round the bay, Tove paddling.".into() } else { format!("Lying in the shallows west of the jetty. She takes it out about {} and again about {}.", ferry::hhmm(crate::skiff::OUTINGS[0].0 + 45.0), ferry::hhmm(crate::skiff::OUTINGS[1].0 + 45.0)) });
+        }
         Subject::Fixture(k) => fixture(game, k, &mut card),
-        Subject::Notice(k, nail) => board::card(game, k, nail, &mut card),
-        Subject::Flag(job) => drops::card(game, job, &mut card),
         Subject::Track(x, z) => {
             track(game, track_at(x, z), &mut card);
             return card;
         }
     }
-    // A card is about the load it asks for, so it has that load's past.
-    let s = match s {
-        Subject::Notice(k, nail) => board::job(game, k, nail).map_or(s, |job| Subject::Item(game.job_item(job))),
-        Subject::Flag(job) => Subject::Item(game.job_item(job)),
-        s => s,
-    };
     past(game, s, &mut card);
     card
 }
@@ -860,12 +768,6 @@ fn track(game: &Game, at: Vec2, card: &mut Card) {
         .collect();
 }
 
-fn errand_at(game: &Game, e: usize, card: &mut Card) {
-    if let Some(e) = game.errands.get(e) {
-        errand_lines(game, e, card);
-    }
-}
-
 fn fixture(game: &Game, k: usize, card: &mut Card) {
     let ob = &game.world.obstacles[k];
     let at = ob.centre.xz();
@@ -924,8 +826,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         Look::Depot if ob.tint == island::STAVEWICK_MILL => {
             card.title = "Stavewick mill".into();
             card.kind = "Where the logs out of the valley are sawn and stacked to dry".into();
-            let left = &game.runs.all[island::PLANKS_RUN];
-            card.now.push(if left.packed { "A load of planks is tied up and waiting to go over the pass.".into() } else { "The next load is still drying.".into() });
+            card.about.push("The boards on the houses here never went further than across the road.".into());
         }
         Look::Sawhorse => {
             card.title = "The long saw".into();
@@ -951,18 +852,12 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         Look::Depot if east => {
             card.title = "Ramsfold wool shed".into();
             card.kind = "Where the clip is carded and baled".into();
-            errand_at(game, island::BELT_ERRAND, card);
+            card.about.push("The engine along its wall turns the carder.".into());
         }
         Look::Depot => {
             card.title = "Saltgrass Depot".into();
             card.kind = "The island's sorting shed and workshop".into();
-            let waiting = game.errands.iter().filter(|e| !e.find && e.stage == Stage::Waiting && game.items[e.item].pos.xz().distance(at) < 40.0 && !game.aboard(e.item)).count();
-            card.now.push(match waiting {
-                0 => "Nothing waiting in the yard.".into(),
-                1 => "One parcel waiting in the yard.".into(),
-                n => format!("{n} parcels waiting in the yard."),
-            });
-            card.about.push(format!("{} keeps the yard. Parcels wait on the asphalt until somebody is going their way. The hut came off the old airfield; drive in and the charging lead reaches wherever you stop.", cap(&who(game, island::MARO))));
+            card.about.push(format!("{} keeps the yard. The hut came off the old airfield; drive in and the charging lead reaches wherever you stop.", cap(&who(game, island::MARO))));
         }
         Look::Charger => {
             card.title = "Charging post".into();
@@ -983,30 +878,6 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             }
             card.about.push("It has no line to the village. It runs off whatever pack lies in the cradle, for as long as it lies there.".into());
         }
-        Look::Skiff => {
-            card.title = if game.people[island::TOVE].met { "Tove's skiff".into() } else { "A skiff".into() };
-            let done = |e: usize| game.errands.get(e).is_some_and(|e| e.stage == Stage::Done);
-            let (painted, paddle) = (done(island::PAINT_ERRAND), done(island::PADDLE_ERRAND));
-            if game.skiff.afloat() {
-                card.kind = "Red from bow to stern, and in the water".into();
-                card.now.push(if game.skiff.crewed { "Out round the bay, Tove paddling.".into() } else { format!("Lying in the shallows west of the jetty. She takes it out about {} and again about {}.", ferry::hhmm(crate::skiff::OUTINGS[0].0 + 45.0), ferry::hhmm(crate::skiff::OUTINGS[1].0 + 45.0)) });
-                card.about.push("It stood on trestles on the green, rubbed down to bare wood, until the paint came. The paddle it goes by lay on the shore of Mirror Tarn until somebody brought it down.".into());
-            } else {
-                card.kind = "Hauled out on trestles on the green".into();
-                errand_at(game, island::PAINT_ERRAND, card);
-                if paddle {
-                    errand_at(game, island::PADDLE_ERRAND, card);
-                }
-                // What it is still waiting on, for anybody wondering what comes next.
-                match (painted, paddle, game.skiff_drying()) {
-                    (true, true, Some(hours)) if hours > 0.75 => card.now.push(format!("The paint wants another {} or so to dry. Then it goes in the water.", if hours < 1.5 { "hour".to_string() } else { format!("{:.0} hours", hours) })),
-                    (true, true, _) => card.now.push("Dry, and nothing left to wait for. It goes down to the beach as soon as she has a quiet daylight hour for it.".into()),
-                    (true, false, _) => card.now.push("Fit for the water, and nothing to put it through the water with. There is no paddle in it.".into()),
-                    (false, true, _) => card.now.push("There is a paddle for it now. It wants only its paint.".into()),
-                    (false, false, _) => {}
-                }
-            }
-        }
         Look::Relay => {
             card.title = "Windy Saddle relay".into();
             card.kind = "A radio mast guyed against the wind".into();
@@ -1016,7 +887,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         Look::Engine => {
             card.title = "Carding engine".into();
             card.kind = "A small stationary engine with a flywheel".into();
-            errand_at(game, island::BELT_ERRAND, card);
+            card.now.push("Running.".into());
         }
         Look::Signpost => {
             card.title = "Signpost".into();
@@ -1099,37 +970,6 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             });
             card.about.push("Nobody minds it. You take one, put something in the tin and carry it home down the hill as best you can. It is filled again in the night.".into());
         }
-        Look::JobBoard => {
-            let town = island::Town::numbered(ob.tint);
-            card.title = format!("{} job board", town.name());
-            card.kind = "A card for everything that wants carrying".into();
-            card.now = game.board_lines(town);
-            if card.now.is_empty() {
-                card.now.push("Nothing pinned up. Nobody is waiting on a load today.".into());
-            }
-            card.now.extend(game.wood_line(town));
-            card.about.push("For whoever is going that way. Point at a card to read it. If nobody takes a regular load, a neighbour sees to it after a couple of nights.".into());
-            if game.runs.trips() > 0 {
-                card.about.push(format!("The chalk marks count the loads you have brought: {}.", game.runs.trips()));
-            }
-        }
-        Look::Store => {
-            let Some(r) = game.runs.all.get(ob.tint as usize) else { return };
-            let (title, kind) = match r.route.icons[1] {
-                crate::runs::Icon::Fish => ("Drying rack", "Three rails in the wind, for split fish"),
-                crate::runs::Icon::Wool => ("Wool bin", "A slatted bin for carded wool"),
-                crate::runs::Icon::Timber => ("Timber rack", "Planks laid flat on bearers, for whoever is mending something"),
-                crate::runs::Icon::Loaf => ("Flour bin", "A lidded chest by the bakehouse door"),
-                _ => ("Feed trough", "Tarred planks along the pen fence"),
-            };
-            card.title = title.into();
-            card.kind = kind.into();
-            card.now.push(game.store_line(ob.tint as usize).into());
-            card.about.push(r.route.use_line.into());
-            if r.packed {
-                card.about.push(format!("More {} is waiting to be brought, {}.", r.route.load, r.route.pick));
-            }
-        }
         Look::Gauge => {
             let burn = &game.world.burns[ob.tint as usize];
             let ford = (0..burn.fords.len()).min_by(|&a, &b| burn.fords[a].0.distance(at).total_cmp(&burn.fords[b].0.distance(at))).unwrap_or(0);
@@ -1150,12 +990,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         Look::Mast => {
             card.title = "The old signal mast".into();
             card.kind = "Timber, long out of use".into();
-            match game.errands.get(island::LAMP_ERRAND) {
-                Some(e) if e.stage == Stage::Done => errand_lines(game, e, card),
-                Some(e) if e.known => card.now.push(format!("Its lamp: {}", uncap(&item_now(game, e.item)))),
-                Some(e) if game.items[e.item].pos.xz().distance(at) < 12.0 => card.now.push("The bracket at the top is empty. Something brass is lying at its foot.".into()),
-                _ => card.now.push("The bracket at the top is empty.".into()),
-            }
+            card.now.push("The bracket at the top is empty.".into());
         }
         _ => {}
     }

@@ -21,7 +21,6 @@ mod chomp;
 mod focus;
 mod help;
 mod mount;
-mod notice_view;
 mod pictures;
 mod rest;
 mod roadside;
@@ -123,7 +122,7 @@ fn main() {
         // there for every view.
         let minute = game.clock;
         game.sail();
-        tango_core::people::settle(&mut game.people, &game.errands, &game.world, minute);
+        tango_core::people::settle(&mut game.people, &game.world, minute);
         game.look_up();
         for _ in 0..120 {
             game.tick(&Controls::default(), 1.0 / 60.0);

@@ -51,7 +51,7 @@ fn lost(was: &Value, now: &Value, path: &str, out: &mut Vec<String>) {
 
 /// Things these saves have that the island has since done away with. Nothing
 /// is left of them to compare; anything else missing is a fault.
-const RETIRED: [&str; 4] = ["kit-screen", "dinner-tin", "spare-tin", "relay-part"];
+const RETIRED: [&str; 9] = ["kit-screen", "dinner-tin", "spare-tin", "relay-part", "hull-paint", "net-float", "signal-lamp", "drive-belt", "lamp-room-greens"];
 
 /// The save as it was, without the lines about things that no longer happen.
 fn still_told() -> Value {
@@ -60,7 +60,7 @@ fn still_told() -> Value {
     save
 }
 
-/// What `now` says, with its people, errands and things back in the order
+/// What `now` says, with its people and things back in the order
 /// `was` counted them. The island's lists are free to change their order under a
 /// save; the story is the same one whoever is counted first.
 fn as_counted_by(was: &Value, now: &Value) -> Value {
@@ -77,7 +77,7 @@ fn as_counted_by(was: &Value, now: &Value) -> Value {
         out[list] = then.iter().enumerate().map(|(i, n)| same(&was[list], &now[list], &today, i, n)).collect();
         Map::named(&today, then.len(), |n| then.iter().position(|t| t == n))
     };
-    let (people, errands, items) = (order("people", "name"), order("errands", "key"), order("items", "tag"));
+    let (people, items) = (order("people", "name"), order("items", "tag"));
     let still = |list: &str| Map::same(now[list].as_array().map_or(0, Vec::len));
     // A place found since the save was written is one it has nothing to say about.
     let names = |save: &Value| -> Vec<String> { save["places"].as_array().map_or(Vec::new(), |all| all.iter().map(|v| v.as_str().unwrap().to_string()).collect()) };
@@ -90,7 +90,7 @@ fn as_counted_by(was: &Value, now: &Value) -> Value {
         }
         Map::named(&today, then.len(), |n| then.iter().position(|t| t == n))
     };
-    let back = Remap { people, errands, items, places, holes: still("holes") };
+    let back = Remap { people, items, places, holes: still("holes") };
     // What the ledger keeps for each thing goes with the thing.
     let (then, today) = (named(was, "items", "tag"), named(now, "items", "tag"));
     for kept in ["rides", "last"] {

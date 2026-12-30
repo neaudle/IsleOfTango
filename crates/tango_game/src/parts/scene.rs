@@ -26,7 +26,7 @@ pub fn srgb(hex: u32) -> Color {
 pub fn plugin(app: &mut App) {
     use crate::Stage;
     app.add_systems(Startup, setup)
-        .add_systems(Update, (works, engine, float_skiff).in_set(Stage::Show))
+        .add_systems(Update, (relay_lamp, engine, float_skiff).in_set(Stage::Show))
         // The light takes its colour from the sky the camera has just been shown.
         .add_systems(Update, (light.after(crate::sky::sync), crate::village::charger::signals).in_set(Stage::Surroundings));
 }
@@ -54,17 +54,16 @@ fn setup(
     }
     commands.insert_resource(kit);
     cradle(&mut commands, &mut meshes, &mut materials, &world.0);
-    drift(&mut commands, &mut meshes, &mut materials, &world.0);
+    skiff(&mut commands, &mut meshes, &mut materials);
 }
 
 /// The flywheel of the carding engine at Ramsfold.
 #[derive(Component)]
 pub struct Flywheel;
 
-/// The engine turns once its belt has been fitted.
+/// The engine turns the whole day long.
 pub fn engine(play: Res<crate::Play>, time: Res<Time>, mut wheels: Query<&mut Transform, With<Flywheel>>) {
-    use tango_core::people::Stage;
-    if play.paused || !play.game.errands.get(tango_core::island::BELT_ERRAND).is_some_and(|e| e.stage == Stage::Done) {
+    if play.paused {
         return;
     }
     for mut t in &mut wheels {
@@ -89,64 +88,6 @@ fn cradle(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut As
         part(commands, meshes, root, block(0.03, 0.012, 0.03), paint(materials, 0xb87333, 0.3), Transform::from_xyz(0.0, 0.011, sz));
     }
     part(commands, meshes, root, block(1.1, 0.02, 0.03), paint(materials, 0x17181a, 0.9), Transform::from_xyz(0.78, 0.01, 0.0));
-}
-
-/// What lies flat around two of the lost things and catches the eye before
-/// they do: the torn net the float came ashore in, and the two skid timbers
-/// a boat was last dragged out of the tarn over. Nothing here stands higher
-/// than a tyre tread.
-fn drift(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, world: &tango_core::world::World) {
-    use tango_core::island::{FLOAT_AT, PADDLE_AT};
-    // One straight length lying on the ground from `a` to `b`, following the fall of it.
-    let mut strand = |a: Vec2, b: Vec2, wide: f32, thick: f32, material: Handle<StandardMaterial>| {
-        let (pa, pb) = (Vec3::new(a.x, world.height(a.x, a.y), a.y), Vec3::new(b.x, world.height(b.x, b.y), b.y));
-        let mid = (a + b) * 0.5;
-        let centre = Vec3::new(mid.x, world.height(mid.x, mid.y).max((pa.y + pb.y) * 0.5) + thick * 0.4, mid.y);
-        let at = Transform::from_translation(centre).looking_to(pb - pa, world.normal(mid.x, mid.y));
-        commands.spawn((Mesh3d(meshes.add(Cuboid::new(wide, thick, pa.distance(pb)))), MeshMaterial3d(material), at));
-    };
-    // The net: a square of tarred twine dragged out of true, the kelp the
-    // tide left with it, and cork floats along its head rope.
-    let twine = paint(materials, 0x2c241c, 0.95);
-    let (o, u, v) = (FLOAT_AT + Vec2::new(0.25, 0.2), Vec2::new(0.92, 0.38), Vec2::new(-0.3, 0.95));
-    let corner = |i: f32, j: f32| o + u * (i - 0.5) * 1.5 + v * (j - 0.5) * (1.5 - 0.35 * i);
-    for k in 0..8 {
-        let t = k as f32 / 7.0;
-        for half in 0..2 {
-            let (h0, h1) = (half as f32 * 0.5, half as f32 * 0.5 + 0.5);
-            strand(corner(t, h0), corner(t, h1), 0.012, 0.012, twine.clone());
-            strand(corner(h0, t), corner(h1, t), 0.012, 0.012, twine.clone());
-        }
-    }
-    strand(corner(0.0, 0.0), corner(1.0, 0.0), 0.022, 0.02, paint(materials, 0x8a7a5c, 0.9));
-    let kelp = paint(materials, 0x34321a, 0.5);
-    for (x, z, dx, dz) in [(-0.9, 0.7, 0.5, 0.3), (-0.5, 0.95, 0.45, -0.1), (0.8, -0.7, -0.2, 0.5), (-1.2, -0.1, 0.3, 0.35), (1.1, 0.5, 0.35, 0.3)] {
-        let a = FLOAT_AT + Vec2::new(x, z);
-        strand(a, a + Vec2::new(dx, dz), 0.045, 0.012, kelp.clone());
-        strand(a + Vec2::new(dx, dz), a + Vec2::new(dx * 1.5 + dz * 0.4, dz * 1.5 - dx * 0.4), 0.035, 0.012, kelp.clone());
-    }
-    // The skids: two grey split logs sunk in the turf, pointing at the
-    // water, and the three rungs that held them apart.
-    let down = (Vec2::new(2080.0, 2200.0) - PADDLE_AT).normalize();
-    let across = Vec2::new(-down.y, down.x);
-    let log = paint(materials, 0x7d766a, 0.95);
-    let head = PADDLE_AT + down * 0.5 + across * 0.9;
-    for side in [-0.4, 0.4] {
-        for length in 0..3 {
-            let a = head + across * side + down * length as f32;
-            strand(a, a + down, 0.13, 0.05, log.clone());
-        }
-    }
-    for rung in [0.4, 1.5, 2.6] {
-        strand(head - across * 0.55 + down * rung, head + across * 0.55 + down * rung, 0.09, 0.07, log.clone());
-    }
-    let cork = meshes.add(Sphere::new(0.032));
-    let orange = paint(materials, 0xd9662a, 0.8);
-    for k in 0..5 {
-        let p = corner(0.1 + k as f32 * 0.2, 0.0);
-        let at = Transform::from_xyz(p.x, world.height(p.x, p.y) + 0.03, p.y).with_scale(Vec3::new(1.5, 0.9, 1.0));
-        commands.spawn((Mesh3d(cork.clone()), MeshMaterial3d(orange.clone()), at));
-    }
 }
 
 /// A gable roof over a `2a x 2b` footprint, ridge along z, `rise` high.
@@ -244,8 +185,6 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
     match ob.look {
         Look::Rock | Look::Willow | Look::Spruce | Look::Alder | Look::Signpost | Look::Post | Look::Gauge | Look::Hut | Look::Bench | Look::Shelter | Look::Timetable => {}
         Look::Sawhorse | Look::Logs => {} // mill_view
-        // Drawn by `runs_view.rs`, which keeps them up to date.
-        Look::JobBoard | Look::Store => {}
         // Drawn by `light_view.rs`.
         Look::Light | Look::TideClock => {}
         Look::Works => {} // works_view
@@ -366,16 +305,6 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
                 commands.spawn((PointLight { color: srgb(0xff7ad0), intensity: 220_000.0, range: 14.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.0, h.y - 1.0, h.z + 1.2), ChildOf(root)));
             }
         }
-        Look::Skiff => {
-            // The same boat twice: on its trestles, and where it floats
-            // once it has gone in. Only one of them is ever to be seen.
-            commands.entity(root).insert(SkiffAshore);
-            skiff(commands, meshes, materials, root, h, true);
-            let afloat = commands.spawn((SkiffAfloat, Transform::IDENTITY, Visibility::Hidden)).id();
-            // (A standing box is dug in below its lowest corner, so its height
-            // is not the boat's. Afloat, the hull is its own size about the waterline.)
-            skiff(commands, meshes, materials, afloat, Vec3::new(h.x, tango_core::skiff::HALF.y, h.z), false);
-        }
         Look::Relay => relay(commands, meshes, materials, root, h),
         Look::Pier => {
             part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0x6e5a44, 0.9), Transform::IDENTITY);
@@ -476,14 +405,9 @@ pub fn fog() -> DistanceFog {
     }
 }
 
-/// Fresh paint for the skiff on the green.
-pub const SKIFF_RED: u32 = 0xb5352a;
-const SKIFF_BARE: u32 = 0xb9b4a6;
+const SKIFF_RED: u32 = 0xb5352a;
 const STRAKES: usize = 6;
 
-/// One length of the skiff's hull, bow first. It is painted when the work reaches it.
-#[derive(Component)]
-pub struct Strake(usize);
 #[derive(Component)]
 pub struct RelayLamp;
 
@@ -522,29 +446,22 @@ fn strake(a: [f32; 4], b: [f32; 4]) -> Mesh {
         .with_inserted_indices(Indices::U32(indices))
 }
 
-/// The skiff as it stands on the green, and as it lies in the water.
+/// Tove's skiff.
 #[derive(Component)]
-pub struct SkiffAshore;
-#[derive(Component)]
-pub struct SkiffAfloat;
+pub struct Skiff;
 
-/// The boat is on the green until Tove puts it in the water, and from
-/// then on it is wherever she has taken it.
-fn float_skiff(play: Res<crate::Play>, mut ashore: Query<&mut Visibility, (With<SkiffAshore>, Without<SkiffAfloat>)>, mut afloat: Query<(&mut Visibility, &mut Transform), With<SkiffAfloat>>) {
+/// The boat is wherever Tove has taken it.
+fn float_skiff(play: Res<crate::Play>, mut boat: Single<(&mut Visibility, &mut Transform), With<Skiff>>) {
     let skiff = &play.game.skiff;
-    let away = skiff.afloat();
-    for mut seen in &mut ashore {
-        seen.set_if_neq(if away { Visibility::Hidden } else { Visibility::Visible });
-    }
-    for (mut seen, mut at) in &mut afloat {
-        seen.set_if_neq(if away { Visibility::Visible } else { Visibility::Hidden });
-        if away {
-            *at = Transform::from_translation(skiff.pos).with_rotation(skiff.rot());
-        }
+    if skiff.afloat() {
+        boat.0.set_if_neq(Visibility::Visible);
+        *boat.1 = Transform::from_translation(skiff.pos).with_rotation(skiff.rot());
     }
 }
 
-fn skiff(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, h: Vec3, trestles: bool) {
+fn skiff(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) {
+    let h = tango_core::skiff::HALF;
+    let root = commands.spawn((Skiff, Transform::IDENTITY, Visibility::Hidden)).id();
     let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
     // Bow at -z, a flat transom at +z.
     let frames: [[f32; 4]; STRAKES + 1] = [
@@ -557,9 +474,9 @@ fn skiff(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         [h.z * 0.97, 0.54, 0.46, 0.04],
     ];
     let top = h.y - 0.14;
+    let red = materials.add(StandardMaterial { base_color: srgb(SKIFF_RED), perceptual_roughness: 0.35, cull_mode: None, double_sided: true, ..default() });
     for k in 0..STRAKES {
-        let paint = materials.add(StandardMaterial { base_color: srgb(SKIFF_BARE), perceptual_roughness: 0.85, cull_mode: None, double_sided: true, ..default() });
-        let plank = commands.spawn((Strake(k), Mesh3d(meshes.add(strake(frames[k], frames[k + 1]))), MeshMaterial3d(paint), Transform::from_xyz(0.0, top, 0.0))).id();
+        let plank = commands.spawn((Mesh3d(meshes.add(strake(frames[k], frames[k + 1]))), MeshMaterial3d(red.clone()), Transform::from_xyz(0.0, top, 0.0))).id();
         commands.entity(root).add_child(plank);
     }
     let wood = paint(materials, 0x8a6a45, 0.9);
@@ -571,19 +488,6 @@ fn skiff(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
     // Bottom boards, clear of the bilge: something dry to put feet on.
     part(commands, meshes, root, block(0.84, 0.03, h.z * 1.15), wood.clone(), Transform::from_xyz(0.0, top - 0.345, h.z * 0.275));
     part(commands, meshes, root, block(0.46, 0.03, h.z * 0.4), wood.clone(), Transform::from_xyz(0.0, top - 0.345, -h.z * 0.5));
-    if !trestles {
-        return;
-    }
-    // Two trestles under the keel, legs down to the grass.
-    let keel = top - 0.57;
-    let ground = -h.y + 0.6;
-    for z in [-h.z * 0.5, h.z * 0.55] {
-        part(commands, meshes, root, block(1.5, 0.08, 0.1), wood.clone(), Transform::from_xyz(0.0, keel - 0.04, z));
-        for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-            let leg = keel - ground + 0.5;
-            part(commands, meshes, root, block(0.07, leg, 0.07), wood.clone(), Transform::from_xyz(sx * 0.62, keel - 0.08 - leg * 0.5 + 0.04, z + sz * 0.16).with_rotation(Quat::from_rotation_x(sz * 0.22)));
-        }
-    }
 }
 
 fn relay(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, h: Vec3) {
@@ -606,29 +510,18 @@ fn relay(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
     let _ = bulb;
 }
 
-/// Paint along the skiff as the work gets there, and the relay's lamp.
-pub fn works(
+/// The relay's lamp.
+pub fn relay_lamp(
     play: Res<crate::Play>,
-    strakes: Query<(&Strake, &MeshMaterial3d<StandardMaterial>)>,
     lamps: Query<&MeshMaterial3d<StandardMaterial>, With<RelayLamp>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut last: Local<(usize, u8)>,
+    mut last: Local<Option<u8>>,
 ) {
-    use tango_core::island::PAINT_ERRAND;
-    use tango_core::people::Stage;
-    let painted = play.game.errands.get(PAINT_ERRAND).map_or(0, |e| if e.stage == Stage::Done { STRAKES } else { (e.progress * STRAKES as f32) as usize });
     // A slow double blink, the way a beacon says it is alive.
     let beat = (play.game.clock / 30.0).rem_euclid(2.4);
     let lit = if beat < 0.15 || (0.4..0.55).contains(&beat) { 1 } else { 0 };
-    if *last == (painted + 1, lit) {
+    if last.replace(lit) == Some(lit) {
         return;
-    }
-    *last = (painted + 1, lit);
-    for (strake, handle) in &strakes {
-        if let Some(paint) = materials.get_mut(&handle.0) {
-            paint.base_color = srgb(if strake.0 < painted { SKIFF_RED } else { SKIFF_BARE });
-            paint.perceptual_roughness = if strake.0 < painted { 0.35 } else { 0.85 };
-        }
     }
     for handle in &lamps {
         if let Some(lamp) = materials.get_mut(&handle.0) {

@@ -18,8 +18,8 @@ or a second driven pair is another `Frame`, not another rover. Take sizes from `
 
 [`kit.rs`](../crates/tango_core/src/kit.rs) holds the parts. A part changes the `Frame` and
 has no rule of its own anywhere: add a row to `PARTS`, and if the frame cannot say what it
-does yet, teach `Frame` and `RoverSpec::on` first. The depot signs parts out against stores
-credit and takes them back for the same, in either hall's bay (`Game::in_bay`), one to a
+does yet, teach `Frame` and `RoverSpec::on` first. Parts are free and go on or
+come off in either hall's bay (`Game::in_bay`), one to a
 `Slot`. `Game::fit` and `take_off` are for play; `Game::rig` is for tools and tests. Every
 combination has to drive and has to be drawn, and tests go through all of them:
 `cargo test -p tango_core --test all -- kit::` and the `chassis_view` tests. Nothing in the
@@ -92,8 +92,8 @@ Paths in this section start in [crates/tango_core/src](../crates/tango_core/src)
 unless otherwise indicated. Check the [core build script](../crates/tango_core/build.rs)
 before editing generated registrations.
 
-- `island/residents/` and `island/errands/` define residents and errands.
-  Use generated identifiers such as `island::MARO` and `PAINT_ERRAND`.
+- `island/residents/` defines residents.
+  Use generated identifiers such as `island::MARO`.
   Adding a file can change list order. Never store a position as permanent
   identity or choose an item just because it comes first.
 - `island/households/` describes household schedules. Check yard chores,
@@ -102,7 +102,7 @@ before editing generated registrations.
   checks a day of movement.
 - `people.rs` holds who residents are and `step`, which only decides what
   gets a turn with somebody. Each thing they can be doing has a file in
-  `people/`: `carry.rs` errands and chores, `help.rs` hands on the rover,
+  `people/`: `carry.rs` chores, `help.rs` hands on the rover,
   `answers.rs` gestures, `notice.rs` what they know about and get
   out of the way of, `balance.rs` staying upright, `feet.rs`
   and `way.rs` walking. For a new activity add `Doing` variants, a file with a `step`
@@ -133,7 +133,7 @@ before editing generated registrations.
   the running after. One is up over whatever is under it: a neighbour being
   talked to, or a parked rover's lens (`Umbrellas::over_lens`).
   Check with `cargo test -p tango_core umbrellas::`.
-- `island/towns.rs` is what makes a settlement: `Town` holds the streets, board
+- `island/towns.rs` is what makes a settlement: `Town` holds the streets, yard
   and evening fire of each. Anything there is one of per settlement takes a
   `Town`, never a side of the water, which is only the ferry's business. To add
   a settlement, add a `Town`, lay its streets in `island::roads`, stand its
@@ -180,24 +180,6 @@ before editing generated registrations.
   `LEAVES` has to suit the boats: it is some 40 island minutes on foot from
   the truck to the deck. Check with `cargo test -p tango_core truck::`, which
   drives a whole day of it.
-- `island/sights/` pairs places with guides, prerequisites and destinations.
-  Shared walking behavior lives in `people/lead.rs`. Recurring loads belong in
-  `island/runs/` with stable tags, generated identifiers such as `FISH_RUN`,
-  and presentation in `tango_game/src/parts/runs_view.rs`.
-- `board.rs` decides what is pinned on the job boards. A run always has a
-  card, unless its `needs` names an errand that has to be done first. An errand gets one from its `sign` (from, to), and a thank-you once it
-  is done. `Town::columns` is how wide each board is, with two cards to a column.
-  `tango_game/src/notice_view.rs` paints them, 9 letters to a destination.
-- `drops.rs` says where every posted load goes, who it is for and how things
-  stand (`Out`, `Coming`, `There`). The flags and mats (`parts/drops_view.rs`),
-  the map and Chompy's labels all ask it, so ask it too: `Game::wanted_at`. A new
-  run or errand gets its mat and flag without being told. A load left on its
-  mat is delivered even if nobody is in. Check with
-  `cargo test -p tango_core --test all -- drops::`.
-- `game/stores.rs` is the stores book. `pay` works out what a posted job is
-  worth from how far, how high and how awkward it is, and the card shows the
-  same figure. It is spent on parts (`kit.rs`).
-  Check with `cargo test -p tango_core stores::`.
 - The sea rises and falls (`tide.rs`). `World::water_level` is where it stands
   now. Anything built, planted or walked to must use `high_water` or `dry`,
   which never change. High water is 0. Boats and other floating things follow
@@ -235,8 +217,8 @@ before editing generated registrations.
   Check with `cargo test -p tango_core works::`.
 - `cargo/kinds/tote.rs` defines `ItemKind::Tote`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
-  to a box of the specified size. Place individual items through their
-  errand's `thing` or through `island/stock/`. Give each a unique tag and
+  to a box of the specified size. Place individual items through
+  `island/stock/`. Give each a unique tag and
   look it up with `island::tagged`.
 
 ## Saves, events and history

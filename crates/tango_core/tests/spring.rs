@@ -115,7 +115,7 @@ fn by_evening_there_is_company_and_everybody_gets_home() {
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     game.clock = 86_400.0 * 4.0 + 15.0 * 3600.0;
     ground.set((ground.gap_at(), 99.0), 1.0);
-    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world, game.clock);
     let (dt, mut most, mut bathed) = (1.0 / 20.0, 0, std::collections::BTreeSet::new());
     let until = |game: &mut Game, hour: f64, seen: &mut dyn FnMut(&Game)| {
         while game.clock < 86_400.0 * 4.0 + hour * 3600.0 {
@@ -134,9 +134,8 @@ fn by_evening_there_is_company_and_everybody_gets_home() {
                 tasks: &[],
                 sore: &[],
                 bogged: 0.0,
-                sights: &[],
             };
-            people::step(&mut game.people, &mut game.errands, around, dt, &mut Vec::new());
+            people::step(&mut game.people, around, dt, &mut Vec::new());
             seen(game);
         }
     };

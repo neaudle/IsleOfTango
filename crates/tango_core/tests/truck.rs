@@ -22,7 +22,7 @@ fn at(hour: f64) -> Game {
     game.force_sky(Some(Sky::FAIR));
     game.clock = (5.0 * 24.0 + hour) * 3600.0;
     game.sail();
-    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world, game.clock);
     game
 }
 
@@ -31,8 +31,8 @@ fn stride(game: &mut Game) {
     game.clock += DT as f64 * 30.0;
     game.sail();
     game.step_truck(&Controls::default(), DT);
-    let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[] };
-    people::step(&mut game.people, &mut game.errands, around, DT, &mut Vec::new());
+    let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0 };
+    people::step(&mut game.people, around, DT, &mut Vec::new());
 }
 
 fn hour(game: &Game) -> f64 {

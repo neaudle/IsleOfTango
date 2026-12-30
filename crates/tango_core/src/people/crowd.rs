@@ -38,7 +38,7 @@ pub fn fill(game: &mut Game, n: usize) {
         p.day = day;
         game.people.push(p);
     }
-    settle(&mut game.people, &game.errands, &game.world, game.clock);
+    settle(&mut game.people, &game.world, game.clock);
 }
 
 #[cfg(test)]

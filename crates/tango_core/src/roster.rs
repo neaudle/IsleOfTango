@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! A save names what it is talking about. While the game runs, people,
-//! things, places and errands are known by their place in the game's lists,
+//! things and places are known by their place in the game's lists,
 //! and those lists move whenever the island gains or loses something. A save
 //! therefore carries the name of everything it counts, in the order it
 //! counted them, and a load works out where each has got to since. Anything
@@ -81,6 +81,5 @@ pub struct Remap {
     pub people: Map,
     pub items: Map,
     pub places: Map,
-    pub errands: Map,
     pub holes: Map,
 }

@@ -57,13 +57,11 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
         "bunker" => fixture(Look::Bunker),
         "charger" => fixture(Look::Charger),
         "jetty charger" => fixture(Look::JettyCharger),
-        "skiff" => fixture(Look::Skiff),
+        "skiff" => Some(Subject::Skiff),
         "relay" => fixture(Look::Relay),
         "signpost" => fixture(Look::Signpost),
         "timetable" => fixture(Look::Timetable),
         "shelter" => fixture(Look::Shelter),
-        "board" => fixture(Look::JobBoard),
-        "store" => fixture(Look::Store),
         "stall" => fixture(Look::Stall),
         "engine" => fixture(Look::Engine),
         "hut" => fixture(Look::Hut),
@@ -73,20 +71,12 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
         "whale" => fixture(Look::Whale),
         "bridge" => fixture(Look::Works),
         "lean-to" | "leanto" => fixture(Look::Leanto),
-        name if name.strip_prefix("card ").is_some_and(|n| n.parse::<usize>().is_ok()) => {
-            // A card on the nearest job board, counted from 1 along the rows.
-            let nail = name[5..].parse::<usize>().unwrap_or(1).max(1) - 1;
-            match fixture(Look::JobBoard) {
-                Some(Subject::Fixture(k)) if tango_core::board::job(&play.game, k, nail).is_some() => Some(Subject::Notice(k, nail)),
-                _ => return Err("There is no such nail on that board.".into()),
-            }
-        }
         name => {
             let items = &play.game.items;
             let person = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).map(Subject::Person);
             // Or the nearest thing of that kind.
             let item = (0..items.len()).filter(|&i| items[i].kind.name().eq_ignore_ascii_case(name)).min_by(|&a, &b| items[a].pos.distance(near).total_cmp(&items[b].pos.distance(near))).map(Subject::Item);
-            Some(person.or(item).ok_or("look takes nothing, off, rover, ferry, truck, ewe, a resident's name, a kind of cargo, or house, pub, depot, bunker, charger, jetty charger, skiff, relay, signpost, timetable, board, store, engine, hut, mast")?)
+            Some(person.or(item).ok_or("look takes nothing, off, rover, ferry, truck, ewe, a resident's name, a kind of cargo, or house, pub, depot, bunker, charger, jetty charger, skiff, relay, signpost, timetable, engine, hut, mast")?)
         }
     };
     play.look = chosen;

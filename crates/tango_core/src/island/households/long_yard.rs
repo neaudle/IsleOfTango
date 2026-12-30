@@ -35,7 +35,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 (hm(10.0, 0.0), 40.0, home.chores(&[Look::Woodpile, Look::Tank, Look::DryRack])),
                 (hm(12.0, 10.0), 60.0, vec![fire(world, Town::Saltgrass, 4)]),
                 (hm(13.0, 40.0), 40.0, home.chores(&[Look::Woodpile, Look::Tank])),
-                (hm(15.0, 0.0), 45.0, vec![board(Town::Saltgrass, 0.55)]),
+                (hm(15.0, 0.0), 45.0, vec![yard(Town::Saltgrass, 0.55)]),
                 (hm(16.0, 0.0), 40.0, home.chores(&[Look::Woodpile, Look::Tank])),
                 (hm(18.0, 0.0), 60.0, vec![fire(world, Town::Saltgrass, 6)]),
                 indoors(hm(22.0, 0.0)),

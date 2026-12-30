@@ -15,17 +15,16 @@ mod history;
 mod motion;
 mod save;
 mod service;
-pub mod stores;
 mod tracks;
 pub mod waiting;
 
-use crate::game::events::CargoEvent::{PickedUp, Released, Took};
+use crate::game::events::CargoEvent::{Released, Took};
 use crate::game::events::MotionEvent::Recovered;
 use crate::arm::Arm;
 use crate::cargo::{Item, ItemKind};
 use crate::ferry::Ferry;
 use crate::island;
-use crate::people::{self, Chore, Errand, Resident, Spot, Stage};
+use crate::people::{self, Chore, Resident, Spot};
 use crate::walls::Hole;
 use crate::rover::{Controls, Rover, RoverSpec, STEP};
 use crate::wear::{Keepsake, Wear};
@@ -62,9 +61,8 @@ macro_rules! sections {
             pub arm: Arm,
             /// Every loose thing on the island.
             pub items: Vec<Item>,
-            /// Everybody who lives here, and what each is waiting on.
+            /// Everybody who lives here.
             pub people: Vec<Resident>,
-            pub errands: Vec<Errand>,
             /// Island time in seconds since midnight of day 0.
             pub clock: f64,
             /// For each place, the island time it was first reached.
@@ -92,10 +90,6 @@ macro_rules! sections {
             pub sore: Vec<Option<Vec3>>,
             /// What the rover's body shows of where it has been.
             pub wear: Wear,
-            /// Everything anybody has to show, and what of it they would show
-            /// the rover right now.
-            pub sights: Vec<people::Sight>,
-            open_sights: Vec<people::Sight>,
             /// Who has a keepsake to give the rover and has not given it yet.
             owed: Vec<(usize, Keepsake)>,
             was_over: bool,
@@ -129,7 +123,7 @@ macro_rules! sections {
                 // Day 3, 12:20.
                 let clock: f64 = 5060.0 * 60.0;
                 world.set_tide(crate::tide::level(clock));
-                let (mut people, errands) = if world.places.is_empty() { (Vec::new(), Vec::new()) } else { island::people(&world) };
+                let mut people = if world.places.is_empty() { Vec::new() } else { island::people(&world) };
                 let ferry = Ferry::at((clock.rem_euclid(DAY) / 60.0) as f32);
                 if let Some(deck) = &world.deck {
                     ferry.moor(deck);
@@ -137,7 +131,7 @@ macro_rules! sections {
                 for p in &mut people {
                     p.man_station(&world);
                 }
-                people::settle(&mut people, &errands, &world, clock);
+                people::settle(&mut people, &world, clock);
                 let lived_in = !world.places.is_empty();
                 let items = if lived_in { island::stock(&world) } else { Vec::new() };
                 let mut game = Game {
@@ -149,14 +143,11 @@ macro_rules! sections {
                     tasks: Vec::new(),
                     sore: Vec::new(),
                     wear: Wear::worn(&rover.spec),
-                    sights: island::sights(&world),
-                    open_sights: Vec::new(),
                     owed: Vec::new(),
                     was_over: false,
                     ferry,
                     chores: Vec::new(),
                     people,
-                    errands,
                     over: 0.0,
                     bogged: 0.0,
                     found: vec![None; world.places.len()],
@@ -223,11 +214,6 @@ impl Game {
     /// The crane has just taken hold of this.
     fn took(&mut self, i: usize) {
         self.record(Event::Cargo(Took(i)));
-        // A thing nobody sent for is known the first time it is picked up.
-        if let Some(e) = self.errands.iter().position(|e| e.item == i && !e.known) {
-            self.errands[e].known = true;
-            self.events.push(Event::Cargo(PickedUp(e)));
-        }
     }
 
     /// Open the claw.
@@ -239,10 +225,10 @@ impl Game {
         dropped
     }
 
-    /// The first thing aboard that somebody is still without.
+    /// The first thing aboard that somebody has a use for.
     pub fn in_question(&self) -> Option<usize> {
         let unsettled = |i: &usize| {
-            self.addressed(*i).is_some() || self.runs.of(*i).is_some_and(|r| r.packed) || self.works.wants(self.items[*i].tag).is_some() || (self.items[*i].kind == ItemKind::Battery && !self.jetty_power) || (self.items[*i].kind == ItemKind::Boards && self.wants_boards().is_some())
+            self.works.wants(self.items[*i].tag).is_some() || (self.items[*i].kind == ItemKind::Battery && !self.jetty_power) || (self.items[*i].kind == ItemKind::Boards && self.wants_boards().is_some())
         };
         (0..self.items.len()).filter(|&i| self.aboard(i)).find(unsettled)
     }
@@ -349,7 +335,6 @@ impl Game {
             self.drive_arm(input);
         }
         self.chores.clear();
-        self.plan_runs();
         self.plan_walls();
         self.plan_spring();
         self.plan_wrack();
@@ -442,11 +427,6 @@ impl Game {
         self.body.settle(self.rover.lamps(self.light()).0);
         self.look_up();
         self.take_stock(true);
-    }
-
-    /// The errand this thing is for, while somebody is still waiting on it.
-    pub fn addressed(&self, item: usize) -> Option<&Errand> {
-        self.errands.iter().find(|e| e.item == item && e.stage == Stage::Waiting)
     }
 
     pub fn found_count(&self) -> usize {

@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The island's painted pictures, a character a dot. The job boards have
-//! them on their cards and people have them over their heads when they talk.
+//! The island's painted pictures, a character a dot. People have them over
+//! their heads when they talk.
 
 use tango_core::icon::Icon;
 
@@ -102,36 +102,6 @@ pub fn picture(icon: Icon) -> [&'static str; TALL] {
             "...###...###...",
             "....#######....",
             ".....#####.....",
-        ],
-        Icon::Grain => [
-            ".......#.......",
-            "......###......",
-            "...#..###..#...",
-            "...##..#..##...",
-            "....##.#.##....",
-            "...#..###..#...",
-            "...##..#..##...",
-            "....##.#.##....",
-            "...#..###..#...",
-            "...##..#..##...",
-            "....##.#.##....",
-            ".......#.......",
-            ".......#.......",
-        ],
-        Icon::Wool => [
-            ".....#####.....",
-            "...##.###.##...",
-            "..#.##.#.##.#..",
-            ".##..##.##..##.",
-            ".#.#..##...#.#.",
-            ".#..#..##.#..#.",
-            ".##..#..##..##.",
-            "..#...#..#..#..",
-            "...##..#..##...",
-            ".....#####..#..",
-            "...........#.#.",
-            "............#.#",
-            ".............##",
         ],
         Icon::Rover => [
             "...............",
@@ -267,21 +237,6 @@ pub fn picture(icon: Icon) -> [&'static str; TALL] {
             "..#....#....#..",
             ".#.....#.....#.",
             "#......#......#",
-        ],
-        Icon::Light => [
-            "##....###....##",
-            "..##.#####.##..",
-            ".....#...#.....",
-            "..##.#...#.##..",
-            "##..#######..##",
-            ".....#####.....",
-            ".....#####.....",
-            ".....#...#.....",
-            "....#######....",
-            "....#######....",
-            "....##...##....",
-            "...#########...",
-            "...############",
         ],
         Icon::Bolt => [
             "........###....",
@@ -448,33 +403,6 @@ pub fn picture(icon: Icon) -> [&'static str; TALL] {
             "###############",
             "###############",
         ],
-        Icon::Loaf => [
-            "...............",
-            "...............",
-            "....#######....",
-            "..###########..",
-            ".####.###.####.",
-            ".###.###.#####.",
-            "####.##.###.###",
-            "#######.##.####",
-            "###############",
-            "###############",
-            ".#############.",
-            "...............",
-            "...............",
-        ],
-    }
-}
-
-/// The ground each load is painted on.
-pub fn ground(icon: Icon) -> u32 {
-    match icon {
-        Icon::Fish => 0x2f6fa8,
-        Icon::Flame => 0xc8402f,
-        Icon::Grain => 0xdba628,
-        Icon::Timber => 0x8a5a34,
-        Icon::Loaf => 0x7a3f5a,
-        _ => 0x2f7f5c,
     }
 }
 
@@ -486,7 +414,7 @@ mod tests {
     fn every_picture_is_the_same_size_and_no_two_are_alike() {
         use Icon::*;
         let all = [
-            Jetty, Depot, Mast, Sheep, Fish, Flame, Grain, Wool, Rover, Over, Bang, Water, Hole, Rock, Parcel, Boat, Lamp, Light, Bolt, Hut, Peak, Rain, Sun, Heart, Laugh, Exclaim, Question, Mug, Timber, Loaf,
+            Jetty, Depot, Mast, Sheep, Fish, Flame, Rover, Over, Bang, Water, Hole, Rock, Parcel, Boat, Lamp, Bolt, Hut, Peak, Rain, Sun, Heart, Laugh, Exclaim, Question, Mug, Timber,
         ]
         .map(picture);
         for (n, rows) in all.iter().enumerate() {

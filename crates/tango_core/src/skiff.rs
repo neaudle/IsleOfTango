@@ -2,37 +2,29 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Tove's skiff, once it is fit for the water again.
-//!
-//! It needs two things and neither is asked for here: paint on the hull
-//! and a paddle to put it through the water with. When her painting is
-//! finished and dry and her paddle is back from wherever it got to, she
-//! takes the boat off the green and down to the beach west of the jetty.
-//! From then on she is out in it twice a day when the weather lets her,
-//! once round the bay with the paddle that was found for her.
+//! Tove's skiff. It lies in the shallows off the beach west of the jetty,
+//! and she is out in it twice a day when the weather lets her, once round
+//! the bay.
 //!
 //! The boat keeps to a line laid out over deep water and goes at the pace
 //! of her stroke. It is not something to run into: by the time a rover is
 //! near it, the rover has drowned.
 
-use crate::game::events::PeopleEvent::Launched;
-use crate::game::{Event, Game};
+use crate::game::Game;
 use crate::island;
 use crate::people::{Act, Doing, heading_to};
 use crate::noise::smoothstep;
 use crate::tide::RANGE;
-use crate::world::{Look, World};
+use crate::world::World;
 use glam::{Mat3, Quat, Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
 
-/// Half the hull: across, keel to gunwale, bow to transom. The same boat
-/// that stands on the green.
+/// What a save calls Tove's paddle.
+pub const PADDLE_TAG: &str = "tarn-paddle";
+
+/// Half the hull: across, keel to gunwale, bow to transom.
 pub const HALF: Vec3 = Vec3::new(0.74, 0.52, 2.2);
-/// Island seconds for new paint to dry before she will put it in salt water.
-pub const DRY: f64 = 3.0 * 3600.0;
-/// She will not start getting a boat down to the beach before or after these.
-const LAUNCH_HOURS: (f32, f32) = (7.0 * 60.0, 18.0 * 60.0);
 /// When she will push off, if she is standing by the boat: two outings a day.
 pub const OUTINGS: [(f32, f32); 2] = [(8.25 * 60.0, 11.0 * 60.0), (14.25 * 60.0, 16.75 * 60.0)];
 /// Her cruising pace, m per real second, and how long one stroke takes.
@@ -44,8 +36,6 @@ const STEP_OVER: f32 = 1.5;
 const DOWN: f32 = 1.2;
 /// Where she sits, in the boat's own frame: the after thwart, feet on the boards.
 const SEAT: Vec3 = Vec3::new(0.0, 0.06, 0.77);
-/// A rover this close is a reason to do it when nobody is looking, m.
-const UNSEEN: f32 = 30.0;
 
 /// The water the boat uses: where it lies when nobody is in it, and the
 /// way round the bay.
@@ -164,7 +154,6 @@ enum Leg {
 #[derive(Clone, Copy, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Saved {
-    pub launched: Option<f64>,
     pub along: f32,
     pub crewed: bool,
     pub outing: Option<(u32, u8)>,
@@ -174,8 +163,6 @@ pub struct Saved {
 #[derive(Clone, Debug, Default)]
 pub struct Skiff {
     pub waters: Option<Waters>,
-    /// The island time it went into the water, once it has.
-    pub launched: Option<f64>,
     /// Metres round the bay from the berth.
     pub along: f32,
     /// She is in it.
@@ -200,10 +187,6 @@ pub struct Skiff {
     /// Seconds she has left the paddle across her knees to wave.
     pub resting: f32,
     waved: Option<(u32, u8)>,
-    /// How long everything has been ready with the rover parked in the way of it, island seconds.
-    held_up: f64,
-    /// Whose days have been set for the boat being afloat, or not.
-    days: Option<bool>,
     clock: f32,
 }
 
@@ -216,24 +199,24 @@ impl Skiff {
     }
 
     pub fn save(&self) -> Saved {
-        Saved { launched: self.launched, along: self.along, crewed: self.crewed, outing: self.outing, homeward: self.homeward }
+        Saved { along: self.along, crewed: self.crewed, outing: self.outing, homeward: self.homeward }
     }
 
     pub fn restore(&mut self, saved: Saved) {
         if self.waters.is_none() {
             return;
         }
-        self.launched = saved.launched;
         self.outing = saved.outing;
-        self.crewed = saved.crewed && saved.launched.is_some() && saved.along.is_finite();
+        self.crewed = saved.crewed && saved.along.is_finite();
         self.along = if self.crewed { saved.along.max(0.0) } else { 0.0 };
         self.homeward = self.crewed && saved.homeward;
         self.leg = if self.crewed { Leg::UnderWay } else { Leg::Lying };
         self.lie();
     }
 
+    /// Whether there is water for it here at all.
     pub fn afloat(&self) -> bool {
-        self.launched.is_some()
+        self.waters.is_some()
     }
 
     /// Put the hull where the line has it, at rest.
@@ -277,15 +260,7 @@ impl Skiff {
 }
 
 impl Game {
-    /// Has everything the skiff was waiting on come? The island time from
-    /// which she would put it in the water.
-    pub fn skiff_ready(&self) -> Option<f64> {
-        let done = |e: usize| self.errands.get(e).filter(|e| e.stage == crate::people::Stage::Done).and_then(|e| e.finished);
-        Some((done(island::PAINT_ERRAND)? + DRY).max(done(island::PADDLE_ERRAND)?))
-    }
-
-    /// The skiff's day: into the water when it is fit to go, and out
-    /// round the bay when Tove is standing by it at the right hour.
+    /// The skiff's day: out round the bay when Tove is standing by it at the right hour.
     pub(crate) fn step_skiff(&mut self) {
         if self.skiff.waters.is_none() || self.people.len() <= island::TOVE {
             return;
@@ -293,34 +268,7 @@ impl Game {
         let (minute, dt) = (self.minute_of_day(), self.beat);
         let day = self.day();
         let rover_at = self.rover.pos.xz();
-        if self.skiff.launched.is_none()
-            && self.skiff_ready().is_some_and(|at| self.clock >= at)
-        {
-            // Getting a boat down to the beach is a morning's quiet work:
-            // it is done while the rover is somewhere else, unless the
-            // rover simply will not leave.
-            let berth = self.skiff.waters.as_ref().map_or(Vec2::ZERO, |w| w.berth);
-            let watched = rover_at.distance(island::SKIFF) < UNSEEN || rover_at.distance(berth) < UNSEEN;
-            self.skiff.held_up = if watched { self.skiff.held_up + (dt as f64) * crate::game::TIME_RATE } else { 0.0 };
-            let tove = &self.people[island::TOVE];
-            let free = matches!(tove.doing, Doing::At(_) | Doing::Walking | Doing::Indoors) && !tove.sheltering;
-            if (LAUNCH_HOURS.0..LAUNCH_HOURS.1).contains(&minute) && free && (!watched || self.skiff.held_up > 2.0 * 3600.0) {
-                self.skiff.launched = Some(self.clock);
-                self.events.push(Event::People(Launched(island::TOVE)));
-            }
-        }
-        let afloat = self.skiff.afloat();
-        self.world.set_skiff_away(afloat);
-        if self.skiff.days != Some(afloat) {
-            self.skiff.days = Some(afloat);
-            self.people[island::TOVE].day = island::tove_day(&self.world, afloat);
-            self.people[island::MARO].day = island::maro_day(&self.world, afloat);
-            self.people[island::TOVE].role = if afloat { "takes her skiff round the bay" } else { "is doing up her skiff on the green" };
-        }
-        if !afloat {
-            return;
-        }
-        let paddle = island::tagged(&self.items, island::PADDLE_TAG).filter(|&i| self.arm.held.is_none_or(|held| held.item != i));
+        let paddle = island::tagged(&self.items, PADDLE_TAG).filter(|&i| self.arm.held.is_none_or(|held| held.item != i));
         let skiff = &mut self.skiff;
         let w = skiff.waters.as_ref().expect("checked above");
         let tove = &mut self.people[island::TOVE];
@@ -459,21 +407,6 @@ impl Game {
             it.ang = Vec3::ZERO;
             it.carried = true;
         }
-    }
-
-    /// Where the skiff is for anybody looking at it: on its trestles, or
-    /// wherever it floats.
-    pub fn skiff_at(&self) -> Option<Vec3> {
-        if self.skiff.afloat() {
-            return Some(self.skiff.pos + Vec3::Y * 0.2);
-        }
-        self.world.obstacles.iter().find(|o| o.look == Look::Skiff).map(|o| o.centre)
-    }
-
-    /// How long until the paint is dry enough, in island hours, if that is all it is waiting on.
-    pub fn skiff_drying(&self) -> Option<f32> {
-        let ready = self.skiff_ready()?;
-        (!self.skiff.afloat() && ready > self.clock).then(|| ((ready - self.clock) / 3600.0) as f32)
     }
 }
 

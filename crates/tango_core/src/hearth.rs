@@ -251,7 +251,7 @@ impl Game {
         for i in BUNDLES.into_iter().filter_map(|t| island::tagged(&self.items, t)).collect::<Vec<_>>() {
             let it = &self.items[i];
             // Whoever has started on it sees it through.
-            let on_it = self.people.iter().position(|p| p.after(&self.errands) == Some(i));
+            let on_it = self.people.iter().position(|p| p.after() == Some(i));
             let pile = match on_it.and_then(|k| self.people[k].house) {
                 Some(house) => self.hearths.of(house),
                 None if it.carried || it.pos.distance(it.home.0) < 1.5 => None,
@@ -453,13 +453,11 @@ impl Game {
             {
                 self.people[who].wave = 1.8;
                 self.events.push(Event::Hearth(Warmed(who, house)));
-                // Worth more to somebody with none, and for bringing it over the pass.
-                self.put_in_book(who, 1 + (was < LOW) as u32 + if home.distance(at) > 400.0 { 2 } else { 0 });
             }
         }
     }
 
-    /// Who in a settlement is nearly out, as a line on its board.
+    /// Who in a settlement is nearly out, in a line.
     pub fn wood_line(&self, town: Town) -> Option<String> {
         let short = (0..self.hearths.piles.len()).filter(|&k| Town::at(self.hearths.piles[k].at) == town && self.short_of_wood(k));
         let names: Vec<&str> = short.filter_map(|k| Some(self.people[self.keeps_fire(k)?].name)).collect();

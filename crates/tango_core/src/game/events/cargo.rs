@@ -17,8 +17,6 @@ pub enum CargoEvent {
     Slipped(usize),
     /// A thing lost in the water was fished out and put back where it belongs.
     FishedOut(usize),
-    /// The claw closed on a lost thing for the first time: which errand.
-    PickedUp(usize),
 }
 
 impl CargoEvent {
@@ -33,7 +31,7 @@ impl CargoEvent {
                 }
                 (Deed::Fished(i), item_at(i))
             }
-            Self::Released(_) | Self::PickedUp(_) => return None,
+            Self::Released(_) => return None,
         })
     }
 }

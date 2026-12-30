@@ -10,10 +10,8 @@ use crate::island::stavewick;
 pub(super) const OUTINGS: &[&str] = &[SOUND];
 
 pub(super) fn resident(world: &World) -> Resident {
-    let (px, pz) = stavewick::PLANKS;
-    let stacking = stavewick::at((px + 1.0, pz - 0.6), (px, pz - 0.6), Act::Sort);
     let logs = stavewick::at((1.6, 12.6), (1.6, 14.5), Act::Sort);
-    let sawing = |from: f32, to: f32| [(from, round(vec![stavewick::sawing(0)], 600.0)), (to, round(vec![stacking, logs], 40.0))];
+    let sawing = |from: f32, to: f32| [(from, round(vec![stavewick::sawing(0)], 600.0)), (to, round(vec![logs], 40.0))];
     let mut day = sawing(hm(8.0, 0.0), hm(11.0, 0.0)).to_vec();
     day.push((hm(12.0, 20.0), Plan::Home));
     day.extend(sawing(hm(13.5, 0.0), hm(16.5, 0.0)));
@@ -29,11 +27,10 @@ pub(super) fn resident(world: &World) -> Resident {
     )
 }
 
-pub(super) fn work_line(act: Act, at: Vec2, _: bool) -> Option<&'static str> {
+pub(super) fn work_line(act: Act, _: Vec2, _: bool) -> Option<&'static str> {
     Some(match act {
         Act::Saw => "on one end of the long saw",
-        Act::Sort if at.distance(stavewick::yard(1.6, 12.6)) < 2.0 => "choosing the next log",
-        Act::Sort => "strapping up planks",
+        Act::Sort => "choosing the next log",
         _ => return None,
     })
 }

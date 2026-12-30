@@ -120,7 +120,7 @@ pub fn span(seconds: f64) -> String {
 /// Somebody close by who is coming over with something for the rover.
 fn caller(play: &Play) -> Option<usize> {
     let at = play.game.rover.pos;
-    play.game.people.iter().position(|p| matches!(p.doing, Doing::ToGift | Doing::ToInvite) && p.pos.distance(at) < NEAR)
+    play.game.people.iter().position(|p| p.doing == Doing::ToGift && p.pos.distance(at) < NEAR)
 }
 
 pub fn begin(play: &mut Play, until: Option<f64>) {
