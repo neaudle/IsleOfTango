@@ -15,7 +15,6 @@ cargo run -p tango_core --example day -- Pell
 cargo run -p tango_core --example crowd -- 18 300
 cargo run -p tango_core --example airtime -- 3
 cargo run -p tango_core --example forecast -- 3
-cargo run -p tango_core --example same -- 120 > before.txt
 cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
@@ -26,10 +25,7 @@ cargo run --release -p tango_core --example grid -- 2700 2260 2960 2500 20
 [Examples](../crates/tango_core/examples) include a road drive, households,
 a resident's day, crowd timing at an island hour for as many people as you
 say (today's number, 100 and 300 if you do not), what Cinema Tango chooses to
-show at each hour, watched for so many minutes, a forecast in days,
-a fingerprint of what residents do in staged scenes. Run `same` before and after
-moving their code: equal output means those scenes played out the same. It
-counts the activities that came up, so check that yours is among them. `cost`
+show at each hour, watched for so many minutes, and a forecast in days. `cost`
 times making the island, asking about the ground and a minute of play in
 several places. Run it before and after adding anything to the simulation.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
