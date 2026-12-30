@@ -23,7 +23,7 @@ Driving:
                          somebody's aboard, they may point the way to them
   I                      look closely at whatever is in the middle of the view:
                          what it is, how it stands, what has happened to it. Hold and point with the mouse to choose. Tap again to close
-  Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
+  Backspace (hold)       call for recovery to the depot (costs half an hour)
   Enter                  let the wagon on the tail hook go, or take it again (back up to a
                          wagon's nose and its bar drops on the hook by itself)
   Tab                    parked or riding the ferry: wait for whatever is next (the ferry,
@@ -68,7 +68,7 @@ Controller (alone, or along with the keys and mouse):
   Right stick            look, or aim the arm; click it for the claw view
   A / B / X / Y          Chompy or claw / handbrake / inspect (hold + right stick to point) / arm mode
   LB / RB                turn what Chompy holds, or run the boom by hand
-  LB (hold)              with nothing in the claw: call for recovery
+  LB (hold)              with nothing in the claw: tow to depot
   D-pad                  up headlights, down hitch, left crawl / drive / boost, right wait
   View / Menu            map / pause, with Cinema Tango; Controls there lists every button
 

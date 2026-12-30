@@ -577,6 +577,24 @@ fn middle_click_frames_the_claw_without_moving_it_and_driving_restores_the_view(
 }
 
 #[test]
+fn recovery_returns_to_the_depot_with_room_to_drive_away() {
+    let mut app = standing(false);
+    let yard = play(&app).game.rover.pos;
+    for at in [Vec2::new(1849.0, 1226.0), Vec2::new(2646.0, 2640.0)] {
+        app.world_mut().resource_mut::<Play>().game.place_rover(at, 0.0);
+        for _ in 0..180 { app.update(); }
+        for _ in 0..100 { hold(&mut app, &[KeyCode::Backspace]); }
+        tap(&mut app, &[]);
+        for _ in 0..60 { app.update(); }
+        assert!(play(&app).game.rover.pos.distance(yard) < 1.0);
+        for _ in 0..120 { hold(&mut app, &[KeyCode::KeyW]); }
+        let rover = &play(&app).game.rover;
+        assert!(!rover.tipped() && rover.pos.distance(yard) > 3.0, "from {at} to {}", rover.pos);
+        tap(&mut app, &[]);
+    }
+}
+
+#[test]
 fn recovery_can_be_cancelled_and_only_charges_once_per_hold() {
     let mut app = desk();
     app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_millis(100));
