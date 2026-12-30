@@ -22,7 +22,9 @@ wheel, and again to go back to watching.
 To keep an island, run the same command each time, for example
 `cargo run --locked -p tango_game -- --save my-island.save`. The game saves
 every minute of play, when you pause after playing, and on normal exit.
-Use the same file in only one running game at a time. Without `--save`, play is temporary.
+Only one running game can write each island. Leave its empty `.lock` file
+beside it. The system releases the lock when the game exits or crashes.
+Without `--save`, play is temporary.
 Use a different filename for another island. The seed, `--at` and `--minute`
 are for new islands only.
 
@@ -32,6 +34,18 @@ so you can hold the brake as you resume.
 All four views resume where you left them, including the angle of the
 driver’s lens, the free camera’s position and Cinema Tango’s current shot.
 The game also remembers a pinned subject and the corner map setting.
+
+To try another route from your last checkpoint, even while the original
+game is running, open a copy. The copy starts paused. Press Escape or Menu to resume.
+
+```sh
+cargo run --locked -p tango_game -- --from my-island.save
+cargo run --locked -p tango_game -- --from my-island.save --save detour.save
+```
+
+The first command leaves no progress behind. The second saves the detour
+on the usual schedule and requires a new filename. Continue it later with
+`--save detour.save` alone. Neither command writes to `my-island.save`.
 
 | | Keyboard and mouse | Controller |
 |---|---|---|

@@ -473,6 +473,56 @@ mod tests {
     }
 
     #[test]
+    fn try_another_route_from_a_live_checkpoint() {
+        use crate::slots::start;
+        use std::fs;
+
+        let dir = format!("{}/../../target/routes-{}", env!("CARGO_MANIFEST_DIR"), std::process::id());
+        fs::create_dir(&dir).unwrap();
+        let original = format!("{dir}/home.save");
+        let copy = format!("{dir}/detour.save");
+        let home = ["--save".into(), original.clone()];
+        let detour = ["--from".into(), original.clone(), "--save".into(), copy.clone()];
+        let (owner, initial) = start(&home, false).unwrap();
+        assert!(initial.is_none());
+        assert!(start(&home, false).is_err());
+        assert!(start(&detour, false).is_err()); // Nothing saved yet.
+
+        let mut app = desk();
+        crate::save::install(&mut app, owner.as_ref().unwrap().path.clone());
+        hold(&mut app, "C", 0.1);
+        hold(&mut app, "W", 1.0);
+        app.world_mut().write_message(AppExit::Success);
+        frames(&mut app, 1);
+        let checkpoint = fs::read(&original).unwrap();
+        assert!(start(&home, false).is_err()); // The rename didn't release ownership.
+        let (temporary, preview) = start(&detour[..2], false).unwrap();
+        assert!(temporary.is_none());
+        assert_eq!(preview.unwrap().0.rover.pos, play(&app).game.rover.pos);
+
+        let (branch, saved) = start(&detour, false).unwrap();
+        let (game, view) = saved.unwrap();
+        let (driver, rig) = view.load(game, true);
+        assert!(driver.paused && driver.cam == CamMode::Mount);
+        assert_eq!(driver.game.rover.vel, play(&app).game.rover.vel);
+        let mut next = desk_with(driver);
+        next.insert_resource(rig);
+        crate::save::install(&mut next, branch.as_ref().unwrap().path.clone());
+        hold(&mut next, "ESC", 0.1);
+        hold(&mut next, "W D", 1.0);
+        next.world_mut().write_message(AppExit::Success);
+        frames(&mut next, 1);
+        drop((next, branch, app, owner));
+
+        assert!(start(&detour, false).is_err()); // Never overwrite an existing branch.
+        let (_, resumed) = start(&detour[2..], false).unwrap();
+        let (_, source) = start(&home, false).unwrap();
+        assert_ne!(resumed.unwrap().0.rover.pos, source.unwrap().0.rover.pos);
+        assert_eq!(fs::read(&original).unwrap(), checkpoint);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn close_and_resume_a_drive() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/drive-{}.save", std::process::id()));
         let mut app = desk();
