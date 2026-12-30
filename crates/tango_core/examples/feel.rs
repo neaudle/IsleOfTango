@@ -138,7 +138,9 @@ fn run(world: &Arc<World>, name: &str, way: Vec<Vec2>, cruise: f32, parts: &[Ite
     let mut driver = Driver::along(way, cruise);
     let (mut t, mut top, mut over, mut knock) = (0.0, 0.0f32, 0, 0.0f32);
     let (mut was, mut mark, mut since) = (false, game.rover.pos, 0.0);
-    while !driver.arrived() && since < 15.0 && t < 200.0 {
+    // Allow for the length of the trip, even at a leisurely cruise.
+    let deadline = 200.0_f32.max(2.0 * long / cruise.max(0.5));
+    while !driver.arrived() && since < 15.0 && t < deadline {
         let input = driver.controls(&game.rover);
         game.tick(&input, FRAME);
         t += FRAME;
@@ -157,9 +159,11 @@ fn run(world: &Arc<World>, name: &str, way: Vec<Vec2>, cruise: f32, parts: &[Ite
         let r = &game.rover;
         let on: Vec<_> = r.wheels.iter().map(|w| if w.grounded { w.surface.name() } else { "AIR" }).collect();
         let slip = r.wheels.iter().fold(0.0f32, |s, w| s.max(w.slip));
-        format!("stuck at {:.0},{:.0} on {} nose up {:.0}%, pedal {:.1}, slip {slip:.1}, scraping {}", r.pos.x, r.pos.z, on.join("/"), r.forward().y * 100.0, r.throttle, r.scraping)
+        let reason = if since >= 15.0 { "stuck" } else { "timed out" };
+        format!("{reason} at {:.0},{:.0} on {} nose up {:.0}%, pedal {:.1}, slip {slip:.1}, scraping {}", r.pos.x, r.pos.z, on.join("/"), r.forward().y * 100.0, r.throttle, r.scraping)
     };
-    format!("{name:<36} {long:>5.0} m in {t:>4.0} s, {:>4.1} m/s, top {top:>4.1}, over {over}, knock {knock:.1}: {end}", long / t)
+    let pace = if driver.arrived() && t > 0.0 { format!("{:>4.1} m/s", long / t) } else { "    ----".into() };
+    format!("{name:<36} {long:>5.0} m in {t:>4.0} s, {pace}, top {top:>4.1}, over {over}, knock {knock:.1}: {end}")
 }
 
 /// Every road by that name, both ways, a few at a time.

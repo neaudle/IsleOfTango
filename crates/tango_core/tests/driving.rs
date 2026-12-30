@@ -102,6 +102,42 @@ fn a_dab_of_the_pedal_is_a_small_move() {
 }
 
 #[test]
+fn letting_go_on_a_descent_brings_it_to_rest_in_either_gear() {
+    for sign in [1.0, -1.0] {
+        let mut game = bench(Surface::Gravel, 0.08, sign * 0.30);
+        run(&mut game, Controls { throttle: sign, ..IDLE }, 0.25);
+        let from = game.rover.pos;
+        let speed = game.rover.speed() * sign;
+        assert!(speed > 1.0);
+        run(&mut game, IDLE, 3.0);
+        let stopped = game.rover.pos;
+        let distance = stopped.distance(from);
+        assert!((0.25..4.0).contains(&distance), "released at {speed} m/s, travelled {distance} m");
+        run(&mut game, IDLE, 5.0);
+        assert!(game.rover.pos.distance(stopped) < 0.03);
+        run(&mut game, Controls { throttle: sign, ..IDLE }, 0.3);
+        assert!(game.rover.speed() * sign > 1.0);
+    }
+}
+
+#[test]
+fn the_lever_still_helps_on_a_descent_and_neither_brake_defies_grip() {
+    let descent = |surface, brake| {
+        let mut game = bench(surface, 0.0, 0.45);
+        run(&mut game, GO, 0.25);
+        let from = game.rover.pos;
+        run(&mut game, brake, 4.0);
+        game.rover.pos.distance(from)
+    };
+    let coast = descent(Surface::Gravel, IDLE);
+    let stop = descent(Surface::Gravel, LEVER);
+    assert!(stop < coast && coast < 6.0, "coast {coast} m, lever {stop} m");
+    for brake in [IDLE, LEVER] {
+        assert!(descent(Surface::Snow, brake) > 8.0);
+    }
+}
+
+#[test]
 fn hard_round_at_full_speed_it_keeps_its_wheels_down() {
     for surface in [Surface::Asphalt, Surface::Gravel, Surface::Dirt, Surface::Grass] {
         for steer in [1.0, -1.0] {
