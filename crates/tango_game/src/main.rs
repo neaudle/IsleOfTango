@@ -78,47 +78,7 @@ fn main() {
         .filter(|(w, h)| (640..=4096).contains(w) && (480..=4096).contains(h))
         .unwrap_or((1440, 900));
 
-    // Somebody trying something out does not do it to their own island.
-    let trying = ["--minute", "--at"].iter().any(|flag| arg_after(&args, flag).is_some());
-    let mut shelf = shelf::Shelf::at(match (&launch, arg_after(&args, "--island").and_then(|r| r.first())) {
-        (_, Some(file)) => Some(file.into()),
-        (harness::Launch::Play, None) if !trying => shelf::home(seed),
-        (harness::Launch::Mailbox { root, .. }, None) => Some(root.join("island.tango")),
-        _ => None,
-    });
-    if let Some(path) = shelf.path.as_ref().filter(|_| args.iter().any(|a| a == "--new")) {
-        match shelf::begin_again(path) {
-            Ok(old) => {
-                if let Some(to) = old.last() {
-                    println!("The island that was there is now {}", to.display());
-                }
-            }
-            Err(why) => {
-                eprintln!("The island that is there cannot be set aside: {why}");
-                std::process::exit(2);
-            }
-        }
-    }
-    let world = std::sync::Arc::new(tango_core::world::World::new(seed));
-    let kept = match shelf.path.as_ref().map_or(Ok(None), |path| shelf::open(path, &world)) {
-        Ok(kept) => kept,
-        Err(why) => {
-            eprintln!("{why}");
-            // If what is there could not be set aside, it is left alone.
-            if shelf.path.as_ref().is_some_and(|p| p.exists()) {
-                shelf.path = None;
-            }
-            shelf.news = Some(why);
-            None
-        }
-    };
-    let (mut game, desk) = match kept {
-        Some((game, desk, trouble)) => {
-            shelf.news = trouble;
-            (game, Some(desk))
-        }
-        None => (Game::in_world(world, tango_core::island::START, tango_core::island::START_HEADING), None),
-    };
+    let mut game = Game::new(seed);
     let world = game.world.clone();
     if let Some(m) = arg_after(&args, "--minute").and_then(|r| r.first()?.parse::<f64>().ok()) {
         game.clock = m * 60.0;
@@ -135,9 +95,7 @@ fn main() {
         // them, let the rover settle on its springs, then hold the island
         // there for every view.
         let minute = game.clock;
-        if desk.is_none() {
-            tango_core::people::settle(&mut game.people, &game.world, minute);
-        }
+        tango_core::people::settle(&mut game.people, &game.world, minute);
         game.look_up();
         for _ in 0..120 {
             game.tick(&Controls::default(), 1.0 / 60.0);
@@ -148,11 +106,8 @@ fn main() {
     let mut play = Play::new(game, windowless);
     play.paused = still;
     play.still = still;
-    play.shelf = shelf;
-    match desk {
-        _ if still => {}
-        Some(desk) => play.sit_down(&desk),
-        None => play.toggle_cinema(),
+    if !still {
+        play.toggle_cinema();
     }
     println!("Isle of Tango seed {seed}, minute {:.0}", play.game.clock / 60.0);
 

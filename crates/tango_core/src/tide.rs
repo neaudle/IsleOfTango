@@ -8,7 +8,7 @@
 //! island than there was, and whatever is driven out over it has to be
 //! driven back in time.
 //!
-//! It is worked out from the clock alone: nothing about it is saved.
+//! It is worked out from the clock alone.
 
 use crate::game::DAY;
 

@@ -134,32 +134,7 @@ pub struct Kickabouts {
     pub all: Vec<Match>,
 }
 
-/// A day's football as it is put away (`save.rs`).
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Kept {
-    ball: String,
-    score: [u32; 2],
-    day: u32,
-    rover_goals: u32,
-    since: Option<f64>,
-    robbed: bool,
-}
-
 impl Kickabouts {
-    pub(crate) fn keep(&self) -> Vec<Kept> {
-        let kept = |m: &Match| Kept { ball: m.pitch.ball.into(), score: m.score, day: m.day, rover_goals: m.rover_goals, since: m.since, robbed: m.robbed };
-        self.all.iter().map(kept).collect()
-    }
-
-    pub(crate) fn resume(&mut self, kept: &[Kept]) {
-        for m in &mut self.all {
-            if let Some(k) = kept.iter().find(|k| k.ball == m.pitch.ball) {
-                (m.score, m.day, m.rover_goals, m.since, m.robbed) = (k.score, k.day, k.rover_goals, k.since, k.robbed);
-                m.missing = if m.since.is_some() { MISSED } else { 0.0 };
-            }
-        }
-    }
-
     pub fn new(world: &World) -> Kickabouts {
         let fresh = |pitch| Match { pitch, ball: None, score: [0; 2], day: 0, rover_goals: 0, sides: Vec::new(), last: None, was: (Vec3::ZERO, Vec3::ZERO), quiet: 0.0, fuss: 0.0, restart: true, missing: 0.0, since: None, robbed: false };
         Kickabouts { all: crate::island::pitches(world).into_iter().map(fresh).collect() }

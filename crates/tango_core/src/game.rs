@@ -85,13 +85,10 @@ impl Game {
     /// A game on this island. What moves on it is its own, so two games
     /// on one island do not drive in each other's ruts.
     pub fn in_world(world: Arc<World>, at: Vec2, heading: f32) -> Game {
-        // Day 3, 12:20.
-        Self::on(Arc::new(world.apart()), at, heading, 5060.0 * 60.0)
-    }
-
-    /// The same on this very land, tracks and all, at this island time.
-    pub(crate) fn on(world: Arc<World>, at: Vec2, heading: f32, clock: f64) -> Game {
+        let world = Arc::new(world.apart());
         let rover = Rover::parked(RoverSpec::runabout(), &world, at, heading);
+        // Day 3, 12:20.
+        let clock: f64 = 5060.0 * 60.0;
         world.set_tide(crate::tide::level(clock));
         let mut people = if world.places.is_empty() { Vec::new() } else { island::people(&world) };
         people::settle(&mut people, &world, clock);

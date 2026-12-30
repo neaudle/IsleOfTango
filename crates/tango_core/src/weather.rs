@@ -3,9 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The weather over the island. It is a pure function of the seed, the
-//! island clock and a spot on the map, so the sky a save comes back to
-//! and the sky ten skipped hours on are all the
-//! same sky anybody else would have seen. Banks of cloud drift in from the
+//! island clock and a spot on the map. Banks of cloud drift in from the
 //! south-west; the thick of a bank rains, the ground under it stays wet for
 //! a while after, high ground stands in the cloud, and on a still morning
 //! fog lies on the water.

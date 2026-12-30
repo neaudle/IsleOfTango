@@ -33,7 +33,7 @@ Check with `cargo test -p tango_core driving::` and the `feel` example.
 A part for it is an item like any other (`cargo/kinds/`), found, carried and dropped as one.
 `rover/parts.rs` says which `Slot` a kind goes in and what it changes in the spec;
 `game/fitting.rs` says where it may go on and swaps it. What is on the rover stays in
-`Game::items` with `fitted` set, so the spec follows from the items: saving needs only those flags.
+`Game::items` with `fitted` set, so the spec follows from the items.
 A new part is a kind, an arm in each match in `rover/parts.rs`, a shape in
 `parts/rover_view/fittings.rs`, and somewhere to find it: `FINDS` in `island.rs`.
 Give up something for each gain, and put it where the parts before it can reach
@@ -170,25 +170,6 @@ before editing generated registrations.
   and stacks. Chompy clears the bumper with it, levels it and swings it slowly; `sight.rs`
   says where it goes. `cargo::rides` holds it on until a knock or a steep hill. Check with
   the `works::` tests and `a_tap_stacks_boards_on_the_rack` in `chomp.rs`.
-
-## Saving
-
-[`save.rs`](../crates/tango_core/src/save.rs) keeps only what has happened: the clock, the
-rover, items, wheel tracks, where people are and what they are in the middle of. The land,
-houses and schedules come from the seed, and weather, tide and fires from the clock.
-So new content turns up on old islands by itself.
-
-- Anything new that must last goes in a small `Kept` struct beside the feature, with
-  `keep` and `resume`, and one line for each in `save.rs`. See `people/shopping.rs`.
-  Put `#[serde(default)]` on every field added later, so older saves still open.
-- Items are kept by tag and people by name. Changing a tag loses where that item was.
-  A new item needs a tag of its own and nothing else.
-- Raise `VERSION` only when an old file would be read wrongly. Newer files are refused.
-- `parts/shelf.rs` in the game says when and where. It writes a new file off the main thread
-  and swaps it in, with the last one beside it as `-before`. A file it can't read is renamed
-  `-aside-N`, never written over. `parts/pause.rs` tells the player how it went.
-
-Check with `cargo test -p tango_core --test all save::` and `cargo test -p tango_game shelf`.
 
 ## Events
 

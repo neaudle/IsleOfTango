@@ -58,8 +58,6 @@ pub struct Play {
     pub cinema: Option<tango_core::cinema::Director>,
     /// Where the camera stood and which way it faced on the last frame.
     pub view: (Vec3, Vec3),
-    /// Where the island is kept between sittings.
-    pub shelf: crate::shelf::Shelf,
 }
 
 impl Play {
@@ -86,7 +84,6 @@ impl Play {
             chomp: Default::default(),
             cinema: None,
             view: (Vec3::ZERO, Vec3::NEG_Z),
-            shelf: Default::default(),
         }
     }
 
