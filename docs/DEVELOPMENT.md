@@ -14,9 +14,11 @@ How far the rover is heard is in [`hearing.rs`](../crates/tango_core/src/hearing
 everything with ears asks there. The game has no sound yet, so a noise has to be seen: heads
 turn.
 
-Chompy ([`chompy.rs`](../crates/tango_core/src/chompy.rs)) is a hand on the same crane, not
-another one: a `Task` aims the joints each step, so load, reach, strain and
-collisions stay the crane's. `would_balk` says beforehand what would stop it, and `climb` how high
+The rover's arm ([`arm.rs`](../crates/tango_core/src/arm.rs)) is Chompy's alone
+([`chompy.rs`](../crates/tango_core/src/chompy.rs)): a `Task` aims the joints each step, and load,
+reach, strain and collisions are the arm's. There is no working it by hand, and no hold on the ground
+or a post yet: bracing, levering and hauling the rover along would each be a `Task`.
+`would_balk` says beforehand what would stop it, and `climb` how high
 to go to clear an edge. Chompy's button, choice of
 target and choice of landing are in `tango_game/src/chomp.rs`. Check with
 `cargo test -p tango_core --test all chompy::`.

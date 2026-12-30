@@ -7,7 +7,8 @@
 use std::sync::Arc;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::chompy::{Balk, ROCK, Task, would_balk};
-use tango_core::game::Game;
+use tango_core::game::events::CargoEvent::{Released, Took};
+use tango_core::game::{Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::rover::Controls;
 use tango_core::world::{Look, Obstacle, Surface, World};
@@ -23,7 +24,6 @@ fn yard(posts: &[Vec2]) -> Game {
         world.add_obstacle(Obstacle { look: Look::Post, centre: Vec3::new(at.x, floor + 0.5, at.y), half: Vec3::new(0.04, 0.5, 0.04), yaw: 0.0, tint: 0 });
     }
     let mut game = Game::in_world(Arc::new(world), HERE, 0.0);
-    game.arm.chompy.on = true;
     run(&mut game, 0.0, 1.0);
     game
 }
@@ -75,6 +75,26 @@ fn a_parcel_anywhere_in_reach_comes_back_in_one_quick_motion() {
             assert!(game.arm.held.is_none() && game.aboard(i), "{right} {ahead} {yaw}: {:?}", game.arm.chompy);
         }
     }
+}
+
+#[test]
+fn it_puts_each_sort_of_thing_on_the_rack_and_leaves_what_is_too_heavy() {
+    for kind in [ItemKind::Ball, ItemKind::Cabbage] {
+        let mut game = yard(&[]);
+        let i = put(&mut game, kind, 0.1, 0.55, 0.3);
+        assert!(fetch(&mut game, i).is_some(), "{kind:?}: {:?}", game.arm.chompy);
+        let at = cargo::on_rack(&game.rover, game.items[i].half) + Vec3::Y * 0.02;
+        game.arm.chompy.start(Task::Lay(at));
+        run(&mut game, 0.0, 2.5);
+        assert!(game.arm.held.is_none() && game.aboard(i), "{kind:?} did not stay on the rack");
+        assert!(game.events.contains(&Event::Cargo(Took(i))) && game.events.contains(&Event::Cargo(Released(i))));
+    }
+    let mut game = yard(&[]);
+    let i = put(&mut game, ItemKind::Parcel, 0.6, 0.0, 0.0);
+    game.items[i].mass = 40.0;
+    assert_eq!(balk(&game, i), Some(Balk::Heavy));
+    assert_eq!(fetch(&mut game, i), None);
+    assert!(game.rover.up().y > 0.9 && !game.aboard(i));
 }
 
 #[test]

@@ -25,11 +25,6 @@ pub fn high(n: i64) -> f64 {
     LOW + (n as f64 + 0.5) * TURN
 }
 
-/// Which high water comes next.
-pub fn next_high(clock: f64) -> i64 {
-    ((clock - LOW) / TURN - 0.5).ceil() as i64
-}
-
 /// How far through its turn it is: 0 low water, 0.5 high, 1 low again.
 pub fn phase(clock: f64) -> f32 {
     ((clock - LOW) / TURN).rem_euclid(1.0) as f32
@@ -38,10 +33,6 @@ pub fn phase(clock: f64) -> f32 {
 /// Height of the sea.
 pub fn level(clock: f64) -> f32 {
     -RANGE * 0.5 * (1.0 + (phase(clock) * std::f32::consts::TAU).cos())
-}
-
-pub fn rising(clock: f64) -> bool {
-    phase(clock) < 0.5
 }
 
 #[cfg(test)]

@@ -127,8 +127,7 @@ Send one line per request. Brackets mark optional arguments. Separate
 commands below are shown in individual code spans.
 
 
-- `cam chase`, `cam mount`, `cam free` select a camera. `clawcam` toggles
-  the close view in chase. In chase or mounted view,
+- `cam chase`, `cam mount`, `cam free` select a camera. In chase or mounted view,
   `glance DX DY [WHEEL]` adjusts the view in pixels with optional
   scroll steps. `glance off` releases the view.
 - `keys` presses the player's own keys, which tests the controls themselves. Name

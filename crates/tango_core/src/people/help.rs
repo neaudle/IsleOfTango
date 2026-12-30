@@ -69,7 +69,7 @@ pub(super) fn call(people: &mut [Resident], a: &Around) {
     // And one puts both hands to a rover that is spinning its wheels on the
     // spot, though not through the rain.
     let r = &*a.rover;
-    let stuck = a.bogged > BOGGED && !r.tipped() && !r.swimming() && a.arm.bite.is_none() && r.throttle.abs() > 0.3;
+    let stuck = a.bogged > BOGGED && !r.tipped() && !r.swimming() && r.throttle.abs() > 0.3;
     if stuck
         && !people.iter().any(|p| matches!(p.doing, Doing::ToPush | Doing::Pushing(_)))
         && let Some(i) = nearest(people, r.pos, &|_, p| {

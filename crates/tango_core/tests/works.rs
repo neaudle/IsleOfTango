@@ -80,7 +80,6 @@ fn chompy_can_lift_one_and_a_stack_of_three_rides_home() {
     let at = game.rover.pos.xz() + game.rover.forward().xz() * 0.85;
     let laid = Item::on_ground(ItemKind::Plank, &game.world, at.x, at.y, game.rover.heading() + 1.4);
     game.items[boards[0]].stand(laid.pos, laid.rot);
-    game.arm.chompy.on = true;
     wait(&mut game, 0.3);
     game.arm.chompy.start(Task::Fetch(boards[0]));
     wait(&mut game, 2.2);

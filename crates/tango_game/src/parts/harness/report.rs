@@ -97,8 +97,7 @@ fn arm(play: &Play) -> Value {
         "wrist_deg": game.arm.wrist.to_degrees(), "swing_deg": game.arm.swing.to_degrees(), "lift_deg": game.arm.elev.to_degrees(), "boom_m": game.arm.len,
         "claw": game.arm.grip(r).to_array(), "closed": game.arm.closed,
         "holding": game.arm.held.and_then(|h| game.items.get(h.item)).map(|it| it.kind.name()),
-        "strain": game.arm.strain, "pressing": game.arm.pressing,
-        "bite": game.arm.bite.map(|b| json!({ "at": b.at, "holds_n": b.hold })),
+        "strain": game.arm.strain,
         "chompy": play.chomping().then(|| json!({
             "task": format!("{:?}", game.arm.chompy.task), "bend_m": game.arm.bow, "balked": game.arm.chompy.balked,
             "means": play.chomp.item.map(|(i, balk)| json!([game.items[i].kind.name(), balk.map(|b| format!("{b:?}"))])),

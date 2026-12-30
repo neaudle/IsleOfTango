@@ -12,10 +12,6 @@ pub struct Chase {
     pub orbit: Vec2,
     pub distance: f32,
     extension: f32,
-    pub close: bool,
-    work_orbit: Vec2,
-    work_distance: f32,
-    blend: f32,
 }
 
 /// The lowest the camera goes round to, radians.
@@ -28,10 +24,6 @@ impl Default for Chase {
             orbit: Vec2::ZERO,
             distance: 2.5,
             extension: 1.0,
-            close: false,
-            work_orbit: Vec2::new(0.85, 0.74),
-            work_distance: 1.65,
-            blend: 0.0,
         }
     }
 }
@@ -39,35 +31,17 @@ impl Default for Chase {
 impl Chase {
     pub fn adjust(&mut self, held: bool, motion: Vec2, scroll: f32) {
         self.held = held;
-        let (orbit, distance) = if self.close {
-            (&mut self.work_orbit, &mut self.work_distance)
-        } else {
-            (&mut self.orbit, &mut self.distance)
-        };
         if held {
-            orbit.x = crate::camera::wrap(orbit.x + motion.x * 0.005);
-            orbit.y = (orbit.y + motion.y * 0.004).clamp(LEVEL, 1.1);
+            self.orbit.x = crate::camera::wrap(self.orbit.x + motion.x * 0.005);
+            self.orbit.y = (self.orbit.y + motion.y * 0.004).clamp(LEVEL, 1.1);
         }
-        *distance = (*distance * (-scroll * 0.1).exp()).clamp(1.2, 14.0);
+        self.distance = (self.distance * (-scroll * 0.1).exp()).clamp(1.2, 14.0);
     }
 
     pub fn follow(&mut self, moving: bool, dt: f32) {
-        if moving {
-            self.close = false;
-        }
-        let step = if self.close { 2.5 } else { -2.5 };
-        self.blend = (self.blend + dt * step).clamp(0.0, 1.0);
         if moving && !self.held {
             self.orbit.x *= (-0.7 * dt).exp();
         }
-    }
-
-    // Keep the driving and claw angles independent, including Alt and zoom.
-    pub fn framing(&self) -> (Vec2, f32, f32) {
-        let t = self.blend * self.blend * (3.0 - 2.0 * self.blend);
-        let mut delta = self.work_orbit - self.orbit;
-        delta.x = crate::camera::wrap(delta.x);
-        (self.orbit + delta * t, self.distance.lerp(self.work_distance, t), t)
     }
 
     // Walk out from the subject so even a wall entirely between us and

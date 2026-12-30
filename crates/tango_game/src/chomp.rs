@@ -41,9 +41,9 @@ pub struct Chomp {
 }
 
 impl Play {
-    /// Chompy has the arm: nobody is working it by hand.
+    /// Chompy is fit to work: the rover is the right way up and out of the water.
     pub fn chomping(&self) -> bool {
-        self.game.arm.bite.is_none() && !self.game.rover.tipped() && !self.game.rover.swimming()
+        !self.game.rover.tipped() && !self.game.rover.swimming()
     }
 }
 
@@ -78,7 +78,7 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
 fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Vec3> {
     let held = game.arm.held?.item;
     let reachable = |p: Vec3| chompy::cannot_reach(&game.arm, &game.world, &game.rover, &game.items, Some(held), p).is_none();
-    let pointed = sight(game, view).filter(|a| !a.name.starts_with("OVER") && reachable(a.point));
+    let pointed = sight(game, view).filter(|a| a.landing.is_none_or(|l| !l.over) && reachable(a.point));
     if let Some(aim) = pointed {
         return Some(aim.point);
     }
@@ -86,7 +86,7 @@ fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Vec3> {
     let ground = |(turn, far): (f32, f32)| {
         let way = Quat::from_rotation_y(turn) * view.1.with_y(0.0).normalize_or_zero();
         let over = r.pos + r.rot * game.arm.spec.base + way * far + Vec3::Y;
-        let aim = sight(game, (over, Vec3::NEG_Y)).filter(|a| a.name == "GROUND" && reachable(a.point))?;
+        let aim = sight(game, (over, Vec3::NEG_Y)).filter(|a| a.landing.is_none() && reachable(a.point))?;
         Some(aim.point)
     };
     let turns = [0.0, 0.4, -0.4, 0.8, -0.8].into_iter().flat_map(|turn| [(turn, 0.7), (turn, 0.55)]);
@@ -112,10 +112,9 @@ fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Vec3> {
         .map(|(spot, _)| spot)
 }
 
-/// Once a frame, before the hands: whose the arm is, and what is in sight.
+/// Once a frame, before the hands: what is in sight.
 pub fn look(play: &mut Play) {
     let on = play.chomping();
-    play.game.arm.chompy.on = on;
     let looking = on && play.at_the_wheel() && play.shot.is_none();
     play.chomp.item = if looking && play.game.arm.held.is_none() { meant(&play.game, play.view) } else { None };
     play.chomp.spot = if looking && play.game.arm.chompy.task == Task::Carry { place(&play.game, play.view, play.chomp.unloading) } else { None };
@@ -200,7 +199,6 @@ mod tests {
     fn a_tap_stacks_boards_on_the_rack() {
         let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2600.0, 2404.0), 1.57);
         wait(&mut game, 0.5, 0.0);
-        game.arm.chompy.on = true;
         let boards = ["board-f", "board-g", "board-h"].map(|t| tagged(&game.items, t).unwrap());
         // Across the way, end on, and anyhow.
         for (i, lies) in boards.into_iter().zip([1.4, 0.0, 0.7]) {
