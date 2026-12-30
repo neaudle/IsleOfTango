@@ -11,7 +11,8 @@
 //! nobody else has ever had, how they look, and a day made of [`Spot`]s:
 //! where, facing what, and an [`Act`]. Only give somebody an act that is what
 //! it looks like: company, a rest, a game, a cabbage. Work belongs to whatever
-//! it changes (see `works`), never to an hour of the day.
+//! it changes (see `works`), never to an hour of the day. Somebody with nothing
+//! to go out for has an empty day, and is at home.
 //! [`Home::call`] is in front of somebody's step, facing whoever is on it.
 //!
 //! Give two people the same place at the same hour and they will talk
@@ -22,7 +23,6 @@ use crate::people::{Act, Build, Cut, Extra, Features, Hair, Kind, Marking, PERCH
 use crate::world::plots::{LANDING, Plot};
 use crate::world::{Look, Obstacle, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
-use std::f32::consts::FRAC_PI_2;
 
 macro_rules! households {
     ($($name:ident $file:literal,)*) => {
@@ -116,14 +116,6 @@ impl<'a> Home<'a> {
         Spot { at: self.door + along * side * 0.7 + out * ahead, face: heading_to(-out - along * side * 0.3), act }
     }
 
-    /// At the block beside the woodpile with an axe, if this yard has one.
-    fn splitting(&self) -> Vec<Spot> {
-        let from = self.house.centre.xz();
-        let far = |o: &Obstacle| o.centre.xz().distance(from);
-        let pile = self.world.obstacles.iter().filter(|o| o.look == Look::Woodpile && far(o) < 8.5).min_by(|a, b| far(a).total_cmp(&far(b)));
-        pile.and_then(|pile| crate::fires::chopping(self.world, &self.house, pile)).into_iter().collect()
-    }
-
     fn person(&self, name: &'static str, build: Build, day: Vec<Stretch>) -> Resident {
         let day = day
             .into_iter()
@@ -191,12 +183,6 @@ fn fire(world: &World, place: usize) -> Spot {
     Spot { at: barrel.centre.xz() + turn(local), face: heading_to(face), act }
 }
 
-/// On the verge of the Saltgrass jetty, abreast of `z`, on its east side (1)
-/// or its west (-1), so that wheels have the road to themselves.
-fn on_jetty(z: f32, side: f32, act: Act) -> Spot {
-    Spot { at: Vec2::new(2640.0 + (z - 2500.0) * 4.0 / 70.0 + 3.0 * side, z), face: heading_to(Vec2::Y * (2546.0 - z)), act }
-}
-
 /// Passing the time in the corner of the depot yard, `side` metres
 /// along from the middle of it.
 fn yard(side: f32) -> Spot {
@@ -204,11 +190,6 @@ fn yard(side: f32) -> Spot {
     let (at, out) = (super::CORNER, (super::START - super::CORNER).normalize());
     let along = (1.0 + side.abs()).copysign(side);
     Spot { at: at + out * 1.25 + Vec2::new(-out.y, out.x) * along, face: heading_to(out), act: Act::Watch }
-}
-
-/// A spot along the jetty or its road, looking out over the bay.
-fn jetty(x: f32, z: f32) -> Spot {
-    Spot { at: Vec2::new(x, z), face: if z < 2500.0 { FRAC_PI_2 } else { -FRAC_PI_2 - 0.4 }, act: Act::Watch }
 }
 
 /// A figure in the crowd, and what makes the face theirs.

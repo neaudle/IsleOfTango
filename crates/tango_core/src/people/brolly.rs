@@ -24,20 +24,14 @@ use crate::game::events::UmbrellaEvent::{Saved, Sheltered};
 use crate::weather::Weather;
 
 /// Who keeps one, and the tag on it.
-pub const OWNERS: [(&str, &str); 14] = [
-    ("Alma", "alma-umbrella"),
-    ("Bo", "bo-umbrella"),
+pub const OWNERS: [(&str, &str); 8] = [
     ("Dagny", "dagny-umbrella"),
     ("Fen", "fen-umbrella"),
-    ("Greta", "greta-umbrella"),
     ("Haru", "haru-umbrella"),
     ("Hesper", "hesper-umbrella"),
     ("Iver", "iver-umbrella"),
-    ("Jory", "jory-umbrella"),
     ("Mirren", "mirren-umbrella"),
     ("Pell", "pell-umbrella"),
-    ("Signe", "signe-umbrella"),
-    ("Solveig", "solveig-umbrella"),
     ("Toma", "toma-umbrella"),
 ];
 
@@ -431,7 +425,7 @@ fn both_hands(p: &Resident) -> bool {
     p.carrying.is_some()
         || p.reach.is_some()
         || match p.doing {
-            Doing::At(act) => matches!(act, Act::Split | Act::Mend | Act::Warm) && p.talk.is_none_or(|t| t.passing),
+            Doing::At(act) => matches!(act, Act::Mend | Act::Warm) && p.talk.is_none_or(|t| t.passing),
             Doing::Walking | Doing::Pause(_) | Doing::Thanking(_) | Doing::Answering(_) | Doing::Wrestling(_) | Doing::Shielding(_) | Doing::Puffing(_) => false,
             _ => true,
         }

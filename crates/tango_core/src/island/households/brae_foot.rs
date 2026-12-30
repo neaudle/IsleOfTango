@@ -17,9 +17,8 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x6a5030, Marking::Blaze, 0xfaeedc, Hair::Shag, 0.5, 0.3, false))
                 .wearing(Cut::Jumper, 0xf0d8a8),
             vec![
-                (hm(12.0, 20.0), 60.0, vec![home.step(1.0, Act::Watch)]),
-                (hm(13.0, 40.0), 60.0, vec![kesi.call(-1.0, Act::Stand)]),
-                indoors(hm(17.0, 38.0)),
+                (hm(17.0, 10.0), 60.0, vec![kesi.call(-1.0, Act::Stand)]),
+                indoors(hm(19.0, 20.0)),
             ],
         ),
         home.person(
@@ -28,7 +27,8 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x6a5030, Marking::Mask, 0x96704e, Hair::Shag, 0.65, 0.1, false))
                 .wearing(Cut::Baggy, 0xf4f0e0),
             vec![
-                (hm(11.0, 40.0), 40.0, vec![kesi.call(1.0, Act::Stand)]),
+                (hm(12.0, 0.0), 40.0, vec![kesi.call(1.0, Act::Stand)]),
+                indoors(hm(13.0, 45.0)),
                 (hm(14.0, 50.0), 130.0, vec![football(world, 4)]),
                 indoors(hm(17.0, 0.0)),
             ],

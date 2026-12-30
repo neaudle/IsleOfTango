@@ -12,7 +12,7 @@ use tango_core::game::{Event, Game};
 use tango_core::gesture::Gesture;
 use tango_core::glam::Vec2;
 use tango_core::island;
-use tango_core::people::{self, Answer};
+use tango_core::people::{self, Act, Answer, Plan, Spot};
 use tango_core::rover::Controls;
 
 fn run(game: &mut Game, input: Controls, seconds: f32) -> Vec<Event> {
@@ -49,11 +49,14 @@ fn who(game: &Game, name: &str) -> usize {
     game.people.iter().position(|p| p.name == name).unwrap()
 }
 
-/// The rover set down `offset` from somebody at their noon, turned `turn`
+/// The rover set down `offset` from somebody stood by the Quay, turned `turn`
 /// radians away from facing them, with the first hello over and done.
 fn beside(name: &str, offset: Vec2, turn: f32) -> (Game, usize) {
     let mut game = Game::in_world(island(), island::START, 0.0);
     let i = who(&game, name);
+    let stood = Spot { at: Vec2::new(2625.15, 2504.0), face: std::f32::consts::PI, act: Act::Watch };
+    game.people[i].day = vec![(0.0, Plan::Round { spots: vec![stood], dwell: 600.0 })];
+    people::settle(&mut game.people, &game.world, game.clock);
     let at = game.people[i].at() + offset;
     game.place_rover(at, people::heading_to(-offset) + turn);
     run(&mut game, Controls::default(), 4.0);

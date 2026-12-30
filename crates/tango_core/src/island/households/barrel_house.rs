@@ -13,11 +13,6 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
         build(Kind::Bear, 2.1, 1.3, 0.05, 0.5, [0xa98a63, 0xe6d8bd, 0x4a3a28, 0xa98a63, 0x55663a, 0x3a3d40], Extra::Apron(0x6e5a44))
             .with_face(face(0x5a9ac0, Marking::Plain, 0x7d6242, Hair::Bare, 0.3, 0.0, false))
             .wearing(Cut::Jumper, 0xd8c48a),
-        vec![
-            (hm(7.0, 30.0), 45.0, home.splitting()),
-            indoors(hm(8.0, 15.0)),
-            (hm(16.0, 30.0), 60.0, vec![home.step(-1.0, Act::Sip)]),
-            indoors(hm(18.0, 30.0)),
-        ],
+        Vec::new(),
     )]
 }

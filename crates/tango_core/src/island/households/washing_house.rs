@@ -17,8 +17,6 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 stall(world, "Runa",hm(10.0, 10.0)),
                 indoors(hm(11.0, 40.0)),
-                (hm(13.0, 40.0), 50.0, home.splitting()),
-                indoors(hm(14.0, 30.0)),
                 (hm(17.0, 40.0), 70.0, vec![home.step(-1.0, Act::Sip)]),
                 indoors(hm(20.0, 30.0)),
             ],

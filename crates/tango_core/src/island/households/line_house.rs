@@ -16,11 +16,6 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x7ac070, Marking::Blaze, 0xdccab4, Hair::Shag, 0.35, 0.2, false))
                 .wearing(Cut::Overalls, 0xe0d0a0),
             vec![
-                (hm(8.0, 10.0), 45.0, home.splitting()),
-                indoors(hm(8.0, 55.0)),
-                (hm(12.0, 0.0), 60.0, vec![home.step(1.0, Act::Watch)]),
-                (hm(14.0, 10.0), 45.0, home.splitting()),
-                indoors(hm(14.0, 55.0)),
                 stall(world, "Marit",hm(15.0, 20.0)),
                 (hm(17.0, 50.0), 60.0, vec![washing.call(-1.0, Act::Sip)]),
                 indoors(hm(20.0, 20.0)),

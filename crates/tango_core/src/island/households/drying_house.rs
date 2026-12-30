@@ -26,8 +26,6 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0xd06a8a, Marking::Plain, 0xc8b4a0, Hair::Long, 0.25, 0.55, false))
                 .wearing(Cut::Smock, 0xd06a8a),
             vec![
-                (hm(9.0, 20.0), 60.0, vec![home.step(-1.0, Act::Sip)]),
-                indoors(hm(11.0, 50.0)),
                 (hm(15.0, 10.0), 60.0, vec![yard(0.0)]),
                 (hm(17.0, 30.0), 70.0, vec![home.step(-1.0, Act::Sip)]),
                 indoors(hm(20.0, 50.0)),

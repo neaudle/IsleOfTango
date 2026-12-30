@@ -72,8 +72,6 @@ pub enum Act {
     Football,
     /// At a stall, for something to take home (see `shopping`).
     Shop,
-    /// Splitting logs on a block with an axe (see `fires`).
-    Split,
     /// Out of doors with a mug of something hot.
     Sip,
     /// A hand up against the light, looking for somebody or something far off.
@@ -90,7 +88,6 @@ impl Act {
     pub fn crouch(self) -> f32 {
         match self {
             Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink | Act::Serve | Act::Football | Act::Shop | Act::Sip | Act::Watch => 0.0,
-            Act::Split => 0.1,
             Act::Mend => 0.3,
             Act::Play => 0.95,
         }

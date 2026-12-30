@@ -15,11 +15,6 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x50c0b0, Marking::Mask, 0x94845f, Hair::Long, 0.1, 0.6, false))
                 .wearing(Cut::Vest, 0xe0a850),
             vec![
-                (hm(8.0, 40.0), 50.0, home.splitting()),
-                indoors(hm(9.0, 30.0)),
-                (hm(12.0, 20.0), 60.0, vec![home.step(1.0, Act::Stand)]),
-                (hm(14.0, 0.0), 50.0, home.splitting()),
-                indoors(hm(14.0, 50.0)),
                 stall(world, "Torvi",hm(16.0, 20.0)),
                 (hm(17.0, 30.0), 70.0, vec![home.step(1.0, Act::Sip)]),
                 inn(world, hm(20.0, 8.0)),
@@ -32,9 +27,6 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0xd0a040, Marking::Plain, 0x2c3036, Hair::Bare, 0.45, 0.0, false))
                 .wearing(Cut::Jumper, 0xe8e0c8),
             vec![
-                (hm(8.0, 40.0), 50.0, vec![home.step(-1.0, Act::Stand), home.step(-1.0, Act::Sip)]),
-                (hm(12.0, 20.0), 60.0, vec![home.step(-1.0, Act::Stand)]),
-                (hm(14.0, 0.0), 50.0, vec![home.step(-1.0, Act::Stand), home.step(-1.0, Act::Sip)]),
                 (hm(17.0, 30.0), 70.0, vec![home.step(-1.0, Act::Sip)]),
                 indoors(hm(21.0, 30.0)),
             ],

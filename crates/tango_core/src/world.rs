@@ -317,8 +317,6 @@ pub enum Look {
     /// Crab pots stacked for the season.
     Pots,
     Woodpile,
-    /// What the wood for one is split on.
-    Block,
     /// A rack of split fish drying in the wind.
     DryRack,
     /// A washing line between two posts.

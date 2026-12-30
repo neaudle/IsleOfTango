@@ -85,7 +85,7 @@ fn they_stand_by_the_door_when_it_is_dry() {
 
 #[test]
 fn rain_has_them_out_and_everybody_else_in() {
-    let mut game = day(9.0, rain(3.0));
+    let mut game = day(12.0, rain(3.0));
     let mut out = std::collections::BTreeSet::new();
     for _ in 0..4 {
         for _ in 0..60 * 60 {

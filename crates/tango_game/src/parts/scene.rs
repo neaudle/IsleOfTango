@@ -176,7 +176,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
             part(commands, meshes, root, block(0.045, 0.002, 0.008), paint(materials, 0x22201d, 0.9), Transform::from_translation(tin + Vec3::Y * 0.07));
         }
         Look::House | Look::Porch | Look::Depot | Look::Leanto | Look::Tank | Look::Pots | Look::DryRack | Look::Line | Look::Dinghy | Look::Barrel | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Boat | Look::Brazier | Look::Wall | Look::Vault | Look::Workbench => {}
-        Look::Woodpile | Look::Block => {} // hearth_view
+        Look::Woodpile => {} // hearth_view
         Look::Lighthouse | Look::Withy => {} // lighthouse
         Look::Charger | Look::JettyCharger => {} // village::charger
         Look::Crate => {

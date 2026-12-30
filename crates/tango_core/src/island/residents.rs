@@ -17,7 +17,7 @@ use super::{build, door_of};
 use crate::people::{Act, Cut, Extra, Features, Hair, Kind, Marking, Plan, Resident, Spot};
 use crate::world::World;
 use glam::Vec2;
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::FRAC_PI_2;
 
 macro_rules! residents {
     ($($name:ident $NAME:ident $file:literal,)*) => {

@@ -2,9 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Fires and firewood (`tango_core::fires`). Each woodpile is a rack of
-//! splits, a few rounds lie by the block, and the axe is in the block until
-//! somebody picks it up.
+//! Fires (`tango_core::fires`) and the firewood racked by the houses.
 //! Every house with a fire in has smoke at its chimney.
 
 use crate::scene::{paint, srgb};
@@ -13,21 +11,12 @@ use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use std::f32::consts::{FRAC_PI_2, PI};
-use tango_core::game::Game;
-use tango_core::fires::{self, LANDS};
-use tango_core::people::{Act, Resident};
+use std::f32::consts::FRAC_PI_2;
+use tango_core::fires;
 use tango_core::world::Look;
 
 const BARK: u32 = 0x6d5641;
 const SPLIT: u32 = 0xd0a873;
-
-/// The axe in this block, while it is nobody's.
-#[derive(Component)]
-struct Axe(usize);
-/// What is being split on this block: 0 is the whole log, -1 and 1 the halves of it.
-#[derive(Component)]
-struct Log(usize, f32);
 
 /// Puffs to a chimney, how long each lasts, s, and how fast it goes up, m/s.
 const PUFFS: usize = 20;
@@ -72,7 +61,7 @@ fn wisp() -> Image {
 }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Smoke>().add_systems(Startup, setup).add_systems(Update, (chopping.in_set(crate::Stage::Show), smoke.in_set(crate::Stage::Surroundings)));
+    app.init_resource::<Smoke>().add_systems(Startup, setup).add_systems(Update, smoke.in_set(crate::Stage::Surroundings));
 }
 
 /// Half a log lying along z, flat side down: its bark, and the split wood
@@ -84,49 +73,10 @@ fn split_log(r: f32, long: f32) -> [(Mesh, bool); 2] {
     [(Mesh::from(half), false), (Mesh::from(inner).transformed_by(drop), true)]
 }
 
-/// An axe with the end of its handle at the origin, its head up +y and its
-/// edge towards -z.
-pub fn axe() -> [(Mesh, u32, Transform); 3] {
-    let edge = Transform::from_xyz(0.0, 0.66, -0.085);
-    [
-        (Mesh::from(Cuboid::new(0.026, 0.76, 0.034)), 0xb89a6a, Transform::from_xyz(0.0, 0.32, 0.0)),
-        (Mesh::from(Cuboid::new(0.04, 0.075, 0.13)), 0x8c3a2d, Transform::from_xyz(0.0, 0.66, -0.01)),
-        (Mesh::from(Cuboid::new(0.014, 0.12, 0.05)), 0xaab0b3, edge),
-    ]
-}
-
-/// At the block and not stopped for a word.
-fn working(p: &Resident) -> bool {
-    p.act() == Some(Act::Split) && p.talk.is_none_or(|t| t.passing)
-}
-
-/// Somebody is splitting logs on this block.
-fn in_use(game: &Game, block: usize) -> bool {
-    game.people.iter().any(|p| working(p) && fires::block_at(&game.world, p.at()) == Some(block))
-}
-
-/// Where the hands of somebody with an axe are, in the world: the left at
-/// the end of the handle, and the right further up it.
-pub fn hands(game: &Game, p: &Resident) -> Option<[Vec3; 2]> {
-    if !working(p) {
-        return None;
-    }
-    let ob = &game.world.obstacles[fires::block_at(&game.world, p.at())?];
-    let s = fires::swing(fires::stroke(game.clock, Vec2::new(ob.centre.x, ob.centre.z)));
-    let to = Vec3::new(ob.centre.x - p.pos.x, 0.0, ob.centre.z - p.pos.z);
-    let (gap, ahead, h) = (to.length(), to.normalize_or(p.forward()), p.build.height);
-    // Up over the head with the axe hanging back, and down to the block.
-    let struck = ahead * (gap - 0.64) + Vec3::Y * (ob.centre.y + ob.half.y + 0.1 - p.pos.y);
-    let raised = ahead * 0.12 * h + Vec3::Y * 0.94 * h;
-    let at = p.pos + raised.lerp(struck, s) + ahead * 0.16 * (PI * s).sin();
-    let angle = 2.1 + (0.04 - 2.1) * s;
-    Some([at, at + (ahead * angle.cos() + Vec3::Y * angle.sin()) * 0.2])
-}
-
 fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>, mut smoke: ResMut<Smoke>) {
     let game = &play.game;
     let world = &game.world;
-    let [bark, split, grey, cut] = [BARK, SPLIT, 0x8f8676, 0xb98a52].map(|hex| paint(&mut materials, hex, 0.95));
+    let [bark, split, grey] = [BARK, SPLIT, 0x8f8676].map(|hex| paint(&mut materials, hex, 0.95));
     for ob in world.obstacles.iter().filter(|o| o.look == Look::Woodpile) {
         let (h, floor) = (ob.half, world.height(ob.centre.x, ob.centre.z) - ob.centre.y);
         let root = commands.spawn((Transform::from_translation(ob.centre).with_rotation(Quat::from_rotation_y(ob.yaw)), Visibility::Visible)).id();
@@ -159,63 +109,6 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         rack.spawn(&mut commands, &mut meshes, root);
     }
 
-    // The nearest of these to a spot.
-    let nearest = |look: Look, at: Vec2| world.obstacles.iter().filter(|o| o.look == look).map(|o| Vec2::new(o.centre.x, o.centre.z)).min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)));
-    for (k, ob) in world.obstacles.iter().enumerate().filter(|(_, o)| o.look == Look::Block) {
-        let middle = Vec2::new(ob.centre.x, ob.centre.z);
-        let (pile, house) = (nearest(Look::Woodpile, middle).unwrap_or(middle), nearest(Look::House, middle).unwrap_or(middle));
-        // Whoever uses it stands on the side away from the house.
-        let across = ob.dir_to_world(Vec3::X);
-        let across = Vec2::new(across.x, across.z);
-        let out = if (middle - house).dot(across) < 0.0 { -across } else { across };
-        let root = commands.spawn((Transform::from_translation(ob.centre).with_rotation(Quat::from_rotation_y(ob.yaw)), Visibility::Visible)).id();
-        let mut bag = Bag::default();
-        bag.round(&bark, 0.21, ob.half.y * 2.0, Transform::IDENTITY);
-        bag.round(&cut, 0.195, 0.01, Transform::from_xyz(0.0, ob.half.y + 0.002, 0.0));
-        bag.spawn(&mut commands, &mut meshes, root);
-        // The rounds are tipped out on the far side of it from the pile.
-        let along = (middle - pile - out * 0.3).normalize_or(Vec2::X);
-        for n in 0..6 {
-            let off = along * (0.62 + 0.3 * (n % 3) as f32) + along.perp() * ((n / 3) as f32 * 0.36 - 0.18);
-            let at = middle + off;
-            let ground = world.height(at.x, at.y);
-            let mut bag = Bag::default();
-            // Some stood on end and some rolled over.
-            let lie = if n % 2 == 0 { Quat::from_rotation_y(n as f32) } else { Quat::from_rotation_y(n as f32 * 1.3) * Quat::from_rotation_x(FRAC_PI_2) };
-            bag.round(&bark, 0.125, 0.3, Transform::IDENTITY);
-            bag.round(&cut, 0.115, 0.306, Transform::IDENTITY);
-            let heap = commands.spawn((Transform::from_xyz(at.x, ground + if n % 2 == 0 { 0.15 } else { 0.12 }, at.y).with_rotation(lie), Visibility::Visible)).id();
-            bag.spawn(&mut commands, &mut meshes, heap);
-        }
-        // Bitten into the top, with its handle out towards whoever is next.
-        let to = ob.to_local(Vec3::new(middle.x + out.x, ob.centre.y, middle.y + out.y)).normalize_or(Vec3::X);
-        let up = (to * Vec3::new(1.0, 0.0, 1.0)).normalize_or(Vec3::X) * 0.72 + Vec3::Y * 0.69;
-        // From the head back down to the end of the handle.
-        let y = -up.normalize();
-        let edge = (Vec3::NEG_Y - y * -y.y).normalize_or(Vec3::NEG_Z);
-        let turn = Quat::from_mat3(&Mat3::from_cols(y.cross(-edge), y, -edge));
-        let head = Vec3::new(0.0, ob.half.y + 0.05, 0.0);
-        let idle = commands.spawn((Axe(k), Transform::from_translation(head - turn * Vec3::new(0.0, 0.66, -0.06)).with_rotation(turn), Visibility::Hidden, ChildOf(root))).id();
-        for (mesh, hex, at) in axe() {
-            commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(paint(&mut materials, hex, 0.6)), at, ChildOf(idle)));
-        }
-        let mut whole = Bag::default();
-        whole.round(&bark, 0.1, 0.3, Transform::IDENTITY);
-        whole.round(&cut, 0.092, 0.306, Transform::IDENTITY);
-        let log = commands.spawn((Log(k, 0.0), Transform::IDENTITY, Visibility::Hidden, ChildOf(root))).id();
-        whole.spawn(&mut commands, &mut meshes, log);
-        for side in [-1.0, 1.0] {
-            let mut bag = Bag::default();
-            // Stood on end with the flat side inwards.
-            let stood = Transform::from_rotation(Quat::from_rotation_y(FRAC_PI_2 * side) * Quat::from_rotation_x(FRAC_PI_2) * Quat::from_rotation_z(PI));
-            for (mesh, inner) in split_log(0.1, 0.3) {
-                bag.add(if inner { &split } else { &bark }, mesh, stood);
-            }
-            let half = commands.spawn((Log(k, side), Transform::IDENTITY, Visibility::Hidden, ChildOf(root))).id();
-            bag.spawn(&mut commands, &mut meshes, half);
-        }
-    }
-
     // A flue for every house anybody lives in. The rest have no use for one.
     let homes: std::collections::BTreeSet<usize> = game.people.iter().filter_map(|p| p.house).collect();
     let soft = images.add(wisp());
@@ -232,39 +125,6 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         smoke.flues.push(Flue { house, top, draw: if game.lit.contains(&house) { 1.0 } else { 0.0 } });
         for n in 0..PUFFS {
             commands.spawn((Puff(f, n), Mesh3d(sheet.clone()), MeshMaterial3d(smoke.shades[0].clone()), Transform::from_translation(top), Visibility::Hidden, NotShadowCaster));
-        }
-    }
-}
-
-fn shown(yes: bool) -> Visibility {
-    if yes { Visibility::Inherited } else { Visibility::Hidden }
-}
-
-fn chopping(play: Res<crate::Play>, mut axes: Query<(&Axe, &mut Visibility), Without<Log>>, mut logs: Query<(&Log, &mut Transform, &mut Visibility), Without<Axe>>) {
-    let game = &play.game;
-    for (axe, mut seen) in &mut axes {
-        seen.set_if_neq(shown(!in_use(game, axe.0)));
-    }
-    for (Log(k, side), mut at, mut seen) in &mut logs {
-        if !in_use(game, *k) {
-            seen.set_if_neq(Visibility::Hidden);
-            continue;
-        }
-        let ob = &game.world.obstacles[*k];
-        let t = fires::stroke(game.clock, Vec2::new(ob.centre.x, ob.centre.z));
-        let top = ob.half.y + 0.155;
-        if *side == 0.0 {
-            // Stood up on the block once the axe is out of the way.
-            seen.set_if_neq(shown((0.5..LANDS).contains(&t)));
-            *at = Transform::from_xyz(0.0, top, 0.0).with_scale(Vec3::splat(((t - 0.5) / 0.15).clamp(0.01, 1.0)));
-        } else {
-            // And off it either way in halves.
-            let since = t - LANDS;
-            seen.set_if_neq(shown((0.0..1.5).contains(&since)));
-            let floor = game.world.height(ob.centre.x, ob.centre.z) - ob.centre.y + 0.06;
-            let y = (top + 0.9 * since - 4.9 * since * since).max(floor);
-            let down = ((top + 0.02 - y) / (top - floor)).clamp(0.0, 1.0);
-            *at = Transform::from_xyz(side * (0.05 + 0.32 * (since / 0.45).clamp(0.0, 1.0)), y, 0.0).with_rotation(Quat::from_rotation_z(-side * FRAC_PI_2 * down));
         }
     }
 }

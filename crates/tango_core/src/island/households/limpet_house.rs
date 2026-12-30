@@ -16,15 +16,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             build(Kind::Canine, 2.02, 1.16, 0.55, 0.3, [0x8c5a3c, 0xf0dcc0, 0x3c2a22, 0x54382a, 0x2f5a6a, 0x3a3c40], Extra::Beanie(0xd8a23a))
                 .with_face(face(0x58a0b8, Marking::Blaze, 0xf0dcc0, Hair::Shag, 0.4, 0.35, false))
                 .wearing(Cut::Jumper, 0xe6e0cc),
-            vec![
-                (hm(8.0, 20.0), 60.0, vec![home.step(1.0, Act::Watch)]),
-                (hm(10.0, 10.0), 45.0, home.splitting()),
-                indoors(hm(10.0, 55.0)),
-                (hm(15.0, 30.0), 45.0, home.splitting()),
-                indoors(hm(16.0, 15.0)),
-                (hm(17.0, 30.0), 60.0, vec![home.step(1.0, Act::Sip)]),
-                indoors(hm(19.0, 35.0)),
-            ],
+            Vec::new(),
         ),
         home.person(
             "Pia",
@@ -32,7 +24,8 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x58a0b8, Marking::Blaze, 0xfaeedc, Hair::Sweep, 0.65, 0.1, false))
                 .wearing(Cut::Baggy, 0xd8a23a),
             vec![
-                (hm(10.0, 0.0), 40.0, vec![kesi.call(0.0, Act::Stand)]),
+                (hm(12.0, 5.0), 40.0, vec![kesi.call(0.0, Act::Stand)]),
+                indoors(hm(13.0, 45.0)),
                 (hm(14.0, 50.0), 130.0, vec![football(world, 1)]),
                 indoors(hm(17.0, 0.0)),
             ],

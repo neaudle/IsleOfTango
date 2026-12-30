@@ -30,19 +30,13 @@ struct Canopy {
 /// Each one's two colours, and that of its patch.
 fn cloth(tag: &str) -> [u32; 3] {
     match tag {
-        "alma-umbrella" => [0xb9493a, 0xe2cfa4, 0x4d6b78],
-        "bo-umbrella" => [0x3f6473, 0x54808c, 0xd2a14a],
         "dagny-umbrella" => [0xd09a3a, 0xe6c77d, 0x8a4b3a],
         "fen-umbrella" => [0x5d7d4c, 0x86a066, 0xd9c79a],
-        "greta-umbrella" => [0x7a3f4f, 0xa8606a, 0xe0c9a0],
         "haru-umbrella" => [0xdb6f4a, 0xf0dfc0, 0x3d6a70],
         "hesper-umbrella" => [0x4a4568, 0x6f6893, 0xd4b45c],
         "iver-umbrella" => [0x3a4650, 0x4b5a64, 0xb65a3c],
-        "jory-umbrella" => [0xe0b23c, 0x3e6f80, 0xc4543f],
         "mirren-umbrella" => [0x2f7a78, 0xd9e0c8, 0xd98a4a],
         "pell-umbrella" => [0xc05a72, 0xe9b9a8, 0x587a5a],
-        "signe-umbrella" => [0x35578a, 0xdcd6c2, 0xc64f3e],
-        "solveig-umbrella" => [0x8f5a34, 0xc79458, 0x44606a],
         _ => [0xc9562e, 0xd98a45, 0x5b7550],
     }
 }

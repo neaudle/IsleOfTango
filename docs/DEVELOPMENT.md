@@ -101,7 +101,9 @@ before editing generated registrations.
   who had them are at home for now. The first lines of their files say what they care about. Bring
   each back as a thing in the world that somebody has a reason to do and that is
   different afterwards, the way `works.rs`, `people/shopping.rs` and `people/kickabout.rs` are.
-  Splitting logs (`Home::splitting`) is still for show. An `Act` needs its pull in `cinema.rs`, and its
+  About half of Saltgrass has an empty day and stays in. They used to split logs, or stand alone
+  on the step, because it was ten past eight. Give them a want that takes them out, never a pose
+  at an hour. `home.step` is for a host while somebody comes to `home.call`. An `Act` needs its pull in `cinema.rs`, and its
   props, hands and grip in `tango_game/src/parts/people_view/mod.rs`.
 - `people.rs` holds who residents are and `step`, which only decides what
   gets a turn with somebody. Each thing they can be doing has a file in
@@ -170,9 +172,8 @@ before editing generated registrations.
   height of the hill, and the road meets it there. Listed after, it takes the
   road's height.
 - `fires.rs` says which houses have a fire in (`Game::lit`): somebody home, in the
-  morning, the evening or the rain. A household whose yard has a chopping block by
-  its woodpile splits logs there. It is all for show and nothing runs out.
-  `hearth_view.rs` draws the wood, the axe and the smoke.
+  morning, the evening or the rain. Nothing burns the woodpiles down and nobody fills them.
+  `hearth_view.rs` draws the wood and the smoke.
 - `cargo/kinds/tote.rs` defines `ItemKind::Tote`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
   to a box of the specified size. Place individual items through

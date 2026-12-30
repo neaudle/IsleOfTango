@@ -546,12 +546,6 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             // A lean-to remembers which side its house is on.
             let tint = if look == Look::Leanto { (side > 0.0) as u8 } else { (pick(40 + k as u32) * 255.0) as u8 };
             stand(look, spot.x, spot.y, size, yaw + turn, tint);
-            // And past the end of the firewood, what it is split on: in line
-            // with it, or there is no way through by the drying rack.
-            let block = at(-side * (hx + 0.5), lz - 1.75);
-            if look == Look::Woodpile && free(block, 0.3) {
-                stand(Look::Block, block.x, block.y, Vec3::new(0.2, 0.21, 0.2), yaw, tint);
-            }
         }
     }
     // Lamps on poles down the village streets, one side then the other.

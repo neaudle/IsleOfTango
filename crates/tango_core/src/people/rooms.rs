@@ -557,7 +557,7 @@ mod tests {
     }
 
     #[test]
-    fn the_household_goes_up_to_bed_and_comes_out_by_the_door_in_the_morning() {
+    fn the_household_goes_up_to_bed_and_comes_out_by_the_door() {
         let mut game = island_at(23.0);
         assert!(game.people.iter().any(|p| p.in_sight() && !p.outdoors()), "somebody is still up at eleven");
         for _ in 0..(60 * 80) {
@@ -565,7 +565,7 @@ mod tests {
         }
         let home = |p: &&Resident| p.house.is_some() && p.doing == Doing::Indoors;
         assert!(game.people.iter().filter(home).all(|p| !p.in_sight()), "all of them are up in bed after half past eleven");
-        let mut game = island_at(7.4);
+        let mut game = island_at(11.3);
         let mut out = 0;
         for _ in 0..(60 * 200) {
             let before: Vec<bool> = game.people.iter().map(|p| home(&p)).collect();
@@ -577,7 +577,7 @@ mod tests {
                 }
             }
         }
-        assert!(out > 5, "people go out in the morning: {out}");
+        assert!(out > 5, "people go out in the middle of the day: {out}");
     }
 
     #[test]

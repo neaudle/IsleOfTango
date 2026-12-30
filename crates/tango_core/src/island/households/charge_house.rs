@@ -16,8 +16,6 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
         vec![
             (hm(10.0, 0.0), 45.0, vec![fire(world, 2)]),
             indoors(hm(11.0, 0.0)),
-            (hm(17.0, 10.0), 60.0, vec![home.step(1.0, Act::Sip)]),
-            indoors(hm(20.0, 0.0)),
         ],
     )]
 }

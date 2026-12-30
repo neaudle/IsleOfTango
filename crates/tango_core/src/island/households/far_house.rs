@@ -24,13 +24,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             .wearing(Cut::Coat, 0xe8dcc0),
         vec![
             (hm(6.0, 0.0), 40.0, beach([2984.0, 2980.0])),
-            (hm(9.0, 30.0), 50.0, home.splitting()),
-            indoors(hm(10.0, 20.0)),
-            (hm(12.0, 0.0), 40.0, vec![home.step(1.0, Act::Sip)]),
-            indoors(hm(13.0, 0.0)),
+            indoors(hm(9.0, 30.0)),
             (hm(16.0, 0.0), 35.0, beach([2984.0, 2980.0])),
-            (hm(19.0, 0.0), 60.0, vec![home.step(1.0, Act::Watch)]),
-            indoors(hm(21.0, 30.0)),
+            indoors(hm(19.0, 0.0)),
         ],
     )]
 }

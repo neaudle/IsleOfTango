@@ -2,24 +2,19 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Ibuki likes the end of Saltgrass Jetty, whatever the weather.
+//! Ibuki likes the end of Saltgrass Jetty, whatever the weather. There is
+//! nothing to do there yet, so for now that is only something to know.
 
 use super::*;
 
 pub(super) fn resident(world: &World) -> Resident {
-    let jetty = vec![spot(2643.6, 2571.0, PI, Act::Watch)];
     Resident::new(
         "Ibuki",
         build(Kind::Bear, 1.95, 1.36, 0.06, 0.45, [0x5b4a3f, 0xcbb89a, 0x2e2622, 0x5b4a3f, 0x8a2f3b, 0x4b5340], Extra::Beanie(0x1f7a78))
             .with_face(Features { iris: 0xc98a3a, marking: Marking::Mask, mark: 0x3a2d26, hair: Hair::Bare, rest: -0.25, wry: 0.2, fang: false })
             .wearing(Cut::Overalls, 0xc9b27a),
         door_of(world, "Hook House"),
-        vec![
-            (hm(6.0, 0.0), round(jetty.clone(), 30.0)),
-            (hm(10.0, 0.0), Plan::Home),
-            (hm(11.0, 30.0), round(jetty, 30.0)),
-            (hm(19.0, 30.0), Plan::Home),
-        ],
+        Vec::new(),
     )
     .hardy()
 }

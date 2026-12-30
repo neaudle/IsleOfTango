@@ -28,14 +28,10 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0xe8c040, Marking::Stripes, 0x2e2b35, Hair::Crest, 0.0, 0.8, false))
                 .wearing(Cut::Vest, 0xe0a040),
             vec![
-                (hm(10.0, 0.0), 40.0, home.splitting()),
-                indoors(hm(10.0, 40.0)),
                 (hm(12.0, 10.0), 60.0, vec![fire(world, 4)]),
-                (hm(13.0, 40.0), 40.0, home.splitting()),
-                indoors(hm(14.0, 20.0)),
+                indoors(hm(13.0, 40.0)),
                 (hm(15.0, 0.0), 45.0, vec![yard(0.55)]),
-                (hm(16.0, 0.0), 40.0, home.splitting()),
-                indoors(hm(16.0, 40.0)),
+                indoors(hm(16.0, 0.0)),
                 (hm(18.0, 0.0), 60.0, vec![fire(world, 6)]),
                 indoors(hm(22.0, 0.0)),
             ],

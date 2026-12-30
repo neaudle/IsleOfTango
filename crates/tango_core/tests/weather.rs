@@ -141,30 +141,30 @@ fn fog_at_noon_lights_the_lamps() {
 }
 
 #[test]
-fn a_shower_sends_people_in_but_not_the_fisherman() {
+fn a_shower_sends_people_in_but_not_the_beachcomber() {
     let mut game = Game::in_world(island(), Vec2::new(2300.0, 2500.0), 0.0);
     game.force_sky(Some(Sky::FAIR));
     let who = |game: &Game, name: &str| game.people.iter().position(|p| p.name == name).unwrap();
-    let (tove, ibuki) = (who(&game, "Tove"), who(&game, "Ibuki"));
+    let (corin, edda) = (who(&game, "Corin"), who(&game, "Edda"));
     run(&mut game, IDLE, 2.0);
-    assert!(game.people[tove].outdoors() && game.people[ibuki].outdoors());
-    let bench_spot = game.people[tove].at();
+    assert!(game.people[corin].outdoors() && game.people[edda].outdoors());
+    let bench_spot = game.people[corin].at();
     // It comes on to rain.
     game.force_sky(Some(SHOWER));
     let mut seconds = 0.0;
-    while game.people[tove].outdoors() && seconds < 90.0 {
+    while game.people[corin].outdoors() && seconds < 90.0 {
         run(&mut game, IDLE, 1.0);
         seconds += 1.0;
     }
-    assert_eq!(game.people[tove].doing, Doing::Indoors, "Tove is still out after {seconds} s of rain");
-    assert!(seconds > 3.0, "she was indoors at once: nobody saw her go");
-    assert!(game.people[ibuki].outdoors(), "Ibuki packed up for a shower");
-    // The sky clears and she is back where she was.
+    assert_eq!(game.people[corin].doing, Doing::Indoors, "Corin is still out after {seconds} s of rain");
+    assert!(seconds > 3.0, "indoors at once: nobody saw it");
+    assert!(game.people[edda].outdoors(), "Edda packed up for a shower");
+    // The sky clears and they are back where they were.
     game.force_sky(Some(Sky::FAIR));
     let mut seconds = 0.0;
-    while game.people[tove].at().distance(bench_spot) > 6.0 && seconds < 120.0 {
+    while game.people[corin].at().distance(bench_spot) > 6.0 && seconds < 120.0 {
         run(&mut game, IDLE, 1.0);
         seconds += 1.0;
     }
-    assert!(game.people[tove].outdoors() && game.people[tove].at().distance(bench_spot) <= 6.0, "Tove never went back to it: {:?}", game.people[tove].doing);
+    assert!(game.people[corin].outdoors() && game.people[corin].at().distance(bench_spot) <= 6.0, "Corin never went back to it: {:?}", game.people[corin].doing);
 }
