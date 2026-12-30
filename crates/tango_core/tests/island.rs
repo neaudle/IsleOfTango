@@ -113,6 +113,18 @@ fn every_place_with_a_road_can_be_reached_from_the_depot() {
 }
 
 #[test]
+fn twin_cairns_is_reachable_from_either_end_without_backtracking_to_ramsfold() {
+    let world = world();
+    let at = |name| world.places[world.place_named(name).unwrap()].pos;
+    let crest = at("Twin Cairns");
+    for start in [island::LONG_BAR, island::LAMP_ROOMS] {
+        let path = world.route(at(start), crest);
+        assert!(path.iter().all(|p| p.distance(island::RAMSFOLD) > 300.0), "detour from {start}");
+        assert!(path.windows(2).all(|w| w[0].distance(w[1]) < 12.0), "broken track from {start}");
+    }
+}
+
+#[test]
 fn the_two_islands_stand_apart_across_open_water() {
     let world = world();
     assert!(world.ground(6100.0, 2000.0).water.is_none(), "the east island should be land");

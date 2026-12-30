@@ -64,6 +64,7 @@ pub const SPRING: crate::world::spring::Plan = crate::world::spring::Plan {
     sink: Vec2::new(2395.0, 2313.0),
 };
 pub const KETTLE_SPRING: &str = "Kettle Spring";
+const TWIN_CAIRNS: &str = "Twin Cairns";
 pub const SPRING_TRACK: &str = "Spring Track";
 const SPRING_HOUSE: Vec2 = Vec2::new(2376.2, 2298.6);
 /// The rail the towels hang on.
@@ -504,6 +505,37 @@ fn roads() -> Vec<RoadPlan> {
                 (6310.0, 3238.0),
             ],
         },
+        // The shepherds' way up from the bar. Crest the lip above the lagoon,
+        // drop into the hollow and follow the west bank up towards the ford.
+        RoadPlan {
+            name: "Cairn Track",
+            kind: Surface::Dirt,
+            half_width: 1.35,
+            max_grade: 0.27,
+            through: vec![
+                (5720.0, 2990.0),
+                (5770.0, 2958.0),
+                (5827.0, 2934.0),
+                (5878.0, 2895.0),
+                (5892.0, 2857.0),
+                (5884.0, 2826.0),
+                (5855.0, 2781.0),
+                (5850.0, 2750.0),
+                (5864.0, 2724.0),
+                (5910.0, 2685.0),
+                (5965.0, 2655.0),
+                (5998.0, 2600.0),
+                (6010.0, 2554.0),
+                (6048.0, 2500.0),
+                (6086.0, 2444.0),
+                (6073.0, 2371.0),
+                (6026.0, 2304.0),
+                (6012.0, 2250.0),
+                (6024.0, 2170.0),
+                (6008.0, 2107.0),
+                (5980.0, 2062.0),
+            ],
+        },
         // The yard in front of the wool shed.
         RoadPlan {
             name: "Fold Yard",
@@ -697,6 +729,14 @@ fn places() -> Vec<Place> {
             3238.0,
             16.0,
             "Four hundred metres of black sand between the ocean and the lagoon. The waves break on one side and you could float a paper boat on the other. The track gives out here; at the gap past the end the tide goes in and out like breath.",
+        ),
+        place(
+            TWIN_CAIRNS,
+            PlaceKind::Lookout,
+            5850.0,
+            2750.0,
+            12.0,
+            "The shepherds built the first pile to find the turn in fog. The second went up when a lamb took to sleeping behind the first. Look between them for the end of Long Bar.",
         ),
         place(
             "Mirror Tarn",
@@ -1053,6 +1093,10 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         stand(Look::Bench, 6380.6, 1663.0, Vec3::new(0.75, 0.24, 0.2), std::f32::consts::FRAC_PI_2, 0);
     }
     stand(Look::JettyCharger, 2646.9, 2567.0, Vec3::new(0.22, 0.6, 0.22), 0.06, 0);
+    // From the seat, the gap frames the far end of Long Bar.
+    stand(Look::Bench, 5854.0, 2751.0, Vec3::new(1.05, 0.5 * crate::people::SEAT, 0.21), 0.74, 1);
+    stand(Look::Cairn, 5856.2, 2756.5, Vec3::new(0.5, 0.6, 0.5), 0.2, 0);
+    stand(Look::Cairn, 5859.3, 2753.6, Vec3::new(0.5, 0.6, 0.5), 1.3, 0);
     // Landmarks out of town.
     stand(Look::Mast, 1258.0, 2694.0, Vec3::new(0.35, 5.0, 0.35), 0.0, 0);
     stand(Look::Cairn, 2856.0, 1644.0, Vec3::new(0.5, 0.6, 0.5), 0.4, 0);
@@ -1244,7 +1288,7 @@ pub(crate) fn clear_of_things(world: &World, at: Vec2, room: f32) -> bool {
 /// is worked out from the roads as built: which way the route sets off, and
 /// how far it is.
 pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
-    let wanted: [(f32, f32, &[&str]); 16] = [
+    let wanted: [(f32, f32, &[&str]); 18] = [
         (2611.0, 2392.0, &["Saltgrass Jetty", "Windy Saddle", "Lantern Point", WEST_SLIP]),
         (2646.0, 2399.0, &[HUT, "Windy Saddle", "Cinder Strand"]),
         (2798.0, 2064.0, &["Windy Saddle", "Saltgrass Depot"]),
@@ -1257,6 +1301,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (5240.0, 2470.0, &[WORKS, "Ramsfold", LAMP_ROOMS]),
         (5408.0, 2396.0, &[LAMP_ROOMS, EAST_SLIP]),
         (6074.0, 1994.0, &[LAMP_ROOMS, "Ramsfold", EAST_SLIP]),
+        (5980.0, 2062.0, &[LAMP_ROOMS, TWIN_CAIRNS, "Ramsfold"]),
+        (5720.0, 2990.0, &[LONG_BAR, TWIN_CAIRNS, "Ramsfold"]),
         // The far ends.
         (1955.0, 2592.0, &["Stavewick", SOUND, "Lantern Point", "Saltgrass Depot"]),
         (1764.0, 1906.0, &["Stavewick", SOUND, "Saltgrass Depot"]),
