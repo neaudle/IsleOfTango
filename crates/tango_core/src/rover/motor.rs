@@ -43,8 +43,6 @@ pub struct Drive {
 }
 
 impl Drive {
-    /// The air over the vent starts to waver above this, deg C. How it looks
-    /// is `heat_view.rs` in the game.
     pub const HAZE: f32 = 50.0;
     /// It starts to go weak at this, and has least to give at the other.
     pub const HOT: f32 = 80.0;

@@ -249,7 +249,7 @@ pub(crate) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tango_core::{rover::Rover, world::{Surface, World as Island}};
+    use tango_core::{rover::{Rover, RoverSpec}, world::{Surface, World as Island}};
 
     #[test]
     fn moving_pads_track_the_simulated_grip_and_sleeves_overlap() {
