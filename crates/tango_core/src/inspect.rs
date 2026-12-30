@@ -432,7 +432,6 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Reeling(_) => "Trying to keep their feet.".into(),
         Doing::Sprawled(_) => "On the ground, thinking about it.".into(),
         Doing::Rising(_) => "Getting up.".into(),
-        Doing::Answering(_) if p.snub > 0.0 => "Turning their back on you.".into(),
         Doing::Answering(_) => "Answering your rover.".into(),
         Doing::ToGift | Doing::Gifting(_) => "Fixing something of theirs onto your rover.".into(),
         Doing::ToCharge => "Bringing a crank pack over to your rover.".into(),
@@ -458,7 +457,7 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Puffing(_) if p.brolly.is_some() => "Out of breath, but has the umbrella.".into(),
         Doing::Puffing(_) if p.basket.is_some() => "Out of breath, but still has the cabbage.".into(),
         Doing::Puffing(_) => "Out of breath, with nothing to show for it.".into(),
-        Doing::Confronting => "Had enough of your rover, and coming over about it.".into(),
+        Doing::Confronting => "Coming after your rover for running them down.".into(),
         Doing::Hoisting(_) | Doing::Dumping(_) => "Has your rover, and is getting rid of it.".into(),
         Doing::SeeingOff(_) => "Seeing your rover off.".into(),
         Doing::Showing(_) => "Down on their haunches, looking at what they brought you to see.".into(),
@@ -570,10 +569,6 @@ pub fn card(game: &Game, s: Subject) -> Card {
             if !p.met {
                 card.about.push("Come up slowly and stop where they can see you.".into());
             } else {
-                if p.sour() {
-                    card.now.push("Has not forgiven your driving.".into());
-                    card.about.push(if p.open_to_a_word() { "They might still take a sorry." } else { "It will take more than a sorry. They would think better of you for bringing something they need, or for a good turn to somebody they talk to." }.into());
-                }
                 for e in game.errands.iter().filter(|e| e.who == i && (!e.find || e.stage == Stage::Done) && (e.known || e.stage != Stage::Waiting)) {
                     errand_lines(game, e, &mut card);
                 }

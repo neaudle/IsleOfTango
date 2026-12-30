@@ -5,62 +5,21 @@
 //! Having had enough of a rover.
 //!
 //! A bump is let go. Being run down is not: whoever a rover puts on the
-//! ground at speed, or puts there again before they have got over the last
-//! time, is up and after it at a sprint. They get hold of it whichever way up
-//! it is and still rolling, and throw it (see `toss`), further every time.
-//! How hard a knock that takes the first time is up to them.
+//! ground at speed is up and after it at a sprint. They get hold of it
+//! whichever way up it is and still rolling, throw it (see `toss`), and that
+//! is the end of it.
 //!
 //! They are strong, not magic. The rover hangs from forces no bigger than
 //! an islander's arms, so one that is quick enough gets away, and one that
 //! is quick enough bowls them over.
-//!
-//! What is left is a grudge: no wave, no directions, no hand when the rover
-//! is stuck. A wiggle once it has stopped, or its lamps blinked, covers an
-//! accident, but not whatever made them throw it. Time wears a grudge away,
-//! bringing them something they wanted ends it, and seeing or hearing of a
-//! good turn done to a neighbour brings them round by halves.
 
 use super::*;
 use crate::game::events::PeopleEvent::Threw;
 use crate::rover::GRAVITY;
 
-/// How fast a rover has to be going, m/s, to have somebody after it the first
-/// time it puts them on the ground. Whoever is not named takes `ORDINARY`.
-const TAKES: &[(&str, f32)] = &[
-    // Bales wool all day. A cooler weighs less.
-    ("Bram", 4.5),
-    ("Gorm", 4.5),
-    // Keeps sheep, and is used to being run into.
-    ("Sorrel", 5.0),
-    ("Tamsin", 3.5),
-    // Has a yard to run, and has seen worse driving.
-    ("Maro", 5.0),
-    // Hers is the first house, and that is the least of it.
-    ("Hedda", 3.0),
-    ("Hesper", 3.0),
-    ("Jory", 3.0),
-    // Moved up the hill for some peace.
-    ("Solveig", 3.0),
-];
-const ORDINARY: f32 = 4.0;
-
-fn takes(name: &str) -> f32 {
-    TAKES.iter().find(|n| n.0 == name).map_or(ORDINARY, |n| n.1)
-}
-
-/// What a knock, and landing on the ground, are each worth.
-pub(super) const KNOCKED: f32 = 1.0;
-/// Still sore enough about the last one to look out for the next.
-const WARY: f32 = 0.5;
-/// Seconds after a knock before a nod or a wiggle can pass for sorry. Until
-/// then it is only a machine bouncing off their shins or lining up again.
-pub(super) const STUNG: f32 = 4.0;
-/// Seconds for a knock's worth of a grudge to go: six hours of the island's time.
-const FORGETS: f32 = 720.0;
-/// The most of a grudge they will let go for a word: about one fall.
-const WORD: f32 = 2.5;
-/// Seconds they still look cross after a word that was enough.
-const EASES: f32 = 4.0;
+/// How fast a rover has to be going, m/s, for somebody it puts on the ground
+/// to come after it.
+const SERIOUS: f32 = 4.0;
 /// How near somebody has to be to see a child knocked over, m.
 const SIGHT: f32 = 14.0;
 /// How far they will go after it, and how far up or down the hill, m. How
@@ -71,8 +30,6 @@ const CHASE: f32 = 12.0;
 const SPRINT: f32 = 3.4;
 /// Seconds they stay like that.
 const LIVID: f32 = 60.0;
-/// What being run down is worth on top of the times before.
-const RUN_DOWN: f32 = 2.0;
 /// What an islander of ordinary build can hold up or hold back, N: a
 /// hundred and fifty kilos off the ground, and as much as their feet will
 /// take along it.
@@ -106,63 +63,22 @@ impl Resident {
         matches!(self.doing, Doing::Hoisting(_) | Doing::Dumping(_))
     }
 
-    /// The rover did them some harm.
+    /// The rover did them some harm: 1 is being put on the ground.
     pub(super) fn hurt(&mut self, by: f32) {
-        self.grudge = (self.grudge + by).min(10.0);
+        self.cross = self.cross.max(balance::SORE * by.min(1.0));
     }
 
     /// Put on the ground by a rover that hit them at `pace` m/s.
     pub(super) fn run_down(&mut self, pace: f32) {
-        // More than one fall's worth: it has been at them before.
-        let again = self.strikes > 0.5 || self.grudge > 2.0 * KNOCKED;
-        if !self.young && (again || pace > takes(self.name)) {
+        if !self.young && pace > SERIOUS {
             self.livid = LIVID;
             self.put_off = 0.0;
         }
     }
 
-    /// Cool towards the rover, and not about to do it any favours.
-    pub fn sour(&self) -> bool {
-        self.grudge >= WARY
-    }
-
-    /// Whether it is any use saying sorry to them.
-    pub fn open_to_a_word(&self) -> bool {
-        self.strikes < 0.5 && self.grudge <= WORD
-    }
-
-    /// The rover says hello, or sorry: from a machine it is all one.
-    /// `answer` is what they do about it with nothing between them.
-    pub(super) fn hear(&mut self, answer: Answer) -> Option<Answer> {
-        if self.livid > 0.0 {
-            // Too late for that.
-            return None;
-        }
-        let sour = self.sour();
-        if sour && !self.open_to_a_word() {
-            return Some(Answer::Snub);
-        }
-        self.grudge = 0.0;
-        if sour {
-            // Heard. Their face takes a moment to follow.
-            self.cross = self.cross.min(EASES);
-        }
-        Some(if sour { Answer::Nod } else { answer })
-    }
-
-    /// It has done right by them. True if there was anything to put right.
-    pub(crate) fn make_up(&mut self) -> bool {
-        let was = self.sour();
-        (self.grudge, self.cross, self.strikes, self.livid) = (0.0, 0.0, 0.0, 0.0);
-        was
-    }
-
-    /// They saw it do somebody else a good turn, or heard about one. True if
-    /// that was enough to bring them round.
-    pub(crate) fn think_better(&mut self) -> bool {
-        let was = self.sour();
-        self.grudge *= 0.5;
-        was && !self.sour()
+    /// It has done right by them.
+    pub(crate) fn make_up(&mut self) {
+        (self.cross, self.livid) = (0.0, 0.0);
     }
 }
 
@@ -172,10 +88,7 @@ pub(super) fn roused(p: &Resident) -> bool {
 }
 
 pub(super) fn cool(p: &mut Resident, dt: f32) {
-    p.grudge = (p.grudge - dt / FORGETS).max(0.0);
-    p.stung = (p.stung - dt).max(0.0);
     p.livid = (p.livid - dt).max(0.0);
-    p.strikes = (p.strikes - dt / FORGETS).max(0.0);
     p.amused = (p.amused - dt).max(0.0);
 }
 
@@ -197,9 +110,8 @@ pub(super) fn witness(people: &mut [Resident]) {
         return;
     };
     for p in people.iter_mut().filter(|p| able(p) && p.at().distance(at) < SIGHT) {
-        p.hurt(2.0 * KNOCKED);
+        p.hurt(1.0);
         p.run_down(pace);
-        p.cross = p.cross.max(balance::SORE);
     }
 }
 
@@ -334,7 +246,7 @@ fn hoist(p: &mut Resident, a: &mut Around, crowd: &[Vec2], near: f32, t: f32, dt
     let at = held(p, ground + (chest - ground) * k);
     bear(p, a.rover, at);
     if t > UP && (at.0.y - a.rover.pos.y).abs() < 0.12 {
-        p.hold.throw = toss::aim(p, a.world, a.rover, crowd, p.strikes + RUN_DOWN);
+        p.hold.throw = toss::aim(p, a.world, a.rover, crowd);
         p.doing = Doing::Dumping(0.0);
     } else if t > UP + 2.5 {
         // Something else has hold of it, and is stronger.
@@ -361,7 +273,6 @@ fn dump(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &m
         p.doing = Doing::Dumping(t + dt);
         if gone {
             events.push(Event::People(Threw(me)));
-            p.strikes = (p.strikes + 1.0).min(4.0);
             settled(p);
             p.doing = Doing::SeeingOff(0.0);
         }
@@ -379,40 +290,9 @@ fn dump(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &m
     0.9 * down
 }
 
-/// That is that. Not that it is forgotten.
+/// That is that.
 fn settled(p: &mut Resident) {
     p.livid = 0.0;
-    p.grudge *= 0.7;
     p.cross = p.cross.max(12.0);
     p.put_off = 12.0;
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_good_turn_done_where_they_can_see_it_brings_them_round() {
-        use crate::ledger::Deed;
-        let mut game = crate::game::Game::new(42);
-        let who = game.people.iter().position(|p| p.outdoors() && !p.riding()).unwrap();
-        let far = game.people.iter().position(|p| p.at().distance(game.people[who].at()) > 400.0).unwrap();
-        for i in [who, far] {
-            game.people[i].grudge = 0.9;
-        }
-        let at = game.people[who].at();
-        game.write_down(at, Deed::Bumped(who));
-        assert!(game.people[who].sour(), "that was no good turn");
-        game.write_down(at, Deed::StoneCleared(0));
-        assert!(!game.people[who].sour() && game.people[far].sour(), "only for somebody who knows of it");
-        assert!(game.ledger.entries.iter().any(|e| e.deed == Deed::MadeUp(who)));
-    }
-
-    #[test]
-    fn everybody_named_here_lives_here() {
-        let (people, _) = crate::island::people(&World::new(42));
-        for (name, _) in TAKES {
-            assert!(people.iter().any(|p| p.name == *name && !p.young && p.station.is_none()), "{name}");
-        }
-    }
 }

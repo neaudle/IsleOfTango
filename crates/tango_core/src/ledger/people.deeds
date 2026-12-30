@@ -21,14 +21,10 @@
     Floored(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p) || near(),
         format!("you knocked {} off their feet", name(p));
-    /// Somebody had had enough of the rover and threw it: who.
+    /// Somebody the rover ran down picked it up and threw it: who.
     Threw(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p) || near(),
-        format!("{} had had enough, picked you up and threw you", name(p));
-    /// Somebody let go of what they had against the rover, for a good turn: who.
-    MadeUp(p: usize => people)
-        => about == Subject::Rover || about == Subject::Person(p),
-        format!("{} let bygones be bygones", name(p));
+        format!("{} picked you up and threw you", name(p));
     /// Somebody set the rover back on its wheels.
     Righted(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p) || near(),

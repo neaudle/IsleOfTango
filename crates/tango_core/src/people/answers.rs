@@ -18,8 +18,6 @@ pub enum Answer {
     Point,
     /// No idea.
     Shrug,
-    /// Heard it, and turned the other way. They have not got over it.
-    Snub,
     /// An arm out at the hole in their wall, and a look back at the rover.
     Blame,
     /// A nod, and over they come with their crank pack.
@@ -91,10 +89,6 @@ impl Resident {
             Answer::Nod | Answer::Charge => self.nod = 1.4,
             Answer::Shrug => self.shrug = 1.9,
             Answer::Blame => self.cross = CROSS,
-            Answer::Snub => {
-                self.snub = ANSWER;
-                self.cross = self.cross.max(ANSWER);
-            }
             Answer::Point | Answer::Post(_) => {}
         }
         if !self.met {
@@ -115,8 +109,6 @@ impl Resident {
         let telling = self.cross > 0.0;
         self.greeted = clock;
         self.wave = 0.0;
-        // Rocking its way out of the wreckage is not a wiggle.
-        self.stung = enough::STUNG;
         if telling {
             self.cross = CROSS;
         } else {
@@ -149,8 +141,8 @@ pub(super) fn greet(p: &mut Resident, me: usize, sore: Option<Vec3>, clock: f64,
         p.cross = CROSS;
         p.doing = Doing::Answering(0.0);
         events.push(Event::People(Answered(me, Answer::Blame)));
-    } else if !p.sour() {
-        // Nor for one that has been running into them.
+    } else if p.cross == 0.0 {
+        // Nor for one that has just run them down.
         p.wave = 2.0;
     }
 }
@@ -160,30 +152,27 @@ pub(super) fn attend(p: &mut Resident, me: usize, errands: &[Errand], a: &Around
     // Acknowledge a greeting on the way to or from a handoff. Leave
     // the hands and the route alone, and concentrate during the lift.
     let on_job = sore.is_none()
-        && matches!(p.doing, Doing::Fetching | Doing::Carrying | Doing::ToGift | Doing::ToRover | Doing::Confronting | Doing::Hoisting(_));
+        && matches!(p.doing, Doing::Fetching | Doing::Carrying | Doing::ToGift | Doing::ToRover);
     let near = a.rover.pos.xz().distance(p.at());
-    // Whoever has it in their arms sees its lamps blink, whichever way they point.
-    let sees = |g: Gesture| g.seen(a.rover, p.pos) || (g == Gesture::Flash && p.holding_rover());
-    let Some((gesture, serial)) = a.gesture.filter(|&(g, serial)| serial != p.gestured && sees(g) && (p.free() || (on_job && near < BODY_RANGE))) else {
+    let Some((gesture, serial)) = a.gesture.filter(|&(g, serial)| serial != p.gestured && g.seen(a.rover, p.pos) && (p.free() || (on_job && near < BODY_RANGE))) else {
         return;
     };
     p.gestured = serial;
     let far = near > BODY_RANGE;
     // Hailed from close by, they look the machine over and see what it is after.
-    let hailed = gesture != Gesture::Nod && !far && !on_job && p.stung <= 0.0 && sore.is_none() && !p.sour();
+    let hailed = gesture != Gesture::Nod && !far && !on_job && sore.is_none() && p.cross == 0.0;
     let seen = a.plight.filter(|_| hailed).and_then(|s| size_up(p, me, errands, a, s, asked));
     let answer = match gesture {
         _ if seen.is_some() => seen,
-        _ if p.stung > 0.0 => None,
+        // Still cross. Rocking its way out of the wreckage is no hello either.
+        _ if p.cross > 0.0 => None,
         _ if sore.is_some() => {
             p.point = sore;
             Some(Answer::Blame)
         }
-        // Lamps blinked from down the road are no way to say sorry.
-        Gesture::Flash if p.sour() && far => None,
-        Gesture::Wiggle | Gesture::Flash => p.hear(if on_job { Answer::Nod } else { Answer::Wave }),
+        Gesture::Wiggle | Gesture::Flash => Some(if on_job { Answer::Nod } else { Answer::Wave }),
         // A nod back is for a machine they know. A stranger only watches it rock.
-        Gesture::Nod if p.met => p.hear(Answer::Nod),
+        Gesture::Nod if p.met => Some(Answer::Nod),
         Gesture::Nod => None,
     };
     match answer {
@@ -241,15 +230,6 @@ pub(super) fn step(p: &mut Resident, rover: &Rover, t: f32, dt: f32) {
     p.gaze = Some(rover.pos + Vec3::Y * 0.15);
     let to_rover = rover.pos.xz() - p.at();
     match p.point {
-        // A look at it, and then a shoulder.
-        _ if p.snub > 0.0 => {
-            if t > 0.35 {
-                let side = if to_rover.dot(dir(p.heading).perp()) > 0.0 { -1.0 } else { 1.0 };
-                let off = p.at() - to_rover.normalize_or_zero() * 3.0 + to_rover.perp().normalize_or_zero() * side * 3.0;
-                p.gaze = Some(Vec3::new(off.x, p.pos.y + 1.05 * p.build.height, off.y));
-                p.turn(heading_to(off - p.at()), dt);
-            }
-        }
         // Turn to it, look where the arm goes, then back to see it was understood.
         Some(at) if t > 0.4 => {
             p.turn(heading_to(at.xz() - p.at()), dt);

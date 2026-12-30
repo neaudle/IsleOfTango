@@ -232,11 +232,9 @@ testing whether a player can actually reach or perform it.
 ### People, cargo and travel
 
 - `listen` parks near a conversation. `listen NAME` visits that person.
-  `provoke NAME [TIMES]` sets an outdoor resident after the rover as if it had
-  run them down, and `provoke anybody` the nearest adult who is out. `TIMES`
-  (0–4) is how often they have already thrown it today: it goes further each time. The report gives
-  each resident's `livid` (seconds), `strikes` and `grudge`,
-  and the rover's `bent` wheels; `wiggle` near them afterwards should not get a wave.
+  `provoke NAME` sets an outdoor resident after the rover as if it had
+  run them down, and `provoke anybody` the nearest adult who is out. The report
+  gives each resident's `livid` and `cross` (seconds) and the rover's `bent` wheels.
   `charge NAME KMH [DEGREES] [METRES]` sets up a moving impact. From 2 m or
   more they should step out of the way. Use `watch NAME` first to see it, or
   afterwards to check recovery. Inspect speech, gestures and reactions.

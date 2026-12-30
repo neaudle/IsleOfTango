@@ -2,10 +2,10 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Throwing a rover, for somebody it has run down (see `enough`): further
-//! each time, and everybody has a way of doing it. Before letting go they look where it would come down: never in
-//! the sea, a wall or a neighbour. Where nothing suits they throw it less
-//! far, or put it down after all. A heavy build goes less far too.
+//! Throwing a rover, for somebody it has run down (see `enough`). Everybody
+//! has a way of doing it. Before letting go they look where it would come
+//! down: never in the sea, a wall or a neighbour. Where nothing suits they
+//! throw it less far, or put it down after all. A heavy build goes less far too.
 
 use super::*;
 use crate::rover::{GRAVITY, RoverSpec};
@@ -45,9 +45,8 @@ pub fn habit(name: &str) -> Toss {
     HABITS.iter().find(|h| h.0 == name).map_or(any[mark % any.len()], |h| h.1)
 }
 
-/// The slowest and fastest anybody means to let go of a stock rover, m/s.
-const SLOW: f32 = 8.0;
-const FAST: f32 = 27.0;
+/// How fast anybody means to let go of a stock rover, m/s.
+const PACE: f32 = 17.0;
 /// Turns before letting go of a spin, and seconds they take.
 const TURNS: f32 = 2.0;
 const WHIRL: f32 = 1.9;
@@ -242,13 +241,13 @@ fn turn_between(from: Quat, to: Quat) -> Vec3 {
     (if off.w < 0.0 { -off } else { off }).to_scaled_axis()
 }
 
-/// Settle on a throw worth `anger`: as far as that deserves, or as near to
-/// it as there is room for, and the way they are facing for choice.
-pub(super) fn aim(p: &Resident, world: &World, rover: &Rover, crowd: &[Vec2], anger: f32) -> Option<Throw> {
+/// Settle on a throw: as far as they can, or as near to it as there is room
+/// for, and the way they are facing for choice.
+pub(super) fn aim(p: &Resident, world: &World, rover: &Rover, crowd: &[Vec2]) -> Option<Throw> {
     let toss = habit(p.name);
     let mass = rover.spec.mass;
     let light = (RoverSpec::STOCK_KG / mass).sqrt().min(1.0) * p.build.bulk.sqrt();
-    let full = (4.0 + 6.5 * anger).clamp(SLOW, FAST) * light;
+    let full = PACE * light;
     let ahead = |t: &Throw| t.way.dot(dir(p.heading));
     [1.0, 0.85, 0.7, 0.55, 0.4].into_iter().find_map(|share| {
         (0..24)

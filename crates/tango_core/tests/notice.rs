@@ -107,7 +107,7 @@ fn they_step_out_of_the_way_of_one_they_can_see_coming_with_their_feet_on_the_gr
             // And back to what they were doing once it has gone by.
             watch(&mut game, IDLE, 6.0);
             let p = &game.people[0];
-            assert!(!balance::loose(p) && !p.sour() && p.at().distance(HERE) < 0.5, "{name} is {:?} at {}", p.doing, p.at());
+            assert!(!balance::loose(p) && p.cross == 0.0 && p.at().distance(HERE) < 0.5, "{name} is {:?} at {}", p.doing, p.at());
         }
     }
 }

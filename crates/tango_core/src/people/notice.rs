@@ -8,8 +8,7 @@
 //! once it has come where they are looking, with nothing solid in between,
 //! or once they can hear it: the motor when it is working, the tyres when it
 //! is moving (`hearing.rs`). One that rolls up behind them with the throttle shut may get
-//! as far as their ankles. Whoever has been knocked about lately keeps
-//! looking over their shoulder.
+//! as far as their ankles.
 //!
 //! What they have noticed they can get out of the way of, and they do it on
 //! their feet: their weight goes over to one side and a foot goes down under
@@ -66,7 +65,7 @@ pub(super) fn senses(p: &Resident, world: &World, rover: &Rover) -> bool {
     let to = rover.pos.xz() - p.at();
     let far = to.length();
     // A child is never still long enough to have a back to creep up on.
-    let facing = || p.young || p.sour() || dir(p.heading).dot(to) > EDGE * far;
+    let facing = || p.young || dir(p.heading).dot(to) > EDGE * far;
     p.level_with(rover) && far < SIGHT && (far < hearing::rolls(rover) || (facing() && !hearing::hidden(world, p.face_at(), rover.pos + Vec3::Y * 0.3)))
 }
 

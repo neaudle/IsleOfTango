@@ -272,7 +272,7 @@ fn aboard(people: &mut [Resident], i: usize, truck: &mut Truck, world: &World, r
             let near = rover.pos.distance(p.pos);
             p.gaze = (near < 16.0).then_some(rover.pos + Vec3::Y * 0.2);
             p.wave = (p.wave - dt).max(0.0);
-            if near < 11.0 && p.met && clock - p.greeted > 3600.0 && !p.sour() {
+            if near < 11.0 && p.met && clock - p.greeted > 3600.0 && p.cross == 0.0 {
                 p.greeted = clock;
                 p.wave = 1.8;
             }

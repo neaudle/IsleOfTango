@@ -145,7 +145,7 @@ fn play(scene: u64) -> Option<(u64, String, Seen)> {
         }
         game.tick(&input, 1.0 / 60.0);
         for p in &game.people {
-            (p.pos.to_array().map(f32::to_bits), p.heading.to_bits(), p.crouch.to_bits(), p.wave.to_bits(), p.grudge.to_bits()).hash(&mut hash);
+            (p.pos.to_array().map(f32::to_bits), p.heading.to_bits(), p.crouch.to_bits(), p.wave.to_bits(), p.cross.to_bits()).hash(&mut hash);
             (p.gaze.map(|g| g.to_array().map(f32::to_bits)), p.reach.map(|g| g.to_array().map(f32::to_bits)), p.arm_out().to_bits()).hash(&mut hash);
             let doing = format!("{:?}", p.doing);
             doing.hash(&mut hash);

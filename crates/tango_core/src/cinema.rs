@@ -166,7 +166,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         Doing::Answering(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            if p.snub > 0.0 { 0.85 } else { 0.7 }
+            0.7
         }
         Doing::Boarding(_) | Doing::Aboard | Doing::Alighting(_) => {
             scene = Scene::Travel;

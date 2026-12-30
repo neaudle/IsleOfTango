@@ -165,26 +165,6 @@ fn what_they_were_carrying_goes_flying_and_is_only_dropped() {
     assert!((it.pos.y - game.world.height(it.pos.x, it.pos.z)).abs() < 1.0 && it.vel.length() < 0.3, "it never landed: {:?}", it.pos);
 }
 
-#[test]
-fn a_wiggle_afterwards_is_as_good_as_an_apology() {
-    // Enough to put somebody patient down, and no more than that.
-    let mut game = run_at("Sorrel", Surface::Asphalt, 0.0, 0.0, 4.8);
-    let tale = watch(&mut game);
-    assert!(tale.fell && game.people[0].cross > 5.0 && game.people[0].livid == 0.0);
-    // Back off a little, nose to them, and wag.
-    let at = game.people[0].at();
-    game.place_rover(at + Vec2::new(0.0, -2.5), std::f32::consts::PI);
-    for frame in 0..60 * 10 {
-        let steer = if (frame / 14) % 2 == 0 { 1.0 } else { -1.0 };
-        game.tick(&Controls { steer, ..Default::default() }, 1.0 / 60.0);
-        if game.people[0].cross == 0.0 {
-            break;
-        }
-    }
-    let p = &game.people[0];
-    assert!(p.cross == 0.0 && p.grudge == 0.0, "still cross: {}, {}", p.cross, p.grudge);
-}
-
 /// However they land on it, the pair of them settle: it does not spin or buzz
 /// under them, and nobody is flung over again by the rover getting up.
 #[test]

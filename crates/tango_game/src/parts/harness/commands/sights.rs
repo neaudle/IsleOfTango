@@ -158,10 +158,10 @@ fn before(play: &Play, who: usize) -> Option<(Vec2, f32)> {
     Some((at, tango_core::people::heading_to(p.at() - at)))
 }
 
-/// They have had all they are going to take from the rover, which is set
-/// down a few metres in front of them. What they do about it is up to them.
+/// Set somebody after the rover as if it had run them down, with it a few
+/// metres in front of them.
 fn provoke(play: &mut Play, cmd: &Cmd) -> Reply {
-    let name = cmd.word(1).ok_or("provoke NAME [TIMES]")?;
+    let name = cmd.word(1).ok_or("provoke NAME")?;
     let who = if name == "anybody" {
         // Whichever grown-up is out and about nearest the rover.
         let far = |i: &usize| play.game.people[*i].at().distance(play.game.rover.pos.xz());
@@ -170,10 +170,8 @@ fn provoke(play: &mut Play, cmd: &Cmd) -> Reply {
             p.outdoors() && !p.travelling() && !p.young && before(play, i).is_some()
         }).min_by(|a, b| far(a).total_cmp(&far(b))).ok_or("everybody is indoors at this hour")?
     } else {
-        play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("provoke NAME [TIMES]")?
+        play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("provoke NAME")?
     };
-    // How often they have already had to get rid of it today.
-    let strikes = cmd.number(2).unwrap_or(0.0).clamp(0.0, 4.0);
     if !play.game.people[who].outdoors() {
         return Err("they are indoors at this hour".into());
     }
@@ -193,11 +191,11 @@ fn provoke(play: &mut Play, cmd: &Cmd) -> Reply {
     let spot = ways.into_iter().map(|a| p.at() + Vec2::from_angle(a).rotate(p.forward().xz()) * 3.5).find(|&at| clear(at));
     let (at, heading) = (spot.ok_or("there is no room beside them")?, p.heading + 2.0);
     let p = &mut play.game.people[who];
-    (p.livid, p.grudge, p.strikes) = (60.0, 3.5, strikes);
+    p.livid = 60.0;
     let name = p.name;
     hands_off(play);
     play.game.place_rover(at, heading);
-    Ok((format!("{name} has had enough."), 0.2))
+    Ok((format!("{name} is after the rover."), 0.2))
 }
 
 /// What they were waiting for has reached them, and the rover stands beside

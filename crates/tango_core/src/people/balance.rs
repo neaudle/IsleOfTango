@@ -32,8 +32,7 @@ const MIDDLE: f32 = 0.56;
 const GONE: f32 = 0.36;
 /// The longest step anybody can throw out, as a share of their height.
 const LUNGE: f32 = 0.5;
-/// How long they stay cross about being put on the ground, s. Less, if the
-/// rover says something about it.
+/// How long they stay cross about being put on the ground, s.
 pub const SORE: f32 = 25.0;
 
 /// Seconds they sit on a moving machine before they get off it.
@@ -300,8 +299,6 @@ pub(super) fn strike(p: &mut Resident, me: usize, world: &World, rover: &Rover, 
 
 /// The player's rover has run into their feet at `closing` m/s.
 fn blame(p: &mut Resident, me: usize, closing: f32, events: &mut Vec<Event>) {
-    p.hurt(enough::KNOCKED * (closing / KNOCK).min(1.0));
-    p.stung = enough::STUNG;
     p.jolted = true;
     if closing > KNOCK {
         events.push(Event::People(Bumped(me)));
@@ -375,8 +372,7 @@ pub(super) fn step(p: &mut Resident, me: usize, world: &World, movers: &mut [&mu
                 p.after = None;
                 b.still = 0.0;
                 if b.by == Culprit::Player {
-                    p.cross = SORE;
-                    p.hurt(enough::KNOCKED);
+                    p.hurt(1.0);
                     p.run_down(b.struck);
                     events.push(Event::People(Floored(me)));
                 }

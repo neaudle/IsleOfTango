@@ -239,7 +239,7 @@ pub enum Doing {
     Wrestling(f32),
     /// Holding it over a rover's lens: seconds since they got it there.
     Shielding(f32),
-    /// Had enough: going over to have it out with the rover (see `enough`).
+    /// Run down: going over to have it out with the rover (see `enough`).
     Confronting,
     /// Down with both hands under it, and up it comes: seconds since.
     Hoisting(f32),
@@ -286,19 +286,10 @@ pub struct Resident {
     pub wave: f32,
     /// Seconds of being cross with the rover left.
     pub cross: f32,
-    /// What they have against the rover: it wears off over a day, or is made
-    /// up for (see `enough`).
-    pub grudge: f32,
-    /// How many times lately they have had to get rid of it (see `toss`).
-    pub strikes: f32,
     /// Seconds more of being after it for running them down (see `enough`).
     pub livid: f32,
     /// Seconds more of seeing the funny side of somebody else doing so.
     amused: f32,
-    /// Seconds more of looking anywhere but at the rover.
-    pub snub: f32,
-    /// Seconds until they would take a nod or a wiggle for an apology.
-    pub stung: f32,
     /// The rover, while they have their hands on it over that.
     pub hold: enough::Hold,
     /// Seconds of nodding and of shrugging left.
@@ -478,10 +469,6 @@ pub struct PersonSave {
     #[serde(default)]
     pub cranked: Option<u32>,
     #[serde(default)]
-    pub grudge: f32,
-    #[serde(default)]
-    pub strikes: f32,
-    #[serde(default)]
     pub livid: f32,
 }
 
@@ -541,12 +528,8 @@ impl Resident {
             gaze: None,
             wave: 0.0,
             cross: 0.0,
-            grudge: 0.0,
-            strikes: 0.0,
             livid: 0.0,
             amused: 0.0,
-            snub: 0.0,
-            stung: 0.0,
             hold: Default::default(),
             nod: 0.0,
             shrug: 0.0,
@@ -850,8 +833,6 @@ impl Resident {
             heading,
             met: self.met,
             cranked: self.cranked,
-            grudge: self.grudge,
-            strikes: self.strikes,
             livid: self.livid,
         }
     }
@@ -906,8 +887,6 @@ impl Resident {
     pub fn restore(&mut self, world: &World, ferry: &crate::ferry::Ferry, population: usize, s: &PersonSave) {
         self.met = s.met;
         self.cranked = s.cranked;
-        let sane = |v: f32| if v.is_finite() { v.clamp(0.0, 10.0) } else { 0.0 };
-        (self.grudge, self.strikes) = (sane(s.grudge), sane(s.strikes));
         self.livid = if s.livid.is_finite() { s.livid.clamp(0.0, 60.0) } else { 0.0 };
         let at = Vec2::from(s.pos);
         // Somebody left on the far side of the water is out there still.
@@ -1032,7 +1011,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         let sore = a.sore.get(i).copied().flatten();
         p.wave = (p.wave - dt).max(0.0);
         p.cross = (p.cross - dt).max(0.0);
-        p.snub = (p.snub - dt).max(0.0);
         p.nod = (p.nod - dt).max(0.0);
         p.shrug = (p.shrug - dt).max(0.0);
         enough::cool(p, dt);
@@ -1125,7 +1103,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         // still beside them with nothing else going on. Or, with nothing to
         // give it, somewhere to take it.
         let gift = a.owed.iter().find(|(who, _)| *who == i).map(|(_, k)| *k);
-        if near < lead::ASK && level && a.standing() && !coming && sore.is_none() && !p.sour() && p.free() && p.job.is_none() && !p.sheltering && p.put_off == 0.0 && carry::in_reach(p, i, errands, &a).is_none() {
+        if near < lead::ASK && level && a.standing() && !coming && sore.is_none() && p.cross == 0.0 && p.free() && p.job.is_none() && !p.sheltering && p.put_off == 0.0 && carry::in_reach(p, i, errands, &a).is_none() {
             if gift.is_some() {
                 if near < 9.0 {
                     p.doing = Doing::ToGift;
@@ -1145,7 +1123,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         // A child's ordinary way of getting about is half a skip.
         p.hurry = if p.young { 1.4 } else { 1.0 };
         if p.young {
-            let busy = sore.is_some() || p.sour() || coming || gift.is_some();
+            let busy = sore.is_some() || p.cross > 0.0 || coming || gift.is_some();
             young::notice(p, &a, busy, &mut taken, dt);
         }
         let crouch = match p.doing {

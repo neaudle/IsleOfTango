@@ -7,7 +7,7 @@
 
 use super::*;
 use crate::wagon;
-use crate::game::events::PeopleEvent::{Finished, Handed, MadeUp};
+use crate::game::events::PeopleEvent::{Finished, Handed};
 
 /// Where a chore puts a thing: set down on a shelf, standing at `stand` to
 /// do it, and left lying like `lie`.
@@ -209,9 +209,7 @@ fn lift(p: &mut Resident, me: usize, errands: &mut [Errand], a: &mut Around, t: 
         p.path.clear();
         if told {
             events.push(Event::People(Handed(me, item)));
-            if p.make_up() {
-                events.push(Event::People(MadeUp(me)));
-            }
+            p.make_up();
         }
     }
     crouch

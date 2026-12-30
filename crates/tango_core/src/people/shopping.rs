@@ -18,7 +18,6 @@
 
 use super::*;
 use crate::cargo::ItemKind;
-use crate::game::events::PeopleEvent::MadeUp;
 use crate::game::events::ShoppingEvent::Saved;
 
 /// Who shops: their name, what saves call their cabbage, whether it is the
@@ -279,9 +278,7 @@ impl Purchase {
                 if !self.fault {
                     events.push(Event::Shopping(Saved(i, k)));
                 }
-                if p.make_up() {
-                    events.push(Event::People(MadeUp(i)));
-                }
+                p.make_up();
             }
             self.at = Whereabouts::Arms;
             return;

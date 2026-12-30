@@ -74,7 +74,7 @@ pub(super) fn call(people: &mut [Resident], a: &Around) {
         && !a.rover.flooded
         && !people.iter().any(enough::roused)
         && !people.iter().any(|p| matches!(p.doing, Doing::ToRover | Doing::Righting(_)))
-        && let Some(i) = nearest(people, at, &|_, p| !p.sour() && (p.pos.y - at.y).abs() < 6.0)
+        && let Some(i) = nearest(people, at, &|_, p| (p.pos.y - at.y).abs() < 6.0)
     {
         people[i].doing = Doing::ToRover;
     }
@@ -85,7 +85,7 @@ pub(super) fn call(people: &mut [Resident], a: &Around) {
     if stuck
         && !people.iter().any(|p| matches!(p.doing, Doing::ToPush | Doing::Pushing(_)))
         && let Some(i) = nearest(people, r.pos, &|i, p| {
-            !p.sour() && !p.sheltering && p.put_off == 0.0 && (p.pos.y - r.pos.y).abs() < 4.0 && a.sore.get(i).copied().flatten().is_none()
+            !p.sheltering && p.put_off == 0.0 && (p.pos.y - r.pos.y).abs() < 4.0 && a.sore.get(i).copied().flatten().is_none()
         })
     {
         let p = &mut people[i];

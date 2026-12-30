@@ -6,11 +6,11 @@
 //! that only bumps them does not.
 
 use std::sync::{Arc, OnceLock};
-use tango_core::game::events::PeopleEvent::{Answered, Floored, Threw};
+use tango_core::game::events::PeopleEvent::{Floored, Threw};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::people::{Act, Answer, Doing, Plan, Resident, Spot};
+use tango_core::people::{Act, Doing, Plan, Resident, Spot};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
@@ -80,11 +80,10 @@ fn watch(game: &mut Game, input: Controls, seconds: f32) -> Tale {
 }
 
 /// Somebody run down from the front at `pace`, by a rover that then does
-/// `input`. `strikes` is how often they have thrown it already.
-fn run_down(name: &str, pace: f32, input: Controls, strikes: f32) -> (Tale, Game) {
+/// `input`.
+fn run_down(name: &str, pace: f32, input: Controls) -> (Tale, Game) {
     let mut game = yard(name, 2.0);
     game.people[0].doing = Doing::Thanking(0.0);
-    game.people[0].strikes = strikes;
     at_pace(&mut game, pace);
     (watch(&mut game, input, 22.0), game)
 }
@@ -99,16 +98,32 @@ fn landed(tale: &Tale, game: &mut Game) -> f32 {
 }
 
 #[test]
-fn a_bump_is_let_go_and_remembered() {
-    let (tale, game) = run_down("Toma", 3.6, IDLE, 0.0);
+fn a_bump_is_let_go_however_many_there_are() {
+    let mut game = yard("Toma", 2.0);
+    for n in 0..3 {
+        let at = game.people[0].at();
+        game.place_rover(at - Vec2::Y * 2.0, std::f32::consts::PI);
+        game.people[0].doing = Doing::Thanking(0.0);
+        at_pace(&mut game, 3.6);
+        let tale = watch(&mut game, IDLE, 10.0);
+        assert!(!tale.threw && tale.from.is_none() && game.people[0].livid == 0.0, "bump {n}: {tale:?}");
+    }
+}
+
+#[test]
+fn once_it_is_thrown_that_is_the_end_of_it() {
+    let (tale, mut game) = run_down("Toma", 8.0, IDLE);
+    assert!(tale.threw, "{tale:?}");
+    landed(&tale, &mut game);
+    let after = watch(&mut game, IDLE, 20.0);
     let p = &game.people[0];
-    assert!(!tale.threw && tale.from.is_none() && p.livid == 0.0 && p.grudge > 0.2, "{tale:?}");
+    assert!(!after.threw && after.from.is_none() && p.livid == 0.0 && p.cross == 0.0, "{after:?} {:?}", p.doing);
 }
 
 #[test]
 fn run_down_once_they_come_running_and_throw_it() {
     for name in ["Toma", "Hedda", "Bram", "Jory", "Tamsin", "Maro", "Sorrel"] {
-        let (tale, mut game) = run_down(name, 8.0, IDLE, 0.0);
+        let (tale, mut game) = run_down(name, 8.0, IDLE);
         let gone = landed(&tale, &mut game);
         println!("{name}: {gone:.1} m, {tale:?}");
         assert!(tale.fell && tale.threw && gone > 8.0, "{name}: {gone}, {tale:?} {:?}", game.people[0].doing);
@@ -157,18 +172,6 @@ fn up_against_the_depot_board_there_is_still_room_to_throw_it() {
 }
 
 #[test]
-fn a_second_fall_has_them_after_it_however_gentle() {
-    for (grudge, thrown) in [(0.0, false), (2.0, true)] {
-        let mut game = yard("Sorrel", 1.0);
-        game.people[0].doing = Doing::Thanking(0.0);
-        game.people[0].grudge = grudge;
-        at_pace(&mut game, 4.9);
-        let tale = watch(&mut game, IDLE, 22.0);
-        assert!(tale.fell && tale.threw == thrown, "{grudge}: {tale:?} {:?}", game.people[0].doing);
-    }
-}
-
-#[test]
 fn lying_on_its_back_does_not_save_it() {
     for name in ["Toma", "Hedda", "Jory"] {
         let mut game = yard(name, 4.0);
@@ -190,7 +193,6 @@ fn whichever_way_they_come_at_it_they_take_hold_at_once() {
             (game.people.clear(), game.tasks.clear(), game.sore.clear());
             join(&mut game, name, from);
             game.people[0].livid = 60.0;
-            game.people[0].grudge = 2.0;
             let mut beside = 0;
             for _ in 0..60 * 8 {
                 watch(&mut game, IDLE, 1.0 / 60.0);
@@ -207,28 +209,10 @@ fn whichever_way_they_come_at_it_they_take_hold_at_once() {
 
 #[test]
 fn creeping_off_does_not_get_it_away_and_flooring_it_does() {
-    let (slow, _) = run_down("Toma", 8.0, Controls { throttle: 0.45, ..IDLE }, 0.0);
+    let (slow, _) = run_down("Toma", 8.0, Controls { throttle: 0.45, ..IDLE });
     assert!(slow.threw && slow.ran > 3.5, "{slow:?}");
-    let (quick, _) = run_down("Toma", 8.0, GO, 0.0);
+    let (quick, _) = run_down("Toma", 8.0, GO);
     assert!(quick.fell && !quick.threw, "{quick:?}");
-}
-
-#[test]
-fn doing_it_again_costs_the_rover_more() {
-    let harm = |strikes: f32| {
-        let mut all = 0.0;
-        for name in ["Toma", "Hedda", "Bram", "Maro"] {
-            let (tale, mut game) = run_down(name, 8.0, IDLE, strikes);
-            assert!(tale.threw, "{name}: {tale:?}");
-            let gone = landed(&tale, &mut game);
-            let bent: f32 = game.rover.wheels.iter().map(|w| w.bent.abs()).sum();
-            println!("{name} after {strikes}: {gone:.1} m, bent {bent:.2}");
-            all += bent;
-        }
-        all
-    };
-    let (first, third) = (harm(0.0), harm(2.0));
-    assert!(third > 1.3 * first, "{first} then {third}");
 }
 
 #[test]
@@ -285,71 +269,6 @@ fn out_on_the_jetty_nobody_throws_it_in_the_sea() {
         assert!(!game.rover.flooded, "{} {:?} {:?}", game.rover.pos, game.people[who].pos, game.people[who].doing);
     }
     assert!(done, "{:?}", game.people[who].doing);
-}
-
-/// The rover wags its wheels at them, right in front of them.
-fn hello(game: &mut Game) {
-    game.events = crate::wiggle(game, 5.0);
-}
-
-#[test]
-fn a_word_covers_an_accident_and_not_a_throw() {
-    for (strikes, forgiven) in [(0.0, true), (1.0, false)] {
-        let mut game = yard("Maro", 2.5);
-        (game.people[0].grudge, game.people[0].strikes) = (2.0, strikes);
-        hello(&mut game);
-        assert_eq!(!game.people[0].sour(), forgiven, "{}", game.people[0].grudge);
-        assert_eq!(game.events.contains(&Event::People(Answered(0, Answer::Snub))), !forgiven, "{:?}", game.events);
-    }
-    // Nor does blinking at them the whole time call them off.
-    let mut game = yard("Toma", 3.0);
-    (game.people[0].livid, game.people[0].grudge) = (60.0, 2.0);
-    let threw = (0..60 * 22).any(|k| {
-        if k % 40 == 0 {
-            game.toggle_lights();
-        }
-        watch(&mut game, IDLE, 1.0 / 60.0).threw
-    });
-    assert!(threw);
-}
-
-#[test]
-fn a_neighbour_with_a_grudge_does_not_push() {
-    let helped = |grudge: f32| {
-        let mut game = yard("Maro", 4.0);
-        game.people[0].grudge = grudge;
-        (0..60 * 4).any(|_| {
-            game.bogged = 60.0;
-            // Too little to pull away, enough to be seen trying.
-            game.rover.vel = Vec3::ZERO;
-            game.tick(&Controls { throttle: 0.4, ..IDLE }, 1.0 / 60.0);
-            matches!(game.people[0].doing, Doing::ToPush | Doing::Pushing(_))
-        })
-    };
-    assert!(helped(0.0) && !helped(2.0));
-}
-
-#[test]
-fn bringing_what_they_wanted_mends_it_and_so_does_time() {
-    let mut game = crate::new_game();
-    let errand = game.errands.iter().position(|e| !e.find && game.people[e.who].outdoors()).unwrap();
-    let (who, item) = (game.errands[errand].who, game.errands[errand].item);
-    game.people[who].grudge = 6.0;
-    let at = game.people[who].at() + Vec2::new(1.5, 0.0);
-    game.items[item].pos = Vec3::new(at.x, game.world.height(at.x, at.y) + 0.2, at.y);
-    game.items[item].wake();
-    let mended = (0..60 * 40).any(|_| {
-        game.tick(&IDLE, 1.0 / 60.0);
-        !game.people[who].sour()
-    });
-    assert!(mended, "{:?}", game.people[who].doing);
-
-    let mut game = yard("Maro", 30.0);
-    game.people[0].grudge = 2.0;
-    for _ in 0..60 * 60 * 20 {
-        game.tick(&IDLE, 1.0 / 60.0);
-    }
-    assert!(!game.people[0].sour(), "{}", game.people[0].grudge);
 }
 
 #[test]
