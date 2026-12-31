@@ -119,7 +119,7 @@ fn hang(play: Res<Play>, mut labels: Query<(&mut Label, &mut Transform)>) {
         // As far up as its top is, on whichever side that has ended.
         let up = (rot.inverse() * Vec3::Y).abs().dot(it.half);
         let to = play.view.0 - at;
-        let turn = crate::camera::wrap(to.x.atan2(to.z) - label.yaw);
+        let turn = tango_core::chase::wrap(to.x.atan2(to.z) - label.yaw);
         let new = label.was == Vec3::ZERO;
         label.yaw += turn * if new { 1.0 } else { 1.0 - (-6.0 * dt).exp() };
         let speed = if new || dt <= 0.0 { Vec3::ZERO } else { ((at - label.was) / dt).clamp_length_max(12.0) };
