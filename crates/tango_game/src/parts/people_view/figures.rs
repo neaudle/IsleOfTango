@@ -7,6 +7,7 @@
 //! strokes, on the same bones, so nobody changes shape or stride. A fine one
 //! takes most of a second and several megabytes, so it is only made, off the
 //! main thread, for whoever is close enough for the lens to show it.
+//! Somebody who has been splashed with paint is sculpted again with it on.
 
 use super::{Puppet, bodies};
 use crate::focus::{Focus, Spot};
@@ -35,11 +36,13 @@ const KEPT: usize = 24;
 pub struct Sitter {
     pub build: Build,
     pub young: bool,
+    /// Which paint they have all over them (`tango_core::paint`).
+    pub paint: Option<u8>,
 }
 
 impl Sitter {
     pub fn new(p: &Resident) -> Sitter {
-        Sitter { build: p.build, young: p.young }
+        Sitter { build: p.build, young: p.young, paint: None }
     }
 
     /// The skull, the jaw and the body.
@@ -47,7 +50,25 @@ impl Sitter {
         let (b, unit) = (&self.build, self.build.height * 0.1);
         let mut all = Vec::from(crate::faces::sculpt_head(b, self.young, grain));
         all.push(bodies::sculpt(b, self.young, grain).mesh(unit));
+        if let Some(hue) = self.paint {
+            all.iter_mut().enumerate().for_each(|(n, mesh)| splash(mesh, hue, n as u32 * 77 + unit.to_bits(), unit));
+        }
         all
+    }
+}
+
+/// Paint over some of a figure, in splashes and flecks. `unit` is a tenth of how tall they are.
+fn splash(mesh: &mut Mesh, hue: u8, seed: u32, unit: f32) {
+    use tango_core::noise::{noise, smoothstep};
+    let Some(points) = mesh.attribute(Mesh::ATTRIBUTE_POSITION).and_then(|a| a.as_float3()).map(<[_]>::to_vec) else { return };
+    let tint = crate::rover_view::coat::linear(hue);
+    let Some(bevy::mesh::VertexAttributeValues::Float32x4(colours)) = mesh.attribute_mut(Mesh::ATTRIBUTE_COLOR) else { return };
+    for (p, c) in points.into_iter().zip(colours) {
+        let p = Vec3::from(p) / unit + 60.0;
+        // Two slices through one solid lot of lumps.
+        let at = |k: f32, seed: u32| (noise(p.x * k, p.y * k, seed) + noise(p.z * k, p.y * k + 9.0, seed ^ 5)) * 0.5;
+        let on = smoothstep(0.15, 0.19, at(1.1, seed)).max(smoothstep(0.4, 0.44, at(4.5, seed ^ 9)));
+        *c = Vec4::from(*c).lerp(tint, on * 0.94).to_array();
     }
 }
 
@@ -78,6 +99,10 @@ pub struct Figure {
     rough: Vec<Handle<Mesh>>,
     fine: Option<Vec<Handle<Mesh>>>,
     work: Option<Task<Vec<Mesh>>>,
+    /// The rough one again, with paint on or washed.
+    again: Option<Task<Vec<Mesh>>>,
+    /// The fine one there is does not have the right paint on.
+    stale: bool,
     /// The fine one is on.
     close: bool,
     /// When it was last wanted, s.
@@ -86,7 +111,7 @@ pub struct Figure {
 
 impl Figure {
     pub fn new(sitter: Sitter, parts: Vec<Entity>, rough: Vec<Handle<Mesh>>) -> Figure {
-        Figure { sitter, parts, rough, fine: None, work: None, close: false, met: 0.0 }
+        Figure { sitter, parts, rough, fine: None, work: None, again: None, stale: false, close: false, met: 0.0 }
     }
 }
 
@@ -106,12 +131,26 @@ pub fn tend(play: Res<crate::Play>, time: Res<Time<Real>>, mut focus: ResMut<Foc
     let (mut missing, mut spare) = (Vec::new(), Vec::new());
     for (id, puppet, mut figure) in &mut figures {
         let figure = figure.bypass_change_detection();
+        let paint = play.game.paint.worn.get(&puppet.who).map(|d| d.hue);
+        if figure.sitter.paint != paint {
+            figure.sitter.paint = paint;
+            let sitter = figure.sitter;
+            figure.again = Some(pool.spawn(async move { sitter.sculpt(ROUGH) }));
+            (figure.work, figure.stale) = (None, true);
+        }
+        let mut changed = false;
+        if let Some(made) = figure.again.as_mut().and_then(check_ready) {
+            figure.rough = made.into_iter().map(|m| meshes.add(m)).collect();
+            figure.again = None;
+            changed = true;
+        }
         if let Some(work) = &mut figure.work {
             match (room > 0).then(|| check_ready(work)).flatten() {
                 Some(made) => {
                     room -= 1;
                     figure.fine = Some(made.into_iter().map(|m| meshes.add(m)).collect());
-                    figure.work = None;
+                    (figure.work, figure.stale) = (None, false);
+                    changed = true;
                 }
                 None => busy += 1,
             }
@@ -120,8 +159,8 @@ pub fn tend(play: Res<crate::Play>, time: Res<Time<Real>>, mut focus: ResMut<Foc
         let close = off < if figure.close { BEHIND } else { AHEAD };
         if close {
             figure.met = time.elapsed_secs();
-            if figure.fine.is_none() {
-                if off < SHOWS {
+            if figure.fine.is_none() || figure.stale {
+                if off < SHOWS && figure.fine.is_none() {
                     focus.owe();
                 }
                 if figure.work.is_none() {
@@ -132,7 +171,7 @@ pub fn tend(play: Res<crate::Play>, time: Res<Time<Real>>, mut focus: ResMut<Foc
             spare.push((figure.met, id));
         }
         let on = close && figure.fine.is_some();
-        if figure.close != on {
+        if figure.close != on || changed {
             figure.close = on;
             let skins = figure.fine.as_ref().filter(|_| on).unwrap_or(&figure.rough);
             for (part, skin) in figure.parts.iter().zip(skins) {

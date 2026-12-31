@@ -192,13 +192,13 @@ pub(super) fn ball(half: Vec3) -> Casting {
 #[derive(Component)]
 pub(super) struct Whole;
 
-pub(super) fn build(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+pub(super) fn build(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut coats: ResMut<Assets<super::coat::Coated>>) {
     let paint = materials.add(StandardMaterial { perceptual_roughness: 0.66, metallic: 0.04, ..default() });
     let whole = commands.spawn((Whole, Transform::IDENTITY, Visibility::Hidden)).id();
     let spec = spec();
     let gear = running_gear(&spec, AMBER, |side| fittings::wheel(ItemKind::RoadTyres, spec.wheel_radius * 1000.0, spec.tyre_half * 1000.0, side));
     for (casting, piece) in std::iter::once((chassis(&spec), Piece::Body)).chain(gear) {
-        commands.spawn((Behind, piece, Mesh3d(meshes.add(casting.mesh())), MeshMaterial3d(paint.clone()), Transform::IDENTITY, ChildOf(whole)));
+        commands.spawn((Behind, piece, Mesh3d(meshes.add(casting.mesh())), super::coat::finish(&mut coats, 0.66, 0.04), super::coat::Takes(1), Transform::IDENTITY, ChildOf(whole)));
     }
     let mut link = Casting::default();
     link.boss(ORANGE, [0.0, 0.0, -500.0], Vec3::Z, 7.5, 1040.0);

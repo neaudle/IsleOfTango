@@ -11,6 +11,8 @@
 //! differently (`Surface::worn`) and shows (`marks_view.rs` in the window).
 //! What presses it is `game/tracks.rs`. Left alone it mends: turf springs
 //! back in a day or two, a worn line takes weeks, rain and tide are quicker.
+//!
+//! Paint lies on the same cells, on hard ground too. What puts it there is `paint.rs`.
 
 use crate::noise::{mix, smoothstep};
 use crate::world::{Surface, WORLD_D, WORLD_W, World};
@@ -32,6 +34,15 @@ pub const DUG: f32 = 0.6;
 /// How many of the last to come by a chunk remembers.
 const REMEMBERS: usize = 5;
 
+/// How thick a cell's paint can be.
+const THICK: u8 = 31;
+
+/// Which paint a cell has on it, from 1, and how much, 0..1. `None` for bare ground.
+pub fn tinted(cell: u8) -> Option<(u8, f32)> {
+    let left = cell & THICK;
+    (left > 0).then(|| (cell >> 5, left as f32 / THICK as f32))
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum Maker {
@@ -52,6 +63,8 @@ pub struct Pass {
 
 struct Chunk {
     press: Arc<[u8]>,
+    /// Paint on it, if there is any (`tinted`).
+    paint: Option<Arc<[u8]>>,
     tended: u32,
     passes: Vec<Pass>,
     soil: Option<[Surface; 64]>,
@@ -111,6 +124,57 @@ impl Marks {
         let n = N as i32;
         let Some(slot) = self.slot(ix.div_euclid(n), iz.div_euclid(n)) else { return 0 };
         slot.chunk.lock().unwrap().as_ref().map_or(0, |c| c.press[(iz.rem_euclid(n) * n + ix.rem_euclid(n)) as usize])
+    }
+
+    /// The paint on one cell, to be read with `tinted`.
+    pub fn paint_cell(&self, ix: i32, iz: i32) -> u8 {
+        let n = N as i32;
+        let Some(slot) = self.slot(ix.div_euclid(n), iz.div_euclid(n)) else { return 0 };
+        let guard = slot.chunk.lock().unwrap();
+        guard.as_ref().and_then(|c| c.paint.as_ref()).map_or(0, |p| p[(iz.rem_euclid(n) * n + ix.rem_euclid(n)) as usize])
+    }
+
+    /// The paint on the ground at a point: which, and how much of it.
+    pub fn paint_at(&self, at: Vec2) -> Option<(u8, f32)> {
+        let c = (at / CELL).floor().as_ivec2();
+        tinted(self.paint_cell(c.x, c.y))
+    }
+
+    /// Get paint on every cell in a box around `mid`, as much of it as the shape has
+    /// there. Another colour goes on top, unless there is next to none of it.
+    pub fn daub(&self, mid: Vec2, reach: f32, hue: u8, shape: impl Fn(Vec2) -> f32) {
+        debug_assert!((1..8).contains(&hue));
+        let lo = ((mid - reach) / CELL).floor().as_ivec2();
+        let hi = ((mid + reach) / CELL).ceil().as_ivec2();
+        let n = N as i32;
+        let mut marked = self.marked.lock().unwrap();
+        for iz in lo.y..=hi.y {
+            for ix in lo.x..=hi.x {
+                let much = (shape(Vec2::new(ix as f32 + 0.5, iz as f32 + 0.5) * CELL).clamp(0.0, 1.0) * THICK as f32) as u8;
+                if much == 0 {
+                    continue;
+                }
+                let Some(k) = place(ix.div_euclid(n), iz.div_euclid(n)) else { continue };
+                let slot = &self.chunks[k];
+                let mut entry = slot.chunk.lock().unwrap();
+                let i = (iz.rem_euclid(n) * n + ix.rem_euclid(n)) as usize;
+                let was = entry.as_ref().and_then(|c| c.paint.as_ref()).map_or(0, |p| p[i]);
+                let covers = if was >> 5 == hue { much > was & THICK } else { much * 3 >= was & THICK };
+                if !covers {
+                    continue;
+                }
+                let chunk = entry.get_or_insert_with(|| self.fresh(slot, k, &mut marked));
+                Arc::make_mut(chunk.paint.get_or_insert_with(|| vec![0; N * N].into()))[i] = hue << 5 | much;
+                slot.turn.fetch_add(2, Relaxed);
+            }
+        }
+    }
+
+    /// A square of ground nothing has been on until now.
+    fn fresh(&self, slot: &Slot, k: usize, marked: &mut VecDeque<u32>) -> Box<Chunk> {
+        marked.push_back(k as u32);
+        slot.turn.fetch_add(1, Relaxed);
+        Box::new(Chunk { press: vec![0; N * N].into(), paint: None, tended: self.now.load(Relaxed), passes: Vec::new(), soil: None })
     }
 
     /// How hard the ground at a point has been pressed, 0..1.
@@ -176,11 +240,7 @@ impl Marks {
                 if now <= was {
                     continue;
                 }
-                let chunk = entry.get_or_insert_with(|| {
-                    marked.push_back(k as u32);
-                    slot.turn.fetch_add(1, Relaxed);
-                    Box::new(Chunk { press: vec![0; N * N].into(), tended: self.now.load(Relaxed), passes: Vec::new(), soil: None })
-                });
+                let chunk = entry.get_or_insert_with(|| self.fresh(slot, k, &mut marked));
                 Arc::make_mut(&mut chunk.press)[i] = now;
                 slot.turn.fetch_add(2, Relaxed);
             }
@@ -283,6 +343,23 @@ impl Marks {
                     changed = true;
                 }
             }
+            if let Some(paint) = &mut chunk.paint {
+                let fades = hours * THICK as f32 * if tide { 0.25 } else { (1.0 + 5.0 * wet) / WEARS_OFF };
+                let mut left = false;
+                for (i, cell) in Arc::make_mut(paint).iter_mut().enumerate().filter(|(_, c)| **c != 0) {
+                    // Here and there, and not all of it at once.
+                    let luck = crate::noise::rand01(i as i32, now as i32, 0x9a17);
+                    let much = (*cell & THICK).saturating_sub((fades + luck).min(255.0) as u8);
+                    let then = if much == 0 { 0 } else { *cell & !THICK | much };
+                    changed |= then != *cell;
+                    left |= then != 0;
+                    *cell = then;
+                }
+                if !left {
+                    chunk.paint = None;
+                }
+                any |= left;
+            }
             if any {
                 marked.push_back(k);
                 if changed {
@@ -305,6 +382,9 @@ impl Marks {
     }
 
 }
+
+/// How long thick paint shows in dry weather, h.
+const WEARS_OFF: f32 = 120.0;
 
 /// The share of a full mark that goes in an hour.
 fn mends(on: Surface, pressed: f32, wet: f32, tide: bool) -> f32 {
@@ -393,21 +473,23 @@ struct Printed {
     tended: u32,
     passes: Vec<Pass>,
     cells: Vec<(u16, u8)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    paint: Vec<(u16, u8)>,
 }
 
 /// Keep only occupied tiles. A new wheel stroke copies its tile only if
 /// the save worker is still reading the previous surface.
 pub(crate) struct FrozenMarks {
     minute: u32,
-    chunks: Vec<(u32, u32, Vec<Pass>, Arc<[u8]>)>,
+    chunks: Vec<(u32, u32, Vec<Pass>, Arc<[u8]>, Option<Arc<[u8]>>)>,
 }
 
 impl serde::Serialize for FrozenMarks {
     fn serialize<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
         const { assert!(N * N <= 65536); }
-        let chunks = self.chunks.iter().map(|&(index, tended, ref passes, ref press)| {
-            let cells = press.iter().enumerate().filter_map(|(i, &p)| (p != 0).then_some((i as u16, p))).collect();
-            Printed { index, tended, passes: passes.clone(), cells }
+        let chunks = self.chunks.iter().map(|&(index, tended, ref passes, ref press, ref paint)| {
+            let sparse = |all: &[u8]| all.iter().enumerate().filter_map(|(i, &p)| (p != 0).then_some((i as u16, p))).collect();
+            Printed { index, tended, passes: passes.clone(), cells: sparse(press), paint: paint.as_deref().map_or(Vec::new(), sparse) }
         }).collect();
         Imprint { minute: self.minute, chunks }.serialize(out)
     }
@@ -419,7 +501,7 @@ impl Marks {
         let chunks = marked.iter().map(|&index| {
             let guard = self.chunks[index as usize].chunk.lock().unwrap();
             let chunk = guard.as_ref().unwrap();
-            (index, chunk.tended, chunk.passes.clone(), chunk.press.clone())
+            (index, chunk.tended, chunk.passes.clone(), chunk.press.clone(), chunk.paint.clone())
         }).collect();
         FrozenMarks { minute: self.now.load(Relaxed), chunks }
     }
@@ -427,16 +509,21 @@ impl Marks {
     pub(crate) fn restore(print: Imprint) -> Option<Self> {
         let mut marks = Self::default();
         marks.now.store(print.minute, Relaxed);
-        for Printed { index, tended, passes, cells } in print.chunks {
+        for Printed { index, tended, passes, cells, paint } in print.chunks {
             let slot = marks.chunks.get_mut(index as usize)?;
             if slot.active() {
                 return None;
             }
-            let mut press = vec![0; N * N].into_boxed_slice();
-            for (i, p) in cells {
-                *press.get_mut(i as usize)? = p;
-            }
-            *slot.chunk.get_mut().unwrap() = Some(Box::new(Chunk { press: press.into(), tended, passes, soil: None }));
+            let whole = |cells: Vec<(u16, u8)>| {
+                let mut all = vec![0; N * N];
+                for (i, p) in cells {
+                    *all.get_mut(i as usize)? = p;
+                }
+                Some(Arc::<[u8]>::from(all))
+            };
+            let paint = if paint.is_empty() { None } else { Some(whole(paint)?) };
+            let press = whole(cells)?;
+            *slot.chunk.get_mut().unwrap() = Some(Box::new(Chunk { press, paint, tended, passes, soil: None }));
             slot.turn.store(1, Relaxed);
             marks.marked.get_mut().unwrap().push_back(index);
         }

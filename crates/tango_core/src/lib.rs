@@ -30,6 +30,7 @@ pub mod island;
 pub mod makings;
 pub mod marks;
 mod net;
+pub mod paint;
 pub mod noise;
 pub mod otters;
 pub mod outings;

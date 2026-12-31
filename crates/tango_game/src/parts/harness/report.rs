@@ -30,6 +30,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("leaps", leaps),
     ("people", people),
     ("supper", supper),
+    ("paint", paint),
     ("berries", berries),
     ("swing", swing),
     ("sitting", sitting),
@@ -205,6 +206,18 @@ fn trailer(play: &Play) -> Value {
 }
 
 /// How well they are biting, and how whoever has a rod out is getting on.
+fn paint(play: &Play) -> Value {
+    let (game, paint) = (&play.game, &play.game.paint);
+    let tins = game.items.iter().filter(|it| it.kind == tango_core::cargo::ItemKind::PaintPot);
+    json!({
+        "tins": tins.map(|it| json!({ "tag": it.tag, "at": it.pos.to_array(), "full": tango_core::paint::inside(it) })).collect::<Vec<_>>(),
+        "puddles": paint.puddles.iter().map(|p| json!({ "at": p.at.to_array(), "r": p.r, "hue": p.hue })).collect::<Vec<_>>(),
+        "on_rover": paint.blots[0].len(), "on_trailer": paint.blots[1].len(), "on_walls": paint.smears.len(),
+        "wheels": (0..4).map(|i| paint.on_wheel(0, i).much).collect::<Vec<_>>(),
+        "on_people": paint.worn.keys().filter_map(|&who| Some(game.people.get(who)?.name)).collect::<Vec<_>>(),
+    })
+}
+
 fn supper(play: &Play) -> Value {
     let game = &play.game;
     let rods = game.people.iter().filter_map(|p| Some((p, p.rod?)));

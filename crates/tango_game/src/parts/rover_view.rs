@@ -8,11 +8,14 @@
 use crate::rest::Settle;
 use crate::scene::srgb;
 use bevy::prelude::*;
+use body::Piece;
 use tango_core::cargo::ItemKind;
 use tango_core::rover::parts::{self, Slot};
 
 #[path = "rover_view/body.rs"]
 mod body;
+#[path = "rover_view/coat.rs"]
+pub(crate) mod coat;
 #[path = "rover_view/crane.rs"]
 mod crane;
 #[path = "rover_view/fittings.rs"]
@@ -35,6 +38,7 @@ struct Pedestal;
 struct Bodywork;
 
 pub fn plugin(app: &mut App) {
+    coat::plugin(app);
     app.add_systems(Startup, (build, trailer::build))
         .add_systems(Update, ((refit, sync, body::sync).chain(), body::shine, trailer::sync).in_set(crate::Stage::Show));
 }
@@ -52,11 +56,13 @@ fn build(
 }
 
 /// Build the body round what is on it, at the start and whenever that changes.
+#[allow(clippy::too_many_arguments)]
 fn refit(
     mut commands: Commands,
     play: Res<crate::Play>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut coats: ResMut<Assets<coat::Coated>>,
     whole: Single<Entity, With<Whole>>,
     old: Query<Entity, With<Bodywork>>,
     joints: Query<(Entity, &crane::Joint)>,
@@ -70,7 +76,7 @@ fn refit(
         commands.entity(entity).despawn();
     }
     let root = commands.spawn((Bodywork, Transform::IDENTITY, Visibility::Inherited, ChildOf(*whole))).id();
-    body::build(&mut commands, &mut meshes, &mut materials, root, &play.game.rover.spec, &kinds);
+    body::build(&mut commands, &mut meshes, &mut materials, &mut coats, root, &play.game.rover.spec, &kinds);
     let brow = joints.iter().find(|(_, joint)| matches!(joint, crane::Joint::Jaw(side) if *side > 0.0));
     if let (Some(hat), Some((brow, _))) = (kinds.iter().find(|k| k.slot() == Some(Slot::Hat)), brow) {
         let paint = materials.add(StandardMaterial { perceptual_roughness: 0.7, ..default() });

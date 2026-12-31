@@ -19,6 +19,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "charge" => charge(play, cmd),
         "leap" => leap(play, cmd),
         "stroll" => stroll(play, cmd),
+        "splash" => splash(play, cmd),
         "yawn" => yawn(play, cmd),
         "goal" => goal(play, cmd),
         "bring" => bring(play, cmd),
@@ -143,6 +144,26 @@ fn stroll(play: &mut Play, cmd: &Cmd) -> Reply {
     p.stand_at(&game.world, at);
     let far = p.door.distance(at);
     Ok((format!("{name} is {far:.0} m from home."), 0.5))
+}
+
+/// `splash NAME [HUE]` has half a tin of paint come down on somebody who is out, from the
+/// side the rover is on. `HUE` counts from 1, as in `tango_core::paint::COLOURS`.
+fn splash(play: &mut Play, cmd: &Cmd) -> Reply {
+    let name = cmd.word(1).ok_or("splash NAME [HUE]")?;
+    let hue = cmd.number(2).unwrap_or(1.0) as usize;
+    if !(1..=tango_core::paint::COLOURS.len()).contains(&hue) {
+        return Err("there is no such paint".into());
+    }
+    let game = &mut play.game;
+    let p = game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
+    if !p.outdoors() {
+        return Err(format!("{} is indoors.", p.name));
+    }
+    let way = (game.rover.pos - p.pos).with_y(0.0).normalize_or(Vec3::X);
+    let from = p.pos + way * 0.35 + Vec3::Y * p.build.height * 0.6;
+    let name = p.name;
+    game.splash(hue as u8, 0.5, from, -way);
+    Ok((format!("{name} has it all over them."), 0.5))
 }
 
 /// `yawn NAME` has somebody yawn, for whoever is looking to catch.

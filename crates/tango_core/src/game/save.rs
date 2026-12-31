@@ -106,7 +106,7 @@ checkpoint_fields! {
     items, people, clock, atlas, body, chores, works_timer, lamplight, siding,
     supper, berries, sitting, swing, calls, asking, boats, makings, pasts, weather, sky, carry,
     survey_timer, over, bogged,
-    outings,
+    outings, paint,
 }
 
 pub fn snapshot(game: &Game) -> Result<String, String> {

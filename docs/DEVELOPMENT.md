@@ -275,6 +275,16 @@ before editing generated registrations.
   Check with `cargo test -p tango_core berries::` and the `berries` example.
   nobody waves a rover over to a full basket, or tells a neighbour where they are ripe; nobody asks for a lift to a
   far thicket; gulls do not come down to what is spilt, it only goes; Chompy cannot pick.
+- [`paint.rs`](../crates/tango_core/src/paint.rs) is paint, and the five open tins of it that stand about (`POTS`). A tin is an
+  open `Item`: what it weighs is what is in it. It pours when it leans, slops when it is jolted and bursts when it is hit. From there it is
+  one rule: whatever is where it lands has it on, and wheels and feet that go through it wet print it further on.
+  On the ground it is a second layer of `marks.rs`, which weather wears off in five days. `marks_view.rs` draws that finer than it is kept.
+  On a machine it is `Blot`s in that machine's own frame, for `rover_view/coat.wgsl`. Deep water has them off again.
+  On a wall it is a `Smear` (`paint_view.rs`). People wear it until they have been indoors, and whoever sees it happen laughs.
+  An empty tin is stood back full where it came from once the rover is a long way from both places. Nobody asks for paint, counts it or minds it.
+  Check with `cargo test -p tango_core paint::`.
+  A football and a loose board take no paint and leave none; Chompy never has any on him, though the rest of the rover does; nobody
+  paints a house or a boat out of a tin; it is not news; it makes no sound.
 - [`boats.rs`](../crates/tango_core/src/boats.rs) is boats that belong to somebody. There is one, Eskil's, upside down over the
   beach by the Jetty with three boards gone. Somebody from that house paints it when it is dry and nails on any loose board
   near it or on a rover parked there, and looks further afield each day without one. Once it is sound they turn it over, shove

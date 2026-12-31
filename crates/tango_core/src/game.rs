@@ -107,6 +107,9 @@ pub struct Game<W = Arc<World>> {
     /// Who is off to look at something, and the stones that have been left there.
     #[serde(default)]
     pub outings: crate::outings::Outings,
+    /// Wet paint, and everybody and everything that has some on.
+    #[serde(default)]
+    pub paint: crate::paint::Paint,
     /// The weather over the whole map, and the sky over the rover as of
     /// the last second.
     pub weather: Weather,
@@ -161,6 +164,7 @@ impl Game {
             makings: crate::makings::Makings::new(&world),
             pasts: Default::default(),
             outings: Default::default(),
+            paint: Default::default(),
             people,
             over: 0.0,
             bogged: 0.0,
@@ -337,6 +341,7 @@ impl Game {
         self.step_community();
         self.step_otters();
         self.leave_tracks();
+        self.step_paint();
 
         let r = &self.rover;
         if !r.pos.is_finite() || !r.vel.is_finite() {

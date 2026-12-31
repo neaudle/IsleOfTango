@@ -10,7 +10,7 @@
 //! the bed stands on these boards and leans on these rails.
 
 use super::crane::Casting;
-use super::{Behind, ItemKind, Slot, fittings};
+use super::{Behind, ItemKind, Slot, coat, fittings};
 use crate::rest::Settle;
 use crate::scene::srgb;
 use bevy::light::NotShadowCaster;
@@ -248,8 +248,7 @@ pub(super) fn lamp(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials
     commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(glass), Transform::from_translation(at), lamp, NotShadowCaster, ChildOf(root))).id()
 }
 
-pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, spec: &RoverSpec, kinds: &[ItemKind]) {
-    let paint = materials.add(StandardMaterial { perceptual_roughness: 0.62, metallic: 0.05, ..default() });
+pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, coats: &mut Assets<coat::Coated>, root: Entity, spec: &RoverSpec, kinds: &[ItemKind]) {
     let mut whole = chassis(spec);
     whole.set(fittings::tail(kinds, spec.body_half), Quat::IDENTITY, Vec3::ZERO);
     whole.set(super::trailer::ball(spec.body_half), Quat::IDENTITY, Vec3::ZERO);
@@ -258,7 +257,7 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
     let gear = running_gear(spec, fittings::coils(kinds), |side| fittings::wheel(tyres, spec.wheel_radius * 1000.0, spec.tyre_half * 1000.0, side));
     for (casting, piece) in std::iter::once((whole, Piece::Body)).chain(gear) {
         let chassis = matches!(piece, Piece::Body);
-        let part = commands.spawn((Mesh3d(meshes.add(casting.mesh())), MeshMaterial3d(paint.clone()), Transform::IDENTITY, piece, ChildOf(root))).id();
+        let part = commands.spawn((Mesh3d(meshes.add(casting.mesh())), coat::finish(coats, 0.62, 0.05), coat::Takes(0), Transform::IDENTITY, piece, ChildOf(root))).id();
         if chassis {
             commands.spawn((crate::models::model!("gull.glb"), Transform::from_xyz(0.0, 0.002, spec.body_half.z), ChildOf(part)));
         }

@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Shows what has gone over the ground: tyre tracks, footprints, worn
-//! paths. The marks are the ones the wheels feel (`tango_core::marks`).
+//! paths, and paint. The marks are the ones the wheels feel (`tango_core::marks`).
 //!
 //! Every marked square of ground near the camera gets a thin patch lying on
 //! the terrain, cut to the same triangles, with a picture of its marks on
@@ -37,6 +37,8 @@ const RUSH: usize = 32;
 const NEAR: f32 = 30.0;
 /// Points to a side at which the look of the bare ground is sampled.
 const TAPS: usize = 17;
+/// How many times finer ground with paint on it is drawn.
+const FINE: usize = 4;
 /// Seconds between two pictures of ground that keeps changing.
 const PACE: f32 = 0.06;
 
@@ -183,7 +185,8 @@ fn paint(world: &World, at: At, ground: &[(Surface, [f32; 3])]) -> Option<(Image
     let m = N + 2;
     // One cell over the edge on every side, for the slopes.
     let press: Vec<f32> = (0..m * m).map(|k| world.marks.cell(at.0 * n + (k % m) as i32 - 1, at.1 * n + (k / m) as i32 - 1) as f32 / 255.0).collect();
-    if press.iter().all(|&p| p == 0.0) {
+    let tints: Vec<u8> = (0..m * m).map(|k| world.marks.paint_cell(at.0 * n + (k % m) as i32 - 1, at.1 * n + (k / m) as i32 - 1)).collect();
+    if press.iter().all(|&p| p == 0.0) && tints.iter().all(|&t| t == 0) {
         return None;
     }
     let mut tone = Vec::with_capacity(N * N * 4 * 4 / 3);
@@ -204,7 +207,52 @@ fn paint(world: &World, at: At, ground: &[(Surface, [f32; 3])]) -> Option<(Image
             relief.push(255);
         }
     }
-    Some((picture(tone, N, TextureFormat::Rgba8UnormSrgb, ImageAddressMode::ClampToEdge), picture(relief, N, TextureFormat::Rgba8Unorm, ImageAddressMode::ClampToEdge)))
+    let (tone, size) = if tints.iter().any(|&t| t != 0) { (painted_over(&tone, &tints), N * FINE) } else { (tone, N) };
+    Some((picture(tone, size, TextureFormat::Rgba8UnormSrgb, ImageAddressMode::ClampToEdge), picture(relief, N, TextureFormat::Rgba8Unorm, ImageAddressMode::ClampToEdge)))
+}
+
+/// The same picture finer, with the paint over the rest of it. Paint has a clean edge, which
+/// goes between the cells it is kept in rather than fading from one to the next.
+/// `tints` has one cell more on every side.
+fn painted_over(tone: &[u8], tints: &[u8]) -> Vec<u8> {
+    let (m, wide) = (N + 2, N * FINE);
+    let cells: Vec<(usize, f32)> = tints.iter().map(|&t| marks::tinted(t).map_or((0, 0.0), |(hue, much)| (hue as usize, (much * 1.25).min(0.96)))).collect();
+    let mut out = Vec::with_capacity(wide * wide * 4 * 4 / 3);
+    for z in 0..wide {
+        for x in 0..wide {
+            // The four cells it lies between, counted with the extra ones.
+            let from = |k: usize| (k as f32 + 0.5) / FINE as f32 + 0.5;
+            let (u, v) = (from(x), from(z));
+            let (i, j) = (u as usize, v as usize);
+            let (u, v) = (u.fract(), v.fract());
+            let four = [(i, j, (1.0 - u) * (1.0 - v)), (i + 1, j, u * (1.0 - v)), (i, j + 1, (1.0 - u) * v), (i + 1, j + 1, u * v)];
+            let mut under = [0.0; 4];
+            let (mut all, mut most, mut hue, mut best) = (0.0, 0.0f32, 0, 0.0);
+            for (i, j, w) in four {
+                let k = ((j.clamp(1, N) - 1) * N + i.clamp(1, N) - 1) * 4;
+                for (sum, c) in under.iter_mut().zip(&tone[k..k + 4]) {
+                    *sum += w * *c as f32 / 255.0;
+                }
+                let (h, much) = cells[j * m + i];
+                all += w * much;
+                most = most.max(much);
+                if w * much > best {
+                    (hue, best) = (h, w * much);
+                }
+            }
+            if best > 0.0 {
+                let over = most * smoothstep(0.36, 0.56, all / most);
+                let hex = tango_core::paint::COLOURS[hue.clamp(1, tango_core::paint::COLOURS.len()) - 1];
+                let cover = over + under[3] * (1.0 - over);
+                for (c, by) in under.iter_mut().zip([16, 8, 0]) {
+                    *c = mix(*c, (hex >> by & 0xff) as f32 / 255.0, over / cover.max(0.001));
+                }
+                under[3] = cover;
+            }
+            out.extend(under.map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8));
+        }
+    }
+    out
 }
 
 /// Marked ground is wet when the ground round it is (`scene::light`).
@@ -346,6 +394,23 @@ mod tests {
                 assert!(p.iter().zip(q).all(|(p, q)| p.abs_diff(*q) < 24), "row {z}: {p:?} {q:?}");
             }
         }
+    }
+
+    #[test]
+    fn paint_is_one_colour_right_up_to_a_clean_edge() {
+        let world = World::new(42);
+        let at = marks::chunk_of(tango_core::island::START);
+        let middle = corner(at) + 4.0;
+        world.marks.daub(middle, 1.2, 2, |q| ((1.0 - q.distance(middle)) / 0.05 + 0.5).clamp(0.0, 1.0));
+        let (tone, _) = paint(&world, at, &bare(&world, at)).unwrap();
+        let (tone, wide) = (tone.data.unwrap(), N * FINE);
+        let row = &tone[wide / 2 * wide * 4..][..wide * 4];
+        let blue = |p: &[u8]| p[2] > 150 && p[3] > 200;
+        let across = row.chunks(4).filter(|p| blue(p)).count() as f32 * CELL / FINE as f32;
+        assert!((across - 2.0).abs() < 0.12, "{across} m of it");
+        // Neither paint nor bare: a finger's width on each side.
+        let between = row.chunks(4).filter(|p| p[3] > 12 && !blue(p)).count();
+        assert!(between <= 8, "{between}");
     }
 
     #[test]

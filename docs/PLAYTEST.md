@@ -220,6 +220,10 @@ commands below are shown in individual code spans.
   that much in it (3.6 is heaped). It refuses anybody who has something else on. Park within 12 m before it is full and they put it on the rack.
   `berries here KG` puts a basket on the rack. After that, `keys W 1.8 W D 0.7` leaves a trail of them, and `at` somebody's gate has it taken in
   if the basket is put on again there. The `berries` report lists the trips, the baskets, the nearest thicket and how much has been spilt.
+- `load paint-pink` puts a tin of paint on the rack (`-blue`, `-yellow`, `-orange` and `-white` are the others). `at 2611 2404 270`, `cam chase`,
+  `load paint-yellow`, `keys W 2.5` and `strip rover 40 1.6 80 keys W A 1.2 W 1` is one over the front of the rover and up a house.
+  `splash NAME [HUE]` has half a tin come down on somebody who is out. The `paint` report has every puddle and tin, how much each
+  wheel has left on it, and who is wearing it.
 - `swing NAME...` stands everybody named beside the Long Swing. With nobody named, `at 2549 2410.5 180`, `cam chase`
   has whoever is near come of their own accord. `strip Yrsa 16 5 90` is one from the side, there and back.
   To push, `at 2549 2415.1 180` and `keys CLICK 0.2` as it turns to go away. The `swing` report has how far out it is, who is on it,

@@ -147,6 +147,9 @@ a push. When you do it is everything.
 Drive into a wooden house hard enough and a board comes off it. Whoever lives there nails one back up when it is
 light and dry. Put any board down near the hole, or park right by it with one on the rack, and they will use yours.
 
+Tins of paint stand about with the lids off. There is one in the depot yard. Mind how you go with it.
+If you would rather have the rover its old colour, find some deep water.
+
 Somebody waving at you from their step may be short of something. Stop beside them and watch their hands: what it is,
 where it goes, and where they last saw one. Bring it or don't.
 

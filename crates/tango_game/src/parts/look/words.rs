@@ -309,6 +309,7 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::Plank => "Mends a bridge, a wall or a boat.",
         ItemKind::Timber => "Thick enough to sit on, or to eat off. Heavy.",
         ItemKind::Basket => "For berries. Go gently.",
+        ItemKind::PaintPot => "The lid is long gone. Mind how you go.",
         ItemKind::Umbrella => "Catches the wind, and takes whoever holds it along.",
         ItemKind::Ball => "Wanted on the green.",
         ItemKind::Engine => "Goes on the back of a boat, and takes it further.",
