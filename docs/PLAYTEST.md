@@ -162,6 +162,8 @@ commands below are shown in individual code spans.
 - `charge NAME [SPEED]` drives the rover into somebody’s back at 6 m/s by default to test their reaction.
 - `strip NAME [FRAMES] [DISTANCE] [DEGREES]` shows how somebody moves: eight pictures on
   one page, that many frames apart (5 unless told), from a camera that goes along with them.
+  `strip rover` does the same for Chompy, and `keys` on the end are held meanwhile: after `cam chase`,
+  `strip rover 2 1.3 75 keys CLICK 0.2`. With a test camera up he aims straight ahead of the rover.
 - `at X Z [HEADING]` puts the rover there. `bring TAG` lays a tagged item by its nose and
   `fit TAG` puts a part straight on, wherever it is: `bush-tyres`, `rally-motor`,
   `long-springs`, `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,
@@ -193,7 +195,7 @@ commands below are shown in individual code spans.
   `keys CLICK` has Chompy push it up. The drive keys do not.
 - `at 2144 2227 45` and `keys CLICK 9` has Chompy wind the rover up a bank to a tree on his line, and
   `at 2602 2381 13` and `keys CLICK 0.1` has him bring a board in. The `chompy` report has `would_cast`,
-  what his jaws would shut on from here, and `line`, where they are and how hard the cable pulls.
+  what his grapnel would catch in from here, and `line`, where it is and how hard the cable pulls.
 - `map` opens the map and `map off` puts it away. `map at X Z SPAN` looks at a place, SPAN metres
   from top to bottom. `map to PLACE` marks a stop there and `map clear` rubs them all out.
   `keys TAB 0.1` keeps it in the corner, which only shows while driving. The `map` report has the

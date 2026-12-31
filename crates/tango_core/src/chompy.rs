@@ -46,7 +46,7 @@ pub enum Task {
     Swing(f32),
     /// Pushing the ground away until the rover is back on its wheels (`hold.rs`).
     Brace,
-    /// Its jaws are out on their cable (`line.rs`).
+    /// It has its grapnel out on the cable (`line.rs`).
     Line,
     /// Putting it on the rover: up, a waggle, and down hard.
     Fit,
@@ -340,7 +340,7 @@ pub fn step(arm: &mut Arm, around: &Around, rover: &Rover, dt: f32) -> Does {
     if arm.chompy.task == Task::Line {
         // Whichever way up the rover hangs, it hangs on.
         arm.chompy.since += dt;
-        if line::point(arm, around, rover) {
+        if line::point(arm, around, rover, dt) {
             return Does::Nothing;
         }
         arm.chompy.start(Task::Rest);

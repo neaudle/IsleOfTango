@@ -12,11 +12,11 @@ use tango_core::arm::{Arm, ArmSpec};
 
 const GOLD: u32 = 0xe8a139;
 const EDGE: u32 = 0xffce74;
-const RED: u32 = 0xeb5428;
-const IRON: u32 = 0x38434a;
+pub(super) const RED: u32 = 0xeb5428;
+pub(super) const IRON: u32 = 0x38434a;
 const BOOT: u32 = 0x20282b;
-const ALLOY: u32 = 0x97a7a5;
-const BARE: u32 = 0xe1dcc0;
+pub(super) const ALLOY: u32 = 0x97a7a5;
+pub(super) const BARE: u32 = 0xe1dcc0;
 const GLASS: u32 = 0x9fd8d2;
 const STAGES: usize = 6;
 
@@ -40,11 +40,19 @@ fn gazing(dir: Vec3) -> Quat {
     Quat::from_mat3(&Mat3::from_cols(up, -dir, up.cross(-dir)))
 }
 
-/// The head off the end of the boom, at a place in the rover's frame and with
-/// its mouth that way.
-pub(super) fn on_the_line(a: &Arm, at: Vec3, way: Vec3) -> Transform {
-    let back = (Quat::from_rotation_y(-a.swing) * Quat::from_rotation_x(a.elev)).inverse();
-    Transform::from_translation(back * (at - a.spec.base)).with_rotation(back * gazing(way))
+fn skull(a: &Arm) -> Transform {
+    Transform::from_translation(a.spec.base) * Joint::Slew.pose(a) * Joint::Boom.pose(a) * Joint::Wrist.pose(a)
+}
+
+/// Where the folded grapnel sits at the back of his mouth, its nose just
+/// showing, in the rover's frame.
+pub(super) fn throat(a: &Arm) -> Transform {
+    skull(a) * Transform::from_xyz(0.0, -0.058, 0.0)
+}
+
+/// Between the tips of his jaws, in the rover's frame.
+pub(super) fn lips(a: &Arm) -> Vec3 {
+    skull(a) * Vec3::new(0.0, -a.spec.drop - 0.036, 0.0)
 }
 
 impl Joint {

@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Chompy's jaws out on their cable: what comes, what stays, and what the
-//! cable does on the way.
+//! Chompy's grapnel out on its cable: what comes, what stays, and what the
+//! cable and Chompy himself do on the way.
 
 use std::sync::Arc;
 use tango_core::cargo::{Item, ItemKind};
@@ -205,7 +205,32 @@ fn what_is_looked_at_roughly_is_what_is_meant() {
 }
 
 #[test]
-fn they_are_lobbed_over_what_is_in_the_way() {
+fn he_faces_what_he_spits_at_and_shuts_his_mouth_on_the_cable() {
+    for (east, north) in [(0.0, 8.0), (7.0, 0.0), (1.0, -8.0)] {
+        let mut world = World::bench(Surface::Asphalt, 0.0, 0.0);
+        let at = post(&mut world, east, north, POST);
+        let mut game = on(world);
+        assert!(game.cast(at));
+        let way = |game: &Game| (game.rover.rot.inverse() * (at - game.rover.pos)).normalize();
+        let mut waited = 0;
+        while game.shown_line().is_none() {
+            run(&mut game, 0.0, 0.017);
+            waited += 1;
+            assert!(waited < 28,"{east} {north}: it never left");
+        }
+        let d = way(&game);
+        let off = d.x.atan2(-d.z) - game.arm.swing;
+        assert!(off.sin().atan2(off.cos()).abs() < 0.8, "{east} {north}: spat over his shoulder, {off} rad off");
+        assert!(game.arm.gap > 0.03, "{east} {north}: through his teeth");
+        run(&mut game, 0.0, 0.7);
+        assert!(game.on_line().is_some() && game.arm.gap < 0.02, "{east} {north}: his mouth is {} m open", game.arm.gap);
+        let regard = game.arm.regard.angle_between(way(&game));
+        assert!(regard < 0.5, "{east} {north}: looking {regard} rad away from what he is hauling on");
+    }
+}
+
+#[test]
+fn it_is_lobbed_over_what_is_in_the_way() {
     let mut world = World::bench(Surface::Asphalt, 0.0, 0.0);
     let at = post(&mut world, 0.0, 10.0, POST);
     // A low wall right across, with only the top of the post to be seen over it.

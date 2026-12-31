@@ -20,13 +20,16 @@ reach, strain and collisions are the arm's. There is no working it by hand.
 A hold on the island itself is in [`hold.rs`](../crates/tango_core/src/hold.rs): the claw stays put
 and the arm moves the rover. `Task::Brace` pushes it up off its side or back, and is the only thing
 that does but a neighbour or a tow. Check with `cargo test -p tango_core --test all hold::`.
-Further off than the boom goes, his jaws leave on a cable
-([`line.rs`](../crates/tango_core/src/line.rs), `Task::Line`). `Around::first` is the first thing on a
-straight way, `throw` lobs them over what is in the way, and `meant` is what the driver is looking at.
-`End` is what they have shut on: the island, an `Item` or the unhitched trailer. What a pull does to
+Further off than the boom goes, he spits a grapnel out on a cable
+([`line.rs`](../crates/tango_core/src/line.rs), `Task::Line`; drawn by `parts/rover_view/grapnel.rs`).
+His head never leaves his neck, and `point` is how he acts the work: facing it, spitting, biting on the
+cable, hauling, and taking what comes. `Around::first` is the first thing on a
+straight way, `throw` lobs it over what is in the way, and `meant` is what the driver is looking at.
+`End` is what it has caught in: the island, an `Item` or the unhitched trailer. What a pull does to
 the two ends comes from their own weight, so another kind of `End` (a boat, a gate) needs only a place, a speed,
-how readily it comes, and what it takes to pull the jaws off. The cable lies round corners in `lie`.
-Check with `cargo test -p tango_core --test all line::`, and by eye with the `line` and `fetch` examples.
+how readily it comes, and what it takes to pull the grapnel off. The cable lies round corners in `lie`.
+Check with `cargo test -p tango_core --test all line::`, the `line` and `fetch` examples, and by eye
+with `strip rover` ([typed commands](PLAYTEST.md#typed-commands)).
 `would_balk` says beforehand what would stop it, and `climb` how high
 to go to clear an edge. Chompy's button, choice of
 target and choice of landing are in `tango_game/src/chomp.rs`. Check with

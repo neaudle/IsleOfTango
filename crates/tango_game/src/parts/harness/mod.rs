@@ -384,12 +384,19 @@ pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, mut fingers: 
             session.strip = None;
             let asked = request["town"].as_str().or(request["text"].as_str()).and_then(|t| t.trim().strip_prefix("strip "));
             let did = match asked {
-                Some(text) => strip::Strip::new(&play, text).map(|(strip, did)| {
-                    strip.aim(&mut play);
-                    let seconds = strip.seconds();
-                    session.strip = Some(strip);
-                    (did, seconds)
-                }),
+                Some(text) => {
+                    // With keys held meanwhile, to see what they do from outside.
+                    let (text, held) = text.split_once(" keys ").map_or((text, None), |(a, b)| (a, Some(b)));
+                    strip::Strip::new(&play, text).and_then(|(strip, did)| {
+                        if let Some(held) = held {
+                            keys(&mut fingers, held)?;
+                        }
+                        strip.aim(&mut play);
+                        let seconds = strip.seconds();
+                        session.strip = Some(strip);
+                        Ok((did, seconds))
+                    })
+                }
                 None => act(&mut play, &mut fingers, &request),
             };
             match did {

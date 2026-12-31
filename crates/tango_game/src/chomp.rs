@@ -14,9 +14,9 @@
 //!   and leaves the old one in its mouth, to be set down like anything else;
 //! - loaded, holding it swings the load the way the view faces, and letting
 //!   go of the button lets go of the load;
-//! - with nothing loose in reach, its jaws go out on their cable for whatever the
+//! - with nothing loose in reach, it spits its grapnel out on a cable at whatever the
 //!   view is on (`tango_core/src/line.rs`). A loose thing comes in by itself. Fast to the island
-//!   they pull the rover along for as long as the button is held, and let go with it;
+//!   it hauls the rover along for as long as the button is held, and lets go with it;
 //! - with the rover on its side or its back, a press pushes it up again;
 //! - pressed while a load is on the move, it lets go there and then.
 
@@ -40,12 +40,12 @@ const TUG: f32 = 0.2;
 pub struct Chomp {
     /// What it would go for, and what would stop it.
     pub item: Option<(usize, Option<Balk>)>,
-    /// What its jaws would shut on if they were sent out on the cable, and where.
+    /// What its grapnel would catch in if it were spat out now, and where.
     pub cast: Option<(Vec3, End)>,
     /// Where the load would go.
     pub spot: Option<Vec3>,
     pressed: Option<f32>,
-    /// Pressed again before the jaws were home, and still down.
+    /// Pressed again before the grapnel was home, and still down.
     again: bool,
 }
 
@@ -102,16 +102,17 @@ fn place(game: &Game, view: (Vec3, Vec3)) -> Option<Vec3> {
 /// Once a frame, before the hands: what is in sight.
 pub fn look(play: &mut Play) {
     let on = play.chomping();
-    // The jaws can go out from a rover that swims, or hangs by them.
-    let looking_out = play.at_the_wheel() && play.shot.is_none();
+    // The grapnel can go out from a rover that swims, or hangs by it.
+    let looking_out = play.at_the_wheel();
     let looking = on && looking_out;
-    play.chomp.item = if looking && play.game.arm.held.is_none() { meant(&play.game, play.view) } else { None };
-    play.chomp.spot = if looking && play.game.arm.chompy.task == Task::Carry { place(&play.game, play.view) } else { None };
+    let view = driver(play);
+    play.chomp.item = if looking && play.game.arm.held.is_none() { meant(&play.game, view) } else { None };
+    play.chomp.spot = if looking && play.game.arm.chompy.task == Task::Carry { place(&play.game, view) } else { None };
     // Nothing on the ground beside it: something further off, then.
     let within = play.chomp.item.is_some_and(|(_, balk)| !matches!(balk, Some(Balk::Far)));
     let game = &play.game;
     let idle = matches!(game.arm.chompy.task, Task::Rest | Task::Miss(_)) && game.arm.held.is_none() && !game.rover.toppled();
-    play.chomp.cast = if looking_out && idle && !within { game.around().meant(play.view, head(&game.arm, &game.rover)) } else { None };
+    play.chomp.cast = if looking_out && idle && !within { game.around().meant(view, head(&game.arm, &game.rover)) } else { None };
     // It has an eye on whatever is in its reach, and on anybody close by.
     let shoulder = game.rover.pos + Vec3::Y * 0.3;
     let face = || {
@@ -125,9 +126,19 @@ pub fn look(play: &mut Play) {
     }
 }
 
-/// Out go the jaws, to what the driver is looking at or just that way.
+/// Where the driver looks from, and which way. With a test camera up that is
+/// not what is on the screen, but about what the usual view would be.
+fn driver(play: &Play) -> (Vec3, Vec3) {
+    if play.shot.is_none() {
+        return play.view;
+    }
+    let ahead = play.game.rover.forward().with_y(0.0).normalize_or(Vec3::NEG_Z);
+    (play.game.rover.pos + Vec3::Y - ahead * 2.4, (ahead - Vec3::Y * 0.19).normalize())
+}
+
+/// Out goes the grapnel, to what the driver is looking at or just that way.
 fn cast(play: &mut Play) {
-    let (eye, way) = play.view;
+    let (eye, way) = driver(play);
     let to = play.chomp.cast.map_or(eye + way * (REACH + 2.0), |(at, _)| at);
     play.game.cast(to);
 }
@@ -144,7 +155,7 @@ pub fn let_go(play: &mut Play) {
 
 /// The one button, as it goes down, stays down and comes up.
 pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
-    // Pressed with the jaws on their way home, it is meant for when they are.
+    // Pressed with the grapnel on its way home, it is meant for when it is.
     let again = std::mem::take(&mut play.chomp.again) && down;
     let tapped = tapped || again && play.game.arm.line.is_none();
     if let Some(line) = &play.game.arm.line {

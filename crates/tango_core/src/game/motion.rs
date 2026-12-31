@@ -56,27 +56,27 @@ impl Game {
         }
     }
 
-    /// All that Chompy's jaws or their cable could meet.
+    /// All that Chompy's grapnel or its cable could meet.
     pub fn around(&self) -> Around<'_> {
         Around { world: &self.world, rover: &self.rover, items: &self.items, trailer: self.trailer.as_ref(), people: &self.people }
     }
 
-    /// Send Chompy's jaws out on their cable. They need to be empty, and home.
+    /// Have Chompy spit his grapnel at a place. His jaws need to be empty, and it home.
     pub fn cast(&mut self, to: Vec3) -> bool {
         let free = self.arm.held.is_none() && self.arm.line.is_none() && matches!(self.arm.chompy.task, Task::Rest | Task::Miss(_));
         if free {
-            self.arm.line = Some(Line::sent(&self.around(), line::head(&self.arm, &self.rover), to));
+            self.arm.line = Some(Line::aimed(to));
             self.arm.chompy.start(Task::Line);
         }
         free
     }
 
-    /// What the jaws have hold of on the end of their cable.
+    /// What the grapnel has caught in.
     pub fn on_line(&self) -> Option<End> {
         self.arm.line.as_ref()?.fast()
     }
 
-    /// Have them let go of it and come home.
+    /// Have it let go of that and come home.
     pub fn uncast(&mut self) {
         let Some(end) = self.on_line() else { return };
         let at = self.around().end(end);
@@ -86,7 +86,7 @@ impl Game {
     }
 
     /// The cable as drawn this frame, from the root of the boom out by every
-    /// corner to the jaws, and the way they point.
+    /// corner to the grapnel, and the way that points. None while it is in his mouth.
     pub fn shown_line(&self) -> Option<(Vec<Vec3>, Vec3)> {
         let line = self.arm.line.as_ref()?;
         let (pos, rot) = self.shown_rover();
@@ -94,6 +94,7 @@ impl Game {
         let end = match line.stage {
             Stage::Out { at, going, .. } => self.shown(at, going),
             Stage::Home { at } => at,
+            Stage::Aim { .. } => return None,
             Stage::Fast(End::Item { i, on }) => {
                 let it = &self.items[i];
                 let (pos, rot) = self.shown_pose(it.pos, it.rot, it.vel, it.ang);

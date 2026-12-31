@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The rover: Chompy (`crane`), the runabout it stands on (`body`), the parts
-//! that are on it (`fittings`) and the trailer it can put on (`trailer`).
+//! The rover: Chompy (`crane`) and what he spits (`grapnel`), the runabout it stands
+//! on (`body`), the parts that are on it (`fittings`) and the trailer it can put on (`trailer`).
 
 use crate::rest::Settle;
 use crate::scene::srgb;
@@ -17,6 +17,8 @@ mod body;
 mod crane;
 #[path = "rover_view/fittings.rs"]
 pub mod fittings;
+#[path = "rover_view/grapnel.rs"]
+mod grapnel;
 #[path = "rover_view/trailer.rs"]
 mod trailer;
 
@@ -35,8 +37,9 @@ struct Pedestal;
 struct Bodywork;
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, (build, trailer::build))
-        .add_systems(Update, ((refit, sync, body::sync).chain(), body::shine, trailer::sync).in_set(crate::Stage::Show));
+    app.add_systems(Startup, (build, trailer::build, grapnel::build))
+        .add_systems(Update, ((refit, sync, body::sync).chain(), body::shine, trailer::sync, grapnel::sync).in_set(crate::Stage::Show))
+        .add_systems(Update, grapnel::light.in_set(crate::Stage::Surroundings));
 }
 
 fn build(
@@ -86,17 +89,7 @@ fn sync(
 ) {
     let (at, rotation) = play.game.shown_rover();
     whole.settle(Transform::from_translation(at).with_rotation(rotation));
-    let arms = &play.game.arm;
-    // The head is wherever the cable ends, while it is out on one.
-    let away = play.game.shown_line().map(|(path, way)| {
-        let way = rotation.inverse() * way;
-        let end = rotation.inverse() * (path[path.len() - 1] - at) - way * arms.spec.drop;
-        crane::on_the_line(arms, end, way)
-    });
     for (mut at, joint) in &mut arm {
-        at.settle(match (joint, away) {
-            (crane::Joint::Wrist, Some(away)) => away,
-            _ => joint.pose(arms),
-        });
+        at.settle(joint.pose(&play.game.arm));
     }
 }

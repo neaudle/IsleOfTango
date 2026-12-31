@@ -18,8 +18,8 @@ Driving, with a controller's buttons in brackets:
   W A S D or arrows      drive and steer [RT, LT, left stick]
   Space                  handbrake [A]
   Mouse, wheel           look round and zoom [right stick]
-  Left click             have Chompy fetch, put down or fit an object, or send
-                         his jaws out on their line; hold to be reeled in [X or RB]
+  Left click             have Chompy fetch, put down or fit an object, or spit
+                         his grapnel at it; hold to be reeled in [X or RB]
   F                      headlamps [Up]
   H                      let go of the trailer, or hitch it up close behind [B]
   C                      chase or driver's view [right stick click]

@@ -116,7 +116,7 @@ pub struct Arm {
     /// Left out of a save when there is none, so older saves still open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plant: Option<Plant>,
-    /// The jaws out on their cable (`line.rs`).
+    /// The grapnel out on its cable (`line.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<Line>,
     pub want_len: f32,
@@ -401,7 +401,7 @@ impl Arm {
         self.last_grip = g_local;
         self.strain = hold::pull(self, rover);
         if let Some(line) = &self.line {
-            // The claw is not on the end of the boom.
+            // The jaws are on the cable, and it is the drum that takes the pull.
             self.strain = (line.pull / crate::line::WINCH).min(1.0);
             return None;
         }

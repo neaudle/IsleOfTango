@@ -2,12 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Chompy on a line. The jaws leave the end of the boom on a cable, go
-//! for where they were sent and shut on the first thing they meet. They go
-//! straight if they can, and over the top of whatever is in the way if not.
-//! Then the winch pulls the two ends together, and whichever gives comes.
+//! Chompy's grapnel. A little folding one sits in his throat, on a cable from
+//! the drum under his foot. He turns to face where it is wanted and spits it
+//! out, and it catches in the first thing it meets. It goes straight if it can,
+//! and over the top of whatever is in the way if not. Then he bites on the
+//! cable, the winch pulls the two ends together, and whichever gives comes.
+//! His head stays on his neck throughout: he is somebody, and not a missile.
 //!
-//! What they shut on may be the island, a loose thing or the trailer standing
+//! What it catches in may be the island, a loose thing or the trailer standing
 //! by itself. None of them is a case of its own beyond where the end is and
 //! what a pull does to it. The cable only ever pulls. It lies round whatever
 //! corner it is drawn across, and pulls from there.
@@ -24,14 +26,14 @@ use crate::rover::{GRAVITY, Rover};
 use crate::touch::outside;
 use crate::trailer::Trailer;
 use crate::world::{Look, Obstacle, Surface, World};
-use glam::{Vec3, Vec3Swizzles};
+use glam::{Quat, Vec3, Vec3Swizzles};
 
-/// How far they go, and how much there is on the drum altogether, m.
+/// How far it goes, and how much cable there is on the drum altogether, m.
 pub const REACH: f32 = 15.0;
 const DRUM: f32 = 24.0;
 /// How high in the rover the drum sits, m.
 const DRUM_HIGH: f32 = 0.02;
-/// How fast they go out, and come home, m/s.
+/// How fast it goes out, and comes home, m/s.
 pub(crate) const FLIES: f32 = 34.0;
 const RETURNS: f32 = 42.0;
 /// What the winch pulls with from a standstill, N, and how fast it winds in
@@ -40,7 +42,7 @@ pub const WINCH: f32 = 430.0;
 const WINDS: f32 = 3.6;
 /// How much of its own weight the rover holds with its lever on.
 const STANDS: f32 = 0.55;
-/// How sharply they are made to come down, m/s²: flat first, and then lobbed
+/// How sharply it is made to come down, m/s²: flat first, and then lobbed
 /// higher and higher.
 const LOBS: [f32; 4] = [0.0, 30.0, 80.0, 170.0];
 /// Bare ground nearer than this is no use to be pulled by, m.
@@ -53,7 +55,16 @@ const STOPS: f32 = 0.6;
 const TAKES: f32 = 0.08;
 /// How long it takes to put its weight on, s.
 const LEANS: f32 = 0.12;
-/// What it takes to pull the jaws off something solid, off a trailer and off a
+/// He faces what he spits at to within this, radians, still swinging round to
+/// it, unless that takes longer than this, s: something may be in the boom's way.
+const SQUARE: f32 = 0.7;
+const WINDUP: f32 = 0.45;
+/// How wide his mouth is for the grapnel to leave by, and shut on the cable, m.
+const SPITS: f32 = 0.08;
+const BITES: f32 = 0.014;
+/// The head comes down to take a loose thing from this near, m.
+const SNATCH: f32 = 0.5;
+/// What it takes to pull the grapnel off something solid, off a trailer and off a
 /// loose thing, N. What is said of the pull is evened out over a moment, s.
 const FIRM: f32 = 2400.0;
 const TOWED: f32 = 900.0;
@@ -61,16 +72,16 @@ const LOOSE: f32 = 230.0;
 const MOMENT: f32 = 0.04;
 /// The most the cable itself is let pull in one step, N.
 const TAUT: f32 = 4000.0;
-/// How far off a surface the cable and the jaws lie, m.
+/// How far off a surface the cable and the grapnel lie, m.
 const OFF: f32 = 0.03;
 /// The most corners it goes round.
 const CORNERS: usize = 12;
 
-/// What the jaws have shut on.
+/// What the grapnel has caught in.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum End {
-    /// The island, and what it takes to tear them out of it, N.
+    /// The island, and what it takes to tear it out of there, N.
     Island { at: Vec3, holds: f32 },
     /// A loose thing, and where on it, in its own frame.
     Item { i: usize, on: Vec3 },
@@ -79,7 +90,7 @@ pub enum End {
 }
 
 impl End {
-    /// Something that stands up by itself, and not a clawful of ground.
+    /// Something that stands up by itself, and not a hookful of ground.
     pub fn solid(&self) -> bool {
         !matches!(self, End::Island { holds, .. } if *holds < FIRM)
     }
@@ -93,6 +104,8 @@ pub enum Stage {
     Fast(End),
     /// On the way back with nothing.
     Home { at: Vec3 },
+    /// Still in his mouth, while he turns to face where it is to go.
+    Aim { to: Vec3 },
 }
 
 #[derive(Clone, Debug)]
@@ -105,14 +118,14 @@ pub struct Line {
     pub paid: f32,
     /// How hard it is pulling, N.
     pub pull: f32,
-    /// Seconds since it was sent, or since the jaws shut.
+    /// Seconds since it was asked for, spat out or caught.
     pub since: f32,
     /// It has the lever on: to bring something in, or because the rover is
     /// nearly there and going faster than it needs to.
     pub brakes: bool,
 }
 
-/// Everything the jaws and the cable can meet.
+/// Everything the grapnel and the cable can meet.
 pub struct Around<'a> {
     pub world: &'a World,
     pub rover: &'a Rover,
@@ -151,7 +164,7 @@ fn beside(world: &World, a: Vec3, b: Vec3) -> impl Iterator<Item = &Obstacle> {
     })
 }
 
-/// What a clawful of it takes before it tears out, N. There is no biting into paving.
+/// What a hookful of it takes before it tears out, N. On paving there is nothing to catch in.
 fn bites(surface: Surface) -> Option<f32> {
     match surface {
         Surface::Asphalt | Surface::Deck => None,
@@ -170,8 +183,8 @@ impl Around<'_> {
         self.items.iter().enumerate().filter(move |(_, it)| !it.carried && !ours(it.pos))
     }
 
-    /// The first thing on a straight way: where, and what they would shut on,
-    /// if it is anything they can.
+    /// The first thing on a straight way: where, and what the grapnel
+    /// would catch in, if it is anything it can.
     pub fn first(&self, a: Vec3, b: Vec3) -> Option<(Vec3, Option<End>)> {
         let far = a.distance(b);
         let mut best = 1.0;
@@ -199,7 +212,7 @@ impl Around<'_> {
                 (best, met) = (s, Some(Some(End::Trailer { on: o + from.lerp(dest, s).clamp(-h, h) })));
             }
         }
-        // They never shut on anybody.
+        // It never catches in anybody.
         for p in self.people.iter().filter(|p| p.outdoors()) {
             let tall = p.build.height * 0.5;
             let middle = p.pos + Vec3::Y * tall;
@@ -240,7 +253,7 @@ impl Around<'_> {
     }
 
     /// What somebody looking this way from `eye` most likely means, and what
-    /// the jaws would shut on if they were sent there from `from`. Thin things
+    /// the grapnel would catch in if it were sent there from `from`. Thin things
     /// and small ones need not be looked at squarely.
     pub fn meant(&self, (eye, way): (Vec3, Vec3), from: Vec3) -> Option<(Vec3, End)> {
         // Past the rover itself.
@@ -277,7 +290,7 @@ impl Around<'_> {
             near(t.body.pos, 0.14);
         }
         may.sort_by(|a, b| a.0.total_cmp(&b.0));
-        // It counts only if they can be got there.
+        // It counts only if the grapnel can be got there.
         let sent = |at: Vec3| self.throw(from, at).map(|(_, hit, end)| (hit, end));
         let bare = straight.map(|s| s.0);
         let ahead = || {
@@ -292,8 +305,8 @@ impl Around<'_> {
         may.into_iter().take(6).find_map(|(_, at)| sent(at)).or_else(ahead).or_else(|| sent(bare?))
     }
 
-    /// How to send them to a place, how fast they set off and how they come
-    /// down, and what they would shut on there. The flattest way that gets there.
+    /// How to send it to a place, how fast it sets off and how it comes
+    /// down, and what it would catch in there. The flattest way that gets there.
     pub(crate) fn throw(&self, from: Vec3, to: Vec3) -> Option<((Vec3, f32), Vec3, End)> {
         let far = from.distance(to);
         if !(0.1..REACH).contains(&far) {
@@ -325,17 +338,22 @@ fn item_yields(it: &Item, p: Vec3, way: Vec3) -> f32 {
 }
 
 impl Line {
-    /// Sent off towards a place, or that way at least.
-    pub(crate) fn sent(around: &Around, from: Vec3, to: Vec3) -> Line {
+    /// Meant for a place, and not on its way yet.
+    pub(crate) fn aimed(to: Vec3) -> Line {
+        Line { stage: Stage::Aim { to }, bends: Vec::new(), paid: 0.0, pull: 0.0, since: 0.0, brakes: false }
+    }
+
+    /// Off towards a place, or that way at least.
+    fn spat(around: &Around, from: Vec3, to: Vec3) -> Stage {
         let (going, drops) = around.throw(from, to).map_or(((to - from).normalize_or(Vec3::NEG_Z) * FLIES, 0.0), |t| t.0);
-        Line { stage: Stage::Out { at: from, going, drops, left: REACH }, bends: Vec::new(), paid: 0.0, pull: 0.0, since: 0.0, brakes: false }
+        Stage::Out { at: from, going, drops, left: REACH }
     }
 
     pub fn fast(&self) -> Option<End> {
         if let Stage::Fast(end) = self.stage { Some(end) } else { None }
     }
 
-    /// Let go of whatever it has. The jaws come home from there.
+    /// Let go of whatever it has. It comes home from there.
     pub(crate) fn let_go(&mut self, at: Vec3) {
         (self.stage, self.pull, self.brakes) = (Stage::Home { at }, 0.0, false);
         self.bends.clear();
@@ -427,12 +445,12 @@ pub fn root(arm: &Arm, rover: &Rover) -> Vec3 {
     rover.pos + rover.rot * arm.spec.base.with_y(DRUM_HIGH)
 }
 
-/// Where the jaws leave from: the top of the crane, whichever way it points.
+/// Where the grapnel leaves from: the top of the crane, whichever way it points.
 pub fn head(arm: &Arm, rover: &Rover) -> Vec3 {
     rover.pos + rover.rot * (arm.spec.base + Vec3::Y * 0.2)
 }
 
-/// One step of it: the jaws on the move, or the winch and the cable between
+/// One step of it: the grapnel on the move, or the winch and the cable between
 /// what they join. True once it has brought a loose thing in and the claw has it.
 pub(crate) fn step(arm: &mut Arm, world: &World, rover: &mut Rover, items: &mut [Item], trailer: Option<&mut Trailer>, people: &[Resident], dt: f32) -> bool {
     let Some(mut line) = arm.line.take() else { return false };
@@ -442,6 +460,11 @@ pub(crate) fn step(arm: &mut Arm, world: &World, rover: &mut Rover, items: &mut 
     line.since += dt;
     let around = Around { world, rover, items, trailer: trailer.as_deref(), people };
     match line.stage {
+        Stage::Aim { to } => {
+            if line.since > WINDUP || faces(arm, rover, to) {
+                (line.stage, line.since) = (Line::spat(&around, head(arm, rover), to), 0.0);
+            }
+        }
         Stage::Out { at, going, drops, left } => {
             let next = at + going * dt - Vec3::Y * drops * dt * dt * 0.5;
             match around.first(at, next) {
@@ -483,12 +506,12 @@ pub(crate) fn step(arm: &mut Arm, world: &World, rover: &mut Rover, items: &mut 
                 && line.bends.is_empty()
                 && whole < TAKES
             {
-                // The jaws are home, with it between them.
+                // It is between the jaws, and they shut on it.
                 arm.wrist = wrist_for(arm, rover, &items[i], arm.swing).unwrap_or(arm.wrist);
                 arm.take(&items[i], i, rover);
                 return true;
             }
-            // They work along it on the way in, and end with it by the middle.
+            // The hook works along it on the way in, and ends up by the middle.
             if let Stage::Fast(End::Item { on, .. }) = &mut line.stage
                 && whole < 3.0
             {
@@ -534,7 +557,7 @@ pub(crate) fn step(arm: &mut Arm, world: &World, rover: &mut Rover, items: &mut 
             // And with something else to bring in, the rover stands its ground.
             line.brakes = rover.throttle.abs() < 0.05 && (!island || left < 2.4 && rover.vel.length() > near.min(WINDS));
             let winch = if winds {
-                // It pulls no harder than what the jaws are in will take.
+                // It pulls no harder than what the grapnel is in will take.
                 (WINCH * pace.min(1.0)).min(stands).min(kg * near.min(WINDS) * pace / dt * 0.2).min(holds * 0.85) * (line.since / LEANS).min(1.0)
             } else {
                 0.0
@@ -542,7 +565,7 @@ pub(crate) fn step(arm: &mut Arm, world: &World, rover: &mut Rover, items: &mut 
             let over = whole - line.paid;
             let taut = if over >= 0.0 { (parting + 0.2 * over / dt) * kg / dt * 0.5 } else { 0.0 };
             let pull = winch.max(taut).clamp(0.0, TAUT);
-            // The drum slips before the jaws are torn out, for as long as there
+            // The drum slips before the grapnel is torn out, for as long as there
             // is any more on it.
             let most = holds * 0.9;
             if pull > most {
@@ -573,29 +596,59 @@ pub(crate) fn step(arm: &mut Arm, world: &World, rover: &mut Rover, items: &mut 
     false
 }
 
-/// Aim the boom along the cable. True for as long as there is one.
-pub(crate) fn point(arm: &mut Arm, around: &Around, rover: &Rover) -> bool {
+/// The boom points more or less at a place, or that is straight up or down.
+fn faces(arm: &Arm, rover: &Rover, to: Vec3) -> bool {
+    let d = rover.rot.inverse() * (to - rover.pos) - arm.spec.base;
+    let off = d.x.atan2(-d.z) - arm.swing;
+    d.xz().length() < 0.5 || off.sin().atan2(off.cos()).abs() < SQUARE
+}
+
+/// Turn the boom and the head along the cable. True for as long as it is out.
+pub(crate) fn point(arm: &mut Arm, around: &Around, rover: &Rover, dt: f32) -> bool {
     let Some(line) = &arm.line else { return false };
     let from = rover.pos + rover.rot * arm.spec.base;
-    let (to, shut) = match line.stage {
-        Stage::Out { at, going, .. } => (at + going / FLIES, false),
-        Stage::Home { at } => (at, true),
-        Stage::Fast(end) => (line.bends.first().copied().unwrap_or_else(|| around.end(end)), true),
+    let to = match line.stage {
+        Stage::Aim { to } => to,
+        Stage::Out { at, going, .. } => at + going / FLIES,
+        Stage::Home { at } => at,
+        Stage::Fast(end) => line.bends.first().copied().unwrap_or_else(|| around.end(end)),
     };
     let d = rover.rot.inverse() * (to - from);
-    let far = d.length();
     let swing = d.x.atan2(-d.z);
-    let loose = matches!(line.stage, Stage::Fast(End::Item { .. }));
-    // It reaches out for what is nearly there, and further if the bed is in between.
-    let reaches = loose && line.bends.is_empty() && far < 1.6;
+    let load = if let Stage::Fast(End::Item { i, .. }) = line.stage { around.items.get(i) } else { None };
+    let clear = line.bends.is_empty();
+    // He reaches out for what is nearly there, and further if the bed is in between.
+    let reaches = load.is_some() && clear && d.length() < 1.6;
+    let takes = load.filter(|_| clear && arm.grip(rover).distance(to) < SNATCH);
     // Over the rails, if it goes back across the bed, and with a loose thing
     // high enough to have it up off the ground and over the wheels.
-    let least = if loose { 0.6 } else if swing.abs() > 1.0 { 0.4 } else { crate::arm::ELEV_MIN };
+    let least = if load.is_some() { 0.6 } else if swing.abs() > 1.0 { 0.4 } else { crate::arm::ELEV_MIN };
+    // Flung out after what he spits. Then he bites, and hauls like a dog on a
+    // rope: the harder it is, the further he sits back, in heaves.
+    let hauls = if load.is_none() { (line.pull / WINCH).min(1.0) } else { 0.0 };
+    let since = line.since;
+    let (out, mouth) = match line.stage {
+        Stage::Aim { .. } => (0.0, SPITS),
+        Stage::Out { .. } => (0.2, SPITS),
+        Stage::Home { .. } => (0.05, 0.07),
+        Stage::Fast(_) => {
+            let long = if swing.abs() > 1.9 { 0.85 } else { 0.5 };
+            let out = if reaches { long - arm.spec.min_len } else { 0.12 + hauls * (0.06 * (since * 11.0).sin() - 0.06) };
+            // Open again in time to take what is coming.
+            let wide = |it| arm.grasp_width(it, rover).map_or(arm.spec.jaw, |w| (w + 0.05).min(arm.spec.jaw));
+            (out, takes.map_or(BITES, wide))
+        }
+    };
+    let wrist = takes.and_then(|it| wrist_for(arm, rover, it, arm.swing)).unwrap_or(arm.want_wrist);
+    // Shaking his head at it.
+    let look = Quat::from_rotation_y(0.14 * hauls * (since * 23.0).sin()) * d.normalize_or(Vec3::NEG_Z);
+    let hangs = takes.is_some();
     arm.aim(swing, d.y.atan2(d.xz().length()).max(least));
-    arm.want_len = if reaches { if swing.abs() > 1.9 { 0.85 } else { 0.5 } } else { arm.spec.min_len + 0.05 };
-    (arm.want_bow, arm.want_wrist) = ([0.0; 2], 0.0);
-    arm.mouth = if shut { 0.03 } else { arm.spec.jaw };
+    (arm.want_len, arm.mouth) = (arm.spec.min_len + out, mouth);
+    (arm.want_bow, arm.want_wrist) = ([0.0; 2], wrist);
     arm.wary.clear();
-    (arm.gaze, arm.regard) = (1.0, d.normalize_or(Vec3::NEG_Z));
+    let ease = |rate: f32| 1.0 - (-rate * dt).exp();
+    arm.regard = arm.regard.lerp(look, ease(30.0)).normalize_or(Vec3::NEG_Z);
+    arm.gaze += (if hangs { 0.0 } else { 1.0 } - arm.gaze) * ease(22.0);
     true
 }

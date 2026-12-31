@@ -25,7 +25,8 @@ struct Tile {
 }
 
 pub struct Strip {
-    who: usize,
+    /// Nobody, for the rover.
+    who: Option<usize>,
     /// From them to the camera, which goes along with them but does not turn.
     out: Vec3,
     /// Frames from one picture to the next.
@@ -38,17 +39,21 @@ pub struct Strip {
 impl Strip {
     /// `NAME [FRAMES] [DISTANCE] [DEGREES]`, and what it is going to do.
     pub fn new(play: &Play, text: &str) -> Result<(Strip, String), String> {
-        const HOW: &str = "strip takes a resident's name, frames between pictures, metres and degrees";
+        const HOW: &str = "strip takes a resident's name or rover, frames between pictures, metres and degrees";
         let mut words = text.split_whitespace();
         let name = words.next().ok_or(HOW)?;
         let numbers = words.map(|w| w.parse::<f32>().ok().filter(|n| n.is_finite())).collect::<Option<Vec<_>>>().ok_or(HOW)?;
-        let who = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or(HOW)?;
-        let p = &play.game.people[who];
+        let who = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name));
+        let (name, ahead) = match who {
+            Some(i) => (play.game.people[i].name, play.game.people[i].forward()),
+            None if name == "rover" => (name, play.game.rover.forward().with_y(0.0).normalize_or(Vec3::NEG_Z)),
+            None => return Err(HOW.into()),
+        };
         let of = |i: usize, usual: f32| numbers.get(i).copied().unwrap_or(usual);
         let every = of(0, 5.0).clamp(1.0, 30.0) as u32;
         let round = of(2, 80.0).to_radians();
-        let out = Quat::from_rotation_y(-round) * p.forward() * of(1, 3.0).max(0.5);
-        Ok((Strip { who, out, every, gone: 0, waited: 0, tiles: Arc::default() }, format!("{}, every {every} frames.", p.name)))
+        let out = Quat::from_rotation_y(-round) * ahead * of(1, 3.0).max(0.5);
+        Ok((Strip { who, out, every, gone: 0, waited: 0, tiles: Arc::default() }, format!("{name}, every {every} frames.")))
     }
 
     pub fn seconds(&self) -> f32 {
@@ -56,8 +61,12 @@ impl Strip {
     }
 
     pub fn aim(&self, play: &mut Play) {
-        if let Some(p) = play.game.people.get(self.who) {
-            let target = p.now(0.0).pos + Vec3::Y * p.build.height * 0.55;
+        let target = match self.who {
+            Some(i) => play.game.people.get(i).map(|p| p.now(0.0).pos + Vec3::Y * p.build.height * 0.55),
+            // On Chompy, more than on the wheels.
+            None => Some(play.game.rover.pos + play.game.rover.forward() * 0.6 + Vec3::Y * 0.2),
+        };
+        if let Some(target) = target {
             play.shot = Some(Shot { eye: target + self.out + Vec3::Y * 0.25, target, fov: 0.8 });
         }
     }
