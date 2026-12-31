@@ -215,7 +215,7 @@ fn unchanged(body: &str) -> Option<Game> {
     for (play, original) in game.kickabouts.all.iter_mut().zip(matches) {
         play.pitch.ball = original.pitch.ball;
     }
-    game.siding.bind(world, &people);
+    game.siding.bind(world);
     game.boats.bind(world);
     game.supper.see(world, &people);
     let mut remaining = Remaining(body);

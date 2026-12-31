@@ -142,7 +142,7 @@ impl Game {
             works: crate::works::all(&world),
             works_timer: 0.0,
             lamplight: Vec::new(),
-            siding: crate::siding::Siding::new(&world, &people),
+            siding: crate::siding::Siding::new(&world),
             supper: crate::supper::Supper::new(&world, &people),
             berries: Default::default(),
             simmer: crate::simmer::Simmer::new(&world),

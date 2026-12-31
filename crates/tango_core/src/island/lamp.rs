@@ -78,7 +78,7 @@ pub(super) fn places() -> Vec<Place> {
 }
 
 pub(super) fn lots() -> Vec<Lot> {
-    vec![Lot { name: KEEPERS, street: LAMP_ROAD, side: Side::West, along: 3238.0 }]
+    vec![Lot { number: 58, name: KEEPERS, street: LAMP_ROAD, side: Side::West, along: 3238.0 }]
 }
 
 /// From the bench towards what it looks at.

@@ -25,7 +25,6 @@ pub(super) const QUAY: &str = "The Quay";
 pub(super) const LOFT: &str = "Loft Row";
 const BRAE: &str = "Jetty Brae";
 const QUAY_STEPS: &str = "Quay Steps";
-const LOFT_STEPS: &str = "Loft Steps";
 /// The three streets people live on.
 pub(super) const STREETS: [&str; 3] = [MAIN, QUAY, LOFT];
 
@@ -110,7 +109,7 @@ pub(super) fn roads() -> Vec<RoadPlan> {
             max_grade: 0.14,
             through: vec![(2700.0, 2332.0), (2678.0, 2320.0), (2650.0, 2313.0), (2620.0, 2314.0), (2590.0, 2318.0), (2560.0, 2316.0), (2530.0, 2314.0), (2506.0, 2316.0), (2487.0, 2322.0)],
         },
-        steps(LOFT_STEPS, &[(2545.0, 2316.0), (2550.0, 2340.0), (2560.0, 2366.0), (2566.0, 2401.0)]),
+        steps("Loft Steps",&[(2545.0, 2316.0), (2550.0, 2340.0), (2560.0, 2366.0), (2566.0, 2401.0)]),
         steps("Depot Steps", &[(2601.0, 2317.0), (2600.0, 2336.0), (2598.0, 2358.0)]),
         steps(QUAY_STEPS, &[(2566.0, 2403.0), (2570.0, 2430.0), (2567.0, 2458.0), (2570.0, 2490.0)]),
     ]
@@ -136,6 +135,9 @@ pub(super) enum Side {
 /// along the hill and the z of it on one that climbs. The door is always to
 /// the street.
 pub(super) struct Lot {
+    /// Its own for good. How big the house is, just where it sits and what
+    /// colour it is come from this, so a new house takes the next: 65.
+    pub number: u8,
     pub name: &'static str,
     pub street: &'static str,
     pub side: Side,
@@ -169,63 +171,32 @@ impl Lot {
 pub(super) fn keeps(house: &str) -> &'static [Look] {
     match house {
         "Yard House" => &[Look::Leanto, Look::Woodpile],
-        "Long Yard" | "Window House" | "Stove House" | "Red Steps" | "Rope House" => &[Look::Woodpile, Look::Tank],
-        "Boat House" | "Dinghy House" | "Pot House" | "Washing House" | "Line House" | FAR_HOUSE => &[Look::Woodpile],
+        "Red Steps" => &[Look::Woodpile, Look::Tank],
+        "Washing House" | "Line House" | FAR_HOUSE => &[Look::Woodpile],
         _ => &[],
     }
 }
 
-/// Every house in the village, street by street. A new one goes anywhere there
-/// is room. Never give an old name to another house: people live by them.
+/// Every house in the village, street by street, and somebody lives in each. A
+/// new one comes with whoever is moving in, and goes anywhere there is room.
+/// Never give an old name to another house: people live by them.
 pub(super) fn lots() -> Vec<Lot> {
     use Side::{Above, Below, East, West};
-    let row = |street, side, houses: &[(f32, &'static str)]| houses.iter().map(|&(along, name)| Lot { name, street, side, along }).collect::<Vec<_>>();
+    let row = |street, side, houses: &[(u8, f32, &'static str)]| houses.iter().map(|&(number, along, name)| Lot { number, name, street, side, along }).collect::<Vec<_>>();
     [
         // Whoever has to do with boats, and the children, who have to do with the green.
-        row(
-            QUAY,
-            Above,
-            &[
-                (2498.0, "Pot House"),
-                (2513.0, "Gull House"),
-                (2528.0, "Boat House"),
-                (2543.0, "Dinghy House"),
-                (2585.0, "Line House"),
-                (2600.0, "Washing House"),
-                (2615.0, "Skiff House"),
-                (2669.0, "Green Boat"),
-                (2684.0, "Jetty Road"),
-                (2700.0, "Tide House"),
-            ],
-        ),
-        // One over another up the slope between, their doors on the steps and the brae.
-        row(QUAY_STEPS, West, &[(2430.0, "Kittiwake House"), (2446.0, "Half Way"), (2462.0, "Limpet House")]),
-        row(QUAY_STEPS, East, &[(2437.0, "Blue Door"), (2453.0, "Candle House"), (2469.0, "Low Gable")]),
-        row(BRAE, West, &[(2428.0, "Bend House"), (2445.0, "Cart House"), (2463.0, "Slow House")]),
-        row(BRAE, East, &[(2441.0, "Bramble House"), (2458.0, "Brae Foot")]),
-        row(LOFT_STEPS, West, &[(2342.0, "Rope House"), (2358.0, "Thrift House"), (2374.0, "Steep House")]),
-        row(LOFT_STEPS, East, &[(2345.0, "Marram House")]),
-        row(MAIN, Above, &[(2492.0, "Stove House"), (2508.0, "Tin House"), (2524.0, "Slate House"), (2541.0, "Bench House"), (2616.0, "Yard House"), (2632.0, "Red Steps"), (2697.0, "Post House"), (2714.0, "Lamp House")]),
-        row(MAIN, Below, &[(2500.0, "Kelp House"), (2516.0, "Cork House"), (2532.0, "Storm House"), (2548.0, "Salt House"), (2612.0, "Bay Corner"), (2664.0, "Last House"), (2680.0, "Hook House"), (2696.0, "Drying House")]),
+        row(QUAY, Above, &[(4, 2585.0, "Line House"), (5, 2600.0, "Washing House"), (6, 2615.0, "Skiff House"), (7, 2669.0, "Green Boat"), (8, 2684.0, "Jetty Road")]),
+        // Up the slope between, their doors on the steps and the brae.
+        row(QUAY_STEPS, West, &[(12, 2462.0, "Limpet House")]),
+        row(BRAE, West, &[(17, 2445.0, "Cart House")]),
+        row(BRAE, East, &[(19, 2441.0, "Bramble House"), (20, 2458.0, "Brae Foot")]),
+        row(MAIN, Above, &[(26, 2508.0, "Tin House"), (28, 2541.0, "Bench House"), (29, 2616.0, "Yard House"), (30, 2632.0, "Red Steps")]),
+        row(MAIN, Below, &[(33, 2500.0, "Kelp House"), (37, 2612.0, "Bay Corner"), (38, 2664.0, "Last House"), (39, 2680.0, "Hook House")]),
         // Up out of the way of the carts, for the view and the radio.
-        row(
-            LOFT,
-            Above,
-            &[
-                (2506.0, "Window House"),
-                (2521.0, "Long Yard"),
-                (2536.0, "Wren House"),
-                (2553.0, "Sky House"),
-                (2569.0, "Smokehouse"),
-                (2585.0, "Swallow House"),
-                (2617.0, "Top Step"),
-                (2633.0, "Ptarmigan House"),
-                (2649.0, "Cloud House"),
-            ],
-        ),
-        row(LOFT, Below, &[(2514.0, "Lee House"), (2530.0, "Glass House"), (2573.0, "Heather House"), (2589.0, "Swift House"), (2613.0, "Barrel House"), (2628.0, "Tern House"), (2644.0, "Lark House")]),
+        row(LOFT, Above, &[(45, 2569.0, "Smokehouse"), (48, 2633.0, "Ptarmigan House"), (49, 2649.0, "Cloud House")]),
+        row(LOFT, Below, &[(51, 2530.0, "Glass House"), (54, 2613.0, "Barrel House"), (55, 2628.0, "Tern House")]),
         // Not in the village at all: by itself over the mountain, where the road ends.
-        row(super::FAR_ROAD, East, &[(934.0, FAR_HOUSE)]),
+        row(super::FAR_ROAD, East, &[(57, 934.0, FAR_HOUSE)]),
     ]
     .into_iter()
     .flatten()

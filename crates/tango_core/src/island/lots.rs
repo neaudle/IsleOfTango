@@ -82,19 +82,19 @@ pub fn lots(world: &World) -> Lots {
     taken.extend(big.map(|h| (h.centre, h.half.length())));
     // Saltgrass is set out house by house.
     let mut names = Vec::new();
-    for (k, lot) in saltgrass::lots().into_iter().chain(super::lamp::lots()).chain(super::moor::lots()).enumerate() {
+    for lot in saltgrass::lots().into_iter().chain(super::lamp::lots()).chain(super::moor::lots()) {
         let Some(street) = world.roads.iter().find(|r| r.name == lot.street) else { continue };
         let Some(leg) = street.pts.windows(2).min_by(|a, b| lot.off(a[0].xz()).total_cmp(&lot.off(b[0].xz()))) else { continue };
         let (a, b) = (leg[0].xz(), leg[1].xz());
         let out = lot.out((b - a).normalize());
-        let pick = |salt: u32| world.scatter(lot.along as i32, k as i32, salt);
+        let pick = |salt: u32| world.scatter(lot.along as i32, lot.number as i32, salt);
         let half = Vec2::new(3.0 + pick(72) * 0.9, 2.6 + pick(73) * 0.7);
         // No two of them stand quite in line.
         let centre = a + out * (street.half_width + 3.0 + pick(76) * 1.6 + half.y);
         taken.push((centre, half.length()));
         names.push((centre, lot.name));
         let yaw = (-out.x).atan2(-out.y) + (pick(74) - 0.5) * 0.16;
-        houses.push(House { centre, half, yaw, tint: (k % 6) as u8, yard: true });
+        houses.push(House { centre, half, yaw, tint: lot.number % 6, yard: true });
     }
     houses.extend(big);
     Lots { houses, names, taken }

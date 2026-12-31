@@ -175,8 +175,10 @@ before editing generated registrations.
 - `island/saltgrass.rs` is the harbour village: its hill (`Hillside`, heights
   up a slope that streets and houses then sit on), its streets, and every
   house by name, street, side and distance along. Look a house up with
-  `Home::named(world, "Rope House")`, never by coordinates, so it can move.
-  Many houses are empty and ready for somebody. Walking 100 m takes half an
+  `Home::named(world, "Line House")`, never by coordinates, so it can move.
+  Somebody lives in every house. 34 that nobody did were taken down, so every door has somebody
+  behind it; put up a new one only for whoever is moving in. The west end of the Quay and both sides of
+  Loft Steps are open grass now, with nothing there yet to go for. Walking 100 m takes half an
   island hour, so house people near what they go out for. After moving a street run
   `cargo test -p tango_core --test all -- island:: land:: plots::`.
 - `island/nab.rs` is the headland past the end of the Bay Road: the hills, the old trestle over
@@ -187,7 +189,7 @@ before editing generated registrations.
 - `island/households/` says who lives in each house. There were 85 people here, most of them one of several with
   nothing to tell them apart but a face and a trade in a comment that the game knew nothing of, and 37 were taken out. Do not
   add another until there is something only they do, want or know that a player could come across, and give it to
-  somebody already here first. Their houses still stand, empty. Some places live off whoever is near: with nobody at the
+  somebody already here first. Some places live off whoever is near: with nobody at the
   east end of Loft Row, nobody sees the Simmer steam. Nobody has a timetable. Everybody is at
   home until something draws them out: `Resident::drawn` is a `Spot` they would sooner be at, and
   it is the only reason to be outside besides a chore. The ball on the green, berries on the hill
@@ -351,7 +353,8 @@ before editing generated registrations.
 - `people/thanks.rs` is thanking the rover. `Item::favour` remembers that it carried or stopped a
   thing, and whoever gets their hands on it next waves. Call `Game::good_turn` where a thing is used
   up without being picked up. A new use for things needs no wave of its own.
-- `island/lots.rs` chooses where houses stand. [World plots](../crates/tango_core/src/world/plots.rs)
+- `island/lots.rs` chooses where houses stand. A lot's `number` settles the size, paint and exact spot of its house, and
+  saves find people's homes by the front doorstep, so never change or reuse one. [World plots](../crates/tango_core/src/world/plots.rs)
   set each floor height, dig the hill out round it and lay the landing, steps
   and worn path. `Plots::wear` wears any other line, for a wheel and to look at. `homes.rs` picks a roof, walls and footing for each house.
   `tango_game/src/parts/village/houses.rs` builds what those describe. Nothing is

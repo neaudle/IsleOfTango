@@ -173,10 +173,9 @@ pub(super) enum Wall {
     Side(f32),
 }
 
-/// A window `w` by `t`: white frame and sill, glass, glazing bars, or
-/// boards nailed across it.
+/// A window `w` by `t`: white frame and sill, glass and glazing bars.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn window(bag: &mut Bag, trim: &Handle<StandardMaterial>, glass: &Handle<StandardMaterial>, boards: Option<&Handle<StandardMaterial>>, wall: Wall, along: f32, y: f32, w: f32, t: f32) {
+pub(super) fn window(bag: &mut Bag, trim: &Handle<StandardMaterial>, glass: &Handle<StandardMaterial>, wall: Wall, along: f32, y: f32, w: f32, t: f32) {
     // Laid out as if in the front wall, then turned to its own.
     let turn = match wall {
         Wall::Front(z) => Transform::from_xyz(along, y, z),
@@ -186,17 +185,8 @@ pub(super) fn window(bag: &mut Bag, trim: &Handle<StandardMaterial>, glass: &Han
     put(trim, Vec3::new(w + 0.2, t + 0.2, 0.06), Vec3::ZERO);
     put(trim, Vec3::new(w + 0.34, 0.05, 0.16), Vec3::new(0.0, -t * 0.5 - 0.1, 0.05));
     put(glass, Vec3::new(w, t, 0.08), Vec3::ZERO);
-    match boards {
-        Some(grey) => {
-            for (k, dy) in [-0.3, 0.0, 0.3].into_iter().enumerate() {
-                put(grey, Vec3::new(w + 0.3, t * 0.26, 0.03), Vec3::new(0.02 * k as f32 - 0.02, dy * t, 0.06));
-            }
-        }
-        None => {
-            put(trim, Vec3::new(0.04, t, 0.1), Vec3::ZERO);
-            put(trim, Vec3::new(w, 0.04, 0.1), Vec3::new(0.0, t * 0.12, 0.0));
-        }
-    }
+    put(trim, Vec3::new(0.04, t, 0.1), Vec3::ZERO);
+    put(trim, Vec3::new(w, 0.04, 0.1), Vec3::new(0.0, t * 0.12, 0.0));
 }
 
 /// Bargeboards up both rakes of each gable and a fascia along each eave.

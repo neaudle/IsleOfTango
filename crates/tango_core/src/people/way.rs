@@ -264,6 +264,12 @@ pub(super) fn path(world: &World, from: Vec2, to: Vec2, girth: f32) -> Vec<Vec2>
             out.remove(0);
         }
     }
+    let last = out.last().copied().unwrap_or(from);
+    if last.distance(to) > FAR {
+        // Too far to look for a way round anything, so the end of it, where the
+        // steps and rails are, is a leg of its own.
+        out.push(to + (last - to).normalize() * MARGIN);
+    }
     out.push(to);
     // Off the road and through a yard, there may be things in the way.
     let mut at = from;
@@ -281,4 +287,24 @@ pub(super) fn path(world: &World, from: Vec2, to: Vec2, girth: f32) -> Vec<Vec2>
 /// The way people would wear between two spots that are not far apart.
 pub(crate) fn footway(world: &World, from: Vec2, to: Vec2) -> Option<Vec<Vec2>> {
     round(world, from, to, 0.6)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_walk_home_ends_up_the_steps_and_not_through_the_rail() {
+        let world = World::new(42);
+        let shore = Vec2::new(2678.96, 2528.9);
+        for plot in world.plots.all.iter().filter(|p| p.centre.distance(crate::island::village().1) < 180.0) {
+            let door = plot.out(Vec2::new(0.0, plot.half.y + 0.9));
+            let mut at = shore;
+            for next in path(&world, shore, door, 0.3) {
+                assert!(!over_rail(&world, at, next), "to {}: {at} to {next}", plot.name);
+                at = next;
+            }
+            assert_eq!(at, door);
+        }
+    }
 }

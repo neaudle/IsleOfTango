@@ -22,12 +22,12 @@ use crate::game::Game;
 use crate::homes::{self, Home, Roof, Walls};
 use crate::island::clear_of_things;
 use crate::pasts::{Event, Hand};
-use crate::people::{Put, Resident};
+use crate::people::Put;
 use crate::rover::{Rover, STEP};
 use crate::touch::outside;
 use crate::world::{Look, Obstacle, World};
 use glam::{Mat3, Quat, Vec2, Vec3, Vec3Swizzles};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -62,7 +62,7 @@ const AGAIN: f32 = 0.6;
 /// The wind that has them off, m/s, and the chance of one in every look round for
 /// each m/s over that. It leaves off when there is this much to mend already.
 const BLOWS: f32 = 7.5;
-const TEARS: f32 = 0.0025;
+const TEARS: f32 = 0.0012;
 const ENOUGH: usize = 4;
 
 /// A board this near a hole is what goes in it, m.
@@ -112,8 +112,6 @@ pub fn is_spare(it: &Item) -> bool {
 pub struct Bay {
     /// Which of the world's obstacles the house is.
     pub house: usize,
-    /// Somebody grown up lives there.
-    pub lived_in: bool,
     pub put: Put,
     /// Out of the wall.
     pub out: Vec3,
@@ -154,7 +152,7 @@ pub struct Siding {
 }
 
 /// Every board that can come off this house, whichever way up they are laid.
-fn round(world: &World, house: usize, lived_in: bool, all: &mut Vec<Bay>) {
+fn round(world: &World, house: usize, all: &mut Vec<Bay>) {
     let ob = &world.obstacles[house];
     let home = Home::of(world, ob);
     if home.walls == Walls::Stone {
@@ -197,7 +195,7 @@ fn round(world: &World, house: usize, lived_in: bool, all: &mut Vec<Bay>) {
                 let lie = Quat::from_mat3(&Mat3::from_cols(face.cross(long), face, long));
                 let good = world.scatter((at.x * 10.0) as i32, (at.z * 10.0) as i32, 1601 + (y * 10.0) as u32);
                 let put = Put { at, stand, lie, fix: NAILS };
-                all.push(Bay { house, lived_in, put, out: face, holds: HOLDS.start + (HOLDS.end - HOLDS.start) * good });
+                all.push(Bay { house, put, out: face, holds: HOLDS.start + (HOLDS.end - HOLDS.start) * good });
             }
         }
     }
@@ -205,18 +203,17 @@ fn round(world: &World, house: usize, lived_in: bool, all: &mut Vec<Bay>) {
 
 impl Siding {
     /// Every wall sound.
-    pub(crate) fn new(world: &World, people: &[Resident]) -> Siding {
+    pub(crate) fn new(world: &World) -> Siding {
         let mut siding = Siding::default();
-        siding.survey(world, people);
+        siding.survey(world);
         siding
     }
 
-    fn survey(&mut self, world: &World, people: &[Resident]) {
-        let homes: BTreeSet<usize> = people.iter().filter(|p| !p.young).filter_map(|p| p.house).collect();
+    fn survey(&mut self, world: &World) {
         let (mut bays, mut houses) = (Vec::new(), Vec::new());
         for house in (0..world.obstacles.len()).filter(|&h| world.obstacles[h].look == Look::House) {
             let first = bays.len();
-            round(world, house, homes.contains(&house), &mut bays);
+            round(world, house, &mut bays);
             if bays.len() > first {
                 houses.push((house, first..bays.len()));
             }
@@ -226,8 +223,8 @@ impl Siding {
 
     /// Put what was saved to the houses as they are now. A house that has been moved
     /// since has been put up again sound, and the boards that were on it are loose.
-    pub(crate) fn bind(&mut self, world: &World, people: &[Resident]) {
-        self.survey(world, people);
+    pub(crate) fn bind(&mut self, world: &World) {
+        self.survey(world);
         let bays = self.bays.clone();
         self.gaps.retain_mut(|g| {
             let bay = bays.iter().position(|b| b.put.at.distance(g.at) < 0.02);
@@ -410,7 +407,7 @@ impl Game {
         let far = |k: &usize| bays[*k].put.at.xz().distance(start);
         // Walls that somebody coming from there would see.
         let faces = |k: &usize| bays[*k].out.xz().dot(start - bays[*k].put.at.xz()) > 0.0;
-        let mut near: Vec<usize> = (0..bays.len()).filter(|k| bays[*k].lived_in && far(k) < 260.0 && faces(k)).collect();
+        let mut near: Vec<usize> = (0..bays.len()).filter(|k| far(k) < 260.0 && faces(k)).collect();
         near.sort_by(|a, b| far(a).total_cmp(&far(b)));
         let mut done: Vec<usize> = Vec::new();
         for k in near {
@@ -464,7 +461,7 @@ impl Game {
                 it.kind == ItemKind::Plank && !it.carried && off < HERE && !self.aboard(i) && !self.siding.errands.spoken(i) && !self.nearer_hole(it.pos, off)
             })
         };
-        let open = self.siding.open().filter(|g| bays[g.bay].lived_in && !self.siding.errands.all.iter().any(|e| e.to == bays[g.bay].put));
+        let open = self.siding.open().filter(|g| !self.siding.errands.all.iter().any(|e| e.to == bays[g.bay].put));
         open.filter(|g| !near(g.at)).map(|g| (bays[g.bay].house, g.at)).collect()
     }
 
@@ -475,12 +472,12 @@ impl Game {
 
     /// Whether what lies here is for some other wall or boat than the one at `but`.
     pub(crate) fn bespoke(&self, at: Vec3, but: Vec3) -> bool {
-        let walls = self.siding.open().filter(|g| self.siding.bays[g.bay].lived_in).map(|g| (g.at, HERE));
+        let walls = self.siding.open().map(|g| (g.at, HERE));
         let boats = self.boats.all.iter().filter(|b| !b.sound()).map(|b| (b.pos, crate::boats::HERE));
         walls.chain(boats).any(|(place, far)| place.distance(but) > 0.1 && place.distance(at) < far)
     }
 
-    /// Whichever wall it gets behind the boards of, so long as there is somebody there to mind.
+    /// Whichever wall it gets behind the boards of.
     fn blow_on_walls(&mut self, bays: &[Bay]) {
         let wind = self.weather.wind(self.clock);
         let chance = (wind.length() - BLOWS).max(0.0) * TEARS;
@@ -490,9 +487,6 @@ impl Game {
             return;
         }
         let k = ((draw(1) * bays.len() as f32) as usize).min(bays.len() - 1);
-        if !bays[k].lived_in {
-            return;
-        }
         let throw = bays[k].out * 1.2 + (wind * 0.25).extend(0.8).xzy();
         if self.board_off(k, throw).is_some() {
             self.at_house(bays[k].house, Hand::Wind, Event::Broken);
@@ -537,7 +531,7 @@ impl Game {
         let handed = |hole: Vec3| if self.asking.sent_for(hole) { ASKED } else { HANDED };
         errands.keep(&self.people, &self.items, dt, |e| self.aboard(e.item) && !(still && self.items[e.item].pos.distance(e.to.at) < handed(e.to.at)));
         if look && DAYTIME.contains(&self.minute_of_day()) {
-            for bay in self.siding.open().map(|g| &bays[g.bay]).filter(|b| b.lived_in) {
+            for bay in self.siding.open().map(|g| &bays[g.bay]) {
                 if errands.all.iter().any(|e| e.to == bay.put) || self.sky_at(bay.put.stand).rain > DRY {
                     continue;
                 }

@@ -33,7 +33,6 @@ pub fn plugin(app: &mut App) {
 pub(crate) fn setup(
     mut commands: Commands,
     world: Res<crate::Island>,
-    play: Res<crate::Play>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
@@ -49,7 +48,7 @@ pub(crate) fn setup(
     let mut kit = crate::village::Kit::default();
     // Rock and willow are drawn by the hillside, in `wild`.
     for ob in world.0.obstacles.iter().filter(|o| !matches!(o.look, Look::Rock | Look::Willow | Look::Salmonberry | Look::Spruce | Look::Alder | Look::Span | Look::Trestle)) {
-        build(&mut commands, &mut meshes, &mut materials, &mut images, &world.0, &mut kit, &play.game.people, ob);
+        build(&mut commands, &mut meshes, &mut materials, &mut images, &world.0, &mut kit, ob);
     }
     commands.insert_resource(kit);
 }
@@ -64,12 +63,12 @@ pub fn part(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, me
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, images: &mut Assets<Image>, world: &tango_core::world::World, kit: &mut crate::village::Kit, people: &[tango_core::people::Resident], ob: &Obstacle) {
+fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, images: &mut Assets<Image>, world: &tango_core::world::World, kit: &mut crate::village::Kit, ob: &Obstacle) {
     let h = ob.half;
     let root = commands
         .spawn((Transform::from_translation(ob.centre).with_rotation(Quat::from_rotation_y(ob.yaw)), Visibility::Visible))
         .id();
-    if crate::roadside::build(commands, meshes, materials, images, world, root, ob) || crate::village::build(commands, meshes, materials, images, world, kit, people, root, ob) {
+    if crate::roadside::build(commands, meshes, materials, images, world, root, ob) || crate::village::build(commands, meshes, materials, images, world, kit, root, ob) {
         return;
     }
     match ob.look {

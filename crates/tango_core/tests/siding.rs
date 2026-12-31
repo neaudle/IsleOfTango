@@ -82,7 +82,8 @@ fn cart_off(game: &mut Game) {
 fn a_new_island_has_a_little_to_mend() {
     let game = new_game();
     let houses: std::collections::BTreeSet<usize> = game.siding.bays.iter().map(|b| b.house).collect();
-    assert!(houses.len() > 30, "only {} houses with a board to lose", houses.len());
+    let all = game.world.plots.all.len();
+    assert!(houses.len() * 4 > all * 3, "only {} houses of {all} with a board to lose", houses.len());
     assert_eq!(off(&game), 3);
 }
 
