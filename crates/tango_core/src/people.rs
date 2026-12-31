@@ -24,7 +24,7 @@ pub mod brolly;
 mod build;
 mod carry;
 pub mod chase;
-mod company;
+pub(crate) mod company;
 mod feet;
 mod help;
 pub mod kickabout;
@@ -46,7 +46,7 @@ pub use carry::{Chore, Put};
 pub use company::Talk;
 pub use help::{BOGGED, PUSH, PUSH_RANGE};
 pub use pace::Bearing;
-pub(crate) use way::footway;
+pub(crate) use way::{fits as has_room, footway};
 
 /// What somebody does with their hands at a place.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -65,6 +65,10 @@ pub enum Act {
     Pace,
     /// There, down on their haunches with a stake.
     Plant,
+    /// At somebody's door, knocking (see `calls`).
+    Knock,
+    /// On the step or the path below it, for a word with whoever is on the other.
+    Call,
     /// Sat round the hot bath with their feet in (see `soak`).
     Soak,
 }
@@ -737,6 +741,8 @@ const SHOWS: (f32, f32) = (0.9, 3.6);
 
 /// How near their place on a pitch somebody has to be to be there, m.
 const ON_THE_GREEN: f32 = 2.5;
+/// And how near their own door to be home, m.
+const ON_THE_MAT: f32 = 0.3;
 
 /// On their way to wherever they mean to be next.
 fn go(p: &mut Resident, world: &World, want: Target, other: Option<Vec3>, planned: &mut bool, dt: f32) {
@@ -763,6 +769,10 @@ fn go(p: &mut Resident, world: &World, want: Target, other: Option<Vec3>, planne
         p.path.clear();
         p.doing = Doing::At(s.act);
         return;
+    }
+    // Two of a household at the door together do not dance round the mat for it.
+    if want == Target::Home && p.path.len() == 1 && p.at().distance(p.door) < ON_THE_MAT {
+        p.path.clear();
     }
     if let Some(&next) = p.path.first() {
         if p.walk(world, next, p.corner(world), dt) {

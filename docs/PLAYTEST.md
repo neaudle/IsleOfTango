@@ -218,6 +218,9 @@ commands below are shown in individual code spans.
   somebody getting in. The `simmer` report has who is there, who has been and who has heard of it. Two `keys T 5` in a row
   get to the evening; one long hold can run past the time a tool allows.
 - `outside NAME` parks the rover in front of the house somebody lives in. `fish here 2` after it is a delivery.
+- `call NAME ON` has somebody knock for somebody who lives elsewhere, and gives them something to go about. They start from just
+  short of the door. `call Milla Orla`, `strip Milla 12 3.5 115` is the knock; the angle is from the way they face, so a small one
+  puts the camera inside the house. The `calls` report has who is calling on whom, what about and how far it has got.
 - `load TAG` puts a loose thing on the rack.
 - `board NAME` takes a board off the house somebody lives in and parks facing the hole. `board NAME 9` drives at the wall
   at 9 m/s instead. In the dry by day somebody comes out to it.

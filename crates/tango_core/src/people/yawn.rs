@@ -66,7 +66,7 @@ fn drowsy(clock: f64) -> f32 {
 fn able(p: &Resident) -> bool {
     let idle = match p.doing {
         Doing::Walking => p.job.is_none() && !p.called_out,
-        Doing::At(act) => matches!(act, Act::Stand | Act::Football | Act::Fish | Act::Pick | Act::Watch | Act::Soak),
+        Doing::At(act) => matches!(act, Act::Stand | Act::Football | Act::Fish | Act::Pick | Act::Watch | Act::Soak | Act::Call),
         _ => false,
     };
     let quiet = p.talk.is_none_or(|t| !t.speaking() && !t.laughing());

@@ -12,6 +12,7 @@
 //! in `use_of`.
 
 use super::Seen;
+use tango_core::calls::Stage;
 use tango_core::cargo::ItemKind;
 use tango_core::game::{DAY, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
@@ -79,7 +80,9 @@ fn person(game: &Game, who: usize) -> Card {
         Some(false) => "Keeps an eye on you.",
         None => "",
     };
-    Card { title: p.name.into(), under, now: about(game, who), lines: lines(game, game.pasts.of_person(who), "them"), foot: foot.into() }
+    let friend = p.news.closest().map(|k| format!("Always has something to tell {}.", game.people[k].name));
+    let foot = [foot, friend.as_deref().unwrap_or("")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    Card { title: p.name.into(), under, now: about(game, who), lines: lines(game, game.pasts.of_person(who), "them"), foot }
 }
 
 fn thing(game: &Game, i: usize) -> Card {
@@ -178,6 +181,16 @@ pub fn about(game: &Game, who: usize) -> String {
     if let Some(talk) = p.talk.filter(|t| !t.passing()) {
         return format!("Having a word with {}.", game.people[talk.with].name);
     }
+    if let Some(c) = game.calls.by(who) {
+        let on = game.people[c.on].name;
+        return match (c.stage, c.worried()) {
+            (Stage::Going, true) => format!("Off to see how {on} is."),
+            (Stage::Going, false) => format!("Off to tell {on} something."),
+            (Stage::Knocking, _) => format!("Knocking for {on}."),
+            (Stage::Waiting, _) if c.host.is_none() => format!("Waiting to see if {on} is in."),
+            _ => format!("Calling on {on}."),
+        };
+    }
     if let Some(i) = p.carrying.or(p.after()) {
         let (kind, got) = (game.items[i].kind, p.carrying.is_some());
         return match (kind, got) {
@@ -198,6 +211,7 @@ pub fn about(game: &Game, who: usize) -> String {
         Some(Act::Watch) => "Waiting to see you fly.".into(),
         Some(Act::Soak) if p.act().is_some() => "Warming their feet.".into(),
         Some(Act::Soak) => "Off to put their feet in hot water.".into(),
+        Some(Act::Call) => "Seeing who is at the door.".into(),
         Some(Act::Pace) => "Pacing out how far you flew.".into(),
         Some(Act::Plant) => "Marking where you came down.".into(),
         _ if !p.outdoors() => "Indoors.".into(),
@@ -252,6 +266,7 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
     let (sign, text) = match p.event {
         Event::Mended => (Some(Sign::Mend), format!("{} nailed a board up", by("Somebody"))),
         Event::Broken => (Some(Sign::Break), format!("{} had a board off", by("Something"))),
+        Event::Called => (Some(Sign::Person), format!("{} called round", by("Somebody"))),
         Event::TakenIn { kind } => {
             // Whoever lives there only fetched it in off the step, or off the rack.
             let how = if p.rover() { "brought" } else { "took in" };

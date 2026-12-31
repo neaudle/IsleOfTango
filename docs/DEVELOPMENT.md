@@ -208,8 +208,20 @@ before editing generated registrations.
   telling: with nothing the other has not heard there is a nod or silence, never small talk by dice.
   The last they heard of the rover decides whether it gets a wave or a wide berth
   (`Known::rover`). A new activity needs a `Deed` and an arm in `of` to be talked about.
-  Still to do: people act on little of what they hear.
+  `had_word` keeps who has told whom something and when. The people somebody talks to most are their `closest`.
+  Still to do: beyond going to tell somebody (`calls.rs`) and to see a leap, people act on little of what they hear.
   Check with `cargo test -p tango_core news::`, and see who talks to whom with the `day` example.
+- [`calls.rs`](../crates/tango_core/src/calls.rs) is neighbours calling on one another. `reason` is the only place that
+  decides who goes: a friend or neighbour was hurt, or they have seen something a friend has not heard of. There is no hour for it,
+  no dice, and nobody goes without one. A new reason belongs there and has to come from what that person knows (`Known`).
+  They walk over, knock, and whoever is in comes out on the step, because nothing is drawn indoors. Nobody
+  in means a shrug and home again. They may turn out to have gone for nothing, and that is as it should be.
+  A new thing to do at somebody's door can start from `doorway` and `Stage`.
+  Check with `cargo test -p tango_core calls::`. The `day` example lists every call and whoever is still out after midnight: keep it to a
+  couple of dozen calls a day, or the road turns into a procession.
+  Still to do: the two never go on anywhere together after it, such as to see the thing they talked about; nobody brings
+  anything with them; children do not call; nobody calls on somebody who is out where they can be seen instead of at home;
+  the rover cannot be sent to tell anybody.
 - `pasts.rs` is what has happened to each person and at each house, for the player to find out by looking closer.
   Only people and houses have a past. Nothing follows a thing about, and nothing should. Their own news, lifts and visits
   get in by themselves (`step_pasts`). Anything else at a house wants an `Event` and a call to `Game::at_house`
@@ -246,7 +258,7 @@ before editing generated registrations.
   There were larders here: every house ate through a number of kg, and nearly every grown-up who was out was out to fill it up.
   With them went slates by the doors that all asked for the same fish, a sticker from each house for bringing it, and
   evenings at a neighbour's that only the hungry got. Do not bring back a number that runs down to get people out, or a
-  board of requests. Still to do: evenings with neighbours, for the company; surplus given away face to face; thanks that
+  board of requests. Still to do: evenings with neighbours, for the company (`calls.rs` gets as far as the doorstep); surplus given away face to face; thanks that
   are somebody's own and leave a mark on the rover, for something only that person wanted.
   [`fishing.rs`](../crates/tango_core/src/fishing.rs) is the rod: one `Rod` on a `Resident`, its `Stage`, and where the
   fish at the end of it is. Its bend and the line are worked out from the pull, and `holds_rod` is where the hands go.
@@ -312,7 +324,7 @@ before editing generated registrations.
   light up in the dark while somebody is in (`village::windows`, `homes::LAMPS`), and
   whoever comes in shares what they know with the rest (`news::at_home`). The made-up meals, reading
   and play went because they followed the clock and used nothing. Bring a room back only to show real
-  things being used. Still to do: most people are indoors by day with no reason to come out. A new
+  things being used. Still to do: most people are indoors by day with little reason to come out besides news (`calls.rs`). A new
   roof needs a `Roof` variant, its height in `Home::over` and a shape in `Loft`.
   On foot, a porch blocks only at its rails (`Plots::aside`, `rail_between`).
   Skip `Look::Porch` boxes in walking code. Check with

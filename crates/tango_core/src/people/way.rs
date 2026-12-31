@@ -42,7 +42,8 @@ fn free(world: &World, p: Vec2, room: f32) -> bool {
     })
 }
 
-fn fits(world: &World, p: Vec2, room: f32) -> bool {
+/// Somebody this far round can stand here, on dry ground.
+pub(crate) fn fits(world: &World, p: Vec2, room: f32) -> bool {
     free(world, p, room) && world.dry(p.x, p.y)
 }
 

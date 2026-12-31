@@ -143,6 +143,32 @@ pub(super) fn face(p: &Resident) -> Vec3 {
     p.pos + Vec3::Y * p.build.height * (0.92 - 0.3 * p.crouch)
 }
 
+/// These two begin on this, or nod. They have nothing more to say to one another until `rest`
+/// after the end of it, island seconds. The end is what comes back.
+fn open(people: &mut [Resident], i: usize, k: usize, tale: Option<News>, mine: bool, rest: f64, clock: f64) -> f64 {
+    // The one who comes first in the list keeps count for both.
+    let (i, k, mine) = if i < k { (i, k, mine) } else { (k, i, !mine) };
+    let talk = Talk { with: k, t: 0.0, tale, mine };
+    let ends = clock + talk.lasts() as f64 * crate::game::TIME_RATE;
+    people[i].spoke.retain(|&(w, t)| w != k && t > clock);
+    people[i].spoke.push((k, ends + rest));
+    people[i].talk = Some(talk);
+    people[k].talk = Some(Talk { with: i, mine: !mine, ..talk });
+    ends
+}
+
+/// Somebody has come on purpose to say this, or to hear it, whether or not it turns out
+/// to be news to the other.
+pub(crate) fn begin(people: &mut [Resident], teller: usize, to: usize, tale: News, clock: f64) {
+    open(people, teller, to, Some(tale), true, BREATH, clock);
+}
+
+/// Whether either of them has anything left to tell the other.
+pub(crate) fn more(people: &[Resident], i: usize, k: usize, clock: f64) -> bool {
+    let (a, b) = (&people[i], &people[k]);
+    news::tell(i, a, k, b, clock).is_some() || news::tell(k, b, i, a, clock).is_some()
+}
+
 /// Carry on the conversations of everybody whose turn it is, and let new
 /// ones start.
 pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
@@ -162,6 +188,8 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
             if let Some(tale) = talk.tale.filter(|_| ok) {
                 let to = if talk.mine { k } else { i };
                 people[to].news.learn(tale);
+                people[i].news.had_word(k, clock);
+                people[k].news.had_word(i, clock);
             }
             // Whichever of them comes first in the list sees it out for both.
             for (a, b) in [(i, k), (k, i)] {
@@ -204,13 +232,7 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
         if passing && settled {
             continue;
         }
-        let talk = Talk { with: k, t: 0.0, tale, mine };
-        let ends = clock + talk.lasts() as f64 * crate::game::TIME_RATE;
-        let until = ends + if some.is_some() { BREATH } else { NODDED };
-        people[i].spoke.retain(|&(w, t)| w != k && t > clock);
-        people[i].spoke.push((k, until));
-        people[i].talk = Some(talk);
-        people[k].talk = Some(Talk { with: i, mine: !mine, ..talk });
+        let ends = open(people, i, k, tale, mine, if some.is_some() { BREATH } else { NODDED }, clock);
         if !passing {
             for who in [i, k] {
                 if !staying(&people[who]) {

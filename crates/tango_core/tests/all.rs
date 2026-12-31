@@ -14,6 +14,7 @@ mod atlas;
 mod balance;
 mod berries;
 mod bump;
+mod calls;
 mod canopy;
 mod cargo;
 mod chompy;

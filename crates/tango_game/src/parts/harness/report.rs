@@ -33,11 +33,25 @@ const SECTIONS: &[(&str, Section)] = &[
     ("supper", supper),
     ("berries", berries),
     ("simmer", simmer),
+    ("calls", calls),
     ("sky", sky),
     ("cinema", cinema),
     ("map", map),
     ("look", look),
 ];
+
+/// Who is going round to whose house, what about, and how far that has got.
+fn calls(play: &Play) -> Value {
+    let game = &play.game;
+    let name = |i: usize| game.people[i].name;
+    let one = |c: &tango_core::calls::Call| {
+        json!({
+            "who": name(c.who), "on": name(c.on), "house": game.house_name(c.house), "about": format!("{:?} {}", c.tale.deed, name(c.tale.who)),
+            "stage": format!("{:?}", c.stage), "host": c.host.map(name), "position": game.people[c.who].pos.to_array(),
+        })
+    };
+    game.calls.all.iter().map(one).collect()
+}
 
 /// What the glass says about whatever is being looked at.
 fn look(play: &Play) -> Value {

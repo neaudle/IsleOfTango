@@ -726,6 +726,14 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             pole = Vec3::new(sf * 0.2, -1.0, 0.6);
             grip = Grip::new(inwards.lerp(Vec3::Y, shrug), 0.5 - 0.4 * shrug);
             hang.lerp(shoulder + Vec3::new(sf * 0.2 * h, -0.05 * h, -0.12 * h), shrug)
+        } else if act == Some(Act::Knock) && s > 0 {
+            // Three raps and a listen, with the back of a loose fist.
+            let beat = (t * 1.15).fract() * 4.0;
+            let rap = if beat < 3.0 { (beat.fract() * PI).sin().powi(2) } else { 0.0 };
+            pole = Vec3::new(0.7, -0.9, 0.2);
+            grip = Grip::new(Vec3::new(-0.35, 0.0, 1.0), 1.5);
+            manner = GRASP;
+            shoulder + Vec3::new(-0.03, 0.0, -0.2 - 0.06 * rap) * h
         } else if let (Some(at), true) = (p.points(), s > 0) {
             // Over there, it was.
             let mut way = (to_local * (at - now.pos)).with_y(0.0).normalize_or(Vec3::NEG_Z);

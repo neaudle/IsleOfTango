@@ -57,8 +57,18 @@ impl Deed {
     }
 
     /// Only worth hearing from whoever did it.
-    fn small(self) -> bool {
+    pub(crate) fn small(self) -> bool {
         matches!(self, Deed::Brought | Deed::Celebrated)
+    }
+
+    /// Anybody who hears of it would want to know how they are.
+    pub(crate) fn hurts(self) -> bool {
+        matches!(self, Deed::Knocked | Deed::Broken)
+    }
+
+    /// Worth going round with even if it happened to somebody else.
+    pub(crate) fn big(self) -> bool {
+        self.hurts() || matches!(self, Deed::Rescued | Deed::Helped | Deed::Flew | Deed::Soaked)
     }
 
     /// What it says of the rover, if anything: for it, or against.
@@ -95,8 +105,21 @@ pub struct Known {
     /// The longest they have seen the rover fly, m.
     #[serde(default)]
     pub(super) flown: f32,
+    /// Everybody they have ever stopped for a proper word with.
+    #[serde(default)]
+    words: Vec<Words>,
     /// They think well of the rover, and have not had the chance to show it.
     owes: bool,
+}
+
+/// How much two people have had to say to one another.
+#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Words {
+    with: usize,
+    times: u32,
+    /// Island seconds.
+    last: f64,
 }
 
 /// How far off anybody sees what somebody else is up to, m.
@@ -106,6 +129,8 @@ const AGAIN: f64 = 3.0 * 3600.0;
 /// Older than this it is not worth bringing up, and then it is forgotten.
 const STALE: f64 = 24.0 * 3600.0;
 const FORGOTTEN: f64 = 72.0 * 3600.0;
+/// As many words as this with somebody, and they are a friend.
+const CLOSE: u32 = 4;
 /// How much anybody keeps in their head.
 const MOST: usize = 10;
 
@@ -117,7 +142,35 @@ impl Known {
     /// To the people there are since the game changed. Nobody talks of somebody who is not here.
     pub(crate) fn follow(&mut self, to: &crate::game::save::since::Moves) {
         self.all = self.all.iter().filter_map(|n| Some(News { who: to.person(n.who)?, ..*n })).collect();
+        self.words = self.words.iter().filter_map(|w| Some(Words { with: to.person(w.with)?, ..*w })).collect();
         self.now = None;
+    }
+
+    pub(super) fn had_word(&mut self, with: usize, clock: f64) {
+        match self.words.iter_mut().find(|w| w.with == with) {
+            Some(w) => (w.times, w.last) = (w.times + 1, clock),
+            None => self.words.push(Words { with, times: 1, last: clock }),
+        }
+    }
+
+    /// How many times they have had a proper word with this one.
+    pub fn words(&self, with: usize) -> u32 {
+        self.words.iter().find(|w| w.with == with).map_or(0, |w| w.times)
+    }
+
+    /// And when the last of them was, island seconds.
+    pub fn last_word(&self, with: usize) -> Option<f64> {
+        self.words.iter().find(|w| w.with == with).map(|w| w.last)
+    }
+
+    /// Who they have had the most to say to, once it is often enough to mean anything.
+    pub fn closest(&self) -> Option<usize> {
+        self.words.iter().filter(|w| w.times >= CLOSE).max_by_key(|w| w.times).map(|w| w.with)
+    }
+
+    /// Let them know of something (tools and tests, not play).
+    pub fn put_about(&mut self, n: News) {
+        self.learn(n);
     }
 
     fn has(&self, n: &News) -> bool {

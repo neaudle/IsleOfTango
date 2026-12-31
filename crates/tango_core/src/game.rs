@@ -87,6 +87,9 @@ pub struct Game<W = Arc<World>> {
     /// How far the hot water gets, and who has their feet in it.
     #[serde(default)]
     pub simmer: crate::simmer::Simmer,
+    /// Who is on the way to a neighbour's, or at the door.
+    #[serde(default)]
+    pub calls: crate::calls::Calls,
     /// What has happened to everybody and at every house.
     #[serde(default)]
     pub pasts: crate::pasts::Pasts,
@@ -137,6 +140,7 @@ impl Game {
             supper: crate::supper::Supper::new(&world, &people),
             berries: Default::default(),
             simmer: crate::simmer::Simmer::new(&world),
+            calls: Default::default(),
             pasts: Default::default(),
             people,
             over: 0.0,

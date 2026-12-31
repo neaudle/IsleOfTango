@@ -8,6 +8,7 @@
 //! `cargo run -p tango_core --example day [NAME]` follows one of them.
 
 use std::collections::BTreeMap;
+use tango_core::calls::Stage;
 use tango_core::game::Game;
 use tango_core::glam::Vec2;
 use tango_core::people::Doing;
@@ -23,6 +24,7 @@ fn main() {
     let mut talks: BTreeMap<(&str, &str), (u32, u32)> = BTreeMap::new();
     let mut last = vec![(None, Doing::Indoors); n];
     let mut still = vec![(Vec2::ZERO, 0.0f32); n];
+    let mut calls = BTreeMap::new();
     let dt = 1.0 / 20.0;
     while game.clock < 28.0 * 3600.0 {
         game.tick(&Default::default(), dt);
@@ -47,9 +49,22 @@ fn main() {
                 }
             }
         }
+        for c in &game.calls.all {
+            let name = |i: usize| game.people[i].name;
+            let stage = (c.stage, c.host);
+            if calls.insert((c.who, c.on), stage) != Some(stage) && matches!(c.stage, Stage::Going | Stage::Talking) {
+                let what = if c.stage == Stage::Going { "sets out for" } else { "is let in to talk to" };
+                println!("{at} {} {what} {} about {:?} of {}", name(c.who), name(c.host.unwrap_or(c.on)), c.tale.deed, name(c.tale.who));
+            }
+        }
         if (game.clock / 3600.0) as u32 != hour {
             hour = (game.clock / 3600.0) as u32;
-            println!("{hour:02}:00  out: {:2}", game.people.iter().filter(|p| p.outdoors()).count());
+            let out: Vec<_> = game.people.iter().filter(|p| p.outdoors()).collect();
+            println!("{hour:02}:00  out: {:2}", out.len());
+            // The last of them ought to be on the way home.
+            for p in out.iter().filter(|_| hour >= 24) {
+                println!("       {} {:?} at {}, bound for {:?}, home at {}", p.name, p.doing, p.at(), p.bound_for(), p.door);
+            }
         }
     }
     for ((a, b), (passed, stopped)) in talks {
