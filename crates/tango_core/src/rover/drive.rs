@@ -27,7 +27,7 @@ const RACK: f32 = 7.0;
 fn bites(surface: Surface) -> f32 {
     match surface {
         Surface::Asphalt | Surface::Deck | Surface::Rock => 0.13,
-        Surface::Sand | Surface::Mud | Surface::Snow => 0.24,
+        s if s.packs() => 0.24,
         _ => 0.19,
     }
 }
@@ -85,6 +85,8 @@ struct Footing {
     /// What wheels have made of this ground before: how much of its hold and
     /// of its drag it has next to the same ground untouched.
     trod: (f32, f32),
+    /// Thickness of the loose layer still to be packed down, m.
+    loose: f32,
     /// The top of the loose layer there.
     top: f32,
     /// How far the strut is pushed up, and how much further it would have to be.
@@ -200,6 +202,12 @@ impl Rover {
             },
             on_thing: on.is_some(),
             trod: if on.is_some() { (1.0, 1.0) } else { (trod.0 * worn.0, trod.1 * worn.1) },
+            // Treat submerged sand as firm, like the bed beyond it.
+            loose: if on.is_none() && ground.water.is_none() && ground.surface.packs() {
+                ground.height - ground.hard
+            } else {
+                0.0
+            },
             top: if on.is_some() { at.y } else { ground.height },
             comp,
             beyond: squeeze - comp,
@@ -367,9 +375,14 @@ impl Rover {
                 });
             }
 
-            // Soft ground has to be pushed aside, whoever is doing the pushing.
+            // Only the loose layer has to be packed down. In a rut, the
+            // difference between a fat tyre and a narrow one dwindles.
+            // Allow for the patch spreading under load, and limit the extra
+            // drag to leave some pull for getting out of mud.
+            let loose = (foot.loose / 0.05).clamp(0.0, 1.0);
+            let packing = 1.0 + loose * (spec.pressure(load).sqrt().clamp(0.6, 1.3) - 1.0);
             let roll = load * foot.surface.rolling() * (1.0 + heavy * wet) * foot.trod.1 * 0.8;
-            f.x -= roll * (v_along / 0.25).clamp(-1.0, 1.0);
+            f.x -= roll * packing * (v_along / 0.25).clamp(-1.0, 1.0);
             sum.push(r, n * load + along * f.x + across * f.y);
             w.spin = turning / spec.wheel_radius;
             w.angle = (w.angle + w.spin * dt) % std::f32::consts::TAU;

@@ -7,7 +7,7 @@
 
 use super::{Game, STEP};
 use crate::marks::{Maker, Marks, Pass};
-use crate::rover::Rover;
+use crate::rover::{Rover, RoverSpec};
 use crate::world::{Surface, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
@@ -19,8 +19,6 @@ const BEHIND: f32 = 0.09;
 const STANDS: f32 = 0.03;
 /// Further than this between two looks is not travel: it was carried, m.
 const CARRIED: f32 = 0.6;
-/// What a wheel of an empty cooler carries, N.
-const EMPTY: f32 = 64.0;
 
 /// Where each thing that marks the ground last did.
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -86,10 +84,16 @@ fn wheels(marks: &Marks, rover: &Rover, last: &mut [Option<Vec2>], digging: &mut
             continue;
         };
         let half = rover.spec.tyre_half;
-        let weight = (w.load / EMPTY).clamp(0.3, 2.5);
+        // A loose layer packs under pressure. On firmer paths the
+        // wheel scuffs the surface in proportion to the load alone.
+        let pressure = if w.surface.packs() {
+            rover.spec.pressure(w.load)
+        } else {
+            (w.load / RoverSpec::STOCK_LOAD).clamp(0.3, 2.5)
+        };
         // A wheel that spins or slides digs, however little it gets anywhere.
         if w.slip > 0.4 {
-            *digging += w.slip.min(5.0) * 0.16 * weight * dt;
+            *digging += w.slip.min(5.0) * 0.16 * pressure * dt;
             if *digging > 0.03 {
                 let way = rover.forward().xz().normalize_or(Vec2::Y);
                 marks.dab(at, way, Vec2::new(half, 0.09), std::mem::take(digging), 1.0);
@@ -102,7 +106,7 @@ fn wheels(marks: &Marks, rover: &Rover, last: &mut [Option<Vec2>], digging: &mut
         if way.length() < STANDS && (w.spin * rover.spec.wheel_radius).abs() < STANDS {
             continue;
         }
-        rut(marks, last, at - way.normalize_or_zero() * BEHIND, half, (gain * weight).min(0.8), most, pass);
+        rut(marks, last, at - way.normalize_or_zero() * BEHIND, half, (gain * pressure).min(0.8), most, pass);
     }
 }
 
