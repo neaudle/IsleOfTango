@@ -138,15 +138,65 @@ fn they_only_know_of_what_they_have_seen() {
 
     // With one in the next street it is another matter.
     let (mut game, ..) = short("Greta");
-    let at = (0..32).map(|k| by + Vec2::from_angle(k as f32 * 0.4) * 45.0).find(|p| game.world.dry(p.x, p.y) && game.world.slope_at(p.x, p.y) < 0.2).unwrap();
-    let y = game.world.height(at.x, at.y) + 0.05;
-    game.items[board].stand(at.extend(y).xzy(), Default::default());
+    let at = next_street(&mut game, board, by);
     wait(&mut game, 2.0);
     call_by(&mut game, who);
     assert!(until(&mut game, 30.0, |g| g.asking.now.is_some_and(|a| a.telling)));
     let asks = game.asking.now.unwrap().who;
     let seen = game.people[asks].plea.unwrap().seen.expect("they walk past it every day");
     assert!(seen.xz().distance(at) < 2.0, "{seen} for {at}");
+}
+
+fn next_street(game: &mut Game, board: usize, by: Vec2) -> Vec2 {
+    let at = (0..32).map(|k| by + Vec2::from_angle(k as f32 * 0.4) * 45.0).find(|p| game.world.dry(p.x, p.y) && game.world.slope_at(p.x, p.y) < 0.2).unwrap();
+    let y = game.world.height(at.x, at.y) + 0.05;
+    game.items[board].stand(at.extend(y).xzy(), Default::default());
+    at
+}
+
+/// Force an update while the rover is away. Even the old gesture is unreadable.
+fn updated(game: &Game) -> Game {
+    use crate::save::{body, reopen, sealed};
+    let saved = tango_core::game::save::snapshot(game).unwrap();
+    let old = body(&saved).replace("asking:(now:None", "asking:(now:Some(Waving)");
+    let (mut game, exact) = reopen(&sealed(&old)).unwrap();
+    assert!(!exact && game.asking.now.is_none());
+    // Restore the same quiet morning as in short().
+    game.swing.hung = None;
+    game.sitting.places.iter_mut().for_each(|p| p.seats.clear());
+    game.force_sky(Some(Sky::FAIR));
+    game
+}
+
+#[test]
+fn the_household_remembers_sending_us_for_a_board_after_an_update() {
+    let (mut game, who, board, hole) = short("Greta");
+    call_by(&mut game, who);
+    assert!(until(&mut game, 30.0, |g| g.asking.now.is_some_and(|a| a.telling)));
+    assert!(until(&mut game, 14.0, |g| g.asking.now.is_none()));
+    let mut game = updated(&game);
+    assert!(!until(&mut game, 30.0, |g| g.asking.now.is_some_and(|a| g.people[a.who].house == g.people[who].house)));
+
+    // The gate is beyond the distance at which an unsolicited board would be taken.
+    let rack = on_rack(&game.rover, game.items[board].half);
+    assert!((6.0..16.0).contains(&rack.distance(hole)));
+    game.items[board].stand(rack, game.rover.rot);
+    assert!(until(&mut game, 120.0, |g| g.siding.open().count() == 0));
+}
+
+#[test]
+fn after_an_update_they_still_point_where_the_board_used_to_be() {
+    let (mut game, who, board, _) = short("Greta");
+    let away = game.items[board].pos;
+    let by = game.waits_at(game.people[who].house.unwrap());
+    let at = next_street(&mut game, board, by);
+    wait(&mut game, 2.0);
+    game.items[board].stand(away, Default::default());
+    let mut game = updated(&game);
+    call_by(&mut game, who);
+    assert!(until(&mut game, 40.0, |g| g.people.iter().any(|p| {
+        p.beat() == Some(Beat::Seen) && p.points().is_some_and(|seen| seen.xz().distance(at) < 2.0)
+    })));
 }
 
 #[test]

@@ -117,6 +117,7 @@ struct Saved<'a> {
     pasts: Piece<'a>,
     outings: Piece<'a>,
     paint: Piece<'a>,
+    asking: Piece<'a>,
 }
 
 /// Where a machine is stood.
@@ -299,6 +300,9 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     }
     if let Some(paint) = saved.paint.read() {
         game.paint.follow(paint, &moves);
+    }
+    if let Some(memories) = saved.asking.read() {
+        game.asking.follow(memories, &moves, game.clock);
     }
     for (was, piece) in saved.people.iter().enumerate() {
         if let (Some(i), Some(mut mind)) = (moves.person(was), piece.read::<Knowing>()) {

@@ -111,7 +111,33 @@ pub struct Asking {
     pub(crate) up: HeldUp,
 }
 
+/// Read memories independently of the gesture or cargo being shown in an old save.
+/// Requests belong to the repair site. Sightings belong to an observer and a
+/// particular object, and can be out of date even when both still exist.
+#[derive(serde::Deserialize)]
+pub(crate) struct Memories {
+    #[serde(default, deserialize_with = "crate::game::save::since::legible")]
+    asked: Vec<Asked>,
+    #[serde(default, deserialize_with = "crate::game::save::since::legible")]
+    sights: Vec<Sight>,
+    #[serde(default)]
+    begun: bool,
+}
+
 impl Asking {
+    pub(crate) fn follow(&mut self, was: Memories, moves: &crate::game::save::since::Moves, clock: f64) {
+        self.asked = was.asked.into_iter()
+            .filter(|a| a.goes.is_finite() && a.until.is_finite() && a.until > clock)
+            .collect();
+        self.sights = was.sights.into_iter().filter_map(|s| {
+            let who = moves.person(s.who)?;
+            let item = moves.item(s.item)?;
+            s.at.is_finite().then_some(Sight { who, item, at: s.at })
+        }).collect();
+        // Repeating the initial survey would reveal things moved while nobody watched.
+        self.begun = was.begun;
+    }
+
     /// Whether the driver was shown what is wanted here before having one. What was on the rack
     /// already is only the driver's to give.
     pub(crate) fn sent_for(&self, goes: Vec3) -> bool {

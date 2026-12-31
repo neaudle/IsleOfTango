@@ -72,11 +72,11 @@ fn damaged_save_is_rejected_before_loading() {
 }
 
 /// This body under a header of its own, as some other build would have left it.
-fn sealed(body: &str) -> String {
+pub(super) fn sealed(body: &str) -> String {
     format!("Tango island 12\n{:08x}\n{body}", crc32fast::hash(body.as_bytes()))
 }
 
-fn body(saved: &str) -> &str {
+pub(super) fn body(saved: &str) -> &str {
     saved.splitn(3, '\n').nth(2).unwrap()
 }
 
