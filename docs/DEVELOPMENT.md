@@ -525,6 +525,12 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   `shore`, `blocks` that slid down and lean back at the cliff, and a `ledge` left up the wall. What stands on it (the
   towers) are lava `Flow`s. The rain would wash a ledge away, so `Slump::young` keeps it off. A few metres of height on
   one point of `CLIMB` decide whether road tyres get up the Gangway: check with `cargo test -p tango_core tumble::`.
+- `island/stitch.rs` is the wall right across that island's moors, the lakes on either side of it and the burn out of them.
+  `world/dyke.rs` is the shape of such a wall. It says how far it stands above the ground, not how high, and goes on
+  after the roads and the river, so neither lays it back: leave a gap in the `run`s wherever a road goes through. The burn
+  cuts its own (Needle's Eye). Rock is lumpy where the land is steep, but not in running water (`left` in `World::detail`).
+  The Eye takes bush tyres up and anything down, and a metre more of fall in it stops them all: check with
+  `cargo test -p tango_core stitch::`.
 - `island/moor.rs` is Hagg End, the hamlet along the Lagoon Road there: its lots, lane, green, people and what
   they own. Houses there are `Walls::Stone` under a `Roof::Turf`. Children keep to the green on their own
   shore, and visits and errands stop at the water. Check with `cargo test -p tango_core moor::`.

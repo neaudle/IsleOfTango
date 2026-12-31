@@ -5,7 +5,7 @@
 //! What stands on the island that nobody built. Which plants come up where
 //! is for `World::habitat` to say. This only puts them there.
 
-use super::{clear_of_things, latch, mantel, pocket, tumble};
+use super::{clear_of_things, latch, mantel, pocket, stitch, tumble};
 use crate::noise::{fbm, mix, smoothstep};
 use crate::world::cover::Habitat;
 use crate::world::{Growth, Look, Obstacle, Surface, Tuft, WORLD_D, WORLD_W, World};
@@ -47,6 +47,9 @@ pub fn wild(world: &World) -> Vec<Obstacle> {
         let Some((height, surface)) = room_for(world, Vec2::new(x, z), 3.2) else { return };
         let (yaw, tint) = (r(92) * TAU, (r(93) * 255.0) as u8);
         if rock {
+            if on_a_crest(world, Vec2::new(x, z)) {
+                return;
+            }
             // Mostly stones a wheel can find; now and then a real boulder.
             let s = (0.16 + 1.5 * r(88).powi(4)) * (1.0 + 0.5 * smoothstep(0.5, 0.9, slope));
             let half = Vec3::new(s * (0.8 + 0.5 * r(89)), s * (0.5 + 0.4 * r(90)), s * (0.8 + 0.5 * r(91)));
@@ -79,6 +82,16 @@ pub fn wild(world: &World) -> Vec<Obstacle> {
     all
 }
 
+/// Whether the land falls away on both sides of here. A loose stone would
+/// have rolled off, and from far away, where the ground is drawn too coarsely
+/// to come to so thin a top, it would hang in the sky.
+fn on_a_crest(world: &World, at: Vec2) -> bool {
+    let top = world.landform(at.x, at.y) - 3.0;
+    [Vec2::X, Vec2::Y, Vec2::new(0.7, 0.7), Vec2::new(0.7, -0.7)].into_iter().any(|way| {
+        [at + way * 22.0, at - way * 22.0].into_iter().all(|p| world.landform(p.x, p.y) < top)
+    })
+}
+
 /// One spot in every `step` by `step` square of the world, somewhere in it,
 /// with numbers of its own to go by. No spot knows about any other, so
 /// they are shared out and then put back in order.
@@ -103,7 +116,7 @@ fn strew(world: &World, step: f32, salts: u32, at: impl Fn(f32, f32, &dyn Fn(u32
 /// How high the ground is and what it is, if something solid may stand
 /// there without being in anybody's way.
 fn room_for(world: &World, at: Vec2, verge: f32) -> Option<(f32, Surface)> {
-    if !world.off_road(at.x, at.y, verge) || world.settled(at) || latch::threads(at) || pocket::threads(at) || tumble::threads(at) || mantel::threads(at) || world.places.iter().any(|p| p.pos.distance(at) < p.radius + 6.0) {
+    if !world.off_road(at.x, at.y, verge) || world.settled(at) || latch::threads(at) || pocket::threads(at) || tumble::threads(at) || mantel::threads(at) || stitch::threads(at) || world.places.iter().any(|p| p.pos.distance(at) < p.radius + 6.0) {
         return None;
     }
     let g = world.ground(at.x, at.y);

@@ -22,6 +22,7 @@
 //! On the beach by the Jetty somebody keeps a boat (`slip`).
 //! Over the sound to the south is the other island (`sound`), and the few houses on it (`moor`).
 //! Part of the cliffs on the ocean side of that has come down (`tumble`).
+//! A wall of rock goes right across its moors, with small lakes on either side (`stitch`).
 
 mod brambles;
 mod gannet;
@@ -44,6 +45,7 @@ pub mod plans;
 pub mod pocket;
 pub mod sound;
 pub mod spill;
+pub mod stitch;
 mod stock;
 pub mod teacups;
 pub mod tumble;
@@ -168,6 +170,7 @@ pub fn layout() -> Layout {
         flows: Vec::new(),
         cinders: Vec::new(),
         dunes: Vec::new(),
+        dykes: Vec::new(),
         river: [spill::stream()].into_iter().chain(mantel::streams()).collect(),
         bumps: bumps.into_iter().chain(lamp::bumps()).chain(hush::bumps()).collect(),
         roads: roads().into_iter().chain(simmer::roads()).chain(slip::roads()).chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).chain(whaleback::roads()).chain(hush::roads()).collect(),
@@ -181,6 +184,7 @@ pub fn layout() -> Layout {
     pocket::connect(&mut layout);
     sound::connect(&mut layout);
     gannet::connect(&mut layout);
+    stitch::connect(&mut layout);
     tumble::connect(&mut layout);
     teacups::connect(&mut layout);
     mantel::connect(&mut layout);
@@ -569,6 +573,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(mantel::SEATS)
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
+    .chain(stitch::SEATS)
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -701,6 +706,9 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2556.0, 3812.0, &[sound::BRINK, sound::SLAP, sound::LANDING]),
         (2236.0, 3890.0, &[sound::SLAP, sound::OCEAN_SIDE, sound::GANNET_END, sound::LANDING]),
         (1648.0, 4220.0, &[gannet::ROOST, sound::LANDING]),
+        // Both ends of the Peat Road.
+        (1850.0, 3972.0, &[stitch::GLASSES, stitch::STITCH, gannet::ROOST, sound::GANNET_END]),
+        (1928.0, 4584.0, &[stitch::STITCH, stitch::GLASSES, gannet::ROOST, sound::GANNET_END]),
         // Where the Slap Track comes out on the sand.
         (2308.0, 4870.0, &[tumble::LAP, sound::SLAP]),
     ];

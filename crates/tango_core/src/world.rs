@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod cover;
 pub mod dunes;
+pub mod dyke;
 pub mod halls;
 pub mod heap;
 mod landform;
@@ -448,6 +449,8 @@ pub struct Layout {
     pub cinders: Vec<Cinders>,
     /// And what the wind has heaped up since that.
     pub dunes: Vec<dunes::Dunes>,
+    /// Walls of rock that stand on the finished land.
+    pub dykes: Vec<dyke::Dyke>,
     /// Every stream, from its top to its bottom. One that goes under a road is two.
     pub river: Vec<Vec<river::Bend>>,
     /// Kept and drained ground round a settlement: centre, radius.
@@ -581,6 +584,8 @@ impl World {
         // A hill that came up or down to meet a road may have taken the river's banks with it.
         let river = world.river.clone();
         river.settle(&mut Arc::make_mut(&mut world.base)[..], &world.lakes);
+        // After the roads, which would have laid them back, and before anything asks how steep it is.
+        dyke::stand(&mut Arc::make_mut(&mut world.base)[..], &mut Arc::make_mut(&mut world.crust)[..], &layout.dykes, seed);
         let mut slope = vec![0.0f32; GW * GD];
         for iz in 1..GD - 1 {
             for ix in 1..GW - 1 {
@@ -1187,11 +1192,13 @@ impl World {
         let mut d = 0.0;
         if blend < 1.0 {
             let slope = self.slope_at(x, z);
-            let rough = 0.035 + 0.13 * smoothstep(0.45, 1.0, slope);
+            // Running water has worn its bed smooth, however steep the rock on either side.
+            let left = core.river.as_ref().map_or(1.0, |r| smoothstep(r.half, r.half + river::SPILLS, r.off));
+            let rough = 0.035 + 0.13 * smoothstep(0.45, 1.0, slope) * left;
             let wild = noise(x / 1.4, z / 1.4, s ^ 41) * rough + noise(x / 4.7, z / 4.7, s ^ 42) * rough * 1.8;
             d += wild * (1.0 - blend);
             // Rock stands a little out of the turf, in ledges.
-            let stone = self.stone(x, z, core);
+            let stone = self.stone(x, z, core) * left;
             if stone > 0.0 {
                 d += stone * (0.07 + 0.05 * smoothstep(-0.1, 0.1, noise(x / 2.3, z / 1.6, s ^ 49)));
                 // Lava set in lumps and ropes, a wheel high at the worst.
