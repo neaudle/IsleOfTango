@@ -104,7 +104,7 @@ macro_rules! checkpoint_fields {
 checkpoint_fields! {
     kickabouts, otters, leaps, tracks, umbrellas, canopy, lit, rover, arm, trailer,
     items, people, clock, atlas, body, chores, works_timer, lamplight, siding,
-    supper, berries, sitting, swing, calls, asking, boats, makings, pasts, weather, sky, carry,
+    supper, berries, sitting, swing, asking, boats, makings, pasts, weather, sky, carry,
     survey_timer, over, bogged,
     outings, paint,
 }

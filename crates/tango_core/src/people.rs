@@ -73,10 +73,6 @@ pub enum Act {
     Pace,
     /// There, down on their haunches with a stake.
     Plant,
-    /// At somebody's door, knocking (see `calls`).
-    Knock,
-    /// On the step or the path below it, for a word with whoever is on the other.
-    Call,
     /// Sat round the hot bath with their feet in (see `sitting`).
     Soak,
     /// Beside the swing or in front of it, waiting for a go (see `swing`).

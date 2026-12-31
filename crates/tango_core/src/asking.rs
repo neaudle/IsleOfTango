@@ -57,6 +57,8 @@ pub(crate) const LOCAL: f32 = 320.0;
 /// go to see that it is not there now.
 const SEES: f32 = 30.0;
 const CHECKS: f32 = 10.0;
+/// Room for the broadest of them, m.
+const BROAD: f32 = 0.4;
 /// They know what lies this near their own door when the island begins, m.
 const ROUND_HOME: f32 = 170.0;
 /// As many things as anybody bears in mind.
@@ -352,6 +354,19 @@ impl Game {
         let Some((_, who, lack, brought)) = best else { return };
         let seen = self.recalls(who, &lack);
         self.goes_over(who, Plea { what: lack.what, goes: lack.goes, seen, brought, shown: None }, None);
+    }
+
+    /// Down on the steps of this house or the path at the foot of them, where there is room to stand.
+    pub fn waits_at(&self, house: usize) -> Vec2 {
+        let ob = &self.world.obstacles[house];
+        let step = crate::homes::doorstep(ob);
+        let out = ob.dir_to_world(Vec3::Z).xz();
+        let gate = self.world.plot_of(ob).map_or(1.7, |p| p.gate().distance(step));
+        let side = Vec2::new(-out.y, out.x);
+        let back = gate.clamp(1.6, 1.95);
+        // Something may be standing just there.
+        let spots = [(back, 0.0), (1.5, 0.0), (1.5, 0.5), (1.5, -0.5), (back, 0.8), (back, -0.8), (1.25, 0.0)].map(|(far, aside)| step + out * far + side * aside);
+        spots.into_iter().find(|&p| crate::people::has_room(&self.world, p, BROAD)).unwrap_or(spots[0])
     }
 
     /// Out to the rover, or stopped on their way, to tell it that with their hands.

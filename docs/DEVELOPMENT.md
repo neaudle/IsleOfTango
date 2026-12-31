@@ -195,18 +195,10 @@ before editing generated registrations.
   The last they heard of the rover decides whether it gets a wave or a wide berth
   (`Known::rover`). Activity news is represented by `Deed` and mapped in `of`.
   `had_word` keeps who has told whom something and when. The people somebody talks to most are their `closest`.
-  Beyond going to tell somebody (`calls.rs`) and to see a leap, people act on little of what they hear.
+  Hearsay takes people to a leap, a view, the swing, the bath and the table, and to little else.
   Check with `cargo test -p tango_core news::`, and see who talks to whom with the `day` example.
-- [`calls.rs`](../crates/tango_core/src/calls.rs) is neighbours calling on one another. `reason` is the only place that
-  decides who goes: a friend or neighbour was hurt, or they have seen something a friend has not heard of. Fish are for telling whoever they meet (`Deed::small`): most calls used to be
-  about one. There is no hour for it,
-  no dice, and nobody goes without one.
-  They walk over, knock, and whoever is in comes out on the step, because nothing is drawn indoors. Nobody
-  in means a shrug and home again. They may turn out to have gone for nothing.
-  Check with `cargo test -p tango_core calls::`. The `day` example lists every call and whoever is still out after midnight.
-  The two never go on anywhere together after it, such as to see the thing they talked about; nobody brings
-  anything with them; children do not call; nobody calls on somebody who is out where they can be seen instead of at home;
-  the rover cannot be sent to tell anybody.
+- Neighbours used to walk over and knock to pass on news, and that was taken out: of 45 visits in one island day 44 were about
+  a go on the swing or a soak, half found nobody in, and nothing came of any of them. Nobody goes to see somebody who was hurt now.
 - [`asking.rs`](../crates/tango_core/src/asking.rs) is people stopping the rover to ask for something. `lacks` is the only place
   that says what: a board for a wall or a boat with none within reach, or a football gone from its green. Whoever
   wants it and notices the rover comes out and waves. If it stops they show with their hands what they want, where it
@@ -305,8 +297,8 @@ before editing generated registrations.
   The boat cannot be inspected more closely, and the oars and engine have no sound.
 - [`crossing.rs`](../crates/tango_core/src/crossing.rs) is that boat going over the sound, which is the only way anybody or
   anything they know gets from one island to the other. It takes an engine (`ItemKind::Engine`), which lies over the sand at the far
-  end of the Strand until a rover brings it. Then every day or so, in light and weather that lets them, whoever has the boat goes over, calls
-  on somebody and comes back, or stays the night. `offer_seat` finds one more to go along: `longing` is why anybody would.
+  end of the Strand until a rover brings it. Then every day or so, in light and weather that lets them, whoever has the boat goes over
+  to somebody's house and comes back, or stays the night. `offer_seat` finds one more to go along: `longing` is why anybody would.
   Where it lands and the turns on the way are a `Landfall` in `island/slip.rs`.
   `sea.wgsl` draws the wake of any boat that is moving.
 - [`people/guest.rs`](../crates/tango_core/src/people/guest.rs) is staying with somebody. A guest's `door` and `house` are their host's
@@ -353,7 +345,7 @@ before editing generated registrations.
   simulated or drawn indoors: a resident who is `Doing::Indoors` is out of sight. The windows
   light up in the dark while somebody is in (`village::windows`, `homes::LAMPS`), and
   whoever comes in shares what they know with the rest (`news::at_home`). The made-up meals, reading
-  and play went because they followed the clock and used nothing. Most people are indoors by day with little reason to come out besides news (`calls.rs`). Roofs use `Roof` variants, height in `Home::over` and shapes in `Loft`.
+  and play went because they followed the clock and used nothing. Most people are indoors by day with little reason to come out. Roofs use `Roof` variants, height in `Home::over` and shapes in `Loft`.
   On foot, a porch blocks only at its rails (`Plots::aside`, `rail_between`).
   Check with
   `cargo test -p tango_core plots::`.

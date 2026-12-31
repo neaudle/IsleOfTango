@@ -48,8 +48,6 @@ pub enum Event {
     /// A board off the wall, and one put up (`siding.rs`).
     Broken,
     Mended,
-    /// A neighbour came to the door, and somebody was in (`calls.rs`).
-    Called,
     /// Another board on the bottom of their boat (`boats.rs`).
     Planked,
     /// An engine on the back of the boat.

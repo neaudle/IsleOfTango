@@ -247,9 +247,6 @@ commands below are shown in individual code spans.
   The `boats` report has where it is, what is on it, who has it and how far they have got. The boards are taken
   from anywhere on the island, so do not trust board counts elsewhere afterwards.
 - `outside NAME` parks the rover in front of the house somebody lives in. `fish here 2` after it is a delivery.
-- `call NAME ON` has somebody knock for somebody who lives elsewhere, and gives them something to go about. They start from just
-  short of the door. `call Greta Orla`, `strip Greta 12 3.5 115` is the knock; the angle is from the way they face, so a small one
-  puts the camera inside the house. The `calls` report has who is calling on whom, what about and how far it has got.
 - `short NAME` takes a board off the house somebody lives in, puts the nearest loose one out of their reach and parks outside. After
   `weather fair`, by day, somebody comes out and asks for one: `short Greta`, `cam chase`, `strip Greta 30 3.2 20`. The
   `asking` report has who, what they want, where it goes, where they saw one and what they are showing.

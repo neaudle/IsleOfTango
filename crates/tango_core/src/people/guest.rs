@@ -4,7 +4,7 @@
 
 //! Staying with somebody. A guest's `door` and `house` are their host's, so everything that
 //! goes by where people live goes for them too: they come in out of the rain there, hear
-//! what the house has heard, get called on, and go to see what there is to see near by.
+//! what the house has heard, and go to see what there is to see near by.
 
 use super::*;
 
