@@ -16,9 +16,7 @@
 //! Whoever has never been goes to see for themselves.
 
 use crate::errand::idle;
-use crate::game::drays::DRIVEN;
 use crate::game::Game;
-use crate::island::moor::same_shore;
 use crate::island::simmer::{BATH, Flume, SEATS, seat};
 use crate::people::news::Deed;
 use crate::people::{Act, Doing, Resident, Spot, heading_to};
@@ -256,7 +254,7 @@ impl Game {
                 return None;
             }
             let far = p.at().distance(BATH);
-            let near = far < AFOOT || same_shore(p.at(), BATH) && far < DRIVEN && self.dray_to_hand(p.at());
+            let near = far < AFOOT;
             let new = !s.been.contains(&i);
             let time = minute + METRE * far + 60.0 < HOURS.end;
             (near && time && (new || s.weary[i] > worth)).then_some(s.weary[i] + if new { 0.5 } else { 0.0 } - far * 0.001)

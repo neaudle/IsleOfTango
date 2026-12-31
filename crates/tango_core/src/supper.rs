@@ -19,7 +19,6 @@
 use crate::cargo::{ADRIFT, ItemKind};
 use crate::errand::{Errand, Errands, idle};
 use crate::fishing::{Mark, PATIENCE, Rod};
-use crate::game::drays::DRIVEN;
 use crate::game::{DAY, Game, TIME_RATE};
 use crate::homes;
 use crate::people::{Act, Doing, Put, Resident, Spot};
@@ -414,11 +413,7 @@ impl Game {
                 let in_or_coming = |q: &Resident| visiting(q).map_or(q.house == Some(h), |v| v.distance(at) < 0.1);
                 self.people.iter().filter(|q| in_or_coming(q)).count() < FULL
             };
-            // With nobody lit up near by, there are wheels.
-            let wheels = self.dray_to_hand(p.door);
-            // Not where the tide would keep them for the night.
-            let home = |at: Vec2| self.world.drive(p.door, at).iter().all(|q| self.world.height(q.x, q.y) > 0.2);
-            let near = |at: Vec2| crate::island::moor::same_shore(p.door, at) && (p.door.distance(at) < ROUND || wheels && p.door.distance(at) < DRIVEN && home(at));
+            let near = |at: Vec2| crate::island::moor::same_shore(p.door, at) && p.door.distance(at) < ROUND;
             warm.iter().filter(|(h, at)| room(*h, *at) && near(*at)).min_by(|a, b| far(a.1).total_cmp(&far(b.1))).map(|&(h, at)| (i, h, at))
         });
         if let Some((i, h, at)) = found {

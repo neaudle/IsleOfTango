@@ -92,7 +92,6 @@ impl Game {
     pub(super) fn move_rover_and_cargo(&mut self, input: &Controls) {
         let mut all = vec![&mut self.rover];
         all.extend(self.trailer.as_mut().map(|t| &mut t.body));
-        all.extend(self.drays.iter_mut().map(|d| &mut d.body));
         cargo::forces(&mut self.items, &self.world, &mut all, STEP);
         self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP);
         if let Some(t) = &mut self.trailer {
@@ -105,7 +104,6 @@ impl Game {
         } else {
             self.rover.step(&self.world, input, STEP, self.sky.wet);
         }
-        self.move_drays();
         cargo::integrate(&mut self.items, STEP);
     }
 

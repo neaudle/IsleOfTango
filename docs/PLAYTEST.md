@@ -12,7 +12,6 @@ cargo run -p tango_core --example day -- Pell
 cargo run -p tango_core --example airtime -- 3
 cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example lapse -- 8
-cargo run --release -p tango_core --example drays -- 5 8
 cargo run --release -p tango_core --example boards -- 1
 cargo run --release -p tango_core --example crowd -- 15.4 2
 cargo run --release -p tango_core --example angling -- 7 18
@@ -203,10 +202,6 @@ commands below are shown in individual code spans.
   their `strain`: at 1 they come off. `watch Maro 4 70` shows the seat from the side.
 - `yawn NAME` has somebody yawn, and whoever is within 9 m and facing them may catch it, Chompy as well. `strip NAME 24 3 30`
   straight after it is the whole of one. Each person's `yawning` report is how many seconds in they are.
-- The `drays` report has where each of the islanders' trucks is, who is on it and who drives, and for a
-  journey where it is going, how much road there is and what is holding it up. Whoever is on one has it
-  under `doing` as `Riding`. Left alone, somebody takes one within a few island hours of most mornings.
-  To see it at once: `at 2142 3226 0`, `stroll Maro 2`, wait ten seconds and then `cinema Maro`.
 - `fish NAME` empties somebody's larder and stands them at the nearest water with a rod. Once the float is out,
   `fish NAME bite` has something take it. `watch NAME 7 150` first shows the fight from behind.
   `fish here KG` lays a fish of that size by the rover's nose. By a door, whoever lives there comes out for it.

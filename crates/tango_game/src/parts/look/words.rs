@@ -172,9 +172,6 @@ pub fn about(game: &Game, who: usize) -> String {
     match p.doing {
         Doing::Sprawled(_) | Doing::Rising(_) => return "Off their feet.".into(),
         Doing::Reeling(_) => return "Trying to stay upright.".into(),
-        Doing::Boarding if p.berth().is_some() => return "Heading for the truck.".into(),
-        Doing::Riding if p.driving() => return "Driving the truck.".into(),
-        Doing::Riding if p.berth().is_some() => return "Getting a lift in the truck.".into(),
         Doing::Riding => return p.lift().map_or("Getting a lift.".into(), |r| format!("Getting a lift from you, as far as {}.", spot(game, r.to))),
         Doing::Boarding => return "Getting on your trailer.".into(),
         Doing::ToRover | Doing::Righting(_) => return "Coming to put you back on your wheels.".into(),

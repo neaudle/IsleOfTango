@@ -332,8 +332,7 @@ impl Game {
     fn about_to_hit(&self) -> Option<(Range<usize>, Blow, Hand)> {
         let towed = self.trailer.as_ref().filter(|t| t.hitched).map(|t| &t.body);
         let ours = [Some(&self.rover), towed].into_iter().flatten().map(|b| (b, Hand::Rover));
-        let theirs = self.drays.iter().map(|d| (&d.body, Hand::Nobody));
-        ours.chain(theirs).filter(|(b, _)| b.vel.length_squared() > SHOVE * SHOVE).find_map(|(body, by)| {
+        ours.filter(|(b, _)| b.vel.length_squared() > SHOVE * SHOVE).find_map(|(body, by)| {
             let near = |ob: &Obstacle| ob.centre.xz().distance(body.pos.xz()) < ob.half.xz().length() + body.spec.reach() + 0.3;
             let walls = self.siding.houses.iter().map(|(house, bays)| (&self.world.obstacles[*house], bays));
             walls.filter(|(ob, _)| near(ob)).find_map(|(ob, bays)| Some((bays.clone(), meets(body, ob)?, by)))

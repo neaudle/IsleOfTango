@@ -50,7 +50,7 @@ fn nobody_has_any_business_on_the_other_island() {
     let game = crate::new_game();
     let far: Vec<&str> = game.people.iter().filter(|p| (p.pos.z > sound::SHORE) != (p.door.y > sound::SHORE)).map(|p| p.name).collect();
     assert!(far.is_empty(), "{far:?}");
-    assert_eq!(game.world.drive(START, place(sound::LANDING)).len(), 1, "a way by road over the sound");
+    assert_eq!(game.world.route(START, place(sound::LANDING)).len(), 1, "a way by road over the sound");
 }
 
 #[test]

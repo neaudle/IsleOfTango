@@ -12,7 +12,6 @@ pub mod canopy;
 pub mod cargo;
 pub mod chase;
 pub mod chompy;
-pub mod dray;
 mod errand;
 pub mod fires;
 pub mod fishing;

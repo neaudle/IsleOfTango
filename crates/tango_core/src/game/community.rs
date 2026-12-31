@@ -42,7 +42,6 @@ impl Game {
             world: &self.world,
             rover: &mut self.rover,
             trailer: self.trailer.as_mut(),
-            drays: &mut self.drays,
             arm: &mut self.arm,
             items: &mut self.items,
             clock: self.clock,
@@ -54,7 +53,6 @@ impl Game {
             people::trailer::round(&mut self.people, &self.world, &self.items, trailer);
             people::trailer::meet(&mut self.people, &self.world, trailer, STEP);
         }
-        people::drays::meet(&mut self.people, &self.world, &mut self.drays, STEP);
     }
 
     fn step_kickabouts(&mut self) {

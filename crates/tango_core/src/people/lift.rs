@@ -38,7 +38,7 @@ const STANDS: f32 = 0.5;
 /// Seconds of climbing on, and of getting off.
 const CLIMBS: f32 = 0.8;
 /// Down again, they walk for this long before they look for another, island seconds.
-const LATER: f64 = 2400.0;
+pub(super) const LATER: f64 = 2400.0;
 /// And for this long if it went off without them.
 const MISSED: f64 = 300.0;
 /// What two hands on a rail will hold against, m/s², and how much more than

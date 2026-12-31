@@ -58,10 +58,6 @@ pub const START_HEADING: f32 = 2.6;
 /// Where the trailer stands when nobody has it, and which way its bar points: past
 /// the rover's nose, turned so that it only has to be driven by and backed up to.
 pub const TRAILER: (Vec2, f32) = (Vec2::new(2600.4, 2375.2), 2.75);
-/// Where there is a dray by the side of the road, when nobody has it out
-/// (`dray.rs`): by the depot, along the Loft and the quay, at the two houses
-/// that are a long way from any other, and at Hagg End.
-pub const STANDS: [Vec2; 6] = [Vec2::new(2606.0, 2400.0), Vec2::new(2560.0, 2316.0), Vec2::new(2624.0, 2484.0), Vec2::new(2131.0, 3236.0), Vec2::new(2952.0, 940.0), Vec2::new(2972.0, 3622.0)];
 pub const JETTY: &str = "Saltgrass Jetty";
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
 /// Where the one house on the far shore is, about.

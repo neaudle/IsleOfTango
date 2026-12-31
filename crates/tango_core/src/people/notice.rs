@@ -140,13 +140,6 @@ pub(super) fn parked(a: &Around) -> [Option<(Vec2, f32)>; 2] {
     }
 }
 
-/// The same for whichever dray is near them.
-pub(super) fn left_standing(p: &Resident, drays: &[crate::dray::Dray]) -> Option<(Vec2, f32)> {
-    let near = drays.iter().map(|d| &d.body).find(|b| b.pos.distance_squared(p.pos) < 144.0 && b.vel.length() < STANDING)?;
-    let (middle, _, _, half) = balance::footprint(near);
-    Some((middle, half.length()))
-}
-
 /// Get out of the way of a rover coming straight at them, if they know it is
 /// (`ready`), and lean on one that creeps up against them. Anything quicker
 /// is for `balance`.

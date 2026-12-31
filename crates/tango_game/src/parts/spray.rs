@@ -13,7 +13,7 @@ use tango_core::world::{Surface, World};
 #[derive(Resource, Default)]
 pub struct Spray {
     elapsed: f32,
-    /// The rover's four wheels, then the trailer's, then each dray's.
+    /// The rover's four wheels, then the trailer's.
     carry: Vec<f32>,
     wet: Vec<f32>,
     /// And whatever is on the end of a line.
@@ -32,10 +32,8 @@ pub struct Clod {
 
 /// Whatever goes on driven wheels, and which of all the wheels its first is.
 fn on_wheels(game: &Game) -> impl Iterator<Item = (&Rover, usize)> {
-    // Whether or not there is a trailer, the drays' come after it.
     let trailer = game.trailer.as_ref().map(|t| (&t.body, 4));
-    let drays = game.drays.iter().enumerate().map(|(k, d)| (&d.body, 8 + 4 * k));
-    std::iter::once((&game.rover, 0)).chain(trailer).chain(drays.filter(|(b, _)| !b.at_rest()))
+    std::iter::once((&game.rover, 0)).chain(trailer)
 }
 
 impl Spray {

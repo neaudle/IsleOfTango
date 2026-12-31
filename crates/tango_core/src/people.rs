@@ -26,7 +26,6 @@ mod build;
 mod carry;
 pub mod chase;
 mod company;
-pub mod drays;
 mod feet;
 mod help;
 pub mod kickabout;
@@ -133,7 +132,7 @@ pub enum Doing {
     Puffing(f32),
     /// The wind has their umbrella inside out: seconds of hanging on to it (see `brolly`).
     Wrestling(f32),
-    /// On the way over to something to ride on, or to drive (see `lift`, `drays`).
+    /// On the way over to something to ride on (see `lift`).
     Boarding,
     /// Sat on it.
     Riding,
@@ -226,7 +225,7 @@ pub struct Resident {
     /// What is standing about to be walked round: the middle, and how far out it
     /// reaches, m. Looked up afresh every step.
     #[serde(skip)]
-    parked: [Option<(Vec2, f32)>; 3],
+    parked: [Option<(Vec2, f32)>; 2],
     /// Their part in a game of football, while they are in one.
     pub game: Option<kickabout::Go>,
     /// The umbrella they are running after.
@@ -245,11 +244,6 @@ pub struct Resident {
     ride: Option<lift::Ride>,
     #[serde(default)]
     walks_until: f64,
-    /// Their place on a dray, and when they next think about taking one (see `drays`).
-    #[serde(default)]
-    berth: Option<drays::Berth>,
-    #[serde(default)]
-    weighs_up: f64,
     /// Where all of them has got to, while they are not in charge of it.
     pub body: Option<balance::Body>,
     /// Where that is.
@@ -322,7 +316,7 @@ impl Resident {
             hurry: 1.0,
             behind: None,
             gives: Vec2::ZERO,
-            parked: [None; 3],
+            parked: [None; 2],
             game: None,
             chase: None,
             brolly: None,
@@ -331,8 +325,6 @@ impl Resident {
             rod: None,
             ride: None,
             walks_until: 0.0,
-            berth: None,
-            weighs_up: 0.0,
             body: None,
             show: None,
             after: None,
@@ -490,7 +482,6 @@ pub fn settle(people: &mut [Resident], world: &World) {
         p.job = None;
         p.body = None;
         p.ride = None;
-        p.berth = None;
         p.after = None;
         p.game = None;
         p.chase = None;
@@ -506,7 +497,6 @@ pub struct Around<'a> {
     pub world: &'a World,
     pub rover: &'a mut Rover,
     pub trailer: Option<&'a mut crate::trailer::Trailer>,
-    pub drays: &'a mut [crate::dray::Dray],
     pub arm: &'a mut Arm,
     pub items: &'a mut [Item],
     pub clock: f64,
@@ -540,7 +530,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     let reach = notice::reach(a.rover);
     let mut came_in = Vec::new();
     let mut seats = lift::taken(people);
-    let mut berths = drays::taken(people);
     let parked = notice::parked(&a);
     let flying = a.items.iter().any(|it| !it.carried && !it.asleep);
     for i in 0..people.len() {
@@ -559,15 +548,12 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         let near = a.rover.pos.xz().distance(p.at());
         let level = p.level_with(a.rover);
         // Nobody keeps clear of what they are getting on, or unloading, or shoving.
-        let at_it = p.ride.is_some() || p.berth.is_some() || matches!(p.doing, Doing::Fetching | Doing::Lifting(_)) && p.after().is_some_and(|item| {
+        let at_it = p.ride.is_some() || matches!(p.doing, Doing::Fetching | Doing::Lifting(_)) && p.after().is_some_and(|item| {
             let on = a.items[item].pos.xz();
             parked.iter().flatten().any(|(middle, far)| on.distance(*middle) < *far)
         });
         let at_it = at_it || help::hands_on(p) || matches!(p.doing, Doing::ToRover | Doing::ToPush) || p.drawn.is_some_and(|s| s.act == Act::Stick);
-        p.parked = if near < 24.0 && level && !at_it { [parked[0], parked[1], None] } else { [None; 3] };
-        if !at_it {
-            p.parked[2] = notice::left_standing(p, a.drays);
-        }
+        p.parked = if near < 24.0 && level && !at_it { parked } else { [None; 2] };
         // Something of theirs is coming down the road on the rover.
         let coming = near < 24.0 && level && carry::aboard(i, &a);
         // That, or a job that will not wait, is worth getting wet for.
@@ -583,17 +569,14 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             }
             continue;
         }
-        if balance::loose(p) && (p.ride.is_some() || p.berth.is_some()) {
+        if balance::loose(p) && p.ride.is_some() {
             // Run into on the way over to it. It goes without them.
-            p.ride = None;
-            drays::let_go(p, a.drays, a.clock);
+            (p.ride, p.target, p.stuck) = (None, None, 0.0);
+            p.walks_until = a.clock + lift::LATER;
+            p.path.clear();
         }
         if p.ride.is_some() {
             lift::step(p, &mut a, dt);
-            continue;
-        }
-        if p.berth.is_some() {
-            drays::step(p, &mut a, dt);
             continue;
         }
         if balance::loose(p) {
@@ -639,7 +622,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 p.wave = 1.6;
             }
         }
-        if lift::look_out(p, &mut seats, &a, dt) || drays::look_out(p, i, &mut berths, &mut a, &mut planned, dt) {
+        if lift::look_out(p, &mut seats, &a, dt) {
             continue;
         }
         p.put_off = (p.put_off - dt).max(0.0);
@@ -781,7 +764,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     if let Some(t) = &mut a.trailer {
         lift::weigh(people, t);
     }
-    drays::weigh(people, a.drays);
     news::spread(people, a.world, a.clock);
     pace::note(people);
 }

@@ -474,8 +474,6 @@ pub struct World {
     pub roads: Vec<Road>,
     /// How they join, once anybody has asked the way.
     net: OnceLock<Arc<Net>>,
-    /// The same without the steps between the houses.
-    wheels: OnceLock<Arc<Net>>,
     road_hash: Arc<Lines>,
     pub places: Vec<Place>,
     pub obstacles: Vec<Obstacle>,
@@ -530,7 +528,6 @@ impl World {
             cover: Arc::default(),
             roads: Vec::new(),
             net: OnceLock::new(),
-            wheels: OnceLock::new(),
             road_hash: Arc::default(),
             places: layout.places,
             obstacles: Vec::new(),
@@ -600,7 +597,6 @@ impl World {
             cover: Arc::default(),
             roads: Vec::new(),
             net: OnceLock::new(),
-            wheels: OnceLock::new(),
             road_hash: Arc::default(),
             places: Vec::new(),
             obstacles: Vec::new(),
@@ -1292,16 +1288,6 @@ impl World {
         let net = self.net.get_or_init(|| {
             let bridge = crate::island::nab::Bridge::of(self);
             Net::of(&self.roads, bridge.map(|b| [0.0, b.long].map(|s| b.at(s, 0.0, 0.0).xz()))).into()
-        });
-        net.route(from, to)
-    }
-
-    /// The same for anything too big for the steps between the houses.
-    pub fn drive(&self, from: Vec2, to: Vec2) -> Vec<Vec2> {
-        let net = self.wheels.get_or_init(|| {
-            let bridge = crate::island::nab::Bridge::of(self);
-            let wide: Vec<Road> = self.roads.iter().filter(|r| r.takes_wheels()).cloned().collect();
-            Net::of(&wide, bridge.map(|b| [0.0, b.long].map(|s| b.at(s, 0.0, 0.0).xz()))).into()
         });
         net.route(from, to)
     }

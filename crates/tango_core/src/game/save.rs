@@ -31,7 +31,7 @@ type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
 struct In(#[serde(with = "Game")] Game);
 
 /// Goes up whenever what is saved changes, and older islands stop opening.
-const HEADER: &str = "Tango island 35\n";
+const HEADER: &str = "Tango island 36\n";
 
 mod homes;
 use homes::Addresses;
@@ -68,7 +68,6 @@ fn frame(g: &Game) -> Game<Terrain> {
         rover: g.rover.clone(),
         arm: g.arm.clone(),
         trailer: g.trailer.clone(),
-        drays: g.drays.clone(),
         items: g.items.clone(),
         people: g.people.clone(),
         clock: g.clock,

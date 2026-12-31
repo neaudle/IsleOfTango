@@ -19,7 +19,6 @@
 use crate::cargo::{self, Item, ItemKind};
 use crate::chompy::Task;
 use crate::errand::{Errand, Errands, idle};
-use crate::game::drays::DRIVEN;
 use crate::game::{DAY, Game, TIME_RATE};
 use crate::people::{Act, Doing, Put, Resident, Spot, heading_to};
 use crate::rover::{GRAVITY, STEP};
@@ -48,8 +47,6 @@ const DAYTIME: std::ops::Range<f32> = 500.0..1010.0;
 const LATE: f32 = 1150.0;
 /// How far anybody walks for them, m from the door as the gull flies.
 const AFIELD: f32 = 420.0;
-/// How near a road one has to be to be worth driving to, m.
-const BY_ROAD: f32 = 150.0;
 /// How many thickets they try before they make do with what they have.
 const TRIES: u32 = 3;
 /// How many households are out at once, and how long before one goes again, island seconds.
@@ -366,27 +363,11 @@ impl Game {
         let mut all: Vec<_> = self.berries.baskets.iter().filter_map(hungry).collect();
         all.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (_, k, basket) in all {
-            let Some(thicket) = self.worth_going(kitchens[k].house, kitchens[k].door, thickets) else { continue };
+            let Some(thicket) = self.likely(kitchens[k].house, kitchens[k].door, AFIELD, thickets) else { continue };
             let Some(who) = self.spare_hands(&self.berries.errands, kitchens[k].house, |p| !p.outdoors() && idle(p)) else { continue };
             self.go_picking(who, basket, thicket);
             return;
         }
-    }
-
-    /// The nearest, on foot. With a dray by the door, the biggest there is.
-    fn worth_going(&self, house: usize, door: Vec2, thickets: &[Thicket]) -> Option<usize> {
-        let walks = || self.likely(house, door, AFIELD, thickets);
-        if !self.dray_to_hand(door) {
-            return walks();
-        }
-        let free = |t: &usize| !self.berries.bare.iter().any(|b| b.0 == house && b.1 == *t) && !self.berries.trips.iter().any(|o| o.thicket == *t);
-        // A bush more is worth so much further to drive, m.
-        let score = |t: &usize| thickets[*t].bushes.len() as f32 * 250.0 - thickets[*t].at.distance(door);
-        let reach = |t: &usize| {
-            let at = thickets[*t].at;
-            at.distance(door) < DRIVEN && self.world.drive(door, at).iter().rev().nth(1).is_some_and(|end| end.distance(at) < BY_ROAD)
-        };
-        (0..thickets.len()).filter(|t| free(t) && reach(t)).max_by(|a, b| score(a).total_cmp(&score(b))).or_else(walks)
     }
 
     /// The nearest thicket that this house has no reason to think is bare.

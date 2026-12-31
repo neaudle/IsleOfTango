@@ -34,9 +34,10 @@ behalf. Those aids were taken out, and it ploughed wide on every bend until the 
 (`shift`, and `vectors` in the spec) took over from them: it moves pull from one back wheel to the
 other to bring the nose round, out of the hold those tyres have, and locks when they dig. While the
 lever is up the front pair does it. Tune eagerness there, and never with a hidden force. After any
-change compare `feel bends`: turn-in is what the player notices first. Still there, and next to look at: the
-trailer's own stops against folding and leaning (`STRAY`, `STOPS`, `HOLDS_UP`), and brakes that never
-lock (`BRAKES`). `body.rs` is
+change compare `feel bends`: turn-in is what the player notices first. Still there, and next to look at:
+brakes that never lock (`BRAKES`). The trailer's stops against folding and leaning (`STRAY`, `STOPS`, `HOLDS_UP`)
+are holding it up: with them deleted the pair locked folded at up to 48 degrees with the wheel let go, and fixed
+axles or a motor led by the bar did not cure it. They can only go along with a new coupling. Compare the `tow` example. `body.rs` is
 springs and what the hull knocks against. The player's hands reach it only as `Controls`.
 In the game, `binds.rs` says which key does what, `parts/input.rs` turns that into those, and `parts/rover_view/body.rs`
 draws the truck from the same spec. Nothing about it runs flat, wears or breaks.
@@ -129,7 +130,7 @@ order. A newly occupied house starts with its usual supplies. The other
 kitchens keep exactly what was left in them.
 
 Removing or renaming residents or stock, adding items that start carried
-or fitted, and changing greens, drays, umbrella count or other indexed
+or fitted, and changing greens, umbrella count or other indexed
 rosters need explicit migration or a header bump. Every bump strands older islands as `OTHER VERSION`.
 
 [`shelf.rs`](../crates/tango_game/src/shelf.rs) is that folder, and `slots.rs` a file named on the
@@ -281,27 +282,12 @@ before editing generated registrations.
   Still to do: Chompy can put cargo down where somebody is sitting, whoever is thrown off falls
   through the trailer, nobody rides on the rover itself, and nobody asks to be taken anywhere:
   they only take a lift to where they were walking already.
-- [`dray.rs`](../crates/tango_core/src/dray.rs) is the islanders' own transport: flat trucks that belong
-  to nobody. A dray is a `Rover` with a spec of its own on the same tyres and springs, moved by a pedal
-  and a wheel and nothing else. `Trip` is one journey and is what a driver does: it keeps to
-  `World::drive`, slows for bends, stops for or goes round whatever is in the road, leaves room for
-  what is coming to stop in too, and turns round by shunting, going on to a wide place first if it has
-  to (`Trip::set_off`). It must never move a dray except through `Controls`.
-  `World::drive` is `World::route` without the footpaths (`Road::takes_wheels`). A footpath starts at
-  the edge of a road and is not cut into it (`World::core`).
-  `people/drays.rs` is who gets in, and there is no schedule and no job. Any grown-up `WORTH` metres or more from where
-  they are going takes one standing idle if it saves them a good deal of time (`SOONER`), and leaves it where the road
-  comes nearest. Anybody `SHORT` metres or more from theirs waves to one that is passing, and gets
-  on if it is going their way (`Trip::helps`). To give people more reason to drive, give them a reason
-  to go further: berries, beaches and evenings with neighbours reach out to `DRIVEN` when there is
-  one near the door (`Game::dray_to_hand`). `game/drays.rs` is what can be seen from the seat, and
-  takes home what is left lying about unseen. Where they live is `island::STANDS`. `rover_view/dray.rs` draws them.
-  Check with `cargo test -p tango_core drays::`, and after changing the driving run the `drays` example
-  and look for anybody `Sprawled`, or who leant more than 0.1 or left it a long way from the door.
-  A third number has it tell how each is going every so many seconds.
-  Still to do: nobody puts one that is lying over back on its wheels, it is only taken home when nobody is by; Chompy cannot load
-  one, and a driver brings home no more than an armful; there is no motor to be heard; anybody fishing keeps to the marks in
-  walking distance. A bus, a ferry or somebody's own car would be another spec and another reason to go.
+- Nobody but the player has anything to drive. The ownerless flat trucks the islanders used to share (drays)
+  were deleted: of 15 journeys in one island day 4 got nowhere, the rest went at roughly walking pace by estimate, and no truck was
+  anybody's or carried anything for anybody. People walk, or ride the player's trailer (`people/lift.rs`).
+  Still to do: a vehicle somebody owns, with a load, a destination and someone waiting for it at the other end.
+  Start from that person and that trip, not from a pool of trucks. The old autopilot is in git history before
+  this change, and is not a foundation to restore.
 - `people/brolly.rs` is umbrellas. There are fewer than there are houses (`TAGS`). One stands by a
   door, whoever comes out of there into the rain takes it, and it stays at whichever house they go
   into. `Weather::gust` turns them inside out or carries them off, and `chase` has
@@ -396,9 +382,11 @@ before editing generated registrations.
   other, and `put_by` is what nobody may take yet because the trailer has never been out.
   Check with `cargo test -p tango_core trailer::`, and after any change to its weight, wheels or
   coupling read the table from the `tow` example. It should be worth having on when empty.
-  Still to do: parts and other trailers (another `RoverSpec` is most of one), a load lying on
+  Still to do: Chompy lifting springs off the bed now and then snags them and lets go (1 start in 24 at
+  `chompy_loads_the_trailer_it_is_driven_up_to_and_empties_it_again`, which has nobody else about so that it is steady),
+  parts and other trailers (another `RoverSpec` is most of one), a load lying on
   another load creeps downhill (`cargo::forces` has no grip between two items), only the
-  rover pulls it and never a dray, and the map does not show where it was left.
+  rover pulls it, and the map does not show where it was left.
 - [`lamps.rs`](../crates/tango_core/src/lamps.rs) says which street lamps burn: all of them,
   whenever it is dark. `NightLight` in `village/mod.rs` draws them. Ask `lamps::near` where light
   should matter to people. Football does. Check with `cargo test -p tango_core lamps::`.
@@ -432,7 +420,7 @@ before editing generated registrations.
   Still to do: the sound of running water, and children, who do not go.
 - [`siding.rs`](../crates/tango_core/src/siding.rs) has the boards on the houses. `Siding::bays` is worked out from
   the houses: every place a board can come off, clear of the door, the landing and the windows. Stone and sheet walls have none.
-  A rover, trailer or dray that hits one hard enough (`HOLDS`), or a wind over `BLOWS`, has a board off with
+  A rover or trailer that hits one hard enough (`HOLDS`), or a wind over `BLOWS`, has a board off with
   `Game::board_off`, and it is an ordinary item in that house's paint. `Siding::gaps` is the only state kept: a hole, or
   what it was mended with. The household puts up the nearest loose board by daylight in the dry, whatever its colour. One on a
   rover's rack is only taken when it is parked within `HANDED` of the hole. A new island starts with three off.
