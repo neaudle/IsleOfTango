@@ -2,8 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A motor with a spring in it (`rover/clockwork.rs`). `examples/windup.rs`
-//! prints the numbers behind these.
+//! A motor with a spring in it (`rover/clockwork.rs`).
 
 use std::sync::Arc;
 use tango_core::cargo::{Item, ItemKind};

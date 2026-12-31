@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Pulsejets (`rover/jets.rs`). `examples/jets.rs` prints the numbers behind these.
+//! Pulsejets (`rover/jets.rs`).
 
 use crate::new_game;
 use std::sync::Arc;

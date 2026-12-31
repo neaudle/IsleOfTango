@@ -24,7 +24,7 @@ and the arm moves the rover. `Task::Brace` pushes it up off its side or back, an
 that does but a neighbour or a tow. `Task::Haul` drags it along, a bite at a time. `bite` tries what is in reach
 and takes the one that would get the rover furthest, pulling or shoving. `earth` and `thing` say what a bite bears, and one
 asked for more tears loose slowly. There is no rope and nothing leaves his neck: he had a cable and then a grapnel, and both
-were taken out. Check with `cargo test -p tango_core --test all hold::`, and read the table from the `haul` example.
+were taken out. Check with `cargo test -p tango_core --test all hold::`.
 `would_balk` says beforehand what would stop it, and `climb` how high
 to go to clear an edge. Chompy's button, choice of
 target and choice of landing are in `tango_game/src/chomp.rs`. Check with
@@ -40,7 +40,7 @@ behalf. Those aids were taken out, and it ploughed wide on every bend until the 
 other to bring the nose round, out of the hold those tyres have, and locks when they dig. While the
 lever is up the front pair does it. Compare `feel bends`. The brakes never lock (`BRAKES`). The trailer's stops against folding and leaning (`STRAY`, `STOPS`, `HOLDS_UP`)
 are holding it up: with them deleted the pair locked folded at up to 48 degrees with the wheel let go, and fixed
-axles or a motor led by the bar did not cure it. Compare the `tow` example. `body.rs` is
+axles or a motor led by the bar did not cure it. `body.rs` is
 springs and what the hull knocks against. The player's hands reach it only as `Controls`.
 In the game, `binds.rs` says which key does what, `parts/input.rs` turns that into those, and `parts/rover_view/body.rs`
 draws the truck from the same spec. Nothing about it runs flat, wears or breaks.
@@ -76,7 +76,7 @@ The wind-up motor's spring is in `rover/clockwork.rs`: `winds` in the spec is wh
 Wheels going backwards wind it and the pedal lets it go, through a clutch that slips when they spin. Bolted straight to them, all of
 it went into wheelspin and it was slower than the stock motor. The key (`fittings::turned`) is the only gauge. Going backwards
 in the air or in water winds nothing, it always comes off slack, and nobody has anything to say about it.
-Check with `cargo test -p tango_core clockwork::`, and after changing the numbers run the `windup` example.
+Check with `cargo test -p tango_core clockwork::`.
 All that is always there is one ladder frame with its hubs, the nose and Chompy. Each wheel (`Slot::Wheel`, by hub, `HUBS`), the motor and the bed is
 an item in a slot, `STOCK` is what a new rover has, and any of them may be missing: a bare hub stands on `HUB`, no motor has no pull and no bed no rails.
 Tyres differ from wheel to wheel, so ask `Rover::tread(i)` and `foot(i)` and not the spec for one tyre. A wheel put on a bare hub starts tucked up and
@@ -99,13 +99,12 @@ out of his mouth with the nose uphill. There is one frame and one place for it s
 a third would want `place` and `Slot` to say which, and more reach than he has. Nothing can be mounted on a frame of its own yet, and he
 always stands on the first. Check with `cargo test -p tango_core --test all frames::`.
 A float lifts and drags where it sits (`bob` in `rover/body.rs`), so one alone lists the rover, and each clears the wheels to paddle
-a little better (`CLEARS` in `rover/drive.rs`). Check with `cargo test -p tango_core --test all parts::`, and after changing
-the numbers run the `paddle` example, which should cross the Sound in about 217 s.
+a little better (`CLEARS` in `rover/drive.rs`). Check with `cargo test -p tango_core --test all parts::`.
 A pulsejet (`rover/jets.rs`) pushes from its own mount, level with the balance point so that it does not pitch the rover over in the air. One on a side
 spins it, a pair goes straight, and the one on the tail swings with the wheel. They share one `Rover::heat`, which is their only
 state worth knowing, and the colour of the pipes is the only gauge. `Game::blow_about` is what comes out of the back: it throws loose things,
 and takes people off their feet through `balance::blown`. The heap by the Jetty hit off its middle with them lit turns the rover over.
-Check with `cargo test -p tango_core --test all jets::`, and after changing the numbers run the `jets` example.
+Check with `cargo test -p tango_core --test all jets::`.
 
 The rover advances in fixed 240 Hz steps. The [presentation helpers](../crates/tango_core/src/game/motion.rs)
 `Game::shown`, `shown_pose`, `shown_rover` and `shown_person` draw at the time
@@ -279,7 +278,7 @@ before editing generated registrations.
   and leaves a `Stake` there, which only moves for a longer one from the same place. People who have heard come and
   watch while the rover is back there, stood to one side (`ringside`). `leap_view.rs` draws the stake.
   `world/heap.rs` is a heap of earth to go off, and `Layout::heaps` is where they are. The one by the Jetty is far enough
-  from the road that the road's bank does not level it. Check with `cargo test -p tango_core leaps::` and the `leap` example.
+  from the road that the road's bank does not level it. Check with `cargo test -p tango_core leaps::`.
   Only the rover flies, never the ball or a trailer by itself; the stakes stay for good if nobody beats
   them; nobody boasts of having been aboard.
 - [`supper.rs`](../crates/tango_core/src/supper.rs) is fish going in at a door. One within 8 m of a door is taken in there whoever
@@ -363,7 +362,7 @@ before editing generated registrations.
   the seat does into a pull on their hands, and never asks how fast it is going. `weigh`
   writes their mass into the trailer's own spec, and takes it out again.
   The chase camera stands further back for them (`TOWING` in `chase.rs`), and the road shows to either side.
-  Check with `cargo test -p tango_core lifts::`. Read the `lifts` example.
+  Check with `cargo test -p tango_core lifts::`.
   Chompy can put cargo down where somebody is sitting, whoever is thrown off falls
   through the trailer, and nobody rides on the rover itself. The only ones who ask to be taken
   anywhere are after a view (`outings.rs`), and they sit out a stop of up to `PATIENT` on the way.
@@ -377,7 +376,7 @@ before editing generated registrations.
 - `canopy.rs` is the umbrella in the depot yard, the only one there is. Open in Chompy's mouth it pushes on the rover
   through `Rover::shove`, by the wind and by how the rover is going: a brake, a sail on floats, a softer fall.
   Too much turns it inside out, and slowing down rights it. Let go of, it blows away, and far off it is put back in the yard.
-  Check with `cargo test -p tango_core canopy::`, and after changing the numbers run the `gust` example.
+  Check with `cargo test -p tango_core canopy::`.
 - Calling people out of a house or across the village for a job was taken out.
 - `people/thanks.rs` is thanking the rover. `Item::favour` remembers that it carried or stopped a
   thing, and whoever gets their hands on it next waves. `Game::good_turn` records a thing used
@@ -439,8 +438,7 @@ before editing generated registrations.
   spec. `people/trailer.rs` is people meeting it, `rover_view/trailer.rs` draws it.
   `Game::aboard` is what goes where the rover goes, `on_rover` and `on_trailer` are one or the
   other, and `put_by` is what nobody may take yet because the trailer has never been out.
-  Check with `cargo test -p tango_core trailer::`, and after any change to its weight, wheels or
-  coupling read the table from the `tow` example.
+  Check with `cargo test -p tango_core trailer::`.
   Only the rover pulls it, and the map does not show where it was left.
 - [`lamps.rs`](../crates/tango_core/src/lamps.rs) says which street lamps burn: all of them,
   whenever it is dark. `NightLight` in `village/mod.rs` draws them. `lamps::near` is used for football. Check with `cargo test -p tango_core lamps::`.
@@ -455,7 +453,7 @@ before editing generated registrations.
   way at what the two are pressed together with times `RUB`, `RUBS` or, for wood, `SAWN`. On the ground each corner has its own (`stick`).
   Piles stand on a 30% hill. Boxes slide and the top ones go when the rover is thrown about; boards mostly stay. Much more
   grip on boxes has a full trailer over on a bend, where shedding the top layer used to save it. After changing any of it run
-  `cargo test -p tango_core cargo::`, `trailer::`, `bump::` and `works::`, and read the table from the `stack` example.
+  `cargo test -p tango_core cargo::`, `trailer::`, `bump::` and `works::`.
 - `cargo/kinds/plank.rs` defines `ItemKind::Plank`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
   to a box of the specified size. Individual items are placed by `island/stock/`. Items can be looked up by tag with `island::tagged`.
@@ -472,8 +470,7 @@ before editing generated registrations.
   The springs hold the same for every notch (`HOLDS`), so mass and air drag decide how far a thing goes. Everything over the platform is swept up
   with it, then let go at `LETS_GO` to fly, land, burst or be found by the rules it always had. Chompy works the lever with `Task::Tug`.
   `chomp.rs` has the button, and `after_it` in `camera.rs` follows a load. The rover goes with the ordinary view, which holds still while the platform
-  turns under it (`chase.rs`). How a thrown rover lands is mostly luck. `fling_view.rs` draws it. Check with `cargo test -p tango_core fling::`,
-  and see ranges with the `fling` example. It is silent, people walk through the frame, and nobody comes to see it for its own sake.
+  turns under it (`chase.rs`). How a thrown rover lands is mostly luck. `fling_view.rs` draws it. Check with `cargo test -p tango_core fling::`. It is silent, people walk through the frame, and nobody comes to see it for its own sake.
 - [`sitting.rs`](../crates/tango_core/src/sitting.rs) is everywhere people sit down together out of doors: the hot bath, a finished
   table and every bench. A `Place` is its seats and a `Kind`; each kind has a `Habit` (how far it is seen from and walked to, the hours,
   how long anybody stays), and hearing of it, taking a seat, staying and getting up are the same code for all of them. `would_sit` is
@@ -562,7 +559,7 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   skerries on the way. `world/slab.rs` is the shape of it, a tilted pile of lava flows: a `Slab` has a
   coast, a way it rises (`up`) and `glens` cut into it, and `stair` makes the shelves. Much thinner layers
   than `LAYER` come out as streaks, because the land is a grid of 8 m. Nothing but floats gets there. No
-  road joins the two, so `World::route` between them is only the far end (`moor::same_shore`). Check with `cargo test -p tango_core sound::` and the `paddle` example.
+  road joins the two, so `World::route` between them is only the far end (`moor::same_shore`). Check with `cargo test -p tango_core sound::`.
   Eskil's boat lands on the beach below the slip (`crossing.rs`).
 - `island/tumble.rs` is the landslip on that island's ocean side, and `world/slump.rs` the shape of one: a wall, a
   `shore`, `blocks` that slid down and lean back at the cliff, and a `ledge` left up the wall. What stands on it (the
