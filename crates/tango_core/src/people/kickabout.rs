@@ -157,7 +157,47 @@ pub struct Kickabouts {
     fetching: crate::errand::Errands,
 }
 
+#[derive(serde::Deserialize)]
+pub(crate) struct SavedMatches {
+    #[serde(deserialize_with = "crate::game::save::since::legible")]
+    all: Vec<Progress>,
+}
+
+#[derive(serde::Deserialize)]
+struct Ground {
+    ball: String,
+}
+
+#[derive(serde::Deserialize)]
+struct Progress {
+    pitch: Ground,
+    score: [u32; 2],
+    day: u32,
+    rover_goals: u32,
+    missing: f32,
+    tired: f64,
+    goals: u32,
+}
+
 impl Kickabouts {
+    /// Keep the result and the wait for another game. Use today's pitch
+    /// and start with a fresh kick-off, without yesterday's teams or errands.
+    pub(crate) fn restore(&mut self, saved: SavedMatches, items: &[Item], people: &mut [Resident]) {
+        // Game::new already called the children out for a brand new ball.
+        // Let gather invite them again once we know which balls are missing.
+        for p in people {
+            if p.drawn.is_some_and(|s| s.act == Act::Football) {
+                p.drawn = None;
+            }
+        }
+        for m in &mut self.all {
+            let Some(old) = saved.all.iter().find(|s| s.pitch.ball == m.pitch.ball) else { continue };
+            m.ball = items.iter().position(|it| it.tag == m.pitch.ball && it.kind == ItemKind::Ball);
+            (m.day, m.score, m.rover_goals) = (old.day, old.score, old.rover_goals);
+            (m.missing, m.tired, m.goals) = (old.missing, old.tired, old.goals);
+        }
+    }
+
     pub fn new(world: &World) -> Kickabouts {
         let fresh = |pitch| Match { pitch, ball: None, score: [0; 2], day: 0, rover_goals: 0, sides: Vec::new(), last: None, was: (Vec3::ZERO, Vec3::ZERO), quiet: 0.0, fuss: 0.0, restart: true, missing: 0.0, tired: 0.0, goals: 0 };
         Kickabouts { all: crate::island::pitches(world).into_iter().map(fresh).collect(), fetching: Default::default() }

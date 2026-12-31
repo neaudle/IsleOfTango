@@ -104,6 +104,8 @@ struct Saved<'a> {
     simmer: Piece<'a>,
     boats: Piece<'a>,
     leaps: Piece<'a>,
+    umbrellas: Piece<'a>,
+    kickabouts: Piece<'a>,
     pasts: Piece<'a>,
 }
 
@@ -224,11 +226,21 @@ pub(super) fn carry_over(body: &str) -> Result<Game, String> {
         first.or_else(|| trailer.as_ref().and_then(|(from, (_, by), ..)| on(*from, *by))).unwrap_or(0.0)
     };
     let own: Vec<usize> = parts::fitted(&game.items).map(|(i, _)| i).collect();
+    let umbrellas = saved.umbrellas.read::<people::brolly::SavedUmbrellas>().unwrap_or_default();
     for (was, piece) in saved.items.iter().enumerate() {
         let (Some(i), Some(thing)) = (moves.item(was), piece.read::<Thing>()) else { continue };
         if thing.kind == game.items[i].kind && thing.pos.is_finite() && thing.rot.is_finite() {
+            if thing.kind == ItemKind::Umbrella && game.items[i].tag != crate::canopy::TAG
+                && !game.umbrellas.restore(&umbrellas, &moves, &game.people, i, &game.items[i].tag)
+            {
+                continue;
+            }
             game.put_back(i, &thing, risen(thing.pos));
         }
+    }
+    game.umbrellas.place_at_doors(&game.world, &mut game.items);
+    if let Some(matches) = saved.kickabouts.read() {
+        game.kickabouts.restore(matches, &game.items, &mut game.people);
     }
     game.one_in_each_slot(&own);
 
@@ -274,11 +286,8 @@ pub(super) fn carry_over(body: &str) -> Result<Game, String> {
 impl Game {
     /// One thing where it was left. `risen` is how far whatever it was on has come up.
     fn put_back(&mut self, i: usize, was: &Thing, risen: f32) {
-        let own = self.items[i].tag == crate::canopy::TAG;
         let fresh = &self.items[i];
         match was.kind {
-            // The houses' umbrellas are back by their doors.
-            ItemKind::Umbrella if !own => return,
             // One in somebody's arms went home with them.
             ItemKind::Basket if was.carried => return,
             ItemKind::Fish if was.carried => return,

@@ -143,7 +143,62 @@ struct Blowing<'a> {
     dt: f32,
 }
 
+#[derive(Default, serde::Deserialize)]
+pub(crate) struct SavedUmbrellas {
+    #[serde(deserialize_with = "crate::game::save::since::legible")]
+    all: Vec<Whereabouts>,
+}
+
+#[derive(serde::Deserialize)]
+struct Whereabouts {
+    tag: String,
+    house: usize,
+    who: Option<usize>,
+    at: Keeping,
+    up: f32,
+    flip: f32,
+    astray: f32,
+}
+
 impl Umbrellas {
+    /// Only a loose one needs its cargo position restored. Like a time skip,
+    /// a change of build ends a walk and leaves the umbrella at the borrower's door.
+    pub(crate) fn restore(&mut self, saved: &SavedUmbrellas, moves: &crate::game::save::since::Moves,
+                          people: &[Resident], item: usize, tag: &str) -> bool {
+        let Some(u) = self.all.iter_mut().find(|u| u.tag == tag) else { return false };
+        let Some(old) = saved.all.iter().find(|u| u.tag == tag) else { return false };
+        u.item = Some(item);
+        u.house = moves.house(old.house).unwrap_or(u.house);
+        u.who = old.who.and_then(|i| moves.person(i));
+        if old.at == Keeping::Loose {
+            u.at = Keeping::Loose;
+            u.fresh = false;
+            (u.up, u.flip, u.astray) = (old.up, old.flip, old.astray);
+            return true;
+        }
+        if let Some(i) = u.who.filter(|_| old.at == Keeping::Hand) {
+            u.stand_by(&people[i]);
+        }
+        false
+    }
+
+    /// Recalculate the row at each door after everybody has come home.
+    pub(crate) fn place_at_doors(&mut self, world: &World, items: &mut [Item]) {
+        for (n, u) in self.all.iter().enumerate() {
+            if u.at == Keeping::Door && let Some(k) = u.item {
+                let along = self.offset(n);
+                if let Some(place) = by_the_door(world, u.house, along) {
+                    set(&mut items[k], place);
+                }
+            }
+        }
+    }
+
+    fn offset(&self, n: usize) -> f32 {
+        let earlier = self.all[..n].iter().filter(|u| u.at == Keeping::Door && u.house == self.all[n].house).count();
+        0.78 + 0.17 * earlier as f32
+    }
+
     /// One each for as many houses as there are umbrellas, picked by the island.
     pub fn new(world: &World, people: &[Resident]) -> Umbrellas {
         let homes: std::collections::BTreeSet<usize> = people.iter().filter_map(|p| p.house).collect();
@@ -187,14 +242,14 @@ impl Umbrellas {
             })
             .collect();
         for n in 0..self.all.len() {
-            let along = self.all[..n].iter().filter(|u| u.at == Keeping::Door && u.house == self.all[n].house).count();
+            let along = self.offset(n);
             let u = &mut self.all[n];
             if u.item.is_none_or(|k| items.get(k).is_none_or(|it| it.tag != u.tag)) {
                 u.item = items.iter().position(|it| it.tag == u.tag);
             }
             let Some(k) = u.item else { continue };
             let had = u.at == Keeping::Loose && aboard(items, k);
-            u.follow(k, world, people, &wet, 0.78 + 0.17 * along as f32, &mut items[k], rover, had, &air);
+            u.follow(k, world, people, &wet, along, &mut items[k], rover, had, &air);
         }
         for p in people.iter_mut() {
             p.keeps_brolly = p.house.is_some_and(|h| self.all.iter().any(|u| u.house == h && u.at == Keeping::Door));

@@ -135,7 +135,11 @@ home, or wherever `Game::gather` has them at that hour. Each piece is read by it
 - If a field comes to mean something else, rename it.
 
 See what comes of an older island with the `reopen` example, and check with `cargo test -p tango_core save::`.
-Still to do: the houses' umbrellas and the footballers start again, and a machine is not moved out of a house built where it stood.
+For a collection with its own changing roster, see `SavedMatches` in `people/kickabout.rs` and
+`SavedUmbrellas` in `people/brolly.rs`. Read just the lasting fields of each record and match by tag.
+Restore before `gather` so a missing ball keeps children home. Each new team starts with a kick-off
+and keeps the day's score. Umbrellas in hand go to the borrower's door and loose ones stay loose.
+A machine still needs moving if a house was built where it stood.
 
 [`shelf.rs`](../crates/tango_game/src/shelf.rs) is that folder, and `slots.rs` a file named on the
 command line. The menu is [`parts/menu/`](../crates/tango_game/src/parts/menu): `mod.rs` has its pages

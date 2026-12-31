@@ -7,7 +7,7 @@
 
 use tango_core::cargo::ItemKind;
 use tango_core::cinema::{Director, Subject};
-use tango_core::game::Game;
+use tango_core::game::{Game, save::{reopen, snapshot}};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::people::{self, Doing};
 use tango_core::rover::Controls;
@@ -218,6 +218,19 @@ fn it_counts_off_the_rover() {
         game.tick(&Controls { throttle: 1.0, ..IDLE }, 1.0 / 60.0);
     }
     assert_eq!(game.kickabouts.all[0].rover_goals, 1, "no goal: {:?}", game.items[ball].pos);
+
+    // A new build lists both the pitches and the balls in another order.
+    let score = game.kickabouts.all[0].score;
+    game.kickabouts.all.reverse();
+    game.items.reverse();
+    let (mut open, exact) = reopen(&snapshot(&game).unwrap()).unwrap();
+    assert!(!exact);
+    run(&mut open, 0.1);
+    let play = open.kickabouts.with(&open.items, ball).unwrap();
+    assert_eq!((play.score, play.rover_goals), (score, 1));
+    open.clock += 86_400.0;
+    run(&mut open, 0.1);
+    assert_eq!(open.kickabouts.all[0].rover_goals, 0);
 }
 
 #[test]
@@ -266,6 +279,14 @@ fn no_ball_no_game_until_it_comes_back() {
     assert!(!here(&game).any(|p| p.doing == Doing::Football), "playing without a ball");
     let at = game.kickabouts.all[0].pitch.centre;
     assert!(game.people.iter().any(|p| p.doing == Doing::At(people::Act::Football) && p.at().distance(at) < 12.0), "somebody waits for it");
+    // A fresh gathering after an upgrade should not bring everybody
+    // out for a game at an empty pitch.
+    game.items.reverse();
+    let (open, exact) = reopen(&snapshot(&game).unwrap()).unwrap();
+    game.items.reverse();
+    assert!(!exact && open.kickabouts.all[0].lost());
+    assert!(!here(&open).any(|p| p.doing == Doing::At(people::Act::Football)));
+
     game.place_rover(home.xz() + Vec2::new(3.0, 0.0), 0.0);
     game.items[ball].pos = home;
     game.items[ball].vel = Vec3::ZERO;
