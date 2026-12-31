@@ -71,7 +71,7 @@ impl Deed {
 
     /// Worth telling even if it happened to somebody else.
     pub(crate) fn big(self) -> bool {
-        matches!(self, Deed::Knocked | Deed::Broken | Deed::Rescued | Deed::Helped | Deed::Flew | Deed::Soaked | Deed::Swung | Deed::Viewed | Deed::Finished | Deed::Crossed)
+        matches!(self, Deed::Knocked | Deed::Broken | Deed::Rescued | Deed::Helped | Deed::Flew | Deed::Soaked | Deed::Viewed | Deed::Finished | Deed::Crossed)
     }
 
     /// What it says of the rover, if anything: for it, or against.

@@ -102,6 +102,7 @@ fn whoever_jumps_off_gets_out_of_the_way_and_more_often_than_not_lands_on_their_
     let mut goes = std::collections::BTreeSet::new();
     for _ in 0..(700 * 20) {
         game.tick(&Controls::default(), 0.05);
+        assert!(game.swing.goers.len() <= 2, "a queue formed behind the rider and helper");
         for g in &game.swing.goers {
             match g.leg {
                 Leg::Flying(..) => off = Some(g.who),

@@ -38,7 +38,7 @@ cargo run --release -p tango_core --example view -- trace
 
 [Examples](../crates/tango_core/examples) include a road drive,
 a resident's day, and what Cinema Tango chooses to
-show every other hour over the requested number of minutes. `whatfor DAYS` compares outdoor activity with camera time by sampling five independent four-hour stretches per day, starting at 05:00. `cost`
+show every other hour over the requested number of minutes. `whatfor DAYS` compares outdoor activity with camera time by sampling five independent four-hour stretches per day, starting at 05:00. Each stretch is a new island, so whatever people do only once, or the first time, counts for too much. `cost`
 times making the island, asking about the ground and a minute of play in
 several places, for before-and-after comparisons.
 `lapse HOURS` runs the island on with the rover parked, and prints how long the island hours

@@ -204,7 +204,7 @@ before editing generated registrations.
   The last they heard of the rover decides whether it gets a wave or a wide berth
   (`Known::rover`). Activity news is represented by `Deed` and mapped in `of`.
   `had_word` keeps who has told whom something and when. The people somebody talks to most are their `closest`.
-  Hearsay takes people to a leap, a view, the swing, the bath and the table, and to little else.
+  Hearsay takes people to a leap, a view, the bath and the table, and to little else.
   Check with `cargo test -p tango_core news::`, and see who talks to whom with the `day` example.
 - Neighbours used to walk over and knock to pass on news, and that was taken out: of 45 visits in one island day 44 were about
   a go on the swing or a soak, half found nobody in, and nothing came of any of them. Nobody goes to see somebody who was hurt now.
@@ -428,8 +428,8 @@ before editing generated registrations.
   (`carried`, at its place). At the Gut, Chompy sets a board down within reach and it slides into the nearest gap in the bridge. Loose boards are in `island/stock/planks.rs`.
 - [`swing.rs`](../crates/tango_core/src/swing.rs) is the Long Swing below the Bay Road. `island/swing.rs` places it.
   It is one weight on two ropes (`angle`, `rate`): leaning, a neighbour's hands, Chompy's snout and the rover all only push it,
-  so a push does what its moment makes of it. Over `LOSES` nobody holds on. Children who see it, or are told (`Deed::Swung`),
-  come again and again; grown-ups come once to try it, and stay if a child of theirs is there. `take_turns` is whose go it is and who
+  so a push does what its moment makes of it. Over `LOSES` nobody holds on. Up to two idle neighbours stop for one turn each.
+  Grown-ups stay if a child of theirs is there. `take_turns` is whose go it is and who
   gets behind. `people/aswing.rs` poses them on the ropes, in the air and pushing. `swing_view.rs` draws it. Check with `cargo test -p tango_core swing::`.
   The swing has no creak, and does not knock over anybody walking through its way.
 - [`fling.rs`](../crates/tango_core/src/fling.rs) is the Fling at the end of Loft Row, and `island/fling.rs` its place and measurements.
@@ -448,7 +448,7 @@ before editing generated registrations.
   The viewpoint benches are hundreds of metres from any door, so hardly anybody passes one; the three in the village
   (`SEATS` in `island/saltgrass.rs`) stand where tired people were found to walk. Over three days benches are about a twentieth of the time out of doors.
   Check with `cargo test -p tango_core sitting::` and the `sitting` example.
-  The swing still has its own rules for who hears of it and waits, and an outing (`outings.rs`) seats its own passenger.
+  An outing (`outings.rs`) seats its own passenger.
   Children only sit down where somebody from their house is.
 - `island/simmer.rs` is the hot water above Loft Row: a spring, a wooden flume and a stone foot bath.
   `simmer_view.rs` draws it, and its steam is with the rest in `river.rs`. It is something patched up by the road, not the

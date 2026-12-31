@@ -9,9 +9,7 @@
 //! are solid to it, so what a push does depends on when it comes. One that meets it
 //! on its way back stops it.
 //!
-//! Nobody is sent. They see it from where they are, or somebody tells them
-//! (`news`), and come for a go: children as often as they can, anybody else once to
-//! see what it is like, and then when a child of theirs is there to be pushed.
+//! People nearby stop for one turn. A second person can push or share the seat.
 
 use crate::cargo::{Solid, rover_solids};
 use crate::chompy::Task;
@@ -19,7 +17,6 @@ use crate::errand::idle;
 use crate::game::Game;
 use crate::island::swing::{Hung, OUT, UNDER};
 use crate::people::aswing::Ropes;
-use crate::people::news::Deed;
 use crate::people::balance::mass;
 use crate::people::{Act, Doing, Resident, Spot, heading_to, undercarriage};
 use crate::rover::{GRAVITY, Rover, STEP};
@@ -55,7 +52,7 @@ const AHEAD: f32 = 0.6;
 const SEEN: f32 = 80.0;
 const SEEN_GOING: f32 = 130.0;
 /// Nobody walks further for it, m.
-const AFOOT: f32 = 230.0;
+const AFOOT: f32 = 80.0;
 /// Minutes of the day.
 const HOURS: Range<f32> = 400.0..1265.0;
 /// As many as come at once, and seconds between one thinking of it and the next.
@@ -431,11 +428,10 @@ impl Game {
         if p.doing == Doing::Walking {
             g.walked += dt;
         }
-        let enough = if p.young { 3 } else { 1 };
         // A turn of their own is not all that somebody came for.
         let minds = !p.young && g.goes < u32::MAX && p.house.is_some_and(|h| homes.contains(&h));
         let still = p.drawn.is_some_and(|d| d.act == Act::Swing) || g.goes > 0 && p.drawn.is_none();
-        let on = still && !p.sheltering && HOURS.contains(&minute) && g.walked < ASTRAY && (g.goes < enough || minds);
+        let on = still && !p.sheltering && HOURS.contains(&minute) && g.walked < ASTRAY && (g.goes == 0 || minds);
         let had_a_go = g.goes > 0 && std::mem::take(&mut g.pushed) && self.rover.pos.distance(p.pos) < SIGHT;
         if g.goes > 0 {
             self.swing.been.insert(g.who);
@@ -468,7 +464,7 @@ impl Game {
             let mut next: Vec<usize> = (0..goers.len()).filter(|&i| goers[i].leg == Leg::Waiting && there(&self.people, &goers[i]) && (goers[i].goes == 0 || self.people[goers[i].who].young)).collect();
             next.sort_by_key(|&i| (goers[i].goes, goers[i].who));
             let small = |i: usize| self.people[goers[i].who].young;
-            let pair = next.len() > 2 && small(next[0]) && small(next[1]);
+            let pair = next.len() >= 2 && small(next[0]) && small(next[1]);
             next.truncate(if pair { 2 } else { 1 });
             for (n, &i) in next.iter().enumerate() {
                 goers[i].place = if pair { [-0.25, 0.25][n] } else { 0.0 };
@@ -523,8 +519,7 @@ impl Game {
         let far = if s.ridden() { SEEN_GOING } else { SEEN };
         for (i, p) in self.people.iter().enumerate() {
             let sees = p.at().distance(UNDER) < far;
-            let told = !s.been.contains(&i) && p.news.iter().any(|n| n.deed == Deed::Swung);
-            if sees || told {
+            if sees {
                 s.knows.insert(i);
             }
         }
@@ -533,16 +528,14 @@ impl Game {
     /// Whoever would most like one.
     fn somebody_wants_a_go(&mut self, minute: f32) {
         let s = &self.swing;
-        if !HOURS.contains(&(minute + 45.0)) || s.goers.len() >= PLACES {
+        if !HOURS.contains(&(minute + 45.0)) || s.goers.len() >= 2 {
             return;
         }
         let keen = |&i: &usize| -> Option<f32> {
             let p = &self.people[i];
             let new = !s.been.contains(&i);
-            // A game of football can do without somebody who has never had a go.
-            let plays = new && p.young && p.body.is_none() && !p.sheltering && p.drawn.is_some_and(|d| d.act == Act::Football) && p.doing == Doing::At(Act::Football);
             let loose_end = p.doing == Doing::Indoors || p.doing == Doing::Walking && p.bound_for().is_none_or(|b| b.1.is_none());
-            if !(plays || loose_end && idle(p)) || p.rain > 0.1 || self.engaged(i) {
+            if !loose_end || !idle(p) || p.rain > 0.1 || self.engaged(i) {
                 return None;
             }
             let rest = if p.young { AGAIN.0 } else { AGAIN.1 };
