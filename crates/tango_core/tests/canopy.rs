@@ -61,6 +61,29 @@ fn moved(game: &mut Game, by: Vec3, vel: Vec3) {
 }
 
 #[test]
+fn opening_an_older_island_keeps_the_umbrella_up_until_asked() {
+    let (mut game, i) = with_it(0.0);
+    game.canopy.open = true;
+    go(&mut game, 1.0, 0.0);
+    let duck = island::tagged(&game.items, "duck").unwrap();
+    game.items[duck].tag = "old-duck".into();
+    let (mut open, exact) = crate::save::reopen(&save::snapshot(&game).unwrap()).unwrap();
+    assert!(!exact && open.canopy.open);
+    assert_eq!(open.arm.chompy.task, Task::Carry);
+    assert_eq!(open.cloth(i), game.cloth(i));
+    go(&mut open, 1.0, 0.4);
+    assert_eq!(open.has_umbrella(), Some(i));
+    open.canopy.open = false;
+    go(&mut open, 1.0, 0.0);
+    assert!(furled(&open.items[i]));
+
+    // The saved grip alone cannot pull a distant object back into the claw.
+    game.items[i].pos.x += 3.0;
+    let (open, _) = crate::save::reopen(&save::snapshot(&game).unwrap()).unwrap();
+    assert!(open.arm.held.is_none() && !open.canopy.open);
+}
+
+#[test]
 fn it_goes_up_and_comes_down_and_is_put_away() {
     let (mut game, i) = with_it(0.0);
     game.canopy.open = true;

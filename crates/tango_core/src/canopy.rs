@@ -78,6 +78,15 @@ pub struct Canopy {
 }
 
 impl Canopy {
+    pub(crate) fn follow(mut self, moves: &crate::game::save::since::Moves, held: Option<usize>) -> Self {
+        self.has = self.has.and_then(|i| moves.item(i)).filter(|&i| Some(i) == held);
+        if self.has.is_none() {
+            self.open = false;
+            self.strain = 0.0;
+        }
+        self
+    }
+
     pub(crate) fn untouched(&self) -> bool {
         *self == Canopy::default()
     }
