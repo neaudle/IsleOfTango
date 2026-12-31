@@ -9,6 +9,9 @@ use crate::people::{Bearing, Doing, Resident};
 use crate::rover::{Controls, STEP};
 use glam::{Quat, Vec3};
 
+/// Once the wheels have dug for this long, Chompy lets on that he could help, s.
+const ITCHES: f32 = 0.7;
+
 impl Game {
     /// Real seconds that have gone by since the last physics step. Frames
     /// rarely land on a step, and something drawn where the step left it
@@ -55,7 +58,21 @@ impl Game {
         }
     }
 
+    /// Set Chompy to hauling the rover along this way, bite after bite, or to
+    /// finishing the one he is on if not `again`. Not with his mouth full.
+    pub fn haul(&mut self, way: Vec3, again: bool) {
+        let way = way.with_y(0.0).normalize_or(self.rover.forward());
+        if let Task::Haul(..) = self.arm.chompy.task {
+            self.arm.chompy.task = Task::Haul(way, again);
+        } else if self.arm.held.is_none() && !self.rover.tipped() {
+            self.arm.plant = None;
+            self.arm.chompy.start(Task::Haul(way, again));
+        }
+    }
+
     pub(super) fn drive_arm(&mut self) {
+        let digs = self.bogged > ITCHES && self.rover.throttle.abs() > 0.4;
+        self.arm.chompy.itches = digs.then(|| self.rover.forward() * self.rover.throttle.signum());
         self.arm.chompy.eager = self.arm.held.is_some_and(|h| !self.arm.chompy.took_off && self.could_fit(h.item));
         self.arm.chompy.bed = match (self.arm.chompy.task, &self.trailer) {
             (Task::Lay(at), Some(t)) if t.holds(at) => -t.folded(&self.rover).0,

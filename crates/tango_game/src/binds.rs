@@ -42,7 +42,7 @@ acts! {
     Left "STEER LEFT",
     Right "STEER RIGHT",
     Handbrake "HANDBRAKE",
-    Chompy "CHOMPY FETCHES OR FITS",
+    Chompy "CHOMPY FETCHES OR HAULS",
     Closer "LOOK CLOSER",
     Lamps "HEADLAMPS",
     Hitch "TRAILER ON OR OFF",

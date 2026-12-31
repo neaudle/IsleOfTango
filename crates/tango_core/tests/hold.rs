@@ -2,9 +2,10 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Chompy pushing on the island: up off its back and its sides.
+//! Chompy with a hold on the island: up off its back and its sides, and along by his teeth.
 
 use std::sync::Arc;
+use tango_core::chompy::Task;
 use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec2, Vec3};
 use tango_core::rover::Controls;
@@ -103,4 +104,54 @@ fn it_rights_itself_nearly_anywhere_in_the_village() {
         }
     }
     assert!(down > 10 && stuck.len() * 12 <= down, "{} of {down}: {stuck:?}", stuck.len());
+}
+
+const NORTH: Vec3 = Vec3::NEG_Z;
+
+/// Hold his button for so long, with this much pedal. How far along that got it.
+fn hauled(game: &mut Game, way: Vec3, throttle: f32, seconds: f32) -> f32 {
+    let from = game.rover.pos;
+    game.haul(way, true);
+    run(game, throttle, seconds);
+    (game.rover.pos - from).dot(way)
+}
+
+#[test]
+fn it_hauls_the_rover_up_what_the_wheels_only_dig_at() {
+    for (surface, grade) in [(Surface::Mud, 0.3), (Surface::Grass, 0.5), (Surface::Sand, 0.4), (Surface::Snow, 0.3)] {
+        let mut game = on(World::bench(surface, 0.0, -grade));
+        let from = game.rover.pos.z;
+        run(&mut game, 1.0, 5.0);
+        let alone = from - game.rover.pos.z;
+        let with = hauled(&mut game, NORTH, 1.0, 8.0);
+        println!("{surface:?} {grade}: {alone:.2} alone, {with:.2} hauled, {:?}", game.arm.chompy.task);
+        assert!(alone < 1.0 && with > 1.5 && game.rover.up().y > 0.6, "{surface:?} {grade}: {alone} alone, {with} hauled");
+    }
+}
+
+#[test]
+fn it_hauls_forwards_and_shoves_back_and_not_on_paving() {
+    for surface in [Surface::Grass, Surface::Mud] {
+        for way in [NORTH, -NORTH] {
+            let mut game = on(World::bench(surface, 0.0, 0.0));
+            let went = hauled(&mut game, way, 0.0, 5.0);
+            println!("{surface:?} {way}: {went:.2}");
+            assert!(went > 0.8, "{surface:?} {way}: {went}");
+        }
+    }
+    let mut game = on(World::bench(Surface::Asphalt, 0.0, 0.0));
+    game.haul(NORTH, true);
+    run(&mut game, 0.0, 0.1);
+    assert!(game.arm.chompy.balked && matches!(game.arm.chompy.task, Task::Miss(_)));
+}
+
+#[test]
+fn one_bite_and_then_he_folds_up() {
+    let mut game = on(World::bench(Surface::Grass, 0.0, 0.0));
+    let from = game.rover.pos;
+    game.haul(NORTH, false);
+    run(&mut game, 0.0, 4.0);
+    let went = from.z - game.rover.pos.z;
+    assert!((0.3..1.1).contains(&went), "{went}");
+    assert!(game.arm.chompy.task == Task::Rest && game.arm.plant.is_none());
 }

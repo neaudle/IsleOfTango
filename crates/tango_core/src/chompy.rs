@@ -45,6 +45,9 @@ pub enum Task {
     Swing(f32),
     /// Pushing the ground away until the rover is back on its wheels (`hold.rs`).
     Brace,
+    /// Hauling the rover along this level way, a bite of the island at a time
+    /// (`hold.rs`), and whether there is to be another after this one.
+    Haul(Vec3, bool),
     /// Putting it on the rover: up, a waggle, and down hard.
     Fit,
     /// Reaching for what it cannot have, and snapping at the air.
@@ -75,6 +78,10 @@ pub struct Chompy {
     /// time go by.
     #[serde(skip)]
     pub nap: bool,
+    /// The wheels are only digging, and he could do something about it: which
+    /// way, in the world.
+    #[serde(skip)]
+    pub itches: Option<Vec3>,
     /// Seconds into a yawn (see `people/yawn.rs`).
     #[serde(default)]
     pub yawn: Option<f32>,
@@ -340,6 +347,21 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
         }
         return Does::Nothing;
     }
+    if let Task::Haul(way, again) = arm.chompy.task {
+        // Out of his depth as well, as long as there is a bottom to get hold of.
+        arm.chompy.since += dt;
+        arm.gaze -= arm.gaze * (1.0 - (-22.0 * dt).exp());
+        arm.wary.clear();
+        let over = rover.tipped() || arm.held.is_some();
+        let how = if over { hold::Haul::Made } else { hold::haul(arm, world, rover, way, dt) };
+        if how == hold::Haul::Nothing {
+            arm.chompy.start(Task::Miss(rover.pos + way * 2.0));
+            arm.chompy.balked = true;
+        } else if how == hold::Haul::Made && (!again || over) {
+            arm.go_limp();
+        }
+        return Does::Nothing;
+    }
     if rover.tipped() || rover.swimming() {
         arm.go_limp();
         return Does::Nothing;
@@ -403,7 +425,9 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             arm.want_bow = [0.0; 2];
         }
         Task::Rest => {
-            eyes = arm.chompy.notice;
+            // Down at the ground in the way, or at whatever there is to see.
+            let itches = arm.chompy.itches;
+            eyes = itches.map(|way| rover.pos + way * 0.9 - Vec3::Y * 0.2).or(arm.chompy.notice);
             // It leans a little towards what it has seen, and keeps still on
             // the move, when a boom swinging at passers-by would upset things.
             let still = rover.vel.length_squared() < 0.36;
@@ -416,6 +440,14 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             arm.want_len = arm.spec.min_len + 0.05;
             arm.want_wrist = arm.wrist - wrap(arm.wrist);
             arm.want_bow = [0.0; 2];
+            if itches.is_some() {
+                // Two quick bobs and a wait, as with a part he wants to put on.
+                let beat = since.rem_euclid(1.4);
+                if beat < 0.5 {
+                    arm.want_elev -= 0.3 * (beat * TAU * 2.0).sin().max(0.0);
+                }
+                arm.mouth = arm.spec.jaw * 0.5;
+            }
             if let Some(t) = arm.chompy.yawn {
                 // Up on its neck with everything open, a shiver, and it all drops shut.
                 let rise = |a: f32, b: f32| ((t - a) / (b - a)).clamp(0.0, 1.0);
@@ -505,7 +537,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             }
         },
         // Seen to above.
-        Task::Brace => {}
+        Task::Brace | Task::Haul(..) => {}
         Task::Fit => {
             let down = since > FITS * 0.7;
             arm.aim(0.0, if down { 0.05 } else { 1.0 });

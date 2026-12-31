@@ -19,7 +19,11 @@ The rover's arm ([`arm.rs`](../crates/tango_core/src/arm.rs)) is Chompy's alone
 reach, strain and collisions are the arm's. There is no working it by hand.
 A hold on the island itself is in [`hold.rs`](../crates/tango_core/src/hold.rs): the claw stays put
 and the arm moves the rover. `Task::Brace` pushes it up off its side or back, and is the only thing
-that does but a neighbour or a tow. Check with `cargo test -p tango_core --test all hold::`.
+that does but a neighbour or a tow. `Task::Haul` drags it along, a bite at a time. `bite` tries what is in reach
+and takes the one that would get the rover furthest, pulling or shoving. `earth` and `thing` say what a bite bears, and one
+asked for more tears loose slowly. There is no rope and nothing leaves his neck: he had a cable and then a grapnel, and both
+were taken out. Check with `cargo test -p tango_core --test all hold::`, and after changing the numbers read the table from the
+`haul` example: steep mud, snow and sand should still beat him, and it should never be as quick as the tyres that suit the place.
 `would_balk` says beforehand what would stop it, and `climb` how high
 to go to clear an edge. Chompy's button, choice of
 target and choice of landing are in `tango_game/src/chomp.rs`. Check with

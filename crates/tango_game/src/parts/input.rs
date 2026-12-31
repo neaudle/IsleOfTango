@@ -791,6 +791,61 @@ mod tests {
         assert!(travel.x > 1.4 && travel.z.abs() < 0.6, "{travel}");
     }
 
+    /// The rover on a bank of this or that, or in the pond, and the button.
+    #[test]
+    fn holding_the_button_hauls_and_letting_go_stops() {
+        use tango_core::{chompy::Task, game::Game, world::{Surface, World}};
+
+        let desk_on = |world: World, at: Vec2, heading: f32| {
+            let mut app = desk_with(Play::new(Game::in_world(world.into(), at, heading), true));
+            app.add_systems(PostUpdate, |mut state: ResMut<Play>| {
+                let state = &mut *state;
+                state.chase.follow(&state.game, state.frame_dt);
+                let (eye, target) = state.chase.view(&state.game, state.frame_dt);
+                state.view = (eye, (target - eye).normalize());
+            });
+            frames(&mut app, 60);
+            app
+        };
+        let bank = || desk_on(World::bench(Surface::Mud, 0.0, -0.3), Vec2::splat(1000.0), 0.0);
+        let up = |app: &App| 1000.0 - play(app).game.rover.pos.z;
+
+        // A tap with nothing the matter is only a snap at the air.
+        let mut app = bank();
+        let from = up(&app);
+        hold(&mut app, "CLICK", 0.1);
+        assert!(matches!(play(&app).game.arm.chompy.task, Task::Miss(_)));
+        frames(&mut app, 90);
+        assert!((up(&app) - from).abs() < 0.1);
+
+        // Held, he hauls until it is let go of.
+        hold(&mut app, "W CLICK", 5.0);
+        let there = up(&app);
+        assert!(there - from > 2.0, "{}", there - from);
+        frames(&mut app, 240);
+        assert!(play(&app).game.arm.chompy.task == Task::Rest && up(&app) - there < 1.0);
+
+        // With the wheels digging he says so, and then a tap will do for one bite.
+        let mut app = bank();
+        let from = up(&app);
+        hold(&mut app, "W", 2.0);
+        assert!(play(&app).game.arm.chompy.itches.is_some() && up(&app) - from < 0.3);
+        hold(&mut app, "W CLICK", 0.1);
+        hold(&mut app, "W", 2.0);
+        assert!(up(&app) - from > 0.4, "{}", up(&app) - from);
+
+        // Out of the pond without touching a pedal.
+        let world = World::new(42);
+        let middle = Vec2::new(3293.0, 2522.0);
+        let deep = |far: f32| world.water_level(middle.x + far, middle.y) - world.height(middle.x + far, middle.y);
+        let far = (0..400).map(|k| k as f32 * 0.1).find(|&far| deep(far) < 0.6).unwrap();
+        let mut app = desk_on(world, middle + Vec2::X * far, 90f32.to_radians());
+        assert!(play(&app).game.rover.swimming());
+        hold(&mut app, "CLICK", 6.0);
+        let r = &play(&app).game.rover;
+        assert!(!r.swimming() && r.pos.x > middle.x + far + 0.8, "{} m out, {} under", r.pos.x - middle.x - far, r.afloat);
+    }
+
     #[test]
     fn looking_about_does_not_steer_and_comes_back_to_the_road() {
         let mut app = desk();

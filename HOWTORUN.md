@@ -80,6 +80,7 @@ in the same way as the ring. The sticks, the wheel and the menu's own keys stay 
 | Look round, zoom | Mouse, wheel | Right stick |
 | Look closer at somebody, something or a house | Hold right click or I | Hold LB |
 | Chompy fetches, sets down or fits a part | Left click | X or RB |
+| Chompy hauls the rover along | Hold left click with nothing in his mouth | Hold X or RB |
 | Swing a load, then release to throw | Hold left click | Hold X or RB |
 | Back on its wheels | Left click | X or RB |
 | Headlamps | F | Up |
@@ -107,6 +108,11 @@ and the roads. Names come from signposts and from going there.
 
 With something in Chompy's mouth, hold the button and turn the view to aim. Watch the
 arm and let go as it swings out. Driving as you throw changes where it lands.
+
+When the wheels only dig, Chompy looks down and bobs. Hold his button and he sinks his teeth into whatever he can
+reach, the ground or a rock or a post, and hauls the rover the way you are looking, bite after bite. Keep the wheels turning
+to help him. In reverse he shoves it off backwards. Turf holds best. Mud, snow and sand tear, and paving
+gives him nothing. It works in water too, wherever he can touch the bottom.
 
 Orange pennants stand by some of the parts for the rover. Bring one back to the depot yard: when Chompy
 bobs with it, click to fit it. What comes off is in Chompy's mouth, to keep or put back.

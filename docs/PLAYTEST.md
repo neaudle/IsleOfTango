@@ -23,6 +23,7 @@ cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example tow
 cargo run --release -p tango_core --example tow -- straightens
 cargo run --release -p tango_core --example ledges
+cargo run --release -p tango_core --example haul
 cargo run --release -p tango_core --example leap
 cargo run --release -p tango_core --example trace -- 2662 2512 2645 2512
 cargo run --release -p tango_core --example paddle
@@ -206,6 +207,8 @@ commands below are shown in individual code spans.
   `at 2937 2263 308`, `trailer empty` and `stroll Maro 1`, wait five seconds and Maro is sat on the trailer.
   Each person's `lift` report has where they are going, how far it is, whether they are pointing and
   their `strain`: at 1 they come off. `watch Maro 4 70` shows the seat from the side.
+- `at 3303 2295 337`, `cam chase` and `strip rover 12 2.2 75 keys W CLICK 3` is Chompy hauling the rover up a bank it
+  cannot climb. `keys S CLICK 3` shoves it off again.
 - `yawn NAME` has somebody yawn, and whoever is within 9 m and facing them may catch it, Chompy as well. `strip NAME 24 3 30`
   straight after it is the whole of one. Each person's `yawning` report is how many seconds in they are.
 - `goal NAME` rolls the ball in for the side NAME is on, in the middle of a game. `strip NAME 20 4 90` straight after it is the

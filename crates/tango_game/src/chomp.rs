@@ -17,6 +17,9 @@
 //! - loaded, holding it swings the load the way the view faces, and letting
 //!   go of the button lets go of the load;
 //! - with nothing loose in reach, it stretches out that way and snaps at the air;
+//! - held down with nothing in its mouth, it bites into whatever the island has there and
+//!   hauls the rover along the way the view faces, or shoves it off backwards with the
+//!   pedal, bite after bite. With the wheels digging a tap is enough for one;
 //! - with the rover on its side or its back, a press pushes it up again;
 //! - pressed while a load is on the move, it lets go there and then.
 
@@ -32,6 +35,8 @@ const CONE: f32 = 0.5;
 const NOTICE: f32 = 1.7;
 /// Held this long, the button swings the load instead of setting it down, s.
 const HOLD: f32 = 0.2;
+/// Going faster than this, there is no getting hold of anything, m/s.
+const SLOW: f32 = 1.5;
 
 #[derive(Default)]
 pub struct Chomp {
@@ -40,6 +45,9 @@ pub struct Chomp {
     /// Where the load would go.
     pub spot: Option<Vec3>,
     pressed: Option<f32>,
+    /// The button went down on nothing he could fetch, so long ago, s, and
+    /// what was out of his reach if that was it.
+    reaches: Option<(f32, Option<usize>)>,
 }
 
 impl Play {
@@ -107,8 +115,11 @@ pub fn look(play: &mut Play) {
     };
     let notice = play.chomp.item.map(|(i, _)| game.items[i].pos).or_else(face);
     play.game.arm.chompy.notice = notice;
-    if !looking {
+    if !play.at_the_wheel() || play.game.rover.tipped() {
         let_go(play);
+    } else if !looking {
+        // Afloat he can throw nothing, but may yet get his teeth into the bottom.
+        play.chomp.pressed = None;
     }
 }
 
@@ -124,9 +135,48 @@ fn driver(play: &Play) -> (Vec3, Vec3) {
 
 /// The button is no longer in anybody's hand.
 pub fn let_go(play: &mut Play) {
-    play.chomp.pressed = None;
-    if let Task::Swing(_) = play.game.arm.chompy.task {
-        play.game.arm.chompy.start(Task::Draw);
+    (play.chomp.pressed, play.chomp.reaches) = (None, None);
+    match play.game.arm.chompy.task {
+        Task::Swing(_) => play.game.arm.chompy.start(Task::Draw),
+        Task::Haul(way, _) => play.game.haul(way, false),
+        _ => {}
+    }
+}
+
+/// The way the driver wants to be hauled: back if that is what the pedal says,
+/// or to what is just out of reach, or the way the view faces.
+fn wanted(play: &Play, after: Option<usize>) -> Vec3 {
+    let r = &play.game.rover;
+    if play.controls.throttle < -0.1 {
+        return -r.forward();
+    }
+    after.map_or_else(|| driver(play).1, |i| play.game.items[i].pos - r.pos)
+}
+
+/// The button is down, or has just come up, with nothing in his mouth.
+fn haul(play: &mut Play, down: bool, dt: f32) {
+    let Some((held, after)) = play.chomp.reaches.as_mut() else { return };
+    *held += dt;
+    let (held, after) = (*held, *after);
+    let task = play.game.arm.chompy.task;
+    if !down {
+        play.chomp.reaches = None;
+        if let Task::Haul(way, _) = task {
+            play.game.haul(way, false);
+        }
+        return;
+    }
+    // Near enough now to what he was after.
+    if let Some((i, None)) = play.chomp.item.filter(|(i, _)| Some(*i) == after) {
+        play.chomp.reaches = None;
+        play.game.arm.plant = None;
+        return play.game.arm.chompy.start(Task::Fetch(i));
+    }
+    // A snap at the air turns into it, but he is let finish one that found nothing.
+    let free = task == Task::Rest || (matches!(task, Task::Miss(_)) && held - dt <= HOLD);
+    let slow = play.game.rover.vel.length() < SLOW || play.game.rover.swimming();
+    if held > HOLD && (matches!(task, Task::Haul(..)) || (free && slow)) {
+        play.game.haul(wanted(play, after), true);
     }
 }
 
@@ -138,7 +188,14 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
         }
         return;
     }
+    if !tapped {
+        haul(play, down, dt);
+    }
     if !play.chomping() {
+        // In the water there is still the bottom, or the bank.
+        if tapped && play.game.arm.held.is_none() && !play.game.rover.tipped() {
+            play.chomp.reaches = Some((0.0, None));
+        }
         return;
     }
     let task = play.game.arm.chompy.task;
@@ -149,7 +206,13 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
                 Some((i, _)) => play.game.items[i].pos,
                 None => play.game.rover.pos + driver(play).1.with_y(0.0).normalize_or_zero() * 2.0,
             };
-            if !matches!(task, Task::Fetch(_)) {
+            let after = play.chomp.item.filter(|(_, why)| *why == Some(Balk::Far)).map(|(i, _)| i);
+            play.chomp.reaches = Some((0.0, after));
+            if play.game.arm.chompy.itches.is_some() {
+                let way = wanted(play, None);
+                return play.game.haul(way, true);
+            }
+            if !matches!(task, Task::Fetch(_) | Task::Haul(..)) {
                 play.game.arm.chompy.start(Task::Miss(at));
                 play.game.arm.chompy.balked = true;
             }

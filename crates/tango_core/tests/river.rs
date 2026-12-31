@@ -182,3 +182,26 @@ fn it_rises_with_rain_on_the_mountain_and_goes_down_again() {
     }
     assert_eq!(seen, (true, true), "in a fortnight it is both low and in spate");
 }
+
+/// The ford after rain, where the wheels have nothing to say in the matter.
+#[test]
+fn he_holds_on_to_the_bottom_in_a_spate() {
+    let drifts = |hauls: bool| {
+        let mut game = Game::in_world(crate::shared_island(), spill::FORD, 0.0);
+        game.force_sky(Some(WET));
+        game.tick(&Controls::default(), 0.1);
+        game.place_rover(spill::FORD, 0.0);
+        let from = game.rover.pos.xz();
+        let down = game.world.current(from.x, from.y).with_y(0.0).normalize();
+        for _ in 0..60 * 4 {
+            if hauls {
+                game.haul(-down, true);
+            }
+            game.tick(&Controls::default(), 1.0 / 60.0);
+        }
+        (game.rover.pos.xz() - from).dot(down.xz())
+    };
+    let (let_go, held) = (drifts(false), drifts(true));
+    println!("{let_go:.2} m down by itself, {held:.2} holding on");
+    assert!(let_go > 1.5 && held < let_go * 0.6, "{let_go} m down by itself, {held} holding on");
+}

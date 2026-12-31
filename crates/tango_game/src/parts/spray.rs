@@ -18,6 +18,8 @@ pub struct Spray {
     wet: Vec<f32>,
     /// And whatever is on the end of a line.
     fish: f32,
+    /// Chompy has his teeth in something.
+    bitten: bool,
     seed: u32,
     launches: Vec<(Surface, Clod)>,
 }
@@ -53,6 +55,31 @@ impl Spray {
         self.elapsed += STEP;
         for (rover, first) in on_wheels(game) {
             self.dig(rover, first);
+        }
+        self.bite(game);
+    }
+
+    /// Bits fly where Chompy's jaws go into the ground, and where they come out.
+    fn bite(&mut self, game: &Game) {
+        let hold = game.arm.plant.filter(|p| p.firm);
+        if hold.is_some() == std::mem::replace(&mut self.bitten, hold.is_some()) {
+            return;
+        }
+        let at = hold.map_or(game.arm.grip(&game.rover), |p| p.at);
+        let ground = game.world.ground(at.x, at.z);
+        if at.y - ground.height > 0.1 || matches!(ground.surface, Surface::Asphalt | Surface::Rock | Surface::Deck) {
+            return;
+        }
+        let surface = if game.world.water_level(at.x, at.z) > at.y { Surface::Water } else { ground.surface };
+        for _ in 0..if hold.is_some() { 9 } else { 5 } {
+            let round = Vec2::from_angle(self.random() * std::f32::consts::TAU) * (0.25 + 0.6 * self.random());
+            let clod = Clod {
+                pos: Vec3::new(at.x + round.x * 0.08, ground.height + 0.02, at.z + round.y * 0.08),
+                velocity: Vec3::new(round.x, 0.9 + 1.1 * self.random(), round.y),
+                size: 0.007 + self.random() * 0.013,
+                age: -self.elapsed,
+            };
+            self.launches.push((surface, clod));
         }
     }
 
