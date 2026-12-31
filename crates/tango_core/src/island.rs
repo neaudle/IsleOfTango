@@ -13,6 +13,7 @@
 //! along it, over a broken bridge, is the Nab (`nab`). Behind the eastern peak
 //! the sea comes in at the Hush (`hush`), on the long way round to the far shore.
 //! On the way there the road goes between ponds and dunes that the ice left (`teacups`).
+//! North of that peak a wooded ravine comes down from a pass to the same road (`sleeve`).
 //! Round the back of the volcano is the broken road across the lava (`lee`), and
 //! between that and the Spill a mountain that ice made, with a pass over it (`latch`).
 //! High on the volcano over the Far Road is a hollow with roads round it (`pocket`).
@@ -40,6 +41,7 @@ mod residents;
 pub(crate) mod saltgrass;
 pub mod simmer;
 pub mod swing;
+pub mod sleeve;
 pub mod slip;
 pub mod plans;
 pub mod pocket;
@@ -187,6 +189,7 @@ pub fn layout() -> Layout {
     stitch::connect(&mut layout);
     tumble::connect(&mut layout);
     teacups::connect(&mut layout);
+    sleeve::connect(&mut layout);
     mantel::connect(&mut layout);
     layout
 }
@@ -567,6 +570,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(spill::SEATS)
     .chain(hush::SEATS)
     .chain(teacups::SEATS)
+    .chain(sleeve::SEATS)
     .chain(lee::SEATS)
     .chain(latch::SEATS)
     .chain(pocket::SEATS)
@@ -676,6 +680,12 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (3326.0, 2058.0, &[teacups::COLD_SHOULDER, STILE, SHOULDER]),
         (3692.0, 2212.0, &[HUSH, STILE, "Saltgrass Depot"]),
         (3200.0, 918.0, &[HUSH, whaleback::COVE, FARSIDE]),
+        // Either end of the way through the Sleeve, and where the Hem joins it.
+        (3230.0, 1118.0, &[sleeve::PLUNGE, sleeve::YOKE, whaleback::COVE, HUSH]),
+        (2996.0, 1396.0, &[sleeve::ELBOW, WIND_GAP, FARSIDE]),
+        (3412.0, 1336.0, &[sleeve::SEAM_TOP, sleeve::CUFF, HUSH]),
+        (3156.0, 1456.0, &[sleeve::BUTTON, sleeve::PLUNGE, sleeve::CUFF, FARSIDE]),
+        (2866.0, 1888.0, &[sleeve::YOKE, sleeve::BUTTON, WIND_GAP, SHOULDER]),
         (2858.0, 2484.0, &[SHOULDER, "Saltgrass Depot", WRACK_SANDS, nab::GUT]),
         // At the foot of the Natter Track, and where the High Mantel leaves for the Kettle Track.
         (2899.0, 2272.0, &[mantel::NATTER, mantel::MANTEL, SHOULDER, "Saltgrass Depot"]),

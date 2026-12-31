@@ -18,7 +18,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 use tango_core::game::Game;
-use tango_core::island::{mantel, simmer};
+use tango_core::island::{mantel, simmer, sleeve};
 use tango_core::island::spill::{FOOT, WARM};
 use tango_core::world::World;
 use tango_core::world::river::SPILLS;
@@ -69,17 +69,19 @@ struct Vent {
     thick: f32,
 }
 
-const VENTS: [Vent; 6] = [
+const VENTS: [Vent; 8] = [
     Vent { at: FOOT, over: 0.4, wide: 3.4, size: 3.6, lasts: 4.5, rises: 0.8, thick: 0.26 },
     Vent { at: WARM, over: 0.0, wide: 4.2, size: 2.3, lasts: 7.0, rises: 0.42, thick: 0.17 },
     Vent { at: mantel::LANDS, over: 0.4, wide: 2.8, size: 3.2, lasts: 4.2, rises: 0.8, thick: 0.25 },
+    Vent { at: sleeve::STEP, over: 0.4, wide: 2.8, size: 3.2, lasts: 4.2, rises: 0.8, thick: 0.23 },
+    Vent { at: sleeve::FALLS, over: 0.4, wide: 3.4, size: 3.6, lasts: 4.5, rises: 0.8, thick: 0.26 },
     // Where the water of the Simmer comes out, the bath, and wherever it falls.
     Vent { at: simmer::EYE, over: 0.35, wide: 0.3, size: 0.9, lasts: 4.0, rises: 0.5, thick: 0.2 },
     Vent { at: simmer::BATH, over: 0.4, wide: 1.1, size: 1.25, lasts: 6.0, rises: 0.42, thick: 0.17 },
     Vent { at: simmer::BATH, over: 0.1, wide: 0.25, size: 0.6, lasts: 2.5, rises: 0.45, thick: 0.16 },
 ];
 /// The first of the last three, which are not on a stream.
-const BATHS: usize = 3;
+const BATHS: usize = VENTS.len() - 3;
 const PUFFS: usize = 18;
 const SHADES: usize = 8;
 /// Further off than this nobody can make it out, m.
