@@ -155,6 +155,10 @@ enum Target {
 pub struct Resident {
     #[serde(skip_deserializing)]
     pub name: &'static str,
+    // The same field on the wire. Only occupied until save::resume
+    // finds the matching static name on this island.
+    #[serde(skip_serializing, rename = "name")]
+    pub(crate) saved_name: Box<str>,
     pub build: Build,
     /// Just outside their front door.
     pub door: Vec2,
@@ -283,6 +287,7 @@ impl Resident {
     pub fn new(name: &'static str, build: Build, door: Vec2) -> Resident {
         Resident {
             name,
+            saved_name: Default::default(),
             build,
             door,
             pos: Vec3::new(door.x, 0.0, door.y),

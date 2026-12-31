@@ -115,6 +115,46 @@ fn households_survive_a_different_scenery_order() {
 }
 
 #[test]
+fn a_new_household_joins_without_replacing_the_neighbours() {
+    let mut game = super::new_game();
+    // Model a previous build in which this house stood empty and
+    // everybody else was listed in reverse order.
+    let k = game.supper.larders.iter().position(|&food| food > 0.0).unwrap();
+    let house = std::sync::Arc::make_mut(&mut game.supper.kitchens).remove(k).house;
+    let food = game.supper.larders.remove(k);
+    let newcomers: Vec<_> = game.people.iter().filter(|p| p.house == Some(house)).map(|p| p.name).collect();
+    game.people.retain(|p| p.house != Some(house));
+    game.people.reverse();
+    game.umbrellas.all[0].who = Some(0);
+    game.people[0].stride = 123.0;
+    game.supper.larders.fill(0.25);
+
+    let mut loaded = resume(&snapshot(&game).unwrap()).unwrap();
+    let who = loaded.umbrellas.all[0].who.unwrap();
+    assert_eq!(loaded.people[who].name, game.people[0].name);
+    assert_eq!(loaded.people[who].stride, 123.0);
+    let arrived = &loaded.people[game.people.len()..];
+    assert_eq!(arrived.iter().map(|p| p.name).collect::<Vec<_>>(), newcomers);
+    assert!(arrived.iter().all(|p| p.house == Some(house) && !p.outdoors()));
+    assert_eq!(loaded.supper.larders[k], food);
+    loaded.supper.larders[k] = 0.25;
+    assert!(loaded.supper.larders.iter().all(|&f| f == 0.25));
+
+    loaded.tick(&Controls::default(), 0.1);
+    let saved = snapshot(&loaded).unwrap();
+    assert!(snapshot(&resume(&saved).unwrap()).unwrap() == saved);
+}
+
+#[test]
+fn a_missing_or_repeated_name_cannot_take_over_another_life() {
+    let mut game = super::new_game();
+    game.people[0].name = game.people[1].name;
+    assert!(resume(&snapshot(&game).unwrap()).err().unwrap().contains("repeated resident"));
+    game.people[0].name = "No such neighbour";
+    assert!(resume(&snapshot(&game).unwrap()).err().unwrap().contains("missing resident"));
+}
+
+#[test]
 fn new_loose_stock_joins_once_without_displacing_anything() {
     use tango_core::island::tagged;
     let mut game = super::new_game();

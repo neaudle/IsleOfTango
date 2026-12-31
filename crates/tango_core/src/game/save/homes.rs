@@ -55,7 +55,7 @@ impl Addresses {
         game.lit = game.lit.iter().copied().map(house).collect::<Result<_, _>>()?;
 
         let old = self.kitchens.into_iter().map(house).collect::<Result<Vec<_>, _>>()?;
-        game.supper.rehouse(&old, house)?;
+        game.supper.rehouse(&game.world, &old, house)?;
         game.berries.rehouse(house)?;
         game.slates.rehouse(house)?;
         game.pasts.rehouse(house)

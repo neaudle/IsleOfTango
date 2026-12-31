@@ -122,9 +122,15 @@ resident holding a board keeps that exact board. New loose items follow
 them in stock order at their authored positions. Choose locations that
 are unlikely to be occupied on an existing island.
 
-Removing or renaming stock, adding items that start carried or fitted,
-and changing the people, greens, drays or other indexed rosters need explicit migration or a
-header bump. Every bump strands older islands as `OTHER VERSION`.
+Residents can join an existing household or move into an empty house.
+Keep each name unique and each returning resident at the same address.
+Loading preserves saved indices and appends newcomers at home in authored
+order. A newly occupied house starts with its usual supplies. The other
+kitchens keep exactly what was left in them.
+
+Removing or renaming residents or stock, adding items that start carried
+or fitted, and changing greens, drays, umbrella count or other indexed
+rosters need explicit migration or a header bump. Every bump strands older islands as `OTHER VERSION`.
 
 [`shelf.rs`](../crates/tango_game/src/shelf.rs) is that folder, and `slots.rs` a file named on the
 command line. The menu is [`parts/menu/`](../crates/tango_game/src/parts/menu): `mod.rs` has its pages
@@ -154,9 +160,9 @@ unless otherwise indicated. Check the [core build script](../crates/tango_core/b
 before editing generated registrations.
 
 - `island/residents/` defines residents.
-  Use generated identifiers such as `island::MARO`.
-  Adding a file can change list order. Never store a position as permanent
-  identity or choose an item just because it comes first.
+  Generated indices such as `island::MARO` apply only to fresh games.
+  Look up a neighbour by name in the current game's people when playing
+  a saved island. Its list order can differ from a fresh game's.
 - `island/saltgrass.rs` is the harbour village: its hill (`Hillside`, heights
   up a slope that streets and houses then sit on), its streets, and every
   house by name, street, side and distance along. Look a house up with

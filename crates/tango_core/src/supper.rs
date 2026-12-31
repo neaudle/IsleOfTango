@@ -143,13 +143,17 @@ impl Supper {
     pub fn new(world: &World, people: &[Resident]) -> Supper {
         let mut supper = Supper::default();
         supper.see(world, people);
+        supper.larders = supper.starting_food(world);
+        supper
+    }
+
+    fn starting_food(&self, world: &World) -> Vec<f32> {
         // Some were out yesterday, and some meant to be.
         let had = |k: &Kitchen| {
             let at = world.obstacles[k.house].centre;
             (k.eats * (world.scatter(at.x as i32, at.z as i32, 1500) * 2.1 - 0.1)).max(0.0)
         };
-        supper.larders = supper.kitchens.iter().map(had).collect();
-        supper
+        self.kitchens.iter().map(had).collect()
     }
 
     /// Everything about it that follows from the island.
@@ -167,11 +171,21 @@ impl Supper {
 
     /// Houses have other numbers than when this was saved. `old` is which
     /// house each larder is in now.
-    pub(crate) fn rehouse(&mut self, old: &[usize], house: impl Fn(usize) -> Result<usize, &'static str>) -> Result<(), String> {
+    pub(crate) fn rehouse(&mut self, world: &World, old: &[usize], house: impl Fn(usize) -> Result<usize, &'static str>) -> Result<(), String> {
         let place = |k: usize| old.get(k).and_then(|&h| self.kitchens.iter().position(|q| q.house == h)).ok_or("larder has changed households");
-        let mut larders = vec![0.0; self.kitchens.len()];
+        if old.len() != self.larders.len() {
+            return Err("missing larder in island save".into());
+        }
+        // Only kitchens that have just come into use start with fresh supplies.
+        let mut larders = self.starting_food(world);
+        let mut seen = vec![false; larders.len()];
         for (k, food) in self.larders.iter().enumerate() {
-            larders[place(k)?] = *food;
+            let index = place(k)?;
+            if seen[index] {
+                return Err("two saved larders at one house".into());
+            }
+            seen[index] = true;
+            larders[index] = *food;
         }
         for o in &mut self.out {
             o.kitchen = place(o.kitchen)?;

@@ -141,21 +141,16 @@ pub fn resume(data: &str) -> Result<Game, String> {
 
     // These names and tags are references to authored content. Reattach
     // them from the island, then check that every identity still matches.
-    let people = island::people(world);
+    let mut people = roster(&mut game.people, island::people(world))?;
     let items = island::stock(world);
     game.siding.bind(world, &people);
     game.supper.see(world, &people);
     let umbrellas = Umbrellas::new(world, &people);
     let matches = Kickabouts::new(world);
-    if people.len() != game.people.len()
-        || game.supper.kitchens.len() != game.supper.larders.len()
-        || umbrellas.all.len() != game.umbrellas.all.len()
+    if umbrellas.all.len() != game.umbrellas.all.len()
         || matches.all.len() != game.kickabouts.all.len()
     {
         return Err("island population or stock has changed".into());
-    }
-    for (person, original) in game.people.iter_mut().zip(&people) {
-        person.name = original.name;
     }
     let additions = bind_stock(&mut game.items, items)?;
     for (umbrella, original) in game.umbrellas.all.iter_mut().zip(umbrellas.all) {
@@ -169,6 +164,11 @@ pub fn resume(data: &str) -> Result<Game, String> {
         return Err("save no longer matches this island".into());
     }
     addresses.bind(&mut game, &people)?;
+    // A new neighbour starts at home. Gathering the whole island here
+    // would interrupt every walk, conversation and job in progress.
+    let newcomers = &mut people[game.people.len()..];
+    people::settle(newcomers, &game.world);
+    game.people.extend_from_slice(newcomers);
     game.items.extend(additions);
     game.berries.see(&game.world, &people, &game.items, &game.supper.kitchens);
     game.hang_slates();
@@ -176,6 +176,30 @@ pub fn resume(data: &str) -> Result<Game, String> {
     game.rover.spec = crate::rover::RoverSpec::with(crate::rover::parts::fitted(&game.items).map(|(_, kind)| kind));
     game.see_what_is_laid();
     Ok(game)
+}
+
+/// Put the authored roster in save order, so even references outside
+/// the simulation (like the director's subject) survive. Keep newcomers
+/// in authored order at the end.
+fn roster(saved: &mut [Resident], mut authored: Vec<Resident>) -> Result<Vec<Resident>, String> {
+    let mut slots = std::collections::BTreeMap::new();
+    for p in &authored {
+        if p.name.is_empty() || slots.insert(p.name, None).is_some() {
+            return Err(format!("missing or duplicate resident name {:?}", p.name));
+        }
+    }
+    for (i, p) in saved.iter_mut().enumerate() {
+        let name = std::mem::take(&mut p.saved_name);
+        let slot = slots.get_mut(name.as_ref()).ok_or_else(|| format!("missing resident {name:?}"))?;
+        if slot.replace(i).is_some() {
+            return Err(format!("repeated resident {name:?}"));
+        }
+    }
+    authored.sort_by_key(|p| slots[p.name].unwrap_or(usize::MAX));
+    for (person, original) in saved.iter_mut().zip(&authored) {
+        person.name = original.name;
+    }
+    Ok(authored)
 }
 
 /// Leave every saved index intact, including references in ongoing actions

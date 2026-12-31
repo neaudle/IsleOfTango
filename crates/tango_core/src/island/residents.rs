@@ -8,10 +8,9 @@
 //! there is no list to add them to. The `resident` in it says
 //! who they are and where they live.
 //!
-//! The file's name in capitals (`MARO`) is their place in the game's list
-//! of people, for the things only they do. People stand in the list in
-//! name order, so that place moves when somebody new arrives: use the
-//! name, never the number.
+//! The file's name in capitals (`MARO`) gives the index on a fresh
+//! island for tests. Saved islands keep their own order as people join.
+//! Find a resident by name in the current game.
 
 use super::{build, door_of};
 use crate::people::{Cut, Extra, Features, Hair, Kind, Marking, Resident};
