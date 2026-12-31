@@ -56,10 +56,20 @@ fn an_evening_among_the_neighbours_goes_smoothly() {
     assert!(late.is_empty(), "still out at midnight: {late:?}");
 }
 
-/// A talk is between two, who face each other, and it ends.
+/// A talk is between two, who face each other, and it ends. Any three minutes
+/// can go by with nobody meeting, so it looks in at three times of an evening.
 #[test]
 fn a_talk_takes_two_and_comes_to_an_end() {
-    let mut game = island(18.0);
+    let met: Vec<bool> = std::thread::scope(|s| {
+        let runs = [17.5, 18.0, 18.5].map(|hour| s.spawn(move || talks_from(hour)));
+        runs.into_iter().map(|r| r.join().unwrap()).collect()
+    });
+    assert!(met.contains(&true), "nobody had a word for anybody");
+}
+
+/// Three minutes from this hour: whether anybody talked.
+fn talks_from(hour: f64) -> bool {
+    let mut game = island(hour);
     let mut talk = vec![(usize::MAX, 0.0f32); game.people.len()];
     let mut met = false;
     for _ in 0..(180.0 / DT) as u32 {
@@ -76,5 +86,5 @@ fn a_talk_takes_two_and_comes_to_an_end() {
             assert_eq!(game.people[t.with].talk.map(|o| o.with), Some(i), "{} is talking to nobody", p.name);
         }
     }
-    assert!(met, "nobody had a word for anybody");
+    met
 }

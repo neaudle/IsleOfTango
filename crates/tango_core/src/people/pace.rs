@@ -79,6 +79,8 @@ fn hands_on(p: &Resident) -> bool {
         || p.carrying.is_some()
         || p.ride.is_some()
         || matches!(p.doing, Doing::Boating | Doing::Kicking(_) | Doing::Lifting(_) | Doing::Setting(_) | Doing::Fumbling(_) | Doing::Scooping(_) | Doing::Righting(_) | Doing::Pushing(_))
+        // Too quick to be guessed at between one turn and the next.
+        || matches!(p.doing, Doing::Cheering(_) | Doing::Sunk(_))
 }
 
 fn touching(p: &Resident, rover: &Rover) -> bool {

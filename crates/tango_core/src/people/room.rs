@@ -109,8 +109,11 @@ pub(super) fn step(people: &mut [Resident], world: &World) {
 
 /// How `p` leans to go by `q`, as a pace to one side, m/s.
 fn make_way(p: &mut Resident, q: &Resident, world: &World) -> Vec2 {
-    // In a game they are after the same ball, and get in the way on purpose.
-    if p.turn.lives == 0.0 || !on_the_move(p) || p.game.is_some() && q.game.is_some() {
+    // In a game they are after the same ball, and get in the way on purpose,
+    // until it is in: then whoever is making something of it is left the room.
+    let made_up = |p: &Resident| matches!(p.doing, Doing::Cheering(_) | Doing::Sunk(_));
+    let tussle = p.game.is_some() && q.game.is_some() && !made_up(p) && !made_up(q);
+    if p.turn.lives == 0.0 || !on_the_move(p) || tussle {
         return Vec2::ZERO;
     }
     let (rel, on) = (q.at() - p.at(), dir(p.heading));

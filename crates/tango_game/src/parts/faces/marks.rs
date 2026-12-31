@@ -30,6 +30,8 @@ pub enum Mark {
     Vein,
     /// It could not have gone better.
     Sparkle,
+    /// The shadow that falls over somebody who has let everyone down.
+    Gloom,
 }
 
 /// The most of these any one head has out at once.
@@ -39,6 +41,8 @@ const FRIGHT: f32 = 0.6;
 const DIZZY: (f32, f32) = (0.3, 2.3);
 const GRUDGE: f32 = 1.1;
 const JOY: f32 = 1.3;
+/// From when to when after it went in.
+const SORRY: (f32, f32) = (0.8, 2.3);
 /// Seconds from one drop to the next, and how much of that it can be seen.
 const SWEAT: (f32, f32) = (1.6, 1.1);
 /// Smaller than this in the picture there is no telling what a mark is:
@@ -56,6 +60,7 @@ pub fn mark(p: &Resident) -> Option<(Mark, f32)> {
         // A child has forgotten about it already.
         Doing::Rising(t) if !p.young && p.body.as_ref().is_some_and(|b| b.blames()) => for_a_bit(Mark::Vein, t, GRUDGE),
         Doing::Thanking(t) | Doing::Cheering(t) => for_a_bit(Mark::Sparkle, t, JOY),
+        Doing::Sunk(t) => for_a_bit(Mark::Gloom, t - SORRY.0, SORRY.1 - SORRY.0),
         Doing::Hooked if p.shrug <= 0.0 => {
             use tango_core::fishing::Stage;
             let rod = p.rod?;
@@ -113,6 +118,13 @@ fn piece(mark: Mark, n: usize, t: f32) -> Option<Piece> {
         Mark::Vein if n == 0 => {
             let throb = (t * TAU * 2.6).sin().max(0.0);
             Piece { at: Vec3::new(0.85, 1.0, 1.25), turn: 0.12 + 0.05 * boil, size: 0.42 * pop(t) * (1.0 + 0.22 * throb) * go(GRUDGE - t) }
+        }
+        Mark::Gloom => {
+            // Let down one after another, over the bowed head, and left hanging there.
+            let since = t - 0.09 * k;
+            let hung = 1.0 - (-9.0 * since.max(0.0)).exp();
+            let (x, y, big) = [(-0.55, 1.75, 0.62), (0.05, 1.95, 0.8), (0.62, 1.7, 0.56)][n];
+            Piece { at: Vec3::new(x + 0.02 * boil, y + 0.5 * (1.0 - hung), 1.0), turn: 0.03 * boil, size: big * pop(since) * go(SORRY.1 - SORRY.0 - t) }
         }
         Mark::Drop | Mark::Vein => return None,
         Mark::Sparkle => {
@@ -201,12 +213,13 @@ fn draw(mark: Mark) -> Skin {
         }
         Mark::Stars => cut(&star(5, 0.48), hex(0xffcf3f), 0.2),
         Mark::Sparkle => cut(&star(4, 0.24), hex(0xfff0a8), 0.13),
+        Mark::Gloom => cut(&[Vec2::new(-0.02, -0.5), Vec2::new(0.02, -0.5), Vec2::new(0.09, 0.5), Vec2::new(-0.09, 0.5)], hex(0x5b63b0), 0.05),
         Mark::Drop => drop(),
         Mark::Vein => vein(),
     }
 }
 
-const ALL: [Mark; 5] = [Mark::Fright, Mark::Stars, Mark::Drop, Mark::Vein, Mark::Sparkle];
+const ALL: [Mark; 6] = [Mark::Fright, Mark::Stars, Mark::Drop, Mark::Vein, Mark::Sparkle, Mark::Gloom];
 /// How many pieces there are to go round everybody. The nearest get them.
 const POOL: usize = 24;
 
@@ -297,7 +310,7 @@ mod tests {
         p.doing = Doing::Reeling(2.0);
         assert_eq!(mark(&p), None);
         // Whatever comes out has shrunk to nothing by the time it is taken away.
-        for (mark, long) in [(Mark::Fright, FRIGHT), (Mark::Stars, DIZZY.1 - DIZZY.0), (Mark::Drop, SWEAT.1), (Mark::Vein, GRUDGE), (Mark::Sparkle, JOY)] {
+        for (mark, long) in [(Mark::Fright, FRIGHT), (Mark::Stars, DIZZY.1 - DIZZY.0), (Mark::Drop, SWEAT.1), (Mark::Vein, GRUDGE), (Mark::Sparkle, JOY), (Mark::Gloom, SORRY.1 - SORRY.0)] {
             let size = |t: f32| (0..PIECES).filter_map(|n| piece(mark, n, t)).map(|p| p.size).fold(0.0, f32::max);
             assert!(size(0.0) < 0.05 && size(0.15) > 0.2 && size(long - 0.001) < 0.05, "{mark:?}: {} {} {}", size(0.0), size(0.15), size(long - 0.001));
         }

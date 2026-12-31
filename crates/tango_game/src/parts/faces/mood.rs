@@ -62,6 +62,8 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Sprawled(_) | Doing::Rising(_) => return Mood::Doubtful,
         Doing::Thanking(_) => return Mood::Delighted,
         Doing::Cheering(_) => return Mood::Delighted,
+        // It cannot have. It has.
+        Doing::Sunk(t) => return if t < 0.62 { Mood::Shocked } else if (1.1..2.0).contains(&t) { Mood::Winded } else { Mood::Glum },
         Doing::Wrestling(t) => return if t < 0.7 { Mood::Shocked } else { Mood::Straining },
         Doing::Puffing(_) if p.brolly.is_some() => return if p.wave > 0.0 { Mood::Delighted } else { Mood::Straining },
         Doing::Riding => {

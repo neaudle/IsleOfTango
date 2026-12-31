@@ -208,6 +208,8 @@ commands below are shown in individual code spans.
   their `strain`: at 1 they come off. `watch Maro 4 70` shows the seat from the side.
 - `yawn NAME` has somebody yawn, and whoever is within 9 m and facing them may catch it, Chompy as well. `strip NAME 24 3 30`
   straight after it is the whole of one. Each person's `yawning` report is how many seconds in they are.
+- `goal NAME` rolls the ball in for the side NAME is on, in the middle of a game. `strip NAME 20 4 90` straight after it is the
+  whole of their celebration, or their misery. Hares, canines, fish, bears and dragons each have their own.
 - `fish NAME` stands somebody at the nearest water with a rod. Once the float is out,
   `fish NAME bite` has something take it. `watch NAME 7 150` first shows the fight from behind.
   `fish here KG` lays a fish of that size by the rover's nose. By a door, whoever lives there comes out for it.

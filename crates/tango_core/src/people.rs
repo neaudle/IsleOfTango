@@ -26,6 +26,7 @@ mod carry;
 pub mod chase;
 pub(crate) mod company;
 mod feet;
+pub mod glee;
 mod help;
 pub mod kickabout;
 pub mod lift;
@@ -145,6 +146,8 @@ pub enum Doing {
     Boating,
     /// Something of theirs is on the rover: seconds of showing it where that goes.
     Showing(f32),
+    /// It went in, and they were the one who should have stopped it (see `glee`).
+    Sunk(f32),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -615,7 +618,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 applause::step(p, face, t, dt);
                 0.0
             }
-            Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) => {
+            Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) | Doing::Sunk(_) => {
                 let stays = matches!(p.wanted(), Target::Spot(s) if s.act == Act::Football);
                 kickabout::step(p, &mut a, stays, dt);
                 0.0

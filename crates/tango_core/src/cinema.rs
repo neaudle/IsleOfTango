@@ -172,6 +172,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             with = if p.wave > 0.0 { Some(game.rover.pos) } else { None };
             0.95
         }
+        Doing::Sunk(_) => 0.96,
         Doing::Wrestling(_) => 0.97,
         Doing::Boarding => {
             scene = Scene::Pair;
@@ -235,6 +236,8 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             _ if scene == Scene::Home => 5.0,
             // Room for the others, and to run about in.
             Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) | Doing::Fumbling(_) | Doing::Chasing => h * 1.9,
+            // All fours is longer than it is tall.
+            Doing::Sunk(_) => h * 1.3,
             // The machine as well.
             Doing::Riding => h * 1.35,
             Doing::Boating => h * 1.8,

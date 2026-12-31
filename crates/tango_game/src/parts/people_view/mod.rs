@@ -13,6 +13,7 @@ mod bodies;
 mod figures;
 mod fur;
 mod gait;
+mod glee;
 mod loose;
 mod momentum;
 
@@ -185,6 +186,21 @@ fn leg(rest: &Rest, s: i8, [hip, knee, hock, toe]: [Vec3; 4], foot: Quat, out: &
     out.push((Bone::Shin(s), bone(rest.knee, rest.hock, knee, hock)));
     out.push((Bone::Meta(s), bone(rest.hock, rest.toe, hock, toe)));
     out.push((Bone::Foot(s), Transform::from_translation(toe).with_rotation(foot)));
+}
+
+/// The joints of one leg `kneel` of the way down from these: knees on the
+/// ground in front of the hips, shins along it and the feet left behind sole up.
+fn knelt([hip, knee, hock, toe]: [Vec3; 4], sf: f32, h: f32, slope: Vec2, kneel: f32) -> [Vec3; 4] {
+    let on = |at: Vec3, up: f32| at.with_y(up * h + slope.dot(at.xz()));
+    let ahead = ((THIGH * h).powi(2) - (hip.y - 0.045 * h).powi(2)).max(0.0).sqrt();
+    let to_knee = on(hip + Vec3::new(sf * 0.02 * h, 0.0, -ahead), 0.045);
+    let to_hock = on(to_knee + Vec3::Z * SHIN * h, 0.05);
+    let to_toe = on(to_hock + Vec3::Z * META * h, 0.035);
+    // Every bone is as long as ever on the way there.
+    let part = |from: Vec3, a: Vec3, b: Vec3, long: f32| from + a.lerp(b, kneel).normalize_or(b) * long * h;
+    let under = part(hip, knee - hip, to_knee - hip, THIGH);
+    let behind = part(under, hock - knee, to_hock - to_knee, SHIN);
+    [hip, under, behind, part(behind, toe - hock, to_toe - to_hock, META)]
 }
 
 /// Sweep from the elbow, lingering at each end. The wrist trails the
@@ -525,7 +541,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let boot = if let Doing::Kicking(at) = p.doing { Some(Boot::at(at)) } else { None };
     // Off the other foot, which stays where it was put.
     let walk = (p.speed / 0.5).clamp(0.0, 1.0) * (1.0 - boot.map_or(0.0, |b| b.on));
-    let hop = if let Doing::Cheering(at) = p.doing { hop(at, h) * (1.0 - walk) } else { 0.0 };
+    let glee = glee::turn(p);
+    let act_out = glee.as_ref().map(|g| g.stance);
+    let hop = if let (Doing::Cheering(at), None) = (p.doing, &glee) { hop((at - p.slow_to_believe()).max(0.0), h) * (1.0 - walk) } else { 0.0 };
     let up = hop.max(0.0) * 0.17 * h;
     let c = now.crouch;
     // Stopped for a word, the work waits.
@@ -543,7 +561,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let under = ph - duty * PI;
     // Nobody stands square for long: the weight goes over onto one leg, stays
     // there, and goes back to the other. Walking, it does so every step.
-    let braced = hop != 0.0 || boot.is_some() || matches!(p.doing, Doing::Pushing(_) | Doing::Puffing(_) | Doing::Hooked);
+    let braced = hop != 0.0 || act_out.is_some() || boot.is_some() || matches!(p.doing, Doing::Pushing(_) | Doing::Puffing(_) | Doing::Hooked);
     let at_ease = if braced { 0.0 } else { (1.0 - walk) * (1.0 - c) * (1.0 - shuffle) };
     let slouch = (4.0 * (t * 0.42).sin()).tanh() * at_ease;
     let onto = slouch - under.cos() * 0.45 * own.sway * walk * (1.0 - 0.5 * run);
@@ -566,17 +584,17 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let tall = if braced { 0.0 } else { (1.0 - c) * (0.036 + (0.008 - 0.006 * own.sway) * walk) * (1.0 - run) };
     let pelvis = Vec3::new(
         (0.032 * onto + 0.2 * tilt.x) * h,
-        h * (0.5 + tall - 0.21 * c + bob - 0.1 * tilt.length() - 0.1 * gait.slope(0.0).length()) + up + 0.085 * h * hop.min(0.0),
+        h * (0.5 + tall - 0.21 * c + bob - 0.1 * tilt.length() - 0.1 * gait.slope(0.0).length()) + up + 0.085 * h * hop.min(0.0) - act_out.map_or(0.0, |g| g.drop * h),
         // Pulling up, their feet get there before the rest of them.
         (0.05 * c - 0.2 * tilt.y.min(0.0)) * h,
     );
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.03 + own.stoop * (1.0 - run) + heave + 0.9 * c + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + if act == Some(Act::Pick) { 0.4 } else { 0.0 } + laugh.lean - 0.24 * drawn + 0.2 * yawn.slump * big_yawn + 0.012 * yawn.shiver - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0))
+    let lean = 0.03 + own.stoop * (1.0 - run) + heave + 0.9 * c + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + if act == Some(Act::Pick) { 0.4 } else { 0.0 } + laugh.lean - 0.24 * drawn + 0.2 * yawn.slump * big_yawn + 0.012 * yawn.shiver - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0)) + act_out.map_or(0.0, |g| g.lean + 0.012 * g.shake * (t * 58.0).sin())
         // Their weight against the fish's.
         - p.rod.filter(|_| p.doing == Doing::Hooked).map_or(0.0, |r| 0.34 * r.bend);
     // Shoulders against the hips, and round first into a turn.
-    let twist = (0.1 * own.arms + (0.22 - 0.1 * own.arms) * run) * walk * ph.cos() + boot.map_or(0.0, |b| 0.3 * b.out) - (0.07 * gait.turning).clamp(-0.3, 0.3);
+    let twist = (0.1 * own.arms + (0.22 - 0.1 * own.arms) * run) * walk * ph.cos() + boot.map_or(0.0, |b| 0.3 * b.out) - (0.07 * gait.turning).clamp(-0.3, 0.3) + act_out.map_or(0.0, |g| g.twist);
     // A shrug: shoulders up, palms out, head on one side. It rises and settles.
     let shrug = (p.shrug / 0.35).min((1.9 - p.shrug) / 0.25).clamp(0.0, 1.0);
     let cock = 0.24 * shrug + 0.07 * slouch;
@@ -611,19 +629,25 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
         let idle = (-sf * slouch).clamp(0.0, 1.0);
         let narrow = 1.0 - 0.45 * run;
         let toe = Vec3::new(
-            sf * (0.085 * k * narrow + 0.02 * idle) * h,
+            sf * (0.085 * k * narrow + 0.02 * idle + act_out.map_or(0.0, |g| g.wide)) * h,
             (0.09 * lift + 0.05 * run * lift + 0.09 * heel + 0.025 * (idle * PI).sin()) * h,
             (-0.03 - sf * 0.025 * (1.0 - walk) - 0.05 * idle + 0.05 * hop.max(0.0)) * h + along * walk + brace,
         );
         let boot = boot.filter(|_| s > 0);
         let toe = toe + Vec3::Y * up + boot.map_or(Vec3::ZERO, |b| Vec3::new(-0.03 * b.on, b.lift, -0.3 * b.out) * h);
         let toe = toe + Vec3::Y * slope.dot(toe.xz());
+        let toe = act_out.map_or(toe, |g| toe.lerp(pelvis + Vec3::new(sf * 0.1 * k, -0.24, -0.17) * h, g.tuck));
         // Left behind, a foot rolls up onto its toes: the leg would not reach otherwise.
         let roll = 0.55 * (along / h).max(0.0) * walk;
         let shank = Vec3::new(0.0, 0.125 + 0.03 * lift - 0.1 * heel, 0.08 - 0.03 * c + 0.1 * heel - roll).normalize() * META * h;
         let hip = pelvis + hips * Vec3::new(sf * 0.075 * h * k, 0.0, 0.0);
         let (knee, hock) = reach(hip, toe + shank, THIGH * h, SHIN * h, Vec3::new(sf * 0.25, 0.0, -1.0));
         let toe = hock - shank;
+        if let Some(kneel) = act_out.map(|g| g.kneel).filter(|k| *k > 0.0) {
+            let joints = knelt([hip, knee, hock, toe], sf, h, slope, kneel);
+            leg(&rest, s, joints, sole * Quat::from_rotation_x(-2.75 * kneel), out);
+            continue;
+        }
         leg(&rest, s, [hip, knee, hock, toe], sole * Quat::from_rotation_y(-sf * own.toes * (1.0 - run)) * Quat::from_rotation_x(-0.5 * lift * (1.0 - 1.7 * v * (1.0 - run)) - 0.8 * heel - 0.7 * hop.max(0.0) + boot.map_or(0.0, |b| 0.7 * b.out)), out);
     }
 
@@ -634,7 +658,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let mut at = pelvis + Vec3::new(0.0, -0.01 * h, 0.062 * h * k);
     for i in 0..TAIL {
         let f = i as f32 / TAIL as f32;
-        let pitch = root + curl * f + 0.55 * c + drawn * (0.35 + 0.5 * f + 0.05 * yawn.shiver) + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
+        let pitch = root + curl * f + 0.55 * c + drawn * (0.35 + 0.5 * f + 0.05 * yawn.shiver) + 0.1 * walk + 0.04 * (t * 0.6 + f).sin() + act_out.map_or(0.0, |g| g.tail);
         let yaw = (ph - i as f32 * 0.7).sin() * scull * (own.tail + (1.0 - own.tail) * run) * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist - 0.12 * onto;
         let along = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
         let mut next = at + along * (b.tail * h / TAIL as f32);
@@ -643,11 +667,14 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
         at = next;
     }
 
+    // Lost in it, they are not looking at anything.
+    let head = act_out.map_or(head, |g| head.lerp(Vec2::new(0.0, g.chin), g.lost));
+    let hang = Quat::IDENTITY.slerp(torso, act_out.map_or(0.0, |g| g.hang));
     let neck = chest + torso * Vec3::new(0.0, 0.05 * h, -0.008 * h);
     // Running, or looking down, the chin goes out over the chest and not into it.
     let pitch = head.y + nod(p).pitch - if act == Some(Act::Pick) { 0.3 } else { 0.0 };
     let crane = 0.1 * (-pitch).clamp(0.0, 1.0) * (1.0 - 0.6 * c) + 0.025 * run;
-    let skull = neck + Vec3::new(0.0, 0.085 + 0.2 * crane, -0.02 - 0.03 * c) * h + Quat::from_rotation_y(-head.x) * Vec3::NEG_Z * crane * h;
+    let skull = neck + hang * Vec3::new(0.0, 0.085 + 0.2 * crane, -0.02 - 0.03 * c) * h + Quat::from_rotation_y(-head.x) * Vec3::NEG_Z * crane * h;
     // The neck goes some of the way round with the head.
     out.push((Bone::Nape, Transform::from_translation(neck).with_rotation(Quat::from_rotation_y(-head.x * 0.5) * Quat::from_rotation_x(pitch * 0.4))));
     let big = head_scale(p.young);
@@ -688,6 +715,20 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             pole = Vec3::new(sf * 0.7, -0.9, 0.2);
             grip = Grip::new(Vec3::new(inwards.x, 0.0, -0.4), 1.25);
             local(held.hand) + to_local * (held.rot * Vec3::Y) * if s > 0 { 0.1 } else { 0.0 }
+        } else if let Some(g) = act_out {
+            let to = g.hands[n] + Vec3::new(0.004, 0.007, 0.0) * g.shake * (t * 58.0 + sf).sin();
+            pole = Vec3::new(sf, -0.45, 0.45);
+            // An open hand in the air is shown to everybody, a fist is not.
+            grip = Grip::new(if to.y > 0.1 && g.curl < 0.5 * glee::FIST { Vec3::NEG_Z } else { inwards }, g.curl);
+            if g.floor > 0.5 {
+                // Straight down from the shoulders, whichever way the back lies.
+                let under = Vec3::new(shoulder.x + sf * 0.03 * h, 0.0, shoulder.z - 0.03 * h);
+                pole = Vec3::new(sf, 0.2, 0.7);
+                grip = Grip::flat(Vec3::NEG_Y, Vec3::new(-sf * 0.25, 0.0, -1.0));
+                under + Vec3::Y * ((0.355 + to.y) * h + slope.dot(under.xz()))
+            } else {
+                shoulder + torso * (to * Vec3::new(sf, 1.0, 1.0)) * h
+            }
         } else if let (Some(hold), true) = (rod, s > 0 || p.wave <= 0.0 && !telling) {
             pole = Vec3::new(sf * 0.8, -0.8, 0.3);
             grip = Grip::new(Vec3::new(inwards.x, 0.2, -0.3), 1.2);
@@ -811,6 +852,15 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
         arm(&rest, h, torso, shoulder, want, pole, grip, s, out);
     }
 
+    // Off the ground, and over, all of them at once.
+    if let Some(g) = glee.filter(|g| g.up > 0.0) {
+        let middle = Vec3::Y * 0.52 * h;
+        let over = Quat::from_rotation_x(g.over);
+        for (_, at) in out.iter_mut() {
+            at.translation = over * (at.translation - middle) + middle + Vec3::Y * g.up;
+            at.rotation = over * at.rotation;
+        }
+    }
 }
 
 /// The tail, the ears and all that hangs loose go where the finished pose

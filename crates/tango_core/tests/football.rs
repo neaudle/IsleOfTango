@@ -136,6 +136,29 @@ fn the_children_play_and_somebody_scores() {
 }
 
 #[test]
+fn a_goal_is_a_party_for_one_side_and_the_end_of_the_world_for_one_of_the_other() {
+    let (mut game, _) = green(15.4);
+    let mut goals = 0;
+    for _ in 0..60 * 90 {
+        let score = game.kickabouts.all[0].score;
+        game.tick(&IDLE, 1.0 / 60.0);
+        let Some(side) = (0..2).find(|&s| game.kickabouts.all[0].score[s] > score[s]) else { continue };
+        goals += 1;
+        let doing = |mine: bool| here(&game).filter(move |p| p.game.is_some_and(|g| (g.side == side) == mine)).map(|p| p.doing);
+        assert!(!doing(true).any(|d| matches!(d, Doing::Sunk(_))) && !doing(false).any(|d| matches!(d, Doing::Cheering(_))));
+        // Whoever is flat on their back already is let off.
+        assert!(doing(false).filter(|d| matches!(d, Doing::Sunk(_))).count() <= 1);
+        assert!(doing(true).any(|d| matches!(d, Doing::Cheering(_))));
+        if doing(false).any(|d| matches!(d, Doing::Sunk(_))) {
+            run(&mut game, 3.0);
+            assert!(!here(&game).any(|p| matches!(p.doing, Doing::Sunk(t) if t > 2.6)), "still down there");
+            return;
+        }
+    }
+    panic!("nobody minded any of {goals} goals");
+}
+
+#[test]
 fn cinema_keeps_the_player_in_the_picture() {
     let (mut game, _) = green(15.5);
     run(&mut game, 8.0);

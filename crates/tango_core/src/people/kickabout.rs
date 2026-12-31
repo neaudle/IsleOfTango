@@ -232,6 +232,11 @@ impl Match {
         self.ball.and_then(|b| items.get(b)).map(|it| it.pos)
     }
 
+    /// Whatever they were waiting for, the next one counts (tools and tests, not play).
+    pub fn play_on(&mut self) {
+        (self.restart, self.fuss, self.last) = (false, 0.0, None);
+    }
+
     /// The first of a side to have turned up.
     pub fn captain(&self, side: usize) -> Option<usize> {
         self.sides.iter().find(|(_, s)| *s == side).map(|(i, _)| *i)
@@ -314,6 +319,9 @@ impl Match {
             self.restart = true;
             let ours = self.last == Some(Touch::Rover);
             self.rover_goals += ours as u32;
+            // Whoever was nearest to it had it to stop.
+            let beaten = team.iter().copied().filter(|&i| !ours && !self.sides.contains(&(i, side))).min_by(|&a, &b| people[a].pos.distance(at).total_cmp(&people[b].pos.distance(at)));
+            let mut others = 0.0;
             for &i in &team {
                 let mine = self.sides.iter().any(|(j, s)| *j == i && *s == side);
                 let p = &mut people[i];
@@ -322,8 +330,12 @@ impl Match {
                 }
                 if mine || ours {
                     p.doing = Doing::Cheering(0.0);
+                } else if beaten == Some(i) {
+                    p.doing = Doing::Sunk(0.0);
                 } else {
-                    p.shrug = 1.9;
+                    // One after another, as each of them sees that nobody else is going to say anything.
+                    others += 1.0;
+                    p.shrug = 1.9 + 0.35 * others;
                 }
             }
         }
@@ -469,7 +481,7 @@ fn running(p: &Resident) -> f32 {
 
 /// In the middle of a game.
 pub(super) fn on_it(p: &Resident) -> bool {
-    matches!(p.doing, Doing::Football | Doing::Kicking(_)) || matches!(p.doing, Doing::Cheering(_)) && p.game.is_some()
+    matches!(p.doing, Doing::Football | Doing::Kicking(_) | Doing::Sunk(_)) || matches!(p.doing, Doing::Cheering(_)) && p.game.is_some()
 }
 
 /// There for a game, whether or not there is one.
@@ -516,14 +528,19 @@ pub(super) fn step(p: &mut Resident, a: &mut Around, stays: bool, dt: f32) {
             go.rest = 0.25;
         }
         Doing::Cheering(t) => {
-            p.speed = (p.speed - 5.0 * dt).max(0.0);
-            p.shift(a.world, dir(p.heading) * p.speed * dt);
-            if p.wave > 0.0 {
+            let staying = glee::carry_on(p, a.world, t, dt);
+            if staying && p.wave > 0.0 {
                 // It was the rover's.
                 p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
                 p.turn(heading_to(a.rover.pos.xz() - p.at()), dt);
             }
-            p.doing = if t + dt > FUSS - 0.4 { Doing::Football } else { Doing::Cheering(t + dt) };
+            p.doing = if t + dt > glee::LONG { Doing::Football } else { Doing::Cheering(t + dt) };
+        }
+        Doing::Sunk(t) => {
+            p.speed = (p.speed - 7.0 * dt).max(0.0);
+            p.shift(a.world, dir(p.heading) * p.speed * dt);
+            p.gaze = None;
+            p.doing = if t + dt > glee::SULK { Doing::Football } else { Doing::Sunk(t + dt) };
         }
         _ => {}
     }

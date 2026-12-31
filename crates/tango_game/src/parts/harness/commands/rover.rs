@@ -16,6 +16,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "leap" => leap(play, cmd),
         "stroll" => stroll(play, cmd),
         "yawn" => yawn(play, cmd),
+        "goal" => goal(play, cmd),
         "bring" => bring(play, cmd),
         "load" => load(play, cmd),
         "trailer" => trailer(play, cmd),
@@ -106,6 +107,24 @@ fn yawn(play: &mut Play, cmd: &Cmd) -> Reply {
         return Err(format!("{} has something else on: {:?}.", p.name, p.doing));
     }
     Ok((format!("{} yawns.", p.name), 0.1))
+}
+
+/// `goal NAME` rolls the ball over the line for the side NAME is on.
+fn goal(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::people::kickabout::HALF;
+    let name = cmd.word(1).ok_or("goal NAME")?;
+    let game = &mut play.game;
+    let p = game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
+    let go = p.game.ok_or("they are not in a game")?;
+    let pitch = game.kickabouts.round(p.at()).ok_or("they are not on a pitch")?.pitch;
+    game.kickabouts.all.iter_mut().filter(|m| m.pitch.ball == pitch.ball).for_each(|m| m.play_on());
+    let ball = game.items.iter_mut().find(|it| it.tag == pitch.ball).ok_or("there is no ball")?;
+    let way = if go.side == 0 { 1.0 } else { -1.0 };
+    let (at, along) = (pitch.at(Vec2::new(way * (HALF.x - 0.35), 0.0)), pitch.along * way * 5.0);
+    ball.wake();
+    ball.pos = Vec3::new(at.x, game.world.height(at.x, at.y) + ball.half.y, at.y);
+    ball.vel = Vec3::new(along.x, 0.0, along.y);
+    Ok((format!("One for {}'s side.", p.name), 0.1))
 }
 
 /// `weather rain`, `weather fair` everywhere from now on, or `weather auto`.

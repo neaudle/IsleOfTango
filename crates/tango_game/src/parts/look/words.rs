@@ -175,6 +175,7 @@ pub fn about(game: &Game, who: usize) -> String {
         Doing::Football | Doing::Kicking(_) => return "Playing football.".into(),
         Doing::Hooked => return "There is something on the line!".into(),
         Doing::Cheering(_) => return "Cheering.".into(),
+        Doing::Sunk(_) => return "Having let one in.".into(),
         Doing::Boating => return boating(game, who).into(),
         Doing::Showing(_) => return "Showing you which way it goes.".into(),
         _ => {}
