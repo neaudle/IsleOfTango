@@ -97,7 +97,8 @@ LT and RB).
 The island waits while the map is open. Drag or W A S D (left stick) moves it, the wheel or
 E and Q (RT, LT) zooms, a right drag (right stick) turns it and N (right stick click) puts
 north back at the top. Click or Space (A) marks a stop, and X (X) rubs out the last. A
-stop also goes once you reach it. The way there is yours to find from the hills, the water
+stop also goes once you reach it. Purple arrows at the edges of the corner map point to stops
+beyond it. The way there is yours to find from the hills, the water
 and the roads. Names come from signposts and from going there.
 
 Orange pennants stand by some of the parts for the rover. Bring one back to the depot yard: when Chompy

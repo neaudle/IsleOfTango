@@ -80,6 +80,19 @@ pub fn written(play: &Play) -> Drawn {
     Some((atlas.learned().to_string(), ink))
 }
 
+/// Project with the folded sheet's own tilt and relief. Clip before dividing
+/// by depth so even a stop behind the map camera points to the right edge.
+fn edge(local: Vec3) -> Option<Vec2> {
+    let half = super::FOLDED * 0.5;
+    let per_pixel = -local.z * (super::view::FOV * 0.5).tan() / half.y;
+    let at = local.truncate();
+    if at.abs().cmple((half - 13.0) * per_pixel).all() {
+        return None;
+    }
+    let extent = (at.abs() / (half - 9.0)).max_element();
+    (extent > 0.0).then(|| (at / extent).round())
+}
+
 /// A cross at every stop. The way there is the driver's to find.
 pub fn stops(play: &Play) -> Drawn {
     let stops = &play.game.atlas.stops;
@@ -87,15 +100,33 @@ pub fn stops(play: &Play) -> Drawn {
         return None;
     }
     let mut ink = Ink::default();
-    for stop in stops {
-        let on = On::Over(on_the_map(&play.game.world, *stop));
+    let mut what = format!("{stops:?}");
+    let world = &play.game.world;
+    let eye = (!play.chart.open).then(|| play.chart.corner(world, play.game.shown_rover().0.xz()).eye());
+    for (index, stop) in stops.iter().enumerate() {
+        let point = on_the_map(world, *stop);
+        if let Some(eye) = eye
+            && let Some(tip) = edge(eye.rotation.inverse() * (point - eye.translation))
+        {
+            use std::fmt::Write;
+            write!(what, " {index}:{tip}").unwrap();
+            let out = tip.normalize();
+            for (wide, rgb) in [(7.5, PAPER), (3.6, PENCIL)] {
+                for side in [-6.5, 6.5] {
+                    let wing = tip - out * 8.0 + out.perp() * side;
+                    ink.stroke(On::Glass(Vec2::ZERO), wing, tip, wide, colour(rgb), ALWAYS);
+                }
+            }
+            continue;
+        }
+        let on = On::Over(point);
         for (wide, rgb) in [(7.5, PAPER), (3.6, PENCIL)] {
             for (a, b) in [((-7.0, -6.0), (7.5, 7.0)), ((-6.5, 7.0), (7.0, -7.0))] {
                 ink.stroke(on, a.into(), b.into(), wide, colour(rgb), ALWAYS);
             }
         }
     }
-    Some((format!("{stops:?}"), ink))
+    Some((what, ink))
 }
 
 pub fn rover(play: &Play) -> Drawn {
@@ -142,7 +173,7 @@ pub fn margin(play: &Play) -> Drawn {
             }
         }
         let yaw = chart.corner(&play.game.world, Vec2::ZERO).yaw;
-        north(&mut ink, On::Glass(Vec2::ONE), Vec2::new(-24.0, -26.0), 13.0, yaw);
+        north(&mut ink, On::Glass(Vec2::ONE), Vec2::new(-39.0, -39.0), 13.0, yaw);
         return Some((format!("folded {yaw:.2}"), ink));
     }
     let pose = chart.now();
@@ -253,6 +284,14 @@ fn line_up(ink: &mut Ink, on: On, all: Vec<(String, &str)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bearings_stay_on_the_paper_until_the_whole_cross_fits() {
+        assert_eq!(edge(Vec3::new(100.0, 0.0, -1000.0)), None);
+        assert_eq!(edge(Vec3::new(260.0, 0.0, -1000.0)), Some(Vec2::new(156.0, 0.0)));
+        assert_eq!(edge(Vec3::new(-400.0, 200.0, -1000.0)), Some(Vec2::new(-156.0, 78.0)));
+        assert_eq!(edge(Vec3::new(0.0, -400.0, 100.0)), Some(Vec2::new(0.0, -116.0)));
+    }
 
     #[test]
     fn the_scale_is_a_round_number_that_fits() {
