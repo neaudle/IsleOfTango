@@ -11,6 +11,7 @@
 //! None of it is the island's business: the same person is in the same
 //! place with or without it.
 
+use super::fur::Fur;
 use super::loose::Loose;
 use super::{Bone, TAIL, turned};
 use bevy::prelude::*;
@@ -113,6 +114,7 @@ pub struct Momentum {
     /// Where the air round them is going, m/s.
     pub wind: Vec3,
     pub loose: Loose,
+    pub fur: Fur,
 }
 
 /// How far they get in one stride, m.
@@ -157,7 +159,9 @@ impl Momentum {
             t.meant -= by;
         }
         // Hurried along by the clock, they are not running through a gale.
-        self.loose.left_behind(by.clamp_length_max(8.0 * dt));
+        let dragged = by.clamp_length_max(8.0 * dt);
+        self.loose.left_behind(dragged);
+        self.fur.left_behind(dragged);
         let gone = now.stride - self.stride;
         self.stride = now.stride;
         if dt <= 0.0 {

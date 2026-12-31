@@ -25,10 +25,10 @@ const ENDS: [(Vec3, f32); 2] = [(Vec3::new(0.26, 8.4, -0.82), 3.3), (Vec3::new(0
 
 /// Where a skirt hangs from, and the ways it can be blown out: front, back and sides.
 const WAIST: Vec3 = Vec3::new(0.0, 5.6, 0.0);
-const PANELS: [Vec3; 4] = [Vec3::NEG_Z, Vec3::Z, Vec3::NEG_X, Vec3::X];
+pub const PANELS: [Vec3; 4] = [Vec3::NEG_Z, Vec3::Z, Vec3::NEG_X, Vec3::X];
 
 /// Longest step any of it is worked out in, s.
-const STEP: f32 = 1.0 / 120.0;
+pub const STEP: f32 = 1.0 / 120.0;
 
 /// The bones and the share of each that a point goes with.
 type Follows = ([u16; 4], [f32; 4]);
@@ -126,26 +126,37 @@ fn drag(rel: Vec3) -> Vec3 {
 }
 
 /// Up to nearly `most` and never past it.
-fn within(x: f32, most: f32) -> f32 {
+pub fn within(x: f32, most: f32) -> f32 {
     most * (x / most).tanh()
 }
 
 /// A weight on the end of something: where it is and is meant to be, from
 /// the feet and unturned, and how it is going over the ground.
 #[derive(Clone, Copy, Default)]
-struct Bob {
+pub struct Bob {
     at: Vec3,
     going: Vec3,
     meant: Vec3,
 }
 
 impl Bob {
-    fn still(at: Vec3) -> Bob {
+    /// Whoever it is on has gone `by`, and it has not yet.
+    pub fn left_behind(&mut self, by: Vec3) {
+        self.at -= by;
+        self.meant -= by;
+    }
+
+    /// How far it is from where it ought to be.
+    pub fn off(&self, to: Vec3) -> Vec3 {
+        self.at - to
+    }
+
+    pub fn still(at: Vec3) -> Bob {
         Bob { at, going: Vec3::ZERO, meant: at }
     }
 
     /// Sprung to somewhere that has moved to `to`.
-    fn step(&mut self, to: Vec3, quick: f32, light: f32, air: Vec3, dt: f32) {
+    pub fn step(&mut self, to: Vec3, quick: f32, light: f32, air: Vec3, dt: f32) {
         let steps = (dt / STEP).ceil();
         let h = dt / steps;
         let keeps = (to - self.meant) / dt;
@@ -198,8 +209,7 @@ impl Loose {
     /// They have gone `by` since the last picture. It has not, yet.
     pub fn left_behind(&mut self, by: Vec3) {
         for bob in self.ends.iter_mut().flatten().chain([&mut self.hem]).chain(&mut self.locks) {
-            bob.at -= by;
-            bob.meant -= by;
+            bob.left_behind(by);
         }
     }
 

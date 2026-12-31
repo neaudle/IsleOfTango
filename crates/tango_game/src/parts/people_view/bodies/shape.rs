@@ -320,7 +320,7 @@ impl<'a> Form<'a> {
         skin
     }
 
-    /// What grows on the tail, and the ruff at the throat.
+    /// What grows on the tail.
     fn plume(&self) -> Skin {
         let mut skin = Skin::default();
         let (r, b) = (&self.r, self.b);
@@ -336,14 +336,14 @@ impl<'a> Form<'a> {
                     for j in 0..7 {
                         let a = (j as f32 + 0.5 * (ring % 2) as f32) / 7.0 * TAU;
                         let (root, out) = on_tail(f, a);
-                        let long = 0.62 + 0.14 * ((j * 5 + ring * 3) % 4) as f32;
+                        let long = 0.8 + 0.2 * ((j * 5 + ring * 3) % 4) as f32;
                         let colour = |f: f32| if f > 0.7 { pale } else if a.cos() < -0.5 { fur.lerp(pale, 0.6) } else { fur };
-                        skin.add(lock(root, root + r.along_tail * long * 0.5 + out * 0.16, root + r.along_tail * long + out * 0.2, 0.26, 0.45, out, colour(f), colour(f + 0.08)));
+                        skin.add(lock(root, root + r.along_tail * long * 0.5 + out * 0.2, root + r.along_tail * long + out * (0.24 + 0.16 * a.cos()), 0.27, 0.42, out, colour(f), colour(f + 0.08)));
                     }
                 }
                 for j in 0..4 {
                     let (root, out) = on_tail(0.95, j as f32 * TAU / 4.0);
-                    skin.add(lock(root, root + r.along_tail * 0.4, root + r.along_tail * 0.8 - out * 0.2, 0.2, 0.6, out, pale, pale));
+                    skin.add(lock(root, root + r.along_tail * 0.5, root + r.along_tail * (0.95 + 0.12 * j as f32) - out * 0.12, 0.2, 0.6, out, pale, pale));
                 }
             }
             Kind::Dragon => {
@@ -359,14 +359,6 @@ impl<'a> Form<'a> {
                 }
             }
             Kind::Bear | Kind::Hare | Kind::Fish => {}
-        }
-        // A ruff that spills over the collar.
-        if !matches!(b.kind, Kind::Dragon | Kind::Fish) {
-            for (j, x) in [-0.36f32, -0.13, 0.13, 0.36].into_iter().enumerate() {
-                let root = Vec3::new(x, 8.75, -0.44 + 0.5 * x * x);
-                let long = 0.5 + 0.16 * (j % 2) as f32;
-                skin.add(lock(root, root + Vec3::new(x * 0.3, -0.16, -0.24), root + Vec3::new(x * 0.4, -long, -0.3), 0.2, 0.5, Vec3::NEG_Z, pale, pale));
-            }
         }
         skin
     }

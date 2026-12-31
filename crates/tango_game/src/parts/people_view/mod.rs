@@ -11,6 +11,7 @@
 
 mod bodies;
 mod figures;
+mod fur;
 mod loose;
 mod momentum;
 
@@ -69,6 +70,8 @@ pub enum Bone {
     Scarf(usize, usize),
     /// The front, the back and the sides of a skirt.
     Hem(usize),
+    /// The same of the long fur round the neck.
+    Ruff(usize),
 }
 
 /// How big the head is drawn for the body: a child's is most of them.
@@ -754,11 +757,13 @@ fn settle_ends(p: &Resident, gait: &mut Momentum, turn: Quat, dt: f32, out: &mut
     }
     let thick = |i: usize| tail_clear(b, i as f32 / TAIL as f32);
     gait.trail(&mut tail, turn, Rest::new(b).along_tail, b.tail * b.height / TAIL as f32, thick, dt);
+    gait.fur.bristle(crate::faces::bristling(p), dt);
     for (bone, at) in out.iter_mut() {
         if let Bone::Tail(i) = bone {
-            *at = tail[*i];
+            *at = tail[*i].with_scale(gait.fur.brush(b));
         }
     }
+    gait.fur.lie(b, turn, gait.wind, dt, out);
     gait.hang(b, turn, dt, out);
 }
 

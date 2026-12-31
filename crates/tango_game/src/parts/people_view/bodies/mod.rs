@@ -10,6 +10,7 @@
 //! Lengths are in tenths of a figure's height. -z is the front.
 
 mod dress;
+pub mod ruff;
 mod shape;
 
 use crate::faces::sculpt::{Skin, ease};
@@ -26,7 +27,7 @@ pub const PALM: f32 = 0.035;
 
 pub const PELVIS: Vec3 = Vec3::new(0.0, 5.0, 0.0);
 pub const SPINE: Vec3 = Vec3::new(0.0, 5.3, 0.0);
-const NAPE: Vec3 = Vec3::new(0.0, 8.7, -0.08);
+pub const NAPE: Vec3 = Vec3::new(0.0, 8.7, -0.08);
 
 /// Where every joint is while the body is being sculpted: stood up with the
 /// arms held out from the sides and the tail straight. The right-hand side.
@@ -95,6 +96,7 @@ impl Rest {
             Bone::Fingers(s) => side(s, self.knuckle),
             Bone::Tail(i) => self.tail + self.along_tail * self.trail * i as f32 / TAIL as f32,
             Bone::Scarf(..) | Bone::Hem(_) => loose::pivot(bone),
+            Bone::Ruff(_) => ruff::PIVOT,
             Bone::Head => Vec3::ZERO,
         }
     }
@@ -134,6 +136,9 @@ fn joints(b: &Build) -> Vec<Bone> {
     }
     all.extend((0..TAIL).map(Bone::Tail));
     all.extend(loose::bones(b));
+    if ruff::has(b) {
+        all.extend((0..4).map(Bone::Ruff));
+    }
     all
 }
 
@@ -176,6 +181,11 @@ pub fn sculpt(b: &Build, young: bool, grain: f32) -> Body {
     if let Some(first) = first(Bone::Scarf(0, 0)) {
         let (ends, theirs) = loose::scarf_ends(b, grain, first);
         skin.add(ends);
+        follows.extend(theirs);
+    }
+    if let Some(first) = first(Bone::Ruff(0)) {
+        let (fur, theirs) = ruff::sculpt(&form, first);
+        skin.add(fur);
         follows.extend(theirs);
     }
     Body { skin, follows }

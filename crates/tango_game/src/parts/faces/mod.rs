@@ -85,6 +85,17 @@ pub fn plugin(app: &mut App) {
     app.add_systems(Update, animate.after(crate::people_view::sync).in_set(crate::Stage::Show));
 }
 
+/// How far a fright or a temper has their fur on end, 0 to 1.
+pub fn bristling(p: &tango_core::people::Resident) -> f32 {
+    match mood::mood(p) {
+        Mood::Shocked => 1.0,
+        Mood::Winded => 0.8,
+        Mood::Cross => 0.65,
+        Mood::Dazed => 0.35,
+        _ => 0.0,
+    }
+}
+
 /// How long somebody who has been knocked down goes on looking like it once
 /// they are up, s.
 const SORE: f32 = 4.0;

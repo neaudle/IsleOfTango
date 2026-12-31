@@ -500,6 +500,10 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   bones in `loose::bones`, weights where it is sculpted and a spring in
   `Loose::hang`. `strip NAME FRAMES DISTANCE DEGREES` shows it in motion:
   look at a coat, an apron, a runner and somebody broad.
+- The fur round a neck is sculpted in `bodies/ruff.rs` and moved in
+  `people_view/fur.rs`. A new expression that should put fur on end goes in
+  `faces::bristling`. Check it with `charge NAME SPEED` and then `strip`:
+  the eyes and nose must stay clear of it however the head is turned.
 - Scenery made round the camera follows `Focus` in
   [focus.rs](../crates/tango_game/src/focus.rs). The camera asks
   `Focus::show` before it moves. A jump of over 20 m is a cut, and holds
