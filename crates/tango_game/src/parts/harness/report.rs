@@ -212,6 +212,10 @@ fn supper(play: &Play) -> Value {
     let rods = game.people.iter().filter_map(|p| Some((p, p.rod?)));
     json!({
         "biting": tango_core::fishing::biting(game.clock),
+        "pots": game.supper.pots.iter().map(|(&house, pot)| json!({
+            "house": game.house_name(house), "kg": pot.kg, "seats": pot.seats(),
+            "guests": game.guests(house).map(|i| game.people[i].name).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
         "rods": rods.map(|(p, r)| json!({
             "name": p.name, "at": [p.pos.x, p.pos.z], "door": [p.door.x, p.door.y], "stage": format!("{:?}", r.stage), "seconds": r.t,
             "float": r.end.to_array(), "bend": r.bend, "kg": r.kg,
@@ -294,7 +298,7 @@ fn boats(play: &Play) -> Value {
         "at": b.pos.to_array(), "heading": b.heading, "pace": b.pace, "upright": b.upright, "sound": b.sound(),
         "boards": b.boards, "paint": b.paint, "trips": b.trips, "catch": b.catch,
         "engine": b.engine, "abroad": b.abroad, "mate": b.mate.map(|m| game.people[m.who].name),
-        "guests": game.people.iter().filter(|p| p.guest.is_some()).map(|p| p.name).collect::<Vec<_>>(),
+        "guests": (0..game.people.len()).filter(|&i| game.people[i].guest.is_some() && !game.round(i)).map(|i| game.people[i].name).collect::<Vec<_>>(),
         "crew": b.crew.map(|c| json!({"who": game.people[c.who].name, "leg": format!("{:?}", c.leg)})),
         "painter": b.shift.map(|s| game.people[s.who].name),
     })).collect()

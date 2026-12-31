@@ -68,6 +68,7 @@ fn a_fish_brought_to_any_door_is_taken_in_and_the_rover_is_thanked() {
     let i = load(&mut game, 5.0);
     until(&mut game, 120.0, "taken in", |g| took_in(g, kitchen.house));
     assert!(game.items[i].pos.y < -20.0, "eaten, and still lying there");
+    assert_eq!(game.supper.pots[&kitchen.house].seats(), 4, "supper, and enough for company");
     let thanked = |g: &Game| g.people.iter().any(|p| p.house == Some(kitchen.house) && p.news.iter().any(|n| n.deed == Deed::Helped));
     assert!(thanked(&game));
 }

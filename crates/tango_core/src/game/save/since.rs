@@ -114,6 +114,7 @@ struct Saved<'a> {
     outings: Piece<'a>,
     paint: Piece<'a>,
     wrack: Piece<'a>,
+    supper: Piece<'a>,
     asking: Piece<'a>,
 }
 
@@ -372,6 +373,9 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     }
     if let Some(wrack) = saved.wrack.read() {
         game.wrack.follow(wrack);
+    }
+    if let Some(supper) = saved.supper.read() {
+        game.supper.follow(supper, &moves);
     }
     if let Some(memories) = saved.asking.read() {
         game.asking.follow(memories, &moves, game.clock);

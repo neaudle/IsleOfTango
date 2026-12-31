@@ -150,7 +150,7 @@ impl Known {
         self.now = None;
     }
 
-    pub(super) fn had_word(&mut self, with: usize, clock: f64) {
+    pub(crate) fn had_word(&mut self, with: usize, clock: f64) {
         match self.words.iter_mut().find(|w| w.with == with) {
             Some(w) => (w.times, w.last) = (w.times + 1, clock),
             None => self.words.push(Words { with, times: 1, last: clock }),

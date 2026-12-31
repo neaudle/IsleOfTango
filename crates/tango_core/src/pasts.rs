@@ -55,6 +55,8 @@ pub enum Event {
     Made,
     /// Taken in.
     TakenIn { kind: ItemKind },
+    /// A neighbour round for supper, and how many more came (`supper.rs`).
+    CameRound { more: usize },
     /// Something somebody did, or had done to them.
     Did(Deed),
     WashedUp,
