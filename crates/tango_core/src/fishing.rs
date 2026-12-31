@@ -388,6 +388,8 @@ impl Game {
             it.carried = true;
             it.favour = 0.0;
             rod.item = Some(i);
+            use crate::pasts::{Event, Hand, Past};
+            self.pasts.origin(i, Past { by: Hand::Person(who), event: Event::Caught, at: rod.end.xz(), when: self.clock });
             rod.turn(Stage::Landing);
         }
     }

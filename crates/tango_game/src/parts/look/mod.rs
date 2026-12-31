@@ -4,8 +4,8 @@
 
 //! Looking closer. While the button is held the view draws in on whoever or
 //! whatever is nearest the middle of it, and a small glass beside them says who
-//! that is, what they are at and what has happened to them, or what a thing is for
-//! and the state it is in (`words.rs`). It only looks: the island goes on, the rover can still be driven, and nobody notices.
+//! that is, what they are at and what has happened to them, including where a thing
+//! came from (`words.rs`). It only looks: the island goes on, the rover can still be driven, and nobody notices.
 //!
 //! In Cinema Tango it is whoever the picture is of.
 
@@ -450,6 +450,39 @@ mod tests {
         look(&mut play, false, 0.5);
         assert!(play.look.on.is_none() && play.look.closer() == 1.0);
         assert!(snapshot(&play.game).unwrap() == before, "looking is not touching");
+    }
+
+    #[test]
+    fn the_part_in_the_claw_remembers_the_drive() {
+        use tango_core::cargo::{Item, ItemKind};
+        use tango_core::rover::Controls;
+        let mut play = Play::fresh(42);
+        let i = play.game.item_of(ItemKind::LongSprings).unwrap();
+        let r = &play.game.rover;
+        let by = r.pos + r.forward() * 0.85 + r.rot * Vec3::X * 0.35;
+        let laid = Item::on_ground(ItemKind::LongSprings, &play.game.world, by.x, by.z, 0.0);
+        play.game.items[i].stand(laid.pos, laid.rot);
+        let aim = |play: &mut Play| {
+            let eye = play.game.rover.pos + Vec3::Y - play.game.rover.forward();
+            play.view = (eye, (play.game.items[i].pos - eye).normalize());
+        };
+        aim(&mut play);
+        crate::chomp::look(&mut play);
+        crate::chomp::hands(&mut play, true, true, 1.0 / 60.0);
+        crate::chomp::hands(&mut play, false, false, 1.0 / 60.0);
+        for frame in 0..300 {
+            let throttle = if frame < 120 { 0.0 } else { 0.6 };
+            play.game.tick(&Controls { throttle, ..default() }, 1.0 / 60.0);
+        }
+        assert_eq!(play.game.arm.held.map(|h| h.item), Some(i));
+        aim(&mut play);
+        look(&mut play, true, 0.3);
+        assert_eq!(play.look.on, Some(Seen::Thing(i)));
+        let card = words::card(&play.game, play.look.on.unwrap());
+        assert_eq!(card.lines.len(), 1);
+        let line = &card.lines[0];
+        assert!(line.ours && line.text.starts_with("You carried it") && line.text.contains("Saltgrass Depot"), "{card:?}");
+        assert!(draw(&card).tall as f32 <= ROOM.y - 20.0);
     }
 
     #[test]

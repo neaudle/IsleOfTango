@@ -166,6 +166,8 @@ light and dry. Put any board down near the hole, or park right by it with one on
 When a red lantern goes up the white mast by the depot, a gale is a few hours off. It is on the almanac too (T), so you
 can wait it out. It shoves the rover about, less behind a house or a bank, and everybody goes in. When it is over,
 look along the beaches for glass floats. Leave one by somebody's door, or keep it.
+Hold I or LB over a float to see where it washed up. Try it on a fish to see who caught it,
+or on cargo to see who carried it and where they started.
 
 Tins of paint stand about with the lids off. There is one in the depot yard. Mind how you go with it.
 If you would rather have the rover its old colour, find some deep water.
