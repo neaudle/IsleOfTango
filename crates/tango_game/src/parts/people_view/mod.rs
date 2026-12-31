@@ -17,12 +17,13 @@ mod glee;
 mod load;
 mod loose;
 mod momentum;
+mod stand;
 mod tail;
 
 use crate::rest::{Settle, in_detail, unseen};
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
-use bodies::{PALM, Rest, tail_clear};
+use bodies::{PALM, Rest, SPINE, tail_clear};
 use figures::{Figure, ROUGH, Sitter};
 use gait::{Gait, vault};
 use load::{Heft, Load};
@@ -564,7 +565,8 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     let braced = hop != 0.0 || act_out.is_some() || boot.is_some() || matches!(p.doing, Doing::Pushing(_) | Doing::Puffing(_));
     let at_ease = if braced { 0.0 } else { (1.0 - walk) * (1.0 - c) * (1.0 - shuffle) };
     let slouch = (4.0 * (t * 0.42).sin()).tanh() * at_ease;
-    let onto = slouch - under.cos() * 0.45 * own.sway * walk * (1.0 - 0.5 * run);
+    gait.poise.step(p, (at_ease > 0.8).then_some((t * 0.42).sin()), dt);
+    let onto = slouch * (1.0 + 0.35 * gait.poise.hip()) - under.cos() * 0.45 * own.sway * walk * (1.0 - 0.5 * run);
     // Having a word with somebody, on their feet or off them.
     let chat = p.talk.filter(|t| !t.passing());
     // Yawned at, their hands drop.
@@ -590,7 +592,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     );
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.03 + own.stoop * (1.0 - run) + heave + 0.9 * heft.back + 0.1 * heft.gather - heft.away + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + laugh.lean - 0.24 * drawn + 0.2 * yawn.slump * big_yawn + 0.012 * yawn.shiver - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0)) + act_out.map_or(0.0, |g| g.lean + 0.012 * g.shake * (t * 58.0).sin());
+    let lean = 0.03 + own.stoop * (1.0 - run) + gait.poise.lean() + heave + 0.9 * heft.back + 0.1 * heft.gather - heft.away + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + laugh.lean - 0.24 * drawn + 0.2 * yawn.slump * big_yawn + 0.012 * yawn.shiver - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0)) + act_out.map_or(0.0, |g| g.lean + 0.012 * g.shake * (t * 58.0).sin());
     // Shoulders against the hips, and round first into a turn.
     let twist = (0.1 * own.arms + (0.22 - 0.1 * own.arms) * run) * walk * ph.cos() + boot.map_or(0.0, |b| 0.3 * b.out) - (0.07 * gait.turning).clamp(-0.3, 0.3) + act_out.map_or(0.0, |g| g.twist);
     // A shrug: shoulders up, palms out, head on one side. It rises and settles.
@@ -861,6 +863,12 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
             grip = Grip::new(Vec3::new(inwards.x * 0.5, 0.8, -0.3), 0.25 + 0.2 * beat.cos());
             let lift = if s > 0 { 1.0 } else { big };
             hang.lerp(chest + torso * Vec3::new(sf * (0.13 + 0.05 * beat.sin()) * h, (-0.13 + 0.045 * (beat * 1.3).sin()) * h, (-0.17 - 0.03 * beat.cos()) * h), lift)
+        } else if let Some(held) = gait.poise.hand(b, sf, one_handed || brolly.is_some() || rod.is_some() || pointing != 0) {
+            // Their own way of standing about.
+            let k = held.on.clamp(0.0, 1.0);
+            pole = pole.lerp(held.pole, k);
+            grip = Grip { palm: grip.palm.lerp(held.grip.palm, k), curl: grip.curl.lerp(held.grip.curl, k), flat: held.grip.flat.map(|way| Vec3::NEG_Y.lerp(way, k)), flick: 0.0 };
+            hang.lerp(spine + torso * (held.at - SPINE) * 0.1 * h, held.on) + torso * held.round * 0.1 * h * (4.0 * k * (1.0 - k))
         } else {
             hang
         };

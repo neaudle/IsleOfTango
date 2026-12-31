@@ -14,6 +14,7 @@
 use super::fur::Fur;
 use super::gait::Gait;
 use super::loose::Loose;
+use super::stand::Poise;
 use super::tail::Says;
 use super::{Bone, TAIL, turned};
 use bevy::prelude::*;
@@ -109,6 +110,8 @@ pub struct Momentum {
     pub hips: Slide,
     /// How far the back is bent and the head is on one side.
     pub bend: Slide,
+    /// How they stand about.
+    pub poise: Poise,
     /// What their tail is doing about how they feel.
     pub says: Says,
     tail: Option<[Trailing; TAIL + 1]>,
