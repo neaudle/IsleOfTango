@@ -164,24 +164,21 @@ impl Shelf {
             for name in wanted.map(str::to_owned).into_iter().chain(good) {
                 let read = self.claim(&name).and_then(|slot| {
                     let path = self.path(&name);
-                    let mut from = path.clone();
-                    let island = match save::open(&path).and_then(|value| value.ok_or_else(|| "it is gone".into())) {
+                    let loaded = match save::read(&path).and_then(|value| value.ok_or_else(|| "it is gone".into())) {
                         Ok(island) => island,
                         Err(why) => {
-                            let Some(copy) = fallback(&path).and_then(|p| save::open(&p).ok().flatten()) else {
+                            let Some(copy) = fallback(&path).and_then(|p| save::read(&p).ok().flatten()) else {
                                 return Err(why);
                             };
                             eprintln!("{name}: {why}. Opened previous save.");
                             trouble = Some("Previous save restored".into());
-                            from = save::previous(&path);
                             copy
                         }
                     };
-                    if island.1.older {
-                        std::fs::copy(from, save::before(&path)).map_err(|e| format!("cannot keep a copy of it: {e}"))?;
+                    if loaded.preserve(&slot)?.is_some() {
                         trouble.get_or_insert_with(|| OLDER.into());
                     }
-                    Ok((island, slot))
+                    Ok((loaded.island, slot))
                 });
                 match read {
                     Ok((island, slot)) => return Ok(Opened { slot, island: Some(island), trouble }),
@@ -343,8 +340,22 @@ mod tests {
         std::fs::write(&path, &old).unwrap();
         assert_eq!(shelf.kept()[0].clock, Some(777_600.0));
 
+        // Visiting needs no backup. Taking over requires room to keep one.
+        let start = |flag: &str| crate::slots::start(&[flag.into(), path.to_str().unwrap().into()], false);
+        assert!(start("--from").unwrap().1.is_some());
+        assert!(!save::before(&path).exists());
+        std::fs::create_dir(save::before(&path)).unwrap();
+        assert!(start("--save").is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
+        std::fs::remove_dir(save::before(&path)).unwrap();
+
+        // Replacing the backup must leave other copies of its old contents intact.
+        let archive = folder.join("archive");
+        std::fs::write(&archive, b"earlier checkpoint").unwrap();
+        std::fs::hard_link(&archive, save::before(&path)).unwrap();
         let opened = shelf.open(None, false).unwrap();
         assert_eq!(opened.trouble.as_deref(), Some(OLDER));
+        assert_eq!(std::fs::read(archive).unwrap(), b"earlier checkpoint");
         let (game, session) = opened.island.unwrap();
         assert_eq!((game.clock, session.mode), (777_600.0, crate::CamMode::Cinema));
         let (play, rig) = session.load(game, true);
@@ -355,6 +366,15 @@ mod tests {
         let again = shelf.open(None, false).unwrap();
         assert!(again.trouble.is_none() && again.island.is_some());
         drop(again.slot);
+
+        // If only the previous checkpoint opens, preserve that file under the main name.
+        std::fs::remove_file(save::before(&path)).unwrap();
+        std::fs::write(&path, b"View 1 ").unwrap();
+        std::fs::write(save::previous(&path), &old).unwrap();
+        let recovered = shelf.open(None, false).unwrap();
+        assert!(recovered.island.is_some());
+        assert_eq!(std::fs::read_to_string(save::before(&path)).unwrap(), old);
+        drop(recovered.slot);
 
         shelf.delete(NAMES[0]).unwrap();
         assert!(!save::before(&path).exists());
