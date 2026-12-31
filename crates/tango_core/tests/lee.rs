@@ -17,7 +17,7 @@ const SLIP: [(f32, f32); 9] = [(2196.0, 722.0), (2160.0, 716.0), (2128.0, 712.0)
 const BEACH: [(f32, f32); 9] = [(2230.0, 624.0), (2195.0, 598.0), (2160.0, 580.0), (2110.0, 566.0), (2058.0, 556.0), (2004.0, 582.0), (1950.0, 610.0), (1911.0, 650.0), (1885.0, 684.0)];
 
 /// Whether a rover with these parts on gets to the end of a way.
-fn arrives(way: &[(f32, f32)], parts: &[ItemKind]) -> bool {
+pub(crate) fn arrives(way: &[(f32, f32)], parts: &[ItemKind]) -> bool {
     drive(way, parts, false)
 }
 

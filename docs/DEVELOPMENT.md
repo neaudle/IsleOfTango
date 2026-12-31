@@ -453,6 +453,11 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   surface, bog, stones, color and the map all go by it. `island/lee.rs` uses them for the back of
   the volcano. The Slip there has cut the road, and only bush tyres cross it, or anybody over the
   sand at low water. Check with `cargo test -p tango_core lee::`.
+- `island/latch.rs` is the mountain between there and the Spill. Its `Cleft` is a crack with a level floor
+  and walls. The bank of a road through one would lay its walls back, so there is none. The way through it, and the
+  climb to the top that asks for bush tyres, are lines (`CRACK`, `CURL`) that nothing grows on (`threads`).
+  A road in a deep cutting lets the hill down a hundred metres off: if a spur comes out lower than it was
+  planned, build the island without the nearest track and compare. Check with `cargo test -p tango_core latch::`.
 - `island/sound.rs` is the other island, south over the sound: its coast, glens, roads, places and the
   skerries on the way. `world/slab.rs` is the shape of it, a tilted pile of lava flows: a `Slab` has a
   coast, a way it rises (`up`) and `glens` cut into it, and `stair` makes the shelves. Much thinner layers

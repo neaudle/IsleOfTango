@@ -182,6 +182,41 @@ impl Vale {
     }
 }
 
+/// A crack right through a hill, open at both ends, with a level floor
+/// between walls. Like a vale it only ever takes away.
+pub struct Cleft {
+    /// Down the middle: x, z and how high the floor is.
+    pub line: Vec<(f32, f32, f32)>,
+    /// Half how wide the floor is, and how far the walls lean back over
+    /// `WALL` m of height. The land has a point every `CELL`, so less than one of
+    /// those comes out as a row of pits.
+    pub half: f32,
+    pub side: f32,
+}
+
+/// How high a cleft's walls go before they lie back like any other hill, m.
+const WALL: f32 = 30.0;
+
+impl Cleft {
+    fn shape(&self, p: Vec2, land: f32, seed: u32) -> f32 {
+        let nearest = self
+            .line
+            .windows(2)
+            .map(|w| {
+                let (a, b) = (Vec2::new(w[0].0, w[0].1), Vec2::new(w[1].0, w[1].1));
+                let t = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+                (p.distance(a + (b - a) * t), mix(w[0].2, w[1].2, t))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((d, floor)) = nearest.filter(|n| n.0 < 120.0) else { return land };
+        let out = (d - self.half).max(0.0);
+        // The top of the wall is broken; the foot of it keeps to the line.
+        let crag = 1.0 + 0.5 * fbm(p.x / 30.0, p.y / 30.0, 2, seed ^ 38);
+        let wall = WALL * (out / self.side) * crag;
+        land.min(floor + if wall > WALL { WALL + (wall - WALL) * 0.6 } else { wall })
+    }
+}
+
 fn bump_height(b: &Bump, p: Vec2) -> f32 {
     let d = p.distance(Vec2::new(b.x, b.z)) / b.r;
     if d >= 1.0 {
@@ -230,6 +265,7 @@ pub(super) fn raise(layout: &Layout, seed: u32) -> Vec<f32> {
                     *h = raw_height(layout, seed, p.x, p.y);
                     *h = layout.craters.iter().fold(*h, |h, c| c.shape(p, h, seed));
                     *h = layout.vales.iter().fold(*h, |h, v| v.shape(p, h, seed));
+                    *h = layout.clefts.iter().fold(*h, |h, c| c.shape(p, h, seed));
                     *h = layout.slabs.iter().fold(*h, |h, s| s.shape(p, h, seed));
                     *h = layout.lakes.iter().fold(*h, |h, l| l.shape(p, h, seed));
                 }
@@ -313,6 +349,13 @@ fn soft(layout: &Layout) -> Vec<f32> {
     }
     for &(at, r) in &layout.kept {
         keep(at, r, r + 160.0);
+    }
+    // A stream down a cleft would only make it a gully.
+    for cleft in &layout.clefts {
+        let line: Vec<(f32, f32)> = cleft.line.iter().map(|&(x, z, _)| (x, z)).collect();
+        for p in super::course(&line, 24.0) {
+            keep(p, 40.0, 110.0);
+        }
     }
     // Nor may it cut a way out for the water in a lake.
     for lake in &layout.lakes {

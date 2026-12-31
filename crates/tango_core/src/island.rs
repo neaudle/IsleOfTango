@@ -12,7 +12,8 @@
 //! West along the bay is the Lamp, an island at high water (`lamp`). East
 //! along it, over a broken bridge, is the Nab (`nab`). Behind the eastern peak
 //! the sea comes in at the Hush (`hush`), on the long way round to the far shore.
-//! Round the back of the volcano is the broken road across the lava (`lee`).
+//! Round the back of the volcano is the broken road across the lava (`lee`), and
+//! between that and the Spill a mountain that ice made, with a pass over it (`latch`).
 //! Over the sound to the south is the other island (`sound`).
 
 mod brambles;
@@ -20,6 +21,7 @@ mod growth;
 mod hush;
 mod households;
 pub mod lamp;
+pub mod latch;
 pub mod lee;
 mod lots;
 pub mod nab;
@@ -144,6 +146,7 @@ pub fn layout() -> Layout {
         .chain(spill::lakes())
         .chain(hush::lakes())
         .collect(),
+        clefts: Vec::new(),
         flows: Vec::new(),
         cinders: Vec::new(),
         river: spill::river(),
@@ -155,6 +158,7 @@ pub fn layout() -> Layout {
     };
     west::connect(&mut layout);
     lee::connect(&mut layout);
+    latch::connect(&mut layout);
     sound::connect(&mut layout);
     layout
 }
@@ -532,6 +536,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(spill::SEATS)
     .chain(hush::SEATS)
     .chain(lee::SEATS)
+    .chain(latch::SEATS)
     .chain(sound::SEATS)
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
@@ -619,6 +624,11 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2951.0, 901.0, &[lee::SLIP, KETTLE_LAKE]),
         (2102.0, 2636.0, &[west::BROW, spill::SPILL_POOL, "Saltgrass Depot"]),
         (1408.0, 2821.0, &[west::HOOK, lamp::LAMP, west::BROW]),
+        // Both ends of the way over the western mountain, and the water in the middle.
+        (1621.0, 2656.0, &[latch::SAUCER, latch::LATCH, west::BROW, spill::SPILL_POOL]),
+        (1636.0, 2482.0, &[latch::LATCH, west::BROW]),
+        (1915.0, 2110.0, &[latch::SQUEEZE, spill::THE_WARM, lee::LONG_BIGHT]),
+        (1596.0, 1966.0, &[latch::LATCH, latch::SAUCER, spill::THE_WARM, lee::LONG_BIGHT]),
         // Over the sound: at the landing, and where the other roads leave the lagoon.
         (2952.0, 3612.0, &[sound::BRINK, sound::SLAP, sound::GANNET_END]),
         (2556.0, 3812.0, &[sound::BRINK, sound::SLAP, sound::LANDING]),

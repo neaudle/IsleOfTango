@@ -31,6 +31,7 @@ mod lakes;
 mod lamps;
 mod lifts;
 mod land;
+mod latch;
 mod leaps;
 mod lee;
 mod sound;
