@@ -230,7 +230,7 @@ impl Chase {
         let world = &game.world;
         let ease = |rate: f32| 1.0 - (-rate * dt).exp();
         // Over the shoulder of whoever is sat up behind it.
-        let tall = game.people.iter().filter(|p| p.doing == Doing::Riding).map(|p| p.build.height).fold(0.0, f32::max);
+        let tall = game.people.iter().filter(|p| p.doing == Doing::Riding && p.lift().is_some()).map(|p| p.build.height).fold(0.0, f32::max);
         self.rider += ((tall / 2.0).min(1.1) - self.rider) * ease(1.6);
         // Back far enough to have what is in tow in front of it too.
         let tow = if game.trailer.as_ref().is_some_and(|t| t.hitched) { TOWING } else { 0.0 };

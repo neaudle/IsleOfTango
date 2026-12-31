@@ -18,9 +18,11 @@ use tango_core::tide;
 
 /// The morning of a dry day, with the tide just gone out and nothing more to
 /// come in on it. The one household with nothing to burn is
-/// Marit's, and there is not a length of wood anywhere on the shore.
+/// Marit's, and there is not a length of wood anywhere on the shore. Everybody
+/// goes on foot.
 fn bare_shore() -> (Game, usize) {
     let mut game = new_game();
+    game.drays.clear();
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.woodpiles.piles.iter_mut().for_each(|p| p.wood = 5.0);
     let morning = |t: &f64| (8.0..10.5).contains(&(t.rem_euclid(86_400.0) / 3600.0));

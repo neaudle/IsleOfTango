@@ -31,9 +31,9 @@ type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
 struct In(#[serde(with = "Game")] Game);
 
 /// Goes up whenever what is saved changes, and older islands stop opening.
-const HEADER: &str = "Tango island 28\n";
+const HEADER: &str = "Tango island 29\n";
 /// The ones before that still open. Whatever they knew nothing of starts afresh.
-const BEFORE: [&str; 4] = ["Tango island 27\n","Tango island 26\n", "Tango island 25\n", "Tango island 24\n"];
+const BEFORE: [&str; 5] = ["Tango island 28\n", "Tango island 27\n", "Tango island 26\n", "Tango island 25\n", "Tango island 24\n"];
 
 mod homes;
 use homes::Addresses;
@@ -69,6 +69,7 @@ fn frame(g: &Game) -> Game<Terrain> {
         rover: g.rover.clone(),
         arm: g.arm.clone(),
         trailer: g.trailer.clone(),
+        drays: g.drays.clone(),
         items: g.items.clone(),
         people: g.people.clone(),
         clock: g.clock,
@@ -162,6 +163,9 @@ pub fn resume(data: &str) -> Result<Game, String> {
     // The parts are what is saved. What they come to is up to this build.
     game.rover.spec = crate::rover::RoverSpec::with(crate::rover::parts::fitted(&game.items).map(|(_, kind)| kind));
     game.see_what_is_laid();
+    if game.drays.len() != island::STANDS.len() {
+        game.drays = Dray::all(&game.world);
+    }
     Ok(game)
 }
 

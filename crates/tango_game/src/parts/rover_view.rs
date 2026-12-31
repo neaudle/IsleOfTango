@@ -3,7 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The rover: Chompy (`crane`) and what he spits (`grapnel`), the runabout it stands
-//! on (`body`), the parts that are on it (`fittings`) and the trailer it can put on (`trailer`).
+//! on (`body`), the parts that are on it (`fittings`) and the trailer it can put on (`trailer`). What
+//! everybody else goes about in (`dray`) is made in the same yard.
 
 use crate::rest::Settle;
 use crate::scene::srgb;
@@ -15,6 +16,8 @@ use tango_core::rover::parts::{self, Slot};
 mod body;
 #[path = "rover_view/crane.rs"]
 mod crane;
+#[path = "rover_view/dray.rs"]
+mod dray;
 #[path = "rover_view/fittings.rs"]
 pub mod fittings;
 #[path = "rover_view/grapnel.rs"]
@@ -37,8 +40,8 @@ struct Pedestal;
 struct Bodywork;
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, (build, trailer::build, grapnel::build))
-        .add_systems(Update, ((refit, sync, body::sync).chain(), body::shine, trailer::sync, grapnel::sync).in_set(crate::Stage::Show))
+    app.add_systems(Startup, (build, trailer::build, grapnel::build, dray::build))
+        .add_systems(Update, ((refit, sync, body::sync).chain(), body::shine, trailer::sync, grapnel::sync, dray::sync).in_set(crate::Stage::Show))
         .add_systems(Update, grapnel::light.in_set(crate::Stage::Surroundings));
 }
 

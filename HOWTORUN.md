@@ -115,6 +115,9 @@ Somebody with a long walk will wave at an empty trailer. Stop beside them and th
 grown-up, or two children. They point the way they want to go. Stop near there and they get
 down. They are heavy, and they have only their hands to hold on with, so go easy round the bends.
 
+The flat trucks by the road belong to everybody but you. People drive them when they have a long way
+to go, pick each other up, and leave them wherever they got to. They stop for you, or go round.
+
 With a board in his mouth by a broken bridge, click and he lays it in the gap.
 
 Chompy can pick up a fish somebody has landed. Left by any door, it is that household's supper. Drive about

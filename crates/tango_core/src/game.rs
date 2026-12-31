@@ -6,6 +6,7 @@
 //! tools feed it the same controls with no window at all.
 
 mod community;
+pub(crate) mod drays;
 mod fitting;
 mod motion;
 mod tracks;
@@ -14,6 +15,7 @@ pub mod wait;
 
 use crate::arm::Arm;
 use crate::cargo::{Item, ItemKind};
+use crate::dray::Dray;
 use crate::island;
 use crate::people::{self, Chore, Resident};
 use crate::rover::{Controls, Rover, RoverSpec, STEP};
@@ -57,6 +59,9 @@ pub struct Game<W = Arc<World>> {
     pub arm: Arm,
     /// The back half the rover can put on.
     pub trailer: Option<Trailer>,
+    /// What people go about in.
+    #[serde(default)]
+    pub drays: Vec<Dray>,
     /// Every loose thing on the island.
     pub items: Vec<Item>,
     /// Everybody who lives here.
@@ -153,6 +158,7 @@ impl Game {
             bogged: 0.0,
             items,
             arm: Arm::stock(&rover),
+            drays: if lived_in { Dray::all(&world) } else { Vec::new() },
             trailer: lived_in.then(|| Trailer::parked(&world, island::TRAILER.0, island::TRAILER.1)),
             world,
             rover,
@@ -179,6 +185,7 @@ impl Game {
         self.see_lamps();
         self.kickabouts.call(&self.world, &mut self.people, &self.lamplight, self.clock);
         people::settle(&mut self.people, &self.world);
+        self.garage();
     }
 }
 

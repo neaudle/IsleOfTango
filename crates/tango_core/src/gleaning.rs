@@ -11,6 +11,7 @@
 
 use crate::cargo::ItemKind;
 use crate::errand::Errand;
+use crate::game::drays::DRIVEN;
 use crate::game::Game;
 use crate::people::finds::{self, Want};
 use crate::people::{Act, Doing, Resident, Spot, heading_to};
@@ -99,6 +100,12 @@ impl Game {
         let strand = &self.flotsam.strand;
         let mut fresh: Vec<usize> = (0..strand.len()).filter(|&b| gap(strand[b].0) < far && !p.finds.has_looked(b, tide)).collect();
         fresh.sort_by(|&a, &b| gap(strand[a].0).total_cmp(&gap(strand[b].0)));
+        // What lies further off than anybody walks is there for whoever has wheels.
+        if far > ON && self.dray_to_hand(from) {
+            let mut beyond: Vec<usize> = (0..strand.len()).filter(|&b| (far..DRIVEN).contains(&gap(strand[b].0)) && !p.finds.has_looked(b, tide)).collect();
+            beyond.sort_by(|&a, &b| gap(strand[a].0).total_cmp(&gap(strand[b].0)));
+            fresh.splice(0..0, beyond);
+        }
         fresh.into_iter().find_map(|b| Some((beside(p, &self.world, strand[b].0.xz())?, Some(b))))
     }
 

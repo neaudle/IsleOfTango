@@ -78,6 +78,7 @@ fn hands_on(p: &Resident) -> bool {
     balance::loose(p)
         || p.carrying.is_some()
         || p.ride.is_some()
+        || p.berth.is_some()
         || matches!(p.doing, Doing::Kicking(_) | Doing::Lifting(_) | Doing::Setting(_) | Doing::Fumbling(_) | Doing::Scooping(_) | Doing::Righting(_) | Doing::Pushing(_))
 }
 
@@ -94,7 +95,7 @@ pub(super) fn share(people: &mut [Resident], a: &Around, dt: f32) {
         p.turn.seen = p.now(0.0).pos;
         let due = p.turn.owed > BEAT - 0.5 * STEP
             || (step + i as u64).is_multiple_of(EVERY as u64)
-            || (p.outdoors() && (hands_on(p) || touching(p, a.rover)));
+            || (p.outdoors() && (hands_on(p) || touching(p, a.rover) || a.drays.iter().any(|d| !d.body.at_rest() && touching(p, &d.body))));
         p.turn.lives = if due { std::mem::take(&mut p.turn.owed) } else { 0.0 };
         p.turn.from = p.bearing();
     }

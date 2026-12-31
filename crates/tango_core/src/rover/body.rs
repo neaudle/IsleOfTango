@@ -56,7 +56,14 @@ impl Rover {
         1.0 / (1.0 / self.spec.mass + (p - self.centre_of_mass()).length_squared() / self.spec.inertia().min_element())
     }
 
-    /// The same for a push one way only, along `n`.
+    /// How much harder than the rover's own the shell of this one is: what
+    /// weighs as much as a horse has to be stopped by more than would stop a
+    /// wheelbarrow. 1 for anything of the rover's size.
+    fn stout(&self) -> f32 {
+        1.0 + (self.spec.mass - 200.0).max(0.0) / 26.0
+    }
+
+    /// The same as `heft` for a push one way only, along `n`.
     fn heft_along(&self, p: Vec3, n: Vec3) -> f32 {
         let arm = (p - self.centre_of_mass()).cross(n);
         1.0 / (1.0 / self.spec.mass + arm.dot(self.turned_by(arm)))
@@ -136,7 +143,7 @@ impl Rover {
             if firm > 0.0 {
                 let n = world.normal(p.x, p.z);
                 let vn = v.dot(n);
-                let load = (HARD * firm - HARD_D * vn).clamp(0.0, self.spec.mass * GRAVITY * 20.0);
+                let load = ((HARD * firm - HARD_D * vn) * self.stout()).clamp(0.0, self.spec.mass * GRAVITY * 20.0);
                 if vn < -KNOCKS {
                     bump.knock = bump.knock.max(-vn);
                 }
@@ -204,8 +211,8 @@ impl Rover {
             let p = self.pos + r;
             let v = self.vel + self.ang.cross(r);
             let vn = v.dot(n);
-            let damping = (2.0 * SETTLES * self.heft_along(p, n) / dt).min(900.0);
-            let load = (40_000.0 * depth - damping * vn).clamp(0.0, self.spec.mass * GRAVITY * 25.0);
+            let damping = (2.0 * SETTLES * self.heft_along(p, n) / dt).min(900.0 * self.stout());
+            let load = (40_000.0 * self.stout() * depth - damping * vn).clamp(0.0, self.spec.mass * GRAVITY * 25.0);
             if vn < -KNOCKS {
                 bump.knock = bump.knock.max(-vn);
             }

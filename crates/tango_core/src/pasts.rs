@@ -208,7 +208,7 @@ impl Game {
                     thanked.extend(p.house.map(|house| (house, me)));
                 }
             }
-            if p.doing == Doing::Riding {
+            if p.doing == Doing::Riding && p.lift().is_some() {
                 let at = p.at();
                 life.lift = Some(life.lift.map_or(Lift { from: at, at, metres: 0.0 }, |l| Lift { at, metres: l.metres + at.distance(l.at), ..l }));
             } else if let Some(l) = life.lift.take().filter(|l| l.metres >= SHIFTED) {

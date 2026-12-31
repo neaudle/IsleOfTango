@@ -116,9 +116,10 @@ impl Rover {
         let mut sum = Forces { force: std::mem::take(&mut self.push), torque: std::mem::take(&mut self.twist) };
         let mut bump = Bump::default();
         // What stands close enough for any part of it to touch.
+        let reach = (self.spec.reach() + 0.5).max(1.0);
         let near: Vec<_> = world
             .solids_near(self.pos.x, self.pos.z)
-            .filter(|ob| ob.to_local(self.pos).abs().cmple(ob.half * 1.1 + Vec3::splat(1.0)).all())
+            .filter(|ob| ob.to_local(self.pos).abs().cmple(ob.half * 1.1 + Vec3::splat(reach)).all())
             .collect();
         self.turn_wheels(world, input, &near, &mut sum, &mut bump, wet, dt);
         self.afloat = self.meet_ground(world, &mut sum, &mut bump, dt);
@@ -132,11 +133,16 @@ impl Rover {
     /// Where the driver's hands leave the front wheels. At a walk that is an
     /// angle. At speed it is a share of what the tyres will hold.
     fn turn_rack(&mut self, input: &Controls, dt: f32) {
+        let lock = self.full_lock();
+        self.steer = towards(self.steer, input.steer.clamp(-1.0, 1.0) * lock, RACK * dt);
+    }
+
+    /// The angle that is, just now, with the wheel hard over, radians.
+    pub(crate) fn full_lock(&self) -> f32 {
         let speed = (self.rot.inverse() * self.vel).xz().length();
         let grip = self.spec.holds(self.wheels[0].surface).max(0.4) * GRAVITY;
         let round = (grip * self.spec.wheelbase() / (speed * speed).max(0.01)).atan();
-        let lock = self.spec.lock.min(round + bites(self.wheels[0].surface));
-        self.steer = towards(self.steer, input.steer.clamp(-1.0, 1.0) * lock, RACK * dt);
+        self.spec.lock.min(round + bites(self.wheels[0].surface))
     }
 
     /// What is under a wheel, if its strut reaches that far.

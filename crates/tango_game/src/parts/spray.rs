@@ -13,9 +13,9 @@ use tango_core::world::{Surface, World};
 #[derive(Resource, Default)]
 pub struct Spray {
     elapsed: f32,
-    /// The rover's four wheels, and then the trailer's.
-    carry: [f32; 8],
-    wet: [f32; 8],
+    /// The rover's four wheels, then the trailer's, then each dray's.
+    carry: Vec<f32>,
+    wet: Vec<f32>,
     /// And whatever is on the end of a line.
     fish: f32,
     seed: u32,
@@ -32,13 +32,23 @@ pub struct Clod {
 
 /// Whatever goes on driven wheels, and which of all the wheels its first is.
 fn on_wheels(game: &Game) -> impl Iterator<Item = (&Rover, usize)> {
-    std::iter::once(&game.rover).chain(game.trailer.as_ref().map(|t| &t.body)).zip([0, 4])
+    // Whether or not there is a trailer, the drays' come after it.
+    let trailer = game.trailer.as_ref().map(|t| (&t.body, 4));
+    let drays = game.drays.iter().enumerate().map(|(k, d)| (&d.body, 8 + 4 * k));
+    std::iter::once((&game.rover, 0)).chain(trailer).chain(drays.filter(|(b, _)| !b.at_rest()))
 }
 
 impl Spray {
     fn random(&mut self) -> f32 {
         self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
         (self.seed >> 8) as f32 / 16777216.0
+    }
+
+    fn room_for(&mut self, wheels: usize) {
+        if self.carry.len() < wheels {
+            self.carry.resize(wheels, 0.0);
+            self.wet.resize(wheels, 0.0);
+        }
     }
 
     pub fn step(&mut self, game: &Game) {
@@ -49,6 +59,7 @@ impl Spray {
     }
 
     fn dig(&mut self, rover: &Rover, first: usize) {
+        self.room_for(first + 4);
         for (i, w) in (first..).zip(&rover.wheels) {
             let Some(skid) = w.skid else { continue };
             let density = match w.surface {
@@ -85,6 +96,7 @@ impl Spray {
     /// Water thrown up by whatever wheels are going through it. `gone` is how
     /// long they have been, s.
     fn splash(&mut self, world: &World, (rover, first): (&Rover, usize), gone: f32) {
+        self.room_for(first + 4);
         for i in 0..rover.wheels.len() {
             let hub = rover.hub(i);
             let level = world.water_level(hub.x, hub.z);

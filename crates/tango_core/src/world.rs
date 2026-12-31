@@ -223,6 +223,11 @@ pub struct Road {
 }
 
 impl Road {
+    /// Wide enough for more than feet. The steps between the houses are not.
+    pub fn takes_wheels(&self) -> bool {
+        self.half_width > 1.0
+    }
+
     /// How high the road stands beside a point whose nearest stretch is
     /// `seg`. Each stretch is measured between the lines that halve its two
     /// corners, so a climbing road turns smoothly: square to the stretch,
@@ -458,6 +463,8 @@ pub struct World {
     pub roads: Vec<Road>,
     /// How they join, once anybody has asked the way.
     net: OnceLock<Arc<Net>>,
+    /// The same without the steps between the houses.
+    wheels: OnceLock<Arc<Net>>,
     road_hash: Arc<Lines>,
     pub places: Vec<Place>,
     pub obstacles: Vec<Obstacle>,
@@ -514,6 +521,7 @@ impl World {
             cover: Arc::default(),
             roads: Vec::new(),
             net: OnceLock::new(),
+            wheels: OnceLock::new(),
             road_hash: Arc::default(),
             places: layout.places,
             obstacles: Vec::new(),
@@ -588,6 +596,7 @@ impl World {
             cover: Arc::default(),
             roads: Vec::new(),
             net: OnceLock::new(),
+            wheels: OnceLock::new(),
             road_hash: Arc::default(),
             places: Vec::new(),
             obstacles: Vec::new(),
@@ -903,7 +912,13 @@ impl World {
             // wheels can manage.
             let step = if hw > YARD { hits.iter().flatten().map(|o| (o.h - hit.h).abs() * (1.0 - smoothstep(BANK * 0.4, BANK, o.d - self.roads[o.road].half_width))).fold(0.0, f32::max) } else { 0.0 };
             let shoulder = bank((b - hit.h).abs()).max((step * 12.0).min(BANK));
-            let t = 1.0 - smoothstep(hw, hw + shoulder, hit.d);
+            let mut t = 1.0 - smoothstep(hw, hw + shoulder, hit.d);
+            if !self.roads[hit.road].takes_wheels() {
+                // Steps start at the side of a road, and are not cut into it.
+                let wide = hits.iter().flatten().map(|o| (o.d, &self.roads[o.road])).filter(|(_, r)| r.takes_wheels());
+                let past = wide.map(|(d, r)| d - r.half_width).fold(f32::MAX, f32::min);
+                t *= (past / SHOULDER).clamp(0.0, 1.0).sqrt();
+            }
             let w = t * t + 1e-4;
             wsum += w;
             hsum += hit.h * w;
@@ -1290,6 +1305,16 @@ impl World {
         let net = self.net.get_or_init(|| {
             let bridge = crate::island::nab::Bridge::of(self);
             Net::of(&self.roads, bridge.map(|b| [0.0, b.long].map(|s| b.at(s, 0.0, 0.0).xz()))).into()
+        });
+        net.route(from, to)
+    }
+
+    /// The same for anything too big for the steps between the houses.
+    pub fn drive(&self, from: Vec2, to: Vec2) -> Vec<Vec2> {
+        let net = self.wheels.get_or_init(|| {
+            let bridge = crate::island::nab::Bridge::of(self);
+            let wide: Vec<Road> = self.roads.iter().filter(|r| r.takes_wheels()).cloned().collect();
+            Net::of(&wide, bridge.map(|b| [0.0, b.long].map(|s| b.at(s, 0.0, 0.0).xz()))).into()
         });
         net.route(from, to)
     }

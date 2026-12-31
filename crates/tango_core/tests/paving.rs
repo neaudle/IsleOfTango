@@ -50,6 +50,28 @@ fn a_hole_is_as_deep_as_it_looks_and_full_of_loose_stones() {
     assert!(floor.tread < -0.5);
 }
 
+/// Steps down the hill start at the side of a lane. They once took a ditch
+/// right across it, and threw off whoever was driven over that.
+#[test]
+fn no_steps_are_cut_into_the_road_they_start_from() {
+    let world = world();
+    for steps in world.roads.iter().filter(|r| !r.takes_wheels()) {
+        for end in [steps.pts[0], steps.pts[steps.pts.len() - 1]] {
+            for road in world.roads.iter().filter(|r| r.takes_wheels()) {
+                for w in road.pts.windows(2).filter(|w| w[0].distance(end) < 14.0) {
+                    let side = (w[1] - w[0]).xz().normalize().perp();
+                    for k in 0..12 {
+                        let on = w[0].lerp(w[1], k as f32 / 12.0);
+                        let p = on.xz() + side * ((k % 3) as f32 - 1.0) * (road.half_width - 0.5);
+                        let off = (world.height(p.x, p.y) - on.y).abs();
+                        assert!(off < 0.15, "{} is {off} m out at {p}, by the {}", road.name, steps.name);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Following the wheel lines pays: the same push carries the rover further
 /// up a gravel road than it does along the loose stones of the crown.
 #[test]

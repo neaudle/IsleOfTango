@@ -18,8 +18,7 @@
 //! heave it back onto its wheels. The bar slides: out for the road, and in
 //! when they stand still in line, until the bed is in Chompy's reach.
 
-use crate::cargo::{Item, press, rover_contact, rover_points, rover_solids};
-use crate::people::undercarriage;
+use crate::cargo::Item;
 use crate::rover::{Controls, Rover, RoverSpec, WheelSpec};
 use crate::world::World;
 use glam::{Mat3, Quat, Vec2, Vec3, Vec3Swizzles};
@@ -308,7 +307,7 @@ impl Trailer {
         }
         self.body.hauled |= self.hitched && rover.hauled;
         if !self.hitched && !(self.body.at_rest() && rover.at_rest()) && self.body.pos.distance(rover.pos) < 1.2 {
-            self.bump(rover);
+            crate::cargo::bump(&mut self.body, rover);
         }
     }
 
@@ -372,26 +371,5 @@ impl Trailer {
         stop(rover, it, right, (pitch, CRESTS), STOPS, dt);
         let rate = (rover.ang - it.ang).dot(up);
         turn(rover, it, up, -rate, RUBS, dt);
-    }
-
-    /// Against the rover, standing in its way.
-    fn bump(&mut self, rover: &mut Rover) {
-        let it = &mut self.body;
-        let mut met: Vec<(Vec3, Vec3, f32)> = Vec::new();
-        for solid in [rover_solids(it)[0], undercarriage(it)] {
-            let points = rover_points(rover).into_iter().enumerate();
-            met.extend(points.filter_map(|(at, p)| rover_contact(rover, at, p, &solid)).map(|(p, n, depth)| (p, -n, depth)));
-        }
-        for solid in [rover_solids(rover)[0], undercarriage(rover)] {
-            let points = rover_points(it).into_iter().enumerate();
-            met.extend(points.filter_map(|(at, p)| rover_contact(it, at, p, &solid)));
-        }
-        let share = 1.0 / (met.len().max(1) as f32).sqrt();
-        for (p, n, depth) in met {
-            let rel = it.point_vel(p) - rover.point_vel(p);
-            let f = press(16_000.0 * share, 130.0 * share, 0.4, depth.min(0.05), n, rel, 2500.0, None);
-            it.shove(p, f);
-            rover.shove(p, -f);
-        }
     }
 }

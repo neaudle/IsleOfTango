@@ -26,6 +26,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("arm", arm),
     ("cargo", cargo),
     ("trailer", trailer),
+    ("drays", drays),
     ("face", face),
     ("otters", otters),
     ("leaps", leaps),
@@ -168,6 +169,30 @@ fn trailer(play: &Play) -> Value {
         "speed_kmh": t.body.vel.length() * 3.6, "wheels_down": t.body.grounded_wheels(),
         "on_it": (0..game.items.len()).filter(|&i| game.on_trailer(i)).map(|i| game.items[i].kind.name()).collect::<Vec<_>>(),
     })
+}
+
+/// Where each dray is, who is on it and how the drive is going.
+fn drays(play: &Play) -> Value {
+    let game = &play.game;
+    let one = |(k, d): (usize, &tango_core::dray::Dray)| {
+        let on = game.people.iter().filter(|p| p.berth().is_some_and(|b| b.dray == k));
+        json!({
+            "position": d.body.pos.to_array(), "heading_deg": d.body.heading().to_degrees().rem_euclid(360.0),
+            "speed_kmh": d.body.vel.length() * 3.6, "over": d.body.tipped(), "kg": d.body.spec.mass,
+            "metres_away": d.body.pos.distance(game.rover.pos).round(),
+            "on_it": on.map(|p| json!({"name": p.name, "drives": p.berth().is_some_and(|b| b.drives()), "doing": format!("{:?}", p.doing), "strain": p.berth().map(|b| b.strain())})).collect::<Vec<_>>(),
+            "trip": d.trip.as_ref().map(|t| {
+                let (_, _, aside, behind, held, turning, hail) = t.how();
+                json!({
+                    "to": t.to.to_array(), "road_ends": t.ends().to_array(), "metres_of_road": t.long().round(),
+                    // To the right of the middle, and seconds stood behind something or getting nowhere.
+                    "aside_m": aside, "behind_s": behind, "held_s": held, "turning_round": turning,
+                    "stopping_for": hail.map(|who| game.people[who].name),
+                })
+            }),
+        })
+    };
+    game.drays.iter().enumerate().map(one).collect()
 }
 
 /// Who has no firewood left, and whose house each of them is in if it is not their own.

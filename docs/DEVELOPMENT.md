@@ -266,6 +266,28 @@ before editing generated registrations.
   Still to do: Chompy can put cargo down where somebody is sitting, whoever is thrown off falls
   through the trailer, nobody rides on the rover itself, and nobody asks to be taken anywhere:
   they only take a lift to where they were walking already.
+- [`dray.rs`](../crates/tango_core/src/dray.rs) is the islanders' own transport: flat trucks that belong
+  to nobody. A dray is a `Rover` with a spec of its own on the same tyres and springs, moved by a pedal
+  and a wheel and nothing else. `Trip` is one journey and is what a driver does: it keeps to
+  `World::drive`, slows for bends, stops for or goes round whatever is in the road, leaves room for
+  what is coming to stop in too, and turns round by shunting, going on to a wide place first if it has
+  to (`Trip::set_off`). It must never move a dray except through `Controls`.
+  `World::drive` is `World::route` without the footpaths (`Road::takes_wheels`). A footpath starts at
+  the edge of a road and is not cut into it (`World::core`).
+  `people/drays.rs` is who gets in, and there is no schedule and no job. Any grown-up `WORTH` metres or more from where
+  they are going takes one standing idle if it saves them a good deal of time (`SOONER`), and leaves it where the road
+  comes nearest. Anybody `SHORT` metres or more from theirs waves to one that is passing, and gets
+  on if it is going their way (`Trip::helps`). To give people more reason to drive, give them a reason
+  to go further: berries, beaches and evenings with neighbours reach out to `DRIVEN` when there is
+  one near the door (`Game::dray_to_hand`). `game/drays.rs` is what can be seen from the seat, and
+  takes home what is left lying about unseen. Where they live is `island::STANDS`. `rover_view/dray.rs` draws them.
+  Check with `cargo test -p tango_core drays::`, and after changing the driving run the `drays` example
+  and look for anybody `Sprawled`, or who leant more than 0.1 or left it a long way from the door.
+  A third number has it tell how each is going every so many seconds.
+  Still to do: nobody puts one that is lying over back on its wheels, it is only taken home when nobody is by; Chompy cannot load
+  one, and a driver brings home no more than an armful; gifts too far to walk with are still left for
+  the rover on purpose; there is no motor to be heard; anybody fishing keeps to the marks in
+  walking distance. A bus, a ferry or somebody's own car would be another spec and another reason to go.
 - `people/brolly.rs` is umbrellas. There are fewer than there are houses (`TAGS`). One stands by a
   door, whoever comes out of there into the rain takes it, and it stays at whichever house they go
   into. `Weather::gust` turns them inside out or carries them off, and `chase` has
@@ -359,8 +381,8 @@ before editing generated registrations.
   Check with `cargo test -p tango_core trailer::`, and after any change to its weight, wheels or
   coupling read the table from the `tow` example. It should be worth having on when empty.
   Still to do: parts and other trailers (another `RoverSpec` is most of one), a load lying on
-  another load creeps downhill (`cargo::forces` has no grip between two items), nobody but the
-  rover pulls it, and the map does not show where it was left.
+  another load creeps downhill (`cargo::forces` has no grip between two items), only the
+  rover pulls it and never a dray, and the map does not show where it was left.
 - [`lamps.rs`](../crates/tango_core/src/lamps.rs) says which street lamps burn: all of them,
   whenever it is dark. `NightLight` in `village/mod.rs` draws them. Ask `lamps::near` where light
   should matter to people. Football does. Check with `cargo test -p tango_core lamps::`.

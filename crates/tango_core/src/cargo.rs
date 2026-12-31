@@ -9,6 +9,7 @@
 //!
 //! Nothing here knows what an item is for.
 
+use crate::people::undercarriage;
 use crate::rover::{GRAVITY, Rover};
 use crate::world::World;
 use glam::{Quat, Vec3};
@@ -529,6 +530,28 @@ impl Bearing {
     }
 }
 
+/// Two machines that are not joined, shoving each other about.
+pub(crate) fn bump(it: &mut Rover, other: &mut Rover) {
+    let mut met: Vec<(Vec3, Vec3, f32)> = Vec::new();
+    for solid in [rover_solids(it)[0], undercarriage(it)] {
+        let points = rover_points(other).into_iter().enumerate();
+        met.extend(points.filter_map(|(at, p)| rover_contact(other, at, p, &solid)).map(|(p, n, depth)| (p, -n, depth)));
+    }
+    for solid in [rover_solids(other)[0], undercarriage(other)] {
+        let points = rover_points(it).into_iter().enumerate();
+        met.extend(points.filter_map(|(at, p)| rover_contact(it, at, p, &solid)));
+    }
+    let share = 1.0 / (met.len().max(1) as f32).sqrt();
+    // The lighter of them is what there is to throw about.
+    let stout = (it.spec.mass.min(other.spec.mass) / 30.0).max(1.0);
+    for (p, n, depth) in met {
+        let rel = it.point_vel(p) - other.point_vel(p);
+        let f = press(16_000.0 * share * stout, 130.0 * share * stout, 0.4, depth.min(0.05), n, rel, 2500.0 * stout, None);
+        it.shove(p, f);
+        other.shove(p, -f);
+    }
+}
+
 /// This much of a chassis' own weight lies half as firmly on it as on the ground.
 const FIRMLY: f32 = 0.4;
 
@@ -538,7 +561,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
     // One that has come to rest leaves what lies about it to drop off as well,
     // until something there stirs, is put down or is taken away.
     let about = |r: &Rover, it: &Item| !it.carried && it.pos.distance(r.pos) < r.spec.reach() + 0.35 + it.half.length();
-    let mut quiet = [false; 2];
+    let mut quiet = vec![false; rovers.len()];
     for (rover, quiet) in rovers.iter_mut().zip(&mut quiet).filter(|(r, _)| r.at_rest()) {
         let (mut all, mut awake) = (0, 0);
         for it in items.iter().filter(|it| about(rover, it)) {
@@ -553,7 +576,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         }
     }
     // On most steps everything lies asleep, with no rover on the move near any of it.
-    let stirs = |it: &Item| !it.carried && (!it.asleep || rovers.iter().zip(quiet).any(|(r, quiet)| !quiet && about(r, it)));
+    let stirs = |it: &Item| !it.carried && (!it.asleep || rovers.iter().zip(&quiet).any(|(r, quiet)| !quiet && about(r, it)));
     if !items.iter().any(stirs) {
         return;
     }
@@ -571,7 +594,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             continue;
         }
         let near = |rover: &Rover, reach: f32| items[i].pos.distance(rover.pos) < reach + items[i].half.length();
-        if rovers.iter().zip(&bodies).zip(quiet).any(|((r, b), quiet)| !quiet && near(r, b.2)) {
+        if rovers.iter().zip(&bodies).zip(&quiet).any(|((r, b), quiet)| !quiet && near(r, b.2)) {
             items[i].wake();
         }
         if items[i].asleep {
@@ -764,7 +787,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             let share = (2.0 / touching.len() as f32).min(1.0);
             // Lying one on another in a rover at rest, neither keeps the other
             // from dropping off. If any is taken away, the rover wakes the rest.
-            let lies = |it: &Item| it.dawdles() && rovers.iter().zip(quiet).any(|(r, quiet)| quiet && about(r, it));
+            let lies = |it: &Item| it.dawdles() && rovers.iter().zip(&quiet).any(|(r, quiet)| *quiet && about(r, it));
             let settled = lies(&ia) && lies(&ib);
             for (p, n, depth) in touching {
                 let rel = ia.point_vel(p) - ib.point_vel(p);

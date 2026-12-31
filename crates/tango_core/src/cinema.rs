@@ -164,7 +164,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         Doing::Wrestling(_) => 0.97,
         Doing::Boarding => {
             scene = Scene::Pair;
-            with = machine;
+            with = p.berth().and_then(|b| game.drays.get(b.dray)).map(|d| d.body.pos).or(machine);
             0.85
         }
         Doing::Riding => {
@@ -221,7 +221,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             // Room for the others, and to run about in.
             Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) | Doing::Fumbling(_) | Doing::Chasing => h * 1.9,
             // The machine as well.
-            Doing::Riding => h * 1.35,
+            Doing::Riding => h * if p.berth().is_some() { 1.8 } else { 1.35 },
             // The whole of the rod.
             Doing::At(Act::Fish) | Doing::Hooked => h * 1.6,
             _ => h,

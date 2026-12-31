@@ -59,7 +59,7 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Wrestling(t) => return if t < 0.7 { Mood::Shocked } else { Mood::Straining },
         Doing::Puffing(_) if p.brolly.is_some() => return if p.wave > 0.0 { Mood::Delighted } else { Mood::Straining },
         Doing::Riding => {
-            return match p.lift().map(|r| (r.strain(), r.pace())) {
+            return match p.lift().map(|r| (r.strain(), r.pace())).or(p.berth().map(|b| (b.strain(), b.pace()))) {
                 Some((strain, _)) if strain > 0.3 => Mood::Shocked,
                 Some((strain, _)) if strain > 0.08 => Mood::Straining,
                 Some((_, pace)) if p.young && pace > 4.0 => Mood::Delighted,

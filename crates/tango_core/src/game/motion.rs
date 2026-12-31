@@ -6,7 +6,7 @@ use super::Game;
 use crate::cargo::{self, Item};
 use crate::chompy::{self, Task};
 use crate::line::{self, Around, End, Line, Stage};
-use crate::people::{Bearing, Resident};
+use crate::people::{Bearing, Doing, Resident};
 use crate::rover::{Controls, STEP};
 use glam::{Quat, Vec3};
 
@@ -28,7 +28,7 @@ impl Game {
     pub fn shown_person(&self, p: &Resident) -> Bearing {
         let now = p.now(self.carry);
         // Sat on something that is moving, they go with it.
-        let vel = p.lift().and(p.body.as_ref()).map_or(Vec3::ZERO, |b| b.pace());
+        let vel = p.body.as_ref().filter(|_| p.doing == Doing::Riding).map_or(Vec3::ZERO, |b| b.pace());
         Bearing { pos: self.shown(now.pos, vel), ..now }
     }
 
@@ -140,10 +140,10 @@ impl Game {
     }
 
     pub(super) fn move_rover_and_cargo(&mut self, input: &Controls) {
-        match &mut self.trailer {
-            Some(t) => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover, &mut t.body], STEP),
-            None => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP),
-        }
+        let mut all = vec![&mut self.rover];
+        all.extend(self.trailer.as_mut().map(|t| &mut t.body));
+        all.extend(self.drays.iter_mut().map(|d| &mut d.body));
+        cargo::forces(&mut self.items, &self.world, &mut all, STEP);
         if line::step(&mut self.arm, &self.world, &mut self.rover, &mut self.items, self.trailer.as_mut(), &self.people, STEP) {
             self.arm.chompy.start(Task::Draw);
         }
@@ -160,6 +160,7 @@ impl Game {
         } else {
             self.rover.step(&self.world, input, STEP, self.sky.wet);
         }
+        self.move_drays();
         cargo::integrate(&mut self.items, STEP);
     }
 

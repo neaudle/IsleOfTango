@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Everything that goes over the ground leaves its mark on it (`marks.rs`):
-//! the rover's wheels, the trailer's and everybody's feet.
+//! the rover's wheels, the trailer's, the drays' and everybody's feet.
 
 use super::{Game, STEP};
 use crate::marks::{Maker, Marks, Pass};
@@ -161,6 +161,9 @@ impl Game {
         let tracks = &mut self.tracks;
         for (k, it) in std::iter::once(&self.rover).chain(self.trailer.as_ref().map(|t| &t.body)).enumerate() {
             wheels(marks, it, &mut tracks.rolling[k], &mut tracks.digging[k], wet, pass(Maker::Rover), STEP);
+        }
+        for d in self.drays.iter_mut().filter(|d| !d.body.at_rest()) {
+            wheels(marks, &d.body, &mut d.rolling, &mut d.digging, wet, pass(Maker::Rover), STEP);
         }
         tracks.feet.resize_with(self.people.len(), Default::default);
         for (i, (p, last)) in self.people.iter().zip(&mut tracks.feet).enumerate().filter(|(_, (p, _))| p.outdoors()) {

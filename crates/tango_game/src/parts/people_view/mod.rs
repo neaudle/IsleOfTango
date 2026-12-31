@@ -299,11 +299,24 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Tr
         let away = if p.lift().is_some() {
             let sway = (t * 1.7 - f * 2.4).sin() * 0.12;
             hips * Vec3::new(1.0, 0.75 - 1.5 * f + sway * f, 0.55 - 0.9 * f + sway)
+        } else if let Some(berth) = p.berth() {
+            // On the bench it goes along the seat and hangs off the end. On the
+            // bed it lies curled on the boards behind them.
+            let sway = (t * 1.3 - f * 2.4).sin() * 0.1;
+            if berth.drives() {
+                hips * Vec3::new(1.0, 0.25 - 1.5 * f * f, 0.12 + sway * f)
+            } else {
+                hips * Vec3::new(0.3 + 1.1 * f, 0.0, 0.9 - 0.9 * f + sway)
+            }
         } else {
             away
         };
         let mut next = at + away.normalize_or(Vec3::Z) * (b.tail * h / TAIL as f32);
         next.y = next.y.max(tail_clear(b, (i + 1) as f32 / TAIL as f32));
+        if p.berth().is_some_and(|b| !b.drives()) && p.doing == Doing::Riding {
+            // As thick as it is above the boards.
+            next.y = next.y.max(pelvis.y - 0.085 * h + tail_clear(b, (i + 1) as f32 / TAIL as f32));
+        }
         out.push((Bone::Tail(i), Transform::from_translation(at).with_rotation(turned(rest.along_tail, next - at))));
         at = next;
     }

@@ -120,13 +120,13 @@ fn clear(t: &Trailer, items: &[Item]) -> bool {
 }
 
 /// How far they have still to walk, m.
-fn walk_left(p: &Resident) -> f32 {
+pub(super) fn walk_left(p: &Resident) -> f32 {
     let mut at = p.at();
     p.path.iter().map(|&next| next.distance(std::mem::replace(&mut at, next))).sum()
 }
 
 /// On their way somewhere on their own two feet, with nothing more pressing.
-fn afoot(p: &Resident) -> bool {
+pub(super) fn afoot(p: &Resident) -> bool {
     p.body.is_none()
         && p.talk.is_none()
         && match p.doing {
@@ -341,7 +341,7 @@ fn stand_behind(p: &mut Resident, t: &Trailer, world: &World) {
 }
 
 /// What they have in their arms stays there.
-fn carry_along(p: &Resident, items: &mut [Item], dt: f32) {
+pub(super) fn carry_along(p: &Resident, items: &mut [Item], dt: f32) {
     let Some(it) = p.carrying.and_then(|i| items.get_mut(i)) else { return };
     let (to, vel) = match &p.body {
         Some(b) => (b.chest() + (b.front * 0.2 - Vec3::Y * 0.12) * p.build.height, b.pace()),
@@ -352,25 +352,47 @@ fn carry_along(p: &Resident, items: &mut [Item], dt: f32) {
     it.rot = it.rot.slerp(carry::held(p.heading, it), ease);
 }
 
+/// How fast somebody's seat is going, what they feel of its changes, and how
+/// far that has bent them over, in heights.
+#[derive(Clone, Copy, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(super) struct Pull {
+    pub vel: Vec3,
+    pub felt: Vec3,
+    pub sway: Vec3,
+    pub swing: Vec3,
+}
+
+impl Pull {
+    /// Their seat is going like this now. What they have to hold on against, in
+    /// its own frame, m/s².
+    pub(super) fn feel(&mut self, vel: Vec3, rot: Quat, dt: f32) -> Vec3 {
+        // The seat shakes. What pulls at them is what is left of that.
+        let pull = ((self.vel - vel) / dt).clamp_length_max(80.0);
+        self.vel = vel;
+        self.felt = self.felt.lerp(pull, 1.0 - (-14.0 * dt).exp());
+        // That and their own weight, on a slope or on the level.
+        let all = rot.inverse() * (self.felt - Vec3::Y * crate::rover::GRAVITY);
+        // Bent over by it, and springing back a bit too far.
+        let to = Vec3::new(all.x, 0.0, all.z).clamp_length_max(12.0) * 0.016;
+        self.swing += ((to - self.sway) * 70.0 - self.swing * 9.0) * dt;
+        self.sway += self.swing * dt;
+        all
+    }
+}
+
 /// What the trailer does to somebody holding on to it.
 fn feel(p: &Resident, r: &mut Ride, b: &Rover, dt: f32) {
     let vel = b.point_vel(b.pos + b.rot * seated(p, r, b)[0]);
-    // The seat shakes. What pulls at them is what is left of that.
-    let pull = ((r.vel - vel) / dt).clamp_length_max(80.0);
-    r.vel = vel;
-    r.felt = r.felt.lerp(pull, 1.0 - (-14.0 * dt).exp());
-    // That and their own weight, on a slope or on the level.
-    let all = b.rot.inverse() * (r.felt - Vec3::Y * crate::rover::GRAVITY);
+    let mut pull = Pull { vel: r.vel, felt: r.felt, sway: r.sway, swing: r.swing };
+    let all = pull.feel(vel, b.rot, dt);
+    (r.vel, r.felt, r.sway, r.swing) = (pull.vel, pull.felt, pull.sway, pull.swing);
     // There is a rail behind their knees, and only their arms to either side.
     let along = all.x.hypot(all.z * 0.8);
     // Children have less of themselves to hold on to.
     let hold = HOLDS * if p.young { 1.15 } else { 1.0 } * if p.carrying.is_some() { 0.8 } else { 1.0 };
     let lifted = all.y.max(0.0) * 0.35;
     r.slip = (r.slip + ((along - hold).max(-2.5) + lifted) * dt).max(0.0);
-    // Bent over by it, and springing back a bit too far.
-    let to = Vec3::new(all.x, 0.0, all.z).clamp_length_max(12.0) * 0.016;
-    r.swing += ((to - r.sway) * 70.0 - r.swing * 9.0) * dt;
-    r.sway += r.swing * dt;
 }
 
 /// How they sit, in the trailer's own frame and facing its tail: hips, chest,
