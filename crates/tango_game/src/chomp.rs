@@ -591,6 +591,11 @@ mod tests {
         assert_eq!(play.game.items[i].fitted, Some(Slot::Frame), "{:?}", play.game.arm.chompy);
         tap(&mut play, false);
         assert_eq!(play.game.items[i].fitted, Some(Slot::Frame), "looking ahead took it off");
+        let start = play.game.rover.pos;
+        wait(&mut play.game, 1.5, 0.6);
+        let distance = play.game.rover.pos.distance(start);
+        assert!(distance > 2.0 && play.game.rover.grounded_wheels() == 6, "drove {distance} m");
+        wait(&mut play.game, 6.0, 0.0);
         tap(&mut play, true);
         assert!(play.game.items[i].fitted.is_none() && play.game.arm.held.is_some_and(|h| h.item == i), "{:?}", play.game.arm.chompy);
     }

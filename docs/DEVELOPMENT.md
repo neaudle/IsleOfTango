@@ -30,9 +30,9 @@ to go to clear an edge. Chompy's button, choice of
 target and choice of landing are in `tango_game/src/chomp.rs`. Check with
 `cargo test -p tango_core --test all chompy::`.
 
-The rover ([`rover/`](../crates/tango_core/src/rover)) is one small model. `RoverSpec` in
-`mod.rs` is every number about it, in one flat list: an upgrade is a changed copy of that
-list and nothing else, and `RoverSpec::runabout()` is where it starts. `drive.rs` is the feel: steering, motor,
+The [rover](../crates/tango_core/src/rover) uses a single `RoverSpec` for driving and drawing.
+`RoverSpec::runabout()` assembles the starter using the same mounts as a refit.
+`drive.rs` handles steering, motor,
 brakes and tyres, where each wheel has one budget of grip for all of them. The lever holds the
 back wheels only. Nothing steers into a slide, turns the body or keeps the nose down on the driver's
 behalf. Those aids were taken out, and it ploughed wide on every bend until the differential
@@ -67,7 +67,8 @@ push, or the ground or water under it changes. Anything else that alters it, suc
 calls `stir`.
 
 A part for it is an item like any other (`cargo/kinds/`), found, carried and dropped as one.
-`rover/parts.rs` says which `Slot` a kind goes in and what it changes in the spec;
+`rover/parts.rs` says which `Slot` a kind goes in. `rover/assembly.rs` builds the wheel layout and
+drive from those choices, then weighs each part at its mount on the finished frame.
 `game/fitting.rs` swaps it, wherever the rover stands still. What is on the rover stays in
 `Game::items` with `fitted` set, so the spec follows from the items.
 Part registration is in `rover/parts.rs`, their shapes in `parts/rover_view/fittings.rs`, and their locations in `FINDS` in `island.rs`.

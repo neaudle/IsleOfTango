@@ -263,7 +263,7 @@ pub(super) fn lamp(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials
 pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, coats: &mut Assets<coat::Coated>, root: Entity, spec: &RoverSpec, kinds: &[ItemKind]) {
     let mut whole = chassis(spec);
     let half = spec.body_half.with_z(spec.tail());
-    whole.set(fittings::tail(kinds, half), Quat::IDENTITY, Vec3::ZERO);
+    whole.set(fittings::tail(kinds, spec), Quat::IDENTITY, Vec3::ZERO);
     whole.set(super::trailer::ball(half), Quat::IDENTITY, Vec3::ZERO);
     whole.set(fittings::bolted(spec), Quat::IDENTITY, Vec3::ZERO);
     let tyres = *kinds.iter().find(|k| k.slots() == [Slot::Tyres]).unwrap_or(&ItemKind::RoadTyres);

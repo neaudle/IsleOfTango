@@ -128,6 +128,24 @@ fn six_wheels_turn_wider_and_carry_more() {
     assert!(long > short && long == 4, "{short} and {long}");
 }
 
+/// The tail moves by one section. Both the motor and whatever hangs
+/// over it move with it, regardless of their order in the island inventory.
+#[test]
+fn a_link_moves_the_weight_on_the_tail() {
+    use ItemKind::*;
+    let parts = [(Slot::Tail, PulseJet), (Slot::Motor, RallyMotor), (Slot::Tyres, BushTyres)];
+    let short = RoverSpec::fitted(parts);
+    let build = parts.into_iter().chain([(Slot::Frame, LadderFrame)]);
+    let long = RoverSpec::fitted(build.clone());
+    let reversed = RoverSpec::fitted(build.rev());
+    assert_eq!((long.balance, long.mass), (reversed.balance, reversed.mass));
+    let added = LadderFrame.facts().kg;
+    assert_eq!(long.mass, short.mass + added);
+    let moved = (PulseJet.facts().kg + RallyMotor.facts().kg) * LINK;
+    let change = long.mass * long.balance.z - short.mass * short.balance.z;
+    assert!((change - moved - added * (short.tail() + LINK * 0.5)).abs() < 1e-5);
+}
+
 /// Everything there is for the four-wheeler goes on this one too, and it drives.
 #[test]
 fn it_goes_with_every_other_part() {
