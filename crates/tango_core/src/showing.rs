@@ -15,7 +15,6 @@ use crate::chompy::Task;
 use crate::game::Game;
 use crate::island::{self, moor::same_shore};
 use crate::people::ask::{Plea, Sense, Shown};
-use crate::rover::parts::Slot;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
 /// How near it has to be to them, or to their door, m.
@@ -55,7 +54,7 @@ impl Game {
     pub(crate) fn somebody_is_shown(&mut self) {
         let up = self.asking.up;
         // A part for the rover is nobody else's business, and Chompy knows what to do with it.
-        let theirs = |i: &usize| self.items[*i].kind.slot().is_none_or(|slot| slot == Slot::Hat);
+        let theirs = |i: &usize| !self.items[*i].kind.is_part() || self.items[*i].kind.is_hat();
         let Some(item) = up.item.filter(theirs).filter(|_| up.still > FACED && up.answered.is_none()) else { return };
         if self.rover.tipped() || self.rover.swimming() {
             return;
@@ -101,7 +100,7 @@ impl Game {
             // Any door will do, and theirs is a door.
             ItemKind::Fish => Some(ground(p.door) + Vec3::Y),
             ItemKind::Umbrella => depot,
-            kind if kind.slot() == Some(Slot::Hat) => return (Sense::Funny, p.pos),
+            kind if kind.is_hat() => return (Sense::Funny, p.pos),
             _ => None,
         };
         goes.map_or((Sense::NoIdea, p.pos), |at| (Sense::Goes, at))

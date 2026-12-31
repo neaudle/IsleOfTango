@@ -10,6 +10,7 @@ use super::crane::Casting;
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use tango_core::rover::RoverSpec;
+use tango_core::rover::parts::Slot;
 use tango_core::cargo::ItemKind;
 
 const YELLOW: u32 = 0xf6c21c;
@@ -163,24 +164,36 @@ fn float(long: f32) -> Casting {
     c
 }
 
-/// What is along the flanks, between the wheels and past them.
-pub(super) fn sides(kinds: &[ItemKind], spec: &RoverSpec) -> Casting {
+/// What is bolted on, and what holds it there. The pipes move and glow, so those
+/// are drawn by themselves (`jets`). Along a flank with nothing on it is a step.
+pub(super) fn bolted(spec: &RoverSpec) -> Casting {
     let mut c = Casting::default();
-    let w = spec.body_half.x * 1000.0;
-    if kinds.contains(&ItemKind::PulseJets) {
-        super::jets::cowls(&mut c, spec);
+    let (w, h, l) = (spec.body_half.x * 1000.0, spec.body_half.y * 1000.0, spec.body_half.z * 1000.0);
+    for (s, slot) in [(-1.0, Slot::Left), (1.0, Slot::Right)] {
+        if spec.bolts().any(|(on, _)| on == slot) {
+            continue;
+        }
+        c.case(OAK, [s * (w + 40.0), -62.0, 0.0], [84.0, 14.0, 170.0], 3.0);
+        for z in [-50.0, 50.0] {
+            c.case(IRON, [s * (w + 30.0), -74.0, z], [70.0, 10.0, 14.0], 2.0);
+        }
     }
-    for s in [-1.0, 1.0] {
-        if kinds.contains(&ItemKind::Floats) {
-            let out = spec.outrigger * 1000.0;
-            c.set(float(340.0), Quat::IDENTITY, Vec3::new(s * out, -20.0, 0.0));
-            for z in [-60.0, 60.0] {
-                c.boss(STEEL, [s * (w + out) * 0.5, -8.0, z], Vec3::X, 9.0, out - w);
-            }
-        } else if kinds.contains(&ItemKind::StepBoards) {
-            c.case(OAK, [s * (w + 40.0), -62.0, 0.0], [84.0, 14.0, 170.0], 3.0);
-            for z in [-50.0, 50.0] {
-                c.case(IRON, [s * (w + 30.0), -74.0, z], [70.0, 10.0, 14.0], 2.0);
+    for (slot, kind) in spec.bolts() {
+        let (at, turn) = spec.place(slot, kind);
+        let at = at * 1000.0;
+        if kind == ItemKind::Float {
+            c.set(float(340.0), turn, at);
+        }
+        for s in [-1.0, 1.0] {
+            if slot == Slot::Tail {
+                // A stay up from each side of the tail.
+                let foot = Vec3::new(s * 120.0, h * 0.7, l + 6.0);
+                let to = Vec3::new(s * if kind == ItemKind::Float { 120.0 } else { 34.0 }, at.y, at.z) + if kind == ItemKind::Float { Vec3::ZERO } else { turn * Vec3::NEG_Z * 170.0 };
+                c.boss(STEEL, ((foot + to) * 0.5).to_array(), (to - foot).normalize(), 9.0, foot.distance(to));
+                c.boss(IRON, foot.to_array(), Vec3::Z, 17.0, 10.0);
+            } else {
+                let side = at.x.signum();
+                c.boss(STEEL, [side * (w + at.x.abs()) * 0.5, at.y + 10.0, s * 52.0], Vec3::X, 9.0, at.x.abs() - w);
             }
         }
     }
@@ -357,19 +370,8 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
                 }
             }
         }
-        ItemKind::Floats => {
-            for s in [-1.0, 1.0] {
-                c.set(float(half.z), Quat::IDENTITY, Vec3::X * s * 65.0);
-            }
-            c.case(OAK, [0.0, 0.0, 0.0], [120.0, 24.0, 90.0], 3.0);
-        }
-        ItemKind::PulseJets => c = super::jets::lying(),
-        ItemKind::StepBoards => {
-            for s in [-1.0, 1.0] {
-                c.case(OAK, [s * half.x * 0.52, 0.0, 0.0], [half.x * 0.92, half.y * 1.2, half.z * 2.0], 3.0);
-            }
-            c.case(IRON, [0.0, -half.y * 0.7, 0.0], [half.x * 2.0, half.y * 0.6, 24.0], 2.0);
-        }
+        ItemKind::Float => c = float(half.z),
+        ItemKind::PulseJet => c = super::jets::lying(),
         ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => c = hat(kind),
         _ => return None,
     }
@@ -382,7 +384,7 @@ mod tests {
 
     #[test]
     fn every_part_is_drawn_the_size_it_is() {
-        for kind in ItemKind::ALL.iter().filter(|k| k.slot().is_some()) {
+        for kind in ItemKind::ALL.iter().filter(|k| k.is_part()) {
             let half = kind.build().0;
             let mesh = lying(*kind, half).unwrap_or_else(|| panic!("{kind:?} is not drawn"));
             let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();

@@ -11,7 +11,8 @@ use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::people::{Doing, balance};
-use tango_core::rover::Controls;
+use tango_core::rover::parts::Slot;
+use tango_core::rover::{Controls, RoverSpec};
 use tango_core::world::{Surface, World};
 
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, jets: false };
@@ -23,15 +24,23 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
     }
 }
 
-fn put_on(game: &mut Game, kind: ItemKind) {
-    game.items.push(Item::on_ground(kind, &game.world, 900.0, 900.0, 0.0));
-    game.fit(game.items.len() - 1);
+fn put_on(game: &mut Game, slots: &[Slot]) {
+    for &slot in slots {
+        game.items.push(Item::on_ground(ItemKind::PulseJet, &game.world, 900.0, 900.0, 0.0));
+        game.fit_at(game.items.len() - 1, slot);
+    }
 }
 
-/// On grass, facing -Z, with the jets on it.
+const PAIR: [Slot; 2] = [Slot::Left, Slot::Right];
+
+/// On grass, facing -Z, with a pair of them on it.
 fn bench() -> Game {
+    bolted(&PAIR)
+}
+
+fn bolted(slots: &[Slot]) -> Game {
     let mut game = Game::in_world(Arc::new(World::bench(Surface::Grass, 0.0, 0.0)), Vec2::splat(1000.0), 0.0);
-    put_on(&mut game, ItemKind::PulseJets);
+    put_on(&mut game, slots);
     run(&mut game, IDLE, 1.0);
     game
 }
@@ -40,7 +49,7 @@ fn bench() -> Game {
 fn they_push_until_they_are_too_hot_and_light_again_once_cool() {
     let mut game = bench();
     // From asleep, with no foot on the pedal.
-    run(&mut game, IDLE, 1.0);
+    run(&mut game, IDLE, 2.0);
     assert!(game.rover.at_rest());
     run(&mut game, BURN, 3.0);
     assert!(game.rover.speed() > 12.0 && !game.rover.choked(), "{} m/s", game.rover.speed());
@@ -54,7 +63,10 @@ fn they_push_until_they_are_too_hot_and_light_again_once_cool() {
     run(&mut game, BURN, 0.5);
     assert_eq!(game.rover.alight(), 1.0);
     // Off the rover there is nothing left of any of it.
-    put_on(&mut game, ItemKind::StepBoards);
+    for it in &mut game.items {
+        it.fitted = None;
+    }
+    game.rover.spec = RoverSpec::runabout();
     run(&mut game, BURN, 0.5);
     assert_eq!((game.rover.heat(), game.rover.alight()), (0.0, 0.0));
 }
@@ -74,6 +86,34 @@ fn off_the_ground_they_carry_it_on_with_its_nose_where_it_was() {
     assert!(flown.0 > thrown.0 + 1.5, "{} m against {}", flown.0, thrown.0);
     assert!(flown.1 > 0.98 && flown.2.abs() < 0.05, "it does not pitch over: {flown:?}");
     assert!(turned.2 > 0.25, "and the wheel brings it round: {turned:?}");
+}
+
+/// Nobody wrote down what one on each place does. It is only where it pushes.
+#[test]
+fn where_one_is_bolted_is_what_it_does() {
+    let off = |slot: Slot, steer: f32| {
+        let mut game = bolted(&[slot]);
+        game.rover.pos.y += 6.0;
+        run(&mut game, Controls { steer, ..BURN }, 0.6);
+        assert_eq!(game.rover.grounded_wheels(), 0);
+        (game.rover.ang.y, game.rover.up().y)
+    };
+    // In the air one to a side spins it away from that side.
+    let (left, right) = (off(Slot::Left, 0.0).0, off(Slot::Right, 0.0).0);
+    assert!(left < -1.5 && right > 1.5, "{left} {right}");
+    // Behind the middle it goes straight, does not pitch it over, and swings with the wheel.
+    let (tail, turned) = (off(Slot::Tail, 0.0), off(Slot::Tail, 1.0));
+    assert!(tail.0.abs() < 0.05 && tail.1 > 0.97, "{tail:?}");
+    assert!(turned.0 < -0.8, "{turned:?}");
+    // And it has the wheels pressed down, where the pair takes weight off them.
+    let bears = |slots: &[Slot]| {
+        let mut game = bolted(slots);
+        let rests: f32 = game.rover.wheels.iter().map(|w| w.load).sum();
+        run(&mut game, Controls { handbrake: true, ..BURN }, 0.6);
+        game.rover.wheels.iter().map(|w| w.load).sum::<f32>() - rests
+    };
+    let (tail, pair) = (bears(&[Slot::Tail]), bears(&PAIR));
+    assert!(tail > 15.0 && pair < -5.0, "{tail} N, {pair} N");
 }
 
 #[test]
@@ -104,10 +144,10 @@ fn whoever_is_behind_is_off_their_feet_and_up_again() {
 
 fn bowled_over(between: f32) {
     let mut game = new_game();
-    put_on(&mut game, ItemKind::PulseJets);
+    put_on(&mut game, &PAIR);
     game.place_rover(Vec2::new(2596.0, 2372.0), 0.0);
     let who = island::MARO;
-    let [left, right] = game.rover.mouths();
+    let [left, right] = game.rover.mouths().collect::<Vec<_>>()[..] else { panic!() };
     let at = (right.0.lerp(left.0, between) + right.1 * 1.3).xz();
     let p = &mut game.people[who];
     p.doing = Doing::Pause(5.0);
@@ -124,7 +164,7 @@ fn bowled_over(between: f32) {
 #[test]
 fn whoever_is_used_to_the_rover_looks_round_when_they_light() {
     let mut game = new_game();
-    put_on(&mut game, ItemKind::PulseJets);
+    put_on(&mut game, &PAIR);
     game.place_rover(Vec2::new(2596.0, 2372.0), 0.0);
     let who = island::MARO;
     // Well off to one side of what comes out.
@@ -152,7 +192,7 @@ fn under_water_they_go_out() {
     let hot = game.rover.heat();
     assert!(hot > 0.2);
     let mut sea = new_game();
-    put_on(&mut sea, ItemKind::PulseJets);
+    put_on(&mut sea, &PAIR);
     sea.place_rover(Vec2::new(2620.0, 2800.0), 0.0);
     run(&mut sea, IDLE, 3.0);
     assert!(sea.rover.swimming(), "{:?}", sea.rover.pos);

@@ -126,13 +126,19 @@ to help him. In reverse he shoves it off backwards. Turf holds best. Mud, snow a
 gives him nothing. It works in water too, wherever he can touch the bottom.
 
 Orange pennants stand by some of the parts for the rover. Stop anywhere and pick one up: when Chompy
-bobs with it, click to fit it. What comes off is in Chompy's mouth, to keep or put back.
+bobs with it, click to fit it. If something has to come off for it, that is in Chompy's mouth, to keep or put back.
 To pack one for later instead, look down at the rack or the trailer and click.
 
 One of them, by the run up to the heap of earth near the Jetty, has a big key in it. With that on, back up and watch
 the key. It stays wound for as long as you like, and the lever holds it while you get your foot down.
 
-Another is a long way west, where the Hook Road gives out: a pair of pulsejets, one for each side. Hold Shift (left stick click)
+Floats and pulsejets come one at a time and bolt on at the left, the right or the tail. With one in Chompy's mouth, a faint copy shows where
+it would go. Turn the view towards a side of the rover, or towards its tail, to put it there instead. To take one off, turn the same way and
+get the piece in the middle of the view, with nothing in his mouth, and click.
+Where it goes matters: one float leaves the rover leaning, and one pulsejet on a side sends it round in circles. The trailer
+needs the tail to itself.
+
+The pulsejets are a long way west, where the Hook Road gives out, two of them. Hold Shift (left stick click)
 and they push, on the ground, up banks the tyres cannot hold and in the air. The pipes redden as they heat. When they cough, let go:
 if they get too hot they go out until they have cooled. Driving on cools them faster than standing. Mind who is behind you.
 

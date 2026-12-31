@@ -14,6 +14,7 @@ use crate::arm::{APEX, Arm, ELEV_MAX, FLEX};
 use crate::cargo::{self, Item, RAIL_H, Solid};
 use crate::hold;
 use crate::rover::Rover;
+use crate::rover::parts::Slot;
 use crate::world::World;
 use glam::{Quat, Vec3, Vec3Swizzles};
 use std::f32::consts::{PI, TAU};
@@ -26,6 +27,17 @@ const PATIENCE: f32 = 1.6;
 pub const ROCK: f32 = 1.15;
 /// How long it takes over putting a part on, s.
 const FITS: f32 = 0.62;
+
+/// Which way he leans to see to something there: round to its side, and for the
+/// tail whichever way he already faces, over the bed.
+fn towards(slot: Slot, swing: f32) -> f32 {
+    match slot {
+        Slot::Left => -0.9,
+        Slot::Right => 0.9,
+        Slot::Tail => swing,
+        _ => 0.0,
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -48,8 +60,10 @@ pub enum Task {
     /// Hauling the rover along this level way, a bite of the island at a time
     /// (`hold.rs`), and whether there is to be another after this one.
     Haul(Vec3, bool),
-    /// Putting it on the rover: up, a waggle, and down hard.
-    Fit,
+    /// Putting it on the rover there: up, a waggle, and down hard.
+    Fit(Slot),
+    /// Taking this off it again: down, a waggle, and up.
+    Strip(usize),
     /// Working a lever that is here just now (`fling.rs`).
     Tug(Vec3),
     /// Reaching for what it cannot have, and snapping at the air.
@@ -110,7 +124,8 @@ pub enum Does {
     Nothing,
     Close,
     Open,
-    Fit,
+    Fit(Slot),
+    Strip(usize),
 }
 
 /// Why it cannot fetch something.
@@ -378,8 +393,8 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
     arm.chompy.since += dt;
     // The load may be gone, or have come from somewhere else.
     let task = match (arm.chompy.task, arm.held) {
-        (Task::Draw | Task::Carry | Task::Lay(_) | Task::Swing(_) | Task::Fit, None) => Task::Rest,
-        (Task::Rest | Task::Fetch(_) | Task::Miss(_) | Task::Tug(_), Some(_)) => Task::Draw,
+        (Task::Draw | Task::Carry | Task::Lay(_) | Task::Swing(_) | Task::Fit(_), None) => Task::Rest,
+        (Task::Rest | Task::Fetch(_) | Task::Miss(_) | Task::Tug(_) | Task::Strip(_), Some(_)) => Task::Draw,
         (task, _) => task,
     };
     if task != arm.chompy.task {
@@ -547,13 +562,26 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
         },
         // Seen to above.
         Task::Brace | Task::Haul(..) => {}
-        Task::Fit => {
+        Task::Fit(slot) => {
             let down = since > FITS * 0.7;
-            arm.aim(0.0, if down { 0.05 } else { 1.0 });
+            arm.aim(towards(slot, arm.swing), if down { 0.05 } else { 1.0 });
             (arm.want_len, arm.want_bow) = (if down { 0.32 } else { 0.42 }, [0.0; 2]);
             arm.want_wrist = arm.wrist - wrap(arm.wrist) + if down { 0.0 } else { 0.35 * (since * 26.0).sin() };
             if since > FITS {
-                does = Does::Fit;
+                does = Does::Fit(slot);
+            }
+        }
+        Task::Strip(i) => {
+            let Some(slot) = items.get(i).and_then(|it| it.fitted) else {
+                arm.chompy.start(Task::Rest);
+                return Does::Nothing;
+            };
+            arm.aim(towards(slot, arm.swing), 0.05);
+            (arm.want_len, arm.want_bow) = (0.32, [0.0; 2]);
+            arm.want_wrist = arm.wrist - wrap(arm.wrist) + if since > FITS * 0.5 { 0.35 * (since * 26.0).sin() } else { 0.0 };
+            arm.mouth = arm.spec.jaw;
+            if since > FITS {
+                does = Does::Strip(i);
             }
         }
         Task::Swing(bearing) => {

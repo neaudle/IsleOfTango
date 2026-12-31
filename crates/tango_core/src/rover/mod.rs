@@ -18,7 +18,7 @@ pub mod jets;
 pub mod parts;
 mod rest;
 
-use crate::cargo::{RACK_FRONT, RAIL_H};
+use crate::cargo::{ItemKind, RACK_FRONT, RAIL_H};
 use crate::game::DUSK;
 use crate::touch::Tread;
 use crate::world::{Surface, World};
@@ -80,9 +80,6 @@ pub struct RoverSpec {
     /// other motor.
     #[serde(default, skip_serializing_if = "is_none")]
     pub winds: f32,
-    /// What a pair of pulsejets pushes with, N: 0 without them.
-    #[serde(default, skip_serializing_if = "is_none")]
-    pub jets: f32,
     /// All four brakes together, N.
     pub brakes: f32,
     /// What its tyres hold next to ordinary ones, on paving and on anything
@@ -91,11 +88,9 @@ pub struct RoverSpec {
     pub loose: f32,
     /// Full lock, radians.
     pub lock: f32,
-    /// How well it floats and how well it paddles, next to a bare hull, and
-    /// how far out to either side what holds it up is, m: 0 without floats.
-    pub buoyant: f32,
-    pub paddles: f32,
-    pub outrigger: f32,
+    /// What is bolted to it, in the order of `parts::BOLTS`.
+    #[serde(default, skip_serializing_if = "bare")]
+    pub bolted: [Option<ItemKind>; 3],
     /// How far behind the nose the bed starts, with the arm's foot in front of
     /// it if that leaves room for one, and how high the bed's rails are, m.
     pub bed_front: f32,
@@ -104,6 +99,10 @@ pub struct RoverSpec {
 
 fn is_none(it: &f32) -> bool {
     *it == 0.0
+}
+
+fn bare(bolted: &[Option<ItemKind>; 3]) -> bool {
+    bolted.iter().all(Option::is_none)
 }
 
 impl RoverSpec {
@@ -132,14 +131,11 @@ impl RoverSpec {
             front_share: 0.45,
             vectors: 8.0,
             winds: 0.0,
-            jets: 0.0,
             brakes: 260.0,
             grip: 1.0,
             loose: 1.0,
             lock: 0.62,
-            buoyant: 1.0,
-            paddles: 1.0,
-            outrigger: 0.0,
+            bolted: [None; 3],
             bed_front: RACK_FRONT,
             rails: RAIL_H,
         }
@@ -404,7 +400,7 @@ impl Rover {
     /// In over its axles, and at the mercy of the water.
     pub fn swimming(&self) -> bool {
         // Floats dip going in off a beach, and come straight up again.
-        self.afloat > if self.spec.outrigger > 0.0 { 0.55 } else { 0.35 }
+        self.afloat > 0.35 + 0.1 * self.spec.floats()
     }
     /// A wheel hub, in the rover's own frame.
     pub fn hub_local(&self, i: usize) -> Vec3 {

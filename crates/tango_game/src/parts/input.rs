@@ -880,7 +880,7 @@ mod tests {
         assert_eq!(play(&next).game.arm.held.map(|h| h.item), Some(hat));
         hold(&mut next, "CLICK", 0.1);
         frames(&mut next, 120);
-        assert!(play(&next).game.items[hat].fitted);
+        assert!(play(&next).game.items[hat].fitted.is_some());
     }
 
     #[test]

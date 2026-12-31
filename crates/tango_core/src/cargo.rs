@@ -10,6 +10,7 @@
 //! Nothing here knows what an item is for.
 
 use crate::people::undercarriage;
+use crate::rover::parts::Slot;
 use crate::rover::{GRAVITY, Rover};
 use crate::world::{World, river};
 use glam::{Quat, Vec3};
@@ -99,8 +100,8 @@ pub struct Item {
     pub sunk: f32,
     /// In somebody's hands, or set down where they want it: not loose.
     pub carried: bool,
-    /// On the rover as a part of it (`rover/parts.rs`), and `carried` with it.
-    pub fitted: bool,
+    /// Where it is on the rover as a part of it (`rover/parts.rs`), and `carried` with it.
+    pub fitted: Option<Slot>,
     /// Seconds for which whoever picks it up has the rover to thank (`people/thanks.rs`).
     pub favour: f32,
     /// It came on the rover, and has been in somebody's hands since: until it is taken in.
@@ -140,7 +141,7 @@ impl Item {
             asleep: false,
             sunk: 0.0,
             carried: false,
-            fitted: false,
+            fitted: None,
             favour: 0.0,
             brought: false,
             stick: [Vec3::ZERO; 8],

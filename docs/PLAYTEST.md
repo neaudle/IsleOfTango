@@ -204,10 +204,11 @@ commands below are shown in individual code spans.
 - `at X Z [HEADING]` puts the rover there. `bring TAG` lays a tagged item by its nose and
   `fit TAG` puts a part straight on, wherever it is: `bush-tyres`, `rally-motor`,
   `long-springs`, `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,
-  `stock-motor`, `stock-springs`, `duck`, `captains-cap`, `floats`, `step-boards`.
+  `stock-motor`, `stock-springs`, `duck`, `captains-cap`.
   `wind-up-motor` is another: `keys S 3` winds it, and the `wound` report is how tight it is, 0 to 1.
-  `pulse-jets` too: `cam chase`, then `keys W SHIFT 3`. The `jets` report has `heat` and `fire`, 0 to 1, and `choked`.
-  The `parts` report lists what is on it, and `lamps_burning` is how many street lamps are lit.
+  `float-a`, `float-b`, `jet-a` and `jet-b` bolt on: `fit jet-a tail` says where (`left`, `right` or `tail`), and
+  without a place each goes in the next free one. For the jets, `cam chase`, then `keys W SHIFT 3`. The `jets` report has `heat` and `fire`, 0 to 1, and `choked`.
+  The `parts` report lists what is on it and where, `would_fit` under `chompy` is the place a click would use, and `lamps_burning` is how many street lamps are lit.
 - `trailer` hitches the trailer on behind the rover with what is on it, and `trailer X Z [HEADING]`
   stands it somewhere by itself. `keys H 0.1` lets it go. The `trailer` report has what is on it,
   how far the pair is folded and how far out the bar is. `trailer empty` leaves its load behind, which

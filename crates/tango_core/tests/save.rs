@@ -247,9 +247,9 @@ fn unreadable_spare_does_not_displace_the_tyres_in_use() {
     let (mut open, exactly) = reopen(&sealed(&old)).unwrap();
     assert!(!exactly);
     assert_eq!(in_slot(&open.items, Slot::Tyres), Some(bush));
-    assert_eq!(fitted(&open.items).filter(|(_, k)| k.slot() == Some(Slot::Tyres)).count(), 1);
+    assert_eq!(fitted(&open.items).filter(|(_, slot, _)| *slot == Slot::Tyres).count(), 1);
     let spare = &open.items[tagged(&open.items, "road-tyres").unwrap()];
-    assert!(!spare.carried && !spare.fitted);
+    assert!(!spare.carried && spare.fitted.is_none());
 
     let start = open.rover.pos;
     for _ in 0..120 {
@@ -257,6 +257,38 @@ fn unreadable_spare_does_not_displace_the_tyres_in_use() {
     }
     assert!(open.rover.pos.distance(start) > 2.0 && !open.rover.tipped());
     assert_eq!(in_slot(&open.items, Slot::Tyres), Some(bush));
+}
+
+/// Floats and pulsejets used to be one thing to a pair, with one place for either.
+#[test]
+fn a_pair_that_was_one_thing_is_two_and_still_on_both_sides() {
+    use tango_core::cargo::ItemKind;
+    use tango_core::glam::{Vec3, Vec3Swizzles};
+    use tango_core::rover::parts::{Slot, fitted};
+
+    let mut game = super::new_game();
+    let [a, b] = ["float-a", "float-b"].map(|tag| tagged(&game.items, tag).unwrap());
+    game.fit(a);
+    let jet = tagged(&game.items, "jet-a").unwrap();
+    let lies = game.items[jet].pos + Vec3::new(9.0, 0.0, 0.0);
+    game.items[jet].pos = lies;
+    // One of each is as it was written then, and there was no other.
+    let saved = snapshot(&game).unwrap();
+    let old = body(&saved)
+        .replace("fitted:Some(Left)", "fitted:true").replace("fitted:Some(Tyres)", "fitted:true").replace("fitted:Some(Motor)", "fitted:true").replace("fitted:Some(Springs)", "fitted:true")
+        .replace("fitted:None", "fitted:false")
+        .replace("kind:Float,tag:\"float-a\"", "kind:Floats,tag:\"floats\"").replace("tag:\"float-b\"", "tag:\"gone-a\"")
+        .replace("kind:PulseJet,tag:\"jet-a\"", "kind:PulseJets,tag:\"pulse-jets\"").replace("tag:\"jet-b\"", "tag:\"gone-b\"");
+    assert!(old.contains("kind:Floats") && old.contains("kind:PulseJets") && old.contains("fitted:true"));
+    let (open, exactly) = reopen(&sealed(&old)).unwrap();
+    assert!(!exactly);
+    assert_eq!((open.items[a].fitted, open.items[b].fitted), (Some(Slot::Left), Some(Slot::Right)));
+    assert_eq!(fitted(&open.items).count(), 5);
+    assert_eq!(open.rover.spec.bolts().map(|(_, kind)| kind).collect::<Vec<_>>(), [ItemKind::Float; 2]);
+    for tag in ["jet-a", "jet-b"] {
+        let it = &open.items[tagged(&open.items, tag).unwrap()];
+        assert!(it.fitted.is_none() && it.pos.xz().distance(lies.xz()) < 0.3, "{tag} at {}", it.pos);
+    }
 }
 
 /// With most of it past reading it is still that island, at that hour.

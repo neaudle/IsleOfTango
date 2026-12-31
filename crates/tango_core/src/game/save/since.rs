@@ -15,7 +15,7 @@ use super::*;
 use crate::cargo::ADRIFT;
 use crate::marks::{Imprint, Marks};
 use crate::people::news::Known;
-use crate::rover::parts;
+use crate::rover::parts::{self, Slot};
 use crate::sitting::{Kind, Mind};
 use glam::{Quat, Vec3};
 use ron::value::RawValue;
@@ -152,10 +152,67 @@ struct Thing<'a> {
     rot: Quat,
     #[serde(default)]
     carried: bool,
-    #[serde(default)]
-    fitted: bool,
+    #[serde(default, deserialize_with = "somewhere")]
+    fitted: On,
     #[serde(default)]
     favour: f32,
+}
+
+/// Whether a part was on the rover, and where.
+#[derive(Clone, Copy, Default)]
+enum On {
+    #[default]
+    Off,
+    /// It only says that it was, from when there was one place for each.
+    Its,
+    There(Slot),
+}
+
+fn somewhere<'de, D: serde::Deserializer<'de>>(input: D) -> Result<On, D::Error> {
+    let raw = <&RawValue>::deserialize(input)?;
+    Ok(match (raw.into_rust::<Option<Slot>>(), raw.into_rust::<bool>()) {
+        (Ok(Some(slot)), _) => On::There(slot),
+        (_, Ok(true)) => On::Its,
+        _ => On::Off,
+    })
+}
+
+/// Floats and pulsejets, when a pair of them was one thing.
+#[derive(Deserialize)]
+struct Pair {
+    kind: Paired,
+    pos: Vec3,
+    rot: Quat,
+    #[serde(default)]
+    fitted: bool,
+}
+
+#[derive(Deserialize)]
+enum Paired {
+    Floats,
+    PulseJets,
+}
+
+impl Pair {
+    /// The two there are now for it.
+    fn parted(&self) -> [Thing<'static>; 2] {
+        let (kind, tags) = match self.kind {
+            Paired::Floats => (ItemKind::Float, ["float-a", "float-b"]),
+            Paired::PulseJets => (ItemKind::PulseJet, ["jet-a", "jet-b"]),
+        };
+        let (half, mass) = kind.build();
+        [(tags[0], -1.0, Slot::Left), (tags[1], 1.0, Slot::Right)].map(|(tag, side, slot)| Thing {
+            tag: tag.into(),
+            kind,
+            half,
+            mass,
+            pos: self.pos + self.rot * Vec3::X * side * (half.x + 0.01),
+            rot: self.rot,
+            carried: false,
+            fitted: if self.fitted { On::There(slot) } else { On::Off },
+            favour: 0.0,
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -194,6 +251,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     let mut game = Game::in_world(terrain(seed), island::START, island::START_HEADING);
     // Keep every old index, even for illegible records. Resolve cargo once,
     // before a repair, a sighting or the arm can claim a replacement by tag.
+    let pairs: Vec<Pair> = saved.items.iter().filter_map(|p| p.read()).filter(|p: &Pair| p.pos.is_finite() && p.rot.is_finite()).collect();
     let things: Vec<_> = saved.items.into_iter().map(|p| p.read::<Thing>()).collect();
     let moves = {
         let names = index(game.people.iter().map(|p| p.name));
@@ -241,7 +299,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         let first = rover.as_ref().and_then(|(from, (_, by))| on(*from, *by));
         first.or_else(|| trailer.as_ref().and_then(|(from, (_, by), ..)| on(*from, *by))).unwrap_or(0.0)
     };
-    let own: Vec<usize> = parts::fitted(&game.items).map(|(i, _)| i).collect();
+    let own: Vec<usize> = parts::fitted(&game.items).map(|(i, ..)| i).collect();
     let pose = saved.arm.read::<crate::arm::Grip>();
     let held = pose.as_ref().and_then(|p| p.held);
     let mut load = None;
@@ -257,6 +315,11 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         }
         game.put_back(i, &thing, lift);
     }
+    for thing in pairs.iter().flat_map(Pair::parted) {
+        if let Some(i) = island::tagged(&game.items, &thing.tag) {
+            game.put_back(i, &thing, risen(thing.pos));
+        }
+    }
     if let Some(matches) = saved.kickabouts.read() {
         game.kickabouts.restore(matches, &game.items, &mut game.people);
     }
@@ -265,7 +328,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     if let Some((_, (now, _))) = rover {
         game.rover = now;
     }
-    game.rover.spec = RoverSpec::with(parts::fitted(&game.items).map(|(_, kind)| kind));
+    game.rover.spec = parts::made_of(&game.items);
     game.arm = pose.zip(load)
         .and_then(|(pose, h)| Arm::loaded(&game.rover, pose, h, &game.items[h.item]))
         .unwrap_or_else(|| Arm::stock(&game.rover));
@@ -349,8 +412,13 @@ impl Game {
         let mut it = Item::at(was.kind, was.pos, was.rot);
         (it.tag, it.half, it.mass, it.favour) = (fresh.tag.clone(), was.half, was.mass, was.favour);
         let up = self.siding.has(i) || self.boats.has(i) || self.makings.has(i) || self.hooks_up(was.kind, was.pos) || self.works.iter().any(|w| w.wants == was.kind && w.takes(was.pos));
-        if was.fitted {
-            (it.fitted, it.carried) = (true, true);
+        let on = match was.fitted {
+            On::Off => None,
+            On::Its => was.kind.slots().first().copied(),
+            On::There(slot) => Some(slot).filter(|slot| was.kind.slots().contains(slot)),
+        };
+        if on.is_some() {
+            (it.fitted, it.carried) = (on, true);
         } else if was.carried && (was.pos == ADRIFT || up) {
             it.carried = true;
         } else {
@@ -364,12 +432,12 @@ impl Game {
     /// what it came with then.
     fn one_in_each_slot(&mut self, own: &[usize]) {
         for &i in own {
-            let slot = self.items[i].kind.slot();
-            let other = parts::fitted(&self.items).any(|(k, kind)| k != i && kind.slot() == slot);
+            let slot = self.items[i].kind.slots()[0];
+            let other = parts::fitted(&self.items).any(|(k, on, _)| k != i && on == slot);
             if !other {
                 // What was there is no longer to be had.
-                (self.items[i].fitted, self.items[i].carried) = (true, true);
-            } else if self.items[i].fitted {
+                (self.items[i].fitted, self.items[i].carried) = (Some(slot), true);
+            } else if self.items[i].fitted.is_some() {
                 // A missing or unreadable spare left the factory part fitted too.
                 let at = island::START + Vec2::new(1.5, 1.5);
                 let mut it = Item::on_ground(self.items[i].kind, &self.world, at.x, at.y, 0.0);

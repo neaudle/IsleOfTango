@@ -9,10 +9,10 @@ use super::*;
 use crate::island::{FINDS, START};
 
 pub(super) fn things(world: &World) -> Vec<Item> {
-    let own = [(ItemKind::RoadTyres, "road-tyres"), (ItemKind::StockMotor, "stock-motor"), (ItemKind::StockSprings, "stock-springs"), (ItemKind::StepBoards, "step-boards")];
+    let own = [(ItemKind::RoadTyres, "road-tyres"), (ItemKind::StockMotor, "stock-motor"), (ItemKind::StockSprings, "stock-springs")];
     let on_it = own.map(|(kind, tag)| {
         let mut it = on(world, kind, START.x, START.y, 0.0).tagged(tag);
-        (it.fitted, it.carried) = (true, true);
+        (it.fitted, it.carried) = (Some(kind.slots()[0]), true);
         it
     });
     let found = FINDS.iter().map(|f| {

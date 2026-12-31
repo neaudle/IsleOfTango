@@ -257,8 +257,8 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
     let mut whole = chassis(spec);
     whole.set(fittings::tail(kinds, spec.body_half), Quat::IDENTITY, Vec3::ZERO);
     whole.set(super::trailer::ball(spec.body_half), Quat::IDENTITY, Vec3::ZERO);
-    whole.set(fittings::sides(kinds, spec), Quat::IDENTITY, Vec3::ZERO);
-    let tyres = *kinds.iter().find(|k| k.slot() == Some(Slot::Tyres)).unwrap_or(&ItemKind::RoadTyres);
+    whole.set(fittings::bolted(spec), Quat::IDENTITY, Vec3::ZERO);
+    let tyres = *kinds.iter().find(|k| k.slots() == [Slot::Tyres]).unwrap_or(&ItemKind::RoadTyres);
     let gear = running_gear(spec, fittings::coils(kinds), |side| fittings::wheel(tyres, spec.wheel_radius * 1000.0, spec.tyre_half * 1000.0, side));
     let key = kinds.contains(&ItemKind::Clockwork).then(|| (fittings::key(), Piece::Key));
     for (casting, piece) in std::iter::once((whole, Piece::Body)).chain(gear).chain(key) {
@@ -269,9 +269,7 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
         }
     }
 
-    if kinds.contains(&ItemKind::PulseJets) {
-        super::jets::build(commands, meshes, materials, root, spec);
-    }
+    super::jets::build(commands, meshes, materials, root, spec);
 
     let mut lamp = |colour: u32, kind: Lamp, mesh: Mesh, at: Vec3| _ = lamp(commands, meshes, materials, root, colour, kind, mesh, at);
     let l = spec.body_half.z;

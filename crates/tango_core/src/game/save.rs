@@ -258,7 +258,7 @@ fn unchanged(body: &str, addresses: Addresses, game: &mut Game) -> Option<()> {
         return None;
     }
     // The parts are what is saved. What they come to is up to this build.
-    game.rover.spec = RoverSpec::with(crate::rover::parts::fitted(&game.items).map(|(_, kind)| kind));
+    game.rover.spec = crate::rover::parts::made_of(&game.items);
     game.see_what_is_laid();
     game.see_what_is_afloat();
     game.see_what_is_made();

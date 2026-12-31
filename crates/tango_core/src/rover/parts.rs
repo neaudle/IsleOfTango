@@ -2,47 +2,98 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What can be taken off the rover and swapped for another. A part is a loose
+//! What can be put on the rover and taken off it again. A part is a loose
 //! thing like any other (`cargo`) until it is fitted: then it rides along
-//! `carried` and `fitted`, and the `RoverSpec` is worked out again from the
+//! `carried`, and `fitted` says where. The `RoverSpec` is worked out again from the
 //! runabout and whatever is on it. What comes off is a loose thing again, in
 //! Chompy's mouth, so nothing is ever used up and anything can be put back.
 //!
-//! Part data is in `cargo/kinds/`, placements in `island::FINDS`, slots and
-//! fitting in `slot` and `fit`, and models in
+//! Tyres, motor and springs are swapped for others. A float or a pulsejet is
+//! bolted on, in any of the places in `BOLTS`, and does there what it would
+//! anywhere: lifts its corner out of the water, or pushes from where it is. What a
+//! rover with one on the left and nothing on the right does is nobody's rule.
+//!
+//! Part data is in `cargo/kinds/`, where each lies in `island::FINDS`, where it
+//! goes in `slots` and `RoverSpec::place`, and models in
 //! `tango_game/src/parts/rover_view/fittings.rs`.
 
 use super::RoverSpec;
 use crate::cargo::{Item, ItemKind};
+use glam::{Quat, Vec3};
+use std::f32::consts::FRAC_PI_2;
 
 /// Where on the rover a part goes. There is room for one in each.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Slot {
     Tyres,
     Motor,
     Springs,
-    /// Along both flanks, outside the wheels.
-    Sides,
+    /// Along the flanks, outside the wheels.
+    Left,
+    Right,
+    /// Over the tail lamps, where a trailer would come up against it.
+    Tail,
     /// On Chompy's head.
     Hat,
 }
 
+/// Where things are bolted on, in the order they are filled unless the driver
+/// looks at another.
+pub const BOLTS: [Slot; 3] = [Slot::Left, Slot::Right, Slot::Tail];
+
+/// How far out along the flanks things are, m.
+const OUT: f32 = 0.425;
+/// How far down behind a pipe along a flank points, and how far up behind one
+/// on the tail does, radians. Either way its push goes by the balance point,
+/// so that off the ground the nose stays where it was pointed.
+const TILT: f32 = 0.12;
+const COCKED: f32 = 0.413;
+
+impl Slot {
+    /// For whoever reads it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Slot::Tyres => "tyres",
+            Slot::Motor => "motor",
+            Slot::Springs => "springs",
+            Slot::Left => "left",
+            Slot::Right => "right",
+            Slot::Tail => "tail",
+            Slot::Hat => "hat",
+        }
+    }
+}
+
 impl ItemKind {
-    /// Where this goes on a rover, if it is a part of one.
-    pub fn slot(self) -> Option<Slot> {
-        Some(match self {
-            ItemKind::RoadTyres | ItemKind::BushTyres => Slot::Tyres,
-            ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => Slot::Motor,
-            ItemKind::StockSprings | ItemKind::LongSprings => Slot::Springs,
-            ItemKind::StepBoards | ItemKind::Floats | ItemKind::PulseJets => Slot::Sides,
-            ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => Slot::Hat,
-            _ => return None,
-        })
+    /// Where this may go on a rover: nowhere, if it is no part of one.
+    pub fn slots(self) -> &'static [Slot] {
+        match self {
+            ItemKind::RoadTyres | ItemKind::BushTyres => &[Slot::Tyres],
+            ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => &[Slot::Motor],
+            ItemKind::StockSprings | ItemKind::LongSprings => &[Slot::Springs],
+            ItemKind::Float | ItemKind::PulseJet => &BOLTS,
+            ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => &[Slot::Hat],
+            _ => &[],
+        }
     }
 
-    /// What having it on changes. The runabout's own parts, and hats, change
+    pub fn is_part(self) -> bool {
+        !self.slots().is_empty()
+    }
+
+    pub fn is_hat(self) -> bool {
+        self.slots() == [Slot::Hat]
+    }
+
+    /// It can go in more than one place, or come off and leave the rover whole.
+    pub fn bolts_on(self) -> bool {
+        self.slots().len() > 1
+    }
+
+    /// What having it on there changes. The runabout's own parts, and hats, change
     /// nothing.
-    fn fit(self, spec: &mut RoverSpec) {
+    fn fit(self, slot: Slot, spec: &mut RoverSpec) {
         match self {
             // Bigger, softer and lugged. They claw at turf, mud and scree,
             // and squirm on paving.
@@ -89,41 +140,81 @@ impl ItemKind {
                 spec.sway_bar *= 0.75;
                 spec.mass += 0.8;
             }
-            // It rides on the water with its deck dry and Chompy free to work.
-            // On land it is wide, heavy and slower for it.
-            ItemKind::Floats => {
-                spec.buoyant = 2.3;
-                spec.paddles = 5.5;
-                spec.outrigger = 0.425;
-                spec.top -= 1.5;
-                spec.mass += 3.4;
+            // On land it is one more thing to drag about.
+            ItemKind::Float => {
+                spec.top -= 0.75;
+                spec.bolt(slot, self);
             }
-            // They push on the rover and not the road (`jets`). Wide, and in
-            // the way of the floats.
-            ItemKind::PulseJets => {
-                spec.jets = 185.0;
-                spec.mass += 4.6;
-            }
+            // It pushes on the rover and not the road (`jets`).
+            ItemKind::PulseJet => spec.bolt(slot, self),
             _ => {}
         }
     }
 }
 
 impl RoverSpec {
-    /// The runabout with these on it.
-    pub fn with(parts: impl IntoIterator<Item = ItemKind>) -> RoverSpec {
+    /// The runabout with these on it, each where it says.
+    pub fn fitted(parts: impl IntoIterator<Item = (Slot, ItemKind)>) -> RoverSpec {
         let mut spec = RoverSpec::runabout();
-        parts.into_iter().for_each(|part| part.fit(&mut spec));
+        parts.into_iter().for_each(|(slot, part)| part.fit(slot, &mut spec));
         spec
+    }
+
+    /// The runabout with these on it, each in the first place there is room.
+    pub fn with(parts: impl IntoIterator<Item = ItemKind>) -> RoverSpec {
+        let mut full = Vec::new();
+        RoverSpec::fitted(parts.into_iter().filter_map(|kind| {
+            let slot = *kind.slots().iter().find(|slot| !full.contains(*slot))?;
+            full.push(slot);
+            Some((slot, kind))
+        }))
+    }
+
+    /// Its weight goes on where it is, and the balance point goes some way after it.
+    fn bolt(&mut self, slot: Slot, kind: ItemKind) {
+        let Some(n) = BOLTS.iter().position(|b| *b == slot) else { return };
+        self.bolted[n] = Some(kind);
+        let kg = kind.facts().kg;
+        self.mass += kg;
+        self.balance += (self.place(slot, kind).0 - self.balance) * (kg / self.mass);
+    }
+
+    /// What is bolted on, and where.
+    pub fn bolts(&self) -> impl Iterator<Item = (Slot, ItemKind)> + use<> {
+        BOLTS.into_iter().zip(self.bolted).filter_map(|(slot, kind)| Some((slot, kind?)))
+    }
+
+    /// How many floats are on it.
+    pub(super) fn floats(&self) -> f32 {
+        self.bolts().filter(|(_, kind)| *kind == ItemKind::Float).count() as f32
+    }
+
+    /// Where the middle of this is when it is bolted on there, in the rover's own
+    /// frame, and how it is turned: everything goes by this, and the eye as well.
+    pub fn place(&self, slot: Slot, kind: ItemKind) -> (Vec3, Quat) {
+        let end = self.body_offset.z + self.body_half.z;
+        let side = if slot == Slot::Left { -1.0 } else { 1.0 };
+        match (slot, kind) {
+            // Over the motor, and the key of a wind-up one.
+            (Slot::Tail, ItemKind::PulseJet) => (Vec3::new(0.0, 0.27, end + 0.38), Quat::from_rotation_x(-COCKED)),
+            (Slot::Tail, _) => (Vec3::new(0.0, 0.17, end + 0.1), Quat::from_rotation_y(FRAC_PI_2)),
+            (_, ItemKind::PulseJet) => (Vec3::new(side * OUT, -0.057, 0.07), Quat::from_rotation_x(TILT)),
+            _ => (Vec3::new(side * OUT, -0.02, 0.0), Quat::IDENTITY),
+        }
     }
 }
 
-/// What is on the rover, each by its place in the game's list.
-pub fn fitted(items: &[Item]) -> impl Iterator<Item = (usize, ItemKind)> {
-    items.iter().enumerate().filter(|(_, it)| it.fitted).map(|(i, it)| (i, it.kind))
+/// What is on the rover: its place in the game's list, and where it is on.
+pub fn fitted(items: &[Item]) -> impl Iterator<Item = (usize, Slot, ItemKind)> {
+    items.iter().enumerate().filter_map(|(i, it)| Some((i, it.fitted?, it.kind)))
 }
 
 /// Which thing is in a slot.
 pub fn in_slot(items: &[Item], slot: Slot) -> Option<usize> {
-    fitted(items).find(|(_, kind)| kind.slot() == Some(slot)).map(|(i, _)| i)
+    fitted(items).find(|(_, on, _)| *on == slot).map(|(i, ..)| i)
+}
+
+/// The runabout with whatever of these is on it.
+pub fn made_of(items: &[Item]) -> RoverSpec {
+    RoverSpec::fitted(fitted(items).map(|(_, slot, kind)| (slot, kind)))
 }

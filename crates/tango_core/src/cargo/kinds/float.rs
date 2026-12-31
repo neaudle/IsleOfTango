@@ -2,13 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What the runabout has along its flanks to start with (`rover/parts.rs`).
+//! A float to bolt on the rover, along a flank or across the tail (`rover/parts.rs`).
 
 use super::Kind;
 use glam::Vec3;
 
 pub(super) const KIND: Kind = Kind {
-    name: "STEP BOARDS",
-    half: Vec3::new(0.09, 0.02, 0.1),
-    kg: 0.6,
+    name: "FLOAT",
+    half: Vec3::new(0.065, 0.065, 0.34),
+    kg: 1.7,
 };

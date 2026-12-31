@@ -2,11 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A pulsejet along each flank: a pipe with a fire in it. It pushes on the
-//! rover itself and not through the tyres, so it does not care what they
-//! stand on, or whether they stand on anything.
+//! A pulsejet: a pipe with a fire in it. It pushes on the rover itself and not
+//! through the tyres, so it does not care what they stand on, or whether they
+//! stand on anything. It pushes from where it is bolted on (`parts`). A pair along
+//! the flanks goes straight, and one by itself goes round. One on the tail presses
+//! the wheels down as it pushes, and swings with the steering.
 //!
 //! All there is to know about them is how hot they are, and the pipes show it.
+//! There is one fuel cock and one heat for however many are on.
 //! They heat for as long as they burn. Too hot, they go out, and will not
 //! light again until they have cooled. Air going by cools them, wet ground a
 //! little more, and water all at once, but they do not burn under it.
@@ -14,17 +17,17 @@
 //! What comes out of the back is a gale a few metres long (`Rover::blast`),
 //! and `Game::blow_about` has what that does to whatever is in it.
 
+use super::parts::Slot;
 use super::{Controls, Rover};
+use crate::cargo::ItemKind;
 use crate::game::Game;
 use crate::hearing::hidden;
 use crate::people::balance;
-use glam::{Vec2, Vec3, Vec3Swizzles};
+use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
-/// How far out to either side the pipes are, how far back their mouths, and
-/// how far down behind they point, m and radians.
-pub const OUT: f32 = 0.425;
-pub const MOUTH: f32 = 0.46;
-pub const TILT: f32 = 0.12;
+/// What each pushes with, N, and from its middle to its mouth, m.
+const PUSHES: f32 = 92.5;
+const MOUTH: f32 = 0.4;
 /// Seconds from cold to too hot.
 const HEATS: f32 = 4.0;
 /// How fast they lose it standing in the dry, for each m/s of air, on soaked
@@ -40,8 +43,10 @@ const COUGHS: f32 = 0.8;
 /// Full on and out again, a second.
 const CATCHES: f32 = 7.0;
 const DIES: f32 = 12.0;
-/// How much of the inside pipe the wheel closes.
+/// How much of the inside pipe the wheel closes, and how far round it swings
+/// one on the tail, radians.
 const STEERS: f32 = 0.16;
+const SWINGS: f32 = 0.3;
 
 /// How far behind the mouths there is anything to feel, m, how wide that is
 /// there and at the end, and how fast it comes out, m/s.
@@ -76,7 +81,7 @@ impl Rover {
 
     /// Light them, keep them going or let them cool, for a step.
     pub(super) fn burn(&mut self, input: &Controls, wet: f32, dt: f32) {
-        if self.spec.jets == 0.0 {
+        if self.pipes().next().is_none() {
             (self.heat, self.fire, self.choked) = (0.0, 0.0, false);
             return;
         }
@@ -95,35 +100,39 @@ impl Rover {
         self.fire * (1.0 - 0.55 * beat)
     }
 
-    /// What each pipe pushes with just now, N, the left one first.
-    fn thrusts(&self) -> [f32; 2] {
-        let each = self.spec.jets * 0.5 * self.roars();
-        let turn = (self.steer / self.full_lock()).clamp(-1.0, 1.0) * STEERS;
-        [each * (1.0 + turn.min(0.0)), each * (1.0 - turn.max(0.0))]
+    /// How far round the one on the tail is swung, radians, as `Quat::from_rotation_y` has it.
+    pub fn swung(&self) -> f32 {
+        (self.steer / self.full_lock()).clamp(-1.0, 1.0) * SWINGS
     }
 
-    /// Which way they push, in the rover's own frame: on, and a little up.
-    fn drives(&self) -> Vec3 {
-        Vec3::new(0.0, TILT.sin(), -TILT.cos())
+    /// Each pipe there is: where its middle is and which way it pushes, in the
+    /// rover's own frame, and how much of it the wheel leaves open.
+    fn pipes(&self) -> impl Iterator<Item = (Vec3, Vec3, f32)> {
+        let swung = self.swung();
+        self.spec.bolts().filter(|(_, kind)| *kind == ItemKind::PulseJet).map(move |(slot, kind)| {
+            let (at, lies) = self.spec.place(slot, kind);
+            let way = lies * Vec3::NEG_Z;
+            match slot {
+                Slot::Tail => (at, Quat::from_rotation_y(swung) * way, 1.0),
+                _ => (at, way, 1.0 - STEERS * (swung / SWINGS * at.x.signum()).max(0.0)),
+            }
+        })
     }
 
-    /// Before a step. They hang level with the balance point, so that off the
-    /// ground the nose stays where it was pointed.
+    /// Before a step.
     pub(super) fn thrust(&mut self) {
         if self.fire == 0.0 {
             return;
         }
-        let way = self.rot * self.drives();
-        for (side, push) in [-1.0, 1.0].into_iter().zip(self.thrusts()) {
-            let at = self.pos + self.rot * (self.spec.balance + Vec3::X * side * OUT);
-            self.shove(at, way * push);
+        let each = PUSHES * self.roars();
+        for (at, way, open) in self.pipes().collect::<Vec<_>>() {
+            self.shove(self.pos + self.rot * at, self.rot * way * each * open);
         }
     }
 
     /// The mouth of each pipe, and which way it blows.
-    pub fn mouths(&self) -> [(Vec3, Vec3); 2] {
-        let way = -self.drives();
-        [-1.0, 1.0].map(|side| (self.pos + self.rot * (self.spec.balance + Vec3::X * side * OUT + way * MOUTH), self.rot * way))
+    pub fn mouths(&self) -> impl Iterator<Item = (Vec3, Vec3)> {
+        self.pipes().map(|(at, way, _)| (self.pos + self.rot * (at - way * MOUTH), self.rot * -way))
     }
 
     /// How fast the air goes at `p` for what comes out of the pipes, m/s.
@@ -140,8 +149,7 @@ impl Rover {
             way * (BLOWS * self.fire * (1.0 - along / REACH) * (1.0 - aside * aside).max(0.0))
         };
         // They run into one another, so there is nowhere to stand between them.
-        let [a, b] = self.mouths().map(from);
-        (a + b).clamp_length_max(BLOWS)
+        self.mouths().map(from).sum::<Vec3>().clamp_length_max(BLOWS)
     }
 }
 
@@ -178,9 +186,9 @@ impl Game {
             if !p.outdoors() || p.pos.distance_squared(from) > near * near {
                 continue;
             }
-            // It comes out low, and catches whatever of them is lowest.
-            let low = [0.15, 0.45].map(|high| self.rover.blast(p.pos + Vec3::Y * high * p.build.height));
-            let blows = if low[0].length_squared() > low[1].length_squared() { low[0] } else { low[1] };
+            // Wherever on them it catches them hardest.
+            let felt = [0.15, 0.45, 0.8].map(|high| self.rover.blast(p.pos + Vec3::Y * high * p.build.height));
+            let blows = felt.into_iter().fold(Vec3::ZERO, |most, v| if v.length_squared() > most.length_squared() { v } else { most });
             let push: Vec2 = blows.xz() * BOWLS;
             if blows.length() > RUFFLES && !hidden(&self.world, p.pos + Vec3::Y * 0.4, from) {
                 balance::blown(p, &self.world, push);

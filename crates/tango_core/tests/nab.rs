@@ -12,6 +12,7 @@ use tango_core::game::{Driver, Game, save};
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::island::{nab, tagged};
 use tango_core::rover::Controls;
+use tango_core::rover::parts::Slot;
 
 const FRAME: f32 = 1.0 / 60.0;
 
@@ -36,7 +37,7 @@ fn at_the_bridge(laid: &[usize], parts: &[&str]) -> Game {
 fn the_floats_can_launch_and_come_back_up_the_beach_at_either_tide() {
     let high = tango_core::tide::high(0);
     for clock in [high, high - tango_core::tide::TURN / 2.0] {
-        let mut game = at_the_bridge(&[], &["floats"]);
+        let mut game = at_the_bridge(&[], &["float-a", "float-b"]);
         game.clock = clock;
         let hat = tagged(&game.items, "hard-hat").unwrap();
         game.fit(hat);
@@ -64,7 +65,7 @@ fn the_floats_can_launch_and_come_back_up_the_beach_at_either_tide() {
                 break;
             }
         }
-        assert!(game.items[hat].fitted);
+        assert!(game.items[hat].fitted.is_some());
         assert!(afloat, "never left the shore");
         assert!(driver.arrived(), "stuck at {}", game.rover.pos);
     }
@@ -106,7 +107,7 @@ fn a_whole_bridge_is_an_easy_drive_and_a_hole_is_a_hole() {
         }
         // The floats are fetched from the far side, and have to fit between the rails.
         for pace in [5.0, 9.0] {
-            s.spawn(move || assert!(over(&ALL, &["floats"], pace), "with the floats on at {pace} m/s"));
+            s.spawn(move || assert!(over(&ALL, &["float-a", "float-b"], pace), "with the floats on at {pace} m/s"));
         }
     });
 }
@@ -139,14 +140,14 @@ fn to_the_button(parts: &[&str]) -> (f32, bool, bool) {
         t += FRAME;
         worked &= !game.rover.swimming() && !game.rover.tipped();
     }
-    (t, game.items[hat].fitted, worked)
+    (t, game.items[hat].fitted.is_some(), worked)
 }
 
 #[test]
 fn floats_go_out_to_the_button_dry_and_a_bare_rover_does_not() {
     let (bare, floats) = std::thread::scope(|s| {
         let bare = s.spawn(|| to_the_button(&[]));
-        (to_the_button(&["floats"]), bare.join().unwrap())
+        (to_the_button(&["float-a", "float-b"]), bare.join().unwrap())
     });
     let (floats, bare) = (bare, floats);
     println!("floats {floats:?}, bare {bare:?}");
@@ -238,25 +239,25 @@ fn a_board_in_its_mouth_catches_on_nothing() {
 fn the_captains_cap_can_leave_the_button_at_both_tides() {
     use tango_core::tide;
     for clock in [tide::high(-1), tide::high(-1) + tide::TURN / 2.0] {
-        let mut game = at_the_bridge(&[], &["floats"]);
+        let mut game = at_the_bridge(&[], &["float-a", "float-b"]);
         game.clock = clock;
         let cap = tagged(&game.items, "captains-cap").unwrap();
         let rock = game.items[cap].pos.xz();
         let sea = Vec2::new(3036.0, 3061.0);
         let out = (sea - rock).normalize();
         game.place_rover(rock - out * 0.85, out.x.atan2(-out.y));
-        for task in [Task::Fetch(cap), Task::Fit] {
+        for task in [Task::Fetch(cap), Task::Fit(Slot::Hat)] {
             game.arm.chompy.start(task);
             for _ in 0..120 {
                 game.tick(&Controls::default(), FRAME);
             }
         }
-        assert!(game.items[cap].fitted, "could not collect the cap at {}", game.items[cap].pos);
+        assert!(game.items[cap].fitted.is_some(), "could not collect the cap at {}", game.items[cap].pos);
         let mut driver = Driver::along(vec![rock, sea], 3.0);
         for _ in 0..30 * 60 {
             let input = driver.controls(&game.rover);
             game.tick(&input, FRAME);
-            assert!(game.items[cap].fitted, "lost the cap at {} tide {}", game.rover.pos, game.world.tide());
+            assert!(game.items[cap].fitted.is_some(), "lost the cap at {} tide {}", game.rover.pos, game.world.tide());
             if driver.arrived() {
                 break;
             }

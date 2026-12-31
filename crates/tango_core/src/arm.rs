@@ -175,7 +175,7 @@ fn carrying<'de, D: serde::Deserializer<'de>>(input: D) -> Result<bool, D::Error
 impl Arm {
     pub(crate) fn loaded(rover: &Rover, pose: Grip, held: Held, item: &Item) -> Option<Self> {
         let mut arm = Self::stock(rover);
-        if item.carried || item.fitted || !(arm.spec.min_len..=arm.spec.max_len).contains(&pose.len)
+        if item.carried || item.fitted.is_some() || !(arm.spec.min_len..=arm.spec.max_len).contains(&pose.len)
             || !(ELEV_MIN..=ELEV_MAX).contains(&pose.elev) || !pose.wrist.is_finite()
             || !(0.0..=arm.spec.jaw).contains(&pose.grasp) || !Quat::from_array(held.rel).is_normalized()
             || !pose.bow.iter().all(|b| b.abs() <= FLEX)

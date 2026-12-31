@@ -88,7 +88,7 @@ fn person(game: &Game, who: usize) -> Card {
 fn thing(game: &Game, i: usize) -> Card {
     let it = &game.items[i];
     let holder = game.people.iter().position(|p| p.carrying == Some(i));
-    let now = if it.fitted {
+    let now = if it.fitted.is_some() {
         "On the rover, and in use.".into()
     } else if let Some(who) = holder {
         format!("{} has it.", game.people[who].name)
@@ -121,7 +121,10 @@ fn home(game: &Game, house: usize) -> Card {
 
 /// The rover's own is what everybody else has to tell of it.
 fn rover(game: &Game) -> Card {
-    let parts: Vec<String> = tango_core::rover::parts::fitted(&game.items).map(|(_, kind)| kind.name().to_lowercase()).collect();
+    let parts: Vec<String> = tango_core::rover::parts::fitted(&game.items).map(|(_, slot, kind)| {
+        let name = kind.name().to_lowercase();
+        if kind.bolts_on() { format!("{name} ({})", slot.name()) } else { name }
+    }).collect();
     let mut all: Vec<Line> = Vec::new();
     let mut pasts: Vec<(f64, Line)> = Vec::new();
     for (who, p) in game.people.iter().enumerate() {
@@ -319,10 +322,9 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::StockMotor => "Mild, and easy to live with.",
         ItemKind::LongSprings => "Clear what would catch the belly, and lean on bends.",
         ItemKind::StockSprings => "Low and steady.",
-        ItemKind::Floats => "Keep the deck dry on water. Wide and heavy ashore.",
-        ItemKind::PulseJets => "Loud, hot and in a hurry. Dull red is fine. White is not.",
-        ItemKind::StepBoards => "Go down either side.",
-        kind if kind.slot() == Some(tango_core::rover::parts::Slot::Hat) => "Fits Chompy.",
+        ItemKind::Float => "Holds up whichever end or side it is bolted to.",
+        ItemKind::PulseJet => "Pushes from wherever it is bolted. Dull red is fine. White is not.",
+        kind if kind.is_hat() => "Fits Chompy.",
         _ => "",
     }
 }

@@ -11,7 +11,9 @@
 //! - with a board, by a bridge with planks missing, a tap lays it in the nearest
 //!   place, so that the rover goes out over the last one to lay the next;
 //! - loaded with a part for the rover, standing still, a tap puts it on
-//!   and leaves the old one in its mouth. Looking at somewhere to set it down stows it instead;
+//!   and leaves the old one in its mouth. Looking at somewhere to set it down stows it instead.
+//!   What can be bolted on in more than one place goes on the side the view is turned to, and with the view ahead in the next that is free;
+//! - empty, looking right at something bolted on, a tap takes it off;
 //! - with an umbrella, a tap puts it up and another takes it down. Shut, it is set down
 //!   like anything else (`tango_core/src/canopy.rs`);
 //! - loaded, holding it swings the load the way the view faces, and letting
@@ -29,11 +31,15 @@
 use crate::Play;
 use crate::sight::sight;
 use bevy::prelude::*;
+use std::f32::consts::FRAC_PI_4;
 use tango_core::chompy::{self, Balk, Task};
 use tango_core::game::Game;
+use tango_core::rover::parts::Slot;
 
 /// How far from the middle of the view something can be and still be meant, radians.
 const CONE: f32 = 0.5;
+/// Nearer the middle of the view than this, a place on the rover itself is meant, radians.
+const AIM: f32 = 0.1;
 /// How far off a thing is still worth marking, out of reach, m.
 const NOTICE: f32 = 1.7;
 /// Held this long, the button swings the load instead of setting it down, s.
@@ -47,6 +53,8 @@ pub struct Chomp {
     pub item: Option<(usize, Option<Balk>)>,
     /// Where the load would go.
     pub spot: Option<Vec3>,
+    /// Where on the rover it would go, if it is a part that would go on.
+    pub slot: Option<Slot>,
     pressed: Option<f32>,
     /// The button went down on nothing he could fetch, so long ago, s, and
     /// what was out of his reach if that was it.
@@ -82,8 +90,45 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
         let away = (far - game.arm.spec.max_len).max(0.0);
         (off < CONE).then_some(off + aboard + away)
     };
-    let i = (0..game.items.len()).filter_map(|i| score(i).map(|s| (i, s))).min_by(|a, b| a.1.total_cmp(&b.1))?.0;
+    let loose = (0..game.items.len()).filter_map(|i| score(i).map(|s| (i, s)));
+    let bolted = game.could_strip().map(|(i, at)| (i, (at - eye).angle_between(forward))).filter(|(_, off)| *off < AIM);
+    let i = loose.chain(bolted).min_by(|a, b| a.1.total_cmp(&b.1))?.0;
+    if game.items[i].fitted.is_some() {
+        return Some((i, None));
+    }
     Some((i, chompy::would_balk(&game.arm, &game.world, &game.rover, &game.items, i)))
+}
+
+/// Where a thing is, on the rover or off it.
+fn lies(game: &Game, i: usize) -> Vec3 {
+    let it = &game.items[i];
+    it.fitted.map_or(it.pos, |slot| game.bolted_at(slot, it.kind).0)
+}
+
+/// The place on the rover the driver is looking at, for the part in the claw.
+fn aimed(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<Slot> {
+    let held = game.arm.held?.item;
+    let kind = game.items[held].kind;
+    if !kind.bolts_on() || !game.arm.chompy.eager {
+        return None;
+    }
+    let off = |slot: Slot| (game.bolted_at(slot, kind).0 - eye).angle_between(forward);
+    game.slots_for(held).map(|slot| (slot, off(slot))).filter(|(_, off)| *off < AIM).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(slot, _)| slot)
+}
+
+/// The side of the rover the view is turned towards, for the part in the claw. The outside view
+/// goes round the rover's middle, so this is how to say the tail without having to get it in the
+/// middle of the picture, and in the driver's view there is no seeing it at all.
+fn turned(game: &Game, forward: Vec3) -> Option<Slot> {
+    let held = game.arm.held?.item;
+    let to = game.rover.rot.inverse() * forward;
+    let side = match to.x.atan2(-to.z) {
+        a if a.abs() < FRAC_PI_4 => return None,
+        a if a.abs() > 3.0 * FRAC_PI_4 => Slot::Tail,
+        a if a < 0.0 => Slot::Left,
+        _ => Slot::Right,
+    };
+    game.slots_for(held).find(|slot| *slot == side)
 }
 
 fn place(game: &Game, view: (Vec3, Vec3)) -> Option<Vec3> {
@@ -108,7 +153,11 @@ pub fn look(play: &mut Play) {
     let looking = play.chomping() && play.at_the_wheel();
     let view = driver(play);
     play.chomp.item = if looking && play.game.arm.held.is_none() { meant(&play.game, view) } else { None };
-    play.chomp.spot = if looking && play.game.arm.chompy.task == Task::Carry && !play.game.canopy.open { place(&play.game, view) } else { None };
+    let carries = looking && play.game.arm.chompy.task == Task::Carry && !play.game.canopy.open;
+    let aimed = aimed(&play.game, view).filter(|_| carries);
+    play.chomp.spot = if carries && aimed.is_none() { place(&play.game, view) } else { None };
+    let next = play.game.arm.held.filter(|_| carries && play.chomp.spot.is_none() && play.game.arm.chompy.eager);
+    play.chomp.slot = aimed.or_else(|| turned(&play.game, view.1).filter(|_| next.is_some())).or_else(|| play.game.next_slot(next?.item));
     let game = &play.game;
     // It has an eye on whatever is in its reach, and on anybody close by.
     let shoulder = game.rover.pos + Vec3::Y * 0.3;
@@ -116,7 +165,7 @@ pub fn look(play: &mut Play) {
         let near = game.people.iter().filter(|p| p.outdoors()).map(|p| p.pos + Vec3::Y * p.build.height * 0.9);
         near.filter(|at| at.distance(shoulder) < 3.0).min_by(|a, b| a.distance(shoulder).total_cmp(&b.distance(shoulder)))
     };
-    let notice = play.chomp.item.map(|(i, _)| game.items[i].pos).or_else(|| game.fling_lever().filter(|at| at.distance(shoulder) < 3.0)).or_else(|| game.swing_seat().filter(|at| at.distance(shoulder) < 7.0)).or_else(face);
+    let notice = play.chomp.item.map(|(i, _)| lies(game, i)).or_else(|| game.fling_lever().filter(|at| at.distance(shoulder) < 3.0)).or_else(|| game.swing_seat().filter(|at| at.distance(shoulder) < 7.0)).or_else(face);
     play.game.arm.chompy.notice = notice;
     if !play.at_the_wheel() || play.game.rover.tipped() {
         let_go(play);
@@ -162,7 +211,7 @@ fn lever(play: &Play) -> Option<Vec3> {
     let (eye, forward) = driver(play);
     let at = play.game.fling_ahead(eye, forward)?;
     let off = |p: Vec3| (p - eye).angle_between(forward);
-    let nearer = play.chomp.item.is_some_and(|(i, why)| why.is_none() && off(play.game.items[i].pos) < off(at));
+    let nearer = play.chomp.item.is_some_and(|(i, why)| why.is_none() && off(lies(&play.game, i)) < off(at));
     (!nearer).then_some(at)
 }
 
@@ -243,6 +292,7 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
                 return play.game.work_the_fling(bearing);
             }
             let at = match play.chomp.item {
+                Some((i, _)) if play.game.items[i].fitted.is_some() => return play.game.arm.chompy.start(Task::Strip(i)),
                 Some((i, None | Some(Balk::Heavy))) => return play.game.arm.chompy.start(Task::Fetch(i)),
                 Some((i, _)) => play.game.items[i].pos,
                 None => play.game.rover.pos + driver(play).1.with_y(0.0).normalize_or_zero() * 2.0,
@@ -278,9 +328,11 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
         return;
     }
     play.chomp.pressed = None;
+    if let (Task::Carry, Some(slot)) = (task, play.chomp.slot) {
+        return play.game.arm.chompy.start(Task::Fit(slot));
+    }
     match (task, play.chomp.spot) {
         (Task::Swing(_), _) => _ = play.game.claw_open(),
-        (Task::Carry, None) if play.game.arm.chompy.eager => play.game.arm.chompy.start(Task::Fit),
         (Task::Carry, _) if play.game.canopy.open => play.game.canopy.open = false,
         (_, Some(spot)) => play.game.arm.chompy.start(Task::Lay(spot)),
         (Task::Carry, None) if play.game.has_umbrella().is_some() => play.game.canopy.open = true,
@@ -461,7 +513,94 @@ mod tests {
             hands(&mut play, true, true, 1.0 / 60.0);
             hands(&mut play, false, false, 1.0 / 60.0);
             wait(&mut play.game, 3.0, 0.0);
-            assert_eq!((play.game.items[i].fitted, play.game.on_rover(i)), (!stows, stows), "{:?}", play.game.arm.chompy);
+            assert_eq!((play.game.items[i].fitted.is_some(), play.game.on_rover(i)), (!stows, stows), "{:?}", play.game.arm.chompy);
+        }
+    }
+
+    /// The same view as somebody driving has, turned to one side of the rover and then the other.
+    #[test]
+    fn what_is_bolted_on_goes_where_the_driver_looks_and_comes_off_the_same_way() {
+        let mut play = Play::new(Game::in_world(Arc::new(World::new(42)), Vec2::new(2951.0, 2268.0), 0.0), true);
+        play.game.people.clear();
+        wait(&mut play.game, 0.5, 0.0);
+        let i = tagged(&play.game.items, "jet-a").unwrap();
+        let at = play.game.rover.pos.xz() + play.game.rover.forward().xz() * 0.85;
+        let laid = Item::on_ground(ItemKind::PulseJet, &play.game.world, at.x, at.y, 0.0);
+        play.game.items[i].stand(laid.pos, laid.rot);
+        wait(&mut play.game, 0.3, 0.0);
+        play.game.arm.chompy.start(Task::Fetch(i));
+        wait(&mut play.game, 2.5, 0.0);
+        let tap = |play: &mut Play, at: Option<Slot>| {
+            let r = &play.game.rover;
+            let eye = r.pos + Vec3::Y - r.forward() * 2.4;
+            let to = at.map_or(eye + r.forward() - Vec3::Y * 0.19, |slot| play.game.bolted_at(slot, ItemKind::PulseJet).0);
+            play.view = (eye, (to - eye).normalize());
+            look(play);
+            hands(play, true, true, 1.0 / 60.0);
+            hands(play, false, false, 1.0 / 60.0);
+            wait(&mut play.game, 3.0, 0.0);
+        };
+        for (looks, goes) in [(Some(Slot::Tail), Slot::Tail), (Some(Slot::Right), Slot::Right), (None, Slot::Left)] {
+            tap(&mut play, looks);
+            assert_eq!(play.game.items[i].fitted, Some(goes), "{:?}", play.game.arm.chompy);
+            // Looking ahead, it is not what he is after.
+            tap(&mut play, None);
+            assert_eq!(play.game.items[i].fitted, Some(goes));
+            tap(&mut play, Some(goes));
+            assert!(play.game.items[i].fitted.is_none() && play.game.arm.held.is_some_and(|h| h.item == i), "{goes:?} {:?}", play.game.arm.chompy);
+        }
+    }
+
+    /// Every place has to be easy to find from the outside driving view, which turns about the
+    /// rover's middle and cannot simply be pointed at its tail.
+    #[test]
+    fn every_place_can_be_looked_at_from_the_driving_view() {
+        let mut play = Play::new(Game::in_world(Arc::new(World::new(42)), Vec2::new(2951.0, 2268.0), 0.0), true);
+        play.game.people.clear();
+        wait(&mut play.game, 0.5, 0.0);
+        // Turned round by so many of 48 steps, and tilted down by so many of 10.
+        let see = |play: &mut Play, turn: usize, tilt: usize| {
+            let mut chase = tango_core::chase::Chase::behind(&play.game.rover);
+            chase.adjust(true, Vec2::new(turn as f32 / 48.0 * std::f32::consts::TAU / 0.005, tilt as f32 * 30.0), 0.0);
+            let (mut eye, mut to) = (Vec3::ZERO, Vec3::ZERO);
+            for _ in 0..30 {
+                chase.follow(&play.game, 1.0 / 60.0);
+                (eye, to) = chase.view(&play.game, 1.0 / 60.0);
+            }
+            play.view = (eye, (to - eye).normalize());
+            look(play);
+        };
+        let letter = |slot: Slot| slot.name().as_bytes()[0] as char;
+        let sweep = |play: &mut Play, says: &dyn Fn(&Play) -> char| -> Vec<String> {
+            (0..10).map(|tilt| (0..48).map(|turn| (see(play, turn, tilt), says(play)).1).collect()).collect()
+        };
+        let turns = |rows: &[String], c: char| (0..48).filter(|&k| rows.iter().filter(|r| r.as_bytes()[k] == c as u8).count() >= 2).count();
+
+        let i = tagged(&play.game.items, "jet-a").unwrap();
+        let at = play.game.rover.pos.xz() + play.game.rover.forward().xz() * 0.85;
+        let laid = Item::on_ground(ItemKind::PulseJet, &play.game.world, at.x, at.y, 0.0);
+        play.game.items[i].stand(laid.pos, laid.rot);
+        wait(&mut play.game, 0.3, 0.0);
+        play.game.arm.chompy.start(Task::Fetch(i));
+        wait(&mut play.game, 2.5, 0.0);
+        let puts = sweep(&mut play, &|p| p.chomp.slot.map_or(if p.chomp.spot.is_some() { 'o' } else { '.' }, letter));
+        println!("{}\n", puts.join("\n"));
+        for side in ['l', 'r', 't'] {
+            assert!(turns(&puts, side) >= 8, "{side} is hard to say:\n{}", puts.join("\n"));
+        }
+        assert!(puts.iter().any(|r| r.starts_with('o')), "no way to stow it from behind:\n{}", puts.join("\n"));
+
+        for slot in [Slot::Left, Slot::Right, Slot::Tail] {
+            play.game.arm.chompy.start(Task::Fit(slot));
+            wait(&mut play.game, 3.0, 0.0);
+            assert_eq!(play.game.items[i].fitted, Some(slot));
+            let takes = sweep(&mut play, &|p| if p.chomp.item == Some((i, None)) { letter(slot) } else { '.' });
+            println!("{}\n", takes.join("\n"));
+            assert!(turns(&takes, letter(slot)) >= 4, "it is hard to get off again:\n{}", takes.join("\n"));
+            assert!(takes[0].starts_with('.'), "looking ahead should not be asking for it back");
+            play.game.arm.chompy.start(Task::Strip(i));
+            wait(&mut play.game, 3.0, 0.0);
+            assert_eq!(play.game.arm.chompy.task, Task::Carry);
         }
     }
 

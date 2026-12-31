@@ -5,7 +5,9 @@
 //! The box between the wheels: how it meets the ground, the water and
 //! whatever stands about, and how all that is pushing on it moves it.
 
+use super::parts::Slot;
 use super::{GRAVITY, Rover, RoverSpec};
+use crate::cargo::ItemKind;
 use crate::touch::outside;
 use crate::world::{Obstacle, World};
 use glam::{Mat3, Quat, Vec3};
@@ -16,9 +18,15 @@ const WATER_DENSITY: f32 = 1000.0;
 /// Fraction of the body's volume that keeps water out. Enough that it floats
 /// with its deck awash, and goes lower for every load on it.
 const SEALED: f32 = 0.78;
-/// Half as thick as a float, and half as long, m.
-const FLOAT: f32 = 0.065;
-const FLOATS_LONG: f32 = 0.34;
+/// What a float holds up with all of it under, N. How deep that is is reckoned
+/// as for the hull, or they would bounce it about like a ball.
+const LIFTS: f32 = 315.0;
+/// How it drags through the water at each end, N s/m.
+const DRAGS: f32 = 9.0;
+/// Half as thick as anything bolted on is, and from its middle to where its ends
+/// meet things, m.
+const BOLTED: f32 = 0.065;
+const ENDS: f32 = 0.34;
 /// How much shorter its underside is than its deck.
 const TUCKED: f32 = 0.7;
 /// How much of a motion one contact of the body may take away in one step.
@@ -112,7 +120,28 @@ impl Rover {
                 for sz in [-1.0, 1.0] {
                     // Its underside is cut away at both ends, to get at a step.
                     let long = if sy < 0.0 { TUCKED } else { 1.0 };
-                    wet += self.touch_down(world, o + Vec3::new(sx, sy, sz * long) * h, None, sum, bump, dt);
+                    let corner = o + Vec3::new(sx, sy, sz * long) * h;
+                    self.touch_down(world, corner, None, sum, bump, dt);
+                    // Eight corners share the body's buoyancy. The deeper the hull,
+                    // the more of it there is to drag.
+                    let volume = h.x * h.y * h.z * 8.0;
+                    wet += self.bob(world, corner, WATER_DENSITY * GRAVITY * volume * SEALED / 8.0, 122.0 * h.y, sum);
+                }
+            }
+        }
+        for (slot, kind) in self.spec.bolts() {
+            let (at, turn) = self.spec.place(slot, kind);
+            for end in [-1.0, 1.0] {
+                let local = at + turn * Vec3::Z * end * ENDS;
+                // It only skims what the wheels sink into.
+                let p = self.pos + self.rot * local;
+                if world.ground(p.x, p.z).hard > p.y {
+                    self.touch_down(world, local, None, sum, bump, dt);
+                }
+                if kind == ItemKind::Float {
+                    for y in [-h.y, h.y] {
+                        self.bob(world, local + Vec3::Y * y, LIFTS / 4.0, DRAGS * 0.5, sum);
+                    }
                 }
             }
         }
@@ -125,10 +154,22 @@ impl Rover {
         wet / 8.0
     }
 
-    /// One point of it, or the hub of a wheel. How much of its share of the
-    /// body is under water, if it has one.
-    fn touch_down(&self, world: &World, local: Vec3, wheel: Option<usize>, sum: &mut Forces, bump: &mut Bump, dt: f32) -> f32 {
-        let (o, h) = self.spec.hull();
+    /// A point of it that water holds up, with this much, N, and drags at with
+    /// this much, N s/m, once it is all under. Gives back how much of it is.
+    fn bob(&self, world: &World, local: Vec3, lift: f32, cling: f32, sum: &mut Forces) -> f32 {
+        let r = self.rot * local;
+        let p = self.pos + r;
+        let Some(level) = world.ground(p.x, p.z).water else { return 0.0 };
+        let under = ((level - p.y) / (self.spec.body_half.y * 2.0)).clamp(0.0, 1.0);
+        if under > 0.0 {
+            let v = self.vel + self.ang.cross(r);
+            sum.push(r, Vec3::Y * lift * under - (v - world.current(p.x, p.z)) * cling * under);
+        }
+        under
+    }
+
+    /// One point of it, or the hub of a wheel, against the ground.
+    fn touch_down(&self, world: &World, local: Vec3, wheel: Option<usize>, sum: &mut Forces, bump: &mut Bump, dt: f32) {
         let r = self.rot * local;
         let p = self.pos + r;
         let v = self.vel + self.ang.cross(r);
@@ -155,19 +196,6 @@ impl Rover {
                 sum.push(r, -v * thick * (depth / ground.surface.sink().max(0.01)).min(1.0));
             }
         }
-        let corner = wheel.is_none() && (local.z - o.z).abs() > 1e-4;
-        let Some(level) = ground.water.filter(|_| corner) else { return 0.0 };
-        // Eight corners share the body's buoyancy.
-        let under = ((level - p.y) / (h.y * 2.0)).clamp(0.0, 1.0);
-        if under > 0.0 {
-            // Held up by its floats, if it has them on, and not by the hull.
-            let r = r + self.rot * Vec3::X * local.x.signum() * (self.spec.outrigger - h.x).max(0.0);
-            let volume = h.x * h.y * h.z * 8.0;
-            // The deeper the hull, the more of it there is to drag.
-            let cling = 122.0 * h.y * under;
-            sum.push(r, Vec3::Y * (WATER_DENSITY * GRAVITY * volume * SEALED * self.spec.buoyant / 8.0 * under) - (v - world.current(p.x, p.z)) * cling);
-        }
-        under
     }
 
     /// The body and the wheels against what stands there.
@@ -193,11 +221,12 @@ impl Rover {
                     met.push((local, -gap - 0.004, n));
                 }
             }
-            // The ends of floats or pipes stick out past everything else.
-            let out = self.spec.outrigger.max(if self.spec.jets > 0.0 { super::jets::OUT } else { 0.0 });
-            if out > 0.0 {
-                for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-                    let local = Vec3::new(x * (out + FLOAT), -0.02, z * FLOATS_LONG);
+            // The ends of floats and pipes stick out past everything else.
+            for (slot, kind) in self.spec.bolts() {
+                let (at, turn) = self.spec.place(slot, kind);
+                let out = if slot == Slot::Tail { Vec3::Z } else { Vec3::X * at.x.signum() };
+                for end in [-1.0, 1.0] {
+                    let local = at + turn * Vec3::Z * end * ENDS + out * BOLTED;
                     let (gap, n) = outside(ob, self.pos + self.rot * local);
                     if gap < 0.0 {
                         met.push((local, -gap, n));

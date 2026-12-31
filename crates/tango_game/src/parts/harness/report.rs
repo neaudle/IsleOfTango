@@ -144,7 +144,7 @@ fn rover(play: &Play) -> Value {
         "wound": play.game.rover.tightness(),
         // The pulsejets: how hot, 0..1, how much of a fire, and whether they are out until they cool.
         "jets": json!({"heat": r.heat(), "fire": r.alight(), "choked": r.choked()}),
-        "parts": tango_core::rover::parts::fitted(&play.game.items).map(|(_, kind)| kind.name()).collect::<Vec<_>>(),
+        "parts": tango_core::rover::parts::fitted(&play.game.items).map(|(_, slot, kind)| if kind.bolts_on() { format!("{} {}", kind.name(), slot.name()) } else { kind.name().into() }).collect::<Vec<_>>(),
     })
 }
 
@@ -158,7 +158,7 @@ fn arm(play: &Play) -> Value {
         "chompy": json!({
             "task": format!("{:?}", game.arm.chompy.task), "bend_m": game.arm.bow, "balked": game.arm.chompy.balked,
             "means": play.chomp.item.map(|(i, balk)| json!([game.items[i].kind.name(), balk.map(|b| format!("{b:?}"))])),
-            "would_put": play.chomp.spot.map(|s| s.to_array()),
+            "would_put": play.chomp.spot.map(|s| s.to_array()), "would_fit": play.chomp.slot.map(|s| s.name()),
             "hold": game.arm.plant.map(|p| json!({"at": p.at.to_array(), "firm": p.firm})),
         }),
     })
@@ -170,7 +170,7 @@ fn cargo(play: &Play) -> Value {
         .iter()
         .enumerate()
         // What is bolted on is under "parts".
-        .filter(|(_, it)| !it.fitted && it.pos.distance(r.pos) < CLOSE)
+        .filter(|(_, it)| it.fitted.is_none() && it.pos.distance(r.pos) < CLOSE)
         .map(|(i, it)| {
             json!({
                 "kind": it.kind.name(), "kg": it.mass, "position": [it.pos.x, it.pos.y, it.pos.z], "aboard": game.aboard(i),
