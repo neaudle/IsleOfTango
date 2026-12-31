@@ -8,7 +8,7 @@
 //! An island opens whatever has changed in the game since. The same game goes on from the very
 //! step it was at (`unchanged`). Any other takes over what lasts (`since`).
 use super::*;
-use crate::people::{brolly::Umbrellas, kickabout::Kickabouts};
+use crate::people::kickabout::Kickabouts;
 use crate::marks::{Imprint, Marks};
 use serde::{Deserialize, Serialize};
 
@@ -128,7 +128,7 @@ macro_rules! checkpoint_fields {
 }
 
 checkpoint_fields! {
-    kickabouts, otters, leaps, tracks, umbrellas, canopy, lit, rover, arm, trailer,
+    kickabouts, otters, leaps, tracks, canopy, lit, rover, arm, trailer,
     items, people, clock, atlas, body, chores, works_timer, lamplight, siding,
     supper, sitting, swing, fling, asking, boats, makings, pasts, weather, sky, carry,
     survey_timer, over, bogged,
@@ -230,12 +230,10 @@ fn unchanged(body: &str, addresses: Addresses, game: &mut Game) -> Option<()> {
     // Names and tags belong to the island, and numbers go by its lists.
     let people = island::people(world);
     let stock = island::stock(world);
-    let umbrellas = Umbrellas::new(world, &people).all;
     let matches = Kickabouts::new(world).all;
     let same = addresses.unchanged(world)
         && people.iter().map(|p| (p.name, p.house)).eq(game.people.iter().map(|p| (p.saved_name.as_ref(), p.lives_at())))
         && stock.iter().map(|i| (&i.tag, i.kind)).eq(game.items.iter().map(|i| (&i.tag, i.kind)))
-        && umbrellas.len() == game.umbrellas.all.len()
         && matches.len() == game.kickabouts.all.len();
     if !same {
         return None;
@@ -246,9 +244,6 @@ fn unchanged(body: &str, addresses: Addresses, game: &mut Game) -> Option<()> {
     for (item, original) in game.items.iter_mut().zip(stock) {
         // The authored static string again, so checkpoints stay cheap.
         item.tag = original.tag;
-    }
-    for (umbrella, original) in game.umbrellas.all.iter_mut().zip(umbrellas) {
-        umbrella.tag = original.tag;
     }
     for (play, original) in game.kickabouts.all.iter_mut().zip(matches) {
         play.pitch.ball = original.pitch.ball;

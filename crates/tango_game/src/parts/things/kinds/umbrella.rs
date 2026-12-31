@@ -3,16 +3,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! An umbrella: eight panels of waxed cloth on eight ribs, a wooden shaft
-//! and a crook to hang it up by. Old ones have been patched out of whatever
-//! was going. The cloth goes up, comes down, and in the wrong wind goes
-//! inside out (see `tango_core::people::brolly`).
+//! and a crook to hang it up by. The cloth goes up, comes down, and in the wrong wind goes
+//! inside out (see `tango_core::canopy`).
 
 use super::*;
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use std::f32::consts::{PI, TAU};
-use tango_core::canopy;
-use tango_core::people::brolly::{CROWN, HANDLE, Keeping, RIM, SPAN};
+use tango_core::canopy::{self, CROWN, HANDLE, RIM, SPAN};
 
 pub struct View;
 
@@ -20,10 +18,9 @@ pub struct View;
 const DROP: f32 = CROWN - RIM;
 const RIBS: usize = 8;
 
-/// The cloth of one of them, hung from the top of the shaft.
+/// Its cloth, hung from the top of the shaft.
 #[derive(Component)]
 struct Canopy {
-    item: usize,
     /// This is how it looks inside out.
     turned: bool,
 }
@@ -39,27 +36,8 @@ struct Sheer {
 /// How much is left of cloth that hangs between the driver and the way ahead.
 const SHEER: f32 = 0.22;
 
-/// Each one's two colours, and that of its patch.
-fn cloth(tag: &str) -> [u32; 3] {
-    const CLOTHS: [[u32; 3]; 8] = [
-        [0xd09a3a, 0xe6c77d, 0x8a4b3a],
-        [0x5d7d4c, 0x86a066, 0xd9c79a],
-        [0xdb6f4a, 0xf0dfc0, 0x3d6a70],
-        [0x4a4568, 0x6f6893, 0xd4b45c],
-        [0x3a4650, 0x4b5a64, 0xb65a3c],
-        [0x2f7a78, 0xd9e0c8, 0xd98a4a],
-        [0xc05a72, 0xe9b9a8, 0x587a5a],
-        [0xc9562e, 0xd98a45, 0x5b7550],
-    ];
-    // The rover's own is in the depot's colours.
-    if tag == canopy::TAG {
-        return [0xf08a24, 0xf4ead2, 0x2f6f8f];
-    }
-    // The same cloth comes round again with a different patch.
-    let k = tag.bytes().last().map_or(0, |b| (b - b'a') as usize);
-    let [a, b, _] = CLOTHS[k % CLOTHS.len()];
-    [a, b, CLOTHS[(k + k / CLOTHS.len() * 3) % CLOTHS.len()][2]]
-}
+/// Its two colours, which are the depot's, and that of its patch.
+const CLOTH: [u32; 3] = [0xf08a24, 0xf4ead2, 0x2f6f8f];
 
 /// How far down the cloth is, `r` of the way out to the rim.
 fn dome(r: f32) -> f32 {
@@ -158,12 +136,12 @@ impl Drawn for View {
         part(commands, meshes, root, Mesh::from(Sphere::new(0.018)), wood, Transform::from_xyz(bend * 2.0, low, 0.0));
         part(commands, meshes, root, Mesh::from(Cone { radius: 0.012, height: 0.05 }), brass.clone(), Transform::from_xyz(0.0, CROWN + 0.07, 0.0));
 
-        let colours = cloth(thing.tag).map(|hex| materials.add(StandardMaterial { base_color: srgb(hex), perceptual_roughness: 0.72, double_sided: true, cull_mode: None, ..default() }));
+        let colours = CLOTH.map(|hex| materials.add(StandardMaterial { base_color: srgb(hex), perceptual_roughness: 0.72, double_sided: true, cull_mode: None, ..default() }));
         commands.entity(root).insert(Sheer { item: thing.index, cloth: colours.clone(), shows: 1.0 });
-        // Nobody's patch is on the same panel as everybody else's.
+        // The panel the patch is on.
         let sewn = thing.tag.bytes().map(usize::from).sum::<usize>() % RIBS;
         for turned in [false, true] {
-            let canopy = commands.spawn((Canopy { item: thing.index, turned }, Transform::from_xyz(0.0, CROWN, 0.0), Visibility::Hidden)).id();
+            let canopy = commands.spawn((Canopy { turned }, Transform::from_xyz(0.0, CROWN, 0.0), Visibility::Hidden)).id();
             commands.entity(root).add_child(canopy);
             for (n, colour) in colours.iter().enumerate() {
                 let mesh = if n == 2 { panels(sewn, true, turned) } else { panels(n, false, turned) };
@@ -182,7 +160,7 @@ impl Drawn for View {
 /// can see through it from there while going along. Nobody else can.
 fn see_through(play: Res<crate::Play>, time: Res<Time>, mut all: Query<&mut Sheer>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let game = &play.game;
-    let hides = game.has_umbrella().filter(|&i| game.cloth(i).0 > 0.3).filter(|&i| {
+    let hides = game.has_umbrella().filter(|_| game.canopy.cloth().0 > 0.3).filter(|&i| {
         let (eye, forward) = play.view;
         let to = game.items[i].pos + game.items[i].rot * Vec3::Y * RIM - eye;
         play.at_the_wheel() && play.shot.is_none() && game.rover.speed().abs() > 1.0 && to.length() < 6.0 && to.angle_between(forward) < 0.6
@@ -203,12 +181,11 @@ fn see_through(play: Res<crate::Play>, time: Res<Time>, mut all: Query<&mut Shee
     }
 }
 
-/// Put them up, take them down and turn them out, and keep the ones that are
-/// held in the hand that has them.
+/// Put it up, take it down and turn it out.
 fn open(play: Res<crate::Play>, mut roots: Query<(&ItemView, &mut Transform), Without<Canopy>>, mut canopies: Query<(&Canopy, &mut Transform, &mut Visibility)>) {
     let game = &play.game;
     for (c, mut t, mut seen) in &mut canopies {
-        let (up, flip) = game.cloth(c.item);
+        let (up, flip) = game.canopy.cloth();
         let up = up * up * (3.0 - 2.0 * up);
         // Flat halfway through, one way or the other.
         let over = 1.0 - 2.0 * flip;
@@ -223,14 +200,6 @@ fn open(play: Res<crate::Play>, mut roots: Query<(&ItemView, &mut Transform), Wi
         if game.items.get(view.0).is_some_and(canopy::furled) {
             let (rot, scale) = (t.rotation, t.scale);
             t.settle(Transform { translation: t.translation + rot * canopy::SLID, rotation: rot * canopy::laid(), scale });
-        }
-    }
-    for u in game.umbrellas.all.iter().filter(|u| u.at == Keeping::Hand) {
-        let (Some(k), Some(p)) = (u.item, u.who.and_then(|i| game.people.get(i))) else { continue };
-        let Some(held) = p.holds_brolly(&game.shown_person(p)) else { continue };
-        if let Some((_, mut t)) = roots.iter_mut().find(|(view, _)| view.0 == k) {
-            let scale = t.scale;
-            t.settle(Transform { translation: held.pos, rotation: held.rot, scale });
         }
     }
 }

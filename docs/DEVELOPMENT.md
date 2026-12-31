@@ -130,9 +130,8 @@ home, or wherever `Game::gather` has them at that hour. Each piece is read by it
 - Renaming somebody or something makes a new one, and the old one is forgotten.
 
 See what comes of an older island with the `reopen` example, and check with `cargo test -p tango_core save::`.
-For a collection with its own changing roster, see `SavedMatches` in `people/kickabout.rs` and
-`SavedUmbrellas` in `people/brolly.rs`. Each new team starts with a kick-off
-and keeps the day's score. Umbrellas in hand go to the borrower's door and loose ones stay loose.
+For a collection with its own changing roster, see `SavedMatches` in `people/kickabout.rs`. Each new team starts with a kick-off
+and keeps the day's score.
 A machine still needs moving if a house was built where it stood.
 
 [`shelf.rs`](../crates/tango_game/src/shelf.rs) is that folder, and `slots.rs` a file named on the
@@ -240,7 +239,7 @@ before editing generated registrations.
   `Game::at_house` records an event at a house. Residents act on `news` independently of these histories.
   `Pasts::of_item` includes the current trip. When a slot becomes a new object, `Pasts::origin` starts
   a fresh history, as in `fishing.rs` and `wrack.rs`. Check with `cargo test -p tango_core -- pasts:: wrack::`.
-- Loose boards and lost umbrellas are known by magic. All the rover can tell anybody is what Chompy is holding (`showing.rs`).
+- Loose boards are known by magic. All the rover can tell anybody is what Chompy is holding (`showing.rs`).
 - `cinema.rs` picks what Cinema Tango shows by each story's `pull`. Homes are
   private: when a resident the viewer follows goes in, it waits outside, and `channels` has only who is out. Dances, stirring an empty pan and pub stories came round on a timer and were taken out.
   See what the day looks like with the `airtime` example.
@@ -333,12 +332,10 @@ before editing generated registrations.
   were deleted: of 15 journeys in one island day 4 got nowhere, the rest went at roughly walking pace by estimate, and no truck was
   anybody's or carried anything for anybody. People walk, or ride the player's trailer (`people/lift.rs`).
   The old autopilot is in git history before this change.
-- `people/brolly.rs` is umbrellas. There are fewer than there are houses (`TAGS`). One stands by a
-  door, whoever comes out of there into the rain takes it, and it stays at whichever house they go
-  into. `Weather::gust` turns them inside out or carries them off, and `chase` has
-  the running after. A neighbour being talked to gets half of one. After a minute anyone free
-  nearby can pick up a stray. Check with `cargo test -p tango_core umbrellas::`.
-- `canopy.rs` is the rover's own umbrella, in the depot yard. Open in Chompy's mouth it pushes on the rover
+- Neighbours had umbrellas: a dozen by their doors, a wind to turn them inside out, and a way of running after one. In six island
+  days nobody ran after one at all, and one was in somebody's hand for under a fiftieth of the time spent out of doors, because
+  hardly anybody has a reason to be out in the rain. They were taken out. In a shower people go in.
+- `canopy.rs` is the umbrella in the depot yard, the only one there is. Open in Chompy's mouth it pushes on the rover
   through `Rover::shove`, by the wind and by how the rover is going: a brake, a sail on floats, a softer fall.
   Too much turns it inside out, and slowing down rights it. Let go of, it blows away, and far off it is put back in the yard.
   Check with `cargo test -p tango_core canopy::`, and after changing the numbers run the `gust` example.
@@ -347,8 +344,7 @@ before editing generated registrations.
   thing, and whoever gets their hands on it next waves. `Game::good_turn` records a thing used
   up without being picked up.
 - `island/lots.rs` chooses where houses stand. A lot's `number` settles the size, paint and exact spot of its house.
-  Keep the plot name unique and stable when moving a house. Saves use it for household history
-  and umbrella ownership. Wall repairs still match individual board positions. [World plots](../crates/tango_core/src/world/plots.rs)
+  Keep the plot name unique and stable when moving a house. Saves use it for household history. Wall repairs still match individual board positions. [World plots](../crates/tango_core/src/world/plots.rs)
   set each floor height, dig the hill out round it and lay the landing, steps
   and worn path. `Plots::wear` wears any other line, for a wheel and to look at. `homes.rs` picks a roof, walls and footing for each house.
   `tango_game/src/parts/village/houses.rs` builds what those describe. Nothing is

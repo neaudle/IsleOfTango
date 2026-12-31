@@ -366,10 +366,6 @@ pub(super) fn step(p: &mut Resident, world: &World, movers: &mut [&mut Rover], i
                 p.body = None;
                 p.pos = Vec3::new(b.weight.x, world.height(b.weight.x, b.weight.y), b.weight.y);
                 let next = p.after.take().unwrap_or(Doing::Pause(0.0));
-                if p.chase.is_some() {
-                    chase::resume(p);
-                    return;
-                }
                 p.doing = if p.carrying.is_some() { Doing::Carrying } else { next };
                 return;
             } else {

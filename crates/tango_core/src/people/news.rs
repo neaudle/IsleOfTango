@@ -26,10 +26,6 @@ pub enum Deed {
     Knocked,
     /// The rover had a board off their house.
     Broken,
-    /// The wind got their umbrella.
-    Blown,
-    /// Ran after something that had got away.
-    Chased,
     /// Celebrated a goal.
     Celebrated,
     /// Carried something to where it was wanted.
@@ -65,7 +61,7 @@ pub enum Deed {
 impl Deed {
     /// Good for a laugh afterwards.
     pub fn comic(self) -> bool {
-        matches!(self, Deed::Fell | Deed::Blown | Deed::Chased | Deed::Lost | Deed::Flopped)
+        matches!(self, Deed::Fell | Deed::Lost | Deed::Flopped)
     }
 
     /// Only worth hearing from whoever did it.
@@ -247,8 +243,6 @@ fn of(p: &Resident) -> Option<Deed> {
     match p.doing {
         Doing::Sprawled(_) | Doing::Rising(_) if p.body.is_some_and(|b| b.run_down()) => Some(Deed::Knocked),
         Doing::Sprawled(_) | Doing::Rising(_) => Some(Deed::Fell),
-        Doing::Wrestling(_) => Some(Deed::Blown),
-        Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) => Some(Deed::Chased),
         Doing::Cheering(_) if p.game.is_some() => Some(Deed::Celebrated),
         Doing::Setting(_) => Some(Deed::Brought),
         Doing::Righting(_) | Doing::Pushing(_) => Some(Deed::Rescued),

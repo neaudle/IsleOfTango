@@ -45,8 +45,7 @@ pub struct Game<W = Arc<World>> {
     #[serde(default)]
     pub leaps: crate::leaps::Leaps,
     pub tracks: tracks::Tracks,
-    pub umbrellas: crate::people::brolly::Umbrellas,
-    /// The umbrella in Chompy's mouth, and the rover's own (`canopy.rs`).
+    /// The rover's umbrella (`canopy.rs`).
     #[serde(default, skip_serializing_if = "crate::canopy::Canopy::untouched")]
     pub canopy: crate::canopy::Canopy,
     /// Houses with a fire in (`fires.rs`).
@@ -145,7 +144,6 @@ impl Game {
             otters: crate::otters::Otters::new(&world),
             leaps: Default::default(),
             tracks: tracks::Tracks::new(),
-            umbrellas: crate::people::brolly::Umbrellas::new(&world, &people),
             canopy: Default::default(),
             lit: Default::default(),
             weather: Weather::new(world.seed),
@@ -285,12 +283,9 @@ impl Game {
             let rain = if self.world.hall_at(at).is_some() { 0.0 } else { self.sky_at(at).rain };
             let p = &mut self.people[i];
             // In at a real shower, out again when it has all but stopped.
-            // Anybody with an umbrella can stand a good deal more of it.
-            let covered = p.brolly.is_some() || p.keeps_brolly && !p.outdoors();
-            let (most, ease) = if covered { (people::brolly::DOWNPOUR, 0.85) } else { (weather::SHELTER, 0.4) };
             p.rain = rain;
             let blows = gale > if p.sheltering { weather::BATTENS * 0.5 } else { weather::BATTENS };
-            p.sheltering = blows || rain > if p.sheltering { most * ease } else { most };
+            p.sheltering = blows || rain > if p.sheltering { weather::SHELTER * 0.4 } else { weather::SHELTER };
         }
         self.see_fires();
     }

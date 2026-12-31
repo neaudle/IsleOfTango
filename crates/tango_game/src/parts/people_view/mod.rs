@@ -562,7 +562,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     let under = ph - duty * PI;
     // Nobody stands square for long: the weight goes over onto one leg, stays
     // there, and goes back to the other. Walking, it does so every step.
-    let braced = hop != 0.0 || act_out.is_some() || boot.is_some() || matches!(p.doing, Doing::Pushing(_) | Doing::Puffing(_));
+    let braced = hop != 0.0 || act_out.is_some() || boot.is_some() || matches!(p.doing, Doing::Pushing(_));
     let at_ease = if braced { 0.0 } else { (1.0 - walk) * (1.0 - c) * (1.0 - shuffle) };
     let slouch = (4.0 * (t * 0.42).sin()).tanh() * at_ease;
     gait.poise.step(p, (at_ease > 0.8).then_some((t * 0.42).sin()), dt);
@@ -575,7 +575,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     // By themselves all of them goes into it. In company, or with their hands
     // full, it is only the head, and a paw over it if there is one.
     let yawn = yawn(p).unwrap_or_default();
-    let polite = chat.is_some() || p.carrying.is_some() || p.brolly.is_some() || p.rod.is_some();
+    let polite = chat.is_some() || p.carrying.is_some() || p.rod.is_some();
     let big_yawn = if polite { 0.25 } else { 1.0 };
     let drawn = yawn.reach * big_yawn;
 
@@ -590,9 +590,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
         // Pulling up, their feet get there before the rest of them.
         (0.05 * c - 0.2 * tilt.y.min(0.0)) * h,
     );
-    // Getting their breath back, all of them heaves.
-    let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.03 + own.stoop * (1.0 - run) + gait.poise.lean() + heave + 0.9 * heft.back + 0.1 * heft.gather - heft.away + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + laugh.lean - 0.24 * drawn + 0.2 * yawn.slump * big_yawn + 0.012 * yawn.shiver - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0)) + act_out.map_or(0.0, |g| g.lean + 0.012 * g.shake * (t * 58.0).sin());
+    let lean = 0.03 + own.stoop * (1.0 - run) + gait.poise.lean() + 0.9 * heft.back + 0.1 * heft.gather - heft.away + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + laugh.lean - 0.24 * drawn + 0.2 * yawn.slump * big_yawn + 0.012 * yawn.shiver - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0)) + act_out.map_or(0.0, |g| g.lean + 0.012 * g.shake * (t * 58.0).sin());
     // Shoulders against the hips, and round first into a turn.
     let twist = (0.1 * own.arms + (0.22 - 0.1 * own.arms) * run) * walk * ph.cos() + boot.map_or(0.0, |b| 0.3 * b.out) - (0.07 * gait.turning).clamp(-0.3, 0.3) + act_out.map_or(0.0, |g| g.twist);
     // A shrug: shoulders up, palms out, head on one side. It rises and settles.
@@ -690,11 +688,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
         .with_scale(Vec3::splat(big));
     out.push((Bone::Head, face));
 
-    // The left hand is spoken for if there is an umbrella in it, and both
-    // of them are when the wind wants it.
-    let brolly = p.holds_brolly(&now).filter(|held| !held.tucked);
-    let wrestling = matches!(p.doing, Doing::Wrestling(_));
-    // The right one has the rod, and the left helps when it is free.
+    // The right hand has the rod, and the left helps when it is free.
     let rod = p.holds_rod(&now).filter(|hold| !hold.slung);
     // Pointing and waving are for whichever has nothing in it.
     let one_handed = load.is_some_and(|load| load.one_handed(h));
@@ -702,7 +696,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     let pointing = match p.points() {
         None => 0,
         Some(_) if one_handed => -1,
-        Some(at) if p.beat().is_some() && brolly.is_none() && (to_local * (at - now.pos)).x < 0.0 => -1,
+        Some(at) if p.beat().is_some() && (to_local * (at - now.pos)).x < 0.0 => -1,
         Some(_) => 1,
     };
 
@@ -728,11 +722,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
         let mut grip = Grip::new(inwards, if arms_back(p) { 0.5 - 0.5 * run } else { 0.85 + 0.35 * run });
         let mut manner = FLOURISH;
         let mut tool = None;
-        let want = if let (Some(held), true) = (brolly, s < 0 || wrestling) {
-            pole = Vec3::new(sf * 0.7, -0.9, 0.2);
-            grip = Grip::new(Vec3::new(inwards.x, 0.0, -0.4), 1.25);
-            local(held.hand) + to_local * (held.rot * Vec3::Y) * if s > 0 { 0.1 } else { 0.0 }
-        } else if let Some(g) = act_out {
+        let want = if let Some(g) = act_out {
             let to = g.hands[n] + Vec3::new(0.004, 0.007, 0.0) * g.shake * (t * 58.0 + sf).sin();
             pole = Vec3::new(sf, -0.45, 0.45);
             // An open hand in the air is shown to everybody, a fist is not.
@@ -751,16 +741,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
             grip = Grip::new(Vec3::new(inwards.x, 0.2, -0.3), 1.2);
             manner = GRASP;
             local(hold.hands[if s > 0 { 0 } else { 1 }]) + Vec3::X * sf * 0.015
-        } else if matches!(p.doing, Doing::Chasing) {
-            // Both arms out for it, and not getting there.
-            pole = Vec3::new(sf * 0.8, -0.5, 0.3);
-            grip = Grip::new(Vec3::new(inwards.x * 0.5, -0.5, -0.4), 0.05);
-            shoulder + Vec3::new(sf * (0.05 + 0.03 * (t * 11.0 + sf).sin()), -0.02 + 0.05 * (t * 13.0 + sf * 1.4).sin(), -0.29) * h
-        } else if matches!(p.doing, Doing::Puffing(_)) && shrug == 0.0 {
-            // Paws on their knees.
-            pole = Vec3::new(sf, -0.2, 0.4);
-            grip = Grip::flat(Vec3::NEG_Y, Vec3::new(-sf * 0.25, -0.25, -1.0));
-            Vec3::new(sf * 0.1 * h * k, 0.27 * h, -0.13 * h)
         } else if let (Some(load), Some(so_far), Some(nail)) = (load, p.nailing(), p.reach) {
             pole = Vec3::new(sf, -0.4, 0.4);
             manner = GRASP;
@@ -863,7 +843,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
             grip = Grip::new(Vec3::new(inwards.x * 0.5, 0.8, -0.3), 0.25 + 0.2 * beat.cos());
             let lift = if s > 0 { 1.0 } else { big };
             hang.lerp(chest + torso * Vec3::new(sf * (0.13 + 0.05 * beat.sin()) * h, (-0.13 + 0.045 * (beat * 1.3).sin()) * h, (-0.17 - 0.03 * beat.cos()) * h), lift)
-        } else if let Some(held) = gait.poise.hand(b, sf, one_handed || brolly.is_some() || rod.is_some() || pointing != 0) {
+        } else if let Some(held) = gait.poise.hand(b, sf, one_handed || rod.is_some() || pointing != 0) {
             // Their own way of standing about.
             let k = held.on.clamp(0.0, 1.0);
             pole = pole.lerp(held.pole, k);
@@ -998,7 +978,6 @@ pub fn sync(
         let lived = dt * play.rate.clamp(1, 4) as f32;
         let gait = &mut puppet.momentum;
         gait.follow(p, &now, slope, lived);
-        // The same wind that takes their umbrellas.
         let (weather, clock) = (&play.game.weather, play.game.clock);
         let blows = weather.wind(clock) * (0.5 + 0.8 * weather.gust(clock, now.pos.xz()));
         gait.wind = Vec3::new(blows.x, 0.0, blows.y);

@@ -267,7 +267,7 @@ impl Game {
             // A game can spare one of them for a minute.
             let loose = p.drawn.is_none_or(|s| matches!(s.act, Act::Watch | Act::Football));
             let up = matches!(p.doing, Doing::Walking | Doing::At(_) | Doing::Football | Doing::Cheering(_));
-            loose && up && !p.sheltering && takes_to_it(p) && p.carrying.is_none() && p.chase.is_none() && !self.engaged(i)
+            loose && up && !p.sheltering && takes_to_it(p) && p.carrying.is_none() && !self.engaged(i)
         };
         let Some(who) = already.or_else(|| saw.iter().copied().find(|&i| could(i))) else { return };
         let (world, p) = (&self.world, &self.people[who]);

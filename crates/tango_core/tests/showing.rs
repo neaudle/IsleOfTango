@@ -10,7 +10,6 @@ use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec2, Vec3Swizzles};
 use tango_core::island::tagged;
 use tango_core::people::ask::{Beat, Sense};
-use tango_core::people::brolly::Keeping;
 use tango_core::people::{Doing, heading_to};
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
@@ -23,11 +22,6 @@ fn wait(game: &mut Game, seconds: f32) {
 
 /// A fine morning with every wall sound, and the rover nose on to somebody's door with this in Chompy's mouth.
 fn holding(tag: &str, name: &str) -> (Game, usize) {
-    holding_off(tag, name, 3.0)
-}
-
-/// The same, this much further from the door than where people wait at it.
-fn holding_off(tag: &str, name: &str, off: f32) -> (Game, usize) {
     let mut game = new_game();
     game.force_sky(Some(Sky::FAIR));
     game.clock = 5.0 * 86_400.0 + 10.0 * 3600.0;
@@ -35,16 +29,10 @@ fn holding_off(tag: &str, name: &str, off: f32) -> (Game, usize) {
     game.gather();
     let who = game.people.iter().position(|p| p.name == name).unwrap();
     let (door, by) = (game.people[who].door, game.waits_at(game.people[who].house.unwrap()));
-    let at = by + (by - door).normalize() * off;
+    let at = by + (by - door).normalize() * 3.0;
     game.place_rover(at, heading_to(door - at));
     let i = tagged(&game.items, tag).unwrap();
-    // Umbrellas are only put out by the doors once it is running.
     wait(&mut game, 0.5);
-    if let Some(stray) = game.umbrellas.all.iter_mut().find(|u| u.item == Some(i)) {
-        stray.at = Keeping::Loose;
-        // Shut, and lying down.
-        game.items[i].half = game.items[tagged(&game.items, tango_core::canopy::TAG).unwrap()].half;
-    }
     let lies = game.rover.pos + game.rover.forward() * 0.9;
     let y = game.world.height(lies.x, lies.z) + 0.1;
     // Long things across its nose.
@@ -105,24 +93,13 @@ fn the_ball_goes_to_its_own_green() {
 }
 
 #[test]
-fn a_neighbours_umbrella_goes_back_to_their_door() {
-    // Lying on their step they would take it in. In Chompy's mouth it is not for taking.
-    let (mut game, who) = holding_off("umbrella-a", "Greta", 8.0);
-    wait(&mut game, 4.0);
-    assert_eq!(game.arm.chompy.task, Task::Carry);
-    let from = game.rover.pos;
-    while game.rover.pos.distance(from) < 5.0 {
-        game.rover.vel = game.rover.forward() * 2.0;
-        wait(&mut game, 0.1);
-    }
-    let item = tagged(&game.items, "umbrella-a").unwrap();
-    let of = game.umbrellas.of(item).unwrap().house;
-    let door = game.people.iter().find(|p| p.house == Some(of)).unwrap().door;
-    assert_ne!(game.people[who].house, Some(of));
+fn the_umbrella_goes_back_to_the_depot() {
+    let (mut game, _) = holding(tango_core::canopy::TAG, "Greta");
+    let depot = tango_core::island::START;
     let all = answers(&mut game, 25.0);
     let (_, sense, at) = *all.first().unwrap_or_else(|| panic!("nobody looked: {:?}", game.arm.chompy));
     assert_eq!(sense, Sense::Goes);
-    assert!(at.unwrap().distance(door) < 0.1, "pointed to {at:?}, not {door}");
+    assert!(at.unwrap().distance(depot) < 0.1, "pointed to {at:?}, not {depot}");
 }
 
 #[test]

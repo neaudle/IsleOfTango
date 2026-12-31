@@ -43,8 +43,8 @@ const GRUDGE: f32 = 1.1;
 const JOY: f32 = 1.3;
 /// From when to when after it went in.
 const SORRY: (f32, f32) = (0.8, 2.3);
-/// Seconds from one drop to the next, and how much of that it can be seen.
-const SWEAT: (f32, f32) = (1.6, 1.1);
+/// Seconds a drop can be seen.
+const SWEAT: f32 = 1.1;
 /// Smaller than this in the picture there is no telling what a mark is:
 /// metres off, through a lens a radian high.
 const FAR: f32 = 30.0;
@@ -55,7 +55,7 @@ pub fn mark(p: &Resident) -> Option<(Mark, f32)> {
     match p.doing {
         // Stepping aside for somebody is only manners.
         Doing::Reeling(_) if p.stepping_aside() => None,
-        Doing::Reeling(t) | Doing::Fumbling(t) | Doing::Wrestling(t) => for_a_bit(Mark::Fright, t, FRIGHT),
+        Doing::Reeling(t) => for_a_bit(Mark::Fright, t, FRIGHT),
         Doing::Sprawled(t) => for_a_bit(Mark::Stars, t - DIZZY.0, DIZZY.1 - DIZZY.0),
         // A child has forgotten about it already.
         Doing::Rising(t) if !p.young && p.body.as_ref().is_some_and(|b| b.blames()) => for_a_bit(Mark::Vein, t, GRUDGE),
@@ -70,8 +70,7 @@ pub fn mark(p: &Resident) -> Option<(Mark, f32)> {
                 _ => None,
             }
         }
-        Doing::Puffing(t) if p.wave <= 0.0 => for_a_bit(Mark::Drop, t.rem_euclid(SWEAT.0), SWEAT.1),
-        _ if p.shrug > 0.0 => for_a_bit(Mark::Drop, 1.9 - p.shrug, SWEAT.1),
+        _ if p.shrug > 0.0 => for_a_bit(Mark::Drop, 1.9 - p.shrug, SWEAT),
         _ => None,
     }
 }
@@ -113,7 +112,7 @@ fn piece(mark: Mark, n: usize, t: f32) -> Option<Piece> {
         Mark::Drop if n == 0 => {
             // Out at the temple, hangs there, and then runs.
             let run = (t - 0.3).max(0.0);
-            Piece { at: Vec3::new(1.25, 0.75 - 0.9 * run * run, 0.9), turn: -0.22, size: 0.42 * pop(t) * go(SWEAT.1 - t) }
+            Piece { at: Vec3::new(1.25, 0.75 - 0.9 * run * run, 0.9), turn: -0.22, size: 0.42 * pop(t) * go(SWEAT - t) }
         }
         Mark::Vein if n == 0 => {
             let throb = (t * TAU * 2.6).sin().max(0.0);
@@ -310,7 +309,7 @@ mod tests {
         p.doing = Doing::Reeling(2.0);
         assert_eq!(mark(&p), None);
         // Whatever comes out has shrunk to nothing by the time it is taken away.
-        for (mark, long) in [(Mark::Fright, FRIGHT), (Mark::Stars, DIZZY.1 - DIZZY.0), (Mark::Drop, SWEAT.1), (Mark::Vein, GRUDGE), (Mark::Sparkle, JOY), (Mark::Gloom, SORRY.1 - SORRY.0)] {
+        for (mark, long) in [(Mark::Fright, FRIGHT), (Mark::Stars, DIZZY.1 - DIZZY.0), (Mark::Drop, SWEAT), (Mark::Vein, GRUDGE), (Mark::Sparkle, JOY), (Mark::Gloom, SORRY.1 - SORRY.0)] {
             let size = |t: f32| (0..PIECES).filter_map(|n| piece(mark, n, t)).map(|p| p.size).fold(0.0, f32::max);
             assert!(size(0.0) < 0.05 && size(0.15) > 0.2 && size(long - 0.001) < 0.05, "{mark:?}: {} {} {}", size(0.0), size(0.15), size(long - 0.001));
         }

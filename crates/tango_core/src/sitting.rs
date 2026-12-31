@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 /// Seconds out of doors to be worn out by nothing but being there, by walking,
-/// and by standing in a downpour with no umbrella.
+/// and by standing in a downpour.
 const OUT: f32 = 700.0;
 const WALKS: f32 = 260.0;
 const SOAKED: f32 = 45.0;
@@ -333,9 +333,8 @@ impl Game {
             } else if !p.outdoors() {
                 -1.0 / RESTS
             } else {
-                let wet = if p.brolly.is_none() { p.rain / SOAKED } else { 0.0 };
                 let walks = if p.speed > 0.2 { 1.0 / WALKS } else { 0.0 };
-                1.0 / OUT + walks + wet
+                1.0 / OUT + walks + p.rain / SOAKED
             };
             *w = (*w + by * dt).clamp(0.0, 1.0);
         }

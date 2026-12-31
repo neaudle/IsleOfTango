@@ -43,9 +43,6 @@ fn show(title: &str, tally: Tally) {
 
 fn what(game: &Game, i: usize) -> String {
     let p = &game.people[i];
-    if p.chase.is_some() {
-        return "After an umbrella".into();
-    }
     if let Some(s) = p.drawn {
         return format!("{:?}", s.act);
     }

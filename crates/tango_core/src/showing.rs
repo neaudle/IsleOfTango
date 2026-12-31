@@ -83,7 +83,6 @@ impl Game {
         let ashore = |at: &Vec3| same_shore(p.at(), at.xz());
         let local = |at: &Vec3| ashore(at) && p.door.distance(at.xz()) < LOCAL;
         let ground = |at: Vec2| Vec3::new(at.x, self.world.height(at.x, at.y), at.y);
-        let step = |house: usize| self.people.iter().find(|q| q.house == Some(house)).map(|q| ground(q.door) + Vec3::Y);
         let depot = Some(ground(island::START)).filter(ashore);
         let goes = match it.kind {
             ItemKind::Plank => {
@@ -101,8 +100,7 @@ impl Game {
             ItemKind::GlassFloat => self.bare_hook(p.at(), LOCAL).filter(ashore),
             // Any door will do, and theirs is a door.
             ItemKind::Fish => Some(ground(p.door) + Vec3::Y),
-            ItemKind::Umbrella if it.tag == crate::canopy::TAG => depot,
-            ItemKind::Umbrella => self.umbrellas.of(item).and_then(|u| step(u.house)).filter(ashore),
+            ItemKind::Umbrella => depot,
             kind if kind.slot() == Some(Slot::Hat) => return (Sense::Funny, p.pos),
             _ => None,
         };

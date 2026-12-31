@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! An umbrella. Up, it goes along the ground like a ball (`cargo/round.rs`)
-//! with a wind behind it. `people/brolly.rs` has the wind.
+//! with a wind behind it. `canopy.rs` has the wind.
 
 use super::Kind;
 use glam::Vec3;

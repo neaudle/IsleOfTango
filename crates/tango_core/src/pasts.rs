@@ -194,9 +194,7 @@ impl Game {
         trips.retain(|&i, trip| {
             let still = match trip.by {
                 Hand::Rover => self.aboard(i),
-                Hand::Person(who) => self.people.get(who).is_some_and(|p| {
-                    p.carrying == Some(i) || p.brolly.is_some_and(|b| b.item == i)
-                }),
+                Hand::Person(who) => self.people.get(who).is_some_and(|p| p.carrying == Some(i)),
                 _ => false,
             };
             if !still {
@@ -221,7 +219,7 @@ impl Game {
             carry(i, Hand::Rover);
         }
         for (who, person) in self.people.iter().enumerate() {
-            for i in person.carrying.into_iter().chain(person.brolly.map(|b| b.item)) {
+            if let Some(i) = person.carrying {
                 carry(i, Hand::Person(who));
             }
         }

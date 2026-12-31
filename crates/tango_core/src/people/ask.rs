@@ -141,7 +141,6 @@ impl Resident {
             && self.ride.is_none()
             && self.job.is_none()
             && self.carrying.is_none()
-            && self.chase.is_none()
             && !self.sheltering
             && self.talk.is_none_or(|t| t.passing())
     }

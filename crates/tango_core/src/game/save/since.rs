@@ -109,7 +109,6 @@ struct Saved<'a> {
     boats: Piece<'a>,
     makings: Piece<'a>,
     leaps: Piece<'a>,
-    umbrellas: Piece<'a>,
     kickabouts: Piece<'a>,
     pasts: Piece<'a>,
     outings: Piece<'a>,
@@ -243,17 +242,11 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         first.or_else(|| trailer.as_ref().and_then(|(from, (_, by), ..)| on(*from, *by))).unwrap_or(0.0)
     };
     let own: Vec<usize> = parts::fitted(&game.items).map(|(i, _)| i).collect();
-    let umbrellas = saved.umbrellas.read::<people::brolly::SavedUmbrellas>().unwrap_or_default();
     let pose = saved.arm.read::<crate::arm::Grip>();
     let held = pose.as_ref().and_then(|p| p.held);
     let mut load = None;
     for (was, thing) in things.into_iter().enumerate() {
         let (Some(i), Some(thing)) = (moves.item(was), thing) else { continue };
-        if thing.kind == ItemKind::Umbrella && game.items[i].tag != crate::canopy::TAG
-            && !game.umbrellas.restore(&umbrellas, &moves, &game.people, i, &game.items[i].tag)
-        {
-            continue;
-        }
         let mut lift = risen(thing.pos);
         if let Some(h) = held.filter(|h| h.item == was && !thing.carried)
             && let Some((_, (_, by))) = &rover
@@ -264,7 +257,6 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         }
         game.put_back(i, &thing, lift);
     }
-    game.umbrellas.place_at_doors(&game.world, &mut game.items);
     if let Some(matches) = saved.kickabouts.read() {
         game.kickabouts.restore(matches, &game.items, &mut game.people);
     }

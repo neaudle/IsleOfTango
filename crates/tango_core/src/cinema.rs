@@ -177,7 +177,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             0.95
         }
         Doing::Sunk(_) => 0.96,
-        Doing::Wrestling(_) => 0.97,
         Doing::Boarding => {
             scene = Scene::Pair;
             with = machine;
@@ -187,19 +186,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             scene = Scene::Travel;
             0.94
         }
-        Doing::Fumbling(_) | Doing::Chasing => {
-            scene = Scene::Pair;
-            // Once it is a long way off the one to watch is whoever is after it.
-            with = p.chase.and_then(|b| game.items.get(b.item)).map(|it| it.pos).filter(|c| c.distance(p.pos) < 13.0);
-            0.98
-        }
-        Doing::Scooping(_) => 0.96,
-        Doing::Puffing(_) if p.wave > 0.0 => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos);
-            0.95
-        }
-        Doing::Puffing(_) => 0.9,
         Doing::ToPush => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
@@ -247,7 +233,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         size: match p.doing {
             _ if scene == Scene::Home => 5.0,
             // Room for the others, and to run about in.
-            Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) | Doing::Fumbling(_) | Doing::Chasing => h * 1.9,
+            Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) => h * 1.9,
             // All fours is longer than it is tall.
             Doing::Sunk(_) => h * 1.3,
             // The machine as well.

@@ -20,6 +20,13 @@ const SIGHT: f32 = 20.0;
 /// Seconds of waving.
 const WAVE: f32 = 2.0;
 
+/// Up against the side of a rover, or one of its wheels.
+fn against(rover: &Rover, it: &Item) -> bool {
+    let q = rover.rot.inverse() * (it.pos - rover.pos) - rover.spec.body_offset;
+    let half = rover.spec.body_half + Vec3::new(0.08, 0.15, 0.03);
+    (q.abs() - half).max(Vec3::ZERO).length() < it.half.y + 0.04
+}
+
 /// Remember what the rover has to do with, this step. `aboard` is whether it has
 /// hold of a thing.
 pub(crate) fn credit(items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, dt: f32) {
@@ -31,7 +38,7 @@ pub(crate) fn credit(items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item],
         let near = it.pos.distance_squared(rover.pos) < 9.0;
         let favour = if near && aboard(items, i) {
             f32::MAX
-        } else if near && (it.favour > 0.0 || it.vel.length().max(rover.vel.length()) > 0.3) && chase::against(rover, it) {
+        } else if near && (it.favour > 0.0 || it.vel.length().max(rover.vel.length()) > 0.3) && against(rover, it) {
             it.favour.max(LATELY)
         } else {
             (it.favour - dt).max(0.0)
@@ -52,13 +59,11 @@ pub(super) fn say(p: &mut Resident) {
 
 /// Whatever they have in their hands now, was that the rover's doing?
 pub(super) fn receive(p: &mut Resident, items: &mut [Item], rover: &Rover) {
-    for k in [p.carrying, p.brolly.map(|b| b.item)].into_iter().flatten() {
-        let Some(it) = items.get_mut(k) else { continue };
-        // Carried here, and not only nudged on its way.
-        it.brought |= it.favour > LATELY;
-        if std::mem::take(&mut it.favour) > 0.0 && rover.pos.distance(p.pos) < SIGHT {
-            say(p);
-        }
+    let Some(it) = p.carrying.and_then(|k| items.get_mut(k)) else { return };
+    // Carried here, and not only nudged on its way.
+    it.brought |= it.favour > LATELY;
+    if std::mem::take(&mut it.favour) > 0.0 && rover.pos.distance(p.pos) < SIGHT {
+        say(p);
     }
 }
 

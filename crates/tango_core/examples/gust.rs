@@ -19,7 +19,7 @@ fn go(game: &mut Game, i: usize, seconds: f32, say: bool) {
         if say && k % 6 == 0 {
             let it = &game.items[i];
             let shaft = it.rot * if furled(it) { Vec3::Z } else { Vec3::Y };
-            let (up, flip) = game.cloth(i);
+            let (up, flip) = game.canopy.cloth();
             println!(
                 "{:5.2} s  {:<6} {}  up {up:.2} flip {flip:.2}  shaft {shaft:.2}  at {:.2}  going {:.2}  roof {:.2}  strain {:.2}",
                 k as f32 / 60.0,
