@@ -9,7 +9,7 @@
 //! the wheels down as it pushes, and swings with the steering.
 //!
 //! All there is to know about them is how hot they are, and the pipes show it.
-//! There is one fuel cock and one heat for however many are on.
+//! One fuel cock feeds them all. Either end dipping under douses just that pipe.
 //! They heat for as long as they burn. Too hot, they go out, and will not
 //! light again until they have cooled. Air going by cools them, wet ground a
 //! little more, and water all at once, but they do not burn under it.
@@ -17,7 +17,8 @@
 //! What comes out of the back is a gale a few metres long (`Rover::blast`),
 //! and `Game::blow_about` has what that does to whatever is in it.
 
-use super::parts::Slot;
+use super::parts::{BOLTS, Slot};
+use crate::world::World;
 use super::{Controls, Rover};
 use crate::cargo::ItemKind;
 use crate::game::Game;
@@ -63,32 +64,27 @@ const HURLS: f32 = 45.0;
 const RUFFLES: f32 = 8.0;
 const BOWLS: f32 = 0.085;
 
-impl Rover {
-    /// How hot the pipes are: 0 cold .. 1 too hot to burn.
-    pub fn heat(&self) -> f32 {
-        self.heat
-    }
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Jet {
+    pub heat: f32,
+    pub fire: f32,
+    pub choked: bool,
+}
 
-    /// How much of a fire there is in them, 0..1.
-    pub fn alight(&self) -> f32 {
-        self.fire
-    }
+pub(super) fn cold(engines: &[Jet; 3]) -> bool {
+    *engines == [Jet::default(); 3]
+}
 
-    /// They got too hot, and have still to cool down.
-    pub fn choked(&self) -> bool {
-        self.choked
-    }
-
-    /// Light them, keep them going or let them cool, for a step.
-    pub(super) fn burn(&mut self, input: &Controls, wet: f32, dt: f32) {
-        if self.pipes().next().is_none() {
-            (self.heat, self.fire, self.choked) = (0.0, 0.0, false);
-            return;
-        }
-        let under = self.swimming();
-        let on = input.jets && !self.choked && !under;
-        self.fire = if on { (self.fire + CATCHES * dt).min(1.0) } else { (self.fire - DIES * dt).max(0.0) };
-        let loses = COOLS + AIRED * self.vel.length() + DAMP * wet + if under { QUENCHED } else { 0.0 };
+impl Jet {
+    fn burn(&mut self, asked: bool, under: bool, cooling: f32, dt: f32) {
+        self.fire = if under {
+            0.0
+        } else if asked && !self.choked {
+            (self.fire + CATCHES * dt).min(1.0)
+        } else {
+            (self.fire - DIES * dt).max(0.0)
+        };
+        let loses = cooling + if under { QUENCHED } else { 0.0 };
         self.heat = (self.heat + (self.fire / HEATS - loses * (1.0 - self.fire)) * dt).clamp(0.0, 1.0);
         self.choked = if self.choked { self.heat > RELIGHTS } else { self.heat >= 1.0 };
     }
@@ -100,63 +96,101 @@ impl Rover {
         self.fire * (1.0 - 0.55 * beat)
     }
 
+}
+
+impl Rover {
+    pub fn jet(&self, slot: Slot) -> Jet {
+        BOLTS.iter().position(|&s| s == slot).map_or(Jet::default(), |i| self.engines[i])
+    }
+
+    pub fn heat(&self) -> f32 {
+        self.engines.iter().map(|j| j.heat).fold(0.0, f32::max)
+    }
+
+    pub fn alight(&self) -> f32 {
+        self.engines.iter().map(|j| j.fire).fold(0.0, f32::max)
+    }
+
+    pub fn choked(&self) -> bool {
+        self.engines.iter().any(|j| j.choked)
+    }
+
+    pub fn roars(&self) -> f32 {
+        self.engines.iter().map(Jet::roars).fold(0.0, f32::max)
+    }
+
     /// How far round the one on the tail is swung, radians, as `Quat::from_rotation_y` has it.
     pub fn swung(&self) -> f32 {
         (self.steer / self.full_lock()).clamp(-1.0, 1.0) * SWINGS
     }
 
-    /// Each pipe there is: where its middle is and which way it pushes, in the
-    /// rover's own frame, and how much of it the wheel leaves open.
-    fn pipes(&self) -> impl Iterator<Item = (Vec3, Vec3, f32)> {
+    /// Centre, thrust direction and throttle opening in the rover frame.
+    fn pipe(&self, slot: Slot) -> (Vec3, Vec3, f32) {
         let swung = self.swung();
-        self.spec.bolts().filter(|(_, kind)| *kind == ItemKind::PulseJet).map(move |(slot, kind)| {
-            let (at, lies) = self.spec.place(slot, kind);
-            let way = lies * Vec3::NEG_Z;
-            match slot {
-                Slot::Tail => (at, Quat::from_rotation_y(swung) * way, 1.0),
-                _ => (at, way, 1.0 - STEERS * (swung / SWINGS * at.x.signum()).max(0.0)),
+        let (at, lies) = self.spec.place(slot, ItemKind::PulseJet);
+        let way = lies * Vec3::NEG_Z;
+        match slot {
+            Slot::Tail => (at, Quat::from_rotation_y(swung) * way, 1.0),
+            _ => (at, way, 1.0 - STEERS * (swung / SWINGS * at.x.signum()).max(0.0)),
+        }
+    }
+
+    pub(super) fn burn(&mut self, world: &World, input: &Controls, wet: f32, dt: f32) {
+        let cooling = COOLS + AIRED * self.vel.length() + DAMP * wet;
+        for (i, slot) in BOLTS.into_iter().enumerate() {
+            if self.spec.bolted[i] != Some(ItemKind::PulseJet) {
+                self.engines[i] = Jet::default();
+                continue;
             }
+            let (at, way, open) = self.pipe(slot);
+            let centre = self.pos + self.rot * at;
+            let axis = self.rot * way;
+            let under = [-MOUTH, MOUTH].into_iter().any(|end| {
+                let p = centre + axis * end;
+                world.ground(p.x, p.z).water.is_some_and(|level| p.y < level)
+            });
+            self.engines[i].burn(input.jets, under, cooling, dt);
+            let push = PUSHES * self.engines[i].roars() * open;
+            if push > 0.0 {
+                self.shove(centre, axis * push);
+            }
+        }
+    }
+
+    /// Exhaust position, direction and strength, including unlit pipes.
+    pub fn exhausts(&self) -> impl Iterator<Item = (Vec3, Vec3, f32)> {
+        self.spec.bolts().filter(|(_, kind)| *kind == ItemKind::PulseJet).map(|(slot, _)| {
+            let (at, way, open) = self.pipe(slot);
+            (self.pos + self.rot * (at - way * MOUTH), self.rot * -way, self.jet(slot).roars() * open)
         })
     }
 
-    /// Before a step.
-    pub(super) fn thrust(&mut self) {
-        if self.fire == 0.0 {
-            return;
-        }
-        let each = PUSHES * self.roars();
-        for (at, way, open) in self.pipes().collect::<Vec<_>>() {
-            self.shove(self.pos + self.rot * at, self.rot * way * each * open);
-        }
-    }
-
-    /// The mouth of each pipe, and which way it blows.
     pub fn mouths(&self) -> impl Iterator<Item = (Vec3, Vec3)> {
-        self.pipes().map(|(at, way, _)| (self.pos + self.rot * (at - way * MOUTH), self.rot * -way))
+        self.exhausts().map(|(at, way, _)| (at, way))
     }
 
     /// How fast the air goes at `p` for what comes out of the pipes, m/s.
     pub fn blast(&self, p: Vec3) -> Vec3 {
-        if self.fire == 0.0 {
+        if self.alight() == 0.0 {
             return Vec3::ZERO;
         }
-        let from = |(mouth, way): (Vec3, Vec3)| {
+        let from = |(mouth, way, strength): (Vec3, Vec3, f32)| {
             let along = (p - mouth).dot(way);
             if !(0.0..REACH).contains(&along) {
                 return Vec3::ZERO;
             }
             let aside = (p - mouth - way * along).length() / (NARROW + SPREADS * along);
-            way * (BLOWS * self.fire * (1.0 - along / REACH) * (1.0 - aside * aside).max(0.0))
+            way * (BLOWS * strength * (1.0 - along / REACH) * (1.0 - aside * aside).max(0.0))
         };
         // They run into one another, so there is nowhere to stand between them.
-        self.mouths().map(from).sum::<Vec3>().clamp_length_max(BLOWS)
+        self.exhausts().map(from).sum::<Vec3>().clamp_length_max(BLOWS)
     }
 }
 
 impl Game {
     /// Before the rover moves: loose things and people behind lit pipes.
     pub(crate) fn blow_about(&mut self) {
-        if self.rover.fire == 0.0 {
+        if self.rover.alight() == 0.0 {
             return;
         }
         let near = REACH + 2.0;

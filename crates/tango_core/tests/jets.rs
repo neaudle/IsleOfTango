@@ -184,18 +184,31 @@ fn whoever_is_used_to_the_rover_looks_round_when_they_light() {
     assert!(p.gaze.is_some_and(|g| g.distance(game.rover.pos) < 1.0), "{:?}", p.gaze);
 }
 
+/// Drive down the slip at the Nab with the throttle and both jets wide open.
+/// The low pipe drinks first, while the one above the tail keeps pushing.
 #[test]
-fn under_water_they_go_out() {
-    let mut game = bench();
-    run(&mut game, BURN, 1.0);
-    game.rover.afloat = 0.0;
-    let hot = game.rover.heat();
-    assert!(hot > 0.2);
-    let mut sea = new_game();
-    put_on(&mut sea, &PAIR);
-    sea.place_rover(Vec2::new(2620.0, 2800.0), 0.0);
-    run(&mut sea, IDLE, 3.0);
-    assert!(sea.rover.swimming(), "{:?}", sea.rover.pos);
-    run(&mut sea, BURN, 0.5);
-    assert_eq!(sea.rover.alight(), 0.0);
+fn a_dunking_puts_out_only_the_wet_pipe() {
+    let mut game = new_game();
+    put_on(&mut game, &[Slot::Left, Slot::Tail]);
+    let [start, next, _] = island::sound::FROM;
+    let way = next - start;
+    game.place_rover(start, way.x.atan2(-way.y));
+    let mut both = false;
+    let mut split = false;
+    for _ in 0..150 {
+        game.tick(&Controls { throttle: 1.0, ..BURN }, 1.0 / 60.0);
+        let r = &game.rover;
+        let (side, tail) = (r.jet(Slot::Left), r.jet(Slot::Tail));
+        both |= side.fire == 1.0 && tail.fire == 1.0;
+        if both && side.fire == 0.0 && tail.fire == 1.0 && side.heat < tail.heat {
+            let [(_, _, low), (_, _, high)] = r.exhausts().collect::<Vec<_>>()[..] else { panic!() };
+            assert_eq!(low, 0.0);
+            assert!(high > 0.9);
+            split = true;
+        }
+        if split && r.swimming() && r.alight() == 0.0 {
+            return;
+        }
+    }
+    panic!("both lit {both}, tail alone {split}, ended at {:?}", game.rover.pos);
 }
