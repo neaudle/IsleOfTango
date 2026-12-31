@@ -2,40 +2,17 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Some parts of the game are registered by being a file in a folder, so
-//! that adding one never touches a list somebody else is also adding to.
-//! This writes those lists: one entry per file, in name order, handed
-//! to a macro beside the folder that says what being listed means.
-
-use std::path::Path;
-use std::{env, fs};
+#[path = "../registration.rs"]
+mod registration;
+use registration::list;
 
 fn main() {
     // `island/residents.rs`: each file is one person, `maro.rs` being `MARO`.
-    list("src/island/residents", "rs", "residents", |name, _, file| format!("{name} {} {file:?}", name.to_uppercase()));
+    list("src/island/residents", "residents", |name, _, file| format!("{name} {} {file:?}", name.to_uppercase()));
     // `island/households.rs`: each file is everybody under one roof.
-    list("src/island/households", "rs", "households", |name, _, file| format!("{name} {file:?}"));
+    list("src/island/households", "households", |name, _, file| format!("{name} {file:?}"));
     // `cargo.rs`: each file is one kind of loose thing, `plank.rs` being `ItemKind::Plank`.
-    list("src/cargo/kinds", "rs", "kinds", |name, title, file| format!("{name} {title} {file:?}"));
+    list("src/cargo/kinds", "kinds", |name, title, file| format!("{name} {title} {file:?}"));
     // `island/stock.rs`: each file is some of the loose things the island starts with.
-    list("src/island/stock", "rs", "stock", |name, _, file| format!("{name} {file:?}"));
-}
-
-fn list(folder: &str, extension: &str, list: &str, line: impl Fn(&str, &str, &str) -> String) {
-    println!("cargo::rerun-if-changed={folder}");
-    let folder = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join(folder);
-    let mut files: Vec<_> = fs::read_dir(&folder).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == extension)).collect();
-    files.sort();
-    let mut text = format!("{list}! {{\n");
-    for file in files {
-        let name = file.file_stem().unwrap().to_str().unwrap();
-        text += &format!("    {},\n", line(name, &title(name), file.to_str().unwrap()));
-    }
-    text += "}\n";
-    fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join(format!("{list}.rs")), text).unwrap();
-}
-
-/// `night_watch` is `NightWatch`.
-fn title(name: &str) -> String {
-    name.split('_').map(|word| word[..1].to_uppercase() + &word[1..]).collect()
+    list("src/island/stock", "stock", |name, _, file| format!("{name} {file:?}"));
 }

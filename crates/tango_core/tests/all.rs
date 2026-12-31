@@ -10,61 +10,7 @@ use std::sync::{Arc, OnceLock};
 use tango_core::game::Game;
 use tango_core::world::World;
 
-mod asking;
-mod atlas;
-mod balance;
-mod berries;
-mod boats;
-mod bump;
-mod calls;
-mod canopy;
-mod cargo;
-mod chompy;
-mod driving;
-mod football;
-mod gesture;
-mod halls;
-mod hold;
-mod island;
-mod lakes;
-mod lamps;
-mod lifts;
-mod land;
-mod latch;
-mod leaps;
-mod lee;
-mod sound;
-mod moor;
-mod nab;
-mod neighbours;
-mod news;
-mod notice;
-mod pacing;
-mod parts;
-mod pasts;
-mod paving;
-mod people;
-mod plots;
-mod push;
-mod river;
-mod room;
-mod save;
-mod siding;
-mod simmer;
-
-mod supper;
-mod teacups;
-mod tides;
-mod tracks;
-mod trailer;
-mod tumble;
-mod turns;
-mod umbrellas;
-mod waiting;
-mod weather;
-mod wild;
-mod works;
-mod yawns;
+test_modules::discover!();
 
 /// The island everybody plays on, made once. A `Game` on it has tides
 /// and tracks of its own (`World::apart`).
@@ -88,16 +34,5 @@ fn a_wheel_feels_the_ground_that_is_there() {
     for p in places.flat_map(around) {
         let g = world.ground(p.x, p.y);
         assert_eq!(world.footing(p.x, p.y), (g.hard, g.surface, g.worn), "at {p}");
-    }
-}
-
-#[test]
-fn every_file_in_this_folder_is_listed_above() {
-    let list = include_str!("all.rs");
-    for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests")).unwrap() {
-        let file = file.unwrap().file_name().into_string().unwrap();
-        if let Some(name) = file.strip_suffix(".rs").filter(|n| *n != "all") {
-            assert!(list.contains(&format!("\nmod {name};")), "add `mod {name};` to tests/all.rs, or nothing in it runs");
-        }
     }
 }

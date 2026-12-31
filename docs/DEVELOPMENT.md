@@ -95,8 +95,9 @@ a `Call` for anything at the rover nobody would want to sleep through. Anything 
 clock has to look right at that speed too. Check with `cargo test -p tango_core --test all waiting::`.
 
 The files in `tango_core/tests/` are one program that runs them side by side.
-List a new one in [all.rs](../crates/tango_core/tests/all.rs). Start from its
-`new_game()` or `shared_island()`, never `World::new`. Every `Game` gets its
+The [test build script](../crates/test_modules/build.rs) picks up new `*.rs` files automatically.
+Use the helpers in [all.rs](../crates/tango_core/tests/all.rs)
+(`new_game()` or `shared_island()`). Avoid regenerating terrain with `World::new`. Every `Game` gets its
 own tide and tracks (`World::apart`), so give anything new that
 moves on `World` a fresh copy there.
 
