@@ -51,6 +51,7 @@ pub struct Game<W = Arc<World>> {
     pub canopy: crate::canopy::Canopy,
     /// Houses with a fire in (`fires.rs`).
     pub lit: std::collections::BTreeSet<usize>,
+    #[serde(serialize_with = "save::WriteTerrain::write", bound(serialize = "W: save::WriteTerrain"))]
     pub world: W,
     pub rover: Rover,
     pub arm: Arm,

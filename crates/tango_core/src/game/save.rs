@@ -14,9 +14,32 @@ use serde::{Deserialize, Serialize};
 
 // Keep deserialization private until references have been rebound.
 #[derive(Serialize)]
-struct Out<'a>(#[serde(serialize_with = "Game::serialize")] &'a Game<Terrain>);
+struct Out<'a, W: WriteTerrain>(#[serde(serialize_with = "Game::serialize")] &'a Game<W>);
 
 type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
+
+// A synchronous writer can borrow the whole simulation. Only a checkpoint
+// going to another thread needs an owned copy of the people, cargo, etc.
+pub(super) trait WriteTerrain {
+    fn write<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error>;
+}
+
+fn freeze(world: &World) -> Terrain {
+    (world.seed, world.tide(), world.risen(), world.marks.freeze())
+}
+
+impl WriteTerrain for Arc<World> {
+    fn write<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
+        freeze(self).serialize(out)
+    }
+}
+
+impl WriteTerrain for Terrain {
+    fn write<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
+        self.serialize(out)
+    }
+}
+
 #[derive(Deserialize)]
 struct In(#[serde(with = "Game")] Game<Ground>);
 
@@ -58,16 +81,20 @@ impl Checkpoint {
 
     /// Keep the session prefix and island in one buffer, filling in the
     /// checksum only once the last track has been written.
-    pub fn append_to(self, mut data: String) -> Result<String, String> {
-        data.push_str(HEADER);
-        let check = data.len();
-        data.push_str("00000000\n");
-        let start = data.len();
-        write_body(&mut data, &self.game, &self.addresses).map_err(|e| e.to_string())?;
-        let crc = crc32fast::hash(&data.as_bytes()[start..]);
-        data.replace_range(check..start - 1, &format!("{crc:08x}"));
-        Ok(data)
+    pub fn append_to(self, data: String) -> Result<String, String> {
+        encode(data, &self.game, &self.addresses)
     }
+}
+
+fn encode(mut data: String, game: &Game<impl WriteTerrain>, addresses: &Addresses) -> Result<String, String> {
+    data.push_str(HEADER);
+    let check = data.len();
+    data.push_str("00000000\n");
+    let start = data.len();
+    write_body(&mut data, game, addresses).map_err(|e| e.to_string())?;
+    let crc = crc32fast::hash(&data.as_bytes()[start..]);
+    data.replace_range(check..start - 1, &format!("{crc:08x}"));
+    Ok(data)
 }
 
 // Transfer the same fields both ways. Capture clones them for the worker,
@@ -75,9 +102,8 @@ impl Checkpoint {
 macro_rules! checkpoint_fields {
     ($($field:ident),* $(,)?) => {
         fn frame(g: &Game) -> Game<Terrain> {
-            let w = &g.world;
             Game {
-                world: (w.seed, w.tide(), w.risen(), w.marks.freeze()),
+                world: freeze(&g.world),
                 works: Vec::new(),
                 $($field: g.$field.clone(),)*
             }
@@ -110,10 +136,10 @@ checkpoint_fields! {
 }
 
 pub fn snapshot(game: &Game) -> Result<String, String> {
-    Checkpoint::capture(game).encode()
+    encode(String::new(), game, &Addresses::of(&game.world))
 }
 
-fn write_body(out: impl std::fmt::Write, game: &Game<Terrain>, addresses: &Addresses) -> ron::Result<()> {
+fn write_body(out: impl std::fmt::Write, game: &Game<impl WriteTerrain>, addresses: &Addresses) -> ron::Result<()> {
     ron::ser::to_writer(out, &(addresses, Out(game)))
 }
 
@@ -231,7 +257,7 @@ fn unchanged(body: &str, addresses: Addresses, game: &mut Game) -> Option<()> {
     game.makings.bind(world);
     game.supper.see(world, &people);
     let mut remaining = Remaining(body);
-    write_body(&mut remaining, &frame(game), &addresses).ok()?;
+    write_body(&mut remaining, game, &addresses).ok()?;
     if !remaining.0.is_empty() {
         return None;
     }

@@ -421,6 +421,24 @@ mod tests {
     }
 
     #[test]
+    fn frozen_tracks_and_paint_keep_the_sparse_save_format() {
+        let marks = Marks::default();
+        let p = Vec2::splat(20.0);
+        marks.stroke(p, p + Vec2::X * CHUNK, 0.12, 0.3, 1.0);
+        marks.sign(p, Pass { who: Maker::Rover, t: 1.0, way: 0.0 });
+        marks.daub(p, 0.1, 3, |_| 1.0);
+        let frozen = marks.freeze();
+        marks.daub(p, 0.1, 4, |_| 1.0);
+        let saved = ron::to_string(&frozen).unwrap();
+        let print: Imprint = ron::from_str(&saved).unwrap();
+        assert_eq!(saved, ron::to_string(&print).unwrap());
+        let restored = Marks::restore(print).unwrap();
+        assert_eq!(restored.paint_at(p), Some((3, 1.0)));
+        assert_eq!(restored.passes(2, 2)[0].who, Maker::Rover);
+        assert_eq!(restored.at(p.x + CHUNK, p.y), marks.at(p.x + CHUNK, p.y));
+    }
+
+    #[test]
     fn a_faint_track_heals_then_gives_way_to_a_new_visitor() {
         let world = World::bench(Surface::Grass, 0.0, 0.0);
         let marks = &world.marks;
@@ -446,7 +464,8 @@ mod tests {
 }
 
 /// Store only occupied chunks, in recovery order. Soil is a terrain cache.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 pub(crate) struct Imprint {
     minute: u32,
     chunks: Vec<Printed>,
@@ -467,7 +486,8 @@ impl Imprint {
     }
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Deserialize)]
+#[cfg_attr(test, derive(serde::Serialize))]
 struct Printed {
     index: u32,
     tended: u32,
@@ -479,19 +499,37 @@ struct Printed {
 
 /// Keep only occupied tiles. A new wheel stroke copies its tile only if
 /// the save worker is still reading the previous surface.
+#[derive(serde::Serialize)]
 pub(crate) struct FrozenMarks {
     minute: u32,
-    chunks: Vec<(u32, u32, Vec<Pass>, Arc<[u8]>, Option<Arc<[u8]>>)>,
+    chunks: Vec<FrozenChunk>,
 }
 
-impl serde::Serialize for FrozenMarks {
+#[derive(serde::Serialize)]
+struct FrozenChunk {
+    index: u32,
+    tended: u32,
+    passes: Vec<Pass>,
+    cells: Sparse,
+    #[serde(skip_serializing_if = "Sparse::empty")]
+    paint: Sparse,
+}
+
+// Emit the occupied cells in place, without building a second set of
+// chunks or copying their pass histories again.
+struct Sparse(Option<Arc<[u8]>>);
+
+impl Sparse {
+    fn empty(&self) -> bool {
+        self.0.as_deref().is_none_or(|cells| cells.iter().all(|&v| v == 0))
+    }
+}
+
+impl serde::Serialize for Sparse {
     fn serialize<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
         const { assert!(N * N <= 65536); }
-        let chunks = self.chunks.iter().map(|&(index, tended, ref passes, ref press, ref paint)| {
-            let sparse = |all: &[u8]| all.iter().enumerate().filter_map(|(i, &p)| (p != 0).then_some((i as u16, p))).collect();
-            Printed { index, tended, passes: passes.clone(), cells: sparse(press), paint: paint.as_deref().map_or(Vec::new(), sparse) }
-        }).collect();
-        Imprint { minute: self.minute, chunks }.serialize(out)
+        let cells = self.0.as_deref().unwrap_or_default();
+        out.collect_seq(cells.iter().enumerate().filter_map(|(i, &v)| (v != 0).then_some((i as u16, v))))
     }
 }
 
@@ -501,7 +539,10 @@ impl Marks {
         let chunks = marked.iter().map(|&index| {
             let guard = self.chunks[index as usize].chunk.lock().unwrap();
             let chunk = guard.as_ref().unwrap();
-            (index, chunk.tended, chunk.passes.clone(), chunk.press.clone(), chunk.paint.clone())
+            FrozenChunk {
+                index, tended: chunk.tended, passes: chunk.passes.clone(),
+                cells: Sparse(Some(chunk.press.clone())), paint: Sparse(chunk.paint.clone()),
+            }
         }).collect();
         FrozenMarks { minute: self.now.load(Relaxed), chunks }
     }
