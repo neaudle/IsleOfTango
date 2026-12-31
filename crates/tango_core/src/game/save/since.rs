@@ -99,6 +99,8 @@ struct Saved<'a> {
     clock: Piece<'a>,
     weather: Piece<'a>,
     atlas: Piece<'a>,
+    arm: Piece<'a>,
+    canopy: Piece<'a>,
     rover: Piece<'a>,
     trailer: Piece<'a>,
     items: Vec<Piece<'a>>,
@@ -240,6 +242,9 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     };
     let own: Vec<usize> = parts::fitted(&game.items).map(|(i, _)| i).collect();
     let umbrellas = saved.umbrellas.read::<people::brolly::SavedUmbrellas>().unwrap_or_default();
+    let pose = saved.arm.read::<crate::arm::Grip>();
+    let held = pose.as_ref().and_then(|p| p.held);
+    let mut load = None;
     for (was, piece) in saved.items.iter().enumerate() {
         let (Some(i), Some(thing)) = (moves.item(was), piece.read::<Thing>()) else { continue };
         if thing.kind == game.items[i].kind && thing.pos.is_finite() && thing.rot.is_finite() {
@@ -248,7 +253,15 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
             {
                 continue;
             }
-            game.put_back(i, &thing, risen(thing.pos));
+            let mut lift = risen(thing.pos);
+            if let Some(h) = held.filter(|h| h.item == was && !thing.carried)
+                && let Some((_, (_, by))) = &rover
+            {
+                // An extended load can be nearer the trailer than the rover.
+                lift = *by;
+                load = Some(crate::arm::Held { item: i, ..h });
+            }
+            game.put_back(i, &thing, lift);
         }
     }
     game.umbrellas.place_at_doors(&game.world, &mut game.items);
@@ -261,7 +274,12 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         game.rover = now;
     }
     game.rover.spec = RoverSpec::with(parts::fitted(&game.items).map(|(_, kind)| kind));
-    game.arm = Arm::stock(&game.rover);
+    game.arm = pose.zip(load)
+        .and_then(|(pose, h)| Arm::loaded(&game.rover, pose, h, &game.items[h.item]))
+        .unwrap_or_else(|| Arm::stock(&game.rover));
+    if let Some(canopy) = saved.canopy.read::<crate::canopy::Canopy>() {
+        game.canopy = canopy.follow(&moves, game.has_umbrella());
+    }
     if let (Some((_, (body, _), hitched, bar)), Some(trailer)) = (trailer, &mut game.trailer) {
         (trailer.body, trailer.hitched, trailer.bar) = (body, hitched, bar);
     }

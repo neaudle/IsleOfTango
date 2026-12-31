@@ -764,12 +764,7 @@ mod tests {
         assert!(!play(&app).chart.open && play(&app).menu.binds.first(Act::Chart, false, play(&app).menu.family) == "W");
     }
 
-    #[test]
-    fn aim_mid_swing() {
-        use tango_core::{cargo::{Item, ItemKind}, chompy::Task, game::Game, world::{Surface, World}};
-
-        let world = World::bench(Surface::Asphalt, 0.0, 0.0);
-        let mut app = desk_with(Play::new(Game::in_world(world.into(), Vec2::splat(1000.0), 0.0), true));
+    fn follow_rover(app: &mut App) {
         // Give the hands the same view as the chase camera, without a window.
         app.add_systems(PostUpdate, |mut state: ResMut<Play>| {
             let state = &mut *state;
@@ -777,6 +772,50 @@ mod tests {
             let (eye, target) = state.chase.view(&state.game, state.frame_dt);
             state.view = (eye, (target - eye).normalize());
         });
+    }
+
+    #[test]
+    fn finish_fitting_after_the_stock_list_changes() {
+        use tango_core::{cargo::Item, game::save::{snapshot, reopen}, island::tagged};
+        let mut app = desk();
+        follow_rover(&mut app);
+        frames(&mut app, 60);
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let hat = tagged(&game.items, "hard-hat").unwrap();
+        let at = game.rover.pos + game.rover.forward() * 0.9;
+        let it = Item::on_ground(game.items[hat].kind, &game.world, at.x, at.z, 0.0);
+        game.items[hat].stand(it.pos, it.rot);
+        frames(&mut app, 20);
+        hold(&mut app, "CLICK", 0.1);
+        frames(&mut app, 120);
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        assert_eq!(game.arm.held.map(|h| h.item), Some(hat));
+
+        // An older island with the hat under another number.
+        let other = tagged(&game.items, "duck").unwrap();
+        game.items.swap(hat, other);
+        game.arm.held.as_mut().unwrap().item = other;
+        let (game, exact) = reopen(&snapshot(game).unwrap()).unwrap();
+        assert!(!exact);
+        let mut next = desk_with(Play::new(game, true));
+        follow_rover(&mut next);
+        hold(&mut next, "W", 0.45);
+        hold(&mut next, "SPACE", 1.5);
+        assert!(play(&next).game.parked());
+        assert!(play(&next).game.arm.chompy.eager);
+        assert_eq!(play(&next).game.arm.held.map(|h| h.item), Some(hat));
+        hold(&mut next, "CLICK", 0.1);
+        frames(&mut next, 120);
+        assert!(play(&next).game.items[hat].fitted);
+    }
+
+    #[test]
+    fn aim_mid_swing() {
+        use tango_core::{cargo::{Item, ItemKind}, chompy::Task, game::Game, world::{Surface, World}};
+
+        let world = World::bench(Surface::Asphalt, 0.0, 0.0);
+        let mut app = desk_with(Play::new(Game::in_world(world.into(), Vec2::splat(1000.0), 0.0), true));
+        follow_rover(&mut app);
         frames(&mut app, 60);
         let (ball, at) = {
             let game = &mut app.world_mut().resource_mut::<Play>().game;

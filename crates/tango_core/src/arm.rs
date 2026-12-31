@@ -137,7 +137,71 @@ pub const ELEV_MAX: f32 = 1.35;
 /// Stowed: held up over the nose, clear of the rack.
 const STOW: (f32, f32) = (0.0, 0.55);
 
+/// Beyond this separation the load has slipped out of the jaws, in metres.
+const SLIP: f32 = 0.14;
+
+/// Only the pose and purchase survive a change of island. In particular, never
+/// resume a throw, a fitting or a reach for an old item number.
+#[derive(serde::Deserialize)]
+pub(crate) struct Grip {
+    pub held: Option<Held>,
+    swing: f32,
+    wrist: f32,
+    elev: f32,
+    len: f32,
+    grasp: f32,
+    #[serde(default)]
+    bow: [f32; 2],
+    #[serde(default)]
+    chompy: Intent,
+}
+
+#[derive(Default, serde::Deserialize)]
+struct Intent {
+    #[serde(default, rename = "task", deserialize_with = "carrying")]
+    carrying: bool,
+    #[serde(default)]
+    took_off: bool,
+}
+
+// An obsolete command should not cost the load. A steady hold stays
+// ready for the next click, which would otherwise interrupt Draw.
+fn carrying<'de, D: serde::Deserializer<'de>>(input: D) -> Result<bool, D::Error> {
+    use serde::Deserialize;
+    let task = <&ron::value::RawValue>::deserialize(input)?;
+    Ok(matches!(task.into_rust(), Ok(crate::chompy::Task::Carry)))
+}
+
 impl Arm {
+    pub(crate) fn loaded(rover: &Rover, pose: Grip, held: Held, item: &Item) -> Option<Self> {
+        let mut arm = Self::stock(rover);
+        if item.carried || item.fitted || !(arm.spec.min_len..=arm.spec.max_len).contains(&pose.len)
+            || !(ELEV_MIN..=ELEV_MAX).contains(&pose.elev) || !pose.wrist.is_finite()
+            || !(0.0..=arm.spec.jaw).contains(&pose.grasp) || !Quat::from_array(held.rel).is_normalized()
+            || !pose.bow.iter().all(|b| b.abs() <= FLEX)
+        {
+            return None;
+        }
+        (arm.swing, arm.wrist, arm.elev, arm.len, arm.bow) = (pose.swing, pose.wrist, pose.elev, pose.len, pose.bow);
+        let anchor = item.pos + item.rot * Vec3::from(held.anchor);
+        let gap = arm.grip(rover).distance(anchor);
+        if !gap.is_finite() || gap > SLIP {
+            return None;
+        }
+        // Both bodies were parked. A velocity measured from the stowed pose
+        // would give them a kick on the first step.
+        arm.last_grip = arm.grip_local();
+        arm.go_limp();
+        arm.closed = true;
+        arm.held = Some(held);
+        arm.grasp = pose.grasp;
+        arm.gap = pose.grasp;
+        arm.chompy.took_off = pose.chompy.took_off;
+        use crate::chompy::Task;
+        arm.chompy.start(if pose.chompy.carrying { Task::Carry } else { Task::Draw });
+        Some(arm)
+    }
+
     /// At work: something in the claw, or the boom on the move.
     pub fn busy(&self) -> bool {
         self.held.is_some() || self.rates.iter().any(|r| r.abs() > 0.05)
@@ -421,7 +485,7 @@ impl Arm {
             };
             let a = it.pos + it.rot * Vec3::from(held.anchor);
             let gap = g - a;
-            if gap.length() > 0.14 || !gap.is_finite() {
+            if gap.length() > SLIP || !gap.is_finite() {
                 // Pulled out of the claw.
                 self.held = None;
                 slipped = Some(held.item);

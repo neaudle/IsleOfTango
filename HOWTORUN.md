@@ -48,7 +48,10 @@ Only one running game can write each island. Leave its empty `.lock` file
 beside it. The system releases the lock when the game exits or crashes.
 
 Islands go on when the game changes. The first time a different build opens one, the rover is
-standing still where you left it and people have dropped what they were doing. Your cargo, parts, repairs and map, and what people
+standing still where you left it and people have dropped what they were doing.
+Chompy keeps a load that still fits his grip. If you were throwing, fitting or setting
+it down, he draws it back in and waits for you to try again.
+Your cargo, parts, repairs and map, and what people
 know and remember, are kept as far as the new game still has them. The file as it was is kept as
 `NAME.save.before`; rename it to `NAME.save` to go back. The menu lists a file it cannot read as
 `WILL NOT OPEN` and leaves it alone. An existing island opens paused.
