@@ -57,7 +57,8 @@ be measured without a window. Its first duty is not to make anybody sick. It loo
 rover is *going*, so a slide or a spin turns the rover in the picture and not the picture, and it stops
 following one that goes round and round (`wound`). Bumps stay in the rover's springs (`climb`). By a wall it
 slides in along its own line, begins before the wall is there (`SOON`), and tips over the roof only if
-it is kept in. Ease everything new in it, and never let anything move the horizon at once. After any
+it is kept in. It used to trail along the ground, stand back with speed and tip with the hill. All of that moved the
+picture on an ordinary drive and was taken out. Ease everything new in it, and never let anything move the horizon at once. After any
 change run the `view` example: `turn`, `jerk`, `bob` and `tilt` should not go up. Check with
 `cargo test -p tango_core chase::`.
 Still to do: the driver's view (`mount.rs`) has not been measured, there is no setting for how closely

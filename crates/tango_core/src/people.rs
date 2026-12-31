@@ -27,7 +27,6 @@ mod carry;
 pub mod chase;
 mod company;
 pub mod drays;
-pub mod crowd;
 mod feet;
 pub mod finds;
 mod help;

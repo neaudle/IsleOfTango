@@ -16,7 +16,8 @@
 //! `bob` is the eye being thrown up and down, m/s². `tilt` is the horizon going
 //! up and down, deg/s. `hop` is how far the eye moved in one frame
 //! that the rover did not, cm: what 99 frames in 100 are under, and the worst. `ahead` is how much of the time where it is going
-//! is well inside the picture.
+//! is well inside the picture, and `late` how far off that way the view looks,
+//! degrees: what 19 frames in 20 are under.
 
 use std::sync::Arc;
 use tango_core::chase::{Chase, wrap};
@@ -34,12 +35,13 @@ struct Seen {
     pitches: Vec<f32>,
     rovers: Vec<Vec3>,
     ahead: (usize, usize),
+    late: Vec<f32>,
     trace: bool,
 }
 
 impl Seen {
     fn of(game: &Game) -> Self {
-        Self { chase: Chase::behind(&game.rover), eyes: vec![], yaws: vec![], pitches: vec![], rovers: vec![], ahead: (0, 0), trace: false }
+        Self { chase: Chase::behind(&game.rover), eyes: vec![], yaws: vec![], pitches: vec![], rovers: vec![], ahead: (0, 0), late: vec![], trace: false }
     }
 
     fn frame(&mut self, game: &mut Game, input: Controls) {
@@ -59,6 +61,7 @@ impl Seen {
         }
         if game.rover.speed() > 2.0 {
             self.ahead.1 += 1;
+            self.late.push(wrap(v.x.atan2(-v.z) - yaw).to_degrees());
             self.ahead.0 += (wrap(v.x.atan2(-v.z) - yaw).abs() < 0.5) as usize;
         }
     }
@@ -79,7 +82,7 @@ impl Seen {
         let bob: Vec<f32> = self.eyes.windows(3).map(|w| (w[2].y - 2.0 * w[1].y + w[0].y) / FRAME / FRAME).collect();
         let mut hops: Vec<f32> = (1..self.eyes.len()).map(|k| ((self.eyes[k] - self.eyes[k - 1]) - (self.rovers[k] - self.rovers[k - 1])).length()).collect();
         println!(
-            "{name:<30} {:>5.0} {:>5.0} {:>6.0} {:>6.0} {:>6.1} {:>6.1} {:>6.0} {:>6.0} {:>5.0}%",
+            "{name:<30} {:>5.0} {:>5.0} {:>6.0} {:>6.0} {:>6.1} {:>6.1} {:>6.0} {:>6.0} {:>5.0}% {:>5.0}",
             most(&mut turn.clone(), 0.95),
             most(&mut turn.clone(), 1.0),
             extra / minutes,
@@ -88,7 +91,8 @@ impl Seen {
             rms(&rate(&self.pitches)),
             most(&mut hops, 0.99) * 100.0,
             hops[hops.len() - 1] * 100.0,
-            100.0 * self.ahead.0 as f32 / self.ahead.1.max(1) as f32
+            100.0 * self.ahead.0 as f32 / self.ahead.1.max(1) as f32,
+            if self.late.is_empty() { 0.0 } else { most(&mut self.late.clone(), 0.95) }
         );
     }
 }
@@ -144,7 +148,7 @@ fn stunt(name: &str, surface: Surface, moves: &[(f32, f32, bool, f32)]) {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    println!("{:<30} {:>5} {:>5} {:>6} {:>6} {:>6} {:>6} {:>6} {:>6} {:>6}", "", "turn", "worst", "extra", "jerk", "bob", "tilt", "hop", "worst", "ahead");
+    println!("{:<30} {:>5} {:>5} {:>6} {:>6} {:>6} {:>6} {:>6} {:>6} {:>6} {:>5}", "", "turn", "worst", "extra", "jerk", "bob", "tilt", "hop", "worst", "ahead", "late");
     if args.first().is_none_or(|a| a != "trace") {
         let world = Arc::new(World::new(42));
         if let Some(name) = args.first() {

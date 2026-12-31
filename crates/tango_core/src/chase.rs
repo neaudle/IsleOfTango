@@ -32,8 +32,6 @@ pub struct Chase {
     pub focus: Vec3,
     /// How fast the road is climbing, with the bumps left out, m/s.
     climb: f32,
-    /// How steep it is the way the view looks, with the bumps left out.
-    slope: f32,
     /// How far its heading can be believed. Falls as it tips or spins, and
     /// comes back slowly once that is over.
     steady: f32,
@@ -42,8 +40,6 @@ pub struct Chase {
     wound: f32,
     /// How far up it has gone to see over the ground, m.
     lift: f32,
-    /// How far through the range of speeds it stands back for.
-    pace: f32,
     /// How much further back it is for the trailer, m.
     tow: f32,
     /// How much of the view somebody sat on the trailer takes up: 1 for a
@@ -72,13 +68,9 @@ const SPINS: (f32, f32) = (1.0, 2.5);
 const WOUND: (f32, f32) = (3.4, 4.6);
 /// How long a turn counts towards that, s.
 const FORGETS: f32 = 2.5;
-/// How much of a hill it tips up or down for, and the most, radians.
-const TIPS: (f32, f32) = (0.45, 0.16);
-/// How much further back it stands at full speed, and what speed that is, m/s.
-const STANDS_BACK: (f32, f32) = (0.35, 12.0);
 /// The length of the trailer and its bar, near enough, m.
 const TOWING: f32 = 1.2;
-/// The furthest the view trails behind the rover, m.
+/// The furthest a bump or a drop leaves it above or below the rover, m.
 const TRAILS: f32 = 0.9;
 /// To see past a passenger: this much further back, to one side and up, m,
 /// m and radians, and this far round, radians.
@@ -113,12 +105,10 @@ impl Default for Chase {
             turning: 0.0,
             focus: Vec3::ZERO,
             climb: 0.0,
-            slope: 0.0,
             steady: 1.0,
             nose: 0.0,
             wound: 0.0,
             lift: 0.0,
-            pace: 0.0,
             tow: 0.0,
             rider: 0.0,
         }
@@ -135,7 +125,7 @@ impl Chase {
 
     fn settle(&mut self, at: Vec3, heading: f32) {
         (self.focus, self.yaw, self.nose) = (at + Vec3::Y * 0.28, heading, heading);
-        (self.turning, self.climb, self.slope, self.steady, self.wound, self.lift) = (0.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+        (self.turning, self.climb, self.steady, self.wound, self.lift) = (0.0, 0.0, 1.0, 0.0, 0.0);
     }
 
     pub fn adjust(&mut self, held: bool, motion: Vec2, scroll: f32) {
@@ -169,7 +159,7 @@ impl Chase {
         for _ in 0..steps as usize {
             self.come_round(facing, vel, round, dt / steps);
         }
-        self.keep_up(at, facing, vel, dt);
+        self.keep_up(at, vel, dt);
     }
 
     /// `round` is how fast the nose is going round, rad/s.
@@ -205,24 +195,17 @@ impl Chase {
         (2.0 * self.steady - 1.0).max(0.0)
     }
 
-    fn keep_up(&mut self, at: Vec3, facing: Quat, vel: Vec3, dt: f32) {
+    fn keep_up(&mut self, at: Vec3, vel: Vec3, dt: f32) {
         let ease = |rate: f32| 1.0 - (-rate * dt).exp();
         let landed = self.landed();
         self.climb += (vel.y * landed - self.climb) * ease(2.0);
         let rise = 3.0 + 3.0 * landed;
         // On a steady hill it would be this far behind, so it aims that far on.
-        let want = at + Vec3::Y * (0.28 + self.climb / rise);
-        let along = ease(6.0 + 8.0 * landed);
-        self.focus += (want - self.focus) * Vec3::new(along, ease(rise), along);
-        // However fast it falls, it stays in the picture.
-        let sight = at + Vec3::Y * 0.28;
-        self.focus = sight - (sight - self.focus).clamp_length_max(TRAILS);
-
-        let up = facing * Vec3::Y;
-        let ahead = Vec3::new(self.yaw.sin(), 0.0, -self.yaw.cos());
-        let slope = if up.y > 0.6 { -up.dot(ahead) / up.y } else { 0.0 };
-        self.slope += (slope - self.slope) * ease(0.8);
-        self.pace += ((vel.xz().length() / STANDS_BACK.1).min(1.0) - self.pace) * ease(0.8);
+        let sight = at.y + 0.28;
+        let y = self.focus.y + (sight + self.climb / rise - self.focus.y) * ease(rise);
+        // Along the ground it is never behind at all. However fast the rover
+        // falls, it stays in the picture.
+        self.focus = Vec3::new(at.x, y.clamp(sight - TRAILS, sight + TRAILS), at.z);
     }
 
     /// Where it stands this frame, and what it looks at.
@@ -240,12 +223,9 @@ impl Chase {
         // Looked at from anywhere but behind, they are not in the way.
         let hides = self.rider * self.orbit.x.cos().max(0.0);
         let yaw = self.yaw + self.orbit.x - round * hides;
-        // Down a hill it stands higher to see the foot of it, and up one lower
-        // to see the top, so the sky stays in the picture.
-        let tips = (self.slope * TIPS.0).clamp(-TIPS.1, TIPS.1) * self.orbit.x.cos();
-        let pitch = (PITCH + up * hides + self.orbit.y - tips).clamp(0.05, 1.45);
+        let pitch = (PITCH + up * hides + self.orbit.y).clamp(0.05, 1.45);
         let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
-        let dist = self.distance * (1.0 + STANDS_BACK.0 * self.pace) + self.tow + further * self.rider;
+        let dist = self.distance + self.tow + further * self.rider;
         let pivot = self.focus + Vec3::new(yaw.cos(), 0.0, yaw.sin()) * (aside * hides);
         let next = yaw + self.turning * SOON;
         // No further than whatever it is about to run into.
@@ -450,6 +430,19 @@ mod tests {
             c.trail(at, facing(1.5), back, DT);
         }
         assert!(wrap(c.yaw - yaw).abs() < 0.5 && wrap(c.yaw - 1.5).abs() < 0.03, "over the bonnet, backing up");
+    }
+
+    /// Getting away, flat out and stopping dead: the rover stays put in the picture.
+    #[test]
+    fn it_is_never_left_behind_along_the_ground() {
+        let mut c = settled();
+        let (mut at, mut speed) = (FROM, 0.0_f32);
+        for n in 0..360 {
+            speed = if n < 240 { (speed + 8.0 * DT).min(14.0) } else { (speed - 14.0 * DT).max(0.0) };
+            at.z -= speed * DT;
+            c.trail(at, facing(0.0), Vec3::NEG_Z * speed, DT);
+            assert!(c.focus.xz().distance(at.xz()) < 1e-3);
+        }
     }
 
     /// Washboard: the rover shakes and the eye does not. A long hill: it keeps up.

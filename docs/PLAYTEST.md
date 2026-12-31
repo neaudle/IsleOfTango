@@ -9,7 +9,6 @@ Run from the workspace root. These tools use the simulation without a renderer.
 
 ```sh
 cargo run -p tango_core --example day -- Pell
-cargo run -p tango_core --example crowd -- 18 300
 cargo run -p tango_core --example airtime -- 3
 cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example lapse -- 8
@@ -29,8 +28,7 @@ cargo run --release -p tango_core --example view -- trace
 ```
 
 [Examples](../crates/tango_core/examples) include a road drive,
-a resident's day, crowd timing at an island hour for as many people as you
-say (today's number, 100 and 300 if you do not), and what Cinema Tango chooses to
+a resident's day, and what Cinema Tango chooses to
 show every other hour over the requested number of minutes. `cost`
 times making the island, asking about the ground and a minute of play in
 several places. Run it before and after adding anything to the simulation.
