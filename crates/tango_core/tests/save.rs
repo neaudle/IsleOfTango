@@ -94,6 +94,10 @@ fn what_was_done_to_an_island_outlasts_a_change_to_the_game() {
     let (first, last) = (game.people[0].name, game.people.last().unwrap().name);
     game.people.reverse();
     let newcomer = game.people.remove(1).name;
+    use tango_core::marks::{Maker, Pass, chunk_of};
+    for who in [Maker::Person(0), Maker::Rover, Maker::Person(game.people.len())] {
+        game.world.marks.sign(from, Pass { who, t: game.clock, way: 0.0 });
+    }
     game.items[duck].tag = "swan".into();
     game.items.reverse();
     let world = std::sync::Arc::make_mut(&mut game.world);
@@ -122,6 +126,10 @@ fn what_was_done_to_an_island_outlasts_a_change_to_the_game() {
     assert_eq!(open.siding.gaps.iter().map(|g| g.bay).collect::<Vec<_>>(), holes);
     assert!(open.world.marks.at(2585.0, 2275.5) > 0.0, "the tracks are still there");
 
+    let (x, z) = chunk_of(from);
+    let visitors: Vec<_> = open.world.marks.passes(x, z).into_iter().map(|p| p.who).collect();
+    assert_eq!(visitors, [Maker::Person(open.people.len() - 1), Maker::Rover]);
+
     // Everybody is there under their own name, and knows what they can still know.
     assert!(open.people.iter().any(|p| p.name == newcomer));
     assert_eq!((open.people[0].name, open.people.last().unwrap().name), (first, last));
@@ -136,6 +144,30 @@ fn what_was_done_to_an_island_outlasts_a_change_to_the_game() {
     let saved = snapshot(&open).unwrap();
     let (again, exactly) = reopen(&saved).unwrap();
     assert!(exactly && snapshot(&again).unwrap() == saved);
+}
+
+#[test]
+fn unreadable_spare_does_not_displace_the_tyres_in_use() {
+    use tango_core::rover::parts::{Slot, fitted, in_slot};
+
+    let mut game = super::new_game();
+    let bush = tagged(&game.items, "bush-tyres").unwrap();
+    game.fit(bush);
+    let saved = snapshot(&game).unwrap();
+    let old = body(&saved).replace("kind:RoadTyres", "kind:RetiredTyres");
+    let (mut open, exactly) = reopen(&sealed(&old)).unwrap();
+    assert!(!exactly);
+    assert_eq!(in_slot(&open.items, Slot::Tyres), Some(bush));
+    assert_eq!(fitted(&open.items).filter(|(_, k)| k.slot() == Some(Slot::Tyres)).count(), 1);
+    let spare = &open.items[tagged(&open.items, "road-tyres").unwrap()];
+    assert!(!spare.carried && !spare.fitted);
+
+    let start = open.rover.pos;
+    for _ in 0..120 {
+        open.tick(&Controls { throttle: 0.8, ..Default::default() }, 1.0 / 60.0);
+    }
+    assert!(open.rover.pos.distance(start) > 2.0 && !open.rover.tipped());
+    assert_eq!(in_slot(&open.items, Slot::Tyres), Some(bush));
 }
 
 /// With most of it past reading it is still that island, at that hour.
