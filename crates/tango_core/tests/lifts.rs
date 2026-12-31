@@ -58,7 +58,8 @@ fn climbs_on(game: &mut Game, who: usize) -> bool {
 fn drive(game: &mut Game, way: &[Vec2], cruise: f32, until: impl Fn(&Game) -> bool) {
     let mut driver = Driver::along(way.to_vec(), cruise);
     driver.next = 2;
-    for _ in 0..60 * 240 {
+    // Wagging along at a walk with the pedal down does not get there in time.
+    for _ in 0..60 * 120 {
         if driver.arrived() || until(game) {
             return;
         }
@@ -107,8 +108,9 @@ fn thrown_about_they_come_off_and_remember_it() {
     let who = island::MARO;
     let (mut game, way) = pulled_up(who);
     assert!(climbs_on(&mut game, who));
-    // Up to a good speed on the road, and then thrown from side to side.
-    let going = |g: &Game| g.rover.speed() > 9.5;
+    // Up to a good speed where the road drops to the village, and then thrown
+    // from side to side.
+    let going = |g: &Game| g.rover.speed() > 9.5 && g.rover.pos.y < 36.0;
     drive(&mut game, &way, 12.0, |g| going(g) || g.people[who].doing != Doing::Riding);
     assert!(going(&game) && game.people[who].doing == Doing::Riding);
     let mut off = false;

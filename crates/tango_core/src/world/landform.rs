@@ -245,8 +245,8 @@ const BANKED: f32 = 4.0;
 /// Whoever laid a road went by the spurs and hollows that would carry it, so
 /// where one stands far off the ground the hillside comes up or goes down to
 /// it, over a width that leaves a slope and not a wall. A causeway through
-/// the sea stays a causeway.
-pub(super) fn meet(base: &mut [f32], road: &[Vec3]) {
+/// the sea stays a causeway, and the rim of a lake stays where it holds water.
+pub(super) fn meet(base: &mut [f32], road: &[Vec3], lakes: &[Lake]) {
     let off: Vec<f32> = road
         .iter()
         .map(|p| {
@@ -283,6 +283,8 @@ pub(super) fn meet(base: &mut [f32], road: &[Vec3]) {
     for (k, (_, lift)) in asked {
         // Nothing here makes land out of the sea or lets the sea in.
         if base[k] > 0.0 {
+            let at = Vec2::new((k % GW) as f32, (k / GW) as f32) * CELL;
+            let lift = lakes.iter().fold(lift, |lift, l| lift * smoothstep(l.reach(), l.reach() + BRIM * 0.5, at.distance(l.centre)));
             base[k] = (base[k] + lift * smoothstep(0.0, 6.0, base[k])).max(base[k].min(2.5));
         }
     }

@@ -374,6 +374,12 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   move a little. After a change run `cargo test -p tango_core island::` and
   drive the road with `feel road NAME`. Anything much over 45% on dirt or grass
   only spins the wheels.
+- `world/lava.rs` lays what came out of the volcano last over the finished hills:
+  a `Flow` is a line with a width and a top at each point, a `Cinders` a cone with a gap where the
+  lava left. `World::crust` says how much of either is here (over 0 lava, under 0 cinders), and
+  surface, bog, stones, color and the map all go by it. `island/lee.rs` uses them for the back of
+  the volcano. The Slip there has cut the road, and only bush tyres cross it, or anybody over the
+  sand at low water. Check with `cargo test -p tango_core lee::`.
 - `world/river.rs` is the one river, the Spill, and `island/spill.rs` is where
   it runs, with its tracks, boulders and pools. Each `Bend` has a level, a
   half width and a depth. Speed comes from the fall, and `World::current`

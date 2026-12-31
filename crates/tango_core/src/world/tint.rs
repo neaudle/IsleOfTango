@@ -29,7 +29,7 @@ impl World {
     /// in long grass, less where people mow and tread, and not at all where
     /// there is no turf.
     pub fn mats(&self, x: f32, z: f32, g: &Ground) -> f32 {
-        if !matches!(g.beside, Surface::Grass | Surface::Rock) || g.beside == Surface::Rock && g.height < 0.5 {
+        if !matches!(g.beside, Surface::Grass | Surface::Rock) || g.beside == Surface::Rock && g.height < 0.5 || self.crust(x, z).abs() > 0.3 {
             return 0.0;
         }
         let here = self.habitat(x, z);
@@ -63,7 +63,23 @@ impl World {
             Surface::Rock => Surface::Grass,
             other => other,
         };
-        self.surface_colour(x, z, g, ground)
+        let c = self.surface_colour(x, z, g, ground);
+        let crust = self.crust(x, z);
+        if crust == 0.0 {
+            return c;
+        }
+        let tone = if crust > 0.0 {
+            // So dark that `soil.wgsl` knows the rock on it for lava. Where
+            // there is a pocket of soil there is moss.
+            let moss = 1.0 - smoothstep(0.25, 0.6, g.stone);
+            [mix(0.095, 0.36, moss), mix(0.093, 0.385, moss), mix(0.1, 0.2, moss)]
+        } else {
+            // Rust red where the fire was hottest, and black lower down.
+            let hot = (0.35 + 0.35 * fbm(x / 34.0, z / 34.0, 3, self.seed ^ 38) + 0.011 * (g.height - 75.0)).clamp(0.0, 1.0);
+            [mix(0.19, 0.36, hot), mix(0.165, 0.205, hot), mix(0.16, 0.155, hot)]
+        };
+        let share = smoothstep(0.1, 0.6, crust.abs());
+        std::array::from_fn(|i| mix(c[i], tone[i], share))
     }
 
     fn surface_colour(&self, x: f32, z: f32, g: &Ground, surface: Surface) -> [f32; 3] {
@@ -103,7 +119,7 @@ impl World {
                 [v, v - 0.005, v + 0.01]
             }
             Surface::Rock => {
-                let v = 0.28 + 0.05 * n1 + 0.04 * n2 + 0.04 * grain;
+                let v = mix(0.28, 0.12, smoothstep(0.1, 0.6, self.crust(x, z))) + 0.05 * n1 + 0.04 * n2 + 0.04 * grain;
                 [v + 0.025, v + 0.005, v - 0.02]
             }
             Surface::Snow => [0.93, 0.95, 0.97],

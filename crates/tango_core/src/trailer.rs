@@ -69,6 +69,8 @@ const MINDS: f32 = 2.5;
 /// rover has pulled it straight. Pushing all the while, it would shove the
 /// rover's tail round and keep the two of them going in a circle, radians.
 const STRAY: f32 = 0.09;
+/// and how much further than that it may be at a crawl.
+const CRAWLS: f32 = 0.3;
 const DRAGS: f32 = 0.5;
 /// And its front pair turns in after the rover by this much more for every radian of it.
 const COMES_IN: f32 = 1.2;
@@ -259,8 +261,11 @@ impl Trailer {
     /// How much of the pedal it takes up. Behind on a bend it pushes for all it is
     /// worth, and once it has swung out past that it trails.
     fn pushes(&self, rover: &Rover, pedal: f32, stray: f32) -> f32 {
-        let least = if rover.speed() > 1.5 { -DRAGS } else { 0.0 };
-        pedal * (1.5 - stray.abs() / STRAY).clamp(least, 1.0)
+        // At a crawl it has nothing to swing with, and a rover light on its front
+        // wheels gets nowhere, and no straighter, without it.
+        let crawl = ((3.0 - rover.speed()) / 1.5).clamp(0.0, 1.0);
+        let least = -DRAGS * (1.0 - crawl);
+        pedal * (1.5 - stray.abs() / (STRAY + CRAWLS * crawl)).clamp(least, 1.0)
     }
 
     /// What the rover does with the driver's hands on it. Going back, the wheel

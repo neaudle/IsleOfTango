@@ -94,8 +94,17 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     ground = mix(ground, paint(236.0, 222.0, 182.0), 1.0 - smoothstep(1.6, 2.8, h));
     // What the tide has only lent is darker, and wet.
     ground = mix(ground, paint(205.0, 188.0, 148.0), 1.0 - smoothstep(-0.1, 0.1, h));
+    // Young lava is dark and stippled, right down to the sea.
+    let lava = smoothstep(0.3, 0.6, min(stuff.g, stuff.b));
+    if lava > 0.0 {
+        let cell = p / 11.0 + vec2<f32>(0.5 * floor(p.y / 11.0), 0.0);
+        let spot = clamp((1.7 - length(fract(cell) - 0.5) * 11.0) / metres + 0.5, 0.0, 1.0);
+        let seen = 1.0 - smoothstep(1.6, 3.0, metres);
+        ground = mix(ground, paint(152.0, 143.0, 141.0), lava * 0.9);
+        ground = mix(ground, paint(96.0, 86.0, 88.0), lava * spot * seen * 0.7);
+    }
     // Bog is ruled with short blue strokes.
-    if stuff.b > 0.01 {
+    if stuff.b > 0.01 && lava <= 0.0 {
         let row = floor(p.y / 9.0);
         let dash = 1.0 - smoothstep(0.30, 0.36, abs(fract(p.x / 26.0 + row * 0.37) - 0.5));
         let line = clamp(1.4 - abs(fract(p.y / 9.0) - 0.5) * 9.0 / metres, 0.0, 1.0);

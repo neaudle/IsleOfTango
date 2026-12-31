@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 pub mod cover;
 pub mod halls;
 mod landform;
+mod lava;
 mod near;
 pub mod paving;
 pub mod plots;
@@ -27,6 +28,7 @@ pub mod river;
 mod tint;
 
 pub use landform::{Bump, Crater, Hillside, Lake, Vale};
+pub use lava::{Cinders, Flow};
 
 /// World extent in metres. X runs east, Z runs south, Y is up.
 pub const WORLD_W: f32 = 4096.0;
@@ -408,6 +410,9 @@ pub struct Layout {
     pub craters: Vec<Crater>,
     pub vales: Vec<Vale>,
     pub lakes: Vec<Lake>,
+    /// What came down over all that since.
+    pub flows: Vec<Flow>,
+    pub cinders: Vec<Cinders>,
     /// One river, from its spring to the sea.
     pub river: Vec<river::Bend>,
     /// Kept and drained ground round a settlement: centre, radius.
@@ -442,6 +447,8 @@ pub struct World {
     pub seed: u32,
     base: Arc<Vec<f32>>,
     slope: Arc<Vec<f32>>,
+    /// What the youngest ground is made of (`lava::cover`).
+    crust: Arc<Vec<f32>>,
     /// Where water gathers and the wind is kept off (see `habitat`).
     cover: Arc<cover::Cover>,
     pub roads: Vec<Road>,
@@ -481,6 +488,7 @@ impl World {
 
     pub fn build(seed: u32, layout: Layout) -> World {
         let mut base = landform::raise(&layout, seed);
+        let crust = lava::cover(&mut base, &layout.flows, &layout.cinders, seed);
         for hill in &layout.hills {
             let (from, to) = ((hill.centre - hill.foot).max(Vec2::ZERO) / CELL, (hill.centre + hill.foot) / CELL);
             for iz in from.y as usize..=(to.y as usize + 1).min(GD - 1) {
@@ -496,6 +504,7 @@ impl World {
             seed,
             slope: Arc::default(),
             base: Arc::new(base),
+            crust: Arc::new(crust),
             cover: Arc::default(),
             roads: Vec::new(),
             net: OnceLock::new(),
@@ -565,6 +574,7 @@ impl World {
             seed: 0,
             base: Arc::default(),
             slope: Arc::default(),
+            crust: Arc::default(),
             cover: Arc::default(),
             roads: Vec::new(),
             net: OnceLock::new(),
@@ -634,6 +644,17 @@ impl World {
         self.dry.iter().any(|(c, r)| c.distance(p) < *r)
     }
 
+    /// How much young lava there is here, 0..1, or below nothing how much is cinders.
+    pub fn crust(&self, x: f32, z: f32) -> f32 {
+        if self.crust.is_empty() {
+            return 0.0;
+        }
+        let (gx, gz) = ((x / CELL).clamp(0.0, GW as f32 - 1.001), (z / CELL).clamp(0.0, GD as f32 - 1.001));
+        let k = gz as usize * GW + gx as usize;
+        let (a, b, c, d) = (self.crust[k], self.crust[k + 1], self.crust[k + GW], self.crust[k + GW + 1]);
+        mix(mix(a, b, gx.fract()), mix(c, d, gx.fract()), gz.fract())
+    }
+
     pub fn slope_at(&self, x: f32, z: f32) -> f32 {
         let gx = (x / CELL).clamp(0.0, (GW - 2) as f32);
         let gz = (z / CELL).clamp(0.0, (GD - 2) as f32);
@@ -694,7 +715,7 @@ impl World {
             h[start..].fill(deck);
         }
         let pts: Vec<Vec3> = flat.iter().zip(&h).map(|(p, h)| Vec3::new(p.x, *h, p.y)).collect();
-        landform::meet(&mut Arc::make_mut(&mut self.base)[..], &pts);
+        landform::meet(&mut Arc::make_mut(&mut self.base)[..], &pts, &self.lakes);
         let road = self.roads.len() as u16;
         Arc::make_mut(&mut self.road_hash).lay(road, &pts, plan.half_width + BANK, LEGS);
         self.net = OnceLock::new();
@@ -985,6 +1006,13 @@ impl World {
             return Surface::Sand;
         }
         let slope = self.slope_at(x, z);
+        let crust = self.crust(x, z);
+        if crust > 0.4 && self.stone(x, z, core) > 0.5 {
+            return Surface::Rock;
+        }
+        if crust < -0.5 && h > 2.0 {
+            return Surface::Gravel;
+        }
         if h < 2.3 + n * 0.9 {
             return if h < 0.5 && blend < 0.4 && self.skerry(x, z, h) > 0.5 { Surface::Rock } else { Surface::Sand };
         }
@@ -995,7 +1023,7 @@ impl World {
             return Surface::Snow;
         }
         // Road shoulders are drained; the bogs start beyond them.
-        if blend == 0.0 && slope < 0.14 && h > 2.4 && h < 185.0 && !self.settled(Vec2::new(x, z)) && self.bog_of(x, z, h, slope) > 0.5 {
+        if blend == 0.0 && crust == 0.0 && slope < 0.14 && h > 2.4 && h < 185.0 && !self.settled(Vec2::new(x, z)) && self.bog_of(x, z, h, slope) > 0.5 {
             return Surface::Mud;
         }
         if on_road && let Some(trodden) = self.path_here(x, z) {
@@ -1014,6 +1042,18 @@ impl World {
     fn stone_of(&self, x: f32, z: f32, core: &Core) -> f32 {
         let slope = self.slope_at(x, z);
         let n = noise(x / 23.0, z / 23.0, self.seed ^ 31);
+        let crust = self.crust(x, z);
+        if crust > 0.0 {
+            // Bare but for pockets that dust and seed have blown into.
+            let pocket = 0.55 * smoothstep(0.24, 0.5, fbm(x / 15.0, z / 15.0, 3, self.seed ^ 37));
+            let lava = smoothstep(0.3, 0.6, crust + 0.25 * n) * (1.0 - pocket) * (1.0 - smoothstep(0.6, 0.95, core.blend));
+            if lava > 0.0 {
+                return lava;
+            }
+        }
+        if crust < -0.5 {
+            return 0.0;
+        }
         let cliff = smoothstep(-0.05, 0.05, slope - 0.78 - n * 0.14);
         if cliff >= 1.0 || slope < 0.16 && core.h < 110.0 || core.blend > 0.35 || core.h < 3.5 {
             return cliff;
@@ -1054,6 +1094,11 @@ impl World {
             let stone = self.stone(x, z, core);
             if stone > 0.0 {
                 d += stone * (0.07 + 0.05 * smoothstep(-0.1, 0.1, noise(x / 2.3, z / 1.6, s ^ 49)));
+                // Lava set in lumps and ropes, a wheel high at the worst.
+                let crust = self.crust(x, z);
+                if crust > 0.0 {
+                    d += stone * crust * (1.0 - blend).powi(2) * (0.15 * noise(x / 2.9, z / 2.9, s ^ 50) + 0.05 * noise(x / 0.9, z / 1.5, s ^ 60));
+                }
             }
         }
         // (While the roads are still being laid none of them has aged.)
@@ -1134,7 +1179,7 @@ impl World {
         };
         let stone = match beside {
             // The same rock whether or not the sea is over it just now.
-            _ if core.h < 0.5 => self.skerry(x, z, core.h) * (1.0 - smoothstep(0.3, 0.4, core.blend)),
+            _ if core.h < 0.5 && self.crust(x, z) <= 0.0 => self.skerry(x, z, core.h) * (1.0 - smoothstep(0.3, 0.4, core.blend)),
             Surface::Rock | Surface::Grass => self.stone(x, z, &core),
             _ => 0.0,
         };

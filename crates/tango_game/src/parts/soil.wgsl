@@ -62,6 +62,7 @@ const TAR: vec3<f32> = vec3<f32>(0.040, 0.041, 0.045);
 const BLEACHED: vec3<f32> = vec3<f32>(0.086, 0.083, 0.078);
 const PAINT: vec3<f32> = vec3<f32>(0.42, 0.40, 0.34);
 const ROCK: vec3<f32> = vec3<f32>(0.060, 0.049, 0.038);
+const LAVA: vec3<f32> = vec3<f32>(0.0165, 0.0160, 0.0175);
 const LICHEN: vec3<f32> = vec3<f32>(0.135, 0.128, 0.088);
 
 // Where on the nearest road of one kind a point is.
@@ -212,9 +213,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     if stone > 0.02 {
         let soft = 0.06 + 0.25 * smoothstep(0.05, 1.5, span);
         let share = smoothstep(0.5 - soft, 0.5 + soft, stone + ((a.a - a.r) * 0.35 + (b.a - 0.5) * 0.5) * (1.0 - abs(2.0 * stone - 1.0)));
-        var c = ROCK * (0.7 + 0.75 * slow);
-        c = mix(c, LICHEN, 0.55 * smoothstep(0.56, 0.72, b.a + (a.a - 0.5) * 0.3));
-        c = mix(c, land * 0.75,0.6 * smoothstep(0.55, 0.7, b.r + (a.r - 0.5) * 0.4) * smoothstep(0.8, 0.95, pbr_input.N.y));
+        // `World::under` is next to black where it is lava and nowhere else.
+        let young = 1.0 - smoothstep(0.009, 0.017, pbr_input.material.base_color.g);
+        var c = mix(ROCK, LAVA, young) * (0.7 + 0.75 * slow);
+        c = mix(c, LICHEN, (0.55 - 0.4 * young) * smoothstep(0.56, 0.72, b.a + (a.a - 0.5) * 0.3));
+        c = mix(c, mix(land * 0.75, vec3<f32>(0.075, 0.085, 0.04), young), 0.6 * smoothstep(0.55, 0.7, b.r + (a.r - 0.5) * 0.4) * smoothstep(0.8, 0.95, pbr_input.N.y));
         m = lay(m, share, c, vec4<f32>(0.0, 0.0, 0.0, 1.0));
     }
 

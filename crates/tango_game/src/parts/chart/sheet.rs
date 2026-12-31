@@ -87,7 +87,7 @@ fn wade(world: &World, x: f32, z: f32) -> f32 {
 }
 
 /// How much wood, bare rock and bog there is, a cell to a point, and how deep
-/// the lakes are: half is the shore.
+/// the lakes are: half is the shore. Rock and bog in one place is lava.
 fn cover(world: &World) -> Vec<u8> {
     let side = SIDE - 1;
     let mut data = vec![0u8; side * side * 4];
@@ -100,7 +100,10 @@ fn cover(world: &World) -> Vec<u8> {
                     if world.landform(x, z) > 0.0 {
                         let here = world.habitat(x, z);
                         let stone = world.ground(x, z).stone;
-                        out.copy_from_slice(&[here.wood, stone, here.bog, 0.5 + wade(world, x, z) / 8.0].map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8));
+                        // Bare rock is never bog, so the two together stand for young lava.
+                        let lava = ((world.crust(x, z) - 0.3) * 4.0).clamp(0.0, 1.0);
+                        let (stone, bog) = (stone.max(lava), (here.bog * (1.0 - stone)).max(lava));
+                        out.copy_from_slice(&[here.wood * (1.0 - lava), stone, bog, 0.5 + wade(world, x, z) / 8.0].map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8));
                     }
                 }
             });

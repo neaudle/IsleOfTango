@@ -12,11 +12,13 @@
 //! West along the bay is the Lamp, an island at high water (`lamp`). East
 //! along it, over a broken bridge, is the Nab (`nab`). Behind the eastern peak
 //! the sea comes in at the Hush (`hush`), on the long way round to the far shore.
+//! Round the back of the volcano is the broken road across the lava (`lee`).
 
 mod growth;
 mod hush;
 mod households;
 pub mod lamp;
+pub mod lee;
 mod lots;
 pub mod nab;
 mod residents;
@@ -133,6 +135,8 @@ pub fn layout() -> Layout {
         .chain(spill::lakes())
         .chain(hush::lakes())
         .collect(),
+        flows: Vec::new(),
+        cinders: Vec::new(),
         river: spill::river(),
         bumps: bumps.into_iter().chain(lamp::bumps()).chain(hush::bumps()).collect(),
         roads: roads().into_iter().chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).chain(whaleback::roads()).chain(hush::roads()).collect(),
@@ -140,6 +144,7 @@ pub fn layout() -> Layout {
         kept: vec![(VILLAGE, 190.0), (FAR_HOUSE, 30.0), lamp::KEPT],
     };
     west::connect(&mut layout);
+    lee::connect(&mut layout);
     layout
 }
 
@@ -515,6 +520,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .into_iter()
     .chain(spill::SEATS)
     .chain(hush::SEATS)
+    .chain(lee::SEATS)
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -593,6 +599,12 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2146.0, 2770.0, &[spill::SPILL_POOL, "Saltgrass Depot", lamp::LAMP]),
         // Where the Hook Road leaves for the west, and both ends of the Brow Track.
         (2047.0, 2997.0, &[west::HOOK, lamp::LAMP, "Saltgrass Depot"]),
+        // Up the west side: off the Brow Track, at Long Bight, at the foot of the
+        // Clinker, and at the far end of the Back Road.
+        (1363.0, 2717.0, &[lee::LONG_BIGHT, lee::WINDY_HEAD, west::BROW, west::HOOK]),
+        (1399.0, 1898.0, &[spill::THE_WARM, lee::CLINKER_COVE, lee::WINDY_HEAD]),
+        (1436.0, 1143.0, &[lee::CLINKER, lee::CLINKER_COVE, lee::LONG_BIGHT]),
+        (2951.0, 901.0, &[lee::SLIP, KETTLE_LAKE]),
         (2102.0, 2636.0, &[west::BROW, spill::SPILL_POOL, "Saltgrass Depot"]),
         (1408.0, 2821.0, &[west::HOOK, lamp::LAMP, west::BROW]),
     ];
