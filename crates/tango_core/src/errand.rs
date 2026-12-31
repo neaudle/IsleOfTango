@@ -10,7 +10,7 @@
 use crate::cargo::Item;
 use crate::game::Game;
 use crate::people::{Chore, Doing, Put, Resident};
-use glam::{Vec3, Vec3Swizzles};
+use glam::Vec3;
 
 /// With nothing else to go out for, and no reason not to.
 pub(crate) fn idle(p: &Resident) -> bool {
@@ -19,10 +19,7 @@ pub(crate) fn idle(p: &Resident) -> bool {
 
 /// Somebody who has not got on with it for this long has let it go, s.
 const PATIENCE: f32 = 40.0;
-/// And nobody tries longer than this to get their hands on one, near by and a
-/// walk away, s. Near by, every metre there is to go allows them some more.
-const FIDDLY: f32 = 60.0;
-const METRE: f32 = 1.5;
+/// And nobody tries longer than this to get their hands on one, s.
 const LOST: f32 = 420.0;
 
 #[derive(Clone, Copy, Debug)]
@@ -31,8 +28,6 @@ pub struct Errand {
     pub who: usize,
     pub item: usize,
     pub to: Put,
-    /// They had to go and get it.
-    pub far: bool,
     /// Seconds they have been doing something else, and seconds they have been
     /// after it without having it.
     idle: f32,
@@ -40,12 +35,12 @@ pub struct Errand {
 }
 
 impl Errand {
-    pub fn new(who: usize, item: usize, to: Put, far: bool) -> Errand {
-        Errand { who, item, to, far, idle: 0.0, after: 0.0 }
+    pub fn new(who: usize, item: usize, to: Put) -> Errand {
+        Errand { who, item, to, idle: 0.0, after: 0.0 }
     }
 
     pub fn chore(&self) -> Chore {
-        Chore { who: self.who, item: self.item, to: self.to, far: self.far }
+        Chore { who: self.who, item: self.item, to: self.to }
     }
 }
 
@@ -72,7 +67,7 @@ impl Errands {
                 return e.idle < PATIENCE;
             }
             e.after += dt;
-            let beaten = e.after > if e.far { LOST } else { FIDDLY + METRE * p.at().distance(it.pos.xz()) };
+            let beaten = e.after > LOST;
             if beaten || e.idle >= PATIENCE && p.after() == Some(e.item) {
                 wedged.push((e.item, it.pos));
             }

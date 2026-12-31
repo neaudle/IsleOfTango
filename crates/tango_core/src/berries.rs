@@ -411,7 +411,7 @@ impl Game {
     /// The basket goes there, whether it is in their hands or has to be picked up first.
     fn basket_to(&mut self, t: &Trip, to: Put) {
         self.berries.errands.all.retain(|e| e.item != t.basket);
-        let errand = Errand::new(t.who, t.basket, to, true);
+        let errand = Errand::new(t.who, t.basket, to);
         let p = &mut self.people[t.who];
         if p.carrying == Some(t.basket) {
             p.see_to(errand.chore());
@@ -672,7 +672,7 @@ impl Game {
             }
             if let Some(k) = by_door(at) {
                 if let Some(who) = self.spare_hands(&errands, kitchens[k].house, |p| !p.sheltering || aboard) {
-                    errands.all.push(Errand::new(who, b.item, kitchens[k].into, true));
+                    errands.all.push(Errand::new(who, b.item, kitchens[k].into));
                 }
             } else if b.left.is_some_and(|t| self.clock - t > GULLS) && self.rover.pos.xz().distance(at) > 30.0 {
                 // Somebody comes across it in the end, and the gulls have had the rest.

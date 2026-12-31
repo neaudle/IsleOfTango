@@ -78,7 +78,7 @@ fn with_nobody_in_they_wait_a_while_and_go_home_again() {
         // A long way off, with all the way home still to walk.
         p.stand_at(&world, Vec2::new(2700.0, 2300.0));
     }
-    let own = tale(&game, a, Deed::Caught);
+    let own = tale(&game, a, Deed::Blown);
     assert!(game.go_calling(a, b, own));
     until(&mut game, 60.0, "waiting", |g| g.calls.by(a).is_some_and(|c| c.stage == Stage::Waiting));
     until(&mut game, 14.0, "given up", |g| g.calls.by(a).is_none());

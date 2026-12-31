@@ -20,16 +20,13 @@ pub struct Put {
     pub fix: f32,
 }
 
-/// A thing somebody moves as part of their own day whenever it is within
-/// their reach: off a rack and onto a shelf.
+/// A thing somebody goes for, wherever it is, and where they put it.
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Chore {
     pub who: usize,
     pub item: usize,
     pub to: Put,
-    /// Worth going any distance for: down to the shore and back.
-    pub far: bool,
 }
 
 /// How far off they have eyes for what they are after, m.
@@ -53,30 +50,18 @@ fn riding(item: usize, a: &Around) -> bool {
 }
 
 /// Would they go and pick this up right now?
-fn within_reach(p: &Resident, item: usize, a: &Around, range: f32) -> bool {
+fn within_reach(item: usize, a: &Around) -> bool {
     let it = &a.items[item];
     !it.carried
-        && (range == f32::MAX || it.pos.xz().distance(p.at()) < range && (it.pos.y - p.pos.y).abs() < 2.5)
         && it.pos.y > 0.0
         // On the rack it is as still as the rover is. Somebody leaning over a
         // parked one rattles what is on it, and must not be put off by that.
         && if riding(item, a) { a.rover.vel.length() < 0.35 } else { it.vel.length() < 0.35 }
 }
 
-/// How far somebody goes for a thing of theirs that is lying about, and for
-/// one they can see has just been driven up to them, m.
-const RANGE: f32 = 14.0;
-const BROUGHT: f32 = 24.0;
-/// Once they have set out they go this much further before they give it up.
-const FOLLOW: f32 = 4.0;
-
-fn range(c: &Chore, a: &Around) -> f32 {
-    if c.far { f32::MAX } else if riding(c.item, a) { BROUGHT } else { RANGE }
-}
-
-/// Something of theirs near enough to go and get.
-pub(super) fn in_reach(p: &Resident, me: usize, a: &Around) -> Option<Chore> {
-    a.chores.iter().copied().find(|c| c.who == me && within_reach(p, c.item, a, range(c, a)))
+/// Something of theirs to go and get.
+pub(super) fn in_reach(me: usize, a: &Around) -> Option<Chore> {
+    a.chores.iter().copied().find(|c| c.who == me && within_reach(c.item, a))
 }
 
 impl Resident {
@@ -123,7 +108,7 @@ pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
 
 fn fetch(p: &mut Resident, a: &Around, dt: f32) {
     match p.job {
-        Some(Chore { item, far, .. }) if within_reach(p, item, a, if far { f32::MAX } else { range(&p.job.unwrap(), a) + FOLLOW }) => {
+        Some(Chore { item, .. }) if within_reach(item, a) => {
             let at = a.items[item].pos.xz();
             // They have seen it, and have eyes for nothing else.
             if at.distance(p.at()) < SIGHT {

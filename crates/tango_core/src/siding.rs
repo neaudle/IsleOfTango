@@ -521,7 +521,7 @@ impl Game {
                 };
                 let Some(item) = (0..self.items.len()).filter(lies).min_by(|a, b| off(a).total_cmp(&off(b))) else { continue };
                 if let Some(who) = self.spare_hands(&errands, bay.house, |p| p.at().distance(bay.put.stand) < 60.0) {
-                    errands.all.push(Errand::new(who, item, bay.put, true));
+                    errands.all.push(Errand::new(who, item, bay.put));
                 }
             }
         }

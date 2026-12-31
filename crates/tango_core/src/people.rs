@@ -535,11 +535,11 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         // Something of theirs is coming down the road on the rover.
         let coming = near < 24.0 && level && carry::aboard(i, &a);
         // That, or a job that will not wait, is worth getting wet for.
-        p.called_out = coming || p.job.is_some() || a.chores.iter().any(|c| c.who == i) || (p.sheltering && carry::in_reach(p, i, &a).is_some());
+        p.called_out = coming || p.job.is_some() || a.chores.iter().any(|c| c.who == i);
         if p.doing == Doing::Indoors {
             // Out of sight, and nobody's business but theirs.
             (p.gaze, p.talk) = (None, None);
-            let leaving = p.wanted() != Target::Home || a.chores.iter().any(|c| c.who == i && c.far);
+            let leaving = p.wanted() != Target::Home || a.chores.iter().any(|c| c.who == i);
             if leaving {
                 p.come_out(a.world);
             }
@@ -651,7 +651,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 } else if p.chase.is_some() {
                     chase::resume(p);
                     0.0
-                } else if let Some(job) = carry::in_reach(p, i, &a) {
+                } else if let Some(job) = carry::in_reach(i, &a) {
                     // Up from the work, if they were at any.
                     if let Doing::At(_) = p.doing {
                         p.speed = 0.0;

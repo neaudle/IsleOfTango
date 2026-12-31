@@ -271,6 +271,17 @@ impl Game {
         it.kind == ItemKind::Fish && it.carried && it.pos == ADRIFT
     }
 
+    /// The next one to bite: any in the sea, or else one that has been left lying
+    /// about where nobody is. The gulls have had that.
+    fn next_fish(&self) -> Option<usize> {
+        let left = |i: &usize| {
+            let it = &self.items[*i];
+            let seen = it.pos.distance(self.rover.pos) < 60.0 || self.people.iter().any(|p| p.outdoors() && p.pos.distance(it.pos) < 60.0);
+            it.kind == ItemKind::Fish && !it.carried && it.asleep && !seen && !self.aboard(*i) && !self.supper.errands.spoken(*i)
+        };
+        self.items.iter().position(Self::uncaught).or_else(|| (0..self.items.len()).find(left))
+    }
+
     /// A fish that has gone back in the water is another to catch. Anything whose
     /// sums have come out wrong is stood by the depot, where somebody will find it.
     pub(crate) fn lose_the_sunk(&mut self, dt: f32) {
@@ -329,7 +340,7 @@ impl Game {
             if let Some(i) = rod.item.take() {
                 self.items[i].carried = false;
                 self.items[i].wake();
-                self.supper.ashore(i, p.house, self.clock);
+                self.supper.landed(who, i);
             }
             rod.bend = 0.0;
             rod.turn(Stage::Slung);
@@ -370,7 +381,7 @@ impl Game {
                 } else {
                     rod.until -= STEP * biting(self.clock);
                 }
-                if rod.until <= 0.0 && self.items.iter().any(Self::uncaught) {
+                if rod.until <= 0.0 && self.next_fish().is_some() {
                     let size = self.luck(who, rod, 3);
                     rod.kg = SPRAT + (WHOPPER - SPRAT) * size.powf(2.6);
                     // When it gets off, if it does.
@@ -390,10 +401,9 @@ impl Game {
                 };
                 let k = (rod.t / SWING).min(1.0);
                 let half = self.items[i].half;
-                // Down beside them, clear of their feet and of the last one.
+                // Down beside them, clear of their feet.
                 let right = p.forward().cross(Vec3::Y);
-                let nth = self.supper.lying(p.house) as f32;
-                let bank = p.pos + right * (0.75 + 0.34 * nth) - p.forward() * 0.1;
+                let bank = p.pos + right * 0.75 - p.forward() * 0.1;
                 let lies = Item::on_ground(ItemKind::Fish, &self.world, bank.x, bank.z, p.heading + 0.3);
                 let to = if boating { p.pos + p.forward() * 0.5 } else { lies.pos + lies.rot * Vec3::Y * (half.y - lies.half.y) };
                 let slap = (rod.t * 17.0).sin() * (1.0 - k);
@@ -417,8 +427,7 @@ impl Game {
                     it.carried = false;
                     rod.item = None;
                     rod.turn(Stage::Slung);
-                    let house = p.house;
-                    self.supper.ashore(i, house, self.clock);
+                    self.supper.landed(who, i);
                     turn_to(&mut self.people[who], Doing::At(Act::Fish));
                 }
             }
@@ -470,13 +479,14 @@ impl Game {
             return;
         }
         if rod.tired >= 1.0 && (far < IN || depth <= shy) {
-            let Some(i) = self.items.iter().position(Self::uncaught) else {
+            let Some(i) = self.next_fish() else {
                 rod.turn(Stage::Lost);
                 return;
             };
             let it = &mut self.items[i];
             (it.half, it.mass) = (sized(rod.kg), rod.kg);
             it.stand(rod.end, Quat::IDENTITY);
+            it.carried = true;
             it.favour = 0.0;
             rod.item = Some(i);
             rod.turn(Stage::Landing);

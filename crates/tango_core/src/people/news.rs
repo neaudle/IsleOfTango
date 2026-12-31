@@ -60,7 +60,7 @@ impl Deed {
 
     /// Only worth hearing from whoever did it.
     pub(crate) fn small(self) -> bool {
-        matches!(self, Deed::Brought | Deed::Celebrated)
+        matches!(self, Deed::Brought | Deed::Celebrated | Deed::Caught | Deed::Lost)
     }
 
     /// Anybody who hears of it would want to know how they are.

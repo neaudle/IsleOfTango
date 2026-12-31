@@ -286,9 +286,6 @@ impl Game {
             it.pos = above(&self.world, was.pos + Vec3::Y * risen, was.half.min_element());
         }
         self.items[i] = it;
-        if was.kind == ItemKind::Fish {
-            self.supper.ashore(i, None, self.clock);
-        }
     }
 
     /// One part in each place on the rover. `own` is what it comes with now, which may not be

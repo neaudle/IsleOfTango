@@ -29,7 +29,7 @@ fn main() {
         let (p, b) = (&g.people[who], &g.boats.all[0]);
         let now = format!("{:?} after {:?} shift {:?} {:?} {:?}", p.doing, p.after(), b.shift.map(|s| s.who), b.crew.map(|c| c.leg), b.boards);
         if now != last || s % 20 == 0 {
-            println!("{s:4} {} {now} paint {:.2} trips {} catch {}", p.at(), b.paint, b.trips, b.catch.len());
+            println!("{s:4} {} {now} paint {:.2} trips {} catch {}", p.at(), b.paint, b.trips, b.catch.is_some());
         }
         last = now;
     }

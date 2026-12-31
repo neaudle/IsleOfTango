@@ -137,8 +137,8 @@ light and dry. Put any board down near the hole, or park right by it with one on
 By the Jetty a boat lies upside down with three boards gone from its bottom. It is Eskil's. Put boards down
 beside it, or park there with some on the rack, and see what comes of it.
 
-Chompy can pick up a fish somebody has landed. Left by any door, it is taken in there. Drive about
-near a float and nothing will bite there.
+Whoever lands a fish takes it straight home. Chompy can pick up one that is lying about. Left by any door, it is
+taken in there. Drive about near a float and nothing will bite there.
 
 ## Test
 

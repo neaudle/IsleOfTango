@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Fish, from the water to a door. When they are biting somebody takes a rod
-//! down (`fishing.rs`), and goes on until they have a few or have had enough.
-//! What was caught lies on the bank until somebody from that house carries it home.
+//! down (`fishing.rs`), and goes on until they have one or have had enough.
+//! Whoever caught it carries it home. Nobody else goes out for it.
 //!
 //! A fish is a fish. One that turns up by a door, on the rack of a rover or
 //! straight out of a claw, is taken in there, whoever caught it. Nobody counts
@@ -33,18 +33,15 @@ const LATE: f32 = 1370.0;
 const METRE: f32 = 0.42;
 /// A fish this near a door has been brought to it, m.
 const HERE: f32 = 8.0;
-/// How far anybody goes to fish, m from their house as the gull flies.
-const AFIELD: f32 = 320.0;
+/// How far anybody goes to fish, m from their house as the gull flies. Any further
+/// and more of the day goes on the road than on the water.
+const AFIELD: f32 = 150.0;
 /// Seconds between one person thinking of going and the next.
 const ASK: f32 = 4.0;
 /// Seconds before anybody who cannot get to a place gives up on it.
 const ASTRAY: f32 = 420.0;
-/// Left lying this long the gulls have it, island seconds.
-const GULLS: f64 = 14.0 * 3600.0;
 /// Near enough to somebody else fishing to pass the time of day, m.
 const COMPANY: f32 = 3.1;
-/// Nobody lands more than this many on one outing.
-const HANDS: usize = 3;
 
 /// A house with somebody in it, to take things in at.
 #[derive(Clone, Debug)]
@@ -81,23 +78,15 @@ pub struct Outing {
     /// Seconds on the way, and when they got there.
     walked: f32,
     since: Option<f64>,
-}
-
-/// A fish out of the water that nobody has got home yet.
-#[derive(Clone, Copy, Debug)]
-#[derive(serde::Serialize, serde::Deserialize)]
-struct Catch {
-    item: usize,
-    /// Whose it is.
-    house: Option<usize>,
-    when: f64,
+    /// What they have landed.
+    #[serde(default)]
+    fish: Option<usize>,
 }
 
 #[derive(Clone, Debug, Default)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Supper {
     pub out: Vec<Outing>,
-    caught: Vec<Catch>,
     pub(crate) errands: Errands,
     ask: f32,
     /// Which house went when.
@@ -139,15 +128,18 @@ impl Supper {
         self.out.iter().any(|o| o.who == who) || self.errands.busy(who)
     }
 
-    /// Landed, and lying there.
-    pub(crate) fn ashore(&mut self, item: usize, house: Option<usize>, when: f64) {
-        self.caught.retain(|c| c.item != item);
-        self.caught.push(Catch { item, house, when });
+    /// It is on the bank beside them.
+    pub(crate) fn landed(&mut self, who: usize, item: usize) {
+        if let Some(o) = self.out.iter_mut().find(|o| o.who == who) {
+            o.fish = Some(item);
+        }
     }
 
-    /// How many of this household's are lying there.
-    pub(crate) fn lying(&self, house: Option<usize>) -> usize {
-        self.caught.iter().filter(|c| c.house == house).count()
+    /// Home with it, on their own two feet.
+    pub(crate) fn carry_home(&mut self, who: usize, house: usize, item: usize) {
+        if let Some(k) = self.of(house) {
+            self.errands.all.push(Errand::new(who, item, self.kitchens[k].into));
+        }
     }
 }
 
@@ -157,7 +149,7 @@ impl Game {
         let kitchens = self.supper.kitchens.clone();
         self.take_in(&kitchens);
         self.see_to_outings(minute, dt);
-        self.fetch_fish(&kitchens, minute, dt);
+        self.meet_fish(&kitchens, dt);
         self.supper.ask -= dt;
         if self.supper.ask <= 0.0 {
             self.supper.ask = ASK;
@@ -185,7 +177,6 @@ impl Game {
         self.items[item].stand(ADRIFT, Quat::IDENTITY);
         self.items[item].carried = true;
         self.items[item].favour = 0.0;
-        self.supper.caught.retain(|c| c.item != item);
     }
 
     /// How everybody who is out is getting on.
@@ -209,55 +200,37 @@ impl Game {
             }
             // The last cast is always one more than they meant.
             let bored = o.since.is_some_and(|t| self.clock - t > PATIENCE) && p.rod.is_none_or(|r| r.casts > 0);
-            let enough = self.supper.lying(Some(o.house)) >= HANDS;
             let late = minute + METRE * o.at.distance(p.door) > LATE;
-            let on = still && !lost && !bored && !enough && !p.sheltering && !late;
+            let on = still && !lost && !bored && o.fish.is_none() && !p.sheltering && !late;
             if !on && still {
                 self.people[o.who].drawn = None;
+            }
+            if let Some(fish) = o.fish.filter(|_| !on) {
+                self.supper.carry_home(o.who, o.house, fish);
             }
             on
         });
         self.supper.out = out;
     }
 
-    /// Get what is on the bank home, and take in what has turned up at a door.
-    fn fetch_fish(&mut self, kitchens: &[Kitchen], minute: f32, dt: f32) {
+    /// Take in what has turned up at a door, whoever brought it.
+    fn meet_fish(&mut self, kitchens: &[Kitchen], dt: f32) {
         let mut errands = std::mem::take(&mut self.supper.errands);
-        // One that slid back in is anybody's again.
-        self.supper.caught.retain(|c| !Self::uncaught(&self.items[c.item]));
         let still = self.rover.vel.length() < 0.3;
-        let by_door = |at: Vec2| kitchens.iter().position(|k| k.door.distance(at) < HERE);
+        let by_door = |at: Vec2| (0..kitchens.len()).filter(|&k| kitchens[k].door.distance(at) < HERE).min_by(|&a, &b| kitchens[a].door.distance(at).total_cmp(&kitchens[b].door.distance(at)));
         errands.keep(&self.people, &self.items, dt, |e| self.aboard(e.item) && !(still && by_door(self.items[e.item].pos.xz()).is_some_and(|k| kitchens[k].into == e.to)));
         for i in 0..self.items.len() {
             let it = &self.items[i];
-            if it.kind != ItemKind::Fish || it.carried || errands.spoken(i) {
+            if it.kind != ItemKind::Fish || it.carried || errands.spoken(i) || self.aboard(i) && !still {
                 continue;
             }
-            let (at, aboard) = (it.pos.xz(), self.aboard(i));
-            let landed = self.supper.caught.iter().find(|c| c.item == i).copied();
-            if let Some(c) = landed.filter(|c| self.clock - c.when > GULLS)
-                && self.rover.pos.xz().distance(at) > 30.0
-            {
-                self.eaten(c.item);
+            // Somebody has only just landed it here.
+            if self.supper.out.iter().any(|o| o.fish == Some(i)) {
                 continue;
             }
-            if aboard && !still {
-                continue;
-            }
-            // Whoever's door it is at, before whoever caught it.
-            let nearest = (0..kitchens.len()).min_by(|&a, &b| kitchens[a].door.distance(at).total_cmp(&kitchens[b].door.distance(at)));
-            let brought = nearest.filter(|&k| kitchens[k].door.distance(at) < HERE);
-            let theirs = landed.and_then(|c| c.house).and_then(|h| self.supper.of(h)).filter(|_| !aboard);
-            let Some(k) = brought.or(theirs) else { continue };
-            // While they are still at it, it can lie there.
-            if brought.is_none() && self.supper.out.iter().any(|o| o.house == kitchens[k].house) {
-                continue;
-            }
-            // Left till last, it is left till morning.
-            let door = kitchens[k].door;
-            let time = |p: &Resident| LIGHT.start < minute && minute + METRE * (p.at().distance(at) + at.distance(door)) < LATE + 20.0;
-            if let Some(who) = self.spare_hands(&errands, kitchens[k].house, |p| !p.sheltering && (brought.is_some() || time(p) || p.at().distance(at) < 3.0)) {
-                errands.all.push(Errand::new(who, i, kitchens[k].into, true));
+            let Some(k) = by_door(it.pos.xz()) else { continue };
+            if let Some(who) = self.spare_hands(&errands, kitchens[k].house, |p| !p.sheltering) {
+                errands.all.push(Errand::new(who, i, kitchens[k].into));
             }
         }
         self.supper.errands = errands;
@@ -298,6 +271,6 @@ impl Game {
         self.people[who].drawn = Some(mark.spot());
         self.people[who].rod = Some(Rod::to(mark));
         self.supper.went.push((house, self.clock));
-        self.supper.out.push(Outing { who, house, at: mark.at, walked: 0.0, since: None });
+        self.supper.out.push(Outing { who, house, at: mark.at, walked: 0.0, since: None, fish: None });
     }
 }

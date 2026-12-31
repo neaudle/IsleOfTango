@@ -75,8 +75,6 @@ const REST: f64 = 1.2 * 3600.0;
 const AGAIN: f64 = 10.0 * 3600.0;
 /// Biting less well than this it is not worth it.
 const WORTH: f32 = 1.0;
-/// As many as they stop at.
-const ENOUGH: usize = 3;
 /// Seconds before anybody who cannot get to it gives up.
 const ASTRAY: f32 = 300.0;
 const ASK: f32 = 1.5;
@@ -159,8 +157,8 @@ pub struct Boat {
     pub oars: f32,
     pub crew: Option<Crew>,
     pub shift: Option<Shift>,
-    /// Fish in the bottom of it.
-    pub catch: Vec<usize>,
+    /// The fish in the bottom of it.
+    pub catch: Option<usize>,
     /// When anybody will next do anything about it, and when a board last went on.
     rests: f64,
     since: f64,
@@ -216,7 +214,7 @@ impl Boat {
             oars: 0.0,
             crew: None,
             shift: None,
-            catch: Vec::new(),
+            catch: None,
             rests: 0.0,
             since: 0.0,
             errands: Errands::default(),
@@ -409,7 +407,7 @@ impl Boats {
 
     /// Whether this is part of one, or in the bottom of one.
     pub fn has(&self, item: usize) -> bool {
-        self.all.iter().any(|b| b.boards.contains(&Some(item)) || b.catch.contains(&item))
+        self.all.iter().any(|b| b.boards.contains(&Some(item)) || b.catch == Some(item))
     }
 
     /// Whether they have a boat to fish from.
@@ -444,10 +442,10 @@ impl Game {
             self.items[i].stand(put.at, put.lie);
             self.items[i].carried = true;
         }
-        for (n, &i) in b.catch.iter().enumerate() {
+        if let Some(i) = b.catch {
             let half = self.items[i].half;
-            let at = b.at(Vec3::new(0.16 - 0.16 * n as f32, SOLE + half.y.min(half.x), 1.45));
-            self.items[i].stand(at, b.rot() * Quat::from_rotation_y(0.2 * n as f32 - 0.2));
+            let at = b.at(Vec3::new(0.16, SOLE + half.y.min(half.x), 1.45));
+            self.items[i].stand(at, b.rot() * Quat::from_rotation_y(-0.2));
             self.items[i].carried = true;
         }
     }
@@ -465,7 +463,7 @@ impl Game {
                 self.people[who].disembark();
             }
             (b.crew, b.shift) = (None, None);
-            for i in std::mem::take(&mut b.catch) {
+            if let Some(i) = b.catch.take() {
                 self.eaten(i);
             }
             b.stand(&self.world);
@@ -612,7 +610,7 @@ impl Game {
                 }
                 let busy = p.rod.is_some_and(|r| matches!(r.stage, Stage::Playing | Stage::Landing | Stage::Casting));
                 p.gaze = p.rod.filter(|r| r.stage != Stage::Slung).map(|r| r.end);
-                if !busy && (home || self.clock - since > PATIENCE || b.catch.len() >= ENOUGH) {
+                if !busy && (home || self.clock - since > PATIENCE || b.catch.is_some()) {
                     (p.rod, p.gaze) = (None, None);
                     c.leg = Leg::Back(false);
                 }
@@ -652,20 +650,22 @@ impl Game {
         }
     }
 
-    /// Up on its place again, and what they caught out on the ground beside it.
+    /// Up on its place again, and what they caught out on the ground beside it, to be taken home.
     fn home_with(&mut self, b: &mut Boat, who: usize) {
         b.stand(&self.world);
         self.people[who].disembark();
         (b.crew, b.rests) = (None, self.clock + AGAIN);
         b.trips += 1;
         let out = b.at_berth().out;
-        for (n, i) in std::mem::take(&mut b.catch).into_iter().enumerate() {
-            let at = b.at_berth().pad - out * (AHEAD + 0.1) + out.perp() * (0.7 + 0.36 * n as f32);
+        if let Some(i) = b.catch.take() {
+            let at = b.at_berth().pad - out * (AHEAD + 0.1) + out.perp() * 0.7;
             let lies = Item::on_ground(ItemKind::Fish, &self.world, at.x, at.y, 0.3);
             let up = lies.rot * Vec3::Y * (self.items[i].half.y - lies.half.y);
             self.items[i].stand(lies.pos + up, lies.rot);
             self.items[i].carried = false;
-            self.supper.ashore(i, b.house, self.clock);
+            if let Some(house) = b.house {
+                self.supper.carry_home(who, house, i);
+            }
         }
     }
 
@@ -729,7 +729,7 @@ impl Game {
             if let Some(item) = (0..self.items.len()).filter(lies).min_by(|a, b| gap(a).total_cmp(&gap(b)))
                 && let Some(who) = (0..self.people.len()).find(hands)
             {
-                b.errands.all.push(Errand::new(who, item, b.put(hole), true));
+                b.errands.all.push(Errand::new(who, item, b.put(hole)));
             }
         }
         self.boats.all[k] = b;
@@ -818,8 +818,8 @@ impl Game {
 
     /// What somebody has out of the water is over the side and in the boat with them, if they are in one.
     pub(crate) fn boat_takes(&mut self, who: usize, item: usize) -> bool {
-        let Some(b) = self.boats.all.iter_mut().find(|b| b.crew.is_some_and(|c| c.who == who)) else { return false };
-        b.catch.push(item);
+        let Some(b) = self.boats.all.iter_mut().find(|b| b.crew.is_some_and(|c| c.who == who) && b.catch.is_none()) else { return false };
+        b.catch = Some(item);
         true
     }
 }

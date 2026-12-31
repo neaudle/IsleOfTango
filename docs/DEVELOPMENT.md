@@ -212,7 +212,8 @@ before editing generated registrations.
   Still to do: beyond going to tell somebody (`calls.rs`) and to see a leap, people act on little of what they hear.
   Check with `cargo test -p tango_core news::`, and see who talks to whom with the `day` example.
 - [`calls.rs`](../crates/tango_core/src/calls.rs) is neighbours calling on one another. `reason` is the only place that
-  decides who goes: a friend or neighbour was hurt, or they have seen something a friend has not heard of. There is no hour for it,
+  decides who goes: a friend or neighbour was hurt, or they have seen something a friend has not heard of. Fish are for telling whoever they meet (`Deed::small`): most calls used to be
+  about one. There is no hour for it,
   no dice, and nobody goes without one. A new reason belongs there and has to come from what that person knows (`Known`).
   They walk over, knock, and whoever is in comes out on the step, because nothing is drawn indoors. Nobody
   in means a shrug and home again. They may turn out to have gone for nothing, and that is as it should be.
@@ -251,10 +252,12 @@ before editing generated registrations.
   them; nobody boasts of having been aboard.
 - [`supper.rs`](../crates/tango_core/src/supper.rs) is who goes fishing and where fish go. When they are biting
   (`fishing::biting`: a low sun or a tide on its way in) somebody from a house that has not been lately takes a rod to a
-  `Mark` by the water (`send_fishing`), sooner near somebody already fishing, and stays until they have a few, are bored or
-  it is late. What they land lies on the bank (`Catch`), and
-  somebody from that house fetches it as an ordinary `Errand`. A fish within 8 m of a door is taken in there whoever
+  `Mark` by the water (`send_fishing`), sooner near somebody already fishing, and stays until they have one, are bored or
+  it is late. Whoever landed it carries it home as an ordinary `Errand`, and nobody else goes out for it.
+  A fish within 8 m of a door is taken in there whoever
   brought it, and the rover is thanked. A `Kitchen` is only where a house takes things in.
+  They used to land three, and somebody else from the house walked out for each of them: fetching and carrying fish was 29% of all
+  the time anybody spent out of doors. Do not bring back a pile for others to clear. `AFIELD` is short for the same reason.
   There were larders here: every house ate through a number of kg, and nearly every grown-up who was out was out to fill it up.
   With them went slates by the doors that all asked for the same fish, a sticker from each house for bringing it, and
   evenings at a neighbour's that only the hungry got. Do not bring back a number that runs down to get people out, or a
@@ -266,7 +269,8 @@ before editing generated registrations.
   within hearing of the float. A fish in the sea is an `Item` that is `carried` at `ADRIFT` (`Game::uncaught`).
   There are 24 to go round, they are all sizes (use `half` and `mass`, not the kind's), and an eaten one goes back.
   Check with `cargo test -p tango_core supper::` and the `angling` example.
-  Still to do: nobody cooks or eats where they can be seen; children do not
+  Still to do: the rota is still there under it (`AGAIN`, `OUT`), so everybody fishes and nobody is known for it; an angler ought to
+  fish on while a rover takes the catch home for them; nobody cooks or eats where they can be seen; children do not
   fish, and somebody's first ought to be news; nobody notices a fish lying about that is not theirs; the rover has no line of
   its own.
 - [`berries.rs`](../crates/tango_core/src/berries.rs) is salmonberries. `island/brambles.rs` plants the thickets, `Berries::ripe`
