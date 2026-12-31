@@ -165,6 +165,17 @@ impl RoverSpec {
         (p.x - o.x).abs() < h.x + 0.05 && (p.z - o.z).abs() < h.z + 0.05 && p.y > 0.0 && p.y < h.y + 0.5
     }
 
+    /// Normal load per wheel of an empty runabout, N.
+    pub(crate) const STOCK_LOAD: f32 = 64.0;
+
+    /// Ground pressure relative to one stock tyre on an empty runabout.
+    /// For similar tyre deflection as a fraction of radius, the length of
+    /// the contact patch scales with radius. Impacts can only pack so far.
+    pub(crate) fn pressure(&self, load: f32) -> f32 {
+        const STOCK: f32 = RoverSpec::STOCK_LOAD / (0.065 * 0.14);
+        (load / (self.tyre_half * self.wheel_radius * STOCK)).clamp(0.0, 2.5)
+    }
+
     /// How well its tyres hold on this when it is dry, as a share of their load.
     pub fn holds(&self, on: Surface) -> f32 {
         on.grip() * if matches!(on, Surface::Asphalt | Surface::Deck) { self.grip } else { self.loose }

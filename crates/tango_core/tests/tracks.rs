@@ -6,6 +6,7 @@
 //! how it drives, and time takes it away again.
 
 use std::sync::Arc;
+use tango_core::cargo::{Item, ItemKind, rack_centre};
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::island;
@@ -56,6 +57,67 @@ fn wheels_leave_two_lines_and_nothing_on_a_hard_road() {
     drive(&mut road, 1.0, 3.0);
     let under = road.rover.pos.z + 1.0;
     assert!(road.world.marks.at(999.75, under) == 0.0 && road.world.marks.at(1000.25, under) == 0.0);
+}
+
+fn shod(surface: Surface, bush: bool) -> Game {
+    let mut game = bench(surface, 0.0);
+    if bush {
+        game.items.push(Item::on_ground(ItemKind::BushTyres, &game.world, 990.0, 990.0, 0.0));
+        game.fit(game.items.len() - 1);
+        drive(&mut game, 0.0, 1.0);
+    }
+    game
+}
+
+#[test]
+fn a_heavy_parcel_cuts_the_glide_short_in_sand_and_bush_tyres_give_some_back() {
+    let coast = |surface, laden, bush| {
+        let mut game = shod(surface, bush);
+        if laden {
+            let kind = ItemKind::StockSprings;
+            let pos = rack_centre(&game.rover) + game.rover.up() * (kind.build().0.y + 0.01);
+            let mut parcel = Item::at(kind, pos, game.rover.rot);
+            parcel.mass = 10.0;
+            game.items.push(parcel);
+            drive(&mut game, 0.0, 1.0);
+        }
+        let go = Controls { throttle: 0.5, ..Default::default() };
+        for _ in 0..600 {
+            if game.rover.speed() >= 3.0 {
+                break;
+            }
+            game.tick(&go, 1.0 / 60.0);
+        }
+        let speed = game.rover.speed();
+        assert!(speed >= 3.0);
+        drive(&mut game, 0.0, 0.8);
+        if laden {
+            assert!(game.on_rover(game.items.len() - 1));
+        }
+        speed - game.rover.speed()
+    };
+    let empty = coast(Surface::Sand, false, false);
+    let laden = coast(Surface::Sand, true, false);
+    let wide = coast(Surface::Sand, true, true);
+    assert!(laden > empty + 0.07 && laden > wide + 0.07, "speed lost: {empty}, {laden}, {wide}");
+    let road = coast(Surface::Asphalt, true, false);
+    assert!((road - coast(Surface::Asphalt, true, true)).abs() < 0.03);
+}
+
+#[test]
+fn wider_tyres_leave_a_shallower_track_at_a_crawl() {
+    let track = |bush| {
+        let mut game = shod(Surface::Mud, bush);
+        drive(&mut game, 0.16, 4.0);
+        let x = HERE.x + game.rover.spec.wheels[0].attach.x;
+        let z = HERE.y - 1.0;
+        assert!(game.rover.pos.z < z - 0.5);
+        game.world.ground(x, z).height
+    };
+    let stock = track(false);
+    let wide = track(true);
+
+    assert!(wide > stock + 0.004 && wide < 50.0);
 }
 
 #[test]

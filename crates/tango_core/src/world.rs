@@ -122,6 +122,12 @@ impl Surface {
             Surface::Snow | Surface::Water => (0.0, 0.0),
         }
     }
+    /// Where the tread has to push through loose material. Thin turf
+    /// and the submerged bed have firm support just underneath.
+    pub(crate) fn packs(self) -> bool {
+        matches!(self, Surface::Sand | Surface::Mud | Surface::Snow)
+    }
+
     /// How far a wheel sinks before it finds something firm, metres.
     pub fn sink(self) -> f32 {
         match self {
