@@ -152,6 +152,18 @@ pub fn checked_body(data: &[u8]) -> Result<&[u8], CheckError> {
     Ok(body)
 }
 
+/// Recover the shelf time without generating terrain when the view is lost.
+pub fn island_clock(data: &[u8]) -> Option<f64> {
+    #[derive(Deserialize)]
+    struct Time {
+        clock: f64,
+    }
+    #[derive(Deserialize)]
+    struct Whole(Time);
+    let (_, Whole(time)) = ron::de::from_bytes::<(serde::de::IgnoredAny, Whole)>(checked_body(data).ok()?).ok()?;
+    time.clock.is_finite().then_some(time.clock)
+}
+
 pub fn resume(data: &str) -> Result<Game, String> {
     reopen(data).map(|(game, _)| game)
 }
