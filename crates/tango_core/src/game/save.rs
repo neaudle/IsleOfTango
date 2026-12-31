@@ -130,7 +130,7 @@ macro_rules! checkpoint_fields {
 checkpoint_fields! {
     kickabouts, otters, leaps, tracks, umbrellas, canopy, lit, rover, arm, trailer,
     items, people, clock, atlas, body, chores, works_timer, lamplight, siding,
-    supper, berries, sitting, swing, asking, boats, makings, pasts, weather, sky, carry,
+    supper, sitting, swing, asking, boats, makings, pasts, weather, sky, carry,
     survey_timer, over, bogged,
     outings, wrack, paint,
 }
@@ -261,7 +261,6 @@ fn unchanged(body: &str, addresses: Addresses, game: &mut Game) -> Option<()> {
     if !remaining.0.is_empty() {
         return None;
     }
-    game.berries.see(&game.world, &people, &game.items, &game.supper.kitchens);
     // The parts are what is saved. What they come to is up to this build.
     game.rover.spec = RoverSpec::with(crate::rover::parts::fitted(&game.items).map(|(_, kind)| kind));
     game.see_what_is_laid();

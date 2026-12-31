@@ -5,7 +5,7 @@
 //! Where the salmonberries grow: out of the wind on a slope that water seeps
 //! down, clear of the trees. A dozen thickets are a walk from Saltgrass, and the
 //! rest are by the roads, one to a stretch of country, to be come upon.
-//! What becomes of the berries is `berries.rs`.
+//! Nobody picks them.
 
 use super::{VILLAGE, clear_of_things};
 use crate::noise::smoothstep;
@@ -70,7 +70,7 @@ pub(crate) fn brambles(world: &World) -> Vec<Obstacle> {
     out
 }
 
-/// Some bushes along the slope, with room between them to get in and pick.
+/// Some bushes along the slope, with room between them.
 fn thicket(world: &World, at: Vec2, number: u8) -> Vec<Obstacle> {
     let along = world.normal(at.x, at.y).xz().normalize_or(Vec2::X).perp();
     let r = |k: usize, salt: u32| world.scatter(at.x as i32 + k as i32 * 7, at.y as i32, 1620 + salt);
@@ -78,7 +78,7 @@ fn thicket(world: &World, at: Vec2, number: u8) -> Vec<Obstacle> {
     let bush = |(k, (x, z)): (usize, (f32, f32))| {
         let p = at + along * (x + 0.7 * r(k, 0)) + along.perp() * (z + 0.7 * r(k, 1));
         let g = world.ground(p.x, p.y);
-        // Nor does anybody pick them up to the ankles in a tarn that fills when it rains.
+        // Nor do they stand in a tarn that fills when it rains.
         let dry = (0..8).all(|n| {
             let q = p + Vec2::from_angle(n as f32 * TAU / 8.0) * 2.0;
             world.height(q.x, q.y) > world.water_level(q.x, q.y) + 0.4

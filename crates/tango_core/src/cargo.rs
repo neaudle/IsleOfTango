@@ -193,10 +193,6 @@ impl Item {
         if self.kind == ItemKind::Umbrella {
             return 0.04;
         }
-        // By the hoop.
-        if self.kind == ItemKind::Basket {
-            return 0.05;
-        }
         // Round about the axle, and rubber gives.
         if matches!(self.kind, ItemKind::RoadTyres | ItemKind::BushTyres) {
             return 2.0 * (across.truncate().length() * self.half.x + across.z.abs() * self.half.z) - 0.03;

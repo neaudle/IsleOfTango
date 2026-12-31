@@ -522,22 +522,6 @@ pub(crate) fn yawn(p: &Resident) -> Option<Yawn> {
     })
 }
 
-/// Where the last one went.
-enum Picked {
-    Kept,
-    Eaten,
-}
-
-/// How far into the bush the picking hand is, 0 to 1, and where it goes with what it finds.
-fn picking(p: &Resident, t: f32) -> (f32, Picked) {
-    let beat = (t + p.pos.x * 1.7) / if p.young { 1.5 } else { 1.9 };
-    let u = beat.fract();
-    let into = if u < 0.55 { (u / 0.12).min(1.0) } else { 1.0 - ((u - 0.55) / 0.12).min(1.0) };
-    // Grown-ups try one now and then. For a child it is one for the basket, one for them.
-    let every = if p.young { 2 } else { 7 };
-    (into * into * (3.0 - 2.0 * into), if beat as i64 % every == 0 { Picked::Eaten } else { Picked::Kept })
-}
-
 /// Where every bone is, in the figure's own space: feet at the origin,
 /// facing -z.
 fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentum, dt: f32, out: &mut Vec<(Bone, Transform)>) {
@@ -560,9 +544,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     let up = hop.max(0.0) * 0.17 * h;
     let heft = Heft::new(p, load.as_ref(), now.crouch);
     let c = heft.legs;
-    // Stopped for a word, the work waits.
-    let busy = p.talk.is_none_or(|t| t.passing());
-    let act = p.act().filter(|_| busy);
     // Running, the whole body goes into it.
     let run = gait.run;
     let shuffle = gait.shuffle(p.speed);
@@ -587,7 +568,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     // By themselves all of them goes into it. In company, or with their hands
     // full, it is only the head, and a paw over it if there is one.
     let yawn = yawn(p).unwrap_or_default();
-    let polite = chat.is_some() || p.carrying.is_some() || p.brolly.is_some() || p.rod.is_some() || act == Some(Act::Pick);
+    let polite = chat.is_some() || p.carrying.is_some() || p.brolly.is_some() || p.rod.is_some();
     let big_yawn = if polite { 0.25 } else { 1.0 };
     let drawn = yawn.reach * big_yawn;
 
@@ -604,7 +585,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     );
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.03 + own.stoop * (1.0 - run) + heave + 0.9 * heft.back + 0.1 * heft.gather - heft.away + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + if act == Some(Act::Pick) { 0.4 } else { 0.0 } + laugh.lean - 0.24 * drawn + 0.2 * yawn.slump * big_yawn + 0.012 * yawn.shiver - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0)) + act_out.map_or(0.0, |g| g.lean + 0.012 * g.shake * (t * 58.0).sin());
+    let lean = 0.03 + own.stoop * (1.0 - run) + heave + 0.9 * heft.back + 0.1 * heft.gather - heft.away + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + laugh.lean - 0.24 * drawn + 0.2 * yawn.slump * big_yawn + 0.012 * yawn.shiver - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0)) + act_out.map_or(0.0, |g| g.lean + 0.012 * g.shake * (t * 58.0).sin());
     // Shoulders against the hips, and round first into a turn.
     let twist = (0.1 * own.arms + (0.22 - 0.1 * own.arms) * run) * walk * ph.cos() + boot.map_or(0.0, |b| 0.3 * b.out) - (0.07 * gait.turning).clamp(-0.3, 0.3) + act_out.map_or(0.0, |g| g.twist);
     // A shrug: shoulders up, palms out, head on one side. It rises and settles.
@@ -684,7 +665,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     let hang = Quat::IDENTITY.slerp(torso, act_out.map_or(0.0, |g| g.hang));
     let neck = chest + torso * Vec3::new(0.0, 0.05 * h, -0.008 * h);
     // Running, or looking down, the chin goes out over the chest and not into it.
-    let pitch = head.y + nod(p).pitch - if act == Some(Act::Pick) { 0.3 } else { 0.0 };
+    let pitch = head.y + nod(p).pitch;
     let crane = 0.1 * (-pitch).clamp(0.0, 1.0) * (1.0 - 0.6 * c) + 0.025 * run;
     let skull = neck + hang * Vec3::new(0.0, 0.085 + 0.2 * crane, -0.02 - 0.03 * c) * h + Quat::from_rotation_y(-head.x) * Vec3::NEG_Z * crane * h;
     // The neck goes some of the way round with the head.
@@ -844,31 +825,13 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
             grip = Grip::new(inwards.lerp(Vec3::NEG_Z, k), 0.85 - 0.95 * k);
             let shake = Vec3::new(0.004, 0.006, 0.0) * yawn.shiver;
             hang.lerp(shoulder + (high + shake) * h, k) + Vec3::new(sf * 0.15, 0.0, -0.03) * h * (4.0 * k * (1.0 - k))
-        } else if yawn.gape > 0.0 && s > 0 && act != Some(Act::Pick) {
+        } else if yawn.gape > 0.0 && s > 0 {
             // A paw over it, as if that hid anything.
             let k = yawn.gape;
             pole = pole.lerp(Vec3::new(0.7, -0.9, 0.1), k);
             grip = Grip::new(inwards.lerp(Vec3::Z, k), 0.85 - 0.6 * k);
             // The wrist stays under the chin: it is the fingers that do the hiding.
             hang.lerp(skull + face.rotation * Vec3::new(0.045, -0.115, -0.13) * big * h, k) + Vec3::new(0.06, 0.0, -0.08) * h * (4.0 * k * (1.0 - k))
-        } else if act == Some(Act::Pick) && laugh.clutch == 0.0 {
-            // One paw holds the leaf aside and the other goes in after them.
-            pole = Vec3::new(sf * 0.9, -0.7, 0.3);
-            manner = GRASP;
-            let (into, home) = picking(p, t);
-            let high = 0.05 * (t * 0.31 + p.pos.x * 3.0).sin();
-            if s < 0 {
-                grip = Grip::new(Vec3::new(0.6, 0.1, -0.6), 0.3);
-                shoulder + Vec3::new(-0.05, -0.16 + high, -0.23 - 0.02 * into) * h
-            } else {
-                grip = Grip::new(inwards.lerp(Vec3::NEG_Y, 0.5), 0.35 + 0.8 * (1.0 - into));
-                let bush = shoulder + Vec3::new(-0.02, -0.2 - high, -0.32) * h;
-                let back = match home {
-                    Picked::Eaten => skull + face.rotation * Vec3::new(0.012, -0.035, -0.15) * big * h,
-                    Picked::Kept => shoulder + Vec3::new(0.06, -0.27, -0.13) * h,
-                };
-                back.lerp(bush, into)
-            }
         } else if laugh.clutch > 0.0 && s > 0 {
             // Bring a free paw across the belly as the shoulders come over.
             let reach = laugh.clutch;

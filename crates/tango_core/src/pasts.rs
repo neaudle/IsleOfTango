@@ -156,7 +156,7 @@ impl Pasts {
 
 impl Game {
     /// Something has happened at this house.
-    pub(crate) fn at_house(&mut self, house: usize, by: Hand, event: Event) {
+    pub fn at_house(&mut self, house: usize, by: Hand, event: Event) {
         let past = Past { by, event, at: self.world.obstacles[house].centre.xz(), when: self.clock };
         note(self.pasts.houses.entry(house).or_default(), past);
     }

@@ -20,12 +20,11 @@ fn wait(game: &mut Game, seconds: f32) {
     }
 }
 
-/// Mid morning on a dry day, with nobody off picking.
+/// Mid morning on a dry day.
 fn morning() -> Game {
     let mut game = new_game();
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = 5.0 * 86_400.0 + 10.0 * 3600.0;
-    game.berries.baskets.clear();
     game.gather();
     game
 }

@@ -103,13 +103,7 @@ fn thing(game: &Game, i: usize) -> Card {
     // The weight first, where it cannot be cut in two at the end of a line.
     let kg = if it.mass < 10.0 { format!("{:.1} kg.", it.mass) } else { format!("{:.0} kg.", it.mass) };
     let under = [&kg, use_of(it.kind)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let berries = tango_core::berries::inside(it);
-    let full = match it.kind {
-        ItemKind::Basket if berries < 0.05 => " Empty.".into(),
-        ItemKind::Basket => format!(" {berries:.1} kg of berries in it."),
-        _ => String::new(),
-    };
-    Card { title: it.kind.name().into(), under, now: now + &full, ..Card::default() }
+    Card { title: it.kind.name().into(), under, now, ..Card::default() }
 }
 
 fn home(game: &Game, house: usize) -> Card {
@@ -179,7 +173,6 @@ pub fn about(game: &Game, who: usize) -> String {
         Doing::Boating => return boating(game, who).into(),
         Doing::Swinging => return if p.body.is_some() { "On the swing." } else { "Pushing the swing." }.into(),
         _ if p.plea.is_some() => return asking(game, who),
-        Doing::Showing(_) => return "Showing you which way it goes.".into(),
         _ => {}
     }
     if let Some(o) = game.outings.of(who) {
@@ -219,7 +212,6 @@ pub fn about(game: &Game, who: usize) -> String {
     }
     let act = p.act().or(p.bound_for().and_then(|(_, act)| act));
     match act {
-        Some(Act::Pick) => format!("{} salmonberries.", if p.act().is_some() { "Picking" } else { "Off to pick" }),
         Some(Act::Paint) => if p.act().is_some() { "Painting the bottom of the boat." } else { "Going down to see to the boat." }.into(),
         Some(Act::Crew) if game.boats.of(who).is_some_and(|b| b.mate.is_some_and(|m| m.who == who)) => "Going along in the boat.".into(),
         Some(Act::Crew) if game.boats.of(who).is_some_and(|b| b.abroad) => "Taking the boat home.".into(),
@@ -318,7 +310,6 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::Fish => "Supper, by any door.",
         ItemKind::Plank => "Mends a bridge, a wall or a boat.",
         ItemKind::Timber => "Thick enough to sit on, or to eat off. Heavy.",
-        ItemKind::Basket => "For berries. Go gently.",
         ItemKind::PaintPot => "The lid is long gone. Mind how you go.",
         ItemKind::Umbrella => "Catches the wind, and takes whoever holds it along.",
         ItemKind::Ball => "Wanted on the green.",

@@ -30,7 +30,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "outside" => outside(play, cmd),
         "board" => board(play, cmd),
         "short" => short(play, cmd),
-        "berries" => berries(play, cmd),
         "swing" => swing(play, cmd),
         "making" => making(play, cmd),
         "boat" => boat(play, cmd),
@@ -222,47 +221,6 @@ fn fish(play: &mut Play, cmd: &Cmd) -> Reply {
     let who = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
     let out = game.people[who].rod.as_mut().is_some_and(|r| r.hurry());
     if out { Ok((format!("Something takes {name}'s bait."), 2.0)) } else { Err("their float is not in the water".into()) }
-}
-
-/// `berries NAME` has somebody, and a child of theirs who is in, already at the
-/// thicket nearest their door with a basket, and `berries NAME KG` with that
-/// much in it. `berries here KG` puts such a basket on the rack.
-fn berries(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::berries::{EMPTY, HEAPED, STOWED};
-    let name = cmd.word(1).ok_or("berries NAME [KG], or berries here KG")?;
-    let kg = cmd.number(2).unwrap_or(0.0).clamp(0.0, HEAPED);
-    let game = &mut play.game;
-    let spare = |game: &tango_core::game::Game| game.berries.baskets.iter().map(|b| b.item).find(|&i| game.items[i].pos == STOWED).ok_or("every basket is out");
-    if name == "here" {
-        let i = spare(game)?;
-        let (at, rot) = (tango_core::cargo::on_rack(&game.rover, game.items[i].half), game.rover.rot);
-        let it = &mut game.items[i];
-        (it.carried, it.mass) = (false, EMPTY + kg);
-        it.stand(at, rot);
-        return Ok((format!("{kg:.1} kg of berries on the rack."), 1.0));
-    }
-    let who = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
-    if game.engaged(who) || game.people[who].carrying.is_some() {
-        return Err(format!("{name} has something else on, or is out for berries already"));
-    }
-    let house = game.people[who].house.ok_or("they have no house")?;
-    let own = game.berries.baskets.iter().find(|b| b.house == house && game.items[b.item].pos == STOWED).map(|b| b.item);
-    let basket = own.map_or_else(|| spare(game), Ok)?;
-    let door = game.people[who].door;
-    let far = |t: &tango_core::berries::Thicket| t.at.distance(door);
-    let k = (0..game.berries.thickets.len()).min_by(|a, b| far(&game.berries.thickets[*a]).total_cmp(&far(&game.berries.thickets[*b]))).ok_or("there are none")?;
-    game.go_picking(who, basket, k);
-    let trip = *game.berries.trips.last().ok_or("they would not go")?;
-    let there = game.berries.thickets[k].clone();
-    let spot = there.spots.iter().min_by(|a, b| a.at.distance(door).total_cmp(&b.at.distance(door))).ok_or("nowhere to stand")?.at;
-    let from = spot + (spot - there.at).normalize_or_zero() * 2.0;
-    game.people[who].stand_at(&game.world, from);
-    (game.people[who].carrying, game.people[who].doing) = (Some(basket), tango_core::people::Doing::Carrying);
-    if let Some(child) = trip.with {
-        game.people[child].stand_at(&game.world, from + Vec2::new(0.7, 0.5));
-    }
-    game.items[basket].mass = EMPTY + kg;
-    Ok((format!("{name} is at the thicket at {:.0},{:.0}. Their door is at {:.0},{:.0}.", there.at.x, there.at.y, door.x, door.y), 0.5))
 }
 
 /// `swing [NAME...]` stands everybody named beside the Long Swing for a go.
