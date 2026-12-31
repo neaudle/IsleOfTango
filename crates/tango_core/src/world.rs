@@ -342,10 +342,6 @@ pub enum Look {
     Span,
     /// What holds a bridge up, and its rails.
     Trestle,
-    /// A post of a garden fence, and a board of one, which is only there while it
-    /// is up (`fences`, `World::set_up`).
-    Paling,
-    Rail,
 }
 
 /// One board on a signpost.
@@ -491,8 +487,6 @@ pub struct World {
     /// Which of a bridge's missing planks have been put back, a bit to each
     /// in the order of their `tint` (see `works`).
     laid: Arc<AtomicU32>,
-    /// Which rails are off their fences, a bit to each obstacle.
-    off: Arc<Vec<AtomicU32>>,
     /// How high the sea stands (see `tide`): never above 0.
     tide: Arc<AtomicU32>,
     /// Where wheels and feet have pressed the ground.
@@ -542,7 +536,6 @@ impl World {
             risen: Arc::default(),
             tide: Arc::default(),
             laid: Arc::default(),
-            off: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
         };
@@ -575,9 +568,6 @@ impl World {
             world.add_obstacle(o);
         }
         world.signs = signs;
-        for o in crate::fences::lay(&world) {
-            world.add_obstacle(o);
-        }
         // Paths are worn round whatever is in the way by now.
         world.plots = Arc::new(plots::Plots::tread(&world));
         for o in crate::island::brambles(&world) {
@@ -588,7 +578,6 @@ impl World {
         for o in crate::island::spill::boulders(&world).into_iter().chain(crate::island::wild(&world)) {
             world.add_obstacle(o);
         }
-        world.off = Self::all_up(world.obstacles.len());
         world
     }
 
@@ -617,15 +606,9 @@ impl World {
             risen: Arc::default(),
             tide: Arc::default(),
             laid: Arc::default(),
-            off: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
         }
-    }
-
-    /// Nothing missing out of this many.
-    fn all_up(obstacles: usize) -> Arc<Vec<AtomicU32>> {
-        Arc::new((0..obstacles.div_ceil(32)).map(|_| AtomicU32::new(0)).collect())
     }
 
     /// The same land as an island apart: nobody's marks on it, and a sea of its
@@ -636,7 +619,6 @@ impl World {
             marks: Arc::default(),
             tide: Arc::default(),
             laid: Arc::default(),
-            off: Self::all_up(self.obstacles.len()),
             risen: Arc::default(),
             ..self.clone()
         }
@@ -779,22 +761,12 @@ impl World {
     pub fn solids_near(&self, x: f32, z: f32) -> impl Iterator<Item = &Obstacle> {
         let cx = ((x / HASH_CELL) as usize).min(HW - 1);
         let cz = ((z / HASH_CELL) as usize).min(HD - 1);
-        self.obstacle_hash[cz * HW + cx].iter().map(|&i| (i as usize, &self.obstacles[i as usize])).filter(|(i, o)| !o.hollow() && self.there(*i, o)).map(|(_, o)| o)
+        self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize]).filter(|o| !o.hollow() && self.there(o))
     }
 
-    /// Whether it is there at all: a missing plank is not until it is laid, nor a rail that is off.
-    fn there(&self, i: usize, o: &Obstacle) -> bool {
-        if o.look == Look::Rail {
-            return self.off.get(i / 32).is_none_or(|off| off.load(Ordering::Relaxed) >> (i % 32) & 1 == 0);
-        }
+    /// Whether it is there at all: a missing plank is not until it is laid.
+    fn there(&self, o: &Obstacle) -> bool {
         o.look != Look::Span || o.tint == 0 || self.laid.load(Ordering::Relaxed) >> (o.tint - 1) & 1 == 1
-    }
-
-    /// Whoever keeps the fences says which of their boards are up.
-    pub(crate) fn set_up(&self, ob: usize, up: bool) {
-        let Some(off) = self.off.get(ob / 32) else { return };
-        let bit = 1 << (ob % 32);
-        if up { off.fetch_and(!bit, Ordering::Relaxed) } else { off.fetch_or(bit, Ordering::Relaxed) };
     }
 
     /// Whoever keeps the boards says which places have one.

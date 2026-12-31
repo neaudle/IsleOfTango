@@ -385,7 +385,7 @@ before editing generated registrations.
   something, it should cost something and be filled up at a real place. A burst from a good battery could
   come back on those terms.
 - [`errand.rs`](../crates/tango_core/src/errand.rs) is one person seeing to one thing, for anywhere
-  that wants things brought to it (`woodpiles`, `fences`): when they give up, and
+  that wants things brought to it (`woodpiles`, `supper`): when they give up, and
   what is not worth trying again. A new place like that keeps an `Errands` and picks who goes for what.
 - `cargo/kinds/plank.rs` defines `ItemKind::Plank`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
@@ -397,20 +397,9 @@ before editing generated registrations.
   (`carried`, at its place), so there is no other state to keep. The bridge at the Gut is the only one: a board
   let go of on the deck slides along into the nearest gap (`SLIDES_IN`), and `tango_game/src/chomp.rs` has
   Chompy put it down as near to one as he can reach.  Another work goes in `works::all`. Loose boards are in `island/stock/planks.rs`.
-- [`fences.rs`](../crates/tango_core/src/fences.rs) is things that break and get mended. A garden
-  fence is `Look::Paling` posts (drawn by `fence_view.rs`) and `ItemKind::Plank` boards between
-  them. A `Bay` is where a board goes, worked out from the island; a `Rail` is what changes and is
-  saved: the board that is up and what is left of its nails. A rover, a trailer or a long gale has
-  one off, and then it is an ordinary loose board and the gap is open to wheels and feet
-  (`World::there`). By day and in the dry somebody from the house nails up whatever board lies within
-  `HERE`, so one brought from elsewhere will do. If they know it was the rover (`Deed::Broken`)
-  they are wary of it until they hear of a good turn, which bringing them a board is.
-  `Fences::nailed` says which items are up; anything that hands out loose boards must leave those alone.
-  Something else that breaks wants the same three parts: a place, what holds it, and an `Errands`.
-  Check with `cargo test -p tango_core fences::` and the `fences` example.
-  Still to do: a sound for the crack and the hammer, neighbours who help, and the time it takes. The
-  280 boards are items like any other, and `lapse` is about a quarter slower with them. Probably that is
-  every pass over the items going by each one. Not proved: try a list of the items that are loose.
+- Saves before version 32 can contain garden boards tagged `rail-0` and up. Keep their item indices
+  stable. `clear_the_fences` in `game/save.rs` retires boards still nailed up and preserves loose boards,
+  boards in hand and boards used to repair the bridge. Check with `cargo test save::`.
 - There was an evening fire by the depot: a timer filled its seven seats with whoever lived nearest from
   half past four until bedtime, two more were sent for its wood, and a roof could be built over them. It was taken out.
   Still to do: a few grown-ups are out with rods until about eleven (`supper.rs`), but they seldom stand

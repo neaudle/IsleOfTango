@@ -109,6 +109,11 @@ impl Game {
         }
     }
 
+    /// Whether this is up in its place in one of them.
+    pub(crate) fn in_a_work(&self, item: usize) -> bool {
+        self.works.iter().any(|w| (0..w.places.len()).any(|k| w.board(k, &self.items) == Some(item)))
+    }
+
     /// Tell the ground which planks of the bridge there are.
     pub(crate) fn see_what_is_laid(&self) {
         let Some(bridge) = self.works.iter().find(|w| w.wants == ItemKind::Plank) else { return };
@@ -125,15 +130,13 @@ impl Game {
         }
         self.works_timer = BEAT;
         self.chores.clear();
-        self.step_fences(BEAT);
         self.see_what_is_laid();
         self.see_lamps();
         // One that is up nowhere was let go of half way there.
-        let nailed = self.fences.nailed(self.items.len());
         for i in 0..self.items.len() {
             let it = &self.items[i];
-            let loose = it.kind == ItemKind::Plank && it.carried &&!nailed[i] && !self.flotsam.has(i) && !self.people.iter().any(|p| p.carrying == Some(i));
-            if loose && !self.works.iter().any(|w| (0..w.places.len()).any(|k| w.board(k, &self.items) == Some(i))) {
+            let loose = it.kind == ItemKind::Plank && it.carried && it.pos != crate::flotsam::ADRIFT && !self.people.iter().any(|p| p.carrying == Some(i));
+            if loose && !self.in_a_work(i) {
                 self.items[i].carried = false;
                 self.items[i].wake();
             }

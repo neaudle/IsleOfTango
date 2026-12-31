@@ -32,7 +32,6 @@ const SECTIONS: &[(&str, Section)] = &[
     ("leaps", leaps),
     ("people", people),
     ("cold", cold),
-    ("fences", fences),
     ("gleaning", gleaning),
     ("peats", peats),
     ("supper", supper),
@@ -140,12 +139,11 @@ fn arm(play: &Play) -> Value {
 
 fn cargo(play: &Play) -> Value {
     let (game, r) = (&play.game, &play.game.rover);
-    let nailed = game.fences.nailed(game.items.len());
     game.items
         .iter()
         .enumerate()
-        // What is bolted on is under "parts", and what is up in a fence is under "fences".
-        .filter(|&(i, it)| !it.fitted && !nailed[i] && it.pos.distance(r.pos) < CLOSE)
+        // What is bolted on is under "parts".
+        .filter(|(_, it)| !it.fitted && it.pos.distance(r.pos) < CLOSE)
         .map(|(i, it)| {
             json!({
                 "kind": it.kind.name(), "kg": it.mass, "position": [it.pos.x, it.pos.y, it.pos.z], "aboard": game.aboard(i),
@@ -232,14 +230,6 @@ fn supper(play: &Play) -> Value {
             "float": r.end.to_array(), "bend": r.bend, "kg": r.kg,
         })).collect::<Vec<_>>(),
     })
-}
-
-/// Which boards are off, and whose fence each is.
-fn fences(play: &Play) -> Value {
-    let game = &play.game;
-    let off = game.fences.bays.iter().zip(&game.fences.rails).filter(|(_, r)| r.board.is_none());
-    let of = |house: usize| game.people.iter().filter(move |p| p.house == Some(house)).map(|p| p.name).collect::<Vec<_>>();
-    json!({ "boards": game.fences.rails.len(), "off": off.map(|(b, _)| json!({"at": b.put.at.to_array(), "of": of(b.house)})).collect::<Vec<_>>() })
 }
 
 fn people(play: &Play) -> Value {

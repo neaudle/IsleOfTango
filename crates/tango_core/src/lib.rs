@@ -13,7 +13,6 @@ pub mod chase;
 pub mod chompy;
 pub mod dray;
 mod errand;
-pub mod fences;
 pub mod fires;
 pub mod fishing;
 pub mod flotsam;

@@ -4,7 +4,7 @@
 
 //! Somebody seeing to one thing: going for it, picking it up and putting it
 //! where it goes. A place that wants things brought to it (`woodpiles`,
-//! `fences`) keeps its own [`Errands`], decides who goes for what, and hands
+//! `supper`) keeps its own [`Errands`], decides who goes for what, and hands
 //! them out as chores. What makes anybody give one up is the same for all.
 
 use crate::cargo::Item;
@@ -82,11 +82,6 @@ impl Errands {
 
     pub fn busy(&self, who: usize) -> bool {
         self.all.iter().any(|e| e.who == who)
-    }
-
-    /// Everything is worth another try, by the light of a new day.
-    pub fn try_again(&mut self) {
-        self.wedged.clear();
     }
 }
 

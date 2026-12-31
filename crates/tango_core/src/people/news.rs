@@ -24,7 +24,7 @@ pub enum Deed {
     Fell,
     /// The rover had them off their feet.
     Knocked,
-    /// The rover had a board off their fence.
+    /// The rover had a board off their fence, on an island old enough to have had one.
     Broken,
     /// The wind got their umbrella.
     Blown,
@@ -192,24 +192,6 @@ fn of(p: &Resident) -> Option<Deed> {
             _ => None,
         },
         _ => None,
-    }
-}
-
-/// The rover has had a board off somebody's fence. Whoever is in hears it, and
-/// whoever is out and looking sees it.
-pub(crate) fn broken(people: &mut [Resident], world: &World, house: usize, at: Vec3, clock: f64) {
-    let Some(who) = people.iter().position(|p| p.house == Some(house) && !p.young) else { return };
-    let news = News { who, deed: Deed::Broken, at, when: clock };
-    for p in people {
-        let heard = !p.outdoors() && p.under() == Some(house);
-        if !(heard || p.outdoors() && p.pos.distance(at) < SIGHT && !hidden(world, p.face_at(), at + Vec3::Y * 0.5)) {
-            continue;
-        }
-        // Three boards in one go is the one thing to tell.
-        match p.news.all.iter_mut().find(|n| n.who == who && n.deed == Deed::Broken && clock - n.when < AGAIN) {
-            Some(old) => old.when = clock,
-            None => p.news.learn(news),
-        }
     }
 }
 

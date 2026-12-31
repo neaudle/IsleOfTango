@@ -115,24 +115,19 @@ fn households_survive_a_different_scenery_and_rack_order() {
 }
 
 #[test]
-fn new_loose_stock_joins_once_without_displacing_an_existing_board() {
+fn new_loose_stock_joins_once_without_displacing_anything() {
     use tango_core::island::tagged;
     let mut game = super::new_game();
-    // An older island without the duck. Its last fence board occupies
-    // the slot where a fresh island would put the duck today.
+    // An older island without the duck. Something else has its place in the list.
     let slot = tagged(&game.items, "duck").unwrap();
+    let last = game.items.last().unwrap().tag.clone();
     let duck = game.items.swap_remove(slot);
-    let rail = game.fences.rails.iter_mut().find(|r| r.board == Some(game.items.len())).unwrap();
-    rail.board = Some(slot);
-    rail.nails = 0.28;
-    let board = game.items[slot].tag.clone();
     let hat = tagged(&game.items, "hard-hat").unwrap();
     game.items[hat].pos.x += 10.0;
 
     let mut loaded = resume(&snapshot(&game).unwrap()).unwrap();
     assert_eq!(loaded.items[hat].pos, game.items[hat].pos);
-    assert_eq!(tagged(&loaded.items, &board), Some(slot));
-    assert!(loaded.fences.rails.iter().any(|r| r.board == Some(slot) && r.nails == 0.28));
+    assert_eq!(tagged(&loaded.items, &last), Some(slot));
     let new = tagged(&loaded.items, "duck").unwrap();
     assert_eq!(new, game.items.len());
     assert_eq!(loaded.items[new].pos, duck.pos);
@@ -145,6 +140,42 @@ fn new_loose_stock_joins_once_without_displacing_an_existing_board() {
         again.tick(&drive, 0.016);
     }
     assert!(snapshot(&loaded).unwrap() == snapshot(&again).unwrap());
+}
+
+#[test]
+fn an_island_from_before_the_fences_went_keeps_its_loose_boards() {
+    use tango_core::cargo::{Item, ItemKind};
+    use tango_core::flotsam::ADRIFT;
+    use tango_core::glam::Quat;
+    let mut game = super::new_game();
+    let by = game.rover.pos + Vec3::new(3.0, 0.5, 3.0);
+    let first = game.items.len();
+    for (tag, up) in [("rail-0", true), ("rail-1", false)] {
+        let mut board = Item::at(ItemKind::Plank, by, Quat::IDENTITY).tagged(tag);
+        (board.carried, board.asleep) = (up, up);
+        game.items.push(board);
+    }
+    let put = game.works[0].places[0];
+    let mut laid = Item::at(ItemKind::Plank, put.at, put.lie).tagged("rail-2");
+    laid.carried = true;
+    game.items.push(laid);
+    let saved = snapshot(&game).unwrap();
+    let body = saved.splitn(3, '\n').nth(2).unwrap();
+    let rail = format!("fences:(rails:[(at:(1.0,2.0,3.0),board:Some({first}),nails:0.5,knocked:0.0)],wronged:[],errands:(all:[],wedged:[]),ask:0.0),woodpiles:(");
+    assert_eq!(body.matches("woodpiles:(").count(), 1);
+    let body = body.replace("woodpiles:(", &rail);
+    let old = format!("Tango island 31\n{:08x}\n{body}", crc32fast::hash(body.as_bytes()));
+
+    let mut loaded = resume(&old).unwrap();
+    for _ in 0..60 {
+        loaded.tick(&Controls::default(), 0.016);
+    }
+    assert_eq!(loaded.works[0].board(0, &loaded.items), Some(first + 2));
+    assert_eq!(loaded.items[first].pos, ADRIFT);
+    assert!(loaded.items[first + 1].pos.distance(by) < 2.0);
+    // And it is an island like any other from then on.
+    let saved = snapshot(&loaded).unwrap();
+    assert!(snapshot(&resume(&saved).unwrap()).unwrap() == saved);
 }
 
 #[test]

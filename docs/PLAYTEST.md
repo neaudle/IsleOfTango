@@ -14,7 +14,6 @@ cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example lapse -- 8
 cargo run --release -p tango_core --example drays -- 5 8
 cargo run --release -p tango_core --example wood -- 3
-cargo run --release -p tango_core --example fences -- 2
 cargo run --release -p tango_core --example angling -- 7 18
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
@@ -40,8 +39,6 @@ leave the fingerprint as it was.
 houses, on the shore and at sea. A few houses run out of an evening and nearly all are stocked
 again by the next afternoon. It also says who told whom where there was some, who came home
 without and why. Run it after changing how much is burnt or washed in, or what people know.
-`fences DAYS` lists the gardens with a fence and who lives there, then the boards that are off and
-the wind every three island hours. One or two off at a time is usual, and a night is as long as one stays off.
 `angling HOURS FROM` prints who goes fishing, what they land or lose and when they are home, with the tide, the bites and
 the larders every hour. Evenings should bring in about three times what mornings do, a handful of the 51 larders
 be bare at once, and everybody be home soon after midnight. Run it after changing what is eaten or how they bite.
@@ -224,10 +221,6 @@ commands below are shown in individual code spans.
 - `leap [METRES]` lines the rover up that far (9 to 55) back from the lip of the heap by the Jetty. `leap 13`,
   `stroll Eskil -9` and then `keys W 3.5` is one that somebody sees and measures. Further back needs steering to stay on it. The
   `leaps` report has the last one, the stakes, who is measuring and who has come to watch.
-- `fence NAME [METRES]` puts the rover square on to the garden fence of the house somebody lives in.
-  Then `cinema off` and `keys W 1.5` goes through it. Drive off again, or they cannot get at the
-  board. The `fences` report counts the boards and lists each gap and whose it is. Boards that are up
-  are left out of `cargo`. Their tags are `rail-0` and on.
 - `weather rain`, `weather fair` and `weather auto` hold the sky or let it go again.
   The river is up at once in held rain.
 - `topple [DEGREES]` rolls the rover to its right, onto its side unless told how far. Then

@@ -31,9 +31,9 @@ type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
 struct In(#[serde(with = "Game")] Game);
 
 /// Goes up whenever what is saved changes, and older islands stop opening.
-const HEADER: &str = "Tango island 31\n";
+const HEADER: &str = "Tango island 32\n";
 /// The ones before that still open. Whatever they knew nothing of starts afresh.
-const BEFORE: [&str; 7] = ["Tango island 30\n","Tango island 29\n", "Tango island 28\n", "Tango island 27\n", "Tango island 26\n", "Tango island 25\n", "Tango island 24\n"];
+const BEFORE: [&str; 8] = ["Tango island 31\n", "Tango island 30\n", "Tango island 29\n", "Tango island 28\n", "Tango island 27\n", "Tango island 26\n", "Tango island 25\n", "Tango island 24\n"];
 
 mod homes;
 use homes::Addresses;
@@ -79,7 +79,6 @@ fn frame(g: &Game) -> Game<Terrain> {
         works: Vec::new(),
         works_timer: g.works_timer,
         lamplight: g.lamplight.clone(),
-        fences: g.fences.clone(),
         woodpiles: g.woodpiles.clone(),
         gleaning: g.gleaning.clone(),
         peats: g.peats.clone(),
@@ -126,10 +125,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
     // These names and tags are references to authored content. Reattach
     // them from the island, then check that every identity still matches.
     let people = island::people(world);
-    let mut items = island::stock(world);
-    let bays = crate::fences::Bay::all(world, &people);
-    items.extend(crate::fences::boards(&bays));
-    game.fences.bind(world, bays)?;
+    let items = island::stock(world);
     game.woodpiles.yards = crate::woodpiles::Yard::all(world, &people).into();
     game.supper.see(world, &people);
     let umbrellas = Umbrellas::new(world, &people);
@@ -162,6 +158,9 @@ pub fn resume(data: &str) -> Result<Game, String> {
         return Err("save no longer matches this island".into());
     }
     addresses.bind(&mut game, &people)?;
+    if older {
+        game.clear_the_fences();
+    }
     let known = game.people.len();
     game.people.extend(people.iter().skip(known).cloned());
     game.items.extend(additions);
@@ -175,9 +174,28 @@ pub fn resume(data: &str) -> Result<Game, String> {
     Ok(game)
 }
 
+/// There were garden fences before island 32. Their boards keep their places in the list.
+fn off_a_fence(item: &Item) -> bool {
+    item.kind == ItemKind::Plank && item.tag.starts_with("rail-")
+}
+
+impl Game {
+    /// What was still nailed up went with the fence. Any board that had come off, or gone into the bridge, is still a board.
+    fn clear_the_fences(&mut self) {
+        for i in 0..self.items.len() {
+            let it = &self.items[i];
+            let in_hand = self.arm.held.is_some_and(|h| h.item == i) || self.people.iter().any(|p| p.carrying == Some(i));
+            if off_a_fence(it) && it.carried && !in_hand && !self.in_a_work(i) {
+                self.items[i].stand(crate::flotsam::ADRIFT, glam::Quat::IDENTITY);
+                self.items[i].carried = true;
+            }
+        }
+    }
+}
+
 /// Leave every saved index intact, including references in ongoing actions
 /// and the camera session. Only fresh loose cargo can join without also
-/// migrating another system (e.g. a fence rail or a fitted motor).
+/// migrating another system (e.g. a fitted motor).
 fn bind_stock(saved: &mut [Item], stock: Vec<Item>) -> Result<Vec<Item>, String> {
     let mut available = std::collections::BTreeMap::new();
     for item in &stock {
@@ -185,7 +203,7 @@ fn bind_stock(saved: &mut [Item], stock: Vec<Item>) -> Result<Vec<Item>, String>
             return Err(format!("missing or duplicate stock tag {:?}", item.tag));
         }
     }
-    for item in saved {
+    for item in saved.iter_mut().filter(|it| !off_a_fence(it)) {
         let original = available.remove(item.tag.as_ref())
             .ok_or_else(|| format!("missing or repeated cargo {:?}", item.tag))?;
         if item.kind != original.kind {

@@ -86,22 +86,16 @@ fn person(game: &Game, who: usize) -> Card {
 fn thing(game: &Game, i: usize) -> Card {
     let it = &game.items[i];
     let holder = game.people.iter().position(|p| p.carrying == Some(i) || p.brolly.is_some_and(|b| b.item == i));
-    let fence = game.fences.rails.iter().position(|r| r.board == Some(i)).map(|k| (game.fences.bays[k].house, game.fences.rails[k].nails));
     let now = if it.fitted {
         "On the rover, and in use.".into()
     } else if let Some(who) = holder {
         format!("{} has it.", game.people[who].name)
-    } else if let Some((house, nails)) = fence {
-        let holds = if nails > 0.6 { "The nails are sound." } else if nails > 0.25 { "The nails are working loose." } else { "It is hanging by a nail." };
-        format!("Nailed up at {}. {holds}", or(game.house_name(house), "somebody's garden"))
     } else if game.aboard(i) {
         "You have it.".into()
     } else if it.carried {
         "In its place.".into()
     } else {
-        let mended = game.fences.bays.iter().zip(&game.fences.rails).find(|(b, r)| r.board.is_none() && it.kind == ItemKind::Plank && b.put.at.distance(it.pos) < 12.0);
-        let wanted = mended.map(|(b, _)| format!("There is a gap for it in the fence at {}.", game.house_name(b.house)));
-        wanted.unwrap_or_else(|| format!("Lying {}.", at_there(game, it.pos.xz())))
+        format!("Lying {}.", at_there(game, it.pos.xz()))
     };
     // The weight first, where it cannot be cut in two at the end of a line.
     let kg = if it.mass < 10.0 { format!("{:.1} kg.", it.mass) } else { format!("{:.0} kg.", it.mass) };
@@ -130,10 +124,6 @@ fn home(game: &Game, house: usize) -> Card {
         Some(wood) if wood < 1.5 => now.push(format!("{} is getting low.", capital(fuel(game, house)))),
         Some(_) => now.push(format!("{} by the wall.", capital(fuel(game, house)))),
         None => {}
-    }
-    let off = game.fences.bays.iter().zip(&game.fences.rails).filter(|(b, r)| b.house == house && r.board.is_none()).count();
-    if off > 0 {
-        now.push(format!("{off} {} off the fence.", if off == 1 { "board is" } else { "boards are" }));
     }
     let title = or(game.house_name(house), "A house");
     Card { title: title.into(), under, now: now.join(" "), lines: lines(game, game.pasts.of_house(house), HOME), foot: String::new() }
@@ -210,7 +200,6 @@ pub fn about(game: &Game, who: usize) -> String {
             (ItemKind::Peat, _) if game.peats.busy(who) => "Putting what they cut out to dry.".into(),
             (ItemKind::Peat, true) => "Taking a dry load of peat home.".into(),
             (ItemKind::Peat, false) => "Going for a load of dry peat.".into(),
-            (ItemKind::Plank, _) => "Mending the fence.".into(),
             (ItemKind::Ball, _) => "Seeing to the ball.".into(),
             (kind, true) => format!("Carrying a {}.", kind.name().to_lowercase()),
             (kind, false) => format!("Going for a {}.", kind.name().to_lowercase()),
@@ -249,7 +238,7 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::Driftwood => "Burns in any stove.",
         ItemKind::Peat => "Burns in any stove, once it is dry.",
         ItemKind::Fish => "Supper, by any door.",
-        ItemKind::Plank => "Mends a fence or a bridge.",
+        ItemKind::Plank => "Mends a bridge.",
         ItemKind::Basket => "For berries. Go gently.",
         ItemKind::Umbrella => "Belongs to whoever is holding it.",
         ItemKind::Ball => "Wanted on the green.",

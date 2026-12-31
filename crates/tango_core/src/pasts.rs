@@ -46,7 +46,7 @@ pub enum Hand {
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum Event {
-    /// A board off the fence, and one put up.
+    /// A board off the fence, and one put up, on an island old enough to have had one.
     Broken,
     Mended,
     /// Sent to another house. Nobody does that now, but older islands remember it.

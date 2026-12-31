@@ -48,7 +48,7 @@ fn setup(
 
     let mut kit = crate::village::Kit::default();
     // Rock and willow are drawn by the hillside, in `wild`.
-    for ob in world.0.obstacles.iter().filter(|o| !matches!(o.look, Look::Rock | Look::Willow | Look::Salmonberry | Look::Spruce | Look::Alder | Look::Span | Look::Trestle | Look::Paling | Look::Rail)) {
+    for ob in world.0.obstacles.iter().filter(|o| !matches!(o.look, Look::Rock | Look::Willow | Look::Salmonberry | Look::Spruce | Look::Alder | Look::Span | Look::Trestle)) {
         build(&mut commands, &mut meshes, &mut materials, &mut images, &world.0, &mut kit, &play.game.people, ob);
     }
     commands.insert_resource(kit);
@@ -91,7 +91,6 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         Look::PeatBank => {} // peat_view
         Look::Lighthouse | Look::Withy => {} // lighthouse
         Look::Span | Look::Trestle => {} // nab_view
-        Look::Paling | Look::Rail => {} // fence_view
     }
 }
 

@@ -139,7 +139,7 @@ fn pick(game: &Game, view: (Vec3, Vec3), was: Option<Seen>) -> Option<Seen> {
     for (i, it) in game.items.iter().enumerate() {
         // Whatever is put by indoors or out at sea is a long way down.
         let there = it.pos.y > game.world.tide() - 3.0 && !it.fitted;
-        // One board of a fence is hardly ever what anybody means.
+        // One board of a bridge is hardly ever what anybody means.
         let part = it.carried && !game.people.iter().any(|p| p.carrying == Some(i));
         if there {
             offer(Seen::Thing(i), if part { 6.0 } else { THINGS }, if part { 0.09 } else { 0.02 });

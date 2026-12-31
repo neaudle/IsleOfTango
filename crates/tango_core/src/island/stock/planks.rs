@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Loose boards, for a bridge (`works.rs`) or a fence (`fences.rs`). Five are
+//! Loose boards, for a bridge (`works.rs`). Five are
 //! lying by the depot yard. The rest are wherever timber fetches up: by the jetty, on the sands, and beside the yard on the Shoulder. Nine more
 //! are off the bridge at the Gut and along the road to it, enough to mend it.
 
