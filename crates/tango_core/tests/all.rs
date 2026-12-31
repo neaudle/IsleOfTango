@@ -10,6 +10,7 @@ use std::sync::{Arc, OnceLock};
 use tango_core::game::Game;
 use tango_core::world::World;
 
+mod asking;
 mod atlas;
 mod balance;
 mod berries;

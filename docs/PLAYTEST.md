@@ -233,6 +233,9 @@ commands below are shown in individual code spans.
 - `call NAME ON` has somebody knock for somebody who lives elsewhere, and gives them something to go about. They start from just
   short of the door. `call Greta Orla`, `strip Greta 12 3.5 115` is the knock; the angle is from the way they face, so a small one
   puts the camera inside the house. The `calls` report has who is calling on whom, what about and how far it has got.
+- `short NAME` takes a board off the house somebody lives in, puts the nearest loose one out of their reach and parks outside. After
+  `weather fair`, by day, somebody comes out and asks for one: `short Greta`, `cam chase`, `strip Greta 30 3.2 20`. The
+  `asking` report has who, what they want, where it goes, where they saw one and what they are showing.
 - `load TAG` puts a loose thing on the rack.
 - `board NAME` takes a board off the house somebody lives in and parks facing the hole. `board NAME 9` drives at the wall
   at 9 m/s instead. In the dry by day somebody comes out to it.

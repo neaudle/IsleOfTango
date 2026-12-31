@@ -34,6 +34,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("berries", berries),
     ("simmer", simmer),
     ("calls", calls),
+    ("asking", asking),
     ("boats", boats),
     ("sky", sky),
     ("cinema", cinema),
@@ -42,6 +43,17 @@ const SECTIONS: &[(&str, Section)] = &[
 ];
 
 /// Who is going round to whose house, what about, and how far that has got.
+/// Who is after the rover for something.
+fn asking(play: &Play) -> Value {
+    let game = &play.game;
+    let one = |a: tango_core::asking::Ask| {
+        let p = &game.people[a.who];
+        let plea = p.plea.map(|plea| json!({"what": plea.what.name(), "goes": plea.goes.to_array(), "seen": plea.seen.map(|at| at.to_array()), "brought": plea.brought}));
+        json!({"who": p.name, "telling": a.telling, "showing": format!("{:?}", p.beat()), "plea": plea, "position": p.pos.to_array()})
+    };
+    game.asking.now.map_or(Value::Null, one)
+}
+
 fn calls(play: &Play) -> Value {
     let game = &play.game;
     let name = |i: usize| game.people[i].name;

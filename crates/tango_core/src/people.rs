@@ -19,6 +19,7 @@ use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
 mod answers;
 mod applause;
+pub mod ask;
 pub mod balance;
 pub mod brolly;
 mod build;
@@ -80,6 +81,8 @@ pub enum Act {
     /// At the bottom of an upturned boat with a brush, and about to take one out (see `boats`).
     Paint,
     Crew,
+    /// Out in front of the house, waving down a rover that could fetch something (see `ask`).
+    Ask,
 }
 
 /// A place to stand, which way to face there and what to do.
@@ -148,6 +151,8 @@ pub enum Doing {
     Boating,
     /// Something of theirs is on the rover: seconds of showing it where that goes.
     Showing(f32),
+    /// It has stopped for them: seconds of showing it what they are after (see `ask`).
+    Asking(f32),
     /// It went in, and they were the one who should have stopped it (see `glee`).
     Sunk(f32),
 }
@@ -259,6 +264,9 @@ pub struct Resident {
     /// Where that is.
     #[serde(default)]
     show: Option<Vec3>,
+    /// What they would like the rover to fetch, while they are out asking it.
+    #[serde(default)]
+    pub plea: Option<ask::Plea>,
     /// What they go on with if they keep their feet.
     after: Option<Doing>,
     /// Who they are having a word with, if anybody (see `company`).
@@ -335,6 +343,7 @@ impl Resident {
             walks_until: 0.0,
             body: None,
             show: None,
+            plea: None,
             after: None,
             talk: None,
             spoke: Vec::new(),
@@ -470,6 +479,7 @@ pub fn settle(people: &mut [Resident], world: &World) {
         p.chase = None;
         p.brolly = None;
         p.talk = None;
+        p.plea = None;
         p.crouch = 0.0;
         p.rod = p.rod.filter(|_| doing == Doing::At(Act::Fish));
     }
@@ -599,7 +609,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             thanks::wave(p);
         }
         // Flag it down.
-        if coming && p.noticed() && p.free() {
+        if (coming || p.plea.is_some()) && p.noticed() && p.free() {
             p.gaze = Some(face);
             p.beckon -= dt;
             if p.beckon <= 0.0 {
@@ -675,7 +685,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                     if p.doing == Doing::At(Act::Fish) && p.talk.is_none() {
                         p.gaze = p.gaze.or(p.rod.filter(|r| r.stage != crate::fishing::Stage::Slung).map(|r| r.end));
                     }
-                    if p.act() == Some(Act::Paint) && p.talk.is_none_or(|t| t.passing()) {
+                    if p.act() == Some(Act::Paint) && p.plea.is_none() && p.talk.is_none_or(|t| t.passing()) {
                         row::paint(p, a.clock)
                     } else {
                         applause::attend(p, face)
@@ -694,6 +704,10 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 }
                 p.doing = if t > 2.6 { Doing::Walking } else { Doing::Thanking(t + dt) };
                 p.target = None;
+                0.0
+            }
+            Doing::Asking(t) => {
+                ask::step(p, face, t, dt);
                 0.0
             }
             Doing::Showing(t) => {

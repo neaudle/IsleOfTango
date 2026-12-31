@@ -99,6 +99,7 @@ fn frame(g: &Game) -> Game<Terrain> {
         berries: g.berries.clone(),
         simmer: g.simmer.clone(),
         calls: g.calls.clone(),
+        asking: g.asking.clone(),
         boats: g.boats.clone(),
         pasts: g.pasts.clone(),
         weather: g.weather,

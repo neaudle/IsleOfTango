@@ -140,6 +140,9 @@ water runs on to the next hole. See where it gets to, and who turns up.
 Drive into a wooden house hard enough and a board comes off it. Whoever lives there nails one back up when it is
 light and dry. Put any board down near the hole, or park right by it with one on the rack, and they will use yours.
 
+Somebody waving at you from their step may be short of something. Stop beside them and watch their hands: what it is,
+where it goes, and where they last saw one. Bring it or don't.
+
 By the Jetty a boat lies upside down with three boards gone from its bottom. It is Eskil's. Put boards down
 beside it, or park there with some on the rack, and see what comes of it.
 

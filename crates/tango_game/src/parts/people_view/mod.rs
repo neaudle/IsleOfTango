@@ -28,6 +28,8 @@ use load::{Heft, Load};
 pub use loose::Bob;
 use momentum::{FLOURISH, GRASP, Momentum};
 use std::f32::consts::{PI, TAU};
+use tango_core::cargo::ItemKind;
+use tango_core::people::ask::Beat;
 use tango_core::people::balance::Body;
 use tango_core::people::{Act, Doing, Kind, Resident};
 
@@ -803,6 +805,21 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
             grip = Grip::new(Vec3::new(-0.35, 0.0, 1.0), 1.5);
             manner = GRASP;
             shoulder + Vec3::new(-0.03, 0.0, -0.2 - 0.06 * rap) * h
+        } else if let Some(Beat::Shape(so_far)) = p.beat() {
+            // About so big: up together in front of them, and then out to the size of it.
+            let k = ((so_far - 0.12) / 0.3).clamp(0.0, 1.0);
+            let k = k * k * (3.0 - 2.0 * k);
+            let jog = (so_far * 26.0).sin() * k;
+            pole = Vec3::new(sf, -0.7, 0.3);
+            if p.plea.is_some_and(|plea| plea.what == ItemKind::Ball) {
+                // Round, and patted between two paws.
+                grip = Grip::new(Vec3::new(inwards.x, 0.35 * sf * jog, 0.2), 0.45);
+                chest + torso * Vec3::new(sf * (0.05 + 0.075 * k), -0.03 + 0.025 * jog * sf, -0.24) * h
+            } else {
+                // As long as their arms will go, and a chop at either end.
+                grip = Grip::new(inwards, 0.05);
+                chest + torso * Vec3::new(sf * (0.04 + 0.32 * k), 0.022 * jog, -0.24 + 0.05 * k) * h
+            }
         } else if let (Some(at), true) = (p.points(), s == pointing) {
             // Over there, it was.
             let mut way = (to_local * (at - now.pos)).with_y(0.0).normalize_or(Vec3::NEG_Z);

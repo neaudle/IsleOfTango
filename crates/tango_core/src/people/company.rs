@@ -110,6 +110,9 @@ impl Resident {
         if let Doing::Showing(t) = self.doing {
             return self.show.filter(|_| (SHOWS.0..SHOWS.1).contains(&t));
         }
+        if self.plea.is_some() {
+            return self.pleads();
+        }
         let at = self.talk.filter(|t| t.mine)?.over_there()?;
         (self.gaze == Some(at)).then_some(at)
     }
@@ -117,7 +120,7 @@ impl Resident {
 
 /// Out, unhurried, and with nothing in particular calling them away.
 fn easy(p: &Resident) -> bool {
-    p.free() && p.job.is_none() && !p.sheltering && !p.called_out && p.body.is_none()
+    p.free() && p.plea.is_none() && p.job.is_none() && !p.sheltering && !p.called_out && p.body.is_none()
 }
 
 /// Somewhere to be for a while, rather than on the way there.

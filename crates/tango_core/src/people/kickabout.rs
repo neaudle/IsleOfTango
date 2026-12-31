@@ -439,6 +439,17 @@ impl Match {
 }
 
 impl crate::game::Game {
+    /// Balls gone from their greens that no child is going to fetch, and where the greens are.
+    pub(crate) fn balls_missed(&self) -> Vec<(usize, Vec2)> {
+        let missed = |m: &Match| {
+            let b = m.ball.filter(|_| m.lost())?;
+            let it = &self.items[b];
+            let theirs = it.carried || self.kickabouts.fetching.spoken(b) || !self.aboard(b) && it.pos.y > 0.0 && it.pos.xz().distance(m.pitch.centre) < OVERLOOKED;
+            (!theirs).then_some((b, m.pitch.centre))
+        };
+        self.kickabouts.all.iter().filter_map(missed).collect()
+    }
+
     /// One that has gone off the green is fetched back by whichever child is
     /// nearest, if it can be seen from there.
     pub(crate) fn fetch_ball(&mut self, dt: f32) {

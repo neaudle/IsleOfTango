@@ -232,6 +232,17 @@ before editing generated registrations.
   Still to do: the two never go on anywhere together after it, such as to see the thing they talked about; nobody brings
   anything with them; children do not call; nobody calls on somebody who is out where they can be seen instead of at home;
   the rover cannot be sent to tell anybody.
+- [`asking.rs`](../crates/tango_core/src/asking.rs) is people stopping the rover to ask for something. `lacks` is the only place
+  that says what: a board for a wall or a boat with none within reach, or a football gone from its green. Whoever
+  wants it and notices the rover comes out and waves. If it stops they show with their hands what they want, where it
+  goes and where they last saw one (`people/ask.rs`), from a clear spot out in front of the driver (`in_view`), because
+  beside the rover the whole of it happened out of the picture. If it has one with it they only show where it goes, and
+  it stays the driver's to give: only somebody it was asked by with none aboard comes further than `HANDED` for it. Nothing
+  counts, rewards or marks it: whatever wanted the thing deals with it when it turns up, as it would anyway. Do not make
+  a list of requests out of it. A new want is an arm in `lacks` and a shape for the hands in `people_view`.
+  They point only to what they or their household have seen (`Sight`), so it may have gone since. Nobody asks a rover
+  that has done them harm. Check with `cargo test -p tango_core asking::`.
+  Still to do: nobody asks another neighbour, and what they are told by others does not get into `Sight`.
 - `pasts.rs` is what has happened to each person and at each house, for the player to find out by looking closer.
   Only people and houses have a past. Nothing follows a thing about, and nothing should. Their own news, lifts and visits
   get in by themselves (`step_pasts`). Anything else at a house wants an `Event` and a call to `Game::at_house`
@@ -452,11 +463,12 @@ before editing generated registrations.
   A rover or trailer that hits one hard enough (`HOLDS`), or a wind over `BLOWS`, has a board off with
   `Game::board_off`, and it is an ordinary item in that house's paint. `Siding::gaps` is the only state kept: a hole, or
   what it was mended with. The household puts up the nearest loose board by daylight in the dry, whatever its colour. One on a
-  rover's rack is only taken when it is parked within `HANDED` of the hole. A new island starts with three off.
+  rover's rack is only taken when it is parked within `HANDED` of the hole, or `ASKED` if it had none when they
+  asked it for one (`asking.rs`). A new island starts with three off.
   The boards wait out of the world as `clap-0` and up (`is_spare`), so anything that goes through the items by kind
   should skip those. `siding_view.rs` draws the hole and `things/kinds/plank.rs` the paint.
   Check with `cargo test -p tango_core siding::` and the `boards` example.
-  Still to do: somebody to hold the other end, looking further than `HERE` for a board, asking the driver for one,
+  Still to do: somebody to hold the other end, looking further than `HERE` for a board,
   and Chompy putting one straight up to a hole.
 - There was an evening fire by the depot: a timer filled its seven seats with whoever lived nearest from
   half past four until bedtime, two more were sent for its wood, and a roof could be built over them. It was taken out.

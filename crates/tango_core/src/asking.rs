@@ -1,0 +1,369 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Asking the rover. Somebody who lacks a thing they cannot lay hands on, and sees or
+//! hears a rover go by, comes out and waves to it. If it stops they show it what
+//! they are after, where that goes and where they last saw one (`people::ask`).
+//!
+//! What anybody lacks is only what the island is short of (`Game::lacks`): a board for a hole in
+//! a wall or in a boat, a ball for the green. It is no job, and nothing keeps count of
+//! it. What happens when the thing turns up is up to whatever wanted it, and is the same
+//! whoever brings it.
+//!
+//! Nobody knows by magic where things are. They remember where they have seen them
+//! (`Sight`), and one that has been moved since is not there any more.
+
+use crate::cargo::ItemKind;
+use crate::game::{DUSK, Game};
+use crate::hearing;
+use crate::island::moor::same_shore;
+use crate::people::ask::Plea;
+use crate::people::{Act, Doing, Spot, heading_to};
+use glam::{Vec2, Vec3, Vec3Swizzles};
+use std::ops::Range;
+
+/// How far off a rover is worth coming out to, m, and how far off it has gone by.
+const PASSING: f32 = 24.0;
+const GONE: f32 = 34.0;
+/// It has stopped for them this near, m, and going no faster than this, m/s.
+const STOPS: f32 = 9.0;
+const STANDS: f32 = 0.5;
+/// They come this far to one that has, m, and take no longer over it than this, s.
+const COMES: f32 = 16.0;
+const COMING: f32 = 9.0;
+/// Within this much of straight ahead of it, across for every metre along, the driver can see them.
+const AHEAD: f32 = 0.55;
+/// And no further off than this, or their hands are too small to follow, m.
+const CLOSE: f32 = 6.2;
+/// Seconds of waving at one that does not stop.
+const WAVES: f32 = 26.0;
+/// Before they ask for the same thing again, having told it and having missed it, island seconds.
+const TOLD: f64 = 6.0 * 3600.0;
+const MISSED: f64 = 1.5 * 3600.0;
+/// Seconds between one of them and the next, and between one look round and the next.
+const BREATH: f32 = 12.0;
+const LOOK: f32 = 0.4;
+const NOTES: f32 = 1.0;
+/// Minutes of the day when anybody asks, and the rain they do it in.
+const HOURS: Range<f32> = 420.0..1230.0;
+const DRY: f32 = 0.1;
+/// Children this far from a green are the ones who play there, m.
+const LOCAL: f32 = 320.0;
+/// How far off somebody out of doors sees what is lying about, m, and how near they have to
+/// go to see that it is not there now.
+const SEES: f32 = 30.0;
+const CHECKS: f32 = 10.0;
+/// They know what lies this near their own door when the island begins, m.
+const ROUND_HOME: f32 = 170.0;
+/// As many things as anybody bears in mind.
+const MINDS: usize = 12;
+
+/// Where somebody last saw a thing.
+#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Sight {
+    who: usize,
+    item: usize,
+    at: Vec3,
+}
+
+/// Somebody out to stop the rover.
+#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Ask {
+    pub who: usize,
+    goes: Vec3,
+    /// The rover had stopped, and they have begun to show it.
+    pub telling: bool,
+    t: f32,
+    /// Seconds since it stopped.
+    stood: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Asked {
+    goes: Vec3,
+    brought: bool,
+    /// It stopped to be shown when it had none, so that one it has since is for them.
+    sent: bool,
+    until: f64,
+}
+
+#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Asking {
+    pub now: Option<Ask>,
+    asked: Vec<Asked>,
+    sights: Vec<Sight>,
+    /// What everybody knew to begin with is in there.
+    begun: bool,
+    look: f32,
+    note: f32,
+}
+
+impl Asking {
+    /// Whether the driver was shown what is wanted here before having one. What was on the rack
+    /// already is only the driver's to give.
+    pub(crate) fn sent_for(&self, goes: Vec3) -> bool {
+        self.asked.iter().any(|a| a.sent && a.goes.distance(goes) < 0.1)
+    }
+
+    pub fn busy(&self, who: usize) -> bool {
+        self.now.is_some_and(|a| a.who == who)
+    }
+}
+
+/// Who a lack is felt by.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum By {
+    House(usize),
+    /// Whoever plays there.
+    Children(Vec2),
+}
+
+/// Something wanted somewhere that nobody can lay hands on.
+#[derive(Clone, Copy, Debug)]
+struct Lack {
+    what: ItemKind,
+    /// If only the one will do.
+    item: Option<usize>,
+    goes: Vec3,
+    by: By,
+}
+
+impl Game {
+    /// Everything anybody is short of just now.
+    fn lacks(&self) -> Vec<Lack> {
+        if !HOURS.contains(&self.minute_of_day()) {
+            return Vec::new();
+        }
+        let boards = self.wants_boards().into_iter().chain(self.boats_want_boards());
+        let dry = boards.filter(|(_, at)| self.sky_at(at.xz()).rain <= DRY);
+        let mut all: Vec<Lack> = dry.map(|(house, goes)| Lack { what: ItemKind::Plank, item: None, goes, by: By::House(house) }).collect();
+        if self.light() > DUSK {
+            all.extend(self.balls_missed().into_iter().map(|(ball, at)| {
+                let goes = Vec3::new(at.x, self.world.height(at.x, at.y), at.y);
+                Lack { what: ItemKind::Ball, item: Some(ball), goes, by: By::Children(at) }
+            }));
+        }
+        all
+    }
+
+    /// The rover has what is wanted.
+    fn has_one(&self, l: &Lack) -> bool {
+        (0..self.items.len()).any(|i| self.items[i].kind == l.what && l.item.is_none_or(|it| it == i) && self.aboard(i))
+    }
+
+    /// Ten times a second, with the rest of what there is to do (`works.rs`).
+    pub(crate) fn step_asking(&mut self, dt: f32) {
+        if self.people.is_empty() {
+            return;
+        }
+        self.asking.note -= dt;
+        if self.asking.note <= 0.0 {
+            self.asking.note = NOTES;
+            self.see_what_lies_about();
+        }
+        if let Some(mut ask) = self.asking.now {
+            let stopped = self.rover.vel.length() < STANDS && self.people[ask.who].pos.distance(self.rover.pos) < COMES;
+            (ask.t, ask.stood) = if stopped { (ask.t, ask.stood + dt) } else { (ask.t + dt, 0.0) };
+            self.asking.now = self.carry_on_asking(&mut ask).then_some(ask);
+            if self.asking.now.is_none() {
+                let p = &mut self.people[ask.who];
+                p.drawn = p.drawn.filter(|s| s.act != Act::Ask);
+                p.plea = None;
+                self.asking.look = BREATH;
+            }
+            return;
+        }
+        self.asking.look -= dt;
+        if self.asking.look <= 0.0 {
+            self.asking.look = LOOK;
+            self.somebody_asks();
+        }
+    }
+
+    /// How it is going. False when it is over.
+    fn carry_on_asking(&mut self, ask: &mut Ask) -> bool {
+        let p = &self.people[ask.who];
+        // Not of one that has done them harm since.
+        if p.news.rover() == Some(false) {
+            return false;
+        }
+        if ask.telling {
+            return matches!(p.doing, Doing::Asking(_));
+        }
+        let Some(lack) = self.lacks().into_iter().find(|l| l.goes.distance(ask.goes) < 0.1) else { return false };
+        // On the way out of the door there is nothing to be asked yet.
+        if p.outdoors() && !p.could_ask() {
+            return false;
+        }
+        let near = p.pos.distance(self.rover.pos);
+        let brought = self.has_one(&lack);
+        if near > GONE || ask.t > WAVES || ask.stood > COMING * 2.0 {
+            self.people[ask.who].shrug = 1.9;
+            self.has_asked(ask.goes, brought, MISSED);
+            return false;
+        }
+        // Round to where whoever is driving can see their hands.
+        let come = if ask.stood > 0.0 && p.outdoors() && !self.in_view(p.at()) { self.out_in_front(ask.who) } else { None };
+        if let Some(at) = come.filter(|_| ask.stood < COMING) {
+            let p = &mut self.people[ask.who];
+            // One place, however the rover rocks on its springs.
+            if p.drawn.is_none_or(|s| s.act != Act::Ask || s.at.distance(at) > 0.8) {
+                p.drawn = Some(Spot { at, face: heading_to(self.rover.pos.xz() - at), act: Act::Ask });
+            }
+            return true;
+        }
+        if p.outdoors() && near < STOPS && ask.stood > 0.0 && p.noticed() {
+            let seen = self.recalls(ask.who, &lack);
+            let p = &mut self.people[ask.who];
+            p.drawn = p.drawn.filter(|s| s.act != Act::Ask);
+            p.plea = Some(Plea { what: lack.what, goes: lack.goes, seen, brought });
+            p.plead();
+            ask.telling = true;
+            self.has_asked(ask.goes, brought, TOLD);
+            return true;
+        }
+        let rover = self.rover.pos.xz();
+        let p = &mut self.people[ask.who];
+        let at = p.at();
+        if let Some(s) = p.drawn.as_mut().filter(|s| s.act == Act::Ask) {
+            s.face = heading_to(rover - at);
+        }
+        true
+    }
+
+    /// Whether somebody there is in front of the driver.
+    fn in_view(&self, at: Vec2) -> bool {
+        let (off, way) = (at - self.rover.pos.xz(), self.rover.forward().xz().normalize_or_zero());
+        let along = off.dot(way);
+        (2.5..CLOSE).contains(&along) && off.dot(way.perp()).abs() < along * AHEAD
+    }
+
+    /// Where they would stand for that, on the side they are already. Nobody leaves a boat they are painting for it.
+    fn out_in_front(&self, who: usize) -> Option<Vec2> {
+        let p = &self.people[who];
+        if p.doing == Doing::At(Act::Paint) {
+            return None;
+        }
+        let (from, way) = (self.rover.pos.xz(), self.rover.forward().xz().normalize_or_zero());
+        let side = if (p.at() - from).dot(way.perp()) < 0.0 { -1.0 } else { 1.0 };
+        let spots = [(4.6, 1.7), (4.6, 0.9), (5.6, 2.2), (3.8, 1.5), (4.6, -1.0)].map(|(on, out)| from + way * on + way.perp() * out * side);
+        spots.into_iter().find(|&s| {
+            let y = self.world.height(s.x, s.y);
+            p.can_stand(&self.world, s) && !hearing::hidden(&self.world, Vec3::new(s.x, y + 1.0, s.y), self.rover.pos + Vec3::Y * 0.4)
+        })
+    }
+
+    fn has_asked(&mut self, goes: Vec3, brought: bool, rest: f64) {
+        let sent = self.asking.sent_for(goes) || rest == TOLD && !brought;
+        self.asking.asked.retain(|a| a.goes.distance(goes) > 0.1);
+        self.asking.asked.push(Asked { goes, brought, sent, until: self.clock + rest });
+    }
+
+    /// Whoever has noticed the rover go by, and could do with it.
+    fn somebody_asks(&mut self) {
+        let clock = self.clock;
+        self.asking.asked.retain(|a| a.until > clock);
+        if self.rover.tipped() || self.rover.swimming() {
+            return;
+        }
+        let mut best: Option<(f32, usize, Lack, bool)> = None;
+        for lack in self.lacks() {
+            let brought = self.has_one(&lack);
+            // Turning up with one is worth a word whatever has been said.
+            if self.asking.asked.iter().any(|a| a.goes.distance(lack.goes) < 0.1 && (a.brought || !brought)) {
+                continue;
+            }
+            for (who, p) in self.people.iter().enumerate() {
+                let theirs = match lack.by {
+                    By::House(house) => !p.young && p.house == Some(house),
+                    By::Children(green) => p.young && p.door.distance(green) < LOCAL && same_shore(p.door, green),
+                };
+                let far = p.pos.distance(self.rover.pos);
+                if theirs && far < PASSING && best.is_none_or(|b| far < b.0) && self.minds_the_rover(who, far) {
+                    best = Some((far, who, lack, brought));
+                }
+            }
+        }
+        let Some((_, who, lack, brought)) = best else { return };
+        let seen = self.recalls(who, &lack);
+        let p = &self.people[who];
+        let at = match p.house.filter(|_| !p.outdoors()) {
+            Some(house) => Some(self.waits_at(house)),
+            None => (p.doing == Doing::Walking).then(|| p.at()),
+        };
+        let rover = self.rover.pos.xz();
+        let spot = at.map(|at| Spot { at, face: heading_to(rover - at), act: Act::Ask });
+        let p = &mut self.people[who];
+        p.drawn = spot.or(p.drawn);
+        p.plea = Some(Plea { what: lack.what, goes: lack.goes, seen, brought });
+        self.asking.now = Some(Ask { who, goes: lack.goes, telling: false, t: 0.0, stood: 0.0 });
+    }
+
+    /// They know it is there, think no ill of it and have nothing better to do.
+    fn minds_the_rover(&self, who: usize, far: f32) -> bool {
+        let p = &self.people[who];
+        if p.news.rover() == Some(false) || p.sheltering {
+            return false;
+        }
+        if p.outdoors() {
+            let at_it = matches!(p.doing, Doing::At(Act::Football | Act::Paint));
+            return p.noticed() && p.could_ask() && (at_it || p.doing == Doing::Walking && p.drawn.is_none() && !self.engaged(who));
+        }
+        // Through the window, or the wall.
+        let eye = Vec3::new(p.door.x, self.world.height(p.door.x, p.door.y) + p.build.height * 0.9, p.door.y);
+        let rover = self.rover.pos + Vec3::Y * 0.3;
+        crate::errand::idle(p) && !self.engaged(who) && (eye.y - rover.y).abs() < 5.0 && (far < hearing::rolls(&self.rover) || !hearing::hidden(&self.world, eye, rover))
+    }
+
+    /// Where they last saw one of these: they, or anybody they live with.
+    fn recalls(&self, who: usize, lack: &Lack) -> Option<Vec3> {
+        let home = self.people[who].house;
+        let ours = |s: &&Sight| s.who == who || home.is_some() && self.people[s.who].house == home;
+        let such = |s: &&Sight| self.items[s.item].kind == lack.what && lack.item.is_none_or(|it| it == s.item);
+        let told = self.asking.sights.iter().filter(ours).filter(such);
+        if lack.item.is_some() {
+            return told.last().map(|s| s.at);
+        }
+        // Not what is lying there for somebody else's wall or boat.
+        let spare = told.filter(|s| !self.bespoke(s.at, lack.goes));
+        spare.min_by(|a, b| a.at.distance(lack.goes).total_cmp(&b.at.distance(lack.goes))).map(|s| s.at)
+    }
+
+    /// Everybody out of doors takes in what there is lying about, and what is not where it was.
+    fn see_what_lies_about(&mut self) {
+        let mut sights = std::mem::take(&mut self.asking.sights);
+        let sort = |i: &usize| matches!(self.items[*i].kind, ItemKind::Plank | ItemKind::Ball);
+        let lies: Vec<usize> = (0..self.items.len()).filter(sort).filter(|&i| !self.items[i].carried && !self.aboard(i)).collect();
+        let first = !std::mem::replace(&mut self.asking.begun, true);
+        for (who, p) in self.people.iter().enumerate() {
+            if !first && !p.outdoors() {
+                continue;
+            }
+            let (from, far) = if first { (p.door, ROUND_HOME) } else { (p.at(), SEES) };
+            // It has gone, whoever took it.
+            sights.retain(|s| s.who != who || s.at.xz().distance(from) > CHECKS || lies.contains(&s.item) && self.items[s.item].pos.distance(s.at) < 1.0);
+            for &item in &lies {
+                let at = self.items[item].pos;
+                if at.xz().distance_squared(from) > far * far || sights.iter().any(|s| s.who == who && s.item == item && s.at.distance(at) < 1.0) {
+                    continue;
+                }
+                if !first && hearing::hidden(&self.world, p.face_at(), at + Vec3::Y * 0.3) {
+                    continue;
+                }
+                sights.retain(|s| s.who != who || s.item != item);
+                sights.push(Sight { who, item, at });
+                if sights.iter().filter(|s| s.who == who).count() > MINDS
+                    && let Some(oldest) = sights.iter().position(|s| s.who == who)
+                {
+                    sights.remove(oldest);
+                }
+            }
+        }
+        self.asking.sights = sights;
+    }
+}
