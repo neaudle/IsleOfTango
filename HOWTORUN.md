@@ -137,6 +137,7 @@ There is an orange umbrella in the depot yard. With it in his mouth, click and h
 shuts it. Open, it drags at the rover and catches the wind. It slows a fall, and on floats it is a sail.
 
 Above Loft Row, follow the steam to the Simmer, where neighbours stop to soak their feet.
+There are benches about the village too. Whoever is on their way home with tired legs may stop at one, and move along for a friend.
 
 Just below the Bay Road a swing hangs off a yellow mast. Park uphill of it and click, and Chompy gives whoever is on it
 a push. When you do it is everything.

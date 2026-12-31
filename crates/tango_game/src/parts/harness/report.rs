@@ -32,7 +32,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("supper", supper),
     ("berries", berries),
     ("swing", swing),
-    ("simmer", simmer),
+    ("sitting", sitting),
     ("makings", makings),
     ("calls", calls),
     ("asking", asking),
@@ -298,17 +298,13 @@ fn boats(play: &Play) -> Value {
     })).collect()
 }
 
-/// What people are making, how far it has got, and who is sitting at it or on the way.
+/// What people are making, and how far it has got.
 fn makings(play: &Play) -> Value {
     let game = &play.game;
-    let name = |i: usize| game.people[i].name;
     let all = game.makings.all.iter().map(|m| {
         json!({
             "name": m.plan().name, "at": m.plan().at.to_array(), "helped": m.helped,
             "pieces": m.pieces.iter().map(|p| p.map(|i| &*game.items[i].tag)).collect::<Vec<_>>(),
-            "sitters": m.sitters.iter().map(|s| json!({"name": name(s.who), "seat": s.seat, "sat_s": s.since.map(|t| game.clock - t)})).collect::<Vec<_>>(),
-            "knows": m.knows.iter().map(|&i| name(i)).collect::<Vec<_>>(),
-            "been": m.been.iter().map(|&i| name(i)).collect::<Vec<_>>(),
         })
     });
     json!(all.collect::<Vec<_>>())
@@ -326,15 +322,21 @@ fn swing(play: &Play) -> Value {
     })
 }
 
-/// Who is in the hot water or on the way, and who knows of it.
-fn simmer(play: &Play) -> Value {
-    let (game, s) = (&play.game, &play.game.simmer);
-    let name = |i: usize| game.people[i].name;
-    json!({
-        "bathers": s.bathers.iter().map(|b| json!({"name": name(b.who), "seat": b.seat, "in": b.since.is_some(), "weary": s.weary.get(b.who)})).collect::<Vec<_>>(),
-        "knows": s.knows.iter().map(|&i| name(i)).collect::<Vec<_>>(),
-        "been": s.been.iter().map(|&i| name(i)).collect::<Vec<_>>(),
-    })
+/// Who is sitting out of doors or on the way to, and who knows of the bath and the tables.
+/// A bench with nobody on it is left out.
+fn sitting(play: &Play) -> Value {
+    use tango_core::sitting::{Kind, Place};
+    let (game, s) = (&play.game, &play.game.sitting);
+    let name = |i: &usize| game.people[*i].name;
+    let one = |p: &Place| {
+        json!({
+            "kind": format!("{:?}", p.kind), "at": p.at.to_array(),
+            "sitters": p.sitters.iter().map(|b| json!({"name": name(&b.who), "seat": b.seat, "sat_s": b.since.map(|t| game.clock - t), "weary": s.weary.get(b.who)})).collect::<Vec<_>>(),
+            "knows": p.mind.knows.iter().map(name).collect::<Vec<_>>(),
+            "been": p.mind.been.iter().map(name).collect::<Vec<_>>(),
+        })
+    };
+    s.places.iter().filter(|p| p.kind != Kind::Bench || !p.sitters.is_empty()).map(one).collect()
 }
 
 /// Who is out for salmonberries and how far they have got, and what is in every basket that is not at home.

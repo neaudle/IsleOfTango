@@ -9,6 +9,7 @@ use crate::Play;
 use tango_core::cargo::ItemKind;
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
+use tango_core::sitting::Kind;
 use tango_core::weather::Sky;
 use tango_core::world::{WORLD_D, WORLD_W};
 
@@ -35,6 +36,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "making" => making(play, cmd),
         "boat" => boat(play, cmd),
         "soak" => soak(play, cmd),
+        "bench" => bench(play, cmd),
         "call" => call(play, cmd),
         "outing" => outing(play, cmd),
         _ => return None,
@@ -263,19 +265,43 @@ fn swing(play: &mut Play, cmd: &Cmd) -> Reply {
 /// `making [PIECES] [NAME...]` has that many pieces on the Long Table, or all of them, and
 /// everybody named beside it, about to sit down.
 fn making(play: &mut Play, cmd: &Cmd) -> Reply {
-    let game = &mut play.game;
-    let at = game.makings.all.first().ok_or("nobody is making anything")?.plan().at;
+    let table = play.game.sitting.find(Kind::Table(0)).ok_or("nobody is making anything")?;
+    let at = play.game.sitting.places[table].at;
     let pieces = cmd.number(1).map(|n| n.max(0.0) as usize);
-    game.get_made(0, pieces.unwrap_or(usize::MAX));
+    play.game.get_made(0, pieces.unwrap_or(usize::MAX));
     for name in (if pieces.is_some() { 2 } else { 1 }..).map_while(|n| cmd.word(n)) {
-        let who = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
-        if !game.makings.all[0].done() || game.engaged(who) || !game.go_and_sit(0, who) {
-            return Err(format!("{name} has something else on, or there is no room"));
+        if !play.game.makings.all[0].done() {
+            return Err("it is not finished".into());
         }
-        let from = game.people[who].drawn.ok_or("they would not go")?.at;
-        game.people[who].stand_at(&game.world, from + (from - at).normalize() * 0.5);
+        to_seat(play, table, name, 0.5)?;
     }
     Ok((format!("The table is at {:.0},{:.0}.", at.x, at.y), 0.5))
+}
+
+/// Somebody with a seat in this place, so far off it and worn out.
+fn to_seat(play: &mut Play, place: usize, name: &str, off: f32) -> Result<(), String> {
+    let game = &mut play.game;
+    let who = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
+    if game.engaged(who) || !game.go_and_sit(place, who) {
+        return Err(format!("{name} has something else on, or there is no room"));
+    }
+    let (at, middle) = (game.people[who].drawn.ok_or("they would not go")?.at, game.sitting.places[place].at);
+    game.people[who].stand_at(&game.world, at + (at - middle).normalize() * off);
+    game.sitting.weary[who] = 1.0;
+    Ok(())
+}
+
+/// `bench NAME...` has the first of them about to sit down on the bench nearest the rover, and the
+/// next coming to join them. `bench` alone says where that is.
+fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
+    let (here, places) = (play.game.rover.pos.xz(), &play.game.sitting.places);
+    let benches = (0..places.len()).filter(|&n| places[n].kind == Kind::Bench);
+    let n = benches.min_by(|&a, &b| places[a].at.distance(here).total_cmp(&places[b].at.distance(here))).ok_or("there are no benches")?;
+    let at = places[n].at;
+    for (k, name) in (1..).map_while(|k| cmd.word(k)).enumerate() {
+        to_seat(play, n, name, 0.5 + 9.0 * k as f32)?;
+    }
+    Ok((format!("The bench is at {:.0},{:.0}.", at.x, at.y), 0.5))
 }
 
 /// `boat [BOARDS [PAINT]]` has that many boards back on the boat ashore and that much of its
@@ -324,15 +350,8 @@ fn boat(play: &mut Play, cmd: &Cmd) -> Reply {
 /// `soak NAME` has somebody at the Simmer, about to get their feet in.
 fn soak(play: &mut Play, cmd: &Cmd) -> Reply {
     let name = cmd.word(1).ok_or("soak NAME")?;
-    let game = &mut play.game;
-    let who = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
-    if game.engaged(who) || !game.go_bathing(who) {
-        return Err(format!("{name} has something else on, or there is no room"));
-    }
-    let at = game.people[who].drawn.ok_or("they would not go")?.at;
-    let p = &mut game.people[who];
-    p.stand_at(&game.world, at + (at - tango_core::island::simmer::BATH).normalize() * 0.5);
-    game.simmer.weary[who] = 1.0;
+    let bath = play.game.sitting.find(Kind::Bath).ok_or("there is no bath")?;
+    to_seat(play, bath, name, 0.5)?;
     Ok((format!("{name} is by the bath."), 4.0))
 }
 

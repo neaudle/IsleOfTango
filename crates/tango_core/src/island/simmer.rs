@@ -5,7 +5,7 @@
 //! The Simmer: hot water that comes out of the hill above Loft Row, and a stone
 //! bath to put your feet in that somebody built lower down, where it is level.
 //! A wooden flume brings the one to the other. Who comes to sit round it is in
-//! `simmer.rs`.
+//! `sitting.rs`.
 
 use super::SEAT;
 use crate::world::{Look, Obstacle, Place, RoadPlan, Surface, World};

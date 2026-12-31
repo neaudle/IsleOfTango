@@ -16,6 +16,7 @@ use crate::cargo::ADRIFT;
 use crate::marks::{Imprint, Marks};
 use crate::people::news::Known;
 use crate::rover::parts;
+use crate::sitting::{Kind, Mind};
 use glam::{Quat, Vec3};
 use ron::value::RawValue;
 use serde::de::DeserializeOwned;
@@ -104,6 +105,8 @@ struct Saved<'a> {
     people: Vec<Piece<'a>>,
     siding: Piece<'a>,
     berries: Piece<'a>,
+    sitting: Piece<'a>,
+    /// The bath kept its own account of who had been, before `sitting`.
     simmer: Piece<'a>,
     swing: Piece<'a>,
     boats: Piece<'a>,
@@ -161,7 +164,7 @@ struct Thing {
 }
 
 #[derive(Deserialize)]
-struct Mind {
+struct Knowing {
     news: Known,
 }
 
@@ -265,8 +268,20 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     if let Some(berries) = saved.berries.read() {
         game.berries.follow(berries, &moves);
     }
-    if let Some(simmer) = saved.simmer.read() {
-        game.simmer.follow(simmer, &moves);
+    if let Some(sitting) = saved.sitting.read() {
+        game.sitting.follow(sitting, &moves);
+    } else {
+        // So did every table.
+        #[derive(Deserialize)]
+        struct Tables {
+            all: Vec<Mind>,
+        }
+        if let Some(bath) = saved.simmer.read() {
+            game.sitting.recall(Kind::Bath, bath, &moves);
+        }
+        for (n, table) in saved.makings.read::<Tables>().into_iter().flat_map(|t| t.all).enumerate() {
+            game.sitting.recall(Kind::Table(n), table, &moves);
+        }
     }
     if let Some(swing) = saved.swing.read() {
         game.swing.follow(swing, &moves);
@@ -282,7 +297,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         game.outings.follow(outings, &moves);
     }
     for (was, piece) in saved.people.iter().enumerate() {
-        if let (Some(i), Some(mut mind)) = (moves.person(was), piece.read::<Mind>()) {
+        if let (Some(i), Some(mut mind)) = (moves.person(was), piece.read::<Knowing>()) {
             mind.news.follow(&moves);
             game.people[i].news = mind.news;
         }
@@ -305,7 +320,7 @@ impl Game {
             // Leave those boards in stock instead of dropping them inside the fixtures.
             ItemKind::Plank if was.carried => {
                 let seat = self.swing.hung.is_some_and(|h| (was.pos.x - h.pivot.x).abs() < 0.01 && (was.pos.distance(h.pivot) - h.long).abs() < 0.01);
-                let floor = self.simmer.flume.is_some_and(|f| (0..f.boards()).any(|k| was.pos.distance(f.at(f.board(k), 0.0, -was.half.y)) < 0.01));
+                let floor = crate::island::simmer::Flume::of(&self.world).is_some_and(|f| (0..f.boards()).any(|k| was.pos.distance(f.at(f.board(k), 0.0, -was.half.y)) < 0.01));
                 if seat || floor {
                     return;
                 }

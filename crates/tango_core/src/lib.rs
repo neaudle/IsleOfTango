@@ -37,7 +37,7 @@ pub mod pasts;
 pub mod people;
 pub mod rover;
 pub mod siding;
-pub mod simmer;
+pub mod sitting;
 pub mod supper;
 pub mod swing;
 pub mod tide;

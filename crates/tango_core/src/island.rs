@@ -33,7 +33,7 @@ mod lots;
 pub mod moor;
 pub mod nab;
 mod residents;
-mod saltgrass;
+pub(crate) mod saltgrass;
 pub mod simmer;
 pub mod swing;
 pub mod slip;
@@ -546,6 +546,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         (Vec2::new(2950.0, 893.0), Vec2::new(2990.0, 600.0)),
     ]
     .into_iter()
+    .chain(saltgrass::SEATS)
     .chain(spill::SEATS)
     .chain(hush::SEATS)
     .chain(teacups::SEATS)

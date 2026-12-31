@@ -2,19 +2,19 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Sat on the rim of a hot bath with both feet in it (`simmer.rs` says who, and
-//! for how long). Getting in is one leg after the other over the stones, and
-//! `crouch` is how far they have got with that: 0 stood outside, 1 sat there. A bench
-//! (`outings.rs`) is the same with nothing to climb over, and at a table (`makings.rs`) it is
-//! the bench they climb over.
+//! Sat down out of doors (`sitting.rs` says who, where and for how long): on the rim of a hot bath
+//! with both feet in it, at a table or on a bench. Getting there is one leg after the other over
+//! whatever is in the way, and `crouch` is how far they have got with that: 0 stood outside, 1 sat there.
 
 use super::balance::{Culprit, NECK, SPINE};
 use super::*;
-use crate::island::simmer::{RIM, SEATS, seat};
 
 /// Seconds to get in, and to get out again.
 const IN: f32 = 1.5;
 const UP: f32 = 1.1;
+/// How far anybody shifts along to make room, m, and how fast, m/s.
+const ALONG: f32 = 1.2;
+const SHIFTS: f32 = 0.4;
 
 fn ease(k: f32) -> f32 {
     k * k * (3.0 - 2.0 * k)
@@ -23,34 +23,42 @@ fn ease(k: f32) -> f32 {
 /// One step of sitting there. How far down they mean to be next.
 pub(super) fn step(p: &mut Resident, dt: f32) -> f32 {
     p.speed = 0.0;
-    let was = match p.target {
+    let mut was = match p.target {
         Some(Target::Spot(s)) => s,
         _ => {
             p.doing = Doing::Walking;
             return 0.0;
         }
     };
-    let stays = p.wanted() == Target::Spot(was);
+    let to = match p.wanted() {
+        Target::Spot(to) if to.act == was.act && to.at.distance(was.at) < ALONG => Some(to.at),
+        _ => None,
+    };
+    if let Some(to) = to.filter(|&to| to != was.at) {
+        let from = was.at;
+        was.at = from.move_towards(to, SHIFTS * dt);
+        p.perch = p.perch.map(|top| top + (was.at - from).extend(0.0).xzy());
+        p.target = Some(Target::Spot(was));
+    }
+    let stays = to.is_some();
     if !stays && p.crouch < 0.03 {
         p.target = None;
         p.doing = Doing::Walking;
         return 0.0;
     }
     p.turn(was.face, dt);
-    let rim = match p.perch.filter(|_| was.act != Act::Soak) {
-        // Well on to it, with the edge behind their knees.
-        Some(top) => top.xz().lerp(was.at, 0.1),
-        None => (0..SEATS).map(seat).find(|s| s.0.distance(was.at) < 0.1).map_or(was.at, |s| s.1),
-    };
+    // Well on to it, with the edge of a bench behind their knees.
+    let edge = if was.act == Act::Soak { 0.0 } else { 0.1 };
+    let rim = p.perch.map_or(was.at, |top| top.xz().lerp(was.at, edge));
     let at = was.at.lerp(rim, ease(p.crouch));
     (p.pos.x, p.pos.z) = (at.x, at.y);
     (p.crouch + if stays { dt / IN } else { -dt / UP }).clamp(0.0, 1.0)
 }
 
 impl Resident {
-    /// Sat down at it, or about to: round the bath or on a bench.
+    /// Sat down, or about to.
     pub fn perched(&self) -> bool {
-        matches!(self.act(), Some(Act::Soak | Act::View | Act::Table))
+        matches!(self.act(), Some(Act::Soak | Act::View | Act::Table | Act::Bench))
     }
 
     /// Where all of them is while they sit there or are getting in or out.
@@ -60,9 +68,9 @@ impl Resident {
             return None;
         }
         // How high the seat is, and whether there is an edge to step over.
-        let bench = self.perch.filter(|_| self.act() != Some(Act::Soak));
         let table = self.act() == Some(Act::Table);
-        let (rim, step) = bench.map_or((RIM, RIM + 0.08), |top| (top.y - self.pos.y, if table { top.y - self.pos.y + 0.08 } else { 0.05 }));
+        let rim = self.perch.map_or(crate::island::SEAT, |top| top.y - self.pos.y);
+        let step = if table || self.act() == Some(Act::Soak) { rim + 0.08 } else { 0.05 };
         let (h, k) = (self.build.height, self.build.bulk);
         let (on, ahead) = (ease(self.crouch), self.forward());
         let right = Vec3::new(-ahead.z, 0.0, ahead.x);

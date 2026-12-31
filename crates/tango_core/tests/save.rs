@@ -7,6 +7,7 @@ use tango_core::game::save::{Checkpoint, reopen_with, snapshot};
 use tango_core::glam::Vec2;
 use tango_core::island::tagged;
 use tango_core::rover::{Controls, RoverSpec};
+use tango_core::sitting::Kind;
 
 pub(super) fn reopen(data: &str) -> Result<(Game, bool), String> {
     reopen_with(data, |seed| {
@@ -264,15 +265,24 @@ fn old_seat_and_flume_boards_do_not_overlap_their_replacements() {
     let seat = tagged(&game.items, "board-a").unwrap();
     let floor = tagged(&game.items, "board-b").unwrap();
     let stock = [seat, floor].map(|i| game.items[i].pos);
-    let f = game.simmer.flume.unwrap();
+    let f = tango_core::island::simmer::Flume::of(&game.world).unwrap();
     game.items[seat].pos = game.swing.hung.unwrap().seat(0.4);
     game.items[floor].pos = f.at(f.board(3), 0.0, -game.items[floor].half.y);
     for i in [seat, floor] {
         game.items[i].carried = true;
     }
-    let old = body(&snapshot(&game).unwrap()).replace("simmer:(", "simmer:(fill:1.0,run:8.0,");
+    // The bath and the table each kept their own account of who had been, too.
+    let saved = snapshot(&game).unwrap();
+    let old = body(&saved)
+        .replacen("sitting:(", "simmer:(fill:1.0,run:8.0,weary:[],knows:[1,2],been:[2],bathers:[],left:{2:4000.0},ask:0.0),unheard_of:(", 1)
+        .replacen("pieces:[", "sitters:[],knows:[3,4],been:[4],left:{},pieces:[", 1);
     let (open, exact) = reopen(&sealed(&old)).unwrap();
     assert!(!exact);
     assert_eq!([seat, floor].map(|i| open.items[i].pos), stock);
-    assert!(open.swing.hung.is_some() && open.simmer.flume.is_some());
+    let been = |kind| {
+        let mind = &open.sitting.places[open.sitting.find(kind).unwrap()].mind;
+        (mind.knows.iter().copied().collect::<Vec<_>>(), mind.been.iter().copied().collect::<Vec<_>>())
+    };
+    assert_eq!(been(Kind::Bath), (vec![1, 2], vec![2]));
+    assert_eq!(been(Kind::Table(0)), (vec![3, 4], vec![4]));
 }

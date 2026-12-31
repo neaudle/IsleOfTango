@@ -224,7 +224,7 @@ before editing generated registrations.
   the only thing kept, and there is one each. They are not a score.
   They go on the side of the bench that looks out, or people walk through them on the way back to the road.
   Check with `cargo test -p tango_core outings::`.
-  They go alone, never two friends; nobody walks to a bench that is near enough; a rover parked right on the
+  They go alone, never two friends; the benches in the village are not views (`sitting.rs` has those); a rover parked right on the
   place in front of the bench keeps them from sitting down, and they give up after `ASTRAY`.
 - `pasts.rs` is what has happened to each person and at each house, for the player to find out by looking closer.
   Only people and houses have a past. Nothing follows a thing about. Their own news, lifts and visits
@@ -411,20 +411,27 @@ before editing generated registrations.
   come again and again; grown-ups come once to try it, and stay if a child of theirs is there. `take_turns` is whose go it is and who
   gets behind. `people/aswing.rs` poses them on the ropes, in the air and pushing. `swing_view.rs` draws it. Check with `cargo test -p tango_core swing::`.
   The swing has no creak, and does not knock over anybody walking through its way.
-- [`simmer.rs`](../crates/tango_core/src/simmer.rs) is the hot water above Loft Row. `island/simmer.rs` has the place: a
-  spring, a wooden flume and a stone foot bath. Grown-ups who
-  see the steam or are told of it (`Deed::Soaked`) go when their legs are tired or they have never been, and sooner of an
-  evening if somebody is in already. They sit with `people/soak.rs`, which lends them the body of somebody thrown.
+- [`sitting.rs`](../crates/tango_core/src/sitting.rs) is everywhere people sit down together out of doors: the hot bath, a finished
+  table and every bench. A `Place` is its seats and a `Kind`; each kind has a `Habit` (how far it is seen from and walked to, the hours,
+  how long anybody stays), and hearing of it, taking a seat, staying and getting up are the same code for all of them. `would_sit` is
+  where they differ: tired legs or never having been for the bath, company or something to tell for a table, and for a bench tired
+  legs on the way past or a friend already on it. Whoever is alone on a bench has the middle and moves along (`move_along`) when
+  somebody comes. `weary` is how tired everybody is. `people/soak.rs` sits them down, wherever it is.
+  A new sort of place wants a `Kind`, a `Habit`, its seats in `survey` and a reason in `would_sit`.
+  The viewpoint benches are hundreds of metres from any door, so hardly anybody passes one; the three in the village
+  (`SEATS` in `island/saltgrass.rs`) stand where tired people were found to walk. Over three days benches are about a twentieth of the time out of doors.
+  Check with `cargo test -p tango_core sitting::` and the `sitting` example.
+  The swing still has its own rules for who hears of it and waits, and an outing (`outings.rs`) seats its own passenger.
+  Children only sit down where somebody from their house is.
+- `island/simmer.rs` is the hot water above Loft Row: a spring, a wooden flume and a stone foot bath.
   `simmer_view.rs` draws it, and its steam is with the rest in `river.rs`. It is something patched up by the road, not the
-  proper bathhouse. Check with `cargo test -p tango_core simmer::`.
-  There is no sound of running water, and children do not go.
+  proper bathhouse. There is no sound of running water.
 - [`makings.rs`](../crates/tango_core/src/makings.rs) is something somebody is making out of doors because they would like there to be
   one, a piece at a time. `island/plans.rs` says whose it is, where, which kind of thing it takes, where each piece goes and where there are
   seats. There is one, Marit's long table by the Quay. `PLANS` contains the plans; what stands there before the pieces come is drawn in `makings_view.rs`. The household nails on what lies within `HERE`, or on a machine parked within `HANDED`, by daylight
   in the dry, and asks a rover for more (`asking.rs`). A piece that is on is the item itself, `carried` and at its place, and solid
-  (`World::set_made`). `would_sit` is why anybody goes to a finished one: to see it, with something to tell, because a friend is there, or
-  because they have not had a word with one for most of a day. Nobody goes because of the hour. Pieces lie in `island/stock/timbers.rs`.
-  Check with `cargo test -p tango_core makings::` and the `makings` example.
+  (`World::set_made`). Once it is finished, who comes to it is up to `sitting.rs`. Pieces lie in `island/stock/timbers.rs`.
+  Check with `cargo test -p tango_core makings::`.
   The household only takes a timber out of Chompy's mouth once it is
   put down; nobody eats or leaves anything on the table; the hammer has no sound.
 - [`siding.rs`](../crates/tango_core/src/siding.rs) has the boards on the houses. `Siding::bays` is worked out from

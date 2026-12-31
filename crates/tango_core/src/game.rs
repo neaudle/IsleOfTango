@@ -83,9 +83,9 @@ pub struct Game<W = Arc<World>> {
     /// What is ripe on the hills, and who is out with a basket.
     #[serde(default)]
     pub berries: crate::berries::Berries,
-    /// How far the hot water gets, and who has their feet in it.
+    /// Everywhere there is to sit out of doors, who is there and how tired everybody is.
     #[serde(default)]
-    pub simmer: crate::simmer::Simmer,
+    pub sitting: crate::sitting::Sitting,
     /// How the swing is going, and who is there for a go.
     #[serde(default)]
     pub swing: crate::swing::Swing,
@@ -98,7 +98,7 @@ pub struct Game<W = Arc<World>> {
     /// Whose boats there are, and where they have got to.
     #[serde(default)]
     pub boats: crate::boats::Boats,
-    /// What people are making out of doors, and who is sitting at it.
+    /// What people are making out of doors.
     #[serde(default)]
     pub makings: crate::makings::Makings,
     /// What has happened to everybody and at every house.
@@ -153,7 +153,7 @@ impl Game {
             siding: crate::siding::Siding::new(&world),
             supper: crate::supper::Supper::new(&world, &people),
             berries: Default::default(),
-            simmer: crate::simmer::Simmer::new(&world),
+            sitting: crate::sitting::Sitting::new(&world),
             swing: crate::swing::Swing::new(&world),
             calls: Default::default(),
             asking: Default::default(),

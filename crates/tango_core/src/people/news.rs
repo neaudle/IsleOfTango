@@ -46,7 +46,7 @@ pub enum Deed {
     Flew,
     /// Saw it come down on anything else.
     Flopped,
-    /// Had their feet in hot water (see `simmer`).
+    /// Had their feet in hot water (see `sitting`).
     Soaked,
     /// Had a go on the swing (see `swing`).
     Swung,
