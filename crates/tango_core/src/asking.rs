@@ -7,7 +7,7 @@
 //! they are after, where that goes and where they last saw one (`people::ask`).
 //!
 //! What anybody lacks is only what the island is short of (`Game::lacks`): a board for a hole in
-//! a wall or in a boat, a ball for the green. It is no job, and nothing keeps count of
+//! a wall, in a boat or on a swing, a ball for the green. It is no job, and nothing keeps count of
 //! it. What happens when the thing turns up is up to whatever wanted it, and is the same
 //! whoever brings it.
 //!
@@ -147,6 +147,10 @@ impl Game {
                 let goes = Vec3::new(at.x, self.world.height(at.x, at.y), at.y);
                 Lack { what: ItemKind::Ball, item: Some(ball), goes, by: By::Children(at) }
             }));
+        }
+        // A swing can wait. A ball cannot.
+        if let Some(goes) = self.swing_wants_board().filter(|at| self.sky_at(at.xz()).rain <= DRY) {
+            all.push(Lack { what: ItemKind::Plank, item: None, goes, by: By::Children(goes.xz()) });
         }
         all
     }

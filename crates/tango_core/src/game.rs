@@ -86,6 +86,9 @@ pub struct Game<W = Arc<World>> {
     /// How far the hot water gets, and who has their feet in it.
     #[serde(default)]
     pub simmer: crate::simmer::Simmer,
+    /// How the swing is going, and who is there for a go.
+    #[serde(default)]
+    pub swing: crate::swing::Swing,
     /// Who is on the way to a neighbour's, or at the door.
     #[serde(default)]
     pub calls: crate::calls::Calls,
@@ -145,6 +148,7 @@ impl Game {
             supper: crate::supper::Supper::new(&world, &people),
             berries: Default::default(),
             simmer: crate::simmer::Simmer::new(&world),
+            swing: Default::default(),
             calls: Default::default(),
             asking: Default::default(),
             boats: crate::boats::Boats::new(&world),
@@ -179,6 +183,7 @@ impl Game {
     /// just opened or the clock put to some other time.
     pub fn gather(&mut self) {
         self.beach_boats();
+        self.clear_the_swing();
         self.see_lamps();
         self.kickabouts.call(&mut self.people, &self.lamplight, self.clock);
         people::settle(&mut self.people, &self.world);

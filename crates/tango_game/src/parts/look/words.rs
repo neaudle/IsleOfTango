@@ -175,6 +175,7 @@ pub fn about(game: &Game, who: usize) -> String {
         Doing::Cheering(_) => return "Cheering.".into(),
         Doing::Sunk(_) => return "Having let one in.".into(),
         Doing::Boating => return boating(game, who).into(),
+        Doing::Swinging => return if p.body.is_some() { "On the swing." } else { "Pushing the swing." }.into(),
         _ if p.plea.is_some() => return asking(game, who),
         Doing::Showing(_) => return "Showing you which way it goes.".into(),
         _ => {}
@@ -214,6 +215,8 @@ pub fn about(game: &Game, who: usize) -> String {
         Some(Act::Watch) => "Waiting to see you fly.".into(),
         Some(Act::Soak) if p.act().is_some() => "Warming their feet.".into(),
         Some(Act::Soak) => "Off to put their feet in hot water.".into(),
+        Some(Act::Swing) if p.act().is_some() => "Waiting for a go on the swing.".into(),
+        Some(Act::Swing) => "Off to the swing.".into(),
         Some(Act::Call) => "Seeing who is at the door.".into(),
         Some(Act::Pace) => "Pacing out how far you flew.".into(),
         Some(Act::Plant) => "Marking where you came down.".into(),
@@ -230,6 +233,7 @@ fn asking(game: &Game, who: usize) -> String {
     let boat = game.boats.all.iter().any(|b| b.pos.distance(plea.goes) < 1.0);
     let (wants, goes) = match plea.what {
         ItemKind::Ball => ("Wants their ball back.", "Showing you the way to the green."),
+        _ if game.works.iter().any(|w| w.takes(plea.goes) && w.hangs.is_some()) => ("Wants a board to sit on, for the swing.", "Showing you where a board goes on the swing."),
         _ if boat => ("Wants a board for the boat.", "Showing you where a board goes on the boat."),
         _ => ("Wants a board for the hole in the wall.", "Showing you where a board goes on the wall."),
     };
@@ -257,7 +261,7 @@ fn boating(game: &Game, who: usize) -> &'static str {
 fn use_of(kind: ItemKind) -> &'static str {
     match kind {
         ItemKind::Fish => "Supper, by any door.",
-        ItemKind::Plank => "Mends a bridge, a flume, a wall or a boat.",
+        ItemKind::Plank => "Mends a bridge, a flume, a wall or a boat. Makes a good seat.",
         ItemKind::Basket => "For berries. Go gently.",
         ItemKind::Umbrella => "Catches the wind, and takes whoever holds it along.",
         ItemKind::Ball => "Wanted on the green.",
@@ -321,6 +325,7 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
                 Deed::Flew => (Sign::Good, format!("{they}saw you fly")),
                 Deed::Flopped => (Sign::Fall, format!("{they}saw you come down badly")),
                 Deed::Launched => (Sign::Good, format!("{they}put the boat back in the water")),
+                Deed::Swung => (Sign::Good, format!("{they}had a go on the swing")),
                 Deed::Soaked => (Sign::Good, format!("{they}had a soak")),
                 _ => (Sign::Person, format!("{they}was busy")),
             };

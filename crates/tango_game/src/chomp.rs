@@ -16,6 +16,7 @@
 //!   like anything else (`tango_core/src/canopy.rs`);
 //! - loaded, holding it swings the load the way the view faces, and letting
 //!   go of the button lets go of the load;
+//! - by the swing (`tango_core/src/swing.rs`), a press gives whatever is on the end of the ropes a shove;
 //! - with nothing loose in reach, it stretches out that way and snaps at the air;
 //! - held down with nothing in its mouth, it bites into whatever the island has there and
 //!   hauls the rover along the way the view faces, or shoves it off backwards with the
@@ -113,7 +114,7 @@ pub fn look(play: &mut Play) {
         let near = game.people.iter().filter(|p| p.outdoors()).map(|p| p.pos + Vec3::Y * p.build.height * 0.9);
         near.filter(|at| at.distance(shoulder) < 3.0).min_by(|a, b| a.distance(shoulder).total_cmp(&b.distance(shoulder)))
     };
-    let notice = play.chomp.item.map(|(i, _)| game.items[i].pos).or_else(face);
+    let notice = play.chomp.item.map(|(i, _)| game.items[i].pos).or_else(|| game.swing_seat().filter(|at| at.distance(shoulder) < 7.0)).or_else(face);
     play.game.arm.chompy.notice = notice;
     if !play.at_the_wheel() || play.game.rover.tipped() {
         let_go(play);
@@ -201,6 +202,10 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
     let task = play.game.arm.chompy.task;
     if tapped {
         if play.game.arm.held.is_none() {
+            let (eye, forward) = driver(play);
+            if let Some(at) = play.game.swing_ahead(eye, forward).filter(|_| !matches!(task, Task::Fetch(_) | Task::Haul(..))) {
+                return play.game.arm.chompy.start(Task::Miss(at));
+            }
             let at = match play.chomp.item {
                 Some((i, None | Some(Balk::Heavy))) => return play.game.arm.chompy.start(Task::Fetch(i)),
                 Some((i, _)) => play.game.items[i].pos,
@@ -359,6 +364,52 @@ mod tests {
             }
             wait(&mut game, 12.0, 0.0);
             assert!(game.simmer.fill > 0.0);
+        }
+    }
+
+    #[test]
+    fn a_board_is_laid_on_the_ropes_of_the_swing_and_a_tap_pushes_it() {
+        use tango_core::island::swing::{Hung, OUT, UNDER};
+        let world = Arc::new(World::new(42));
+        // From up the hill, from down it, and not quite straight.
+        for (side, off, askew) in [(-1.0, 1.0, 0.0), (1.0, 1.0, 0.0), (-1.0, 1.15, 0.3)] {
+            let mut game = Game::in_world(world.clone(), UNDER + OUT.xz() * side * 1.2, 0.0);
+            game.people.clear();
+            let hung = Hung::of(&game.world).unwrap();
+            let nose = Quat::from_rotation_y(askew) * (OUT * -side);
+            game.place_rover(UNDER - nose.xz() * off, tango_core::people::heading_to(nose.xz()));
+            wait(&mut game, 0.6, 0.0);
+            let i = tagged(&game.items, "board-f").unwrap();
+            let at = tango_core::cargo::on_rack(&game.rover, game.items[i].half);
+            game.items[i].stand(at, game.rover.rot * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
+            wait(&mut game, 0.4, 0.0);
+            game.arm.chompy.start(Task::Fetch(i));
+            wait(&mut game, 2.5, 0.0);
+            assert_eq!(game.arm.chompy.task, Task::Carry, "from {side} {off}");
+            let ahead = game.rover.forward().with_y(0.0).normalize();
+            let view = |game: &Game| (game.rover.pos + Vec3::Y - ahead * 2.4, (ahead - Vec3::Y * 0.19).normalize());
+            let spot = place(&game, view(&game)).unwrap_or_else(|| panic!("nowhere to put it from {side} {off}"));
+            game.arm.chompy.start(Task::Lay(spot));
+            wait(&mut game, 4.0, 0.0);
+            assert_eq!(game.swing.board, Some(i), "from {side} {off}, put at {spot}: it is at {}, not {}", game.items[i].pos, hung.seat(0.0));
+            assert!(!game.rover.tipped() && game.items[i].brought);
+
+            // From down the hill he goes in under it, with nobody's legs in the way.
+            if side > 0.0 {
+                continue;
+            }
+            game.place_rover(UNDER - nose.xz() * 1.45, tango_core::people::heading_to(nose.xz()));
+            wait(&mut game, 0.6, 0.0);
+            (game.swing.angle, game.swing.rate) = (0.0, 0.0);
+            let (eye, forward) = view(&game);
+            let at = game.swing_ahead(eye, forward).expect("it is right there");
+            game.arm.chompy.start(Task::Miss(at));
+            let mut most = 0.0f32;
+            for _ in 0..90 {
+                wait(&mut game, 1.0 / 60.0, 0.0);
+                most = most.max(game.swing.angle);
+            }
+            assert!(most > 0.04, "from {side} {off}: {most}");
         }
     }
 

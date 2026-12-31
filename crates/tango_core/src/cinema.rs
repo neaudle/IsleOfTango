@@ -95,6 +95,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Ask => 0.76,
                 Act::Paint => 0.74,
                 Act::Crew => 0.8,
+                Act::Swing => 0.5,
                 // Steam against a low sun, and then by lamplight.
                 Act::Soak => 0.56 + 0.18 * (1.0 - (sun_height(game.minute_of_day()) - 0.02).abs() / 0.3).clamp(0.0, 1.0),
             }
@@ -141,6 +142,13 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         Doing::Boating => {
             scene = if game.boats.of(i).is_some_and(|b| b.pace.abs() > 0.3) { Scene::Travel } else { Scene::Still };
             0.95
+        }
+        // Whoever is pushing is half of it.
+        Doing::Swinging => {
+            scene = Scene::Pair;
+            let other = game.swing.goers.iter().filter(|g| g.who != i).map(|g| &game.people[g.who]).find(|q| q.doing == Doing::Swinging);
+            with = other.map(|q| q.pos + Vec3::Y * q.build.height * 0.7);
+            if p.body.is_some() { 0.96 } else { 0.7 }
         }
         Doing::Pause(_) => 0.45,
         Doing::Reeling(_) => 0.97,
@@ -215,7 +223,15 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         with = machine;
     }
     let h = p.build.height;
-    let at = if scene == Scene::Home { Vec3::new(p.door.x, game.world.height(p.door.x, p.door.y) + 1.4, p.door.y) } else { p.now(0.0).pos + Vec3::Y * (h * (0.62 - 0.3 * p.crouch)) };
+    let at = if p.doing == Doing::Swinging {
+        // The swing keeps still and they do not.
+        let under = crate::island::swing::UNDER;
+        Vec3::new(under.x, game.world.height(under.x, under.y) + 1.9, under.y)
+    } else if scene == Scene::Home {
+        Vec3::new(p.door.x, game.world.height(p.door.x, p.door.y) + 1.4, p.door.y)
+    } else {
+        p.now(0.0).pos + Vec3::Y * (h * (0.62 - 0.3 * p.crouch))
+    };
     Story {
         subject: Subject::Person(i),
         pull,
@@ -236,6 +252,8 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             // The machine as well.
             Doing::Riding => h * 1.35,
             Doing::Boating => h * 1.8,
+            // All of it, ropes and mast, and how high they get.
+            Doing::Swinging => 5.0,
             // Whoever is next to them, and what they have their feet in.
             Doing::At(Act::Soak) => h * 1.5,
             _ => h,

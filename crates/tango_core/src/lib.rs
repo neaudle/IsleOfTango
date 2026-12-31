@@ -36,6 +36,7 @@ pub mod rover;
 pub mod siding;
 pub mod simmer;
 pub mod supper;
+pub mod swing;
 pub mod tide;
 pub mod touch;
 pub mod trailer;

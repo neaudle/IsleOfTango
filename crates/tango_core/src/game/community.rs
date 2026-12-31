@@ -11,6 +11,7 @@ impl Game {
         self.step_kickabouts();
         self.step_leaps();
         self.step_boats();
+        self.step_swing();
         self.step_residents();
         self.step_rods();
     }

@@ -449,10 +449,18 @@ before editing generated registrations.
   look it up with `island::tagged`.
 - [`works.rs`](../crates/tango_core/src/works.rs) is what can be put right with something brought to it: a
   list of places and the kind of thing that goes in them. What is up is the item that was brought
-  (`carried`, at its place), so there is no other state to keep. There are two, the bridge at the Gut and the flume at
-  the Simmer: a board let go of over either slides into the nearest gap, as far as that work's `Slides` allow, and
+  (`carried`, at its place), so there is no other state to keep. There are three, the bridge at the Gut, the flume at
+  the Simmer and the seat of the Long Swing: a board let go of over any of them slides into the nearest gap, as far as that work's `Slides` allow, and
   `tango_game/src/chomp.rs` has Chompy put it down as near to one as he can reach. Another work goes in `works::all`,
   after the bridge, which has to stay first. Loose boards are in `island/stock/planks.rs`.
+- [`swing.rs`](../crates/tango_core/src/swing.rs) is the Long Swing below the Bay Road. `island/swing.rs` has the place: spars, a mast,
+  two good ropes and no seat. `Work::hangs` lets the board that is up in it move, so a place there is anywhere on the end of the ropes.
+  It is one weight on two ropes (`angle`, `rate`): leaning, a neighbour's hands, Chompy's snout and the rover all only push it,
+  so a push does what its moment makes of it. Over `LOSES` nobody holds on. Children who see it has a seat, or are told (`Deed::Swung`),
+  come again and again; grown-ups come once to try it, and stay if a child of theirs is there. `take_turns` is whose go it is and who
+  gets behind. `people/aswing.rs` poses them on the ropes, in the air and pushing. Children who live near ask a rover for a board
+  while there is none (`asking.rs`). `swing_view.rs` draws it. Check with `cargo test -p tango_core swing::`.
+  Still to do: the creak of it, and anybody walking through the way of it being knocked over.
 - [`simmer.rs`](../crates/tango_core/src/simmer.rs) is the hot water above Loft Row. `island/simmer.rs` has the place: a
   spring, a wooden flume with four boards out of its floor (`GONE`) and a stone foot bath. The water runs as far as the
   first hole (`run`) and the bath fills once it gets there (`fill`). Take a board out and it runs dry again. Grown-ups who

@@ -338,6 +338,8 @@ pub enum Look {
     /// on legs that fills it (`island::simmer`).
     Kerb,
     Flume,
+    /// The lower end of a spar that a swing hangs from (`island::swing`).
+    Swing,
     /// One post of a goal on a village green, `tint` being which end's.
     GoalPost,
     /// A length of wall of a building that can be driven into (`halls`).

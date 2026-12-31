@@ -323,6 +323,9 @@ impl Plots {
             };
             plots.wear(eased(way));
         }
+        for way in crate::island::swing::worn(world) {
+            plots.wear(way);
+        }
         plots
     }
 }

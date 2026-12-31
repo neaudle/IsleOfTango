@@ -6,13 +6,14 @@
 //! of places and the kind of thing that goes in them. What is put there is the
 //! very same item from then on, so there is nothing else to remember about it.
 //!
-//! There is the bridge at the Gut (`island/nab.rs`) and the flume to the Simmer
-//! (`island/simmer.rs`). Let go of near a free place, a board slides into it.
+//! There is the bridge at the Gut (`island/nab.rs`), the flume to the Simmer
+//! (`island/simmer.rs`) and the seat of the swing (`island/swing.rs`). Let go of near a free place, a board slides into it.
 //!
 //! For another one add it to `all`.
 
 use crate::cargo::{Item, ItemKind};
 use crate::game::Game;
+use crate::island::swing::Hung;
 use crate::people::Put;
 use crate::rover::STEP;
 use crate::world::World;
@@ -33,6 +34,7 @@ pub(crate) const BEAT: f32 = 0.1;
 pub enum What {
     Bridge,
     Flume,
+    Swing,
 }
 
 /// How far off its place a loose one still slides home from.
@@ -56,13 +58,15 @@ pub struct Work {
     /// What goes in its places.
     pub wants: ItemKind,
     pub places: Vec<Put>,
+    /// What goes in there hangs from this, and may be anywhere on the end of it.
+    pub hangs: Option<Hung>,
 }
 
 /// Everything there is to put right on this island.
 pub fn all(world: &World) -> Vec<Work> {
     let made = |what, slides, places: Vec<Put>| {
         let centre = places.get(places.len() / 2)?.at.xz();
-        Some(Work { what, centre, slides, wants: ItemKind::Plank, places })
+        Some(Work { what, centre, slides, wants: ItemKind::Plank, places, hangs: (what == What::Swing).then(|| Hung::of(world)).flatten() })
     };
     [
         // Along the deck, which is no distance for a board across the bearers.
@@ -70,6 +74,8 @@ pub fn all(world: &World) -> Vec<Work> {
         // It drops between the sides whichever way it is held over them, and one
         // that went half through is still in there. On the ground it is not.
         made(What::Flume, Slides { off: Vec3::new(0.7, 0.5, 0.9), low: 0.42, square: 0.0, flat: 0.3, meant: 0.35 }, crate::island::simmer::gaps(world)),
+        // Any way round over the loops, and they take hold of it.
+        made(What::Swing, Slides { off: Vec3::new(0.7, 0.5, 0.9), low: 0.4, square: 0.0, flat: 0.3, meant: 0.35 }, crate::island::swing::gap(world)),
     ]
     .into_iter()
     .flatten()
@@ -79,9 +85,17 @@ pub fn all(world: &World) -> Vec<Work> {
 impl Work {
     /// The board, or whatever it wants, that is up in this place.
     pub fn board(&self, place: usize, items: &[Item]) -> Option<usize> {
+        if let Some(h) = &self.hangs {
+            return items.iter().position(|it| it.carried && it.kind == self.wants && h.holds(it.pos));
+        }
         let put = &self.places[place];
         // Nearly everything is somewhere else altogether, and this is asked a great deal.
         items.iter().position(|it| (it.pos.x - put.at.x).abs() < 0.01 && it.kind == self.wants && it.carried && it.pos.distance(put.at) < 0.01)
+    }
+
+    /// Whether something here would be up in one of them.
+    pub fn takes(&self, at: Vec3) -> bool {
+        self.hangs.is_some_and(|h| h.holds(at)) || self.places.iter().any(|p| p.at.distance(at) < 0.01)
     }
 
     /// How many are up.
@@ -209,6 +223,7 @@ impl Game {
         self.step_supper(BEAT);
         self.step_berries(minute, BEAT);
         self.step_simmer(minute, BEAT);
+        self.mind_the_swing(minute, BEAT);
         self.step_calls(minute, BEAT);
         self.step_asking(BEAT);
         self.step_pasts();

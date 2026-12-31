@@ -48,7 +48,7 @@ impl Resident {
 
 /// There to be bumped into.
 fn solid(p: &Resident) -> bool {
-    p.outdoors() && p.doing != Doing::Riding
+    p.outdoors() && p.doing != Doing::Riding && !(p.doing == Doing::Swinging && p.body.is_some())
 }
 
 /// Going somewhere on their own feet, so that they can go round. Everybody

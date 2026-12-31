@@ -216,6 +216,10 @@ commands below are shown in individual code spans.
   that much in it (3.6 is heaped). It refuses anybody who has something else on. Park within 12 m before it is full and they put it on the rack.
   `berries here KG` puts a basket on the rack. After that, `keys W 1.8 W D 0.7` leaves a trail of them, and `at` somebody's gate has it taken in
   if the basket is put on again there. The `berries` report lists the trips, the baskets, the nearest thicket and how much has been spilt.
+- `swing [NAME...]` puts a seat on the Long Swing and stands everybody named beside it. `at 2549 2410.5 180`, `cam chase`, `swing`
+  has whoever is near come of their own accord within half a minute. `strip Yrsa 16 5 90` is one from the side, there and back.
+  To push, `at 2549 2415.1 180` and `keys CLICK 0.2` as it turns to go away. The `swing` report has how far out it is, who is on it,
+  behind it or waiting, who has been and who has heard of it.
 - `simmer [BOARDS]` lays that many boards in the flume at the Simmer, all of them unless told, and fills the bath if it is whole.
   `soak NAME` puts somebody beside it on their way in. `at 2714 2303.5 60`, `simmer`, `soak Sanna`, `watch Sanna` shows
   somebody getting in. The `simmer` report has who is there, who has been and who has heard of it. Two `keys T 5` in a row

@@ -101,6 +101,7 @@ struct Saved<'a> {
     siding: Piece<'a>,
     berries: Piece<'a>,
     simmer: Piece<'a>,
+    swing: Piece<'a>,
     boats: Piece<'a>,
     leaps: Piece<'a>,
     umbrellas: Piece<'a>,
@@ -258,6 +259,9 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     if let Some(simmer) = saved.simmer.read() {
         game.simmer.follow(simmer, &moves);
     }
+    if let Some(swing) = saved.swing.read() {
+        game.swing.follow(swing, &moves);
+    }
     if let Some(leaps) = saved.leaps.read::<crate::leaps::Leaps>() {
         game.leaps.stakes = leaps.stakes;
     }
@@ -291,7 +295,7 @@ impl Game {
         }
         let mut it = Item::at(was.kind, was.pos, was.rot);
         (it.tag, it.half, it.mass, it.favour) = (fresh.tag.clone(), was.half, was.mass, was.favour);
-        let up = self.siding.has(i) || self.boats.has(i) || self.works.iter().any(|w| w.wants == was.kind && w.places.iter().any(|p| p.at.distance(was.pos) < 0.01));
+        let up = self.siding.has(i) || self.boats.has(i) || self.works.iter().any(|w| w.wants == was.kind && w.takes(was.pos));
         if was.fitted {
             (it.fitted, it.carried) = (true, true);
         } else if was.carried && (was.pos == ADRIFT || up) {

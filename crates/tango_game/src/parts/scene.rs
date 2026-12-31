@@ -91,6 +91,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         Look::Span | Look::Trestle => {} // nab_view
         Look::Kerb | Look::Flume => {} // simmer_view
         Look::Hull => {} // boats_view
+        Look::Swing => {} // swing_view
     }
 }
 

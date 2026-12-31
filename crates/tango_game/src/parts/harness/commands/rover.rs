@@ -31,6 +31,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "board" => board(play, cmd),
         "short" => short(play, cmd),
         "berries" => berries(play, cmd),
+        "swing" => swing(play, cmd),
         "simmer" => simmer(play, cmd),
         "boat" => boat(play, cmd),
         "soak" => soak(play, cmd),
@@ -203,6 +204,24 @@ fn berries(play: &mut Play, cmd: &Cmd) -> Reply {
     }
     game.items[basket].mass = EMPTY + kg;
     Ok((format!("{name} is at the thicket at {:.0},{:.0}. Their door is at {:.0},{:.0}.", there.at.x, there.at.y, door.x, door.y), 0.5))
+}
+
+/// `swing [NAME...]` puts a seat on the Long Swing, and stands everybody named beside it for a go.
+fn swing(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::island::swing::{OUT, UNDER};
+    let game = &mut play.game;
+    if !game.mend_the_swing() {
+        return Err("there is no board to be had".into());
+    }
+    for name in (1..).map_while(|n| cmd.word(n)) {
+        let who = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
+        if game.engaged(who) || !game.go_swinging(who) {
+            return Err(format!("{name} has something else on, or there is no room"));
+        }
+        let at = game.people[who].drawn.ok_or("they would not go")?.at;
+        game.people[who].stand_at(&game.world, at - OUT.xz() * 0.8);
+    }
+    Ok((format!("The swing is at {:.0},{:.0}.", UNDER.x, UNDER.y), 0.5))
 }
 
 /// `simmer [BOARDS]` has that many of the missing boards back in the flume. All

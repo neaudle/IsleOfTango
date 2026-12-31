@@ -32,6 +32,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("people", people),
     ("supper", supper),
     ("berries", berries),
+    ("swing", swing),
     ("simmer", simmer),
     ("calls", calls),
     ("asking", asking),
@@ -284,6 +285,17 @@ fn boats(play: &Play) -> Value {
 }
 
 /// How far the hot water gets, who is in it or on the way, and who knows of it.
+fn swing(play: &Play) -> Value {
+    let (game, s) = (&play.game, &play.game.swing);
+    let name = |i: usize| game.people[i].name;
+    json!({
+        "angle": s.angle, "rate": s.rate, "board": s.board,
+        "goers": s.goers.iter().map(|g| json!({"name": name(g.who), "leg": format!("{:?}", g.leg).split('(').next(), "doing": format!("{:?}", game.people[g.who].doing)})).collect::<Vec<_>>(),
+        "knows": s.knows.iter().map(|&i| name(i)).collect::<Vec<_>>(),
+        "been": s.been.iter().map(|&i| name(i)).collect::<Vec<_>>(),
+    })
+}
+
 fn simmer(play: &Play) -> Value {
     let (game, s) = (&play.game, &play.game.simmer);
     let name = |i: usize| game.people[i].name;

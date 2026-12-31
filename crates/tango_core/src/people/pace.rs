@@ -78,7 +78,7 @@ fn hands_on(p: &Resident) -> bool {
     balance::loose(p)
         || p.carrying.is_some()
         || p.ride.is_some()
-        || matches!(p.doing, Doing::Boating | Doing::Kicking(_) | Doing::Lifting(_) | Doing::Setting(_) | Doing::Fumbling(_) | Doing::Scooping(_) | Doing::Righting(_) | Doing::Pushing(_))
+        || matches!(p.doing, Doing::Boating | Doing::Swinging | Doing::Kicking(_) | Doing::Lifting(_) | Doing::Setting(_) | Doing::Fumbling(_) | Doing::Scooping(_) | Doing::Righting(_) | Doing::Pushing(_))
         // Too quick to be guessed at between one turn and the next.
         || matches!(p.doing, Doing::Cheering(_) | Doing::Sunk(_))
 }

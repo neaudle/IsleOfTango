@@ -30,7 +30,7 @@ impl Game {
     pub fn shown_person(&self, p: &Resident) -> Bearing {
         let now = p.now(self.carry);
         // Sat on something that is moving, they go with it.
-        let vel = p.body.as_ref().filter(|_| matches!(p.doing, Doing::Riding | Doing::Boating)).map_or(Vec3::ZERO, |b| b.pace());
+        let vel = p.body.as_ref().filter(|_| matches!(p.doing, Doing::Riding | Doing::Boating | Doing::Swinging)).map_or(Vec3::ZERO, |b| b.pace());
         Bearing { pos: self.shown(now.pos, vel), ..now }
     }
 

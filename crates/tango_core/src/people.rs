@@ -19,6 +19,7 @@ use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
 mod answers;
 mod applause;
+pub(crate) mod aswing;
 pub mod ask;
 pub mod balance;
 pub mod brolly;
@@ -76,6 +77,8 @@ pub enum Act {
     Call,
     /// Sat round the hot bath with their feet in (see `soak`).
     Soak,
+    /// Beside the swing or in front of it, waiting for a go (see `swing`).
+    Swing,
     /// At the bottom of an upturned boat with a brush, and about to take one out (see `boats`).
     Paint,
     Crew,
@@ -145,6 +148,8 @@ pub enum Doing {
     Riding,
     /// In a boat, or with their hands on one that is going somewhere (see `row`).
     Boating,
+    /// On a swing, or behind it with both hands out (see `aswing`).
+    Swinging,
     /// Something of theirs is on the rover: seconds of showing it where that goes.
     Showing(f32),
     /// It has stopped for them: seconds of showing it what they are after (see `ask`).
@@ -508,6 +513,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     let spills: Vec<Vec3> = people.iter().filter(|p| matches!(p.doing, Doing::Sprawled(_) | Doing::Rising(_))).filter_map(|p| p.body.map(|b| b.head())).collect();
     // So is a game of football.
     let played: Vec<Vec3> = people.iter().filter(|p| kickabout::on_it(p)).filter_map(|p| p.gaze).collect();
+    let swung: Vec<Vec3> = people.iter().filter(|p| p.doing == Doing::Swinging).filter_map(|p| p.body.map(|b| b.head())).collect();
     // A runaway umbrella draws eyes too.
     let runaways = chase::runaways(people, a.items);
     room::step(people, a.world);
@@ -560,6 +566,13 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             // Where they are is up to the boat.
             continue;
         }
+        if p.doing == Doing::Swinging {
+            // And here to the swing, unless something has the feet from under whoever is pushing.
+            if p.body.is_none() {
+                balance::strike(p, a.world, a.rover, balance::Culprit::Player);
+            }
+            continue;
+        }
         if balance::loose(p) && p.ride.is_some() {
             // Run into on the way over to it. It goes without them.
             (p.ride, p.target, p.stuck) = (None, None, 0.0);
@@ -591,7 +604,8 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         let spill = spills.iter().copied().find(|s| s.distance(p.pos) < 16.0);
         let ball = played.iter().copied().find(|b| spill.is_none() && p.job.is_none() && b.distance(p.pos) < 18.0);
         let runaway = runaways.iter().copied().find(|c| c.distance(p.pos) < 22.0);
-        for at in [ball, spill, runaway].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
+        let going = swung.iter().copied().find(|c| c.distance(p.pos) < 16.0);
+        for at in [going, ball, spill, runaway].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
             p.gaze = Some(at);
             if p.doing == Doing::At(Act::Stand) {
                 p.turn(heading_to(at.xz() - p.at()), dt * 1.2);
@@ -621,7 +635,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         // A child's ordinary way of getting about is half a skip.
         p.hurry = if p.young { 1.4 } else { 1.0 };
         let crouch = match p.doing {
-            Doing::Indoors | Doing::Boating | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => 0.0,
+            Doing::Indoors | Doing::Boating | Doing::Swinging | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => 0.0,
             Doing::Cheering(t) if p.game.is_none() => {
                 applause::step(p, face, t, dt);
                 0.0

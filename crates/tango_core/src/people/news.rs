@@ -48,6 +48,8 @@ pub enum Deed {
     Flopped,
     /// Had their feet in hot water (see `simmer`).
     Soaked,
+    /// Had a go on the swing (see `swing`).
+    Swung,
     /// Put their boat back in the water (see `boats`).
     Launched,
 }
@@ -70,7 +72,7 @@ impl Deed {
 
     /// Worth going round with even if it happened to somebody else.
     pub(crate) fn big(self) -> bool {
-        self.hurts() || matches!(self, Deed::Rescued | Deed::Helped | Deed::Flew | Deed::Soaked)
+        self.hurts() || matches!(self, Deed::Rescued | Deed::Helped | Deed::Flew | Deed::Soaked | Deed::Swung)
     }
 
     /// What it says of the rover, if anything: for it, or against.
@@ -247,6 +249,7 @@ fn of(p: &Resident) -> Option<Deed> {
         Doing::Setting(_) => Some(Deed::Brought),
         Doing::Righting(_) | Doing::Pushing(_) => Some(Deed::Rescued),
         Doing::At(Act::Soak) if p.crouch > 0.9 => Some(Deed::Soaked),
+        Doing::Swinging if p.body.is_some() => Some(Deed::Swung),
         Doing::Boating => match p.rod?.stage {
             Stage::Landing => Some(Deed::Caught),
             Stage::Lost => Some(Deed::Lost),

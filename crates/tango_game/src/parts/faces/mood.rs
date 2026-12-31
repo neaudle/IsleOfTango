@@ -77,6 +77,14 @@ pub fn mood(p: &Resident) -> Mood {
                 _ => Mood::Rest,
             };
         }
+        Doing::Swinging => {
+            let pace = p.body.as_ref().map_or(0.0, |b| b.pace().length());
+            return match () {
+                _ if pace > 6.6 => Mood::Shocked,
+                _ if p.laughs().is_some() || pace > if p.young { 2.4 } else { 3.6 } => Mood::Delighted,
+                _ => Mood::Warm,
+            };
+        }
         Doing::Fumbling(_) => return Mood::Shocked,
         Doing::Chasing => return if p.speed > 1.2 { Mood::Shocked } else { Mood::Glum },
         Doing::Scooping(_) => return Mood::Straining,
