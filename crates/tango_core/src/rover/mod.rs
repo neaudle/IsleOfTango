@@ -298,14 +298,9 @@ pub struct Rover {
     /// What there is in the spring of a wind-up motor, J.
     #[serde(default, skip_serializing_if = "is_none")]
     pub(crate) wound: f32,
-    /// How hot its pulsejets are, how much of a fire there is in them, and
-    /// whether they got too hot and went out (`jets.rs`).
-    #[serde(default, skip_serializing_if = "is_none")]
-    pub(crate) heat: f32,
-    #[serde(default, skip_serializing_if = "is_none")]
-    pub(crate) fire: f32,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) choked: bool,
+    /// One fire per mounting point, in parts::BOLTS order.
+    #[serde(default, skip_serializing_if = "jets::cold")]
+    pub(crate) engines: [jets::Jet; 3],
     /// What cargo and the arm are doing to the chassis this step: a force
     /// through the chassis origin, N, and a torque about it, N m.
     pub push: Vec3,
@@ -338,9 +333,7 @@ impl Rover {
             scraping: false,
             hauled: false,
             wound: 0.0,
-            heat: 0.0,
-            fire: 0.0,
-            choked: false,
+            engines: Default::default(),
             push: Vec3::ZERO,
             twist: Vec3::ZERO,
             rest: Default::default(),

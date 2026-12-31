@@ -11,7 +11,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use tango_core::cargo::ItemKind;
 use tango_core::rover::parts::Slot;
-use tango_core::rover::{Rover, RoverSpec};
+use tango_core::rover::{jets::Jet, RoverSpec};
 
 /// Half as long as a pipe is, mm.
 const LONG: f32 = 400.0;
@@ -85,7 +85,6 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
     }
     let (front, tail) = (meshes.add(nose().mesh()), meshes.add(pipe().mesh()));
     let paint = materials.add(StandardMaterial { perceptual_roughness: 0.6, ..default() });
-    let metal = materials.add(StandardMaterial { perceptual_roughness: 0.45, metallic: 0.3, ..default() });
     // A metre long, its foot at the mouth of the pipe, to be drawn as long as it is.
     let tongue = |wide: f32| Mesh::from(Cone { radius: wide, height: 1.0 }).translated_by(Vec3::Y * 0.5).rotated_by(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
     let fire = |glow: LinearRgba| StandardMaterial { base_color: glow.into(), unlit: true, alpha_mode: AlphaMode::Add, ..default() };
@@ -93,9 +92,10 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
     let tongues = [meshes.add(tongue(0.056)), meshes.add(tongue(0.03))];
     let mut behind = Vec3::ZERO;
     for &slot in &pipes {
+        let metal = materials.add(StandardMaterial { perceptual_roughness: 0.45, metallic: 0.3, ..default() });
         let at = hung(spec, slot, 0.0);
         commands.spawn((Pipe(slot), Mesh3d(front.clone()), MeshMaterial3d(paint.clone()), at, ChildOf(root)));
-        commands.spawn((Pipe(slot), Hot, Mesh3d(tail.clone()), MeshMaterial3d(metal.clone()), at, ChildOf(root)));
+        commands.spawn((Pipe(slot), Hot, Mesh3d(tail.clone()), MeshMaterial3d(metal), at, ChildOf(root)));
         for k in 0..2 {
             commands.spawn((Flame(slot, k == 1), Mesh3d(tongues[k].clone()), MeshMaterial3d(coats[k].clone()), Transform::from_scale(Vec3::ZERO), Visibility::Hidden, NotShadowCaster, ChildOf(root)));
         }
@@ -119,38 +119,40 @@ fn hot(heat: f32) -> LinearRgba {
 }
 
 /// How long each tongue is, m, and how wide next to how it was made.
-fn licks(r: &Rover, bright: bool) -> Vec3 {
+fn licks(jet: Jet, bright: bool) -> Vec3 {
     // They beat, and faster than anybody can see: each picture catches one somewhere else.
-    let beat = 0.82 + 0.18 * (r.heat() * 911.0).sin();
-    let (long, wide) = if bright { (0.24, 0.9) } else { (0.62 + 0.3 * r.heat(), 1.0) };
-    let roar = r.roars();
+    let beat = 0.82 + 0.18 * (jet.heat * 911.0).sin();
+    let (long, wide) = if bright { (0.24, 0.9) } else { (0.62 + 0.3 * jet.heat, 1.0) };
+    let roar = jet.roars();
     Vec3::new(wide * (0.4 + 0.6 * roar), wide * (0.4 + 0.6 * roar), long * roar * beat)
 }
 
 pub(super) fn burn(
     play: Res<crate::Play>,
-    pipes: Query<&MeshMaterial3d<StandardMaterial>, With<Hot>>,
+    pipes: Query<(&Pipe, &MeshMaterial3d<StandardMaterial>), With<Hot>>,
     mut flames: Query<(&Flame, &mut Transform, &mut Visibility)>,
     mut glare: Query<&mut PointLight, With<Glare>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let r = &play.game.rover;
-    let glow = hot(r.heat());
-    for handle in &pipes {
+    for (Pipe(slot), handle) in &pipes {
+        let jet = r.jet(*slot);
+        let glow = hot(jet.heat);
         if materials.get(&handle.0).is_some_and(|m| m.emissive != glow)
             && let Some(m) = materials.get_mut(&handle.0)
         {
             m.emissive = glow;
             // Hot iron is dark but for its own light.
-            m.base_color = Color::linear_rgb(1.0, 1.0, 1.0).mix(&Color::linear_rgb(0.12, 0.08, 0.07), (r.heat() * 2.5).min(1.0));
+            m.base_color = Color::linear_rgb(1.0, 1.0, 1.0).mix(&Color::linear_rgb(0.12, 0.08, 0.07), (jet.heat * 2.5).min(1.0));
         }
     }
-    let lit = r.alight() > 0.02;
     for (Flame(slot, bright), mut at, mut seen) in &mut flames {
+        let jet = r.jet(*slot);
+        let lit = jet.fire > 0.02;
         seen.set_if_neq(if lit { Visibility::Inherited } else { Visibility::Hidden });
         if lit {
             let pipe = hung(&r.spec, *slot, r.swung());
-            *at = Transform::from_translation(pipe.transform_point(Vec3::Z * (LONG - 24.0) * 0.001)).with_rotation(pipe.rotation).with_scale(licks(r, *bright));
+            *at = Transform::from_translation(pipe.transform_point(Vec3::Z * (LONG - 24.0) * 0.001)).with_rotation(pipe.rotation).with_scale(licks(jet, *bright));
         }
     }
     let lumens = 55_000.0 * r.roars() + 8_000.0 * r.heat() * r.heat();

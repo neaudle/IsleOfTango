@@ -141,6 +141,8 @@ needs the tail to itself.
 The pulsejets are a long way west, where the Hook Road gives out, two of them. Hold Shift (left stick click)
 and they push, on the ground, up banks the tyres cannot hold and in the air. The pipes redden as they heat. When they cough, let go:
 if they get too hot they go out until they have cooled. Driving on cools them faster than standing. Mind who is behind you.
+Each pipe goes out and cools quickly if either end dips underwater. Keep Shift held and it catches again when clear and cool enough.
+For a fast crossing, try a jet on the tail with a float on each side.
 
 An empty trailer stands in the depot yard. Back up to its bar and it is on, and
 H (B) lets it go or takes hold of it again. Its four wheels are driven off the rover's pedal and

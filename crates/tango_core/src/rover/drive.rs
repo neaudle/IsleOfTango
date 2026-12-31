@@ -114,8 +114,7 @@ impl Rover {
     pub(crate) fn gather(&mut self, world: &World, input: &Controls, dt: f32, wet: f32) -> bool {
         self.throttle = towards(self.throttle, input.throttle.clamp(-1.0, 1.0), PEDAL * dt);
         self.turn_rack(input, dt);
-        self.burn(input, wet, dt);
-        self.thrust();
+        self.burn(world, input, wet, dt);
         if self.rests(world, input, dt) {
             return false;
         }
