@@ -9,12 +9,13 @@
 //! Whichever camera is up decides what the hands are doing: driving, flying
 //! or changing channel. A playtest presses these same keys (`Fingers`).
 
-use crate::camera::{Rig, wrap};
+use crate::camera::Rig;
 use crate::pad::{Btn, Pad};
 use crate::{CamMode, Play, Stage, chart, chomp, menu};
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
+use tango_core::chase::wrap;
 use tango_core::rover::Controls;
 
 /// How far a stick held right over turns the view, in mouse pixels a second.

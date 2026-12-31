@@ -3,12 +3,13 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Island checkpoints. `slots` and `shelf` say which.
-use crate::{CamMode, Game, Play, camera::Rig, chase::Chase, mount::Mount};
+use crate::{CamMode, Game, Play, camera::Rig, mount::Mount};
 use bevy::prelude::*;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use tango_core::chase::Chase;
 use tango_core::game::save::{Checkpoint, opens, resume};
 
 /// The last save did not reach the disk. The menu says so.
@@ -44,10 +45,8 @@ impl Session {
     }
 
     fn legacy(game: &Game, mode: CamMode) -> Self {
-        let mut rig = Rig::behind(&game.rover);
-        rig.focus.y += 0.28;
         Self {
-            mode, rig, mount: default(), chase: default(), glance: 0.0,
+            mode, rig: Rig::behind(&game.rover), mount: default(), chase: Chase::behind(&game.rover), glance: 0.0,
             cinema: (mode == CamMode::Cinema).then(|| tango_core::cinema::Director::new(game)),
             folded: false, clock: game.clock,
         }
@@ -234,4 +233,19 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64, managed: bo
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Saves from before the driving view kept its own heading (December 2026).
+    #[test]
+    fn an_older_view_still_opens() {
+        let rig = "(yaw:1.5,focus:(10.0,2.0,30.0),steady:1.0,tow:0.0,rider:0.0,free_eye:(1.0,2.0,3.0),free_yaw:0.5,free_pitch:-0.25)";
+        let rig: Rig = ron::from_str(rig).unwrap();
+        assert_eq!((rig.free_eye, rig.free_yaw, rig.free_pitch), (Vec3::new(1.0, 2.0, 3.0), 0.5, -0.25));
+        let chase: Chase = ron::from_str("(held:false,orbit:(0.25,0.5),distance:4.0,extension:1.0)").unwrap();
+        assert_eq!((chase.orbit.x, chase.orbit.y, chase.distance), (0.25, 0.5, 4.0));
+    }
 }
