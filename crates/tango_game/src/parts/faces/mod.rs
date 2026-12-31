@@ -788,7 +788,7 @@ mod tests {
 
     #[test]
     fn what_a_face_is_drawn_on_stays_on_the_head() {
-        for p in &tango_core::game::Game::new(42).people {
+        for p in &crate::test_island::new_game().people {
             for sheet in sheets(&p.build, p.young) {
                 let points = sheet.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
                 let far = points.iter().map(|q| Vec3::from(*q).length()).fold(0.0, f32::max) / skull(&p.build);
@@ -799,7 +799,7 @@ mod tests {
 
     #[test]
     fn everybody_has_a_muzzle_with_room_for_a_mouth_and_eyes_that_lie_on_it() {
-        let game = tango_core::game::Game::new(42);
+        let game = crate::test_island::new_game();
         for p in &game.people {
             let c = Cast::new(&p.build, p.young);
             let whole = |q: Vec3| c.whole(q);

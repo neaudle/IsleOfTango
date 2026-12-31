@@ -5,6 +5,12 @@
 //! Isle of Tango's game core: the ground, the rover and the rules, with no
 //! renderer. The windowed game draws this; tests and tools drive it directly.
 
+#[cfg(test)]
+extern crate self as tango_core;
+#[cfg(test)]
+#[path = "../../test_island.rs"]
+mod test_island;
+
 pub mod arm;
 pub mod asking;
 pub mod boats;

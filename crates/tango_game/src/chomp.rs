@@ -364,6 +364,7 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_island::game_at;
     use std::sync::Arc;
     use tango_core::cargo::Item;
     use tango_core::{island::tagged, rover::Controls, world::World};
@@ -376,7 +377,7 @@ mod tests {
 
     #[test]
     fn boards_off_the_rack_mend_the_bridge_one_after_another() {
-        let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(3102.0, 2938.0), 180.0f32.to_radians());
+        let mut game = game_at(Vec2::new(3102.0, 2938.0), 180.0f32.to_radians());
         wait(&mut game, 0.5, 0.0);
         let gap = game.works.iter().position(|w| w.wants == ItemKind::Plank).unwrap();
         let places = game.works[gap].places.clone();
@@ -415,7 +416,7 @@ mod tests {
     #[test]
     fn a_board_put_down_short_of_the_hole_slides_into_it() {
         for short in [1.2, 1.7, 2.2] {
-            let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(3102.0, 2938.0), 180.0f32.to_radians());
+            let mut game = game_at(Vec2::new(3102.0, 2938.0), 180.0f32.to_radians());
             wait(&mut game, 0.5, 0.0);
             let gap = game.works.iter().position(|w| w.wants == ItemKind::Plank).unwrap();
             let places = game.works[gap].places.clone();
@@ -442,7 +443,7 @@ mod tests {
     #[test]
     fn chompy_loads_the_trailer_it_is_driven_up_to_and_empties_it_again() {
         use tango_core::trailer::Trailer;
-        let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2600.0, 2404.0), 1.57);
+        let mut game = game_at(Vec2::new(2600.0, 2404.0), 1.57);
         // Whoever goes by changes how he picks it up, and one way in 24 it snags on the way off (see DEVELOPMENT.md).
         game.people.clear();
         wait(&mut game, 0.5, 0.0);
@@ -483,7 +484,7 @@ mod tests {
 
     #[test]
     fn a_tap_stacks_boards_on_the_rack() {
-        let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2600.0, 2404.0), 1.57);
+        let mut game = game_at(Vec2::new(2600.0, 2404.0), 1.57);
         // The house alongside has a hole in it, and they would take one off the rack for that.
         game.siding.gaps.clear();
         wait(&mut game, 0.5, 0.0);
@@ -510,12 +511,17 @@ mod tests {
         assert!(boards.iter().all(|&i| game.aboard(i)), "shed on pulling away");
     }
 
+    fn fitting_yard() -> Play {
+        let mut game = game_at(Vec2::new(2951.0, 2268.0), 0.0);
+        game.people.clear();
+        Play::new(game, true)
+    }
+
     /// Fitting a part anywhere must not get in the way of packing one for later.
     #[test]
     fn a_part_goes_on_or_on_the_rack_by_where_the_driver_looks() {
         for stows in [false, true] {
-            let mut play = Play::new(Game::in_world(Arc::new(World::new(42)), Vec2::new(2951.0, 2268.0), 0.0), true);
-            play.game.people.clear();
+            let mut play = fitting_yard();
             wait(&mut play.game, 0.5, 0.0);
             let i = tagged(&play.game.items, "bush-wheel-a").unwrap();
             let at = play.game.rover.pos.xz() + play.game.rover.forward().xz() * 0.85;
@@ -540,8 +546,7 @@ mod tests {
     /// The same view as somebody driving has, turned to one side of the rover and then the other.
     #[test]
     fn what_is_bolted_on_goes_where_the_driver_looks_and_comes_off_the_same_way() {
-        let mut play = Play::new(Game::in_world(Arc::new(World::new(42)), Vec2::new(2951.0, 2268.0), 0.0), true);
-        play.game.people.clear();
+        let mut play = fitting_yard();
         wait(&mut play.game, 0.5, 0.0);
         let i = tagged(&play.game.items, "jet-a").unwrap();
         let at = play.game.rover.pos.xz() + play.game.rover.forward().xz() * 0.85;
@@ -575,8 +580,7 @@ mod tests {
     /// the driver turns round and looks at it.
     #[test]
     fn a_frame_links_on_from_the_driving_view_and_comes_off_only_when_looked_at() {
-        let mut play = Play::new(Game::in_world(Arc::new(World::new(42)), Vec2::new(2951.0, 2268.0), 0.0), true);
-        play.game.people.clear();
+        let mut play = fitting_yard();
         wait(&mut play.game, 0.5, 0.0);
         let i = tagged(&play.game.items, "ladder-frame").unwrap();
         let at = play.game.rover.pos.xz() + play.game.rover.forward().xz() * 0.95;
@@ -618,8 +622,7 @@ mod tests {
     /// rover's middle and cannot simply be pointed at its tail.
     #[test]
     fn every_place_can_be_looked_at_from_the_driving_view() {
-        let mut play = Play::new(Game::in_world(Arc::new(World::new(42)), Vec2::new(2951.0, 2268.0), 0.0), true);
-        play.game.people.clear();
+        let mut play = fitting_yard();
         wait(&mut play.game, 0.5, 0.0);
         // Turned round by so many of 48 steps, and tilted down by so many of 10.
         let see = |play: &mut Play, turn: usize, tilt: usize| {
@@ -671,8 +674,7 @@ mod tests {
     /// for the asking, and none of them asked for by somebody only driving about.
     #[test]
     fn the_rover_comes_to_pieces_only_when_a_piece_is_looked_at() {
-        let mut play = Play::new(Game::in_world(Arc::new(World::new(42)), Vec2::new(2951.0, 2268.0), 0.0), true);
-        play.game.people.clear();
+        let mut play = fitting_yard();
         play.game.items.retain(|it| it.fitted.is_some());
         wait(&mut play.game, 0.5, 0.0);
         let see = |play: &mut Play, turn: usize, tilt: usize| {
@@ -722,7 +724,7 @@ mod tests {
     /// From the outside driving view, tilted down with the mouse and nothing else.
     #[test]
     fn a_board_can_be_put_on_the_rack_from_the_driving_view() {
-        let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2600.0, 2404.0), 1.57);
+        let mut game = game_at(Vec2::new(2600.0, 2404.0), 1.57);
         game.siding.gaps.clear();
         wait(&mut game, 0.5, 0.0);
         let i = tagged(&game.items, "board-f").unwrap();
@@ -818,7 +820,7 @@ mod tests {
     /// driver called away it does neither.
     #[test]
     fn the_button_winds_the_fling_and_lets_it_go() {
-        let mut play = Play::new(Game::in_world(Arc::new(World::new(42)), Vec2::new(2300.0, 2300.0), 0.0), true);
+        let mut play = Play::new(game_at(Vec2::new(2300.0, 2300.0), 0.0), true);
         let rig = play.game.fling.rig.unwrap();
         let bag = tagged(&play.game.items, "sandbag-a").unwrap();
         let ahead = play.game.fling.facing();

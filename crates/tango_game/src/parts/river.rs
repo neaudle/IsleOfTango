@@ -252,7 +252,7 @@ mod tests {
 
     #[test]
     fn what_is_drawn_is_where_the_water_is() {
-        let world = World::new(42);
+        let world = crate::test_island::new_world();
         let mesh = ribbon(&world);
         let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
         let Some(VertexAttributeValues::Float32x2(run)) = mesh.attribute(Mesh::ATTRIBUTE_UV_1) else { panic!() };

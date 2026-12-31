@@ -420,7 +420,7 @@ mod tests {
 
     /// Somebody stood on the open green in front of the rover, and the view from behind it.
     fn face_to_face() -> (Play, usize) {
-        let mut play = Play::fresh(42);
+        let mut play = Play::fresh();
         play.game.force_sky(Some(tango_core::weather::Sky::FAIR));
         let r = &play.game.rover;
         let (eye, ahead) = (r.pos + Vec3::Y * 1.2, r.forward().with_y(0.0).normalize());
@@ -456,7 +456,7 @@ mod tests {
     fn the_part_in_the_claw_remembers_the_drive() {
         use tango_core::cargo::{Item, ItemKind};
         use tango_core::rover::Controls;
-        let mut play = Play::fresh(42);
+        let mut play = Play::fresh();
         let i = play.game.item_of(ItemKind::RallyMotor).unwrap();
         let r = &play.game.rover;
         let by = r.pos + r.forward() * 0.85 + r.rot * Vec3::X * 0.35;
@@ -504,7 +504,7 @@ mod tests {
     /// Every letter on every card there could be just now has a stencil, and the glass has room for it.
     #[test]
     fn everything_on_the_island_can_be_read() {
-        let mut play = Play::fresh(42);
+        let mut play = Play::fresh();
         for _ in 0..60 * 20 {
             play.game.tick(&default(), 0.05);
         }

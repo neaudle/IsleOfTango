@@ -327,7 +327,7 @@ mod tests {
 
     /// The real systems with nobody's window: keys in, rover out.
     fn desk() -> App {
-        desk_with(Play::fresh(42))
+        desk_with(Play::fresh())
     }
 
     fn desk_with(mut play: Play) -> App {
@@ -978,7 +978,7 @@ mod tests {
         assert!(up(&app) - from > 0.4, "{}", up(&app) - from);
 
         // Out of the pond without touching a pedal.
-        let world = World::new(42);
+        let world = crate::test_island::new_world();
         let middle = Vec2::new(3293.0, 2522.0);
         let deep = |far: f32| world.water_level(middle.x + far, middle.y) - world.height(middle.x + far, middle.y);
         let far = (0..400).map(|k| k as f32 * 0.1).find(|&far| deep(far) < 0.6).unwrap();

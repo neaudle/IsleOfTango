@@ -16,6 +16,9 @@ mod sight;
 mod save;
 mod shelf;
 mod slots;
+#[cfg(test)]
+#[path = "../../test_island.rs"]
+mod test_island;
 
 use bevy::prelude::*;
 use tango_core::game::Game;

@@ -52,7 +52,7 @@ fn bush_tyres_go_over_the_slip_and_road_tyres_do_not() {
 
 #[test]
 fn the_beach_below_the_slip_is_lent_by_the_tide() {
-    let world = crate::shared_island().apart();
+    let world = crate::test_island::new_world();
     let wet = || BEACH.iter().filter(|p| world.ground(p.0, p.1).water.is_some()).count();
     world.set_tide(-RANGE);
     assert_eq!(wet(), 0, "it is under water when the tide is out");

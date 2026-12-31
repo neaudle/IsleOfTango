@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn a_ruff_lies_still_goes_round_after_the_head_and_flares_at_a_landing() {
-        let game = tango_core::game::Game::new(42);
+        let game = crate::test_island::new_game();
         let b = game.people[tango_core::island::MARO].build;
         let u = 0.1 * b.height;
         let mut fur = Fur::default();

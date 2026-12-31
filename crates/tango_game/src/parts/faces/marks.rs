@@ -297,7 +297,7 @@ mod tests {
 
     #[test]
     fn marks_are_for_things_that_happen_and_do_not_outstay_them() {
-        let game = tango_core::game::Game::new(42);
+        let game = crate::test_island::new_game();
         let mut p = game.people[tango_core::island::MARO].clone();
         (p.wave, p.shrug, p.body) = (0.0, 0.0, None);
         for quiet in [Doing::Walking, Doing::Pause(0.1), Doing::Carrying, Doing::Football] {

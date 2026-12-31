@@ -13,7 +13,7 @@ use tango_core::world::{Surface, World};
 
 #[test]
 fn a_lake_is_full_and_has_a_shore_all_round_whatever_the_tide_does() {
-    for world in [crate::shared_island().apart(), World::new(7)] {
+    for world in [crate::test_island::new_world(), World::new(7)] {
         world.set_tide(-RANGE);
         assert!(!world.lakes.is_empty());
         for lake in &world.lakes {

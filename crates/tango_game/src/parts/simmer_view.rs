@@ -270,7 +270,7 @@ mod tests {
 
     #[test]
     fn water_goes_down_the_flume_and_into_the_bath() {
-        let world = World::new(42);
+        let world = crate::test_island::new_world();
         let flume = Flume::of(&world).unwrap();
         let path = course(&world, &flume);
         let bath = *path.last().unwrap();

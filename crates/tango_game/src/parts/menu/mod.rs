@@ -455,7 +455,7 @@ mod tests {
     fn a_whole_visit_by_keyboard() {
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/menu-{}", std::process::id()));
         let shelf = Shelf::at(folder.clone()).unwrap();
-        let mut play = Play::fresh(42);
+        let mut play = Play::fresh();
         play.toggle_cinema();
         let opened = shelf.open(None, false).unwrap();
         play.menu.set_up(shelf.clone(), &opened.slot.path, true, true, None);
@@ -520,7 +520,7 @@ mod tests {
     fn a_key_is_given_out_and_remembered() {
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/binds-{}", std::process::id()));
         let shelf = Shelf::at(folder.clone()).unwrap();
-        let mut play = Play::fresh(42);
+        let mut play = Play::fresh();
         play.menu.set_up(shelf.clone(), "Eider.save", false, false, None);
         play.paused = true;
         choose(&mut play, "CONTROLS");
@@ -559,7 +559,7 @@ mod tests {
 
     #[test]
     fn a_click_chooses_what_it_is_on() {
-        let mut play = Play::fresh(42);
+        let mut play = Play::fresh();
         play.paused = true;
         play.menu.place = Some((Vec2::new(30.0, 40.0), 3.0));
         let rows = play.menu.rows();

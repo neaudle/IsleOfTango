@@ -932,7 +932,7 @@ mod tests {
 
     #[test]
     fn making_room_includes_settling_after_the_last_step() {
-        let game = crate::game::Game::new(42);
+        let game = crate::test_island::new_game();
         let mut p = game.people[crate::island::MARO].clone();
         p.doing = Doing::Walking;
         p.pos = game.rover.pos;

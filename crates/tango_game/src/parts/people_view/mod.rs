@@ -1045,7 +1045,7 @@ mod tests {
 
     #[test]
     fn a_reply_to_the_rover_opens_its_eyes_for_the_smaller_second_dip() {
-        let game = tango_core::game::Game::new(42);
+        let game = crate::test_island::new_game();
         let mut p = game.people[tango_core::island::MARO].clone();
         p.doing = Doing::Answering(0.0);
         let mut sample = |t: f32| {
@@ -1064,7 +1064,7 @@ mod tests {
 
     #[test]
     fn a_foot_that_is_down_stays_where_it_was_put_and_only_a_run_leaves_the_ground() {
-        let game = tango_core::game::Game::new(42);
+        let game = crate::test_island::new_game();
         // Everybody has a walk of their own. Up a hill.
         for p in &game.people {
             let h = p.build.height;

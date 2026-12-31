@@ -381,7 +381,7 @@ mod tests {
 
     #[test]
     fn tufts_stand_on_the_ground_in_their_own_square() {
-        let world = World::new(42);
+        let world = crate::test_island::new_world();
         for (at, near, side) in [((44, 26), false, PATCH), ((178, 106), true, NEAR)] {
             let mesh = grow(&world, at, near).unwrap();
             let read = |id: bevy::mesh::MeshVertexAttribute| match mesh.attribute(id).cloned() {

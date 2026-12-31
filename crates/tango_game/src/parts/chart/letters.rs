@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn everything_on_the_map_can_be_spelt() {
-        let world = tango_core::world::World::new(42);
+        let world = crate::test_island::new_world();
         let places = world.places.iter().map(|p| p.name);
         let names = places.chain(world.plots.all.iter().map(|p| p.name)).chain(world.roads.iter().map(|r| r.name));
         for c in names.flat_map(str::chars).chain("0123456789%.-/".chars()).filter(|c| *c != ' ') {

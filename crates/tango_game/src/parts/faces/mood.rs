@@ -350,7 +350,7 @@ mod tests {
 
     #[test]
     fn a_face_answers_what_happens_and_then_goes_back_to_its_own() {
-        let game = tango_core::game::Game::new(42);
+        let game = crate::test_island::new_game();
         let mut p = game.people[tango_core::island::MARO].clone();
         p.gaze = None;
         p.wave = 0.0;
@@ -377,7 +377,7 @@ mod tests {
     #[test]
     fn bad_news_stays_serious_through_the_question_and_the_quiet_between_words() {
         use tango_core::people::news::News;
-        let game = tango_core::game::Game::new(42);
+        let game = crate::test_island::new_game();
         let mut p = game.people[tango_core::island::MARO].clone();
         p.doing = Doing::At(tango_core::people::Act::Stand);
         let tale = Some(News { who: 0, deed: Deed::Knocked, at: p.pos, when: game.clock });
@@ -407,7 +407,7 @@ mod tests {
 
     #[test]
     fn a_swing_has_two_different_passes_and_a_breath_at_the_top() {
-        let game = tango_core::game::Game::new(42);
+        let game = crate::test_island::new_game();
         let warm = Look::wearing(&game.people[tango_core::island::MARO].build, Mood::Warm);
         assert_eq!(warm.swinging(0.0, 0.0, 0.0, false), warm);
         let out = warm.swinging(0.0, 0.7, 0.5, false);
@@ -421,7 +421,7 @@ mod tests {
 
     #[test]
     fn a_fall_is_a_story_told_in_the_face() {
-        let game = tango_core::game::Game::new(42);
+        let game = crate::test_island::new_game();
         let mut p = game.people[tango_core::island::MARO].clone();
         p.body = None;
         let mut told = vec![];
@@ -440,7 +440,7 @@ mod tests {
 
     #[test]
     fn a_wave_catches_the_eye_then_breaks_into_a_grin() {
-        let game = tango_core::game::Game::new(42);
+        let game = crate::test_island::new_game();
         for p in &game.people {
             let warm = Look::wearing(&p.build, Mood::Warm);
             let notice = warm.waving(1.6);

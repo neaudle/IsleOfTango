@@ -391,7 +391,7 @@ mod tests {
 
     #[test]
     fn a_thicket_on_a_hillside_reaches_the_ground_all_the_way_down() {
-        let world = World::new(42);
+        let world = crate::test_island::new_world();
         for (id, ob) in world.obstacles.iter().enumerate().filter(|(_, ob)| ob.look == Look::Willow) {
             for clump in thicket(&Plant { world: &world, id: id as i32, ob }) {
                 let under = clump.middle.y - clump.half.y - clump.ground(&world);
@@ -402,7 +402,7 @@ mod tests {
 
     #[test]
     fn leaf_hangs_on_the_tree_and_not_in_the_air() {
-        let world = World::new(42);
+        let world = crate::test_island::new_world();
         for look in [Look::Spruce, Look::Alder, Look::Willow, Look::Salmonberry] {
             let ob = world.obstacles.iter().find(|ob| ob.look == look).unwrap();
             let at = ((ob.centre.x / PATCH) as i32, (ob.centre.z / PATCH) as i32);

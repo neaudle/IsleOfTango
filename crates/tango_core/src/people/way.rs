@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn a_long_walk_home_ends_up_the_steps_and_not_through_the_rail() {
-        let world = World::new(42);
+        let world = crate::test_island::new_world();
         let shore = Vec2::new(2678.96, 2528.9);
         for plot in world.plots.all.iter().filter(|p| p.centre.distance(crate::island::village().1) < 180.0) {
             let door = plot.out(Vec2::new(0.0, plot.half.y + 0.9));

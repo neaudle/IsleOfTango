@@ -218,7 +218,7 @@ mod tests {
 
     #[test]
     fn everybody_is_whole_stands_on_the_ground_and_moves_with_their_own_bones() {
-        let game = tango_core::game::Game::new(42);
+        let game = crate::test_island::new_game();
         let both: Vec<_> = game.people.iter().flat_map(|p| [(p, 1.0, 90_000), (p, crate::people_view::figures::ROUGH, 20_000)]).collect();
         let bodies = crate::people_view::figures::all_at_once(&both, |(p, grain, _)| sculpt(&p.build, p.young, *grain));
         for ((p, _, most), body) in both.into_iter().zip(bodies) {

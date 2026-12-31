@@ -6,23 +6,11 @@
 //! share one generated island, so the whole lot takes about as long as the
 //! slowest of them. Run one file's worth with `cargo test tides::`.
 
-use std::sync::{Arc, OnceLock};
-use tango_core::game::Game;
-use tango_core::world::World;
+#[path = "../../test_island.rs"]
+mod test_island;
+use test_island::{new_game, shared_island};
 
 test_modules::discover!();
-
-/// The island everybody plays on, made once. A `Game` on it has tides
-/// and tracks of its own (`World::apart`).
-fn shared_island() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
-
-/// A new game, as the player gets it.
-fn new_game() -> Game {
-    Game::in_world(shared_island(), tango_core::island::START, tango_core::island::START_HEADING)
-}
 
 /// The short way of asking what is underfoot is the same ground: on a road,
 /// a porch and the sands as on the open hill.

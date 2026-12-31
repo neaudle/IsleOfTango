@@ -730,7 +730,7 @@ mod tests {
     use glam::Vec2;
 
     fn island_at(hour: f32, minute: f32) -> Game {
-        let mut game = Game::new(42);
+        let mut game = crate::test_island::new_game();
         game.clock = 2.0 * crate::game::DAY + ((hour * 60.0 + minute) * 60.0) as f64;
         game.gather();
         // Out of everybody's sight, so nobody is waving at it.

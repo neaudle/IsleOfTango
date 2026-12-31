@@ -202,9 +202,8 @@ fn it_is_kept() {
 /// and on a slope has it shuffle. The last of these is where the frame is found.
 #[test]
 fn it_goes_on_and_comes_off_on_a_hillside() {
-    let island = Arc::new(World::new(42));
     for (x, z, head) in [(2570.0, 2407.0, 260.0f32), (2570.0, 2407.0, 170.0), (2570.0, 2407.0, 80.0), (2570.0, 2407.0, 350.0), (2757.0, 2063.5, 40.0)] {
-        let mut game = Game::in_world(island.clone(), Vec2::new(x, z), head.to_radians());
+        let mut game = crate::test_island::game_at(Vec2::new(x, z), head.to_radians());
         game.people.clear();
         wait(&mut game, 0.5);
         let frame = tagged(&game.items, "ladder-frame").unwrap();

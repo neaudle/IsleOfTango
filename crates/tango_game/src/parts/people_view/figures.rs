@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn a_rough_figure_has_the_parts_and_the_size_of_the_fine_one_for_a_fraction_of_the_points() {
-        let game = tango_core::game::Game::new(42);
+        let game = crate::test_island::new_game();
         let sitters: Vec<Sitter> = game.people.iter().map(Sitter::new).collect();
         // One of each sort of animal and a child.
         let mut some: Vec<Sitter> = Vec::new();

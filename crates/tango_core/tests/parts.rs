@@ -127,7 +127,7 @@ fn chompy_takes_the_whole_rover_apart_and_builds_it_again() {
 /// Left in pieces a long way off, it is fetched home with all of them, and what was changed stays changed.
 #[test]
 fn towed_home_it_wants_for_nothing() {
-    let mut game = Game::in_world(std::sync::Arc::new(World::new(42)), Vec2::new(2951.0, 2268.0), 0.0);
+    let mut game = crate::test_island::game_at(Vec2::new(2951.0, 2268.0), 0.0);
     wait(&mut game, 1.0);
     let bush = tagged(&game.items, "bush-wheel-a").unwrap();
     game.fit_at(bush, Slot::Wheel(0));

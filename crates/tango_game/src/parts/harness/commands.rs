@@ -51,7 +51,7 @@ mod tests {
 
     #[test]
     fn camera_commands() {
-        let mut play = Play::fresh(42);
+        let mut play = Play::fresh();
         assert!(command(&mut play, "cam mount").is_ok());
         assert_eq!(play.cam, CamMode::Mount);
         assert!(command(&mut play, "cinema").is_ok());

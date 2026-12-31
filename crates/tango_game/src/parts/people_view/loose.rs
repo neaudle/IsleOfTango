@@ -400,7 +400,7 @@ mod tests {
     /// Somebody with a scarf on, four seconds into this wind and going over
     /// the ground at this pace: them, and where the end of it is from their feet.
     fn stood(wind: Vec3, pace: Vec3, turn: Quat) -> (Build, Vec3, Loose) {
-        let game = tango_core::game::Game::new(42);
+        let game = crate::test_island::new_game();
         let b = game.people.iter().map(|p| p.build).find(|b| matches!(b.extra, Extra::Scarf(_))).expect("a scarf");
         let u = 0.1 * b.height;
         let (mut loose, mut out) = (Loose::default(), Vec::new());

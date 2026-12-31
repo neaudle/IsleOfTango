@@ -234,7 +234,7 @@ mod tests {
 
     #[test]
     fn squares_are_asked_for_before_they_come_into_reach() {
-        let world = World::new(42);
+        let world = crate::test_island::new_world();
         let squares = Squares::new(8.0, 27.0);
         let from = |x: f32| Spot { eye: Vec3::new(x, 1.0, 3.0), ..spot(x) };
         let asked = squares.wanted(from(0.0));

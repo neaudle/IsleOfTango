@@ -19,7 +19,7 @@ const WET: Sky = Sky { cover: 1.0, rain: 0.9, fog: 0.2, wet: 1.0, wind: Vec2::ne
 
 #[test]
 fn a_river_runs_downhill_between_banks_that_hold_it_even_in_spate() {
-    for world in [crate::shared_island().apart(), World::new(7)] {
+    for world in [crate::test_island::new_world(), World::new(7)] {
         world.set_risen(SPATE);
         let river = &world.river;
         assert!(river.streams().all(|s| river.reaches[s].windows(2).all(|w| w[1].at.y <= w[0].at.y)), "it runs uphill");

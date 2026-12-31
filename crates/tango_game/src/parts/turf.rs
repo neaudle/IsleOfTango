@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn grass_grows_on_turf_and_never_on_the_road() {
-        let world = World::new(42);
+        let world = crate::test_island::new_world();
         let start = tango_core::marks::chunk_of(tango_core::island::START);
         assert!(grow(&world, start, true).is_none(), "the depot yard is asphalt");
         // Turf east of the yard.

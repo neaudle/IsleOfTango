@@ -75,8 +75,8 @@ pub struct Play {
 impl Play {
     /// Run on a fixed step.
     #[cfg(test)]
-    pub fn fresh(seed: u32) -> Self {
-        Self::new(Game::new(seed), true)
+    pub fn fresh() -> Self {
+        Self::new(crate::test_island::new_game(), true)
     }
 
     pub fn new(game: Game, windowless: bool) -> Self {

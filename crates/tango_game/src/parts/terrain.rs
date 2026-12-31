@@ -679,7 +679,7 @@ mod tests {
 
     #[test]
     fn where_one_ring_ends_the_next_has_the_same_ground() {
-        let world = World::new(42);
+        let world = crate::test_island::new_world();
         // A hillside, with the rings as far behind as they get.
         let spot = Vec2::new(2840.0, 1660.0);
         let plan: Plan = std::array::from_fn(|level| snapped(level, spot));
@@ -717,7 +717,7 @@ mod tests {
         assert_eq!(moved(Some(start), Vec2::new(2601.0, 2400.0)), start);
         let on = moved(Some(start), Vec2::new(2606.0, 2400.0));
         assert!(on[0] != start[0] && on[1..] == start[1..]);
-        let world = World::new(42);
+        let world = crate::test_island::new_world();
         let (laid, all) = lay_out(&world, None, start);
         assert_eq!(all.len(), LEVELS);
         let (_, some) = lay_out(&world, Some(laid), on);

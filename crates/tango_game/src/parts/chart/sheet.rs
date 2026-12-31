@@ -347,7 +347,7 @@ mod tests {
 
     #[test]
     fn hilltops_are_told_from_shoulders() {
-        let world = World::new(42);
+        let world = crate::test_island::new_world();
         let soundings: Vec<f32> = (0..SIDE * DOWN).map(|k| world.landform((k % SIDE) as f32 * CELL, (k / SIDE) as f32 * CELL)).collect();
         let tops = tops(&soundings);
         let highest = soundings.iter().copied().fold(0.0, f32::max);

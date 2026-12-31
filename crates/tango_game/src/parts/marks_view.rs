@@ -372,7 +372,7 @@ mod tests {
 
     #[test]
     fn a_track_runs_on_from_one_patch_to_the_next() {
-        let world = World::new(42);
+        let world = crate::test_island::new_world();
         // Steep ground on the cone.
         let (a, b) = ((281, 187), (282, 187));
         let y = 187.0 * CHUNK + 5.0;
@@ -398,7 +398,7 @@ mod tests {
 
     #[test]
     fn paint_is_one_colour_right_up_to_a_clean_edge() {
-        let world = World::new(42);
+        let world = crate::test_island::new_world();
         let at = marks::chunk_of(tango_core::island::START);
         let middle = corner(at) + 4.0;
         world.marks.daub(middle, 1.2, 2, |q| ((1.0 - q.distance(middle)) / 0.05 + 0.5).clamp(0.0, 1.0));
@@ -415,7 +415,7 @@ mod tests {
 
     #[test]
     fn a_patch_lies_on_the_terrain_and_shows_only_what_is_pressed() {
-        let world = World::new(42);
+        let world = crate::test_island::new_world();
         // Turf east of the depot yard.
         let p = tango_core::island::START + Vec2::new(26.0, 30.0);
         let at = marks::chunk_of(p);

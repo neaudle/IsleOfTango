@@ -225,7 +225,7 @@ mod tests {
     #[test]
     fn a_child_who_runs_into_somebody_big_gets_the_worst_of_it() {
         let world = World::bench(crate::world::Surface::Grass, 0.0, 0.0);
-        let everybody = crate::island::people(&World::new(42));
+        let everybody = crate::island::people(&crate::test_island::new_world());
         let stand = |p: &Resident, x: f32| {
             let mut p = p.clone();
             (p.doing, p.heading) = (Doing::Walking, std::f32::consts::FRAC_PI_2);

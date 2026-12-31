@@ -286,7 +286,7 @@ mod tests {
 
     #[test]
     fn what_is_under_the_middle_is_what_is_being_looked_at() {
-        let play = Play::fresh(42);
+        let play = Play::fresh();
         let world = &play.game.world;
         let mut chart = Chart::default();
         for (at, span) in [(Vec2::new(2600.0, 2400.0), 300.0), (Vec2::new(2300.0, 1500.0), 1200.0), (Vec2::new(2643.0, 2560.0), 120.0)] {
@@ -305,7 +305,7 @@ mod tests {
 
     #[test]
     fn the_land_stays_under_the_mouse() {
-        let mut play = Play::fresh(42);
+        let mut play = Play::fresh();
         let world = play.game.world.clone();
         let mut buttons = ButtonInput::default();
         for (middle, span) in [(Vec2::new(2600.0, 2400.0), 500.0), (Vec2::new(2450.0, 1500.0), 1400.0)] {
@@ -331,7 +331,7 @@ mod tests {
 
     #[test]
     fn a_stop_goes_in_and_comes_out_where_it_is_pointed() {
-        let mut play = Play::fresh(42);
+        let mut play = Play::fresh();
         let world = play.game.world.clone();
         let (game, chart) = (&mut play.game, &mut play.chart);
         // Close to a place it is the place that is meant.

@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn a_glad_canine_wags_faster_than_a_dragon_and_a_cross_dragon_thumps() {
-        let game = tango_core::game::Game::new(42);
+        let game = crate::test_island::new_game();
         let watch = |kind, mood: Mood| {
             let b = game.people.iter().find(|p| p.build.kind == kind).unwrap().build;
             let mut says = Says::default();

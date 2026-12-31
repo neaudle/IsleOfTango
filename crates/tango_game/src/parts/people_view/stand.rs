@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn they_settle_into_a_stand_of_their_own_and_are_out_of_it_before_they_go() {
-        let game = tango_core::game::Game::new(42);
+        let game = crate::test_island::new_game();
         let ways: std::collections::HashSet<_> = game.people.iter().map(|p| format!("{:?}", Stand::usual(p))).collect();
         assert!(ways.len() >= 8, "only {} ways of standing on the island", ways.len());
         for p in &game.people {

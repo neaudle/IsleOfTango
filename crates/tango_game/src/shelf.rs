@@ -269,7 +269,7 @@ mod tests {
     use crate::Play;
 
     fn store(slot: &Slot, clock: f64) {
-        let mut play = Play::fresh(42);
+        let mut play = Play::fresh();
         play.game.clock = clock;
         let rig = crate::camera::Rig::behind(&play.game.rover);
         save::now(&play, &rig, &slot.path).unwrap();
