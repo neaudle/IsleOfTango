@@ -35,6 +35,7 @@ pub mod lift;
 pub mod news;
 mod notice;
 mod pace;
+mod room;
 pub(crate) mod thanks;
 pub(crate) mod trailer;
 mod way;
@@ -212,6 +213,9 @@ pub struct Resident {
     hurry: f32,
     /// Close behind somebody going the same way: the pace that lets them get ahead, m/s.
     behind: Option<f32>,
+    /// The pace to one side that takes them past whoever is in the way, m/s (see `room`).
+    #[serde(skip)]
+    gives: Vec2,
     /// What is standing about to be walked round: the middle, and how far out it
     /// reaches, m. Looked up afresh every step.
     #[serde(skip)]
@@ -309,6 +313,7 @@ impl Resident {
             young: false,
             hurry: 1.0,
             behind: None,
+            gives: Vec2::ZERO,
             parked: [None; 3],
             game: None,
             chase: None,
@@ -508,6 +513,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     let played: Vec<Vec3> = people.iter().filter(|p| kickabout::on_it(p)).filter_map(|p| p.gaze).collect();
     // A runaway umbrella draws eyes too.
     let runaways = chase::runaways(people, a.items);
+    room::step(people, a.world);
     company::step(people, a.world, a.clock);
     // Somebody has worked out a way to somewhere this step. It is the one
     // slow thing anybody does, so the next of them waits a step to do it.

@@ -56,6 +56,9 @@ impl Resident {
         // The next step is round whatever is parked in the way, not into it.
         let to = self.skirt(world, to);
         let gap = to - self.at();
+        // And past whoever is coming the other way.
+        let aside = self.gives.clamp_length_max(0.6 * self.pace()) * (d / 0.8).min(1.0);
+        let gap = (gap.normalize_or_zero() * self.pace() + aside).normalize_or(gap) * gap.length();
         let off = self.turn(heading_to(gap), dt);
         // Slow for a sharp turn and for the last step.
         let want = self.pace() * (1.0 - 0.85 * (off.abs() / 1.1).min(1.0)) * (d / 0.6 + 0.2).min(1.0);

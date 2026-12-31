@@ -181,6 +181,12 @@ before editing generated registrations.
   Never write an encounter: no timer, dice or pose that plays out one scene with the rover.
   Children pulling faces at its lens or racing it, and umbrellas held over it, were that and
   were taken out. Something like them should come of a rule that holds between anybody and anything.
+- `people/room.rs` is the one rule for people taking up room, whatever they are doing. Two who would meet each lean
+  to their right, whoever is stood still is gone round, and two who run into one another are handed to `balance.rs`.
+  Do not push people apart anywhere else: a new activity on foot only goes in `on_the_move`. Being held up wears the room
+  down to nothing in a few seconds, so nobody is shut out of their own door.
+  Check with `cargo test -p tango_core room::` and the `crowd` example.
+  Still to do: room is measured at the shoulders, so a long muzzle or a tail can still reach into a neighbour.
 - `people/news.rs` is what people know. A `Deed` is something worth a mention, read off what somebody
   is `Doing` by `of`. Whoever sees it knows, and everybody else has to be told by somebody who does. `company.rs` is the
   telling: with nothing the other has not heard there is a nod or silence, never small talk by dice.

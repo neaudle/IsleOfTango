@@ -52,6 +52,8 @@ pub enum Culprit {
     Player,
     Thing(Vec3),
     Nobody,
+    /// Somebody else, who was in too much of a hurry (see `room`).
+    Neighbour(Vec3),
 }
 
 /// Where every part of somebody is while they are not in charge of it, out
@@ -154,9 +156,10 @@ impl Body {
     pub fn run_down(&self) -> bool {
         self.by == Culprit::Player
     }
-    /// Somebody or something did this to them.
+    /// Something did this to them that ought to have known better. A
+    /// neighbour in a hurry is only a neighbour.
     pub fn blames(&self) -> bool {
-        self.by != Culprit::Nobody
+        matches!(self.by, Culprit::Player | Culprit::Thing(_))
     }
     pub fn is_finite(&self) -> bool {
         self.at.iter().chain(&self.vel).all(|v| v.is_finite()) && self.front.is_finite()
@@ -325,7 +328,7 @@ pub(super) fn step(p: &mut Resident, world: &World, movers: &mut [&mut Rover], i
     };
     p.gaze = match b.by {
         Culprit::Player => movers.first().map(|r| r.pos),
-        Culprit::Thing(at) => Some(at),
+        Culprit::Thing(at) | Culprit::Neighbour(at) => Some(at),
         Culprit::Nobody => None,
     };
     p.crouch = 0.0;
@@ -854,6 +857,23 @@ fn sprawl(p: &mut Resident, b: &mut Body, world: &World, movers: &mut [&mut Rove
     // Sat, or lying there, and not going anywhere.
     let quiet = touching && (b.vel[PELVIS] - on).length() < 0.35 && (b.vel[CHEST] - on).length() < 0.6;
     b.still = if quiet { b.still + dt } else { (b.still - 3.0 * dt).max(0.0) };
+}
+
+/// Off whoever they came down on top of. While they are still on their feet
+/// it only leans on them.
+pub(super) fn roll(p: &mut Resident, world: &World, by: Vec2) {
+    match (&mut p.body, p.doing) {
+        (Some(b), Doing::Reeling(_)) if b.aside.is_none() => b.drift += by,
+        (Some(b), Doing::Sprawled(_)) => {
+            for at in &mut b.at {
+                *at += flat(by);
+            }
+            p.pos += flat(by);
+        }
+        // The rest of them comes after their feet.
+        (Some(_), Doing::Rising(_)) => drop(p.shift(world, by)),
+        _ => {}
+    }
 }
 
 /// Pick somewhere to get up: here, or beside whatever they are lying on.

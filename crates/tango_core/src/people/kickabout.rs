@@ -423,18 +423,6 @@ impl Match {
             }
             p.gaze = Some(at);
         }
-        // Shoulder to shoulder is as near as they get.
-        for (n, &i) in team.iter().enumerate() {
-            for &j in &team[n + 1..] {
-                let off = people[i].at() - people[j].at();
-                let near = people[i].radius() + people[j].radius() - off.length();
-                if near > 0.0 {
-                    let by = off.normalize_or(Vec2::X) * (near * 0.5).min(1.5 * dt);
-                    people[i].shift(world, by);
-                    people[j].shift(world, -by);
-                }
-            }
-        }
     }
 }
 

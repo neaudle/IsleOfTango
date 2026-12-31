@@ -16,8 +16,6 @@ use super::*;
 const HAIL: f32 = 2.5;
 /// How near two who are staying put have to be to talk, m.
 const EARSHOT: f32 = 3.1;
-/// The island in squares, to look for company in: wider than earshot, m.
-const SQUARE: f32 = 5.0;
 /// One of them has the floor for about this long, s.
 const TURN: f32 = 3.2;
 /// One piece of news takes this many turns: told, asked about, gone into, let go.
@@ -36,9 +34,6 @@ const BREATH: f64 = 240.0;
 const ONCE: f64 = 3600.0;
 /// It happened near enough for anybody to see where, m: no pointing.
 const HERE: f32 = 4.0;
-/// Nobody gets nearer than this to somebody they are walking past, m,
-/// for people of ordinary build.
-const ELBOWS: f32 = 0.62;
 
 /// A word, or a proper stop, with somebody.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -158,7 +153,6 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
         if dt == 0.0 {
             continue;
         }
-        people[i].behind = None;
         let Some(mut talk) = people[i].talk else { continue };
         let k = talk.with;
         let both = people.get(k).is_some_and(|q| q.talk.is_some_and(|t| t.with == i));
@@ -196,102 +190,51 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
         }
         people[i].talk = Some(talk);
     }
-    // Only somebody in the same bit of the island can be near enough. Nobody
-    // is moved further than the slack in a square while this goes on.
-    let square = |p: Vec3| ((p.x / SQUARE).floor() as i32, (p.z / SQUARE).floor() as i32);
-    let about: Vec<(usize, (i32, i32))> = people.iter().enumerate().filter(|(_, p)| p.outdoors()).map(|(i, p)| (i, square(p.pos))).collect();
-    let mut round = Vec::new();
-    for due in 0..people.len() {
-        if people[due].turn.lives == 0.0 || !people[due].outdoors() {
+    for (i, k) in room::pairs(people, EARSHOT) {
+        let (a, b) = (&people[i], &people[k]);
+        let apart = a.pos.distance(b.pos);
+        let settled = staying(a) && staying(b);
+        if a.talk.is_some() || b.talk.is_some() || ![a, b].iter().all(|p| easy(p) || laden(p)) || apart > if settled { EARSHOT } else { HAIL } {
             continue;
         }
-        let (x, z) = square(people[due].pos);
-        round.clear();
-        round.extend(about.iter().filter(|(_, at)| at.0.abs_diff(x) <= 1 && at.1.abs_diff(z) <= 1).map(|(i, _)| *i));
-        for &near in &round {
-            // Two who both have their turn now are only looked at once.
-            if near == due || (near < due && people[near].turn.lives > 0.0) {
-                continue;
-            }
-            let (i, k) = (due.min(near), due.max(near));
-            let (a, b) = (&people[i], &people[k]);
-            let apart = a.pos.distance(b.pos);
-            if apart > EARSHOT || !a.outdoors() || !b.outdoors() {
-                continue;
-            }
-            // Two on the same bit of verge edge round each other.
-            if apart > 1e-3 && a.body.is_none() && b.body.is_none() {
-                let room = ELBOWS * 0.5 * (a.build.bulk + b.build.bulk);
-                let way = (a.at() - b.at()).normalize_or(Vec2::X);
-                // Two bound the same way fall into file: whoever is a step
-                // behind eases off, or they would shoulder one another along
-                // the whole road.
-                let on = dir(a.heading);
-                let file = apart < room && a.doing == Doing::Walking && b.doing == Doing::Walking && on.dot(dir(b.heading)) > 0.7;
-                if file {
-                    let (back, ahead) = if way.dot(on) < 0.0 { (i, k) } else { (k, i) };
-                    let pace = people[ahead].speed * 0.7;
-                    people[back].behind = Some(people[back].behind.map_or(pace, |p| p.min(pace)));
-                }
-                for (who, way) in [(i, way), (k, -way)] {
-                    let nudge = (room - apart).clamp(0.0, if file { 0.15 } else { 0.7 } * people[who].turn.lives);
-                    if nudge > 0.0 {
-                        let by = way * nudge;
-                        if people[who].doing == Doing::Walking {
-                            // Aside, never back the way they came: a knot of
-                            // people is something to get through, not a wall.
-                            let on = dir(people[who].heading);
-                            // Nor is anybody in file hurried on from behind.
-                            let along = by.dot(on);
-                            people[who].shift(world, by - on * if file { along } else { along.min(0.0) });
-                        }
-                    }
+        if a.spoke.iter().any(|&(w, until)| w == k && until > clock) || walled_off(world, a, b) {
+            continue;
+        }
+        // Somebody out looking is told where before anything else.
+        let tips = (finds::tip(i, a, b), finds::tip(k, b, a));
+        let tip = tips.0.is_some() || tips.1.is_some();
+        if !tip && (laden(a) || laden(b)) {
+            continue;
+        }
+        // Whoever has the fresher news tells it. Somebody who has
+        // stopped for one neighbour already goes by with a nod.
+        let hurried = !tip && !settled && [a, b].iter().any(|p| !staying(p) && p.held_up > clock);
+        let (yours, theirs) = if tip { tips } else { (news::tell(i, a, k, b, clock), news::tell(k, b, i, a, clock)) };
+        let when = |n: Option<News>| n.map_or(f64::MIN, |n| n.when);
+        let mine = when(yours) >= when(theirs);
+        let some = if mine { yours } else { theirs };
+        let tale = some.filter(|_| !hurried);
+        let passing = tale.is_none();
+        if passing && settled {
+            continue;
+        }
+        let talk = Talk { with: k, t: 0.0, tale, mine };
+        let ends = clock + talk.lasts() as f64 * crate::game::TIME_RATE;
+        let until = ends + if some.is_some() { BREATH } else { NODDED };
+        people[i].spoke.retain(|&(w, t)| w != k && t > clock);
+        people[i].spoke.push((k, until));
+        people[i].talk = Some(talk);
+        people[k].talk = Some(Talk { with: i, mine: !mine, ..talk });
+        if !passing {
+            for who in [i, k] {
+                if !staying(&people[who]) {
+                    people[who].held_up = ends + ONCE;
                 }
             }
-            let (a, b) = (&people[i], &people[k]);
-            let settled = staying(a) && staying(b);
-            if a.talk.is_some() || b.talk.is_some() || ![a, b].iter().all(|p| easy(p) || laden(p)) || apart > if settled { EARSHOT } else { HAIL } {
-                continue;
-            }
-            if a.spoke.iter().any(|&(w, until)| w == k && until > clock) || walled_off(world, a, b) {
-                continue;
-            }
-            // Somebody out looking is told where before anything else.
-            let tips = (finds::tip(i, a, b), finds::tip(k, b, a));
-            let tip = tips.0.is_some() || tips.1.is_some();
-            if !tip && (laden(a) || laden(b)) {
-                continue;
-            }
-            // Whoever has the fresher news tells it. Somebody who has
-            // stopped for one neighbour already goes by with a nod.
-            let hurried = !tip && !settled && [a, b].iter().any(|p| !staying(p) && p.held_up > clock);
-            let (yours, theirs) = if tip { tips } else { (news::tell(i, a, k, b, clock), news::tell(k, b, i, a, clock)) };
-            let when = |n: Option<News>| n.map_or(f64::MIN, |n| n.when);
-            let mine = when(yours) >= when(theirs);
-            let some = if mine { yours } else { theirs };
-            let tale = some.filter(|_| !hurried);
-            let passing = tale.is_none();
-            if passing && settled {
-                continue;
-            }
-            let talk = Talk { with: k, t: 0.0, tale, mine };
-            let ends = clock + talk.lasts() as f64 * crate::game::TIME_RATE;
-            let until = ends + if some.is_some() { BREATH } else { NODDED };
-            people[i].spoke.retain(|&(w, t)| w != k && t > clock);
-            people[i].spoke.push((k, until));
-            people[i].talk = Some(talk);
-            people[k].talk = Some(Talk { with: i, mine: !mine, ..talk });
-            if !passing {
-                for who in [i, k] {
-                    if !staying(&people[who]) {
-                        people[who].held_up = ends + ONCE;
-                    }
-                }
-            }
-            if passing {
-                people[i].nod = 1.4;
-                people[k].nod = 1.4;
-            }
+        }
+        if passing {
+            people[i].nod = 1.4;
+            people[k].nod = 1.4;
         }
     }
 }

@@ -46,6 +46,7 @@ mod people;
 mod plots;
 mod push;
 mod river;
+mod room;
 mod save;
 mod supper;
 mod tides;

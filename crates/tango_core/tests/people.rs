@@ -43,6 +43,8 @@ fn nobody_out_for_a_reason_of_their_own_walks_through_anything() {
     assert!(game.people.iter().all(|p| p.doing == Doing::Indoors), "everyone is at home before there is anything to go out for");
     let mut played = vec![false; game.people.len()];
     let dt = 1.0 / 20.0;
+    // Seconds anybody was well inside a neighbour.
+    let mut merged = 0.0;
     while game.clock < 13.0 * 3600.0 {
         game.tick(&Default::default(), dt);
         for (i, p) in game.people.iter().enumerate() {
@@ -50,6 +52,8 @@ fn nobody_out_for_a_reason_of_their_own_walks_through_anything() {
             if !p.outdoors() {
                 continue;
             }
+            let inside = |q: &&people::Resident| q.outdoors() && p.pos.distance(q.pos) < 0.45 * (p.girth() + q.girth());
+            merged += dt * game.people[i + 1..].iter().filter(inside).count() as f32;
             assert!(game.world.ground(p.pos.x, p.pos.z).water.is_none(), "{} walked into the water at {}", p.name, p.at());
             for ob in game.world.obstacles_near(p.pos.x, p.pos.z) {
                 // A porch is under them when they come out, and the lowest of
@@ -64,6 +68,7 @@ fn nobody_out_for_a_reason_of_their_own_walks_through_anything() {
             }
         }
     }
+    assert!(merged < 1.0, "neighbours were inside one another for {merged} s");
     let went = played.iter().filter(|p| **p).count();
     assert!(went >= 4, "{went} went out to the ball");
 }

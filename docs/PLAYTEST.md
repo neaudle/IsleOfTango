@@ -14,6 +14,7 @@ cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example lapse -- 8
 cargo run --release -p tango_core --example drays -- 5 8
 cargo run --release -p tango_core --example wood -- 3
+cargo run --release -p tango_core --example crowd -- 15.4 2
 cargo run --release -p tango_core --example angling -- 7 18
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
@@ -39,6 +40,9 @@ leave the fingerprint as it was.
 houses, on the shore and at sea. A few houses run out of an evening and nearly all are stocked
 again by the next afternoon. It also says who told whom where there was some, who came home
 without and why. Run it after changing how much is burnt or washed in, or what people know.
+`crowd FROM HOURS` prints how long people were inside one another and doing what, and how many were knocked off balance or
+down by it. A second or so in two hours is usual, with ten or fifteen stumbles and a few falls at most. Run it after changing how people
+walk, play or give way.
 `angling HOURS FROM` prints who goes fishing, what they land or lose and when they are home, with the tide, the bites and
 the larders every hour. Evenings should bring in about three times what mornings do, a handful of the 51 larders
 be bare at once, and everybody be home soon after midnight. Run it after changing what is eaten or how they bite.
