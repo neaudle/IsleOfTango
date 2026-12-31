@@ -235,6 +235,10 @@ commands below are shown in individual code spans.
 - `short NAME` takes a board off the house somebody lives in, puts the nearest loose one out of their reach and parks outside. After
   `weather fair`, by day, somebody comes out and asks for one: `short Greta`, `cam chase`, `strip Greta 30 3.2 20`. The
   `asking` report has who, what they want, where it goes, where they saw one and what they are showing.
+- `outing NAME` parks outside with the empty trailer on, and they come out to be taken to a view. `outing NAME there` starts at
+  the far end, with both already by the bench: after `weather fair`, observe for 10 s, then `watch NAME 3.5 40` is the sitting. They put
+  their stone down about 15 s after that (`strip NAME 40 5 60`). `outing stones N` puts N people's stones by the nearest bench.
+  The `outings` report has who is off where, how far that has got and whose stones are at which bench.
 - `load TAG` puts a loose thing on the rack.
 - `board NAME` takes a board off the house somebody lives in and parks facing the hole. `board NAME 9` drives at the wall
   at 9 m/s instead. In the dry by day somebody comes out to it.

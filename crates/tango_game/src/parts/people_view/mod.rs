@@ -310,7 +310,7 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Tr
         let shank = (along + Vec3::Y * 0.55).normalize_or(Vec3::Y).lerp(easy, stood).normalize_or(easy);
         let toe = feet[n] + Vec3::Y * 0.012 * h * (1.0 - stood);
         // Sat on a stone with their feet in the water, they keep their knees together.
-        let apart = if p.act() == Some(Act::Soak) { -0.12 } else { 0.3 };
+        let apart = if p.perched() { -0.12 } else { 0.3 };
         let bend = (front + Vec3::Y * (1.3 * (1.0 - stood)) + hips * Vec3::X * sf * apart).normalize_or(Vec3::Y);
         let (knee, hock) = reach(hip, toe + shank * META * h, THIGH * h, SHIN * h, bend);
         leg(&rest, s, [hip, knee, hock, hock - shank * META * h], Quat::from_rotation_arc(easy, shank), out);
@@ -329,7 +329,7 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Tr
         let away = if p.lift().is_some() {
             let sway = (t * 1.7 - f * 2.4).sin() * 0.12;
             hips * Vec3::new(1.0, 0.75 - 1.5 * f + sway * f, 0.55 - 0.9 * f + sway)
-        } else if p.act() == Some(Act::Soak) {
+        } else if p.perched() {
             // Out over the back of the stones, and down behind them to the ground.
             let sway = (t * 1.1 - f * 2.2).sin() * 0.16 * f;
             hips * Vec3::new(sway, 0.12 - 2.6 * f * f, 1.0 - 0.45 * f)
@@ -986,7 +986,7 @@ pub fn sync(
                 Vec2::new(d.x.atan2(-d.z).clamp(-1.3, 1.3), d.y.atan2(d.xz().length()).clamp(-1.0, 0.5))
             }
             // With hot water up to the ankles the chin comes up, and stays there.
-            None if p.act() == Some(Act::Soak) => Vec2::new(0.0, 0.16),
+            None if p.perched() => Vec2::new(0.0, 0.16),
             None => rest,
         };
 

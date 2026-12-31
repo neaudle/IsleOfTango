@@ -101,6 +101,9 @@ pub struct Game<W = Arc<World>> {
     /// What has happened to everybody and at every house.
     #[serde(default)]
     pub pasts: crate::pasts::Pasts,
+    /// Who is off to look at something, and the stones that have been left there.
+    #[serde(default)]
+    pub outings: crate::outings::Outings,
     /// The weather over the whole map, and the sky over the rover as of
     /// the last second.
     pub weather: Weather,
@@ -153,6 +156,7 @@ impl Game {
             asking: Default::default(),
             boats: crate::boats::Boats::new(&world),
             pasts: Default::default(),
+            outings: Default::default(),
             people,
             over: 0.0,
             bogged: 0.0,

@@ -196,8 +196,8 @@ before editing generated registrations.
   it is the only reason to be outside besides a chore. The ball on the green, berries on the hill
   and hot water at the Simmer each set it, and clear it when the reason has gone. The first lines of
   each file say what that person cares about. Still to do, and most of the island is waiting for
-  it: wants for grown-ups. Walks along the tideline, the bench at the
-  Lamp and evenings in the pub all used to happen because of the hour and were taken out. Bring
+  it: wants for grown-ups. Walks along the tideline
+  and evenings in the pub used to happen because of the hour and were taken out. Bring
   each back as something in the world that is different afterwards, never a pose at an hour.
   `Game::gather` puts everybody where the hour would have drawn them, after moving the clock.
   An `Act` needs its pull in `cinema.rs`, and its props, hands and grip in
@@ -248,8 +248,17 @@ before editing generated registrations.
   counts, rewards or marks it: whatever wanted the thing deals with it when it turns up, as it would anyway. Do not make
   a list of requests out of it. A new want is an arm in `lacks` and a shape for the hands in `people_view`.
   They point only to what they or their household have seen (`Sight`), so it may have gone since. Nobody asks a rover
-  that has done them harm. Check with `cargo test -p tango_core asking::`.
+  that has done them harm, or further than `LOCAL` from where the thing goes. Check with `cargo test -p tango_core asking::`.
   Still to do: nobody asks another neighbour, and what they are told by others does not get into `Sight`.
+- [`outings.rs`](../crates/tango_core/src/outings.rs) is a grown-up being taken to see a view. Whoever notices an empty trailer go by
+  comes out and waves. `people/lift.rs` does the riding. At the bench they sit, put a painted stone beside it and are glad of a lift
+  home. A place is any bench with a dry road to it (`World::views`), so a new bench needs nothing else.
+  `would_see` picks where: what they have heard of (`Deed::Viewed`) first, then a favourite of their own. The stones (`Cairn`) are
+  the only thing kept, and there is one each. They are not a score: do not count them for the player.
+  They go on the side of the bench that looks out, or people walk through them on the way back to the road.
+  Check with `cargo test -p tango_core outings::`.
+  Still to do: they go alone, never two friends; nobody walks to a bench that is near enough; a rover parked right on the
+  place in front of the bench keeps them from sitting down, and they give up after `ASTRAY`.
 - `pasts.rs` is what has happened to each person and at each house, for the player to find out by looking closer.
   Only people and houses have a past. Nothing follows a thing about, and nothing should. Their own news, lifts and visits
   get in by themselves (`step_pasts`). Anything else at a house wants an `Event` and a call to `Game::at_house`
@@ -284,7 +293,7 @@ before editing generated registrations.
   was the walk. It was taken out, and with it the places to stand (`Mark`), `Act::Fish` and `Doing::Hooked`. The larders that every house
   had to keep filled went before it. Do not bring back a turn for each house, a number that runs down to get people out, or a
   board of requests. The only fish that come ashore now are Eskil's, once his boat is mended (`boats.rs`).
-  Still to do: grown-ups have little to come out for by day, and after the berries nothing until dark. Whatever does it ought to be theirs, chosen
+  Still to do: without a rover about (`outings.rs`) grown-ups have little to come out for by day, and after the berries nothing until dark. Whatever does it ought to be theirs, chosen
   by them, and leave something different behind. Somebody who fishes from the shore would do, if it is one person who loves it, with a place of
   their own and company they like. Evenings with neighbours, for the company (`calls.rs` gets as far as the doorstep); surplus given
   away face to face; thanks that are somebody's own and leave a mark on the rover, for something only that person wanted.
@@ -330,8 +339,8 @@ before editing generated registrations.
   Check with `cargo test -p tango_core lifts::`. After changing their grip or the trailer, read the `lifts`
   example: 10 m/s home down the bay road should be all right, and 13 should not.
   Still to do: Chompy can put cargo down where somebody is sitting, whoever is thrown off falls
-  through the trailer, nobody rides on the rover itself, and nobody asks to be taken anywhere:
-  they only take a lift to where they were walking already.
+  through the trailer, and nobody rides on the rover itself. The only ones who ask to be taken
+  anywhere are after a view (`outings.rs`), and they sit out a stop of up to `PATIENT` on the way.
 - Nobody but the player has anything to drive. The ownerless flat trucks the islanders used to share (drays)
   were deleted: of 15 journeys in one island day 4 got nowhere, the rest went at roughly walking pace by estimate, and no truck was
   anybody's or carried anything for anybody. People walk, or ride the player's trailer (`people/lift.rs`).
@@ -485,7 +494,6 @@ before editing generated registrations.
   half past four until bedtime, two more were sent for its wood, and a roof could be built over them. It was taken out.
   Still to do: hardly any grown-ups are out of an evening. Once the Simmer is mended a few sit there of an evening and news gets about; until then hardly any does. Do not bring back seats to fill. What gets somebody out of an evening
   should be something they want, from somebody or something that is there, and different for each of them.
-  Nobody sits on the benches at the viewpoints either; the pose went with the fire.
 - Cargo and trailers that go in the sea stay in it, and the tide brings nothing in. Only a fish swims off (`lose_the_sunk` in `fishing.rs`).
 - A load that is `Item::spans_rack` (a board) lies across the side rails, clear of the crane,
   and stacks. Chompy clears the bumper with it, levels it and swings it slowly; `sight.rs`

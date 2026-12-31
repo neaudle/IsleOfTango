@@ -56,7 +56,7 @@ impl Atlas {
         self.stops.retain(|s| s.distance(here) >= ARRIVED);
     }
 
-    fn learn(&mut self, name: &str) {
+    pub(crate) fn learn(&mut self, name: &str) {
         if !self.known.contains(name) {
             self.known.insert(name.to_owned());
         }

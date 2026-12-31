@@ -84,6 +84,10 @@ pub enum Act {
     Crew,
     /// Out in front of the house, waving down a rover that could fetch something (see `ask`).
     Ask,
+    /// Sat on a bench a long way from home, for what there is to see (see `outings`).
+    View,
+    /// Down beside it, putting a stone with the others.
+    Stone,
 }
 
 /// A place to stand, which way to face there and what to do.
@@ -268,6 +272,9 @@ pub struct Resident {
     /// What they would like the rover to fetch, while they are out asking it.
     #[serde(default)]
     pub plea: Option<ask::Plea>,
+    /// The top of the bench they mean to sit on (see `outings`).
+    #[serde(default)]
+    pub(crate) perch: Option<Vec3>,
     /// What they go on with if they keep their feet.
     after: Option<Doing>,
     /// Who they are having a word with, if anybody (see `company`).
@@ -345,6 +352,7 @@ impl Resident {
             body: None,
             show: None,
             plea: None,
+            perch: None,
             after: None,
             talk: None,
             spoke: Vec::new(),
@@ -619,7 +627,8 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             thanks::wave(p);
         }
         // Flag it down.
-        if (coming || p.plea.is_some()) && p.noticed() && p.free() {
+        let hails = p.plea.is_some() || p.drawn.is_some_and(|s| s.act == Act::Ask);
+        if (coming || hails) && p.noticed() && p.free() {
             p.gaze = Some(face);
             p.beckon -= dt;
             if p.beckon <= 0.0 {
@@ -659,7 +668,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 0.0
             }
             Doing::Walking | Doing::At(_) => {
-                if p.act() == Some(Act::Soak) {
+                if p.perched() {
                     soak::step(p, dt)
                 } else if p.chase.is_some() {
                     chase::resume(p);
@@ -741,7 +750,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             load::along(p, &mut a.items[item], dt);
         }
         // Inside a ring of stones there is nothing to get out of the way of.
-        if help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) || p.act() == Some(Act::Soak) && p.crouch > 0.5 {
+        if help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) || p.perched() && p.crouch > 0.5 {
             continue;
         }
         if level && near < reach + p.speed && !balance::strike(p, a.world, a.rover, balance::Culprit::Player) {

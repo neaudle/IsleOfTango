@@ -164,6 +164,7 @@ pub fn about(game: &Game, who: usize) -> String {
     match p.doing {
         Doing::Sprawled(_) | Doing::Rising(_) => return "Off their feet.".into(),
         Doing::Reeling(_) => return "Trying to stay upright.".into(),
+        Doing::Riding if game.outings.busy(who) => {}
         Doing::Riding => return p.lift().map_or("Getting a lift.".into(), |r| format!("Getting a lift from you, as far as {}.", spot(game, r.to))),
         Doing::Boarding => return "Getting on your trailer.".into(),
         Doing::ToRover | Doing::Righting(_) => return "Coming to put you back on your wheels.".into(),
@@ -179,6 +180,17 @@ pub fn about(game: &Game, who: usize) -> String {
         _ if p.plea.is_some() => return asking(game, who),
         Doing::Showing(_) => return "Showing you which way it goes.".into(),
         _ => {}
+    }
+    if let Some(o) = game.outings.of(who) {
+        use tango_core::outings::Stage;
+        // They would have told you what it is called.
+        let place = game.view_at(o.to).map_or("a view", |v| v.name);
+        match o.stage {
+            Stage::Hailing => return format!("Has never seen {}, and would like to.", mid(place)),
+            Stage::Going => return format!("Off to see {}.", mid(place)),
+            Stage::Laying { .. } => return "Leaving a stone, to say they were here.".into(),
+            Stage::Looking => {}
+        }
     }
     if let Some(talk) = p.talk.filter(|t| !t.passing()) {
         return format!("Having a word with {}.", game.people[talk.with].name);
@@ -220,11 +232,17 @@ pub fn about(game: &Game, who: usize) -> String {
         Some(Act::Call) => "Seeing who is at the door.".into(),
         Some(Act::Pace) => "Pacing out how far you flew.".into(),
         Some(Act::Plant) => "Marking where you came down.".into(),
+        Some(Act::View) => "Taking it all in.".into(),
         _ if !p.outdoors() => "Indoors.".into(),
         _ if p.sheltering => "Getting in out of the rain.".into(),
         _ if p.bound_for().is_some_and(|(_, act)| act.is_none()) => "On the way home.".into(),
         _ => "Out and about.".into(),
     }
+}
+
+/// A name in the middle of a line.
+fn mid(name: &str) -> String {
+    name.strip_prefix("The ").map_or(name.to_owned(), |rest| format!("the {rest}"))
 }
 
 /// What they want the rover for.
@@ -327,6 +345,7 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
                 Deed::Launched => (Sign::Good, format!("{they}put the boat back in the water")),
                 Deed::Swung => (Sign::Good, format!("{they}had a go on the swing")),
                 Deed::Soaked => (Sign::Good, format!("{they}had a soak")),
+                Deed::Viewed => (Sign::Good, format!("{they}saw the view")),
                 _ => (Sign::Person, format!("{they}was busy")),
             };
             // Of a house, there is no need to say where.

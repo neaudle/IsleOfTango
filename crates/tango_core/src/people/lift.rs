@@ -32,6 +32,8 @@ pub const NEAR: f32 = 24.0;
 /// anywhere else.
 const THERE: f32 = 0.5;
 const TIRED: f32 = 10.0;
+/// They could not walk to a view, and will sit out a look at the map or a wrong turning.
+const PATIENT: f32 = 75.0;
 /// Going no faster than this it has stopped, m/s: its bar draws it up a little
 /// as it stands.
 const STANDS: f32 = 0.5;
@@ -140,6 +142,11 @@ impl Resident {
     /// Their place on the trailer, from when they go over to it.
     pub fn lift(&self) -> Option<&Ride> {
         self.ride.as_ref()
+    }
+
+    /// However lately they got down, they would be glad of a lift now.
+    pub(crate) fn would_ride(&mut self) {
+        self.walks_until = 0.0;
     }
 }
 
@@ -285,7 +292,8 @@ fn sit(p: &mut Resident, mut r: Ride, t: &Trailer, a: &Around, dt: f32) -> bool 
     if settled && (r.slip > LOSES || b.up().y < 0.5) {
         return false;
     }
-    let stood_long = r.still > TIRED || a.bogged > 2.0 || !t.hitched;
+    let outing = matches!(p.wanted(), Target::Spot(s) if s.act == Act::View);
+    let stood_long = r.still > if outing { PATIENT } else { TIRED } || a.bogged > 2.0 || !t.hitched;
     let gets_down = r.still > THERE && (r.left < NEAR || stood_long);
     if settled && gets_down && foothold(p, a.world, behind(t, p)) {
         r.down = Some(0.0);

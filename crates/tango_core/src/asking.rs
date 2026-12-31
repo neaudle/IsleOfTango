@@ -288,6 +288,8 @@ impl Game {
                     By::Children(green) => p.young && p.door.distance(green) < LOCAL && same_shore(p.door, green),
                 };
                 let far = p.pos.distance(self.rover.pos);
+                // A long way from home they have other things on their mind.
+                let theirs = theirs && p.at().distance(lack.goes.xz()) < LOCAL;
                 if theirs && far < PASSING && best.is_none_or(|b| far < b.0) && self.minds_the_rover(who, far) {
                     best = Some((far, who, lack, brought));
                 }
@@ -309,7 +311,7 @@ impl Game {
     }
 
     /// They know it is there, think no ill of it and have nothing better to do.
-    fn minds_the_rover(&self, who: usize, far: f32) -> bool {
+    pub(crate) fn minds_the_rover(&self, who: usize, far: f32) -> bool {
         let p = &self.people[who];
         if p.news.rover() == Some(false) || p.sheltering {
             return false;

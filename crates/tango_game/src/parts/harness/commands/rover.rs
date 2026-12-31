@@ -36,8 +36,47 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "boat" => boat(play, cmd),
         "soak" => soak(play, cmd),
         "call" => call(play, cmd),
+        "outing" => outing(play, cmd),
         _ => return None,
     })
+}
+
+/// `outing NAME` parks outside with the empty trailer on, and they come out to be taken somewhere.
+/// `outing NAME there` has the rover and them already at the end of the road to it. `outing stones N`
+/// puts N people's stones by the bench nearest the rover.
+fn outing(play: &mut Play, cmd: &Cmd) -> Reply {
+    let how = "outing NAME [there], or outing stones N";
+    if cmd.word(1) == Some("stones") {
+        let game = &mut play.game;
+        let here = game.rover.pos.xz();
+        let bench = game.world.views().iter().map(|v| v.seat.xz()).min_by(|a, b| a.distance(here).total_cmp(&b.distance(here))).ok_or("there are no benches")?;
+        let grown: Vec<usize> = (0..game.people.len()).filter(|&i| !game.people[i].young).take(cmd.number(2).unwrap_or(5.0).max(0.0) as usize).collect();
+        for who in grown {
+            game.lay_stone(who, bench);
+        }
+        return Ok((format!("By the bench at {:.0},{:.0}.", bench.x, bench.y), 0.5));
+    }
+    let name = cmd.word(1).ok_or(how)?.to_owned();
+    let who = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(&name)).ok_or("nobody is called that")?;
+    let view = play.game.would_see(who).ok_or("they have seen it all")?;
+    if play.game.engaged(who) || play.game.outings.now.is_some() {
+        return Err("somebody has something else on".into());
+    }
+    if cmd.word(2) == Some("there") {
+        let game = &mut play.game;
+        // Short of the bench itself, which is where the way ends.
+        let way: Vec<_> = game.world.route(tango_core::island::START, view.stand).into_iter().filter(|p| p.distance(view.stand) > 12.0).collect();
+        let [.., before, end] = way[..] else { return Err("there is no road".into()) };
+        game.place_rover(end, tango_core::people::heading_to(end - before));
+        game.trailer = Some(tango_core::trailer::Trailer::behind(&game.world, &game.rover));
+        let out = (end - before).normalize_or_zero().perp();
+        game.people[who].stand_at(&game.world, end + out * 2.4);
+    } else {
+        outside(play, cmd)?;
+        play.game.trailer = Some(tango_core::trailer::Trailer::behind(&play.game.world, &play.game.rover));
+    }
+    play.game.send_out(who, view);
+    Ok((format!("{name} would like to see {}, at {:.0},{:.0}.", view.name, view.seat.x, view.seat.z), 0.5))
 }
 
 /// `call NAME ON` sends NAME to see how ON is after a fall, from just outside ON's gate.

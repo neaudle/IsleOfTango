@@ -41,7 +41,19 @@ const SECTIONS: &[(&str, Section)] = &[
     ("cinema", cinema),
     ("map", map),
     ("look", look),
+    ("outings", outings),
 ];
+
+/// Who is off to see what, and whose stones are where.
+fn outings(play: &Play) -> Value {
+    let game = &play.game;
+    let name = |i: usize| game.people[i].name;
+    let place = |at| game.view_at(at).map(|v| v.name);
+    json!({
+        "now": game.outings.now.map(|o| json!({"who": name(o.who), "to": place(o.to), "bench": o.to.to_array(), "stage": format!("{:?}", o.stage), "crouch": game.people[o.who].crouch})),
+        "stones": game.outings.cairns.iter().map(|c| json!({"at": place(c.by), "of": c.stones.iter().map(|&i| name(i)).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+    })
+}
 
 /// Who is going round to whose house, what about, and how far that has got.
 /// Who is after the rover for something.

@@ -61,6 +61,12 @@ pub(super) fn attend(p: &mut Resident, rover: Vec3) -> f32 {
             (p.gaze, p.reach) = (Some(foot + Vec3::Y * 0.2), Some(foot + Vec3::Y * 0.38 * p.build.height));
             return 0.75;
         }
+        // A stone is set down, and not pushed in.
+        Doing::At(Act::Stone) => {
+            let foot = p.pos + p.forward() * 0.5;
+            (p.gaze, p.reach) = (Some(foot), Some(foot + Vec3::Y * 0.2));
+            return 0.85;
+        }
         _ => {}
     }
     0.0

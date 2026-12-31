@@ -485,6 +485,8 @@ pub struct World {
     pub roads: Vec<Road>,
     /// How they join, once anybody has asked the way.
     net: OnceLock<Arc<Net>>,
+    /// The benches worth being taken to, once anybody has thought of it.
+    views: OnceLock<Arc<Vec<crate::outings::View>>>,
     road_hash: Arc<Lines>,
     pub places: Vec<Place>,
     pub obstacles: Vec<Obstacle>,
@@ -543,6 +545,7 @@ impl World {
             cover: Arc::default(),
             roads: Vec::new(),
             net: OnceLock::new(),
+            views: OnceLock::new(),
             road_hash: Arc::default(),
             places: layout.places,
             obstacles: Vec::new(),
@@ -614,6 +617,7 @@ impl World {
             cover: Arc::default(),
             roads: Vec::new(),
             net: OnceLock::new(),
+            views: OnceLock::new(),
             road_hash: Arc::default(),
             places: Vec::new(),
             obstacles: Vec::new(),
@@ -771,6 +775,7 @@ impl World {
         let road = self.roads.len() as u16;
         Arc::make_mut(&mut self.road_hash).lay(road, &pts, plan.half_width + BANK, LEGS);
         self.net = OnceLock::new();
+        self.views = OnceLock::new();
         self.roads.push(Road {
             name: plan.name,
             kind: plan.kind,
@@ -1339,6 +1344,11 @@ impl World {
             Net::of(&self.roads, bridge.map(|b| [0.0, b.long].map(|s| b.at(s, 0.0, 0.0).xz()))).into()
         });
         net.route(from, to)
+    }
+
+    /// Every bench worth being taken to (`outings.rs`).
+    pub fn views(&self) -> &[crate::outings::View] {
+        self.views.get_or_init(|| crate::outings::survey(self).into())
     }
 
     /// A stable 0..1 number for a spot, for scattering things.

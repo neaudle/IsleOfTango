@@ -136,14 +136,20 @@ fn glints() -> Image {
 /// A stone that has been rolled about: a box with all its corners worn off, and
 /// `rough` of the way to one that has not been rolled far.
 fn boulder(half: Vec3, rough: f32) -> Mesh {
-    let mut mesh = Sphere::new(1.0).mesh().uv(14, 10);
+    worn(half, rough, 0.55, [14, 10])
+}
+
+/// The same, as `round` as an egg at 1 and squarer below that, with so many corners round and
+/// along it. It lies along its z.
+pub fn worn(half: Vec3, rough: f32, round: f32, [about, along]: [u32; 2]) -> Mesh {
+    let mut mesh = Sphere::new(1.0).mesh().uv(about, along);
     if let Some(VertexAttributeValues::Float32x3(at)) = mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION) {
         for p in at {
             let q = Vec3::from(*p);
             // Every size has dents of its own.
             let n = q * 2.6 + half * 41.0;
             let dent = (n.x + n.y * 1.3).sin() * (n.z * 1.2 - n.y).sin() + 0.5 * (n.z * 2.3 + n.x * 1.9).sin();
-            *p = (q.abs().powf(0.55) * q.signum() * half * (1.0 + 0.22 * rough * dent)).to_array();
+            *p = (q.abs().powf(round) * q.signum() * half * (1.0 + 0.22 * rough * dent)).to_array();
         }
     }
     mesh.compute_smooth_normals();

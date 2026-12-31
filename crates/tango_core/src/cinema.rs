@@ -98,6 +98,9 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Swing => 0.5,
                 // Steam against a low sun, and then by lamplight.
                 Act::Soak => 0.56 + 0.18 * (1.0 - (sun_height(game.minute_of_day()) - 0.02).abs() / 0.3).clamp(0.0, 1.0),
+                // All this way, and a stone to show for it.
+                Act::View => 0.86,
+                Act::Stone => 0.88,
             }
         }
         Doing::Fetching => {
@@ -256,6 +259,8 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             Doing::Swinging => 5.0,
             // Whoever is next to them, and what they have their feet in.
             Doing::At(Act::Soak) => h * 1.5,
+            // And some of what they have come to look at.
+            Doing::At(Act::View) => h * 1.8,
             _ => h,
         },
         with,

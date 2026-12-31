@@ -4,7 +4,8 @@
 
 //! Sat on the rim of a hot bath with both feet in it (`simmer.rs` says who, and
 //! for how long). Getting in is one leg after the other over the stones, and
-//! `crouch` is how far they have got with that: 0 stood outside, 1 sat there.
+//! `crouch` is how far they have got with that: 0 stood outside, 1 sat there. A bench
+//! (`outings.rs`) is the same with nothing to climb over.
 
 use super::balance::{Culprit, NECK, SPINE};
 use super::*;
@@ -35,19 +36,31 @@ pub(super) fn step(p: &mut Resident, dt: f32) -> f32 {
         return 0.0;
     }
     p.turn(was.face, dt);
-    let rim = (0..SEATS).map(seat).find(|s| s.0.distance(was.at) < 0.1).map_or(was.at, |s| s.1);
+    let rim = match p.perch.filter(|_| was.act == Act::View) {
+        // Well on to it, with the edge behind their knees.
+        Some(top) => top.xz().lerp(was.at, 0.1),
+        None => (0..SEATS).map(seat).find(|s| s.0.distance(was.at) < 0.1).map_or(was.at, |s| s.1),
+    };
     let at = was.at.lerp(rim, ease(p.crouch));
     (p.pos.x, p.pos.z) = (at.x, at.y);
     (p.crouch + if stays { dt / IN } else { -dt / UP }).clamp(0.0, 1.0)
 }
 
 impl Resident {
+    /// Sat down at it, or about to: round the bath or on a bench.
+    pub fn perched(&self) -> bool {
+        matches!(self.act(), Some(Act::Soak | Act::View))
+    }
+
     /// Where all of them is while they sit there or are getting in or out.
     /// `t` is any clock, for what their feet and hands are up to.
     pub fn sat(&self, t: f32) -> Option<Body> {
-        if self.doing != Doing::At(Act::Soak) || self.crouch <= 0.0 {
+        if !self.perched() || self.crouch <= 0.0 {
             return None;
         }
+        // How high the seat is, and whether there is an edge to step over.
+        let bench = self.perch.filter(|_| self.act() == Some(Act::View));
+        let (rim, step) = bench.map_or((RIM, RIM + 0.08), |top| (top.y - self.pos.y, 0.05));
         let (h, k) = (self.build.height, self.build.bulk);
         let (on, ahead) = (ease(self.crouch), self.forward());
         let right = Vec3::new(-ahead.z, 0.0, ahead.x);
@@ -58,7 +71,7 @@ impl Resident {
         let t = t + own * 9.0;
         let laugh = self.talk.and_then(|t| t.laugh()).map_or(0.0, |u| (u * 26.0).sin() * 0.05 * (1.0 - u));
 
-        let hips = self.pos + up * (RIM + 0.085 * h);
+        let hips = self.pos + up * (rim + 0.085 * h);
         let sway = 0.02 * (t * 0.5).sin();
         let spine = (up + ahead * (if back { -0.2 } else { 0.17 } + sway + laugh)).normalize();
         let chest = hips + spine * SPINE * h;
@@ -72,7 +85,7 @@ impl Resident {
                 let beat = t * 2.6 + side;
                 chest + (right * side * (0.14 + 0.04 * beat.sin()) + up * (0.05 * (beat * 1.3).sin() - 0.1) + ahead * 0.2) * h
             } else if back {
-                hips.with_y(self.pos.y + RIM + 0.02) + (right * side * 0.17 * k - ahead * 0.05) * h
+                hips.with_y(self.pos.y + rim + 0.02) + (right * side * 0.17 * k - ahead * 0.05) * h
             } else {
                 // Paws on their knees.
                 hips + (right * side * 0.09 * k + ahead * 0.17 + up * 0.05) * h
@@ -102,7 +115,7 @@ impl Resident {
         };
         let at = std::array::from_fn(|n| {
             let k = over(n);
-            let hop = if n >= 5 { (k * std::f32::consts::PI).sin().max(0.0) * (RIM + 0.08) } else { 0.0 };
+            let hop = if n >= 5 { (k * std::f32::consts::PI).sin().max(0.0) * step } else { 0.0 };
             stood[n].lerp(sat[n], k) + up * hop
         });
         Some(Body::posed(at, Vec3::ZERO, (ahead - up * spine.dot(ahead)).normalize(), Culprit::Nobody))

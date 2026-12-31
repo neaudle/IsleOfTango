@@ -226,6 +226,7 @@ impl Game {
         self.mind_the_swing(minute, BEAT);
         self.step_calls(minute, BEAT);
         self.step_asking(BEAT);
+        self.step_outings(minute, BEAT);
         self.step_pasts();
     }
 }
