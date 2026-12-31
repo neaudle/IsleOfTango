@@ -323,9 +323,6 @@ impl Plots {
             };
             plots.wear(eased(way));
         }
-        for way in crate::island::moor::trodden(world) {
-            plots.wear(way);
-        }
         plots
     }
 }

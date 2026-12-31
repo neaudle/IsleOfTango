@@ -24,7 +24,7 @@ pub enum Deed {
     Fell,
     /// The rover had them off their feet.
     Knocked,
-    /// The rover had a board off their house, or off their fence on an island old enough to have had one.
+    /// The rover had a board off their house.
     Broken,
     /// The wind got their umbrella.
     Blown,
@@ -46,9 +46,6 @@ pub enum Deed {
     Flew,
     /// Saw it come down on anything else.
     Flopped,
-    /// Saw something useful lying there. Told to whoever is after one, and
-    /// kept with what they know of such things (`finds`), not here.
-    Spotted,
 }
 
 impl Deed {
@@ -171,7 +168,6 @@ pub(super) fn at_home(people: &mut [Resident], i: usize, clock: f64) {
                 let Some(news) = tell(from, &people[from], to, &people[to], clock) else { break };
                 people[to].news.learn(news);
             }
-            finds::share(people, from, to);
         }
     }
 }

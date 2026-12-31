@@ -14,14 +14,15 @@
 //! They bite best early, late, and while the tide is on its way in, and not
 //! at all with a rover blundering about within hearing of them (`hearing.rs`).
 
-use crate::cargo::{Item, ItemKind};
-use crate::flotsam::ADRIFT;
+use crate::cargo::{ADRIFT, Item, ItemKind};
 use crate::game::{DAY, Game, TIME_RATE, sun_height};
 use crate::people::{Act, Bearing, Doing, Resident, Spot, heading_to};
 use crate::rover::{Rover, STEP};
 use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
+/// Seconds under water before one is away.
+const TAKEN: f32 = 8.0;
 /// How far apart two people fish: elbow room, and near enough for a word, m.
 const APART: f32 = 2.9;
 /// How far out anybody casts, m. The nearest that is deep enough will do.
@@ -261,6 +262,37 @@ impl Game {
     /// Whether this one is still in the sea.
     pub(crate) fn uncaught(it: &Item) -> bool {
         it.kind == ItemKind::Fish && it.carried && it.pos == ADRIFT
+    }
+
+    /// A fish that has gone back in the water is another to catch. Anything whose
+    /// sums have come out wrong is stood by the depot, where somebody will find it.
+    pub(crate) fn lose_the_sunk(&mut self, dt: f32) {
+        for i in 0..self.items.len() {
+            let it = &self.items[i];
+            if it.carried {
+                continue;
+            }
+            let broken = !it.pos.is_finite() || !it.vel.is_finite() || !it.rot.is_finite();
+            if !broken && it.kind != ItemKind::Fish {
+                continue;
+            }
+            let deep = !broken && self.world.water_level(it.pos.x, it.pos.z) > it.pos.y - 0.1 && !self.aboard(i);
+            let sunk = if deep { it.sunk + dt } else { 0.0 };
+            self.items[i].sunk = sunk;
+            if !broken && sunk <= TAKEN {
+                continue;
+            }
+            if self.arm.held.is_some_and(|h| h.item == i) {
+                self.arm.open();
+            }
+            if self.items[i].kind == ItemKind::Fish {
+                self.eaten(i);
+            } else {
+                let by = crate::island::START + Vec2::new(1.5, 1.5);
+                let lies = Item::on_ground(self.items[i].kind, &self.world, by.x, by.y, 0.0);
+                self.items[i].stand(lies.pos, lies.rot);
+            }
+        }
     }
 
     /// Every step, for everybody with a line out.

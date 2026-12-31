@@ -115,18 +115,6 @@ fn drawn(want: Want) -> Vec<Vec<Vec2>> {
     };
     let line = |a: [f32; 2], b: [f32; 2]| vec![Vec2::from(a), Vec2::from(b)];
     match want {
-        // Three logs, stacked, end on.
-        Want::Wood => {
-            let mut all = Vec::new();
-            for (x, y) in [(-0.42, -0.62), (0.3, -0.62), (-0.06, 0.02)] {
-                all.push(ring(x, y, 0.33, 0.33, 0.0, 1.02));
-                all.push(ring(x, y, 0.13, 0.13, 0.1, 1.0));
-                all.push(line([x + 0.18, y + 0.28], [x + 0.42, y + 0.5]));
-            }
-            all.push(line([0.72, -0.34], [0.64, -0.7]));
-            all.push(line([0.36, 0.52], [0.51, 0.3]));
-            all
-        }
         // A fish, and a pot for it.
         Want::Food => vec![
             ring(-0.14, 0.42, 0.56, 0.32, 0.06, 0.94),
@@ -194,7 +182,7 @@ mod tests {
     #[test]
     fn a_drawing_grows_as_it_is_drawn_and_goes_as_it_is_wiped() {
         let white = |face: Face| picture(face).data.unwrap().chunks(4).filter(|p| p[0] > 170).count();
-        for want in [Want::Wood, Want::Food] {
+        for want in [Want::Food] {
             let on: Vec<usize> = (0..=STEPS).map(|k| white(Some((want, k, false)))).collect();
             assert!(on[0] == 0 && on.is_sorted() && on[STEPS as usize] > 1000, "{want:?}: {on:?}");
             let off: Vec<usize> = (0..=STEPS).map(|k| white(Some((want, k, true)))).collect();

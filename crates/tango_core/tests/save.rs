@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use tango_core::game::save::{Checkpoint, resume, snapshot};
-use tango_core::glam::{Vec2, Vec3};
+use tango_core::glam::Vec2;
 use tango_core::rover::Controls;
 
 #[test]
@@ -71,15 +71,15 @@ fn damaged_save_is_rejected_before_loading() {
 }
 
 #[test]
-fn households_survive_a_different_scenery_and_rack_order() {
+fn households_survive_a_different_scenery_order() {
     let mut game = super::new_game();
     // Nothing has happened at any house yet, not even the last gale.
     game.pasts = Default::default();
-    let home = game.woodpiles.yards[0].house;
+    let home = game.supper.kitchens[0].house;
     let visitor = game.people.iter_mut().find(|p| p.house != Some(home)).unwrap();
     visitor.guest = Some(home);
     game.lit.insert(home);
-    game.woodpiles.piles[0].wood = 1.25;
+    game.supper.larders[0] = 1.25;
     game.umbrellas.all[0].house = home;
     game.slates.stuck.push(tango_core::slates::Sticker { house: home, when: 0.0 });
     assert!(!game.slates.asks.is_empty());
@@ -107,16 +107,10 @@ fn households_survive_a_different_scenery_and_rack_order() {
     kitchens.iter_mut().for_each(|k| k.house = reverse(k.house));
     kitchens.reverse();
     game.supper.larders.reverse();
-    let yards = std::sync::Arc::make_mut(&mut game.woodpiles.yards);
-    for y in yards.iter_mut() {
-        y.house = reverse(y.house);
-        y.rack = reverse(y.rack);
-    }
-    yards.reverse();
-    game.woodpiles.piles.reverse();
 
     let restored = resume(&snapshot(&game).unwrap()).unwrap();
-    assert_eq!(restored.woodpiles.left(home), Some(1.25));
+    let k = restored.supper.kitchens.iter().position(|k| k.house == home).unwrap();
+    assert_eq!(restored.supper.larders[k], 1.25);
     assert!(snapshot(&restored).unwrap() == expected);
 }
 
@@ -146,42 +140,6 @@ fn new_loose_stock_joins_once_without_displacing_anything() {
         again.tick(&drive, 0.016);
     }
     assert!(snapshot(&loaded).unwrap() == snapshot(&again).unwrap());
-}
-
-#[test]
-fn an_island_from_before_the_fences_went_keeps_its_loose_boards() {
-    use tango_core::cargo::{Item, ItemKind};
-    use tango_core::flotsam::ADRIFT;
-    use tango_core::glam::Quat;
-    let mut game = super::new_game();
-    let by = game.rover.pos + Vec3::new(3.0, 0.5, 3.0);
-    let first = game.items.len();
-    for (tag, up) in [("rail-0", true), ("rail-1", false)] {
-        let mut board = Item::at(ItemKind::Plank, by, Quat::IDENTITY).tagged(tag);
-        (board.carried, board.asleep) = (up, up);
-        game.items.push(board);
-    }
-    let put = game.works[0].places[0];
-    let mut laid = Item::at(ItemKind::Plank, put.at, put.lie).tagged("rail-2");
-    laid.carried = true;
-    game.items.push(laid);
-    let saved = snapshot(&game).unwrap();
-    let body = saved.splitn(3, '\n').nth(2).unwrap();
-    let rail = format!("fences:(rails:[(at:(1.0,2.0,3.0),board:Some({first}),nails:0.5,knocked:0.0)],wronged:[],errands:(all:[],wedged:[]),ask:0.0),woodpiles:(");
-    assert_eq!(body.matches("woodpiles:(").count(), 1);
-    let body = body.replace("woodpiles:(", &rail);
-    let old = format!("Tango island 31\n{:08x}\n{body}", crc32fast::hash(body.as_bytes()));
-
-    let mut loaded = resume(&old).unwrap();
-    for _ in 0..60 {
-        loaded.tick(&Controls::default(), 0.016);
-    }
-    assert_eq!(loaded.works[0].board(0, &loaded.items), Some(first + 2));
-    assert_eq!(loaded.items[first].pos, ADRIFT);
-    assert!(loaded.items[first + 1].pos.distance(by) < 2.0);
-    // And it is an island like any other from then on.
-    let saved = snapshot(&loaded).unwrap();
-    assert!(snapshot(&resume(&saved).unwrap()).unwrap() == saved);
 }
 
 #[test]

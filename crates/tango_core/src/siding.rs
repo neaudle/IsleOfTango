@@ -16,9 +16,8 @@
 //! a place where one has. A sound wall is not kept track of at all, and the boards
 //! that are part of one wait out of the world (`is_spare`) until they are wanted.
 
-use crate::cargo::{Item, ItemKind, WHEELS, rover_points};
+use crate::cargo::{ADRIFT, Item, ItemKind, WHEELS, rover_points};
 use crate::errand::{Errand, Errands};
-use crate::flotsam::ADRIFT;
 use crate::game::Game;
 use crate::homes::{self, Home, Roof, Walls};
 use crate::island::clear_of_things;
@@ -374,7 +373,7 @@ impl Game {
     /// A board off no wall in particular. With none left, somebody has got round to painting over
     /// what was mended longest ago, and that is one.
     fn spare_board(&mut self) -> Option<usize> {
-        if let Some(i) = (0..self.items.len()).find(|&i| is_spare(&self.items[i]) && !self.flotsam.has(i)) {
+        if let Some(i) = (0..self.items.len()).find(|&i| is_spare(&self.items[i])) {
             return Some(i);
         }
         let ours = |g: &Gap| g.board.filter(|&b| self.items[b].tag.starts_with(CLAP));
@@ -509,10 +508,10 @@ impl Game {
                     let it = &self.items[*i];
                     // One lying under somebody else's hole is theirs.
                     let theirs = || self.siding.open().any(|g| g.at.distance(it.pos) < off(i));
-                    it.kind == ItemKind::Plank && !it.carried && it.vel.length() < 0.35 && off(i) < HERE && (!self.aboard(*i) || still && off(i) < HANDED) && !self.put_by(*i) && !errands.spoken(*i) && !theirs()
+                    it.kind == ItemKind::Plank && !it.carried && it.vel.length() < 0.35 && off(i) < HERE && (!self.aboard(*i) || still && off(i) < HANDED) && !errands.spoken(*i) && !theirs()
                 };
                 let Some(item) = (0..self.items.len()).filter(lies).min_by(|a, b| off(a).total_cmp(&off(b))) else { continue };
-                if let Some(who) = self.spare_hands(&errands, bay.house, false, |p| p.at().distance(bay.put.stand) < 60.0) {
+                if let Some(who) = self.spare_hands(&errands, bay.house, |p| p.at().distance(bay.put.stand) < 60.0) {
                     errands.all.push(Errand::new(who, item, bay.put, true));
                 }
             }

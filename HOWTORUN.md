@@ -105,13 +105,13 @@ Orange pennants stand by some of the parts for the rover. Bring one back to the 
 bobs with it, click to fit it. What comes off is in Chompy's mouth, to keep or put back.
 Hats go on anywhere.
 
-A trailer with some firewood on it stands in the depot yard. Back up to its bar and it is on, and
+An empty trailer stands in the depot yard. Back up to its bar and it is on, and
 H (B) lets it go or takes hold of it again. Its four wheels are driven off the rover's pedal and
 braked by its handbrake, so with it on you get away quicker and climb what you could not alone.
 Backing up, steer as you would without it. Loaded, it is slower away and swings wide
 if you take a bend flat out. Let the wheel go and it pulls straight. Stand still in line and it draws up close enough for Chompy to
-load. If one of the two goes over, the other heaves it up again. Leave it by a house and they
-will help themselves to the wood.
+load. If one of the two goes over, the other heaves it up again. Stop by a front door with fish
+on it and they will help themselves.
 
 Somebody with a long walk will wave at an empty trailer. Stop beside them and they climb on: one
 grown-up, or two children. They point the way they want to go. Stop near there and they get
@@ -128,8 +128,8 @@ light and dry. Put any board down near the hole, or park right by it with one on
 Chompy can pick up a fish somebody has landed. Left by any door, it is that household's supper. Drive about
 near a float and nothing will bite there.
 
-A yellow cloth by a front door means there is something chalked on the slate under it: logs for
-firewood, a fish and a bowl for something to eat. Bring some if you like, and wait outside for a moment.
+A yellow cloth by a front door means a fish and a bowl are chalked on the slate under it:
+they could do with something to eat. Bring some if you like, and wait outside for a moment.
 
 ## Test
 

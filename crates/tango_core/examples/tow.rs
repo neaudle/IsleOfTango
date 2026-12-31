@@ -15,7 +15,7 @@ use tango_core::rover::Controls;
 use tango_core::trailer::Trailer;
 use tango_core::world::{Surface, World};
 
-/// The rover alone, with the trailer on and nothing in it, and with so many lengths of driftwood.
+/// The rover alone, with the trailer on and nothing in it, and with so many blocks of 4 kg.
 const LOADS: [Option<usize>; 4] = [None, Some(0), Some(3), Some(6)];
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false };
 
@@ -25,7 +25,9 @@ fn with(surface: Surface, grade: f32, load: Option<usize>) -> Game {
         let trailer = Trailer::behind(&game.world, &game.rover);
         for k in 0..lengths {
             let at = Vec3::new((k % 3) as f32 * 0.135 - 0.135, (k / 3) as f32 * 0.122 + 0.062, 0.0);
-            game.items.push(Item::at(ItemKind::Driftwood, rack_centre(&trailer.body) + trailer.body.rot * at, trailer.body.rot));
+            let mut block = Item::at(ItemKind::StockMotor, rack_centre(&trailer.body) + trailer.body.rot * at, trailer.body.rot);
+            (block.half, block.mass) = (Vec3::new(0.065, 0.06, 0.26), 4.0);
+            game.items.push(block);
         }
         game.trailer = Some(trailer);
     }

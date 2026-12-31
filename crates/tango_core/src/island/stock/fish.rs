@@ -6,7 +6,7 @@
 //! how many can be out of it at once, and one that is eaten is another to catch.
 
 use super::*;
-use crate::flotsam::ADRIFT;
+use crate::cargo::ADRIFT;
 use glam::Quat;
 
 const TAGS: [&str; 24] = [

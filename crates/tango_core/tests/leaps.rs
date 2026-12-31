@@ -185,17 +185,3 @@ fn a_stake_and_whoever_is_seeing_to_one_are_in_the_save() {
     let again = resume(&snapshot(&back).unwrap()).unwrap();
     assert_eq!(again.leaps.stakes, back.leaps.stakes);
 }
-
-#[test]
-fn an_island_from_before_anybody_counted_opens_with_no_stakes() {
-    let game = new_game();
-    let saved = snapshot(&game).unwrap();
-    let (_, body) = saved.split_once('\n').unwrap().1.split_once('\n').unwrap();
-    let a = body.find("leaps:(").unwrap();
-    let b = a + body[a..].find("flotsam:").unwrap();
-    let body = format!("{}{}", &body[..a], &body[b..]).replace("laugh:0.0,", "").replace("flown:0.0,", "");
-    assert!(!body.contains("laugh") && !body.contains("flown"));
-    let old = format!("Tango island 26\n{:08x}\n{body}", crc32fast::hash(body.as_bytes()));
-    let opened = resume(&old).unwrap();
-    assert_eq!((opened.clock, opened.leaps.stakes.len()), (game.clock, 0));
-}

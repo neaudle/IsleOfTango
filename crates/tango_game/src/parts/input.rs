@@ -811,7 +811,6 @@ mod tests {
         let from = trailer(&app).body.pos;
         hold(&mut app, "W", 1.5);
         assert!(trailer(&app).body.pos.distance(from) > 2.0);
-        assert_eq!((0..play(&app).game.items.len()).filter(|&i| play(&app).game.on_trailer(i)).count(), 6, "it has shed some");
         hold(&mut app, "SPACE", 1.5);
         hold(&mut app, "H", 0.1);
         assert!(!trailer(&app).hitched);

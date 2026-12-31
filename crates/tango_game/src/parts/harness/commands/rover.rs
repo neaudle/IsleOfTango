@@ -23,7 +23,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "topple" => topple(play, cmd),
         "fit" => fit(play, cmd),
         "weather" => weather(play, cmd),
-        "wood" => wood(play, cmd),
         "fish" => fish(play, cmd),
         "outside" => outside(play, cmd),
         "board" => board(play, cmd),
@@ -90,29 +89,6 @@ fn weather(play: &mut Play, cmd: &Cmd) -> Reply {
     };
     play.game.force_sky(sky);
     Ok(("The weather is changed.".into(), 1.0))
-}
-
-/// `wood NAME LENGTHS` puts that much on the pile of the house NAME lives in.
-/// `wood none` has the sea take every length lying on the shore.
-fn wood(play: &mut Play, cmd: &Cmd) -> Reply {
-    if cmd.word(1) == Some("none") {
-        use tango_core::cargo::ItemKind;
-        let game = &mut play.game;
-        let lying: Vec<usize> = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Driftwood && !game.items[i].carried && game.items[i].pos.y < 1.0).collect();
-        for &i in &lying {
-            game.cast_adrift(i);
-        }
-        return Ok((format!("{} lengths gone out to sea.", lying.len()), 0.5));
-    }
-    let (name, much) = (cmd.word(1).ok_or("wood NAME LENGTHS")?, cmd.number(2).ok_or("wood NAME LENGTHS")?);
-    let game = &mut play.game;
-    let p = game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
-    let door = p.door;
-    let k = game.woodpiles.yards.iter().position(|y| Some(y.house) == p.house).ok_or(format!("{name} has no woodpile"))?;
-    game.woodpiles.piles[k].wood = much.clamp(0.0, tango_core::woodpiles::FULL);
-    let at = game.woodpiles.yards[k].onto.stand;
-    game.look_up();
-    Ok((format!("{much:.1} by the wall at {:.0},{:.0}, door at {:.0},{:.0}.", at.x, at.y, door.x, door.y), 0.5))
 }
 
 /// `fish NAME` has somebody already stood at the nearest water to their door with a rod and an empty
@@ -275,29 +251,16 @@ fn stickers(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((format!("{} on the rover.", game.slates.stuck.len()), 0.5))
 }
 
-/// `short NAME wood` or `short NAME food` leaves the house somebody lives in with none, and it chalked up already.
+/// `short NAME` leaves the house somebody lives in with nothing to eat, and it chalked up already.
 fn short(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::slates::Want;
-    const HOW: &str = "short NAME wood, or short NAME food";
     let game = &mut play.game;
-    let name = cmd.word(1).ok_or(HOW)?;
+    let name = cmd.word(1).ok_or("short NAME")?;
     let house = game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).and_then(|p| p.house).ok_or("nobody is called that")?;
-    let want = match cmd.word(2) {
-        Some("wood") => {
-            let k = game.woodpiles.yards.iter().position(|y| y.house == house).ok_or(format!("{name} has no woodpile"))?;
-            game.woodpiles.piles[k].wood = 0.0;
-            Want::Wood
-        }
-        Some("food") => {
-            let k = game.supper.kitchens.iter().position(|k| k.house == house).ok_or("nobody eats there")?;
-            game.supper.larders[k] = 0.0;
-            Want::Food
-        }
-        _ => return Err(HOW.into()),
-    };
-    game.slates.asks.insert(house, want);
+    let k = game.supper.kitchens.iter().position(|k| k.house == house).ok_or("nobody eats there")?;
+    game.supper.larders[k] = 0.0;
+    game.slates.asks.insert(house, tango_core::slates::Want::Food);
     game.look_up();
-    Ok((format!("{} asks for {want:?}.", game.house_name(house)), 0.5))
+    Ok((format!("{} asks for something to eat.", game.house_name(house)), 0.5))
 }
 
 /// `trailer [X Z HEADING]` hitches the trailer on behind with what is in it,

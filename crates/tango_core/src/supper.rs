@@ -9,22 +9,22 @@
 //!
 //! A fish is a fish. One that turns up by a door, on the rack of a rover or
 //! straight out of a claw, is taken in there, whoever caught it. With nothing
-//! in, a household goes round to a neighbour of an evening
-//! (`woodpiles.rs`), and what they eat there comes out of that larder.
+//! in, a household goes round of an evening to a neighbour
+//! with a fire in and a pot on it, and what they eat there comes out of that larder.
+//! They come home to bed, or as soon as there is something in.
 //!
 //! [`Kitchen`] is where a house is, worked out from the island. What is in
 //! each is `Supper::larders`.
 
-use crate::cargo::ItemKind;
-use crate::errand::{Errand, Errands};
+use crate::cargo::{ADRIFT, ItemKind};
+use crate::errand::{Errand, Errands, idle};
 use crate::fishing::{Mark, PATIENCE, Rod};
-use crate::flotsam::ADRIFT;
+use crate::game::drays::DRIVEN;
 use crate::game::{DAY, Game, TIME_RATE};
 use crate::homes;
-use crate::people::{Act, Doing, Put, Resident};
-use crate::woodpiles::idle;
+use crate::people::{Act, Doing, Put, Resident, Spot};
 use crate::world::World;
-use glam::{Quat, Vec2, Vec3Swizzles};
+use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use std::sync::Arc;
 
 /// What somebody eats in a day, kg. They are big people. Children eat less, not much less.
@@ -36,6 +36,11 @@ const PLENTY: f32 = 1.3;
 /// Minutes of the day for going out, and when everybody likes to be in again.
 const LIGHT: std::ops::Range<f32> = 290.0..1290.0;
 const LATE: f32 = 1370.0;
+/// And for sitting with the neighbours.
+const EVENING: std::ops::Range<f32> = 1000.0..1335.0;
+/// How far off a neighbour still is one, m, and how many a room is full with.
+const ROUND: f32 = 130.0;
+const FULL: usize = 4;
 /// Island minutes that a metre as the gull flies takes on foot, on these paths.
 const METRE: f32 = 0.42;
 /// A fish this near a door has been brought to it, m.
@@ -161,9 +166,10 @@ impl Supper {
     }
 
     /// Houses have other numbers than when this was saved. `old` is which
-    /// house each larder is in now, and `larders` what is in those of whoever is new.
-    pub(crate) fn rehouse(&mut self, old: &[usize], mut larders: Vec<f32>, house: impl Fn(usize) -> Result<usize, &'static str>) -> Result<(), String> {
+    /// house each larder is in now.
+    pub(crate) fn rehouse(&mut self, old: &[usize], house: impl Fn(usize) -> Result<usize, &'static str>) -> Result<(), String> {
         let place = |k: usize| old.get(k).and_then(|&h| self.kitchens.iter().position(|q| q.house == h)).ok_or("larder has changed households");
+        let mut larders = vec![0.0; self.kitchens.len()];
         for (k, food) in self.larders.iter().enumerate() {
             larders[place(k)?] = *food;
         }
@@ -202,6 +208,11 @@ impl Supper {
     }
 }
 
+/// On the way to a neighbour's, or sat there.
+fn visiting(p: &Resident) -> Option<Vec2> {
+    p.drawn.filter(|s| s.act == Act::Visit).map(|s| s.at)
+}
+
 impl Game {
     /// Ten times a second, with the rest of what there is to do (`works.rs`).
     pub(crate) fn step_supper(&mut self, minute: f32, dt: f32) {
@@ -211,10 +222,12 @@ impl Game {
         self.see_to_outings(&kitchens, minute, dt);
         self.fetch_fish(&kitchens, minute, dt);
         self.supper.ask -= dt;
-        if self.supper.ask <= 0.0 {
+        let ask = self.supper.ask <= 0.0;
+        if ask {
             self.supper.ask = ASK;
             self.send_fishing(&kitchens, minute);
         }
+        self.sit_with_neighbours(minute, ask);
         self.chores.extend(self.supper.errands.all.iter().map(Errand::chore));
     }
 
@@ -244,7 +257,7 @@ impl Game {
     }
 
     /// There are always more where that came from.
-    fn eaten(&mut self, item: usize) {
+    pub(crate) fn eaten(&mut self, item: usize) {
         self.items[item].stand(ADRIFT, Quat::IDENTITY);
         self.items[item].carried = true;
         self.items[item].favour = 0.0;
@@ -325,7 +338,7 @@ impl Game {
             // Left till last, it is left till morning.
             let door = kitchens[k].door;
             let time = |p: &Resident| LIGHT.start < minute && minute + METRE * (p.at().distance(at) + at.distance(door)) < LATE + 20.0;
-            if let Some(who) = self.spare_hands(&errands, kitchens[k].house, false, |p| !p.sheltering && (brought.is_some() || time(p) || p.at().distance(at) < 3.0)) {
+            if let Some(who) = self.spare_hands(&errands, kitchens[k].house, |p| !p.sheltering && (brought.is_some() || time(p) || p.at().distance(at) < 3.0)) {
                 errands.all.push(Errand::new(who, i, kitchens[k].into, true));
             }
         }
@@ -354,9 +367,49 @@ impl Game {
             if minute + 60.0 + 2.0 * METRE * mark.at.distance(door) > LATE {
                 continue;
             }
-            let Some(who) = self.spare_hands(&supper.errands, kitchens[k].house, false, |p| !p.outdoors() && idle(p)) else { continue };
+            let Some(who) = self.spare_hands(&supper.errands, kitchens[k].house, |p| !p.outdoors() && idle(p)) else { continue };
             self.go_fishing(who, k, &mark);
             return;
+        }
+    }
+
+    /// Who goes round to a neighbour with a fire in, and when they go home.
+    fn sit_with_neighbours(&mut self, minute: f32, ask: bool) {
+        let evening = EVENING.contains(&minute);
+        for p in &mut self.people {
+            if let Some(there) = visiting(p) {
+                let warm = self.lit.iter().any(|&h| homes::doorstep(&self.world.obstacles[h]).distance(there) < 0.1);
+                if !evening || !warm || p.house.is_none_or(|h| !self.supper.bare(h)) {
+                    p.drawn = None;
+                }
+            }
+        }
+        if !evening || !ask {
+            return;
+        }
+        let hungry = |p: &&Resident| !p.outdoors() && p.guest.is_none() && idle(p) && p.after().is_none() && p.house.is_some_and(|h| self.supper.bare(h));
+        // A fire, and something in the pot.
+        let warm: Vec<(usize, Vec2)> = self.lit.iter().filter(|h| !self.supper.bare(**h)).map(|&h| (h, homes::doorstep(&self.world.obstacles[h]))).collect();
+        let found = self.people.iter().enumerate().filter(|(_, p)| hungry(p)).find_map(|(i, p)| {
+            let far = |at: Vec2| {
+                // Wherever the rest of the household has gone, for choice.
+                let family = self.people.iter().any(|q| q.house == p.house && visiting(q).is_some_and(|v| v.distance(at) < 0.1));
+                p.door.distance(at) - if family { ROUND } else { 0.0 }
+            };
+            let room = |h: usize, at: Vec2| {
+                let in_or_coming = |q: &Resident| visiting(q).map_or(q.house == Some(h), |v| v.distance(at) < 0.1);
+                self.people.iter().filter(|q| in_or_coming(q)).count() < FULL
+            };
+            // With nobody lit up near by, there are wheels.
+            let wheels = self.dray_to_hand(p.door);
+            // Not where the tide would keep them for the night.
+            let home = |at: Vec2| self.world.drive(p.door, at).iter().all(|q| self.world.height(q.x, q.y) > 0.2);
+            let near = |at: Vec2| crate::island::moor::same_shore(p.door, at) && (p.door.distance(at) < ROUND || wheels && p.door.distance(at) < DRIVEN && home(at));
+            warm.iter().filter(|(h, at)| room(*h, *at) && near(*at)).min_by(|a, b| far(a.1).total_cmp(&far(b.1))).map(|&(h, at)| (i, h, at))
+        });
+        if let Some((i, h, at)) = found {
+            let ob = &self.world.obstacles[h];
+            self.people[i].drawn = Some(Spot { at, face: crate::people::heading_to(ob.dir_to_world(Vec3::NEG_Z).xz()), act: Act::Visit });
         }
     }
 

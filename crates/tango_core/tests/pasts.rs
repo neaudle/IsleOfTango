@@ -24,7 +24,6 @@ fn morning() -> Game {
     let mut game = new_game();
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = 5.0 * 86_400.0 + 10.0 * 3600.0;
-    game.woodpiles.piles.iter_mut().for_each(|p| p.wood = 2.0);
     game.supper.larders = game.supper.kitchens.iter().map(|k| k.eats).collect();
     game.berries.baskets.clear();
     game.gather();

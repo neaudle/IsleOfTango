@@ -31,9 +31,7 @@ type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
 struct In(#[serde(with = "Game")] Game);
 
 /// Goes up whenever what is saved changes, and older islands stop opening.
-const HEADER: &str = "Tango island 34\n";
-/// The ones before that still open. Whatever they knew nothing of starts afresh.
-const BEFORE: [&str; 10] = ["Tango island 33\n", "Tango island 32\n", "Tango island 31\n", "Tango island 30\n", "Tango island 29\n", "Tango island 28\n", "Tango island 27\n", "Tango island 26\n", "Tango island 25\n", "Tango island 24\n"];
+const HEADER: &str = "Tango island 35\n";
 
 mod homes;
 use homes::Addresses;
@@ -62,7 +60,6 @@ fn frame(g: &Game) -> Game<Terrain> {
         kickabouts: g.kickabouts.clone(),
         otters: g.otters.clone(),
         leaps: g.leaps.clone(),
-        flotsam: g.flotsam.clone(),
         tracks: g.tracks.clone(),
         umbrellas: g.umbrellas.clone(),
         lit: g.lit.clone(),
@@ -80,9 +77,6 @@ fn frame(g: &Game) -> Game<Terrain> {
         works_timer: g.works_timer,
         lamplight: g.lamplight.clone(),
         siding: g.siding.clone(),
-        woodpiles: g.woodpiles.clone(),
-        gleaning: g.gleaning.clone(),
-        peats: g.peats.clone(),
         supper: g.supper.clone(),
         berries: g.berries.clone(),
         slates: g.slates.clone(),
@@ -108,13 +102,11 @@ fn encode(game: &Game<Terrain>, addresses: &Addresses) -> Result<String, String>
 
 /// Whether this build reads an island that begins with this line.
 pub fn opens(first: &str) -> bool {
-    BEFORE.iter().chain([&HEADER]).any(|h| first == h.trim_end())
+    first == HEADER.trim_end()
 }
 
 pub fn resume(data: &str) -> Result<Game, String> {
-    let before = BEFORE.into_iter().find(|h| data.starts_with(h));
-    let older = before.is_some();
-    let body = data.strip_prefix(before.unwrap_or(HEADER)).ok_or("this island was saved by a different build of the game")?;
+    let body = data.strip_prefix(HEADER).ok_or("this island was saved by a different build of the game")?;
     let (check, body) = body.split_once('\n').ok_or("incomplete island save")?;
     if check != format!("{:08x}", crc32fast::hash(body.as_bytes())) {
         return Err("damaged island save".into());
@@ -122,24 +114,19 @@ pub fn resume(data: &str) -> Result<Game, String> {
     let (addresses, In(mut game)) = ron::from_str::<(Addresses, In)>(body).map_err(|e| e.to_string())?;
     let world = &game.world;
     game.works = crate::works::all(world);
-    game.flotsam.strand = crate::flotsam::strand(world).into();
 
     // These names and tags are references to authored content. Reattach
     // them from the island, then check that every identity still matches.
     let people = island::people(world);
     let items = island::stock(world);
-    game.woodpiles.yards = crate::woodpiles::Yard::all(world, &people).into();
     game.siding.bind(world, &people);
     game.supper.see(world, &people);
     let umbrellas = Umbrellas::new(world, &people);
     let matches = Kickabouts::new(world);
-    // Whoever has moved in since stands at the end of the list, and so do new greens.
-    let fits = |now: usize, saved: usize| now == saved || older && now > saved;
-    if !fits(people.len(), game.people.len())
-        || !fits(game.woodpiles.yards.len(), game.woodpiles.piles.len())
-        || !fits(game.supper.kitchens.len(), game.supper.larders.len())
+    if people.len() != game.people.len()
+        || game.supper.kitchens.len() != game.supper.larders.len()
         || umbrellas.all.len() != game.umbrellas.all.len()
-        || !fits(matches.all.len(), game.kickabouts.all.len())
+        || matches.all.len() != game.kickabouts.all.len()
     {
         return Err("island population or stock has changed".into());
     }
@@ -153,48 +140,18 @@ pub fn resume(data: &str) -> Result<Game, String> {
     for (play, original) in game.kickabouts.all.iter_mut().zip(&matches.all) {
         play.pitch.ball = original.pitch.ball;
     }
-    let greens = game.kickabouts.all.len();
-    game.kickabouts.all.extend(matches.all.into_iter().skip(greens));
     // Check the original representation before translating any indices.
-    // An older one has less in it, and reads differently for that alone.
-    if !older && encode(&frame(&game), &addresses)? != data {
+    if encode(&frame(&game), &addresses)? != data {
         return Err("save no longer matches this island".into());
     }
     addresses.bind(&mut game, &people)?;
-    if older {
-        game.clear_the_fences();
-    }
-    let known = game.people.len();
-    game.people.extend(people.iter().skip(known).cloned());
     game.items.extend(additions);
     game.berries.see(&game.world, &people, &game.items, &game.supper.kitchens);
     game.hang_slates();
     // The parts are what is saved. What they come to is up to this build.
     game.rover.spec = crate::rover::RoverSpec::with(crate::rover::parts::fitted(&game.items).map(|(_, kind)| kind));
     game.see_what_is_laid();
-    // The ones there were stay where they were left, with whoever is on them.
-    let drays = game.drays.len();
-    game.drays.extend(Dray::all(&game.world).into_iter().skip(drays));
     Ok(game)
-}
-
-/// There were garden fences before island 32. Their boards keep their places in the list.
-fn off_a_fence(item: &Item) -> bool {
-    item.kind == ItemKind::Plank && item.tag.starts_with("rail-")
-}
-
-impl Game {
-    /// What was still nailed up went with the fence. Any board that had come off, or gone into the bridge, is still a board.
-    fn clear_the_fences(&mut self) {
-        for i in 0..self.items.len() {
-            let it = &self.items[i];
-            let in_hand = self.arm.held.is_some_and(|h| h.item == i) || self.people.iter().any(|p| p.carrying == Some(i));
-            if off_a_fence(it) && it.carried && !in_hand && !self.in_a_work(i) && !self.siding.has(i) {
-                self.items[i].stand(crate::flotsam::ADRIFT, glam::Quat::IDENTITY);
-                self.items[i].carried = true;
-            }
-        }
-    }
 }
 
 /// Leave every saved index intact, including references in ongoing actions
@@ -207,7 +164,7 @@ fn bind_stock(saved: &mut [Item], stock: Vec<Item>) -> Result<Vec<Item>, String>
             return Err(format!("missing or duplicate stock tag {:?}", item.tag));
         }
     }
-    for item in saved.iter_mut().filter(|it| !off_a_fence(it)) {
+    for item in saved.iter_mut() {
         let original = available.remove(item.tag.as_ref())
             .ok_or_else(|| format!("missing or repeated cargo {:?}", item.tag))?;
         if item.kind != original.kind {
@@ -219,8 +176,8 @@ fn bind_stock(saved: &mut [Item], stock: Vec<Item>) -> Result<Vec<Item>, String>
     let mut additions = Vec::new();
     for item in &stock {
         if available.contains_key(item.tag.as_ref()) {
-            // Nobody owns the fish in the sea, the peat in the moss or the boards of a sound wall, and a basket hangs up in any house (`Berries::see`).
-            if (item.carried || item.fitted) && !Game::uncaught(item) && !crate::siding::is_spare(item) && !crate::peat::uncut(item) && item.kind != ItemKind::Basket {
+            // Nobody owns the fish in the sea or the boards of a sound wall, and a basket hangs up in any house (`Berries::see`).
+            if (item.carried || item.fitted) && !Game::uncaught(item) && !crate::siding::is_spare(item) && item.kind != ItemKind::Basket {
                 return Err(format!("new cargo {:?} needs an owner", item.tag));
             }
             additions.push(item.clone());

@@ -32,13 +32,16 @@ pub struct Chore {
     pub far: bool,
 }
 
+/// How far off they have eyes for what they are after, m.
+const SIGHT: f32 = 20.0;
+
 /// How a thing lies in somebody's arms: a long one across them.
 pub(super) fn held(heading: f32, it: &Item) -> Quat {
     if it.kind == ItemKind::Fish {
         // Back up against their chest, and its side to whoever comes the other way.
         return Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2 - heading) * Quat::from_rotation_z(1.05);
     }
-    let across = if it.half.z > crate::cargo::LONG || it.kind == ItemKind::Driftwood { std::f32::consts::FRAC_PI_2 } else { 0.0 };
+    let across = if it.half.z > crate::cargo::LONG { std::f32::consts::FRAC_PI_2 } else { 0.0 };
     Quat::from_rotation_y(across - heading)
 }
 
@@ -123,7 +126,7 @@ fn fetch(p: &mut Resident, a: &Around, dt: f32) {
         Some(Chore { item, far, .. }) if within_reach(p, item, a, if far { f32::MAX } else { range(&p.job.unwrap(), a) + FOLLOW }) => {
             let at = a.items[item].pos.xz();
             // They have seen it, and have eyes for nothing else.
-            if at.distance(p.at()) < finds::SIGHT {
+            if at.distance(p.at()) < SIGHT {
                 p.gaze = p.gaze.or(Some(a.items[item].pos));
             }
             // There may be a wall between them and it, with a door in it.

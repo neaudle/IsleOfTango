@@ -28,11 +28,18 @@ fn bench(surface: Surface, grade: f32) -> Game {
     Game::in_world(Arc::new(World::bench(surface, 0.0, grade)), Vec2::splat(1000.0), 0.0)
 }
 
-fn load(game: &mut Game, lengths: usize) {
+/// Something solid that lies three abreast in the bed.
+fn block(at: Vec3, rot: Quat) -> Item {
+    let mut it = Item::at(ItemKind::StockMotor, at, rot);
+    (it.half, it.mass) = (Vec3::new(0.065, 0.06, 0.26), 4.0);
+    it
+}
+
+fn load(game: &mut Game, blocks: usize) {
     let bed = &game.trailer.as_ref().unwrap().body;
-    for k in 0..lengths {
+    for k in 0..blocks {
         let at = Vec3::new((k % 3) as f32 * 0.135 - 0.135, (k / 3) as f32 * 0.122 + 0.062, 0.0);
-        game.items.push(Item::at(ItemKind::Driftwood, rack_centre(bed) + bed.rot * at, bed.rot));
+        game.items.push(block(rack_centre(bed) + bed.rot * at, bed.rot));
     }
 }
 
@@ -195,7 +202,7 @@ fn it_draws_up_close_when_they_stand_and_chompy_can_load_it() {
     assert!(trailer(&game).bar == IN && apart(&game) < 0.01, "bar out {}, {} m apart", trailer(&game).bar, apart(&game));
     let r = &game.rover;
     let by = r.pos.xz() + (r.rot * Vec3::new(0.65, 0.0, -0.2)).xz();
-    let lies = Item::on_ground(ItemKind::Driftwood, &game.world, by.x, by.y, 0.0);
+    let lies = block(Vec3::new(by.x, game.world.height(by.x, by.y) + 0.062, by.y), Quat::IDENTITY);
     game.items.push(lies);
     run(&mut game, IDLE, 0.5);
     game.arm.chompy.start(Task::Fetch(0));
@@ -343,25 +350,28 @@ fn morning(game: &mut Game) {
 fn neighbours_empty_it_without_waiting_for_the_rover_to_let_go() {
     let island = super::shared_island();
     let unloaded = |heading: f32| {
-        let mut game = Game::in_world(island.clone(), Vec2::new(2544.5, 2413.5), heading);
+        // So that what is in it is 4.5 m out from a front door.
+        let mut game = super::new_game();
+        let house = game.people.iter().find(|p| p.name == "Orla").unwrap().house.unwrap();
+        let ob = &game.world.obstacles[house];
+        let door = tango_core::homes::doorstep(ob);
+        let there = door + (door - ob.centre.xz()).normalize() * 4.5;
+        game = Game::in_world(island.clone(), there + Vec2::new(heading.sin(), -heading.cos()) * 1.1, heading);
         morning(&mut game);
-        let load: Vec<usize> = (0..game.items.len()).filter(|&i| game.on_trailer(i)).collect();
-        let near = |k: &usize| game.woodpiles.yards[*k].onto.at.xz().distance(game.rover.pos.xz());
-        let k = (0..game.woodpiles.yards.len()).min_by(|a, b| near(a).total_cmp(&near(b))).unwrap();
-        game.woodpiles.piles[k].wood = 0.5;
-        let old = trailer(&game).body.clone();
+        game.supper.larders.iter_mut().for_each(|kg| *kg = 0.5);
         let new = Trailer::behind(&game.world, &game.rover);
-        for &i in &load {
-            let it = &mut game.items[i];
-            let (at, lie) = (old.rot.inverse() * (it.pos - old.pos), old.rot.inverse() * it.rot);
-            it.stand(new.body.pos + new.body.rot * (at + Vec3::Y * 0.02), new.body.rot * lie);
+        let fish: Vec<usize> = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Fish).take(2).collect();
+        for (k, &i) in fish.iter().enumerate() {
+            let at = Vec3::new(k as f32 * 0.2 - 0.1, 0.07, 0.0);
+            game.items[i].stand(rack_centre(&new.body) + new.body.rot * at, new.body.rot);
+            game.items[i].carried = false;
         }
         game.trailer = Some(new);
         run(&mut game, Controls { handbrake: true, ..IDLE }, 3.0);
         let from = trailer(&game).body.pos;
         for _ in 0..100 * 60 {
             game.tick(&Controls { handbrake: true, ..IDLE }, 1.0 / 60.0);
-            if load.iter().all(|&i| !game.on_trailer(i)) {
+            if fish.iter().all(|&i| !game.on_trailer(i)) {
                 break;
             }
         }
@@ -374,56 +384,6 @@ fn neighbours_empty_it_without_waiting_for_the_rover_to_let_go() {
             assert!(left == 0 && moved < 0.3, "heading {heading}: {left} left in it, pushed {moved} m");
         }
     });
-}
-
-#[test]
-fn whoever_has_set_off_for_the_shore_turns_back_for_a_load_at_the_door() {
-    let mut game = super::new_game();
-    morning(&mut game);
-    let yards = game.woodpiles.yards.clone();
-    // Nobody has anything left, so before long somebody is on the way.
-    for pile in &mut game.woodpiles.piles {
-        pile.wood = 0.0;
-    }
-    let sent = |game: &Game| {
-        game.gleaning.out.iter().find(|s| game.people[s.who].outdoors()).map(|s| (s.yard, s.who))
-    };
-    let (k, who) = (0..120 * 60)
-        .find_map(|_| {
-            game.tick(&IDLE, 1.0 / 60.0);
-            sent(&game)
-        })
-        .expect("nobody went for any");
-    let i = (0..game.items.len()).find(|&i| game.on_trailer(i)).unwrap();
-    let stand = yards[k].onto.stand + (yards[k].onto.stand - yards[k].onto.at.xz()).normalize_or_zero() * 1.2;
-    let mut brought = Trailer::parked(&game.world, stand, 0.0);
-    brought.taken = true;
-    game.items[i].stand(rack_centre(&brought.body) + Vec3::Y * 0.08, Quat::IDENTITY);
-    game.trailer = Some(brought);
-    run(&mut game, IDLE, 1.0);
-    assert!(game.chores.iter().any(|c| c.who == who && c.item == i), "walked on past it");
-    assert!(!game.gleaning.busy(who), "still off to look for some as well");
-    for _ in 0..90 * 60 {
-        game.tick(&IDLE, 1.0 / 60.0);
-        if game.woodpiles.piles[k].wood > 0.5 {
-            return;
-        }
-    }
-    panic!("it is still at {:?}", game.items[i].pos);
-}
-
-#[test]
-fn what_is_put_by_on_it_is_there_until_somebody_takes_it_out() {
-    let mut game = super::new_game();
-    assert_eq!(aboard(&game), 6);
-    let from = trailer(&game).body.pos;
-    // Out of the way, from noon until well into the evening.
-    game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
-    while game.clock < 3.0 * 86_400.0 + 19.0 * 3600.0 {
-        game.tick(&IDLE, 0.1);
-    }
-    let moved = trailer(&game).body.pos.distance(from);
-    assert!(aboard(&game) == 6 && moved < 0.3, "{} left, {moved} m off", aboard(&game));
 }
 
 #[test]

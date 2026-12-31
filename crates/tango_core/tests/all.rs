@@ -18,8 +18,6 @@ mod cargo;
 mod chompy;
 mod drays;
 mod driving;
-mod finds;
-mod flotsam;
 mod football;
 mod gesture;
 mod halls;
@@ -59,7 +57,6 @@ mod umbrellas;
 mod waiting;
 mod weather;
 mod wild;
-mod woodpiles;
 mod works;
 
 /// The island everybody plays on, made once. A `Game` on it has tides

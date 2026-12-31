@@ -28,7 +28,6 @@ pub mod chase;
 mod company;
 pub mod drays;
 mod feet;
-pub mod finds;
 mod help;
 pub mod kickabout;
 pub mod lift;
@@ -55,14 +54,10 @@ pub enum Act {
     Stand,
     /// On a pitch, for a game: standing about until there is one (see `kickabout`).
     Football,
-    /// On a neighbour's step, and then in by their fire (see `woodpiles`).
+    /// On a neighbour's step, and then in by their fire (see `supper`).
     Visit,
-    /// Down on the shore, looking for what the sea has left (see `gleaning`).
-    Look,
     /// In among the salmonberries (see `berries`).
     Pick,
-    /// At the bank with a spade (see `peat`).
-    Cut,
     /// By the water with a rod (see `fishing`).
     Fish,
     /// To one side of where the rover flies, in case it does (see `leaps`).
@@ -185,9 +180,6 @@ pub struct Resident {
     noticed: notice::Noticed,
     /// What they know has been going on (see `news`).
     pub news: news::Known,
-    /// Where they know there is something useful lying about (see `finds`).
-    #[serde(default)]
-    pub finds: finds::Finds,
     path: Vec<Vec2>,
     target: Option<Target>,
     /// The last gesture of the rover's they answered.
@@ -203,7 +195,7 @@ pub struct Resident {
     called_out: bool,
     /// Something is going on out there that they would sooner be at than at
     /// home, and where they mean to be for it. Whatever draws them sets it and
-    /// clears it: `woodpiles`, `kickabout`. With nothing, home it is.
+    /// clears it: `supper`, `kickabout`. With nothing, home it is.
     pub drawn: Option<Spot>,
     /// Seconds before they try again to reach a rover they could not get round.
     put_off: f32,
@@ -302,7 +294,6 @@ impl Resident {
             carrying: None,
             noticed: Default::default(),
             news: Default::default(),
-            finds: Default::default(),
             path: Vec::new(),
             target: None,
             beckon: 0.0,
@@ -646,9 +637,8 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 kickabout::step(p, &mut a, stays, dt);
                 0.0
             }
-            // They may stop with their arms full, to say where there is more.
             Doing::Fetching | Doing::Lifting(_) | Doing::Carrying | Doing::Setting(_) => {
-                if company::hold(p, other, dt) { 0.0 } else { carry::step(p, &mut a, dt) }
+                carry::step(p, &mut a, dt)
             }
             Doing::ToRover | Doing::Righting(_) | Doing::ToPush | Doing::Pushing(_) => {
                 help::step(p, &mut a, dt)
@@ -691,9 +681,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 } else {
                     let passing = (watching && coming).then_some(face);
                     work(p, a.rover, p.wanted(), other, passing, dt);
-                    if p.doing == Doing::At(Act::Look) {
-                        finds::scan(p, a.clock);
-                    }
                     // With nobody to look at, there is the float.
                     if p.doing == Doing::At(Act::Fish) && p.talk.is_none() {
                         p.gaze = p.gaze.or(p.rod.filter(|r| r.stage != crate::fishing::Stage::Slung).map(|r| r.end));

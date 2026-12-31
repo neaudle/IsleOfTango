@@ -18,7 +18,6 @@ fn content() -> Game {
     game.place_rover(Vec2::new(2300.0, 2300.0), 0.0);
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = (3.0 * 24.0 + 10.0) * 3600.0;
-    game.woodpiles.piles.iter_mut().for_each(|p| p.wood = 2.0);
     game.supper.larders = game.supper.kitchens.iter().map(|k| k.eats * 9.0).collect();
     game.gather();
     game.look_up();
@@ -171,17 +170,4 @@ fn a_trip_is_saved_half_way() {
     assert_eq!((opened.berries.trips.len(), &opened.berries.ripe), (1, &game.berries.ripe));
     assert_eq!(inside(&opened.items[basket]), inside(&game.items[basket]));
     until(&mut opened, 480.0, "home", |g| g.items[basket].pos == STOWED);
-}
-
-#[test]
-fn an_island_from_before_there_were_any_still_opens() {
-    let game = content();
-    let saved = snapshot(&game).unwrap();
-    let (_, body) = saved.split_once('\n').unwrap().1.split_once('\n').unwrap();
-    let a = body.find("berries:(").unwrap();
-    let b = a + body[a..].find("weather:").unwrap();
-    let body = format!("{}{}", &body[..a], &body[b..]);
-    let old = format!("Tango island 25\n{:08x}\n{body}", crc32fast::hash(body.as_bytes()));
-    let opened = resume(&old).unwrap();
-    assert_eq!((opened.berries.baskets.len(), opened.berries.ripe.len()), (9, game.berries.ripe.len()));
 }

@@ -31,9 +31,6 @@ const SECTIONS: &[(&str, Section)] = &[
     ("otters", otters),
     ("leaps", leaps),
     ("people", people),
-    ("cold", cold),
-    ("gleaning", gleaning),
-    ("peats", peats),
     ("supper", supper),
     ("berries", berries),
     ("slates", slates),
@@ -192,40 +189,14 @@ fn drays(play: &Play) -> Value {
     game.drays.iter().enumerate().map(one).collect()
 }
 
-/// Who has no firewood left, and whose house each of them is in if it is not their own.
-fn cold(play: &Play) -> Value {
-    let game = &play.game;
-    let of = |house: usize| game.people.iter().filter(move |p| p.house == Some(house)).map(|p| p.name).collect::<Vec<_>>();
-    let out = game.people.iter().filter(|p| p.house.is_some_and(|h| game.woodpiles.cold(h)));
-    out.map(|p| json!({"name": p.name, "with": p.guest.map(of)})).collect()
-}
-
-/// Who is out on the moss, and how wet everything is that has been cut.
-fn peats(play: &Play) -> Value {
-    use tango_core::cargo::ItemKind;
-    let game = &play.game;
-    let out: Vec<Value> = game.peats.out.iter().map(|o| json!({"name": game.people[o.who].name, "seconds_cutting": o.cut, "putting_out": o.load.map(|i| &game.items[i].tag)})).collect();
-    let loads: Vec<Value> = game.items.iter().filter(|it| it.kind == ItemKind::Peat && !tango_core::peat::uncut(it)).map(|it| json!({"tag": it.tag, "at": [it.pos.x, it.pos.z], "wet": tango_core::peat::wet(it), "burns": tango_core::peat::burns(it)})).collect();
-    json!({"out": out, "loads": loads})
-}
-
-/// Who is down on the shore looking for wood, and what they are going by.
-fn gleaning(play: &Play) -> Value {
-    let game = &play.game;
-    let one = |s: &tango_core::gleaning::Search| {
-        let p = &game.people[s.who];
-        json!({"name": p.name, "yard": s.yard, "knows_of_some": s.beach.is_none(), "bound_for": p.drawn.map(|d| [d.at.x, d.at.y]), "looking": p.act() == Some(tango_core::people::Act::Look)})
-    };
-    game.gleaning.out.iter().map(one).collect()
-}
-
-/// Who has nothing in to eat, and how everybody with a rod is getting on.
+/// Who has nothing in to eat and whose house they are in for it, and how everybody with a rod is getting on.
 fn supper(play: &Play) -> Value {
     let game = &play.game;
+    let of = |house: usize| game.people.iter().filter(|p| p.house == Some(house)).map(|p| p.name).collect::<Vec<_>>();
     let rods = game.people.iter().filter_map(|p| Some((p, p.rod?)));
     json!({
         "biting": tango_core::fishing::biting(game.clock),
-        "bare": game.people.iter().filter(|p| p.house.is_some_and(|h| game.supper.bare(h))).map(|p| p.name).collect::<Vec<_>>(),
+        "bare": game.people.iter().filter(|p| p.house.is_some_and(|h| game.supper.bare(h))).map(|p| json!({"name": p.name, "with": p.guest.map(of)})).collect::<Vec<_>>(),
         "rods": rods.map(|(p, r)| json!({
             "name": p.name, "at": [p.pos.x, p.pos.z], "door": [p.door.x, p.door.y], "stage": format!("{:?}", r.stage), "seconds": r.t,
             "float": r.end.to_array(), "bend": r.bend, "kg": r.kg,

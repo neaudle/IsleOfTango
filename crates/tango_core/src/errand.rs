@@ -3,14 +3,19 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Somebody seeing to one thing: going for it, picking it up and putting it
-//! where it goes. A place that wants things brought to it (`woodpiles`,
-//! `supper`) keeps its own [`Errands`], decides who goes for what, and hands
+//! where it goes. A place that wants things brought to it (`supper`,
+//! `siding`) keeps its own [`Errands`], decides who goes for what, and hands
 //! them out as chores. What makes anybody give one up is the same for all.
 
 use crate::cargo::Item;
 use crate::game::Game;
 use crate::people::{Chore, Doing, Put, Resident};
 use glam::{Vec3, Vec3Swizzles};
+
+/// With nothing else to go out for, and no reason not to.
+pub(crate) fn idle(p: &Resident) -> bool {
+    !p.sheltering && p.carrying.is_none() && p.chase.is_none() && p.body.is_none() && p.drawn.is_none()
+}
 
 /// Somebody who has not got on with it for this long has let it go, s.
 const PATIENCE: f32 = 40.0;
@@ -86,8 +91,24 @@ impl Errands {
 }
 
 impl Game {
+    /// Somebody of this household who could go and see to it.
+    pub(crate) fn spare_hands(&self, errands: &Errands, house: usize, fit: impl Fn(&Resident) -> bool) -> Option<usize> {
+        (0..self.people.len()).find(|&i| {
+            let p = &self.people[i];
+            p.house == Some(house)
+                && !p.young
+                && p.carrying.is_none()
+                && p.chase.is_none()
+                && p.body.is_none()
+                && matches!(p.doing, Doing::Indoors | Doing::Walking | Doing::At(_))
+                && !errands.busy(i)
+                && !self.engaged(i)
+                && fit(p)
+        })
+    }
+
     /// Whether somebody has something to see to already.
     pub fn engaged(&self, who: usize) -> bool {
-        self.chores.iter().any(|c| c.who == who) || self.woodpiles.errands.busy(who) || self.gleaning.busy(who) || self.peats.busy(who) || self.supper.busy(who) || self.berries.busy(who) || self.siding.errands.busy(who) || self.slates.busy(who)
+        self.chores.iter().any(|c| c.who == who) || self.supper.busy(who) || self.berries.busy(who) || self.siding.errands.busy(who) || self.slates.busy(who)
     }
 }

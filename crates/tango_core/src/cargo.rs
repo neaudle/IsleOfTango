@@ -16,6 +16,10 @@ use glam::{Quat, Vec3};
 
 mod round;
 
+/// Where things are kept that are nowhere on the island just now: the fish in
+/// the sea, and the boards of a sound wall. Under all of it.
+pub const ADRIFT: Vec3 = Vec3::new(20.0, -60.0, 20.0);
+
 /// Rail around the rover's lid rack: height and thickness, m.
 pub const RAIL_H: f32 = 0.06;
 pub const RAIL_T: f32 = 0.016;

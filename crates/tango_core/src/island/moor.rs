@@ -5,11 +5,7 @@
 //! Hagg End, on the other island (`sound`): six houses on the level ground over
 //! the landing. Next to nothing taller than heather grows out there and no
 //! driftwood comes in, so they are built of field stone under a thick roof of
-//! turf (`homes::Roof::Turf`), and what they burn is cut out of the moss
-//! west of the houses (`peat.rs`).
-//!
-//! Everybody here goes on the end of the list of people, after all of Tango:
-//! older saves are opened by adding whoever is new (`game::save`).
+//! turf (`homes::Roof::Turf`), with a stack of peat by every wall.
 
 use super::saltgrass::{Lot, Side};
 use super::sound::{LAGOON_ROAD, RISE_ROAD, SHORE};
@@ -17,18 +13,12 @@ use super::{build, door_of};
 use crate::people::kickabout::Pitch;
 use crate::people::{Build, Cut, Extra, Features, Hair, Kind, Marking, Resident};
 use crate::world::{Look, RoadPlan, Surface, World};
-use glam::{Vec2, Vec3};
+use glam::Vec2;
 
 /// The mown grass between the houses.
 pub(super) const GREEN: Vec2 = Vec2::new(2925.0, 3666.0);
 /// The ground round the houses is drained: centre, radius. Not as far as the moss.
 pub(super) const KEPT: (Vec2, f32) = (Vec2::new(2925.0, 3650.0), 36.0);
-
-/// Where the peat is cut: the middle of the face, the way along it, and the way
-/// out from it over the ground that has been cut already.
-pub const BANK: (Vec2, Vec2, Vec2) = (Vec2::new(2827.0, 3674.0), Vec2::Y, Vec2::X);
-/// Half its size: thick, high and long.
-pub const FACE: Vec3 = Vec3::new(0.9, 0.36, 5.4);
 
 /// Whether these two are on the same island, so that anybody could walk it.
 pub fn same_shore(a: Vec2, b: Vec2) -> bool {
@@ -67,28 +57,6 @@ pub(super) fn keeps(house: &str) -> &'static [Look] {
 
 pub(super) fn pitch() -> Pitch {
     Pitch { ball: "hagg-end-ball", centre: GREEN, along: Vec2::X }
-}
-
-/// What stands out on the moss: look, where, half its size, turn, tint.
-pub(super) fn things(world: &World) -> Vec<(Look, Vec2, Vec3, f32, u8)> {
-    if world.places.is_empty() { Vec::new() } else { vec![(Look::PeatBank, BANK.0, FACE, 0.0, 0)] }
-}
-
-/// The floor of the cutting, bare from one end to the other, and the way there from Haldis's.
-pub(crate) fn trodden(world: &World) -> Vec<Vec<Vec2>> {
-    let Some(home) = world.plot_named("Moss House") else { return Vec::new() };
-    let (at, along, out) = BANK;
-    let mut ways: Vec<Vec<Vec2>> = [(0.2, -5.4, 5.3), (0.8, -5.0, 5.4), (1.4, -5.3, 4.4), (1.95, -3.6, 3.9), (2.4, -1.2, 2.3)]
-        .map(|(off, a, b)| {
-            let from = at + out * (FACE.x + off);
-            vec![from + along * a, from + along * b]
-        })
-        .into();
-    let way = crate::people::footway(world, home.gate(), at + out * (FACE.x + 1.6) - along * 4.6).unwrap_or_default();
-    let mut way: Vec<Vec2> = std::iter::once(home.gate()).chain(way).collect();
-    way.dedup_by(|a, b| a.distance(*b) < 0.05);
-    ways.push(way);
-    ways
 }
 
 fn face(iris: u32, marking: Marking, mark: u32, hair: Hair, rest: f32, wry: f32, fang: bool) -> Features {

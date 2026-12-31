@@ -46,11 +46,9 @@ pub enum Hand {
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum Event {
-    /// A board off the wall, and one put up (`siding.rs`). On an old island it can have been the fence.
+    /// A board off the wall, and one put up (`siding.rs`).
     Broken,
     Mended,
-    /// Sent to another house. Nobody does that now, but older islands remember it.
-    Sent { kind: ItemKind, to: usize },
     /// Taken in.
     TakenIn { kind: ItemKind },
     /// Something somebody did, or had done to them.
@@ -82,7 +80,7 @@ impl Past {
     /// Another house that comes into it.
     fn other(&mut self) -> Option<&mut usize> {
         match &mut self.event {
-            Event::Visited { house } | Event::Sent { to: house, .. } => Some(house),
+            Event::Visited { house } => Some(house),
             _ => None,
         }
     }
@@ -190,8 +188,8 @@ impl Game {
         let mut thanked = Vec::new();
         for (who, (p, life)) in self.people.iter().zip(&mut lives).enumerate() {
             let me = Hand::Person(who);
-            // Fetching and carrying is not worth remembering, nor is what they have only seen lying there.
-            let fresh = p.news.iter().filter(|n| n.who == who && n.when > life.upto && !matches!(n.deed, Deed::Brought | Deed::Spotted));
+            // Fetching and carrying is not worth remembering.
+            let fresh = p.news.iter().filter(|n| n.who == who && n.when > life.upto && n.deed != Deed::Brought);
             let mut fresh: Vec<_> = fresh.copied().collect();
             fresh.sort_by(|a, b| a.when.total_cmp(&b.when));
             for n in fresh {

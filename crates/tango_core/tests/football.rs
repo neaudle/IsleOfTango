@@ -205,7 +205,7 @@ fn a_ball_at_sea_stays_afloat_across_high_water() {
     game.items[ball].stand(Vec3::new(2644.0, 0.0, 2600.0), Default::default());
     run(&mut game, 14.0);
     let afloat = game.items[ball].pos;
-    assert!(!game.flotsam.has(ball) && afloat.y > -0.3 && afloat.z > 2560.0, "not still floating there: {afloat}");
+    assert!(!game.items[ball].carried && afloat.y > -0.3 && afloat.z > 2560.0, "not still floating there: {afloat}");
     let light = |t: &f64| (9.5..16.0).contains(&(t.rem_euclid(86_400.0) / 3600.0));
     game.clock = (0..40).map(tango_core::tide::high).find(|t| *t > game.clock && light(t)).unwrap() - 30.0;
     run(&mut game, 2.0);

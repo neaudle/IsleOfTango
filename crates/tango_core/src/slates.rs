@@ -16,11 +16,11 @@
 //! answers it in `Want::met_by`, and its chalk drawing in `slate_view.rs`.
 
 use crate::cargo::ItemKind;
+use crate::errand::idle;
 use crate::game::Game;
 use crate::homes;
 use crate::people::{Act, Doing, Resident, Spot, balance, heading_to};
 use crate::rover::Rover;
-use crate::woodpiles::idle;
 use crate::world::World;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::collections::BTreeMap;
@@ -31,9 +31,8 @@ pub const SIZE: Vec2 = Vec2::new(0.21, 0.27);
 /// The middle of it, along the front wall from the middle of the door and up
 /// from the floor, m. It goes between the door frame and the window.
 const HANGS: Vec2 = Vec2::new(-0.87, 1.42);
-/// Less than this and it is chalked up: lengths on the pile, and days of
-/// supper in the larder. Twice as much and it is wiped.
-const WOOD: f32 = 0.5;
+/// Less than this many days of supper in the larder and it is chalked up.
+/// Twice as much and it is wiped.
 const FOOD: f32 = 0.25;
 /// Minutes of the day for going out to it.
 const AWAKE: std::ops::Range<f32> = 390.0..1330.0;
@@ -53,14 +52,12 @@ const STICKS: f32 = 2.4;
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum Want {
-    Wood,
     Food,
 }
 
 impl Want {
     pub fn met_by(self, kind: ItemKind) -> bool {
         match self {
-            Want::Wood => matches!(kind, ItemKind::Driftwood | ItemKind::Peat),
             Want::Food => matches!(kind, ItemKind::Fish | ItemKind::Basket),
         }
     }
@@ -233,10 +230,7 @@ impl Game {
     pub fn needs(&self, house: usize) -> Option<Want> {
         let says = self.slates.asks.get(&house).copied();
         let short = |want: Want, left: f32, low: f32| (left < if says == Some(want) { low * 2.0 } else { low }).then_some(want);
-        let wood = self.woodpiles.left(house).and_then(|left| short(Want::Wood, left, WOOD));
-        let food = self.supper.of(house).and_then(|k| short(Want::Food, self.supper.larders[k] / self.supper.kitchens[k].eats, FOOD));
-        // What is up stays up until there is some.
-        [wood, food].into_iter().flatten().find(|w| Some(*w) == says).or(food).or(wood)
+        self.supper.of(house).and_then(|k| short(Want::Food, self.supper.larders[k] / self.supper.kitchens[k].eats, FOOD))
     }
 
     /// Everything about them that follows from the island.
@@ -296,7 +290,10 @@ impl Game {
     fn send_to_slate(&mut self) {
         let all = self.slates.all.clone();
         let stale = |s: &&Slate| self.needs(s.house) != self.slates.asks.get(&s.house).copied() && !self.slates.jobs.iter().any(|j| j.house == s.house);
-        let Some((slate, who)) = all.iter().filter(stale).find_map(|s| Some((s, self.at_hand(s.house)?))) else { return };
+        // There is not room on the step to get by somebody who is on the way out.
+        let blocked = |house: usize, who: usize| self.people.iter().enumerate().any(|(i, p)| i != who && p.house == Some(house) && if p.outdoors() { p.at().distance(p.door) < 4.0 } else { p.drawn.is_some() && p.guest.is_none() });
+        let ready = |s: &Slate| self.at_hand(s.house).filter(|&who| !blocked(s.house, who));
+        let Some((slate, who)) = all.iter().filter(stale).find_map(|s| Some((s, ready(s)?))) else { return };
         self.people[who].draw_to(slate.spot, slate.at);
         self.slates.jobs.push(Job { who, house: slate.house, sticks: false, out: 0.0, on: 0.0 });
     }
@@ -344,11 +341,6 @@ impl Game {
             self.people[j.who].thank_rover();
         } else if says.is_some() {
             self.slates.asks.remove(&j.house);
-            // Short of something else as well: it goes up in place of it.
-            if self.needs(j.house).is_some() {
-                j.on = f32::MIN_POSITIVE;
-                return true;
-            }
         } else if let Some(want) = self.needs(j.house) {
             self.slates.asks.insert(j.house, want);
         }

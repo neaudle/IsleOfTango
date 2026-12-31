@@ -120,11 +120,6 @@ fn easy(p: &Resident) -> bool {
     p.free() && p.job.is_none() && !p.sheltering && !p.called_out && p.body.is_none()
 }
 
-/// Or with their arms full, but not too busy to tell somebody where they got it.
-fn laden(p: &Resident) -> bool {
-    p.doing == Doing::Carrying && p.body.is_none()
-}
-
 /// Somewhere to be for a while, rather than on the way there.
 fn staying(p: &Resident) -> bool {
     matches!(p.doing, Doing::At(_))
@@ -156,20 +151,14 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
         let Some(mut talk) = people[i].talk else { continue };
         let k = talk.with;
         let both = people.get(k).is_some_and(|q| q.talk.is_some_and(|t| t.with == i));
-        let where_from = talk.tale.is_some_and(|n| n.deed == news::Deed::Spotted);
-        let up_for_it = |p: &Resident| easy(p) || where_from && laden(p);
-        let ok = both && up_for_it(&people[i]) && up_for_it(&people[k]) && people[i].pos.distance(people[k].pos) < EARSHOT + 1.4;
+        let ok = both && easy(&people[i]) && easy(&people[k]) && people[i].pos.distance(people[k].pos) < EARSHOT + 1.4;
         let before = (talk.t / TURN) as u32;
         talk.t += dt;
         if !ok || talk.t >= talk.lasts() {
             // Told to the end, it is known to both.
             if let Some(tale) = talk.tale.filter(|_| ok) {
-                let (from, to) = if talk.mine { (i, k) } else { (k, i) };
-                if tale.deed == news::Deed::Spotted {
-                    finds::heard(people, from, to, tale);
-                } else {
-                    people[to].news.learn(tale);
-                }
+                let to = if talk.mine { k } else { i };
+                people[to].news.learn(tale);
             }
             // Whichever of them comes first in the list sees it out for both.
             for (a, b) in [(i, k), (k, i)] {
@@ -194,22 +183,16 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
         let (a, b) = (&people[i], &people[k]);
         let apart = a.pos.distance(b.pos);
         let settled = staying(a) && staying(b);
-        if a.talk.is_some() || b.talk.is_some() || ![a, b].iter().all(|p| easy(p) || laden(p)) || apart > if settled { EARSHOT } else { HAIL } {
+        if a.talk.is_some() || b.talk.is_some() || !easy(a) || !easy(b) || apart > if settled { EARSHOT } else { HAIL } {
             continue;
         }
         if a.spoke.iter().any(|&(w, until)| w == k && until > clock) || walled_off(world, a, b) {
             continue;
         }
-        // Somebody out looking is told where before anything else.
-        let tips = (finds::tip(i, a, b), finds::tip(k, b, a));
-        let tip = tips.0.is_some() || tips.1.is_some();
-        if !tip && (laden(a) || laden(b)) {
-            continue;
-        }
         // Whoever has the fresher news tells it. Somebody who has
         // stopped for one neighbour already goes by with a nod.
-        let hurried = !tip && !settled && [a, b].iter().any(|p| !staying(p) && p.held_up > clock);
-        let (yours, theirs) = if tip { tips } else { (news::tell(i, a, k, b, clock), news::tell(k, b, i, a, clock)) };
+        let hurried = !settled && [a, b].iter().any(|p| !staying(p) && p.held_up > clock);
+        let (yours, theirs) = (news::tell(i, a, k, b, clock), news::tell(k, b, i, a, clock));
         let when = |n: Option<News>| n.map_or(f64::MIN, |n| n.when);
         let mine = when(yours) >= when(theirs);
         let some = if mine { yours } else { theirs };

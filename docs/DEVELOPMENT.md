@@ -118,11 +118,8 @@ resident holding a board keeps that exact board. New loose items follow
 them in stock order at their authored positions. Choose locations that
 are unlikely to be occupied on an existing island.
 
-New people, greens and drays also go at the end of their lists. An older island is given the
-ones it lacks when it opens (`BEFORE` in `game/save.rs`).
-
 Removing or renaming stock, adding items that start carried or fitted,
-and changing other indexed rosters still need explicit migration or a
+and changing the people, greens, drays or other indexed rosters need explicit migration or a
 header bump. Every bump strands older islands as `OTHER VERSION`.
 
 [`shelf.rs`](../crates/tango_game/src/shelf.rs) is that folder, and `slots.rs` a file named on the
@@ -170,7 +167,7 @@ before editing generated registrations.
   Three boards carry a rover across flat out, six at a brisk pace, and eight at any. Check with `nab::`.
 - `island/households/` says who lives in each house. Nobody has a timetable. Everybody is at
   home until something draws them out: `Resident::drawn` is a `Spot` they would sooner be at, and
-  it is the only reason to be outside besides a chore. The ball on the green, wood on the shore
+  it is the only reason to be outside besides a chore. The ball on the green, fish in the sea
   and a neighbour with a fire in each set it, and clear it when the reason has gone. The first lines of
   each file say what that person cares about. Still to do, and most of the island is waiting for
   it: wants for grown-ups. Walks along the tideline, the bench at the
@@ -207,14 +204,8 @@ before editing generated registrations.
   get in by themselves (`step_pasts`). Anything else at a house wants an `Event` and a call to `Game::at_house`
   where it happens. Nobody on the island reads any of it: what they go by is `news`. Never make up what came before.
   Still to do: places other than houses have no past. Check with `cargo test -p tango_core pasts::`.
-- `people/finds.rs` is where people know there is something useful lying: what they saw, or
-  were told, and when. It can be out of date. `Finds::want` is how badly they could do with some, and
-  somebody who knows of some points it out to a neighbour who does not (`Deed::Spotted`). So far only driftwood is
-  noticed (`Game::lies_free`). `gleaning.rs` is going to look for it: a `Search` goes to what that person
-  knows of, or along beaches nobody at home has looked at since high water, and turns into an `Errand` when they set eyes on
-  a length. Never hand out an errand for something far off that the person could not know about.
-  Still to do: boards and lost umbrellas are still known by magic, nobody can be told a
-  beach was bare, and the rover cannot tell anybody anything. Check with `cargo test -p tango_core finds::` and the `wood` example.
+- Never hand out an errand for something far off that the person could not know about.
+  Still to do: loose boards and lost umbrellas are known by magic, and the rover cannot tell anybody anything.
 - `cinema.rs` picks what Cinema Tango shows by each story's `pull`. Homes are
   private: when a resident the viewer follows goes in, it waits outside, and `channels` has only who is out. Dances, stirring an empty pan and pub stories came round on a timer and were taken out.
   Bring one back when something in the world gives somebody a reason for it. Give a new activity its pull in
@@ -240,8 +231,11 @@ before editing generated registrations.
   adult takes a rod to a `Mark` by the water (`send_fishing`), sooner near somebody already fishing, and
   stays until there is enough, they are bored or it is late. What they land lies on the bank (`Catch`), and
   somebody from that house fetches it as an ordinary `Errand`. A fish within 8 m of a door is taken in there whoever
-  brought it, so a rover with one is a help and not the supply line. A household with nothing left goes to
-  neighbours who have some, by the same visit as for a fire (`woodpiles::sit_with_neighbours`).
+  brought it, so a rover with one is a help and not the supply line. A household with nothing left goes
+  of an evening to neighbours with a fire in and a pot on (`sit_with_neighbours`): `Act::Visit` is a `Spot` on a
+  doorstep, and `Resident::guest` is the house they are in while they are there. Use
+  `Resident::under`, not `house`, for where somebody is indoors. A visit can be for anything:
+  set `drawn`, and clear it when the reason has gone. Still to do: something for a guest to bring, and a visit nobody had to go hungry for.
   [`fishing.rs`](../crates/tango_core/src/fishing.rs) is the rod: one `Rod` on a `Resident`, its `Stage`, and where the
   fish at the end of it is. Its bend and the line are worked out from the pull, and `holds_rod` is where the hands go.
   They bite best at dawn, at dusk and on a rising tide (`biting`), and not with a rover driving about
@@ -353,30 +347,24 @@ before editing generated registrations.
   height of the hill, and the road meets it there. Listed after, it takes the
   road's height.
 - `fires.rs` says which houses have a fire in (`Game::lit`): somebody home, in the
-  morning, the evening or the rain, and something to burn. `hearth_view.rs` draws the wood and the smoke.
-- [`woodpiles.rs`](../crates/tango_core/src/woodpiles.rs) is that wood. Every lived-in house with a
-  `Look::Woodpile` burns `Pile::wood` and sends an adult to the shore when it is low, some
-  households later than others (`Yard::low`). A length left by the pile or the front door, held up on a
-  parked rover or let go of on top of the pile goes on it. With none there is no smoke, and in
-  the evening the household goes to a neighbour who has some: `Act::Visit` is a `Spot` on a
-  doorstep, and `Resident::guest` is the house they are in while they are there. Use
-  `Resident::under`, not `house`, for where somebody is indoors. A visit can be for anything:
-  set `drawn`, and clear it when the reason has gone. Check with
-  `cargo test -p tango_core woodpiles::` and the `wood` example.
-  Still to do: something for a guest to bring, and houses with no woodpile, whose fires cost nothing yet.
-  The `shore` example lists beaches near a road where wood could wash in.
+  morning, the evening or the rain. `hearth_view.rs` draws the smoke, and the stacks of wood or peat by the walls
+  (`Look::Woodpile`), which are scenery. Firewood used to be counted: every house burnt through a pile, the tide brought
+  driftwood, people went along the shore for it or cut peat, and were short again the next day. It kept a sixth of everybody
+  who was out at midday at a job that was never done and left nothing behind, and it was taken out. Do not bring
+  back a meter to top up. Still to do: something in its place that is different afterwards. The time it took is free,
+  the shore has nothing on it to find, and the trailer has nothing on it at the start.
 - Nothing is sent from one house to another. A scheduler used to know every bare larder, load the rover
   of whoever parked outside and mark its map, and keep count of who owed whom. It was taken out. What is
-  left at a door is still taken in there, whoever brought it (`supper.rs`, `woodpiles.rs`, `berries.rs`), and that is
+  left at a door is still taken in there, whoever brought it (`supper.rs`, `berries.rs`), and that is
   how the rover helps. Still to do: somebody who is short, or has too much, telling the people they meet and a rover
   they trust, face to face, as `news`. The driver can take it up or drive on, and puts in their own stops.
 - [`slates.rs`](../crates/tango_core/src/slates.rs) is the slate by every lived-in front door. A household that is
-  short comes out and chalks up what of (`Game::needs`), with a yellow cloth over it, and wipes it when there is
+  short of food comes out and chalks it up (`Game::needs`), with a yellow cloth over it, and wipes it when there is
   enough in. It only says so: nobody is sent, nothing is counted, and the household still sees to it itself. When what
   was asked for comes off the rover (`Item::brought`, `Game::answered`), somebody sticks that house's own sticker on it,
   one to a house, for good. To ask for something else add a `Want` and its drawing in `slate_view.rs`. A sticker is
   `assets/stickers/<house name>.png`, 128 px square with a clear edge; put another in its place to change it. Check with
-  `cargo test -p tango_core slates::`, and `short NAME wood` with `load TAG` or `berries here KG` in the harness.
+  `cargo test -p tango_core slates::`, and `short NAME` with `fish here KG` or `berries here KG` in the harness.
   Still to do: neighbours reading them and bringing what they have, and more to ask for.
 - People walk round a rover or trailer that is standing in their way (`Resident::skirt` in `people/feet.rs`).
   `notice::parked` is what counts as standing. Whoever is unloading, pushing or boarding it is let through.
@@ -407,7 +395,7 @@ before editing generated registrations.
   something, it should cost something and be filled up at a real place. A burst from a good battery could
   come back on those terms.
 - [`errand.rs`](../crates/tango_core/src/errand.rs) is one person seeing to one thing, for anywhere
-  that wants things brought to it (`woodpiles`, `supper`): when they give up, and
+  that wants things brought to it (`supper`, `siding`): when they give up, and
   what is not worth trying again. A new place like that keeps an `Errands` and picks who goes for what.
 - `cargo/kinds/plank.rs` defines `ItemKind::Plank`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
@@ -430,17 +418,13 @@ before editing generated registrations.
   Check with `cargo test -p tango_core siding::` and the `boards` example.
   Still to do: somebody to hold the other end, looking further than `HERE` for a board, asking the driver for one,
   and Chompy putting one straight up to a hole.
-- Saves before version 32 can contain garden boards tagged `rail-0` and up. Keep their item indices
-  stable. `clear_the_fences` in `game/save.rs` retires boards still nailed up and preserves loose boards,
-  boards in hand and boards used to repair the bridge. Check with `cargo test save::`.
 - There was an evening fire by the depot: a timer filled its seven seats with whoever lived nearest from
   half past four until bedtime, two more were sent for its wood, and a roof could be built over them. It was taken out.
   Still to do: a few grown-ups are out with rods until about eleven (`supper.rs`), but they seldom stand
   near enough to talk, and nobody else is out, so little news gets about. Do not bring back seats to fill. What gets somebody out of an evening
   should be something they want, from somebody or something that is there, and different for each of them.
   Nobody sits on the benches at the viewpoints either; the pose went with the fire.
-- [`flotsam.rs`](../crates/tango_core/src/flotsam.rs) replenishes burnt wood at high water.
-  Cargo and trailers stay in the water.
+- Cargo and trailers that go in the sea stay in it, and the tide brings nothing in. Only a fish swims off (`lose_the_sunk` in `fishing.rs`).
 - A load that is `Item::spans_rack` (a board) lies across the side rails, clear of the crane,
   and stacks. Chompy clears the bumper with it, levels it and swings it slowly; `sight.rs`
   says where it goes. `cargo::rides` holds it on until a knock or a steep hill. Check with
@@ -487,15 +471,9 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   road joins the two, so `World::route` between them is only the far end: check for that before sending
   anybody (`moor::same_shore`). Check with `cargo test -p tango_core sound::` and the `paddle` example.
   Still to do: the shore by the landing has room for a boat.
-- `island/moor.rs` is Hagg End, the hamlet along the Lagoon Road there: its lots, lane, green, peat bank, people and what
+- `island/moor.rs` is Hagg End, the hamlet along the Lagoon Road there: its lots, lane, green, people and what
   they own. Houses there are `Walls::Stone` under a `Roof::Turf`. Children keep to the green on their own
   shore, and visits and errands stop at the water. Check with `cargo test -p tango_core moor::`.
-- [`peat.rs`](../crates/tango_core/src/peat.rs) is what they burn. Whoever runs low cuts a load at the bank, stands
-  it out to dry and takes the driest one home. The water in a load is its mass (`wet`, `weighs`) and nothing
-  else, so a sodden one is too heavy for Chompy at arm's length and will not burn. `woodpiles.rs` takes peat and
-  driftwood alike, on either island. `parts/peat_view.rs` draws the bank, the spades and the digging, and
-  `hearth_view.rs` the stacks. Check with `cargo test -p tango_core peat`.
-  Still to do: nobody minds a wet week until the pile is gone, and nobody cuts for a neighbour.
 - `world/river.rs` is the one river, the Spill, and `island/spill.rs` is where
   it runs, with its tracks, boulders and pools. Each `Bend` has a level, a
   half width and a depth. Speed comes from the fall, and `World::current`

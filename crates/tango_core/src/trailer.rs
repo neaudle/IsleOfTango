@@ -85,9 +85,6 @@ pub struct Trailer {
     pub body: Rover,
     /// On the rover's ball, and on its cable.
     pub hitched: bool,
-    /// Somebody has had it out. Until then what is in it has not been brought
-    /// to anybody, wherever it happens to stand.
-    pub taken: bool,
     /// How far out the bar is.
     pub bar: f32,
     /// The ball may be caught: it has been away since it was let go of.
@@ -163,14 +160,14 @@ impl Trailer {
     /// Standing by itself, its bar pointing along `heading`.
     pub fn parked(world: &World, at: Vec2, heading: f32) -> Trailer {
         let body = Rover::parked(spec(), world, at, heading);
-        Trailer { body, hitched: false, taken: false, bar: OUT, ready: true, strain: 0.0, still: 0.0 }
+        Trailer { body, hitched: false, bar: OUT, ready: true, strain: 0.0, still: 0.0 }
     }
 
     /// Standing behind the rover and on its ball.
     pub fn behind(world: &World, rover: &Rover) -> Trailer {
         let back = OUT + spec().body_half.z;
         let at = (ball(rover) + rover.rot * Vec3::Z * back).xz();
-        Trailer { hitched: true, taken: true, ..Trailer::parked(world, at, rover.heading()) }
+        Trailer { hitched: true, ..Trailer::parked(world, at, rover.heading()) }
     }
 
     /// Where the bar ends.
@@ -206,7 +203,7 @@ impl Trailer {
         let near = self.cup().distance(ball) < REACH && rover.point_vel(ball).distance(self.body.vel) < GENTLY;
         // Nose to nose the bar would have to go through the rover.
         if !self.hitched && near && self.body.forward().dot(rover.forward()) > 0.3 && !rover.tipped() {
-            (self.hitched, self.taken, self.strain, self.still) = (true, true, 0.0, 0.0);
+            (self.hitched, self.strain, self.still) = (true, 0.0, 0.0);
             self.body.stir();
         }
         self.hitched

@@ -15,12 +15,12 @@
 //!
 //! With nobody looking, it never happened.
 
+use crate::errand::idle;
 use crate::game::{DUSK, Game, sun_height};
 use crate::hearing::hidden;
 use crate::people::news::{self, Deed};
 use crate::people::{Act, Doing, Resident, Spot, heading_to};
 use crate::rover::{Rover, STEP};
-use crate::woodpiles::idle;
 use crate::world::World;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 

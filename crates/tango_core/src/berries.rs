@@ -18,13 +18,12 @@
 
 use crate::cargo::{self, Item, ItemKind};
 use crate::chompy::Task;
-use crate::errand::{Errand, Errands};
+use crate::errand::{Errand, Errands, idle};
 use crate::game::drays::DRIVEN;
 use crate::game::{DAY, Game, TIME_RATE};
 use crate::people::{Act, Doing, Put, Resident, Spot, heading_to};
 use crate::rover::{GRAVITY, STEP};
 use crate::supper::Kitchen;
-use crate::woodpiles::idle;
 use crate::world::{Look, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use std::sync::Arc;
@@ -368,7 +367,7 @@ impl Game {
         all.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (_, k, basket) in all {
             let Some(thicket) = self.worth_going(kitchens[k].house, kitchens[k].door, thickets) else { continue };
-            let Some(who) = self.spare_hands(&self.berries.errands, kitchens[k].house, false, |p| !p.outdoors() && idle(p)) else { continue };
+            let Some(who) = self.spare_hands(&self.berries.errands, kitchens[k].house, |p| !p.outdoors() && idle(p)) else { continue };
             self.go_picking(who, basket, thicket);
             return;
         }
@@ -700,7 +699,7 @@ impl Game {
                 continue;
             }
             if let Some(k) = by_door(at) {
-                if let Some(who) = self.spare_hands(&errands, kitchens[k].house, false, |p| !p.sheltering || aboard) {
+                if let Some(who) = self.spare_hands(&errands, kitchens[k].house, |p| !p.sheltering || aboard) {
                     errands.all.push(Errand::new(who, b.item, kitchens[k].into, true));
                 }
             } else if b.left.is_some_and(|t| self.clock - t > GULLS) && self.rover.pos.xz().distance(at) > 30.0 {

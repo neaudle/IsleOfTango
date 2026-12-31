@@ -46,9 +46,6 @@ pub struct Game<W = Arc<World>> {
     /// How far the rover has flown, and what people made of it.
     #[serde(default)]
     pub leaps: crate::leaps::Leaps,
-    /// What the sea has.
-    #[serde(default)]
-    pub flotsam: crate::flotsam::Flotsam,
     pub tracks: tracks::Tracks,
     pub umbrellas: crate::people::brolly::Umbrellas,
     /// Houses with a fire in (`fires.rs`).
@@ -83,14 +80,6 @@ pub struct Game<W = Arc<World>> {
     /// The boards that are off the houses, and who is putting them back.
     #[serde(default)]
     pub siding: crate::siding::Siding,
-    /// The firewood by the houses.
-    pub woodpiles: crate::woodpiles::Woodpiles,
-    /// Who is down on the shore looking for more.
-    #[serde(default)]
-    pub gleaning: crate::gleaning::Gleaning,
-    /// Who is out on the moss, cutting peat.
-    #[serde(default)]
-    pub peats: crate::peat::Peats,
     /// What there is to eat, and who is out fishing for more.
     #[serde(default)]
     pub supper: crate::supper::Supper,
@@ -136,7 +125,6 @@ impl Game {
             kickabouts: crate::people::kickabout::Kickabouts::new(&world),
             otters: crate::otters::Otters::new(&world),
             leaps: Default::default(),
-            flotsam: crate::flotsam::Flotsam::new(&world, &items, clock),
             tracks: tracks::Tracks::new(),
             umbrellas: crate::people::brolly::Umbrellas::new(&world, &people),
             lit: Default::default(),
@@ -147,9 +135,6 @@ impl Game {
             works_timer: 0.0,
             lamplight: Vec::new(),
             siding: crate::siding::Siding::new(&world, &people),
-            woodpiles: crate::woodpiles::Woodpiles::new(&world, &people),
-            gleaning: Default::default(),
-            peats: Default::default(),
             supper: crate::supper::Supper::new(&world, &people),
             berries: Default::default(),
             slates: Default::default(),
@@ -217,11 +202,6 @@ impl Game {
     pub fn on_trailer(&self, item: usize) -> bool {
         let it = &self.items[item];
         !it.carried && self.trailer.as_ref().is_some_and(|t| t.holds(it.pos))
-    }
-
-    /// Is this put by on the trailer, for whoever first takes that out?
-    pub(crate) fn put_by(&self, item: usize) -> bool {
-        self.trailer.as_ref().is_some_and(|t| !t.taken) && self.on_trailer(item)
     }
 
     /// Let the trailer go, or take hold of it if it is close behind. True if

@@ -19,7 +19,6 @@ fn plenty(hour: f64) -> Game {
     let mut game = new_game();
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = (3.0 * 24.0 + hour) * 3600.0;
-    game.woodpiles.piles.iter_mut().for_each(|p| p.wood = 4.0);
     let eats: Vec<f32> = game.supper.kitchens.iter().map(|k| k.eats).collect();
     game.supper.larders = eats.into_iter().map(|kg| kg * 2.0).collect();
     game.slates.asks.clear();
@@ -32,9 +31,13 @@ fn house_of(game: &Game, name: &str) -> usize {
     game.people.iter().find(|p| p.name == name).unwrap().house.unwrap()
 }
 
-fn wood(game: &mut Game, house: usize, left: f32) {
-    let k = game.woodpiles.yards.iter().position(|y| y.house == house).unwrap();
-    game.woodpiles.piles[k].wood = left;
+fn larder(game: &Game, house: usize) -> f32 {
+    game.supper.larders[game.supper.kitchens.iter().position(|k| k.house == house).unwrap()]
+}
+
+fn stock(game: &mut Game, house: usize, kg: f32) {
+    let k = game.supper.kitchens.iter().position(|k| k.house == house).unwrap();
+    game.supper.larders[k] = kg;
 }
 
 fn until(game: &mut Game, most: f32, what: &str, so: impl Fn(&Game) -> bool) {
@@ -51,15 +54,16 @@ fn until(game: &mut Game, most: f32, what: &str, so: impl Fn(&Game) -> bool) {
 }
 
 /// In the street before that house, with this on the rack.
-fn deliver(game: &mut Game, house: usize, kind: ItemKind) -> usize {
+/// A fish on the rack, by the door.
+fn deliver(game: &mut Game, house: usize) {
     let ob = game.world.obstacles[house];
     let door = game.slates.of(house).map(|_| tango_core::homes::doorstep(&ob)).unwrap();
     let out = (door - ob.centre.xz()).normalize();
     game.place_rover(door + out * 4.0, out.perp().x.atan2(-out.perp().y));
-    let i = (0..game.items.len()).find(|&i| game.items[i].kind == kind && !game.items[i].carried).unwrap();
+    let i = (0..game.items.len()).find(|&i| game.items[i].kind == ItemKind::Fish).unwrap();
+    game.items[i].carried = false;
     let (at, rot) = (on_rack(&game.rover, game.items[i].half), game.rover.rot);
     game.items[i].stand(at, rot);
-    i
 }
 
 #[test]
@@ -70,11 +74,11 @@ fn a_household_running_short_chalks_it_up_and_wipes_it_when_there_is_some() {
         game.tick(&Controls::default(), 0.05);
     }
     assert!(game.slates.asks.is_empty(), "asked for with plenty in: {:?}", game.slates.asks);
-    wood(&mut game, house, 0.1);
+    stock(&mut game, house, 0.05);
     until(&mut game, 60.0, "out with the chalk", |g| g.people.iter().any(|p| p.house == Some(house) && p.act() == Some(Act::Chalk)));
     assert!(!game.slates.asks.contains_key(&house), "chalked up before anybody had touched it");
-    until(&mut game, 20.0, "chalked up", |g| g.slates.asks.get(&house) == Some(&Want::Wood));
-    wood(&mut game, house, 3.0);
+    until(&mut game, 20.0, "chalked up", |g| g.slates.asks.get(&house) == Some(&Want::Food));
+    stock(&mut game, house, 6.0);
     until(&mut game, 60.0, "wiped", |g| !g.slates.asks.contains_key(&house));
     until(&mut game, 60.0, "in again", |g| !g.people.iter().any(|p| p.drawn.is_some_and(|s| s.act == Act::Chalk)));
     assert!(game.slates.stuck.is_empty(), "a sticker, and the rover nowhere near");
@@ -84,18 +88,18 @@ fn a_household_running_short_chalks_it_up_and_wipes_it_when_there_is_some() {
 fn whoever_brings_what_was_asked_for_gets_that_houses_sticker_once() {
     let mut game = plenty(12.0);
     let house = house_of(&game, "Orla");
-    wood(&mut game, house, 0.0);
-    game.slates.asks.insert(house, Want::Wood);
-    deliver(&mut game, house, ItemKind::Driftwood);
+    stock(&mut game, house, 0.0);
+    game.slates.asks.insert(house, Want::Food);
+    deliver(&mut game, house);
     until(&mut game, 120.0, "stuck on", |g| !g.slates.stuck.is_empty());
     assert_eq!(game.slates.stuck[0].house, house);
     // It is on the rover for good, and nobody is owed another.
     let mut game = resume(&snapshot(&game).unwrap()).unwrap();
     assert_eq!(game.slates.stuck[0].house, house);
-    wood(&mut game, house, 0.0);
-    game.slates.asks.insert(house, Want::Wood);
-    deliver(&mut game, house, ItemKind::Driftwood);
-    until(&mut game, 120.0, "taken in", |g| g.woodpiles.left(house).unwrap() > 0.8);
+    stock(&mut game, house, 0.0);
+    game.slates.asks.insert(house, Want::Food);
+    deliver(&mut game, house);
+    until(&mut game, 120.0, "taken in", |g| larder(g, house) > 0.8);
     for _ in 0..600 {
         game.tick(&Controls::default(), 0.05);
     }
@@ -106,8 +110,9 @@ fn whoever_brings_what_was_asked_for_gets_that_houses_sticker_once() {
 fn a_load_nobody_asked_for_is_only_thanked_for() {
     let mut game = plenty(12.0);
     let house = house_of(&game, "Orla");
-    deliver(&mut game, house, ItemKind::Driftwood);
-    until(&mut game, 120.0, "taken in", |g| g.woodpiles.left(house).unwrap() > 4.5);
+    let had = larder(&game, house);
+    deliver(&mut game, house);
+    until(&mut game, 120.0, "taken in", |g| larder(g, house) > had + 1.0);
     for _ in 0..600 {
         game.tick(&Controls::default(), 0.05);
     }
@@ -119,9 +124,9 @@ fn a_load_nobody_asked_for_is_only_thanked_for() {
 fn a_sticker_keeps_until_the_rover_is_back() {
     let mut game = plenty(12.0);
     let house = house_of(&game, "Orla");
-    wood(&mut game, house, 0.0);
-    game.slates.asks.insert(house, Want::Wood);
-    deliver(&mut game, house, ItemKind::Driftwood);
+    stock(&mut game, house, 0.0);
+    game.slates.asks.insert(house, Want::Food);
+    deliver(&mut game, house);
     until(&mut game, 120.0, "on the way out to it", |g| g.people.iter().any(|p| p.drawn.is_some_and(|s| s.act == Act::Stick)));
     let here = game.rover.pos.xz();
     game.place_rover(tango_core::island::START, tango_core::island::START_HEADING);

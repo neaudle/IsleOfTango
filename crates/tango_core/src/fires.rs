@@ -2,8 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Which houses have a fire in the stove: what is by the wall for it is in
-//! `woodpiles.rs`. A house with no woodpile burns something else.
+//! Which houses have a fire in the stove. What they burn is their own affair.
 
 use crate::game::Game;
 use crate::homes;
@@ -24,13 +23,13 @@ pub fn flue(world: &World, house: usize) -> Vec3 {
 
 impl Game {
     /// See which houses have a fire in: somebody home, at an hour or in
-    /// weather that wants one, and something to burn.
+    /// weather that wants one.
     pub(crate) fn see_fires(&mut self) {
         let minute = self.minute_of_day();
         let hour = MORNING.contains(&minute) || DUSK.contains(&minute);
         let day = (MORNING.start..DUSK.end).contains(&minute);
         let wet = |house: usize| self.sky_at(self.world.obstacles[house].centre.xz()).rain > crate::weather::SHELTER;
         let homes = self.people.iter().filter(|p| p.doing == Doing::Indoors && p.guest.is_none()).filter_map(|p| p.house);
-        self.lit = homes.filter(|&h| (hour || day && wet(h)) && !self.woodpiles.cold(h)).collect();
+        self.lit = homes.filter(|&h| hour || day && wet(h)).collect();
     }
 }

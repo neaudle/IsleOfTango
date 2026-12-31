@@ -222,12 +222,11 @@ fn a_stray_left_on_a_step_is_taken_in_and_stays_there() {
 #[test]
 fn one_left_at_a_neighbours_is_theirs_to_go_out_with() {
     let mut game = day(18.0, rain(2.0));
-    // One whose own stove is out, and a fire to sit by in a house without one.
-    let heats = |k: &usize| game.woodpiles.left(game.umbrellas.all[*k].house).is_some();
-    let (p, c) = owner(&game, (0..TAGS.len()).find(heats).unwrap());
+    // One with nothing in at home, and a fire to sit by in a house without one.
+    let (p, c) = owner(&game, 0);
     let house = game.people[p].house.unwrap();
-    let yard = game.woodpiles.yards.iter().position(|y| y.house == house).unwrap();
-    game.woodpiles.piles[yard].wood = 0.0;
+    let kitchen = game.supper.kitchens.iter().position(|k| k.house == house).unwrap();
+    game.supper.larders[kitchen] = 0.0;
     game.tick(&IDLE, 1.0 / 60.0);
     game.look_up();
     let bare = game.lit.iter().copied().find(|h| game.umbrellas.all.iter().all(|u| u.house != *h)).unwrap();

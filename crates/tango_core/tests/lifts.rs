@@ -95,7 +95,7 @@ fn nobody_gets_on_a_full_trailer_or_one_that_will_not_stop() {
     let who = island::MARO;
     let (mut game, _) = pulled_up(who);
     let bed = game.trailer.as_ref().unwrap().body.clone();
-    game.items.push(Item::at(ItemKind::Driftwood, tango_core::cargo::rack_centre(&bed) + bed.rot * tango_core::glam::Vec3::Y * 0.06, bed.rot));
+    game.items.push(Item::at(ItemKind::Plank, tango_core::cargo::rack_centre(&bed) + bed.rot * tango_core::glam::Vec3::Y * 0.06, bed.rot));
     assert!(!climbs_on(&mut game, who));
 
     let (mut game, _) = pulled_up(who);

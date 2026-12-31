@@ -13,7 +13,6 @@ cargo run -p tango_core --example airtime -- 3
 cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example lapse -- 8
 cargo run --release -p tango_core --example drays -- 5 8
-cargo run --release -p tango_core --example wood -- 3
 cargo run --release -p tango_core --example boards -- 1
 cargo run --release -p tango_core --example crowd -- 15.4 2
 cargo run --release -p tango_core --example angling -- 7 18
@@ -37,10 +36,6 @@ several places. Run it before and after adding anything to the simulation.
 `lapse HOURS` runs the island on with the rover parked, and prints how long the island hours
 take and a fingerprint of how it all ended. A change meant only to make things faster must
 leave the fingerprint as it was.
-`wood DAYS` runs the island on with the rover parked and prints how much firewood is by the
-houses, on the shore and at sea. A few houses run out of an evening and nearly all are stocked
-again by the next afternoon. It also says who told whom where there was some, who came home
-without and why. Run it after changing how much is burnt or washed in, or what people know.
 `crowd FROM HOURS` prints how long people were inside one another and doing what, and how many were knocked off balance or
 down by it. A second or so in two hours is usual, with ten or fifteen stumbles and a few falls at most. Run it after changing how people
 walk, play or give way.
@@ -208,24 +203,18 @@ commands below are shown in individual code spans.
   journey where it is going, how much road there is and what is holding it up. Whoever is on one has it
   under `doing` as `Riding`. Left alone, somebody takes one within a few island hours of most mornings.
   To see it at once: `at 2142 3226 0`, `stroll Maro 2`, wait ten seconds and then `cinema Maro`.
-- `wood NAME LENGTHS` puts that many lengths (0 to 6) on the woodpile of the house somebody lives in,
-  and says where it and the door are. The `cold` report lists who has none, and whose fire they
-  are sat at instead. `wood none` has the sea take all there is on the shore until the next high water.
-  The `gleaning` report lists who is out looking for some, where, and whether they know of any there.
-  Over the sound it is peat: `wood Haldis 0` has her out cutting by day, and the `peats` report lists every load, how wet
-  it is and who is at the bank. `bring peat-a` is a dry one for Chompy and `bring peat-i` a wet one.
 - `fish NAME` empties somebody's larder and stands them at the nearest water with a rod. Once the float is out,
   `fish NAME bite` has something take it. `watch NAME 7 150` first shows the fight from behind.
   `fish here KG` lays a fish of that size by the rover's nose. By a door, whoever lives there comes out for it.
-  The `supper` report lists the bare larders, how well they are biting and everybody with a rod.
+  The `supper` report lists who has a bare larder and whose house they are in for it, how well they are biting and everybody with a rod.
 - `berries NAME [KG]` has somebody, and a child of theirs who is in, at the thicket nearest their door with a basket that has
   that much in it (3.6 is heaped). It refuses anybody who has something else on. Park within 12 m before it is full and they put it on the rack.
   `berries here KG` puts a basket on the rack. After that, `keys W 1.8 W D 0.7` leaves a trail of them, and `at` somebody's gate has it taken in
   if the basket is put on again there. The `berries` report lists the trips, the baskets, the nearest thicket and how much has been spilt.
 - `outside NAME` parks the rover in front of the house somebody lives in. `fish here 2` after it is a delivery.
-- `short NAME wood` or `short NAME food` leaves that house with none and has it chalked up by the door, and `load TAG`
-  puts a loose thing on the rack. `short Orla wood`, `outside Orla`, `load drift-a` and half a minute's wait is a
-  sticker on the rover. With `wood Orla 0` they come out and do the chalking themselves.
+- `short NAME` leaves that house with nothing to eat and has it chalked up by the door, and `load TAG`
+  puts a loose thing on the rack. `short Orla`, `outside Orla`, `fish here 3` and half a minute's wait is a
+  sticker on the rover.
   `stickers N` puts the first N houses' on at once. The `slates` report has what is
   asked for and where, who is out at a slate or at the rover, and whose stickers there are.
 - `board NAME` takes a board off the house somebody lives in and parks facing the hole. `board NAME 9` drives at the wall

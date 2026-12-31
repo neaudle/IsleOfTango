@@ -197,24 +197,6 @@ fn turning_round_beside_a_bank_does_not_put_it_over() {
     assert!(game.people[who].driving() && game.drays[0].body.pos.xz().distance(at) > 60.0);
 }
 
-/// With no drays in it, as it was saved before there were any.
-#[test]
-fn an_island_from_before_the_drays_has_them() {
-    let mut game = super::new_game();
-    game.drays.clear();
-    let saved = snapshot(&game).unwrap();
-    let body = saved.splitn(3, '\n').nth(2).unwrap();
-    assert!(body.contains("drays:[],"));
-    let body = body.replace("drays:[],", "");
-    let old = format!("Tango island 28\n{:08x}\n{body}", crc32fast::hash(body.as_bytes()));
-    let mut again = resume(&old).unwrap();
-    assert_eq!(again.drays.len(), island::STANDS.len());
-    run(&mut again, 0.5);
-    for d in &again.drays {
-        assert!(d.free() && again.world.dry(d.body.pos.x, d.body.pos.z), "{:?}", d.body.pos);
-    }
-}
-
 #[test]
 fn one_on_its_back_is_no_use_and_is_fetched_home_unseen() {
     let (mut game, who, way) = a_long_way_from_home();

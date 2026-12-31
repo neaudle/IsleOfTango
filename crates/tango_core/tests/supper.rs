@@ -20,7 +20,6 @@ fn at_hour(hour: f64) -> Game {
     game.place_rover(Vec2::new(2300.0, 2300.0), 0.0);
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = (3.0 * 24.0 + hour) * 3600.0;
-    game.woodpiles.piles.iter_mut().for_each(|p| p.wood = 4.0);
     let full: Vec<f32> = game.supper.kitchens.iter().map(|k| k.eats * 2.0).collect();
     game.supper.larders = full;
     game.gather();
@@ -175,7 +174,7 @@ fn a_fish_dropped_in_the_sea_is_another_to_catch() {
     let i = load(&mut game, 3.0);
     game.items[i].stand(tango_core::glam::Vec3::new(2700.0, -4.0, 2600.0), Default::default());
     until(&mut game, 20.0, "gone", |g| g.items[i].pos.y < -20.0);
-    assert!(!game.flotsam.has(i), "it would wash up on the beach");
+    assert!(game.items[i].carried);
 }
 
 /// The size of one follows from its weight, and Chompy can manage a middling one.

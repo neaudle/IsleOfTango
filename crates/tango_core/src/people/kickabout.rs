@@ -435,7 +435,7 @@ impl crate::game::Game {
         let hour = self.minute_of_day() / 60.0;
         let day = OUT.contains(&(hour as f64)) && self.light() > crate::game::DUSK;
         for m in &self.kickabouts.all {
-            let Some(b) = m.ball.filter(|&b| !self.flotsam.has(b)) else { continue };
+            let Some(b) = m.ball else { continue };
             let held = self.people.iter().any(|p| p.carrying == Some(b));
             let spot = m.pitch.centre;
             let it = &mut self.items[b];

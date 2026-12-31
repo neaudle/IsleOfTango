@@ -1,4 +1,4 @@
-use tango_core::glam::{Vec2, Vec3Swizzles};
+use tango_core::glam::Vec3Swizzles;
 use tango_core::world::World;
 
 fn main() {
@@ -12,5 +12,4 @@ fn main() {
             }
         }
     }
-    println!("{:?}", w.plots.trodden(Vec2::new(2829.0, 3672.0)));
 }
