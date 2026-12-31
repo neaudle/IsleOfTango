@@ -52,6 +52,11 @@ pub fn comes_and_goes(play: &Play) -> Drawn {
     Some((what, ink))
 }
 
+/// From far off the village's own name stands for what is in it.
+pub(super) fn ring_limit(at: Vec2) -> f32 {
+    if at.distance(tango_core::island::village().1) < 230.0 { 0.82 } else { 7.0 }
+}
+
 /// The names that have been learned, and a ring for every other place.
 pub fn written(play: &Play) -> Drawn {
     let (world, atlas) = (&play.game.world, &play.game.atlas);
@@ -59,9 +64,7 @@ pub fn written(play: &Play) -> Drawn {
     let mut ink = Ink::default();
     for place in &world.places {
         let on = On::Over(on_the_map(world, place.pos));
-        // From far off the village's own name stands for what is in it.
-        let inside = place.pos.distance(tango_core::island::village().1) < 230.0;
-        let shows = [0.0, if inside { 0.82 } else { 7.0 }];
+        let shows = [0.0, ring_limit(place.pos)];
         let known = atlas.knows(place.name);
         let rgb = if !known { EARTH } else if world.height(place.pos.x, place.pos.y) < 6.0 { WATER } else { INK };
         let ring: Vec<Vec2> = (0..=12).map(|k| Vec2::from_angle(k as f32 * std::f32::consts::TAU / 12.0) * 4.4).collect();

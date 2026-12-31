@@ -13,6 +13,8 @@ mod margin;
 mod sheet;
 mod view;
 
+#[cfg(test)]
+pub use sheet::on_the_map;
 pub use view::{Chart, Hands, hands};
 
 use crate::{CamMode, Island, MainCam, Play, Stage, harness};
@@ -123,7 +125,6 @@ fn show(
     mut main: Single<&mut Camera, (With<MainCam>, Without<Eye>)>,
 ) {
     let play = &mut *play;
-    let dt = play.fixed_dt.unwrap_or(play.frame_dt).min(0.1);
     let (mut camera, mut at, mut lens) = eye.into_inner();
     let open = play.chart.open;
     let corner = play.chart.in_the_corner(play.cam, play.shot.is_some());
@@ -149,7 +150,6 @@ fn show(
     if was != viewport.as_ref().map(|v| (v.physical_position, v.physical_size)) {
         camera.viewport = viewport;
     }
-    play.chart.settle(dt);
     let pose = if open { play.chart.now() } else { play.chart.corner(&play.game.world, play.game.shown_rover().0.xz()) };
     *at = pose.eye();
     if let Projection::Perspective(lens) = &mut *lens {

@@ -138,7 +138,11 @@ pub fn plugin(app: &mut App) {
 
 pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     let dt = play.fixed_dt.unwrap_or(play.frame_dt);
-    if play.paused || play.waiting || play.chart.open {
+    if play.chart.open {
+        play.chart.settle(dt.min(0.1));
+        return;
+    }
+    if play.paused || play.waiting {
         return;
     }
     if !crate::hurry::run(&mut play, dt) {

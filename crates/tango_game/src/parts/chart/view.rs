@@ -138,7 +138,7 @@ impl Chart {
         let size = (hi - lo) * 1.5;
         self.look_at(&game.world, (lo + hi) * 0.5, self.to.span.max(size.y).max(size.x / self.aspect()));
         // It comes in from a little further off.
-        self.now = Pose { span: self.to.span * 1.3, ..self.to };
+        self.now = Pose { span: (self.to.span * 1.3).min(WIDEST), ..self.to };
     }
 
     pub fn put_away(&mut self) {
@@ -166,21 +166,37 @@ impl Chart {
 
     /// Where on the land the pointer is.
     fn pointed(&self, world: &World) -> Vec2 {
-        self.to.under(world, self.pointer.unwrap_or_default(), self.aspect())
+        self.now.under(world, self.pointer.unwrap_or_default(), self.aspect())
     }
 
     /// Pencil a stop in where the player points, or rub out the one there.
     fn mark(&self, game: &mut Game) {
-        let at = self.pointed(&game.world);
-        let close = NEAR * self.to.metres();
-        let near = |p: &Vec2| p.distance(at) < close;
+        // Crosses are drawn above the relief at a fixed pixel size. Pick
+        // the closest one on screen, even on a steep or foreshortened hill.
+        let eye = self.now.eye();
+        let half = 450.0;
+        let pointer = self.pointer.unwrap_or_default() * Vec2::new(self.aspect(), 1.0) * half;
+        let focal = half / (FOV * 0.5).tan();
+        let distance = |p| {
+            let local = eye.rotation.inverse() * (super::sheet::on_the_map(&game.world, p) - eye.translation);
+            if local.z >= 0.0 {
+                return f32::INFINITY;
+            }
+            (local.truncate() * (focal / -local.z)).distance(pointer)
+        };
         let stops = &mut game.atlas.stops;
-        if let Some(k) = stops.iter().position(near) {
+        let nearest = stops.iter().enumerate().map(|(i, &p)| (i, distance(p))).min_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((k, _)) = nearest.filter(|&(_, d)| d < NEAR) {
             stops.remove(k);
         } else if stops.len() < STOPS {
-            // Close to a place, that is what is meant.
-            let on = game.world.places.iter().map(|p| p.pos).filter(near).min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)));
-            game.atlas.stops.push(on.unwrap_or(at).clamp(Vec2::ZERO, Vec2::new(WORLD_W, WORLD_D)));
+            // Only snap to rings that are on the sheet at this scale.
+            let on = game.world.places.iter().map(|p| p.pos)
+                .filter(|&p| self.now.metres() < super::margin::ring_limit(p))
+                .map(|p| (p, distance(p)))
+                .filter(|&(_, d)| d < NEAR)
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            let at = on.map_or_else(|| self.pointed(&game.world), |(p, _)| p);
+            stops.push(at.clamp(Vec2::ZERO, Vec2::new(WORLD_W, WORLD_D)));
         }
     }
 
@@ -221,7 +237,7 @@ pub fn hands(play: &mut Play, h: Hands) {
     let button = [Act::Nearer, Act::Further, Act::Mark].into_iter().any(|act| on.pad_down(act));
     if stick != Vec2::ZERO || on.pad.look() != Vec2::ZERO || button {
         (chart.by_pad, chart.pointer) = (true, None);
-    } else if h.turn != Vec2::ZERO || on.mouse.get_pressed().next().is_some() {
+    } else if h.turn != Vec2::ZERO || h.scroll != 0.0 || on.mouse.get_pressed().next().is_some() {
         (chart.by_pad, chart.pointer) = (false, h.cursor);
     } else if keyed != Vec2::ZERO {
         chart.by_pad = false;
@@ -234,7 +250,11 @@ pub fn hands(play: &mut Play, h: Hands) {
     // Closer and further, about whatever is pointed at.
     let closer = h.scroll * 0.16 + on.axis(Act::Nearer, Act::Further) * 1.7 * h.dt;
     if closer != 0.0 {
-        let was = chart.pointed(&world);
+        let was = if h.scroll != 0.0 {
+            chart.pointed(&world)
+        } else {
+            chart.to.under(&world, chart.pointer.unwrap_or_default(), chart.aspect())
+        };
         chart.to.span = (chart.to.span * (-closer).exp()).clamp(CLOSEST, WIDEST);
         chart.pin(&world, was, chart.pointer.unwrap_or_default());
     }
@@ -253,6 +273,9 @@ pub fn hands(play: &mut Play, h: Hands) {
     // Drag it, or click to pencil a stop in.
     let glass = chart.pointer.unwrap_or_default();
     if on.mouse.just_pressed(MouseButton::Left) {
+        // Catch the sheet where it is on press. It must not slide out
+        // from under a click while we wait to distinguish it from a drag.
+        chart.to = chart.now;
         chart.held = Some((chart.pointed(&world), glass, false));
     }
     let mut click = on.tapped(Act::Mark);
@@ -270,7 +293,9 @@ pub fn hands(play: &mut Play, h: Hands) {
             click |= !dragged;
         }
     }
-    chart.keep_to_the_land(&world);
+    if chart.held.is_none() || chart.to.centre != chart.now.centre {
+        chart.keep_to_the_land(&world);
+    }
     if click {
         chart.mark(game);
     }
@@ -291,6 +316,7 @@ mod tests {
         let mut chart = Chart::default();
         for (at, span) in [(Vec2::new(2600.0, 2400.0), 300.0), (Vec2::new(2300.0, 1500.0), 1200.0), (Vec2::new(2643.0, 2560.0), 120.0)] {
             chart.look_at(world, at, span);
+            chart.settle(2.0);
             let hit = chart.pointed(world);
             assert!(hit.distance(at) < span * 0.01, "{hit} and not {at}");
         }
@@ -310,10 +336,12 @@ mod tests {
         let mut buttons = ButtonInput::default();
         for (middle, span) in [(Vec2::new(2600.0, 2400.0), 500.0), (Vec2::new(2450.0, 1500.0), 1400.0)] {
             play.chart.look_at(&world, middle, span);
+            play.chart.settle(2.0);
             let (from, to) = (Vec2::new(0.3, -0.25), Vec2::new(-0.2, 0.2));
             mouse(&mut play, &buttons, 0.0, from);
             let spot = play.chart.pointed(&world);
             mouse(&mut play, &buttons, 2.0, from);
+            play.chart.settle(2.0);
             let off = play.chart.pointed(&world).distance(spot);
             assert!(play.chart.to.span < span * 0.8 && off < span * 0.02, "zoomed, it is {off} m off");
             buttons.press(MouseButton::Left);
@@ -330,6 +358,41 @@ mod tests {
     }
 
     #[test]
+    fn catching_the_map_mid_zoom_marks_the_visible_spot() {
+        let mut play = Play::fresh();
+        play.chart.unfold(&play.game);
+        let mut buttons = ButtonInput::default();
+        let at = Vec2::new(0.37, -0.26);
+        mouse(&mut play, &buttons, 6.0, at);
+        play.chart.settle(0.04);
+        let spot = play.chart.pointed(&play.game.world);
+        buttons.press(MouseButton::Left);
+        mouse(&mut play, &buttons, 0.0, at);
+        play.chart.settle(0.1);
+        buttons.release(MouseButton::Left);
+        buttons.clear_just_pressed(MouseButton::Left);
+        mouse(&mut play, &buttons, 0.0, at);
+        let error = play.game.atlas.stops[0].distance(spot);
+        assert!(error < 1.0, "click missed by {error} m");
+    }
+
+    #[test]
+    fn rubbing_out_a_cluster_takes_the_cross_under_the_pointer_first() {
+        let mut play = Play::fresh();
+        let (game, chart) = (&mut play.game, &mut play.chart);
+        let centre = island::village().1 + Vec2::X * 8.0;
+        chart.look_at(&game.world, centre, 1800.0);
+        chart.settle(2.0);
+        // Individual rings are hidden at this scale.
+        chart.mark(game);
+        assert!(game.atlas.stops[0].distance(centre) < 1.0);
+        let beside = centre + Vec2::X * 18.0;
+        game.atlas.stops.insert(0, beside);
+        chart.mark(game);
+        assert_eq!(game.atlas.stops, [beside]);
+    }
+
+    #[test]
     fn a_stop_goes_in_and_comes_out_where_it_is_pointed() {
         let mut play = Play::fresh();
         let world = play.game.world.clone();
@@ -337,6 +400,7 @@ mod tests {
         // Close to a place it is the place that is meant.
         let top = world.places[world.place_named(island::SHOULDER).unwrap()].pos;
         chart.look_at(&world, top + 3.0, 300.0);
+        chart.settle(2.0);
         chart.mark(game);
         assert_eq!(game.atlas.stops, [top]);
         chart.mark(game);

@@ -1076,7 +1076,12 @@ mod tests {
         let mut across = Raw::default();
         across.left.x = 1.0;
         press(&mut app, across, 20);
+        let eye = play(&app).chart.now().eye();
         press(&mut app, button(Btn::A), 1);
+        let at = play(&app).game.atlas.stops[0];
+        let point = chart::on_the_map(&play(&app).game.world, at);
+        let error = (eye.rotation.inverse() * (point - eye.translation)).truncate().length();
+        assert!(error < 1.0, "stop missed the line of sight by {error} m");
         assert!(play(&app).chart.by_pad && play(&app).game.atlas.stops.len() == 1);
         press(&mut app, button(Btn::B), 1);
         frames(&mut app, 3);
