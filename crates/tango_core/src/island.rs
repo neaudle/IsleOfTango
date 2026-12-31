@@ -27,6 +27,7 @@
 //! A wall of rock goes right across its moors, with small lakes on either side (`stitch`).
 
 mod brambles;
+mod bridle;
 pub mod fling;
 mod gannet;
 mod growth;
@@ -198,6 +199,7 @@ pub fn layout() -> Layout {
     teacups::connect(&mut layout);
     sleeve::connect(&mut layout);
     mantel::connect(&mut layout);
+    bridle::connect(&mut layout);
     layout
 }
 
@@ -680,6 +682,7 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2822.0, 1535.0, &[pocket::POCKET, KETTLE_LAKE, "Saltgrass Depot"]),
         (2690.0, 1858.0, &[pocket::POCKET, KETTLE_LAKE, WIND_GAP]),
         (2826.0, 802.0, &[pocket::POCKET, lee::SLIP, FARSIDE]),
+        (2726.0, 735.0, &[bridle::LAKE, lee::SLIP, FARSIDE]),
         (2954.0, 906.0, &[whaleback::COVE, WIND_GAP]),
         // Both ends of the Hush Road, and where the Stile Track comes down to it.
         (3082.0, 2793.0, &[HUSH, "Saltgrass Depot", nab::GUT]),
