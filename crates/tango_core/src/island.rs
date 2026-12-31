@@ -104,7 +104,7 @@ impl Find {
 /// The tyres lie by the road. The motor is on top of the island, at the end
 /// of snow that wants those tyres: `feel way` with points along the rim says
 /// which parts arrive (see `kettle`). The sombrero is just a long way off.
-const FINDS: [Find; 9] = [
+const FINDS: [Find; 11] = [
     Find { kind: ItemKind::HardHat, tag: "hard-hat", at: Vec2::new(2592.6, 2369.6), yaw: 0.6, pennant: false },
     Find { kind: ItemKind::BushTyres, tag: "bush-tyres", at: Vec2::new(2941.6, 2276.8), yaw: 0.4, pennant: true },
     Find { kind: ItemKind::LongSprings, tag: "long-springs", at: Vec2::new(2904.5, 2556.0), yaw: 1.2, pennant: true },
@@ -113,9 +113,11 @@ const FINDS: [Find; 9] = [
     Find { kind: ItemKind::Clockwork, tag: "wind-up-motor", at: Vec2::new(2690.0, 2506.0), yaw: 0.5, pennant: true },
     Find { kind: ItemKind::Sombrero, tag: "sombrero", at: Vec2::new(2998.0, 911.0), yaw: 0.0, pennant: true },
     // At the far end of the longest road there is, with nobody within earshot.
-    Find { kind: ItemKind::PulseJets, tag: "pulse-jets", at: west::JETS_AT, yaw: 0.35, pennant: true },
+    Find { kind: ItemKind::PulseJet, tag: "jet-a", at: west::JETS_AT, yaw: 0.35, pennant: true },
+    Find { kind: ItemKind::PulseJet, tag: "jet-b", at: Vec2::new(west::JETS_AT.x + 0.85, west::JETS_AT.y + 0.5), yaw: 0.6, pennant: false },
     // Over the Gut, and what they are for: the rock that shows from there.
-    Find { kind: ItemKind::Floats, tag: "floats", at: nab::FLOATS_AT, yaw: 0.5, pennant: false },
+    Find { kind: ItemKind::Float, tag: "float-a", at: nab::FLOATS_AT, yaw: 0.5, pennant: false },
+    Find { kind: ItemKind::Float, tag: "float-b", at: Vec2::new(nab::FLOATS_AT.x + 0.35, nab::FLOATS_AT.y + 0.12), yaw: 0.35, pennant: false },
     Find { kind: ItemKind::CaptainsCap, tag: "captains-cap", at: nab::BUTTON_AT, yaw: 0.9, pennant: true },
 ];
 

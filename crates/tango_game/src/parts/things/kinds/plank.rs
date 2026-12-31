@@ -49,7 +49,7 @@ fn coats(play: Res<crate::Play>, mut faces: Query<(&mut Coat, &MeshMaterial3d<St
     for (mut face, material) in &mut faces {
         let Some(item) = play.game.items.get(face.0).filter(|it| !is_spare(it)) else { continue };
         let coat = play.game.siding.coat(face.0);
-        if coat == face.1 || item.fitted {
+        if coat == face.1 || item.fitted.is_some() {
             continue;
         }
         if let (Some(hex), Some(material)) = (coat, materials.get_mut(&material.0)) {

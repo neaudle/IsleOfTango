@@ -23,8 +23,10 @@ fn main() {
         way = [&sound::FROM[..], &sound::SKERRIES, &[Vec2::new(2952.0, 3552.0), sound::PUT_IN, Vec2::new(2888.0, 3598.0), Vec2::new(2862.0, 3616.0), Vec2::new(2854.0, 3634.0), Vec2::new(2880.0, 3622.0), Vec2::new(2944.0, 3604.0)]].concat();
     }
     let mut game = Game::new(42);
-    let floats = tagged(&game.items, "floats").unwrap();
-    game.fit(floats);
+    for tag in ["float-a", "float-b"] {
+        let float = tagged(&game.items, tag).unwrap();
+        game.fit(float);
+    }
     let first = way[1] - way[0];
     game.place_rover(way[0], first.x.atan2(-first.y));
     let mut driver = Driver::along(way, 5.0);

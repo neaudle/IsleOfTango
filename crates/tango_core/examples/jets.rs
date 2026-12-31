@@ -7,7 +7,7 @@
 //! heap by the jetty and which way up they land, and how long they take to cool.
 
 use std::sync::Arc;
-use tango_core::cargo::ItemKind::{self, BushTyres, PulseJets, RallyMotor, StockMotor};
+use tango_core::cargo::ItemKind::{self, BushTyres, PulseJet, RallyMotor, StockMotor};
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::people::heading_to;
@@ -72,7 +72,7 @@ fn leap(world: &Arc<World>, run: f32, parts: &[ItemKind], lights: f32) -> String
 }
 
 fn cools(vel: f32, wet: bool) -> f32 {
-    let mut game = set(Arc::new(World::bench(Surface::Asphalt, 0.0, 0.0)), Vec2::splat(1000.0), 0.0, &[PulseJets]);
+    let mut game = set(Arc::new(World::bench(Surface::Asphalt, 0.0, 0.0)), Vec2::splat(1000.0), 0.0, &[PulseJet, PulseJet]);
     if wet {
         game.force_sky(Some(tango_core::weather::Sky { rain: 1.0, wet: 1.0, ..tango_core::weather::Sky::FAIR }));
     }
@@ -90,12 +90,12 @@ fn cools(vel: f32, wet: bool) -> f32 {
 
 fn main() {
     for surface in [Surface::Asphalt, Surface::Grass, Surface::Mud, Surface::Snow] {
-        for (parts, throttle) in [(&[StockMotor][..], 1.0), (&[PulseJets], 0.0), (&[PulseJets], 1.0), (&[PulseJets, RallyMotor], 1.0)] {
+        for (parts, throttle) in [(&[StockMotor][..], 1.0), (&[PulseJet, PulseJet], 0.0), (&[PulseJet, PulseJet], 1.0), (&[PulseJet, PulseJet, RallyMotor], 1.0)] {
             println!("{}", launch(surface, parts, throttle));
         }
     }
     for (surface, grade) in [(Surface::Grass, 0.5), (Surface::Grass, 0.8), (Surface::Rock, 0.9), (Surface::Snow, 0.6), (Surface::Mud, 0.4)] {
-        for parts in [&[StockMotor][..], &[BushTyres], &[PulseJets], &[PulseJets, BushTyres]] {
+        for parts in [&[StockMotor][..], &[BushTyres], &[PulseJet, PulseJet], &[PulseJet, PulseJet, BushTyres]] {
             println!("{}", climb(surface, grade, parts));
         }
     }
@@ -104,7 +104,7 @@ fn main() {
     for run in [10.0, 25.0, 45.0] {
         println!("{}", leap(&world, run, &[StockMotor], 0.0));
         for lights in [30.0, 8.0, -0.5] {
-            println!("{}", leap(&world, run, &[PulseJets], lights));
+            println!("{}", leap(&world, run, &[PulseJet, PulseJet], lights));
         }
     }
 }

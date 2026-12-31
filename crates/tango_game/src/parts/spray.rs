@@ -70,7 +70,8 @@ impl Spray {
         self.blown += STEP * 260.0 * r.roars();
         while self.blown >= 1.0 {
             self.blown -= 1.0;
-            let (mouth, way) = r.mouths()[usize::from(self.random() < 0.5)];
+            let mouths: Vec<_> = r.mouths().collect();
+            let Some(&(mouth, way)) = mouths.get((self.random() * mouths.len() as f32) as usize) else { break };
             let at = mouth + way * (0.25 + 2.0 * self.random());
             let ground = game.world.ground(at.x, at.z);
             let (top, surface) = ground.water.filter(|w| *w > ground.height).map_or((ground.height, ground.surface), |w| (w, Surface::Water));

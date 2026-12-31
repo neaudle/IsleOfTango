@@ -2,26 +2,32 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The pulsejets (`tango_core/src/rover/jets.rs`): two pipes, the fire that
+//! The pulsejets (`tango_core/src/rover/jets.rs`): the pipes, the fire that
 //! comes out of them, and how hot they are, which is the only gauge there is.
 
 use super::body::{AMBER, BRASS, CREAM, DARK, IRON, RUST, STEEL};
 use super::crane::Casting;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use tango_core::rover::{Rover, RoverSpec, jets};
+use tango_core::cargo::ItemKind;
+use tango_core::rover::parts::Slot;
+use tango_core::rover::{Rover, RoverSpec};
 
 /// Half as long as a pipe is, mm.
 const LONG: f32 = 400.0;
 const CRIMSON: u32 = 0xb7322c;
 
-/// The hot end of a pipe.
+/// Either end of a pipe, by where that is bolted on.
+#[derive(Component)]
+pub(super) struct Pipe(Slot);
+
+/// The hot end of one.
 #[derive(Component)]
 pub(super) struct Hot;
 
 /// What comes out of one: which, and whether it is the bright part in the middle.
 #[derive(Component)]
-pub(super) struct Flame(usize, bool);
+pub(super) struct Flame(Slot, bool);
 
 #[derive(Component)]
 pub(super) struct Glare;
@@ -58,56 +64,52 @@ fn pipe() -> Casting {
     c
 }
 
-/// Both of them strapped to a board, as they lie.
+/// One as it lies.
 pub(super) fn lying() -> Casting {
-    let mut c = Casting::default();
-    for s in [-1.0, 1.0] {
-        c.set(nose(), Quat::IDENTITY, Vec3::X * s * 63.0);
-        c.set(pipe(), Quat::IDENTITY, Vec3::X * s * 63.0);
-    }
-    for z in [-150.0, 120.0] {
-        c.case(AMBER, [0.0, 40.0, z], [150.0, 5.0, 26.0], 1.5);
-        c.case(super::body::OAK, [0.0, -46.0, z], [230.0, 24.0, 40.0], 3.0);
-    }
+    let mut c = nose();
+    c.set(pipe(), Quat::IDENTITY, Vec3::ZERO);
     c
 }
 
 /// Where a pipe is on the rover: in line with its push.
-fn hung(spec: &RoverSpec, side: usize) -> Transform {
-    let out = if side == 0 { -jets::OUT } else { jets::OUT };
-    let turn = Quat::from_rotation_x(jets::TILT);
-    Transform::from_translation(spec.balance + Vec3::X * out + turn * Vec3::Z * (jets::MOUTH - LONG * 0.001)).with_rotation(turn)
-}
-
-/// What is painted of them, and what holds them on.
-pub(super) fn cowls(c: &mut Casting, spec: &RoverSpec) {
-    let w = spec.body_half.x * 1000.0;
-    for side in 0..2 {
-        let at = hung(spec, side);
-        c.set(nose(), at.rotation, at.translation * 1000.0);
-        let s = at.translation.x.signum();
-        for z in [-46.0, 46.0] {
-            c.boss(STEEL, [s * (w + jets::OUT * 1000.0) * 0.5, spec.balance.y * 1000.0, z], Vec3::X, 9.0, jets::OUT * 1000.0 - w);
-        }
-    }
+fn hung(spec: &RoverSpec, slot: Slot, swung: f32) -> Transform {
+    let (at, turn) = spec.place(slot, ItemKind::PulseJet);
+    let swings = if slot == Slot::Tail { Quat::from_rotation_y(swung) } else { Quat::IDENTITY };
+    Transform::from_translation(at).with_rotation(swings * turn)
 }
 
 pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, spec: &RoverSpec) {
-    let tail = meshes.add(pipe().mesh());
+    let pipes: Vec<Slot> = spec.bolts().filter(|(_, kind)| *kind == ItemKind::PulseJet).map(|(slot, _)| slot).collect();
+    if pipes.is_empty() {
+        return;
+    }
+    let (front, tail) = (meshes.add(nose().mesh()), meshes.add(pipe().mesh()));
+    let paint = materials.add(StandardMaterial { perceptual_roughness: 0.6, ..default() });
     let metal = materials.add(StandardMaterial { perceptual_roughness: 0.45, metallic: 0.3, ..default() });
     // A metre long, its foot at the mouth of the pipe, to be drawn as long as it is.
     let tongue = |wide: f32| Mesh::from(Cone { radius: wide, height: 1.0 }).translated_by(Vec3::Y * 0.5).rotated_by(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
     let fire = |glow: LinearRgba| StandardMaterial { base_color: glow.into(), unlit: true, alpha_mode: AlphaMode::Add, ..default() };
     let coats = [materials.add(fire(LinearRgba::rgb(2.6, 0.55, 0.06))), materials.add(fire(LinearRgba::rgb(3.0, 3.0, 4.2)))];
     let tongues = [meshes.add(tongue(0.056)), meshes.add(tongue(0.03))];
-    for side in 0..2 {
-        commands.spawn((Hot, Mesh3d(tail.clone()), MeshMaterial3d(metal.clone()), hung(spec, side), ChildOf(root)));
+    let mut behind = Vec3::ZERO;
+    for &slot in &pipes {
+        let at = hung(spec, slot, 0.0);
+        commands.spawn((Pipe(slot), Mesh3d(front.clone()), MeshMaterial3d(paint.clone()), at, ChildOf(root)));
+        commands.spawn((Pipe(slot), Hot, Mesh3d(tail.clone()), MeshMaterial3d(metal.clone()), at, ChildOf(root)));
         for k in 0..2 {
-            commands.spawn((Flame(side, k == 1), Mesh3d(tongues[k].clone()), MeshMaterial3d(coats[k].clone()), Transform::from_scale(Vec3::ZERO), Visibility::Hidden, NotShadowCaster, ChildOf(root)));
+            commands.spawn((Flame(slot, k == 1), Mesh3d(tongues[k].clone()), MeshMaterial3d(coats[k].clone()), Transform::from_scale(Vec3::ZERO), Visibility::Hidden, NotShadowCaster, ChildOf(root)));
         }
+        behind += at.transform_point(Vec3::Z) / pipes.len() as f32;
     }
-    let behind = Vec3::new(0.0, spec.balance.y + 0.05, jets::MOUTH + 0.6);
     commands.spawn((Glare, PointLight { color: Color::srgb(1.0, 0.62, 0.3), intensity: 0.0, range: 9.0, shadows_enabled: false, ..default() }, Transform::from_translation(behind), ChildOf(root)));
+}
+
+/// The one on the tail swings with the wheel.
+pub(super) fn swing(play: Res<crate::Play>, mut pipes: Query<(&Pipe, &mut Transform)>) {
+    let r = &play.game.rover;
+    for (Pipe(slot), mut at) in &mut pipes {
+        at.set_if_neq(hung(&r.spec, *slot, r.swung()));
+    }
 }
 
 /// The colour iron goes: nothing to see at first, then dull red, orange and nearly white.
@@ -144,10 +146,10 @@ pub(super) fn burn(
         }
     }
     let lit = r.alight() > 0.02;
-    for (Flame(side, bright), mut at, mut seen) in &mut flames {
+    for (Flame(slot, bright), mut at, mut seen) in &mut flames {
         seen.set_if_neq(if lit { Visibility::Inherited } else { Visibility::Hidden });
         if lit {
-            let pipe = hung(&r.spec, *side);
+            let pipe = hung(&r.spec, *slot, r.swung());
             *at = Transform::from_translation(pipe.transform_point(Vec3::Z * (LONG - 24.0) * 0.001)).with_rotation(pipe.rotation).with_scale(licks(r, *bright));
         }
     }

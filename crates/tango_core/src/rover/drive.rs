@@ -61,8 +61,10 @@ const CLIMBABLE: f32 = 0.15;
 /// The stop a strut comes up against, N/m and N s/m.
 const STOP: f32 = 60_000.0;
 const STOP_D: f32 = 300.0;
-/// What the wheels push with as paddles, N.
+/// What the wheels push with as paddles, N, and how much better they do for
+/// each float that has the hull up out of their way.
 const PADDLES: f32 = 55.0;
+const CLEARS: f32 = 3.4;
 
 /// How much of its hold a surface loses once a tyre is sliding on it. Paving
 /// lets go; loose ground never quite stops pushing back.
@@ -413,7 +415,7 @@ impl Rover {
     /// Out of its depth it bobs, and the fat tyres turn into poor paddles.
     fn paddle(&self, sum: &mut Forces) {
         // On floats it sits so high that a little under is all there is.
-        let afloat = self.afloat * self.spec.paddles;
+        let afloat = self.afloat * (1.0 + CLEARS * self.spec.floats());
         if afloat <= 0.2 {
             return;
         }

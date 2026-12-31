@@ -2,13 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A pair of floats that go along the flanks (`rover/parts.rs`).
+//! A pipe with a fire in it to bolt on the rover (`rover/jets.rs`).
 
 use super::Kind;
 use glam::Vec3;
 
 pub(super) const KIND: Kind = Kind {
-    name: "FLOATS",
-    half: Vec3::new(0.13, 0.065, 0.34),
-    kg: 3.4,
+    name: "PULSEJET",
+    half: Vec3::new(0.06, 0.06, 0.4),
+    kg: 2.3,
 };

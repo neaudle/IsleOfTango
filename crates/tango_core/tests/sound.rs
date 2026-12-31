@@ -39,7 +39,7 @@ fn drive(parts: &[&str], way: Vec<Vec2>, cruise: f32, most: f32) -> Option<f32> 
 #[test]
 fn floats_get_over_the_sound_from_rock_to_rock() {
     let way = [&sound::FROM[..], &sound::SKERRIES, &[Vec2::new(2952.0, 3552.0), sound::PUT_IN, Vec2::new(2888.0, 3598.0), Vec2::new(2862.0, 3616.0), Vec2::new(2854.0, 3634.0), Vec2::new(2880.0, 3622.0), place(sound::LANDING)]].concat();
-    let took = drive(&["floats"], way, 5.0, 420.0);
+    let took = drive(&["float-a", "float-b"], way, 5.0, 420.0);
     println!("over the sound in {took:?} s");
     assert!(took.is_some_and(|t| t > 60.0), "{took:?}");
 }

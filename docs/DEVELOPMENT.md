@@ -76,11 +76,18 @@ Wheels going backwards wind it and the pedal lets it go, through a clutch that s
 it went into wheelspin and it was slower than the stock motor. The key (`fittings::turned`) is the only gauge. Going backwards
 in the air or in water winds nothing, it always comes off slack, and nobody has anything to say about it.
 Check with `cargo test -p tango_core clockwork::`, and after changing the numbers run the `windup` example.
-Floats (`Slot::Sides`) are the part for water: `buoyant`, `paddles` and `outrigger` in the spec.
-Check with `cargo test -p tango_core --test all parts::`.
-Pulsejets go in the same slot (`rover/jets.rs`, `jets` in the spec is what the pair pushes with, N). They push on the chassis level with
-its balance point, so they do not pitch it over in the air, and the wheel closes the inside one a little. `Rover::heat` is their only
-state worth knowing, and the colour of the pipes the only gauge. `Game::blow_about` is what comes out of the back: it throws loose things,
+Tyres, motor and springs each have one place and swap. Other parts are single pieces that bolt on at the
+left, the right or the tail (`BOLTS`), and what a piece does comes from where it is, not from a number for having it.
+`place` in `rover/parts.rs` says where that is, for the physics, the drawing and the ghost of the piece alike.
+Its weight moves the balance point and it knocks against hard ground. To add one, write its kind, let `bolts_on` accept it and give it
+a shape in `fittings.rs` (all of them touch as one size, `ENDS` and `BOLTED` in `rover/body.rs`), then have it push, lift or drag from its `place`.
+The tail holds a piece or the trailer's bar, never both (`slots_for`, `hitch`).
+A float lifts and drags where it sits (`bob` in `rover/body.rs`), so one alone lists the rover, and each clears the wheels to paddle
+a little better (`CLEARS` in `rover/drive.rs`). Check with `cargo test -p tango_core --test all parts::`, and after changing
+the numbers run the `paddle` example, which should cross the Sound in about 217 s.
+A pulsejet (`rover/jets.rs`) pushes from its own mount, level with the balance point so that it does not pitch the rover over in the air. One on a side
+spins it, a pair goes straight, and the one on the tail swings with the wheel. They share one `Rover::heat`, which is their only
+state worth knowing, and the colour of the pipes is the only gauge. `Game::blow_about` is what comes out of the back: it throws loose things,
 and takes people off their feet through `balance::blown`. The heap by the Jetty hit off its middle with them lit turns the rover over.
 Check with `cargo test -p tango_core --test all jets::`, and after changing the numbers run the `jets` example.
 

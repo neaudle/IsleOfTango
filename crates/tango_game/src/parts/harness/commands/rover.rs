@@ -414,7 +414,7 @@ fn topple(play: &mut Play, cmd: &Cmd) -> Reply {
 fn tagged(play: &Play, cmd: &Cmd) -> Result<usize, String> {
     let tag = cmd.word(1).unwrap_or_default();
     tango_core::island::tagged(&play.game.items, tag).ok_or_else(|| {
-        let tags: Vec<_> = play.game.items.iter().filter(|it| !it.fitted).map(|it| it.tag.as_ref()).filter(|tag| !tag.is_empty()).collect();
+        let tags: Vec<_> = play.game.items.iter().filter(|it| it.fitted.is_none()).map(|it| it.tag.as_ref()).filter(|tag| !tag.is_empty()).collect();
         format!("name one of {}", tags.join(", "))
     })
 }
@@ -457,6 +457,9 @@ fn trailer(play: &mut Play, cmd: &Cmd) -> Reply {
         (Some(x), Some(z)) => Trailer::parked(&game.world, Vec2::new(x, z), cmd.number(3).unwrap_or(0.0).to_radians()),
         _ => Trailer::behind(&game.world, &game.rover),
     };
+    if new.hitched && game.rover.spec.bolts().any(|(slot, _)| slot == tango_core::rover::parts::Slot::Tail) {
+        return Err("there is something on the tail".into());
+    }
     let brings = cmd.word(1) != Some("empty");
     for i in (0..game.items.len()).filter(|&i| brings && game.on_trailer(i)).collect::<Vec<_>>() {
         let it = &mut game.items[i];
@@ -467,15 +470,20 @@ fn trailer(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok(("The trailer is there.".into(), 1.0))
 }
 
-/// `fit TAG` puts a part straight on, wherever the rover is. What comes off is
-/// laid beside it.
+/// `fit TAG [left|right|tail]` puts a part straight on, wherever the rover is, in the next
+/// place for it unless told. What comes off is laid beside it.
 fn fit(play: &mut Play, cmd: &Cmd) -> Reply {
     let item = tagged(play, cmd)?;
     let game = &mut play.game;
-    if game.items[item].kind.slot().is_none() {
+    if !game.items[item].kind.is_part() {
         return Err("that does not go on a rover".into());
     }
-    if let Some(old) = game.fit(item) {
+    let slot = match cmd.word(2) {
+        Some(place) => game.slots_for(item).find(|slot| slot.name() == place),
+        None => game.next_slot(item),
+    };
+    let Some(slot) = slot else { return Err("it cannot go there as things are".into()) };
+    if let Some(old) = game.fit_at(item, slot) {
         let to = game.rover.pos.xz() + (game.rover.rot * tango_core::glam::Vec3::X).xz().normalize_or_zero() * 0.9;
         let laid = tango_core::cargo::Item::on_ground(game.items[old].kind, &game.world, to.x, to.y, 0.0);
         game.items[old].stand(laid.pos, laid.rot);

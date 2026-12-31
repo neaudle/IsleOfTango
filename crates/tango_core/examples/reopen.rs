@@ -23,7 +23,7 @@ fn main() {
         let took = begun.elapsed().as_millis();
         println!("{path}: {} in {took} ms", if exactly { "from the very step it was at" } else { "what lasts of it" });
         println!("  day {}, minute {:.0}, {} places on the map", game.day(), game.minute_of_day(), game.atlas.learned());
-        let on: Vec<_> = parts::fitted(&game.items).map(|(_, kind)| kind.name()).collect();
+        let on: Vec<_> = parts::fitted(&game.items).map(|(.., kind)| kind.name()).collect();
         let before = game.rover.pos;
         println!("  rover at {before:.1} with {}", on.join(", "));
         println!("  trailer hitched: {:?}", game.trailer.as_ref().map(|t| t.hitched));

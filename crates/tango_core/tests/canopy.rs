@@ -5,12 +5,12 @@
 //! An umbrella in Chompy's mouth.
 
 use tango_core::canopy::{TAG, furled};
-use tango_core::cargo::{self, ItemKind};
+use tango_core::cargo;
 use tango_core::chompy::Task;
 use tango_core::game::{Game, save};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::rover::{Controls, RoverSpec};
+use tango_core::rover::Controls;
 use tango_core::weather::Sky;
 
 fn go(game: &mut Game, seconds: f32, throttle: f32) {
@@ -153,12 +153,10 @@ fn too_much_air_turns_it_out_and_shutting_it_puts_it_right() {
 fn a_rover_on_floats_sails() {
     let sail = |open: bool| {
         let (mut game, _) = with_it(7.0);
-        // The boards along its sides come off for them.
-        for (kind, on) in [(ItemKind::StepBoards, false), (ItemKind::Floats, true)] {
-            let k = game.item_of(kind).unwrap();
-            (game.items[k].fitted, game.items[k].carried) = (on, true);
+        for tag in ["float-a", "float-b"] {
+            let float = tango_core::island::tagged(&game.items, tag).unwrap();
+            game.fit(float);
         }
-        game.rover.spec = RoverSpec::with([ItemKind::Floats]);
         game.canopy.open = open;
         go(&mut game, 1.0, 0.0);
         // Out in the bay.

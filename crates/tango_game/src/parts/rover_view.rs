@@ -42,7 +42,7 @@ struct Bodywork;
 pub fn plugin(app: &mut App) {
     coat::plugin(app);
     app.add_systems(Startup, (build, trailer::build))
-        .add_systems(Update, ((refit, sync, body::sync).chain(), body::shine, jets::burn, trailer::sync).in_set(crate::Stage::Show));
+        .add_systems(Update, ((refit, sync, body::sync).chain(), body::shine, jets::swing, jets::burn, offer, trailer::sync).in_set(crate::Stage::Show));
 }
 
 fn build(
@@ -68,23 +68,55 @@ fn refit(
     whole: Single<Entity, With<Whole>>,
     old: Query<Entity, With<Bodywork>>,
     joints: Query<(Entity, &crane::Joint)>,
-    mut on: Local<Option<Vec<ItemKind>>>,
+    mut on: Local<Option<Vec<(Slot, ItemKind)>>>,
 ) {
-    if on.as_ref().is_some_and(|on| parts::fitted(&play.game.items).map(|(_, kind)| kind).eq(on.iter().copied())) {
+    if on.as_ref().is_some_and(|on| parts::fitted(&play.game.items).map(|(_, slot, kind)| (slot, kind)).eq(on.iter().copied())) {
         return;
     }
-    let kinds: Vec<ItemKind> = parts::fitted(&play.game.items).map(|(_, kind)| kind).collect();
+    let fitted: Vec<_> = parts::fitted(&play.game.items).map(|(_, slot, kind)| (slot, kind)).collect();
+    let kinds: Vec<ItemKind> = fitted.iter().map(|(_, kind)| *kind).collect();
     for entity in &old {
         commands.entity(entity).despawn();
     }
     let root = commands.spawn((Bodywork, Transform::IDENTITY, Visibility::Inherited, ChildOf(*whole))).id();
     body::build(&mut commands, &mut meshes, &mut materials, &mut coats, root, &play.game.rover.spec, &kinds);
     let brow = joints.iter().find(|(_, joint)| matches!(joint, crane::Joint::Jaw(side) if *side > 0.0));
-    if let (Some(hat), Some((brow, _))) = (kinds.iter().find(|k| k.slot() == Some(Slot::Hat)), brow) {
+    if let (Some(hat), Some((brow, _))) = (kinds.iter().find(|k| k.is_hat()), brow) {
         let paint = materials.add(StandardMaterial { perceptual_roughness: 0.7, ..default() });
         commands.spawn((Bodywork, Mesh3d(meshes.add(fittings::worn(*hat).mesh())), MeshMaterial3d(paint), Transform::IDENTITY, ChildOf(brow)));
     }
-    *on = Some(kinds);
+    *on = Some(fitted);
+}
+
+/// What a click would bolt on, faint, where it would go.
+#[derive(Component)]
+struct Offered(ItemKind);
+
+fn offer(
+    mut commands: Commands,
+    play: Res<crate::Play>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    whole: Single<Entity, With<Whole>>,
+    mut old: Query<(Entity, &Offered, &mut Transform)>,
+) {
+    let held = play.game.arm.held.map(|h| play.game.items[h.item].kind).filter(|kind| kind.bolts_on());
+    let goes = held.zip(play.chomp.slot);
+    let mut there = false;
+    for (entity, shown, mut at) in &mut old {
+        if let Some((kind, slot)) = goes.filter(|(kind, _)| *kind == shown.0) {
+            let (to, turn) = play.game.rover.spec.place(slot, kind);
+            at.set_if_neq(Transform::from_translation(to).with_rotation(turn));
+            there = true;
+        } else {
+            commands.entity(entity).despawn();
+        }
+    }
+    let Some((kind, slot)) = goes.filter(|_| !there) else { return };
+    let Some(mesh) = fittings::lying(kind, kind.build().0) else { return };
+    let (at, turn) = play.game.rover.spec.place(slot, kind);
+    let faint = materials.add(StandardMaterial { base_color: Color::srgba(1.0, 0.95, 0.8, 0.45), alpha_mode: AlphaMode::Blend, perceptual_roughness: 0.8, ..default() });
+    commands.spawn((Offered(kind), Mesh3d(meshes.add(mesh)), MeshMaterial3d(faint), bevy::light::NotShadowCaster, Transform::from_translation(at).with_rotation(turn), ChildOf(*whole)));
 }
 
 fn sync(

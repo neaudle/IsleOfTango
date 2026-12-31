@@ -201,8 +201,9 @@ impl Trailer {
     pub fn hitch(&mut self, rover: &Rover) -> bool {
         let ball = ball(rover);
         let near = self.cup().distance(ball) < REACH && rover.point_vel(ball).distance(self.body.vel) < GENTLY;
-        // Nose to nose the bar would have to go through the rover.
-        if !self.hitched && near && self.body.forward().dot(rover.forward()) > 0.3 && !rover.tipped() {
+        // Nose to nose the bar would have to go through the rover, and through anything on its tail.
+        let clear = rover.spec.bolts().all(|(slot, _)| slot != crate::rover::parts::Slot::Tail);
+        if !self.hitched && near && clear && self.body.forward().dot(rover.forward()) > 0.3 && !rover.tipped() {
             (self.hitched, self.strain, self.still) = (true, 0.0, 0.0);
             self.body.stir();
         }

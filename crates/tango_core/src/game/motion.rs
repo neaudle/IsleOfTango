@@ -73,7 +73,7 @@ impl Game {
     pub(super) fn drive_arm(&mut self) {
         let digs = self.bogged > ITCHES && self.rover.throttle.abs() > 0.4;
         self.arm.chompy.itches = digs.then(|| self.rover.forward() * self.rover.throttle.signum());
-        self.arm.chompy.eager = self.arm.held.is_some_and(|h| !self.arm.chompy.took_off && self.could_fit(h.item));
+        self.arm.chompy.eager = self.arm.held.is_some_and(|h| (!self.arm.chompy.took_off || self.room_for(h.item)) && self.could_fit(h.item));
         self.arm.chompy.bed = match (self.arm.chompy.task, &self.trailer) {
             (Task::Lay(at), Some(t)) if t.holds(at) => -t.folded(&self.rover).0,
             _ => 0.0,
@@ -99,7 +99,8 @@ impl Game {
                 }
             }
             chompy::Does::Open => _ = self.claw_open(),
-            chompy::Does::Fit => self.fit_held(),
+            chompy::Does::Fit(slot) => self.fit_held(slot),
+            chompy::Does::Strip(item) => self.strip(item),
             chompy::Does::Nothing => {}
         }
         let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, Item::unwieldy);
