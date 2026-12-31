@@ -20,7 +20,7 @@ The game opens on its main menu, over the last island you played or a new one.
 Take the wheel or watch. N (Y on a controller) changes between the two at any time.
 Escape (Menu) brings the menu back. Choose with the mouse, the arrows and Enter, or the
 D-pad and A. From there you can start another island, go to or delete one you have kept,
-and look up the controls. Going to another island closes the window and opens it again.
+and look up or change the controls. Going to another island closes the window and opens it again.
 
 Choose **Center Ring** on the menu for a small, steady circle in the middle of the view.
 It starts off. The game remembers your choice across islands in the same folder.
@@ -64,6 +64,11 @@ cargo run --locked -p tango_game -- --from my-island.save --save detour.save
 The first command leaves no progress behind. The second saves the detour
 on the usual schedule and requires a new filename. Continue it later with
 `--save detour.save` alone. Neither command writes to `my-island.save`.
+
+These are the controls as they come. To change one, choose it under **Controls** on the menu, then press
+the key, mouse button or controller button you want. If something else was using it, the two swap. Escape
+(Menu) leaves it as it was, and **Standard Controls** puts everything back. The game remembers your controls
+in the same way as the ring. The sticks, the wheel and the menu's own keys stay as they are.
 
 | | Keyboard and mouse | Controller |
 |---|---|---|

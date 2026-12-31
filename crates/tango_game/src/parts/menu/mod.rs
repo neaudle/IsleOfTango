@@ -8,7 +8,8 @@
 
 pub mod glass;
 
-use crate::pad::{Btn, Pad};
+use crate::binds::{Act, Binds, Given, Press};
+use crate::pad::{Btn, Family, Pad};
 use crate::shelf::{Kept, Next, Shelf};
 use crate::{CamMode, Play};
 use bevy::prelude::*;
@@ -33,6 +34,10 @@ enum Do {
     Play(Option<CamMode>),
     Go(Page),
     CentreRing,
+    /// Listen for what is to do this from now on.
+    Bind(Act),
+    /// Every key back to what it came as.
+    Standard,
     Leave(Next),
     Delete(String),
 }
@@ -56,6 +61,13 @@ pub struct Menu {
     /// The game has just been started and nobody has begun to play yet.
     pub title: bool,
     pub centre_ring: bool,
+    pub binds: Binds,
+    /// Whose letters are on the controller.
+    pub family: Family,
+    /// The next press is what will do this.
+    listening: Option<Act>,
+    /// The mouse button went down on the menu, and has not come up yet.
+    pressed: bool,
     page: Page,
     /// Which row is lit.
     at: usize,
@@ -76,6 +88,8 @@ pub struct Menu {
     /// Where the panel is in the window and how big a dot of it is.
     place: Option<(Vec2, f32)>,
 }
+
+const CHOOSE: &str = "CHOOSE ONE TO CHANGE IT";
 
 fn day(clock: f64) -> String {
     let minute = clock as u64 / 60;
@@ -99,6 +113,7 @@ impl Menu {
     /// Put an island from the shelf under it.
     pub fn set_up(&mut self, shelf: Shelf, path: &str, new: bool, title: bool, trouble: Option<String>) {
         self.centre_ring = shelf.centre_ring();
+        self.binds = shelf.controls();
         self.shelf = Some(shelf);
         self.name = std::path::Path::new(path).file_stem().and_then(|n| n.to_str()).unwrap_or_default().into();
         self.new = new;
@@ -122,8 +137,37 @@ impl Menu {
         self.title || self.leave == Some(Next::Discard)
     }
 
+    /// It is waiting for a key or a button to give out.
+    pub fn listening(&self) -> bool {
+        self.listening.is_some()
+    }
+
+    fn set_binds(&mut self, binds: Binds, note: &str) {
+        self.binds = binds;
+        self.say(note);
+        if let Some(shelf) = &self.shelf
+            && let Err(why) = shelf.set_controls(&binds)
+        {
+            eprintln!("Cannot remember controls: {why}");
+            self.say("SETTING NOT SAVED");
+        }
+    }
+
+    fn bind(&mut self, act: Act, press: Press) {
+        self.by_pad = matches!(press, Press::Pad(_));
+        let mut binds = self.binds;
+        let note = match binds.give(act, press) {
+            Given::Done => CHOOSE.into(),
+            Given::Swapped(other) => format!("SWAPPED WITH {}", other.what()),
+            Given::Without(other) => format!("{} HAS NONE NOW", other.what()),
+            Given::Fixed => return self.say("THAT ONE IS SPOKEN FOR"),
+        };
+        self.set_binds(binds, &note);
+    }
+
     fn go(&mut self, page: Page) {
-        self.note.clear();
+        self.listening = None;
+        self.note = if page == Page::Controls { CHOOSE.into() } else { String::new() };
         self.kept = self.shelf.as_ref().map(Shelf::kept).unwrap_or_default();
         let back = self.up().as_ref() == Some(&page);
         let from = std::mem::replace(&mut self.page, page);
@@ -188,7 +232,23 @@ impl Menu {
                 rows.push(Row::new("KEEP IT", Do::Go(Page::Island(name.clone()))));
                 rows.push(Row::new("DELETE IT", Do::Delete(name.clone())));
             }
-            Page::Controls => {}
+            Page::Controls => {
+                for act in Act::ALL {
+                    let mut row = Row::new(act.what(), Do::Bind(*act));
+                    let both = self.binds.both(*act, self.by_pad, self.family);
+                    row.aside = if self.listening == Some(*act) {
+                        "PRESS IT NOW".into()
+                    } else if row.label.len() + both.len() < glass::LETTERS {
+                        both
+                    } else {
+                        self.binds.first(*act, self.by_pad, self.family)
+                    };
+                    rows.push(row);
+                }
+                if self.binds != Binds::default() {
+                    rows.push(Row::new("STANDARD CONTROLS", Do::Standard));
+                }
+            }
         }
         if let Some(up) = self.up().filter(|_| !matches!(self.page, Page::Sure(_))) {
             rows.push(Row::new("BACK", Do::Go(up)));
@@ -204,8 +264,13 @@ impl Menu {
             Page::Islands => "ISLANDS".into(),
             Page::Island(name) => name.to_uppercase(),
             Page::Sure(name) => format!("{} WILL BE GONE FOR GOOD", name.to_uppercase()),
-            Page::Controls => "CONTROLS".into(),
+            Page::Controls => format!("CONTROLS. {} FOR THIS MENU", self.way_out()),
         }
+    }
+
+    /// The one that always comes back here.
+    fn way_out(&self) -> &'static str {
+        if self.by_pad { Btn::Menu.name(self.family) } else { "ESC" }
     }
 
     fn leave(&mut self, next: Next) {
@@ -242,6 +307,17 @@ pub fn hands(play: &mut Play, h: Hands) -> bool {
     if m.leave.is_some() {
         return false;
     }
+    if let Some(act) = m.listening {
+        let press = Press::just(h.keys, h.mouse, h.pad);
+        if h.esc || press.is_some() {
+            m.listening = None;
+            match press.filter(|_| !h.esc) {
+                Some(press) => m.bind(act, press),
+                None => m.say(CHOOSE),
+            }
+        }
+        return false;
+    }
     let stick = h.pad.walk().y;
     let push = if stick.abs() > 0.5 && !m.pushed { stick.signum() as i32 } else { 0 };
     m.pushed = stick.abs() > 0.3;
@@ -271,7 +347,10 @@ pub fn hands(play: &mut Play, h: Hands) -> bool {
         return false;
     }
     // As the button comes up, or the same click would set Chompy to work.
-    let clicked = under.filter(|_| h.mouse.just_released(MouseButton::Left));
+    // One that has just been given out went down before this, and is no choice.
+    m.pressed |= h.mouse.just_pressed(MouseButton::Left);
+    let up = h.mouse.just_released(MouseButton::Left) && std::mem::take(&mut m.pressed);
+    let clicked = under.filter(|_| up);
     let chosen = clicked.or((h.keys.any_just_pressed([Enter, NumpadEnter, Space]) || h.pad.tapped(Btn::A)).then_some(m.at));
     match chosen.and_then(|k| rows.into_iter().nth(k)).map(|r| r.does) {
         Some(Do::Play(cam)) => begin(play, cam),
@@ -284,6 +363,12 @@ pub fn hands(play: &mut Play, h: Hands) -> bool {
                 m.say("SETTING NOT SAVED");
             }
         }
+        Some(Do::Bind(act)) => {
+            m.listening = Some(act);
+            let note = format!("{} LEAVES IT AS IT IS", m.way_out());
+            m.say(&note);
+        }
+        Some(Do::Standard) => m.set_binds(Binds::default(), "ALL AS THEY CAME"),
         Some(Do::Go(page)) => m.go(page),
         Some(Do::Leave(next)) => m.leave(next),
         Some(Do::Delete(name)) => m.delete(&name),
@@ -380,6 +465,47 @@ mod tests {
             choose(&mut play, label);
         }
         assert!(play.menu.leave == Some(Next::Discard) && play.menu.untouched() && shelf.kept().len() == 1);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_key_is_given_out_and_remembered() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/binds-{}", std::process::id()));
+        let shelf = Shelf::at(folder.clone()).unwrap();
+        let mut play = Play::fresh(42);
+        play.menu.set_up(shelf.clone(), "Eider.save", false, false, None);
+        play.paused = true;
+        choose(&mut play, "CONTROLS");
+        let shown = |play: &Play, act: Act| play.menu.rows().into_iter().find(|r| r.does == Do::Bind(act)).unwrap().aside;
+        choose(&mut play, "HANDBRAKE");
+        assert!(play.menu.listening() && shown(&play, Act::Handbrake) == "PRESS IT NOW");
+        // Escape is a change of mind, and leaves the page up.
+        assert!(!tap(&mut play, KeyCode::Escape) && !play.menu.listening());
+        assert_eq!((shown(&play, Act::Handbrake).as_str(), &play.menu.page), ("SPACE", &Page::Controls));
+
+        // Even a key the menu itself goes by is only written down.
+        choose(&mut play, "HANDBRAKE");
+        let at = play.menu.at;
+        tap(&mut play, KeyCode::KeyF);
+        assert_eq!([Act::Handbrake, Act::Lamps].map(|act| shown(&play, act)), ["F", "SPACE"]);
+        assert!(play.menu.at == at && play.menu.note.contains("HEADLAMPS"), "{}", play.menu.note);
+        assert_eq!(shelf.controls(), play.menu.binds);
+
+        // The button that is given out comes up again over the row, which is not a choice.
+        choose(&mut play, "HEADLAMPS");
+        play.menu.place = Some((Vec2::ZERO, 1.0));
+        let cursor = Some(play.menu.middle(play.menu.at));
+        let mut mouse = ButtonInput::default();
+        mouse.press(MouseButton::Left);
+        for _ in 0..2 {
+            hands(&mut play, Hands { esc: false, keys: &default(), mouse: &mouse, pad: &default(), moved: false, scroll: 0.0, cursor });
+            mouse.clear();
+            mouse.release(MouseButton::Left);
+        }
+        assert!(shown(&play, Act::Lamps) == "CLICK" && !play.menu.listening());
+
+        choose(&mut play, "STANDARD CONTROLS");
+        assert!(shelf.controls() == Binds::default() && lit(&play) == "BACK");
         std::fs::remove_dir_all(folder).unwrap();
     }
 

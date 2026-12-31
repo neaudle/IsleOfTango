@@ -38,7 +38,7 @@ change compare `feel bends`: turn-in is what the player notices first. Still the
 trailer's own stops against folding and leaning (`STRAY`, `STOPS`, `HOLDS_UP`), and brakes that never
 lock (`BRAKES`). `body.rs` is
 springs and what the hull knocks against. The player's hands reach it only as `Controls`.
-In the game, `parts/input.rs` turns keys, mouse and pad into those, and `parts/rover_view/body.rs`
+In the game, `binds.rs` says which key does what, `parts/input.rs` turns that into those, and `parts/rover_view/body.rs`
 draws the truck from the same spec. Nothing about it runs flat, wears or breaks.
 Check with `cargo test -p tango_core driving::` and the `feel` example.
 
@@ -135,8 +135,16 @@ somebody begins to play (`Menu::untouched`). Check with `cargo test -p tango_gam
 The menu, inspection cards and center ring share the camera in `parts/overlay.rs`.
 It selects visible layers after inspection checks the camera view. The ring preference belongs
 to the shelf and can change even while the title is up.
-Still to do: naming an island, changing the controls (the lists in `glass.rs` are written by hand,
-and must follow `input.rs`), and swapping islands without closing the window.
+Still to do: naming an island, and swapping islands without closing the window.
+
+[`binds.rs`](../crates/tango_game/src/binds.rs) is every control, in one table. For a new one add an `Act` with what it
+is called, where it can be done (`places`) and what it comes on (`standard`), then ask `Held` for it. It is then on the
+menu, in `--help` and the player's to change. In play, never ask for a key anywhere else or print the name of one: use
+`Binds::first`. One press may do different things in different places, and never two in one. The kept file
+(`.tango-controls`) goes by the name of the `Act`, so renaming one forgets what players put it on.
+Check with `cargo test -p tango_game binds::` and `input::`.
+Still to do: the sticks cannot be swapped or turned over, the mouse cannot be made faster or slower, and keys are
+named as on an American keyboard.
 
 ## Content and stable identity
 

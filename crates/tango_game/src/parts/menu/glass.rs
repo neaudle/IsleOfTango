@@ -15,84 +15,54 @@ use std::sync::atomic::Ordering;
 const IN: usize = 12;
 const HEAD: usize = 46;
 const ROW: usize = 14;
-const LINE: usize = 11;
 const FOOT: usize = 18;
 /// As many rows as there is room for at once.
 const SHOWN: usize = 9;
+/// The same for the controls, which are closer together.
+const LINE: usize = 11;
+const LINES: usize = 15;
+const WIDE: usize = 244;
+/// How many letters go across those.
+pub(super) const LETTERS: usize = (WIDE - IN * 2) / 6;
 /// The window is at least this many dots across and down.
 const ROOM: Vec2 = Vec2::new(256.0, 240.0);
 /// From the corner of the window, in dots.
 const OFF: f32 = 12.0;
 
-const KEYS: [(&str, &str); 13] = [
-    ("W A S D", "DRIVE"),
-    ("SPACE", "HANDBRAKE"),
-    ("RIGHT CLICK", "LOOK CLOSER"),
-    ("CLICK", "CHOMPY FETCHES OR FITS"),
-    ("N", "WATCH OR DRIVE"),
-    ("A D", "NEXT STORY, WATCHING"),
-    ("C  V", "DRIVER'S VIEW  FREE VIEW"),
-    ("M  TAB", "MAP  SMALL MAP"),
-    ("F", "HEADLAMPS"),
-    ("H", "TRAILER ON OR OFF"),
-    ("HOLD R", "TOW HOME WHEN STUCK"),
-    ("T", "TIME. HOLD TO SKIP AHEAD"),
-    ("ESC", "THIS MENU"),
-];
-const PADS: [(&str, &str); 13] = [
-    ("RT LT STICK", "DRIVE"),
-    ("A", "HANDBRAKE"),
-    ("HOLD LB", "LOOK CLOSER"),
-    ("X OR RB", "CHOMPY FETCHES OR FITS"),
-    ("Y", "WATCH OR DRIVE"),
-    ("LB RB", "NEXT STORY, WATCHING"),
-    ("R3  LEFT", "DRIVER'S VIEW  FREE VIEW"),
-    ("RIGHT", "MAP. HOLD FOR SMALL MAP"),
-    ("UP", "HEADLAMPS"),
-    ("B", "TRAILER ON OR OFF"),
-    ("HOLD DOWN", "TOW HOME WHEN STUCK"),
-    ("VIEW", "TIME. HOLD TO SKIP AHEAD"),
-    ("MENU", "THIS MENU"),
-];
-
 impl Menu {
-    fn lines(&self) -> &'static [(&'static str, &'static str)] {
-        match self.page {
-            Page::Controls if self.by_pad => &PADS,
-            Page::Controls => &KEYS,
-            _ => &[],
-        }
+    /// How tall a row is on this page, and how many there is room for.
+    fn grid(&self) -> (usize, usize) {
+        if self.page == Page::Controls { (LINE, LINES) } else { (ROW, SHOWN) }
     }
 
-    /// Where the first row is, and which one it is.
-    fn window(&self, rows: usize) -> (usize, usize) {
-        let first = (self.at + 1).saturating_sub(SHOWN - 1).min(rows.saturating_sub(SHOWN));
-        let lines = self.lines().len() * LINE;
-        (HEAD + if lines > 0 { lines + 6 } else { 0 }, first)
+    /// The first row there is room for.
+    fn first(&self, rows: usize) -> usize {
+        let shown = self.grid().1;
+        (self.at + 2).saturating_sub(shown).min(rows.saturating_sub(shown))
     }
 
     fn size(&self) -> (usize, usize) {
-        let rows = self.rows().len();
+        let (tall, shown) = self.grid();
         let wide = match self.page {
-            Page::Controls => 244,
+            Page::Controls => WIDE,
             Page::Front => 188,
             _ => 224,
         };
-        (wide, self.window(rows).0 + rows.min(SHOWN) * ROW + FOOT)
+        (wide, HEAD + self.rows().len().min(shown) * tall + FOOT)
     }
 
     /// The row under a dot of the panel.
     pub(super) fn row_at(&self, dot: Vec2) -> Option<usize> {
         let (rows, wide) = (self.rows().len(), self.size().0 as f32);
-        let (top, first) = self.window(rows);
-        let k = ((dot.y - top as f32) / ROW as f32).floor();
-        ((0.0..rows.min(SHOWN) as f32).contains(&k) && (0.0..wide).contains(&dot.x)).then_some(first + k as usize)
+        let (tall, shown) = self.grid();
+        let k = ((dot.y - HEAD as f32) / tall as f32).floor();
+        ((0.0..rows.min(shown) as f32).contains(&k) && (0.0..wide).contains(&dot.x)).then_some(self.first(rows) + k as usize)
     }
 
     #[cfg(test)]
     pub(super) fn middle(&self, k: usize) -> Vec2 {
-        let (top, first) = self.window(self.rows().len());
-        Vec2::new(40.0, (top + (k - first) * ROW + ROW / 2) as f32)
+        let tall = self.grid().0;
+        Vec2::new(40.0, (HEAD + (k - self.first(self.rows().len())) * tall + tall / 2) as f32)
     }
 }
 
@@ -101,26 +71,28 @@ fn draw(menu: &Menu, clock: f64) -> Sheet {
     let mut sheet = Sheet::new(wide, tall);
     sheet.write("ISLE OF TANGO", IN, 11, 2, AMBER);
     sheet.write(&menu.heading(clock), IN, 31, 1, DIM);
-    for (k, (key, what)) in menu.lines().iter().enumerate() {
-        sheet.write(key, IN, HEAD + k * LINE, 1, AMBER);
-        sheet.write(what, IN + 72, HEAD + k * LINE, 1, PAPER);
-    }
     let rows = menu.rows();
-    let (top, first) = menu.window(rows.len());
-    for (k, row) in rows.iter().enumerate().skip(first).take(SHOWN) {
-        let y = top + (k - first) * ROW;
-        let (ink, aside) = if k == menu.at { (DARK, DARK) } else { (PAPER, DIM) };
+    let first = menu.first(rows.len());
+    let (step, shown) = menu.grid();
+    // On the controls the keys are what is being looked for.
+    let keys = if menu.page == Page::Controls { AMBER } else { DIM };
+    for (k, row) in rows.iter().enumerate().skip(first).take(shown) {
+        let y = HEAD + (k - first) * step;
+        let (ink, aside) = if k == menu.at { (DARK, DARK) } else { (PAPER, keys) };
         if k == menu.at {
-            sheet.fill(IN - 5..wide - IN + 5, y..y + ROW - 1, AMBER);
+            sheet.fill(IN - 5..wide - IN + 5, y..y + step - 1, AMBER);
         }
-        sheet.write(&row.label, IN, y + 3, 1, ink);
-        sheet.write(&row.aside, (wide - IN + 1).saturating_sub(row.aside.chars().count() * 6), y + 3, 1, aside);
+        let y = y + (step - 8) / 2;
+        sheet.write(&row.label, IN, y, 1, ink);
+        sheet.write(&row.aside, (wide - IN + 1).saturating_sub(row.aside.chars().count() * 6), y, 1, aside);
     }
     // Rows there is no room for.
-    for (more, y) in [(first > 0, top - 4), (first + SHOWN < rows.len(), top + SHOWN * ROW + 2)] {
+    for (more, y) in [(first > 0, HEAD - 4), (first + shown < rows.len(), HEAD + shown * step + 1)] {
         if more {
             for k in 0..3 {
-                sheet.fill(wide / 2 - 6 + k * 5..wide / 2 - 4 + k * 5, y..y + 2, AMBER);
+                // At the end of the line, clear of what the last one says.
+                let x = wide - IN - 12 + k * 5;
+                sheet.fill(x..x + 2, y..y + 2, AMBER);
             }
         }
     }
@@ -153,7 +125,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
 }
 
 /// What the glass was last drawn for, so that it is drawn only when it changes.
-type Drawn = Option<(Vec<super::Row>, usize, String, String, Option<Next>, bool, bool)>;
+type Drawn = Option<(Vec<super::Row>, usize, String, String, Option<Next>, bool)>;
 
 fn show(
     mut play: ResMut<Play>,
@@ -183,7 +155,7 @@ fn show(
 
     let clock = play.game.clock;
     let menu = &play.menu;
-    let now = (menu.rows(), menu.at, menu.heading(clock), menu.note.clone(), menu.leave.clone(), menu.by_pad, crate::save::FAILED.load(Ordering::Relaxed));
+    let now = (menu.rows(), menu.at, menu.heading(clock), menu.note.clone(), menu.leave.clone(), crate::save::FAILED.load(Ordering::Relaxed));
     if drawn.as_ref() == Some(&now) {
         return;
     }
@@ -211,6 +183,8 @@ fn leave(play: Res<Play>, mut said: Local<u32>, mut exit: MessageWriter<AppExit>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::binds::Act;
+    use crate::pad::Family;
 
     #[test]
     fn everything_fits_the_glass() {
@@ -223,10 +197,18 @@ mod tests {
                 let room = (wide - IN * 2) / 6;
                 assert!(menu.heading(1e7).len() <= room, "{:?}", menu.page);
                 assert!(Vec2::new(wide as f32 + OFF, tall as f32).cmple(ROOM).all(), "{:?} is {wide} by {tall}", menu.page);
-                for (key, what) in menu.lines() {
-                    assert!(key.len() <= 11 && 12 + what.len() <= room, "{key} {what}");
+                for family in [Family::Letters, Family::Sony] {
+                    menu.family = family;
+                    assert!(menu.heading(1e7).len() <= room);
+                    for row in menu.rows() {
+                        assert!(row.label.len() + row.aside.len() < room, "{row:?}");
+                    }
                 }
             }
+        }
+        // The longest things the last line has to say, and the longest name for a key.
+        for act in Act::ALL {
+            assert!(act.what().len() + " HAS NONE NOW".len() <= LETTERS && act.what().len() + "RIGHT CLICK".len() < LETTERS);
         }
     }
 }

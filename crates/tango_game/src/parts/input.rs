@@ -3,12 +3,13 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The player's hands: keyboard, mouse and controller, all at once and with
-//! nothing to set up. Looking about never steers, and steering never takes
+//! nothing to set up. Which key does what is in `binds`. Looking about never steers, and steering never takes
 //! the view out of the player's hand.
 //!
 //! Whichever camera is up decides what the hands are doing: driving, flying
 //! or changing channel. A playtest presses these same keys (`Fingers`).
 
+use crate::binds::{self, Act, Held};
 use crate::camera::Rig;
 use crate::pad::{Btn, Pad};
 use crate::{CamMode, Play, Stage, chart, chomp, look, menu};
@@ -58,42 +59,17 @@ pub enum Finger {
 impl Finger {
     /// As typed in a playtest: `W`, `SPACE`, `UP`, `CLICK`, `LOOK300x-40`.
     pub fn named(word: &str) -> Option<Finger> {
-        use KeyCode::*;
         let word = word.to_uppercase();
         if let Some(by) = word.strip_prefix("LOOK") {
             let (x, y) = by.split_once('X')?;
             let by = Vec2::new(x.parse().ok()?, y.parse().ok()?);
             return by.is_finite().then_some(Finger::Move(by));
         }
-        Some(Finger::Key(match word.as_str() {
-            "CLICK" => return Some(Finger::Click),
-            "W" => KeyW,
-            "A" => KeyA,
-            "S" => KeyS,
-            "T" => KeyT,
-            "D" => KeyD,
-            "C" => KeyC,
-            "E" => KeyE,
-            "F" => KeyF,
-            "H" => KeyH,
-            "I" => KeyI,
-            "M" => KeyM,
-            "N" => KeyN,
-            "Q" => KeyQ,
-            "R" => KeyR,
-            "V" => KeyV,
-            "X" => KeyX,
-            "TAB" => Tab,
-            "UP" => ArrowUp,
-            "DOWN" => ArrowDown,
-            "LEFT" => ArrowLeft,
-            "RIGHT" => ArrowRight,
-            "SPACE" => Space,
-            "SHIFT" => ShiftLeft,
-            "ESC" => Escape,
-            "ENTER" => Enter,
-            _ => return None,
-        }))
+        match word.as_str() {
+            "CLICK" => Some(Finger::Click),
+            "ESC" => Some(Finger::Key(KeyCode::Escape)),
+            word => binds::key(word).map(Finger::Key),
+        }
     }
 }
 
@@ -148,10 +124,6 @@ fn hold_mouse(window: Option<Single<(&Window, &mut CursorOptions), With<PrimaryW
     }
 }
 
-fn axis(plus: bool, minus: bool) -> f32 {
-    f32::from(plus) - f32::from(minus)
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn hands(
     keys: Res<ButtonInput<KeyCode>>,
@@ -165,7 +137,6 @@ pub fn hands(
     mut rig: ResMut<Rig>,
     mut habit: Local<Habit>,
 ) {
-    use KeyCode::*;
     let play = &mut *play;
     play.frame_dt = time.delta_secs();
     let dt = play.fixed_dt.unwrap_or(play.frame_dt).min(0.1);
@@ -178,7 +149,19 @@ pub fn hands(
         }
         return;
     }
-    let tapped = |key, button| keys.just_pressed(key) || pad.tapped(button);
+    play.menu.family = pad.family();
+    let binds = play.menu.binds;
+    let held = |play: &Play| {
+        let place = match play.cam {
+            _ if play.chart.open => binds::MAP,
+            CamMode::Cinema => binds::CINEMA,
+            CamMode::Free => binds::FREE,
+            CamMode::Chase | CamMode::Mount => binds::WHEEL,
+        };
+        Held { binds: &binds, keys: &keys, mouse: &mouse, pad: &pad, place }
+    };
+    let on = held(play);
+    let esc = keys.just_pressed(KeyCode::Escape) || pad.tapped(Btn::Menu);
     let turn = motion.delta + pad.look() * STICK * dt;
     let scroll = match wheel.unit {
         MouseScrollUnit::Line => wheel.delta.y,
@@ -186,27 +169,29 @@ pub fn hands(
     };
     // The map can be spread out at any time, and the island waits for it.
     if play.chart.open {
-        let fold = tapped(Tab, Btn::Y);
-        if fold || tapped(KeyM, Btn::Right) || tapped(Escape, Btn::B) || pad.tapped(Btn::Menu) {
+        let fold = on.tapped(Act::Corner) || pad.tapped(Btn::Y);
+        if fold || on.tapped(Act::Chart) || esc || pad.tapped(Btn::B) {
             play.chart.folded |= fold;
             play.chart.put_away();
         } else {
             let cursor = window.and_then(|w| Some((w.cursor_position()? / w.size() * 2.0 - 1.0) * Vec2::new(1.0, -1.0)));
-            chart::hands(play, chart::Hands { keys: &keys, mouse: &mouse, pad: &pad, turn: motion.delta, scroll, cursor, dt });
+            chart::hands(play, chart::Hands { on, turn: motion.delta, scroll, cursor, dt });
         }
         return;
     }
-    let was = habit.map;
+    // The next press is for the menu to give out, and does nothing itself.
+    let free = !play.menu.listening();
+    let was = habit.map.filter(|_| free);
     habit.map = match was {
-        _ if pad.tapped(Btn::Right) => Some(0.0),
-        Some(t) if pad.down(Btn::Right) => Some(t + dt),
+        _ if free && on.pad_tapped(Act::Chart) => Some(0.0),
+        Some(t) if on.pad_down(Act::Chart) => Some(t + dt),
         _ => None,
     };
     let kept = was.zip(habit.map).is_some_and(|(a, b)| a < FOLD && b >= FOLD);
-    if kept || keys.just_pressed(Tab) {
+    if kept || free && on.tapped(Act::Corner) {
         play.chart.folded = !play.chart.folded;
     }
-    if keys.just_pressed(KeyM) || was.is_some_and(|t| t < FOLD) && habit.map.is_none() {
+    if free && on.key_tapped(Act::Chart) || was.is_some_and(|t| t < FOLD) && habit.map.is_none() {
         // Hands off everything, as for a pause.
         habit.was_paused = true;
         (habit.tow, habit.map) = (0.0, None);
@@ -215,7 +200,6 @@ pub fn hands(
         return play.chart.unfold(&play.game);
     }
     // A click to focus the window must never set a moving rover loose.
-    let esc = tapped(Escape, Btn::Menu);
     let up = play.menu_up();
     if up || esc {
         habit.was_paused = true;
@@ -236,32 +220,29 @@ pub fn hands(
     if std::mem::take(&mut habit.was_paused) {
         chomp::let_go(play);
     }
-    if tapped(KeyN, Btn::Y) {
+    if on.tapped(Act::Watch) {
         play.toggle_cinema();
-    } else if tapped(KeyV, Btn::Left) && play.cam != CamMode::Cinema {
+    } else if on.tapped(Act::Fly) && play.cam != CamMode::Cinema {
         play.cam = if play.cam == CamMode::Free { CamMode::Chase } else { take_off(play, &mut rig) };
-    } else if tapped(KeyC, Btn::R3) {
+    } else if on.tapped(Act::Seat) {
         play.mount.release();
         play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
     }
+    // From here on by the camera that is up now.
+    let on = held(play);
     chomp::look(play);
-    // The left shoulder changes the subject in Cinema Tango, and nothing else has a use for it.
-    let shoulder = if play.cam == CamMode::Cinema { Btn::B } else { Btn::Lb };
-    look::hands(play, mouse.pressed(MouseButton::Right) || keys.pressed(KeyI) || pad.down(shoulder), dt);
+    look::hands(play, on.down(Act::Closer) || on.down(Act::Study), dt);
     // Drawn in, the same hand turns the view as much less.
     let turn = turn * play.look.closer();
-    crate::hurry::ask(play, keys.pressed(KeyT) || pad.down(Btn::View), dt);
-    let ahead = axis(keys.any_pressed([KeyW, ArrowUp]), keys.any_pressed([KeyS, ArrowDown]));
-    let across = axis(keys.any_pressed([KeyD, ArrowRight]), keys.any_pressed([KeyA, ArrowLeft]));
+    crate::hurry::ask(play, on.down(Act::Time), dt);
     match play.cam {
         CamMode::Cinema => {
             let Some(cinema) = &mut play.cinema else { return };
-            let next = keys.any_just_pressed([KeyD, ArrowRight]) || pad.tapped(Btn::Rb);
-            let last = keys.any_just_pressed([KeyA, ArrowLeft]) || pad.tapped(Btn::Lb);
+            let (next, last) = (on.tapped(Act::Next), on.tapped(Act::Last));
             if next != last {
                 cinema.step_channel(&play.game, if next { 1 } else { -1 });
             }
-            if keys.any_just_pressed([KeyW, ArrowUp]) || pad.tapped(Btn::A) {
+            if on.tapped(Act::Any) {
                 cinema.release();
             }
         }
@@ -269,9 +250,9 @@ pub fn hands(
             rig.free_yaw = wrap(rig.free_yaw + turn.x * 0.003);
             rig.free_pitch = (rig.free_pitch - turn.y * 0.003).clamp(-1.5, 1.5);
             let stick = pad.walk();
-            let way = Vec3::new(across + stick.x, 0.0, stick.y - ahead);
-            let rise = axis(keys.any_pressed([Space, KeyE]) || pad.down(Btn::Rt), keys.any_pressed([KeyQ, ControlLeft]) || pad.down(Btn::Lt));
-            let hurry = keys.any_pressed([ShiftLeft, ShiftRight]) || pad.down(Btn::Rb);
+            let way = Vec3::new(on.axis(Act::Right, Act::Left) + stick.x, 0.0, stick.y - on.axis(Act::Ahead, Act::Back));
+            let rise = on.axis(Act::Rise, Act::Sink);
+            let hurry = on.down(Act::Hurry);
             let facing = Quat::from_rotation_y(-rig.free_yaw) * Quat::from_rotation_x(rig.free_pitch);
             let go = facing * way.clamp_length_max(1.0) + Vec3::Y * rise;
             rig.free_eye += go * FLIES * dt * if hurry { HURRY } else { 1.0 };
@@ -285,25 +266,23 @@ pub fn hands(
         }
         CamMode::Chase | CamMode::Mount => {
             play.controls = Controls {
-                throttle: (ahead + pad.pedals()).clamp(-1.0, 1.0),
-                steer: (across + pad.steer()).clamp(-1.0, 1.0),
-                handbrake: keys.pressed(Space) || pad.down(Btn::A),
+                throttle: on.axis(Act::Ahead, Act::Back),
+                steer: (on.axis(Act::Right, Act::Left) + pad.steer()).clamp(-1.0, 1.0),
+                handbrake: on.down(Act::Handbrake),
             };
             glance(play, turn, scroll, dt);
-            if tapped(KeyF, Btn::Up) {
+            if on.tapped(Act::Lamps) {
                 play.game.toggle_lights();
             }
-            if tapped(KeyH, Btn::B) {
+            if on.tapped(Act::Hitch) {
                 play.game.hitch();
             }
             let was = habit.tow;
-            habit.tow = if keys.pressed(KeyR) || pad.down(Btn::Down) { was + dt } else { 0.0 };
+            habit.tow = if on.down(Act::Tow) { was + dt } else { 0.0 };
             if was < TOW && habit.tow >= TOW {
                 play.game.recover();
             }
-            let tap = mouse.just_pressed(MouseButton::Left) || pad.tapped(Btn::X) || pad.tapped(Btn::Rb);
-            let down = mouse.pressed(MouseButton::Left) || pad.down(Btn::X) || pad.down(Btn::Rb);
-            chomp::hands(play, tap, down, dt);
+            chomp::hands(play, on.tapped(Act::Chompy), on.down(Act::Chompy), dt);
         }
     }
 }
@@ -643,6 +622,84 @@ mod tests {
         app.world_mut().resource_mut::<Pad>().turn(Some(raw));
         frames(&mut app, 1);
         assert!(!play(&app).paused && play(&app).controls.handbrake);
+    }
+
+    fn pad_with(app: &mut App, change: impl Fn(&mut Raw), n: usize) {
+        for k in 0..=n {
+            let mut raw = Raw::default();
+            if k < n {
+                change(&mut raw);
+            }
+            app.world_mut().resource_mut::<Pad>().turn(Some(raw));
+            frames(app, 1);
+        }
+    }
+
+    #[test]
+    fn the_triggers_lift_and_lower_the_free_camera() {
+        let mut app = desk();
+        pad_with(&mut app, |raw| raw.set(Btn::Left, true), 1);
+        assert_eq!(play(&app).cam, CamMode::Free);
+        let height = |app: &App| app.world().resource::<Rig>().free_eye.y;
+        let from = height(&app);
+        pad_with(&mut app, |raw| raw.rt = 1.0, 30);
+        let top = height(&app);
+        pad_with(&mut app, |raw| raw.lt = 1.0, 15);
+        assert!(top > from + 3.0 && height(&app) < top - 1.5, "{from} {top} {}", height(&app));
+        assert!(play(&app).game.rover.vel.length() < 0.1);
+    }
+
+    #[test]
+    fn the_players_own_keys_drive_and_move_the_map() {
+        use crate::binds::Press;
+        let mut app = desk();
+        {
+            let menu = &mut app.world_mut().resource_mut::<Play>().menu;
+            for (act, key) in [(Act::Ahead, "I"), (Act::Handbrake, "B"), (Act::Chart, "G")] {
+                menu.binds.give(act, Press::Key(binds::key(key).unwrap()));
+            }
+            menu.binds.give(Act::Ahead, Press::Pad(Btn::A));
+        }
+        hold(&mut app, "W", 0.5);
+        assert_eq!(play(&app).controls.throttle, 0.0);
+        hold(&mut app, "I", 1.0);
+        assert!(play(&app).game.rover.speed() > 3.0);
+        // The arrow still does, and the brake is where it was put.
+        app.world_mut().resource_mut::<Fingers>().queue.push_back((vec![Finger::named("UP").unwrap(), Finger::named("B").unwrap()], 2.0));
+        frames(&mut app, 3);
+        assert!(play(&app).controls.throttle == 1.0 && play(&app).controls.handbrake);
+        frames(&mut app, 120);
+        pad_with(&mut app, |raw| raw.set(Btn::A, true), 60);
+        assert!(play(&app).game.rover.speed() > 3.0, "a button does for a trigger");
+        hold(&mut app, "M", 0.1);
+        assert!(!play(&app).chart.open);
+        hold(&mut app, "G", 0.1);
+        assert!(play(&app).chart.open);
+        frames(&mut app, 1);
+        hold(&mut app, "G", 0.1);
+        assert!(!play(&app).chart.open);
+    }
+
+    #[test]
+    fn giving_out_a_button_does_not_press_it() {
+        let mut app = desk();
+        hold(&mut app, "ESC", 0.1);
+        // Up from the bottom: quit, the ring, and the controls.
+        for _ in 0..3 {
+            hold(&mut app, "UP", 0.05);
+        }
+        hold(&mut app, "ENTER", 0.05);
+        hold(&mut app, "ENTER", 0.05);
+        assert!(play(&app).menu.listening());
+        // The map's own button, which goes by coming up again.
+        pad_with(&mut app, |raw| raw.set(Btn::Right, true), 4);
+        frames(&mut app, 2);
+        let now = play(&app);
+        assert!(!now.menu.listening() && !now.chart.open && now.paused);
+        assert_eq!(now.menu.binds.first(Act::Ahead, true, now.menu.family), "RIGHT");
+        hold(&mut app, "ENTER", 0.05);
+        hold(&mut app, "M", 0.1);
+        assert!(!play(&app).chart.open && play(&app).menu.binds.first(Act::Chart, false, play(&app).menu.family) == "W");
     }
 
     #[test]

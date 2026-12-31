@@ -7,7 +7,7 @@
 //! (`tango_core::atlas`). No drawing here.
 
 use crate::Play;
-use crate::pad::{Btn, Pad};
+use crate::binds::{Act, Held};
 use bevy::math::Vec3Swizzles;
 use bevy::prelude::*;
 use tango_core::atlas::STOPS;
@@ -120,9 +120,7 @@ impl Default for Chart {
 
 /// What the player's hands are doing this frame.
 pub struct Hands<'a> {
-    pub keys: &'a ButtonInput<KeyCode>,
-    pub mouse: &'a ButtonInput<MouseButton>,
-    pub pad: &'a Pad,
+    pub on: Held<'a>,
     pub turn: Vec2,
     pub scroll: f32,
     /// Where on the glass the mouse is, from -1 to 1 across and up.
@@ -214,19 +212,16 @@ impl Chart {
 
 /// The map is spread out and the hands are on it.
 pub fn hands(play: &mut Play, h: Hands) {
-    use KeyCode::*;
+    let on = h.on;
     let (game, chart) = (&mut play.game, &mut play.chart);
     let world = game.world.clone();
-    let axis = |plus: bool, minus: bool| f32::from(plus) - f32::from(minus);
 
-    let keyed = Vec2::new(
-        axis(h.keys.any_pressed([KeyD, ArrowRight]), h.keys.any_pressed([KeyA, ArrowLeft])),
-        axis(h.keys.any_pressed([KeyS, ArrowDown]), h.keys.any_pressed([KeyW, ArrowUp])),
-    );
-    let stick = h.pad.walk();
-    if stick != Vec2::ZERO || h.pad.look() != Vec2::ZERO || h.pad.pedals() != 0.0 || h.pad.tapped(Btn::A) {
+    let keyed = Vec2::new(on.axis(Act::Right, Act::Left), on.axis(Act::Back, Act::Ahead));
+    let stick = on.pad.walk();
+    let button = [Act::Nearer, Act::Further, Act::Mark].into_iter().any(|act| on.pad_down(act));
+    if stick != Vec2::ZERO || on.pad.look() != Vec2::ZERO || button {
         (chart.by_pad, chart.pointer) = (true, None);
-    } else if h.turn != Vec2::ZERO || h.mouse.get_pressed().next().is_some() {
+    } else if h.turn != Vec2::ZERO || on.mouse.get_pressed().next().is_some() {
         (chart.by_pad, chart.pointer) = (false, h.cursor);
     } else if keyed != Vec2::ZERO {
         chart.by_pad = false;
@@ -237,7 +232,7 @@ pub fn hands(play: &mut Play, h: Hands) {
     chart.to.centre += Vec2::from_angle(chart.to.yaw).rotate(go);
 
     // Closer and further, about whatever is pointed at.
-    let closer = h.scroll * 0.16 + (h.pad.pedals() + axis(h.keys.pressed(KeyE), h.keys.pressed(KeyQ))) * 1.7 * h.dt;
+    let closer = h.scroll * 0.16 + on.axis(Act::Nearer, Act::Further) * 1.7 * h.dt;
     if closer != 0.0 {
         let was = chart.pointed(&world);
         chart.to.span = (chart.to.span * (-closer).exp()).clamp(CLOSEST, WIDEST);
@@ -245,25 +240,25 @@ pub fn hands(play: &mut Play, h: Hands) {
     }
 
     // Turn and tip it.
-    let mut turn = h.pad.look() * Vec2::new(1.9, 1.1) * h.dt;
-    if h.mouse.any_pressed([MouseButton::Right, MouseButton::Middle]) {
+    let mut turn = on.pad.look() * Vec2::new(1.9, 1.1) * h.dt;
+    if on.mouse.any_pressed([MouseButton::Right, MouseButton::Middle]) {
         turn += h.turn * Vec2::new(0.005, 0.004);
     }
     chart.to.yaw = tango_core::chase::wrap(chart.to.yaw + turn.x);
     chart.to.tilt = (chart.to.tilt + turn.y).clamp(-0.7, 0.5);
-    if h.keys.just_pressed(KeyN) || h.pad.tapped(Btn::R3) {
+    if on.tapped(Act::North) {
         (chart.to.yaw, chart.to.tilt) = (0.0, 0.0);
     }
 
     // Drag it, or click to pencil a stop in.
     let glass = chart.pointer.unwrap_or_default();
-    if h.mouse.just_pressed(MouseButton::Left) {
+    if on.mouse.just_pressed(MouseButton::Left) {
         chart.held = Some((chart.pointed(&world), glass, false));
     }
-    let mut click = h.keys.any_just_pressed([Space, Enter]) || h.pad.tapped(Btn::A);
+    let mut click = on.tapped(Act::Mark);
     if let Some((spot, from, dragged)) = chart.held {
         let dragged = dragged || ((glass - from) * chart.glass * 0.5).length() > DRAG;
-        if h.mouse.pressed(MouseButton::Left) {
+        if on.mouse.pressed(MouseButton::Left) {
             if dragged {
                 chart.pin(&world, spot, glass);
                 // It is under the hand, not catching up with it.
@@ -279,7 +274,7 @@ pub fn hands(play: &mut Play, h: Hands) {
     if click {
         chart.mark(game);
     }
-    if h.keys.any_just_pressed([KeyX, Backspace]) || h.pad.tapped(Btn::X) {
+    if on.tapped(Act::Rub) {
         game.atlas.stops.pop();
     }
 }
@@ -303,8 +298,9 @@ mod tests {
 
     /// The mouse alone, at this point of the glass.
     fn mouse(play: &mut Play, buttons: &ButtonInput<MouseButton>, scroll: f32, at: Vec2) {
-        let (keys, pad) = (ButtonInput::default(), Pad::default());
-        hands(play, Hands { keys: &keys, mouse: buttons, pad: &pad, turn: Vec2::ONE, scroll, cursor: Some(at), dt: 1.0 / 60.0 });
+        let (binds, keys, pad) = (play.menu.binds, ButtonInput::default(), crate::pad::Pad::default());
+        let on = Held { binds: &binds, keys: &keys, mouse: buttons, pad: &pad, place: crate::binds::MAP };
+        hands(play, Hands { on, turn: Vec2::ONE, scroll, cursor: Some(at), dt: 1.0 / 60.0 });
     }
 
     #[test]

@@ -32,6 +32,25 @@ pub enum Btn {
 }
 
 impl Btn {
+    pub const ALL: [Btn; 16] = {
+        use Btn::*;
+        [A, B, X, Y, Lb, Rb, Menu, View, L3, R3, Up, Down, Left, Right, Lt, Rt]
+    };
+
+    /// What is printed on it.
+    pub fn name(self, family: Family) -> &'static str {
+        const LETTERS: [&str; 16] = ["A", "B", "X", "Y", "LB", "RB", "MENU", "VIEW", "L3", "R3", "UP", "DOWN", "LEFT", "RIGHT", "LT", "RT"];
+        const SONY: [&str; 16] = ["CROSS", "CIRCLE", "SQUARE", "TRIANGLE", "L1", "R1", "OPTIONS", "CREATE", "L3", "R3", "UP", "DOWN", "LEFT", "RIGHT", "L2", "R2"];
+        match family {
+            Family::Letters => LETTERS[self as usize],
+            Family::Sony => SONY[self as usize],
+        }
+    }
+
+    pub fn named(word: &str) -> Option<Btn> {
+        Self::ALL.into_iter().find(|b| b.name(Family::Letters) == word)
+    }
+
     fn bit(self) -> u16 {
         1 << self as u16
     }

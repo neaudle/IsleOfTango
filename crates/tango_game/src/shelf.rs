@@ -4,6 +4,7 @@
 
 //! The folder islands are kept in when the player has not named a file: one
 //! save each, called after something found on the shore.
+use crate::binds::Binds;
 use crate::slots::{Island, Slot};
 use crate::{arg_after, save};
 use std::io::{BufRead, BufReader};
@@ -84,6 +85,15 @@ impl Shelf {
         } else {
             std::fs::remove_file(path)
         }
+    }
+
+    /// What the keys and buttons do, on every island here.
+    pub fn controls(&self) -> Binds {
+        std::fs::read_to_string(self.0.join(".tango-controls")).map(|text| Binds::read(&text)).unwrap_or_default()
+    }
+
+    pub fn set_controls(&self, binds: &Binds) -> std::io::Result<()> {
+        std::fs::write(self.0.join(".tango-controls"), binds.written())
     }
 
     fn path(&self, name: &str) -> PathBuf {
