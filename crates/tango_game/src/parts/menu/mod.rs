@@ -32,6 +32,7 @@ enum Do {
     /// Back to the island, by this camera or as it was.
     Play(Option<CamMode>),
     Go(Page),
+    CentreRing,
     Leave(Next),
     Delete(String),
 }
@@ -54,6 +55,7 @@ impl Row {
 pub struct Menu {
     /// The game has just been started and nobody has begun to play yet.
     pub title: bool,
+    pub centre_ring: bool,
     page: Page,
     /// Which row is lit.
     at: usize,
@@ -96,6 +98,7 @@ pub struct Hands<'a> {
 impl Menu {
     /// Put an island from the shelf under it.
     pub fn set_up(&mut self, shelf: Shelf, path: &str, new: bool, title: bool, trouble: Option<String>) {
+        self.centre_ring = shelf.centre_ring();
         self.shelf = Some(shelf);
         self.name = std::path::Path::new(path).file_stem().and_then(|n| n.to_str()).unwrap_or_default().into();
         self.new = new;
@@ -156,6 +159,9 @@ impl Menu {
                     }
                 }
                 rows.push(Row::new("CONTROLS", Do::Go(Page::Controls)));
+                let mut ring = Row::new("CENTER RING", Do::CentreRing);
+                ring.aside = if self.centre_ring { "ON" } else { "OFF" }.into();
+                rows.push(ring);
                 rows.push(Row::new("QUIT", Do::Leave(Next::Quit)));
             }
             Page::Islands => {
@@ -269,6 +275,15 @@ pub fn hands(play: &mut Play, h: Hands) -> bool {
     let chosen = clicked.or((h.keys.any_just_pressed([Enter, NumpadEnter, Space]) || h.pad.tapped(Btn::A)).then_some(m.at));
     match chosen.and_then(|k| rows.into_iter().nth(k)).map(|r| r.does) {
         Some(Do::Play(cam)) => begin(play, cam),
+        Some(Do::CentreRing) => {
+            m.centre_ring = !m.centre_ring;
+            if let Some(shelf) = &m.shelf
+                && let Err(why) = shelf.set_centre_ring(m.centre_ring)
+            {
+                eprintln!("Cannot remember center ring: {why}");
+                m.say("SETTING NOT SAVED");
+            }
+        }
         Some(Do::Go(page)) => m.go(page),
         Some(Do::Leave(next)) => m.leave(next),
         Some(Do::Delete(name)) => m.delete(&name),
@@ -323,6 +338,9 @@ mod tests {
         let opened = shelf.open(None, false).unwrap();
         play.menu.set_up(shelf.clone(), &opened.slot.path, true, true, None);
         assert!(play.menu_up() && !play.paused && play.menu.untouched(), "a new island goes on behind the title");
+        assert!(!play.menu.centre_ring);
+        choose(&mut play, "CENTER RING");
+        assert!(play.menu.centre_ring && shelf.centre_ring() && play.menu.untouched());
         choose(&mut play, "TAKE THE WHEEL");
         assert!(!play.menu_up() && play.cam == CamMode::Chase && !play.menu.untouched());
 
@@ -334,6 +352,9 @@ mod tests {
         let name = std::path::Path::new(&other.slot.path).file_stem().unwrap().to_str().unwrap().to_owned();
         play.paused = true;
         play.menu.unfold();
+        assert!(play.menu.centre_ring);
+        choose(&mut play, "CENTER RING");
+        assert!(!play.menu.centre_ring && !shelf.centre_ring());
         choose(&mut play, "ISLANDS");
         assert_eq!(play.menu.at, 0, "a new page starts at the top");
         choose(&mut play, &name.to_uppercase());

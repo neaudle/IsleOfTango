@@ -22,6 +22,10 @@ Escape (Menu) brings the menu back. Choose with the mouse, the arrows and Enter,
 D-pad and A. From there you can start another island, go to or delete one you have kept,
 and look up the controls. Going to another island closes the window and opens it again.
 
+Choose **Center Ring** on the menu for a small, steady circle in the middle of the view.
+It starts off. The game remembers your choice across islands in the same folder.
+Passing visits and explicit `--save` files use the setting for that session only.
+
 An island is kept from the moment you begin to play on it. The game saves
 every minute of play, when you pause after playing, and on normal exit.
 Islands are in `~/.local/share/isle-of-tango/islands` (or under `XDG_DATA_HOME`),

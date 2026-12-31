@@ -11,14 +11,9 @@
 
 pub mod words;
 
-use crate::menu::glass::{AMBER, DARK, DIM, Ink, PAPER, Sheet};
-use crate::{CamMode, MainCam, Play, Stage, harness};
-use bevy::asset::RenderAssetUsages;
-use bevy::camera::{ScalingMode, visibility::RenderLayers};
-use bevy::core_pipeline::tonemapping::Tonemapping;
-use bevy::image::ImageSampler;
+use crate::overlay::{AMBER, DARK, DIM, Ink, Lens, LOOK, PAPER, Sheet};
+use crate::{CamMode, MainCam, Play, Stage};
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use tango_core::cinema::Subject;
 use tango_core::game::Game;
 use tango_core::hearing::hidden;
@@ -273,9 +268,6 @@ fn draw(card: &Card) -> Sheet {
 }
 
 #[derive(Component)]
-struct Lens;
-
-#[derive(Component)]
 struct Pane;
 
 /// One arm of a corner round whatever it is: across or down, and which corner.
@@ -289,25 +281,14 @@ pub fn plugin(app: &mut App) {
     app.add_systems(Startup, setup).add_systems(Update, show.in_set(Stage::Surroundings));
 }
 
-fn setup(mut commands: Commands, target: Res<harness::Target>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
-    let layer = RenderLayers::layer(4);
-    commands.spawn((
-        Lens,
-        layer.clone(),
-        Camera3d::default(),
-        Camera { order: 4, clear_color: ClearColorConfig::None, is_active: false, ..default() },
-        harness::camera_target(target.windowless),
-        Tonemapping::None,
-        Projection::Orthographic(OrthographicProjection { scaling_mode: ScalingMode::WindowSize, ..OrthographicProjection::default_3d() }),
-        Transform::from_xyz(0., 0., 10.),
-    ));
+fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let square = meshes.add(Rectangle::new(1.0, 1.0));
     let mut sheer = || materials.add(StandardMaterial { unlit: true, alpha_mode: AlphaMode::Blend, ..default() });
-    commands.spawn((Pane, layer.clone(), Mesh3d(square.clone()), MeshMaterial3d(sheer()), Transform::default()));
+    commands.spawn((Pane, LOOK, Mesh3d(square.clone()), MeshMaterial3d(sheer()), Transform::default()));
     let ink = sheer();
     for side in [Vec2::new(-1.0, -1.0), Vec2::new(1.0, -1.0), Vec2::new(-1.0, 1.0), Vec2::ONE] {
         for across in [true, false] {
-            commands.spawn((Corner { across, side }, layer.clone(), Mesh3d(square.clone()), MeshMaterial3d(ink.clone()), Transform::default()));
+            commands.spawn((Corner { across, side }, LOOK, Mesh3d(square.clone()), MeshMaterial3d(ink.clone()), Transform::default()));
         }
     }
 }
@@ -330,7 +311,7 @@ type Corners<'w, 's> = Query<'w, 's, (&'static Corner, &'static mut Transform, &
 fn show(
     play: Res<Play>,
     main: Single<(&Camera, &Transform), (With<MainCam>, Without<Lens>)>,
-    mut lens: Single<&mut Camera, (With<Lens>, Without<MainCam>)>,
+    lens: Single<(&Camera, &mut Lens)>,
     pane: Panes,
     mut corners: Corners,
     mut images: ResMut<Assets<Image>>,
@@ -341,16 +322,15 @@ fn show(
     let on = play.look.on.filter(|_| !play.menu_up() && !play.chart.open && play.look.drawn > 0.0);
     let (camera, from) = main.into_inner();
     let seen = on.and_then(|on| Some((on, outline(camera, &GlobalTransform::from(*from), bounds(&play.game, on))?)));
-    if lens.is_active != seen.is_some() {
-        lens.is_active = seen.is_some();
-    }
+    let (lens, mut overlay) = lens.into_inner();
+    overlay.inspecting = false;
     let (Some(glass), Some(logical)) = (lens.physical_target_size(), lens.logical_target_size()) else { return };
     // Nothing is said of what is out of the picture.
     let Some((on, round)) = seen.filter(|(_, r)| !r.intersect(Rect::from_corners(Vec2::ZERO, logical)).is_empty()) else {
-        lens.is_active = false;
         *stood = None;
         return;
     };
+    overlay.inspecting = true;
     let card = words::card(&play.game, on);
     let (mut at, material) = pane.into_inner();
     let tall = match &*drawn {
@@ -358,11 +338,8 @@ fn show(
         _ => {
             let sheet = draw(&card);
             let tall = sheet.tall;
-            let size = Extent3d { width: sheet.wide as u32, height: tall as u32, depth_or_array_layers: 1 };
-            let mut image = Image::new(size, TextureDimension::D2, sheet.dots.into_flattened(), TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default());
-            image.sampler = ImageSampler::nearest();
             if let Some(material) = materials.get_mut(&material.0) {
-                material.base_color_texture = Some(images.add(image));
+                material.base_color_texture = Some(images.add(sheet.image()));
             }
             *drawn = Some((card, tall));
             tall

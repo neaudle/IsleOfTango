@@ -69,6 +69,23 @@ impl Shelf {
         Ok(Self(folder))
     }
 
+    // A player preference shared by all the islands in this folder.
+    pub fn centre_ring(&self) -> bool {
+        self.0.join(".tango-center-ring").is_file()
+    }
+
+    pub fn set_centre_ring(&self, on: bool) -> std::io::Result<()> {
+        if self.centre_ring() == on {
+            return Ok(());
+        }
+        let path = self.0.join(".tango-center-ring");
+        if on {
+            std::fs::File::create_new(path).map(drop)
+        } else {
+            std::fs::remove_file(path)
+        }
+    }
+
     fn path(&self, name: &str) -> PathBuf {
         self.0.join(format!("{name}.save"))
     }

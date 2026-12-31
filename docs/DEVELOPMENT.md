@@ -127,8 +127,11 @@ command line. The menu is [`parts/menu/`](../crates/tango_game/src/parts/menu): 
 as lists of rows, each with what it `Do`es, and `glass.rs` draws whatever rows there are. A new page
 is a `Page` and an arm in `rows`, `up` and `heading`. `Play::menu_up` says the hands are off the island.
 Scenery is built once from its `World`, so going to another island is another run of the program
-(`shelf::go`, after the window has closed and the island is saved). Nothing is written until
+(`shelf::go`, after the window has closed and the island is saved). The island is first saved after
 somebody begins to play (`Menu::untouched`). Check with `cargo test -p tango_game menu::` and `shelf::`.
+The menu, inspection cards and center ring share the camera in `parts/overlay.rs`.
+It selects visible layers after inspection checks the camera view. The ring preference belongs
+to the shelf and can change even while the title is up.
 Still to do: naming an island, changing the controls (the lists in `glass.rs` are written by hand,
 and must follow `input.rs`), and swapping islands without closing the window.
 
