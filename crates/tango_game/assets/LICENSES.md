@@ -3,6 +3,7 @@
 ## Original models
 
 - [gull.glb](models/gull.glb) is the rover’s enamel rear panel, made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
+- [canine-ear.glb](models/canine-ear.glb) is the animated ear shared by canine villagers, made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 
 ## Third-party material compiled into the build
 

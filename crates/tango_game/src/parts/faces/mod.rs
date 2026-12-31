@@ -10,6 +10,7 @@
 //!
 //! Lengths are in skulls: 1 is half the width of the head. -z is the nose.
 
+mod authored;
 mod ears;
 mod hair;
 mod marks;
@@ -463,8 +464,17 @@ fn ear(b: &Build, young: bool) -> (Skin, Transform) {
     let (fur, pale) = (hex(b.fur), hex(b.pale));
     let pink = pale.lerp(hex(0xd88f86), 0.45);
     let big = if young { 0.85 } else { 1.0 };
+    let mount = |at: Vec3, out: f32| {
+        let at = if hat && b.kind != Kind::Dragon { at + Vec3::new(0.06, 0.1, 0.06) } else { at };
+        let turn = Quat::from_rotation_z(-out) * Quat::from_rotation_y(-0.35);
+        Transform::from_translation(at).with_rotation(turn).with_scale(Vec3::splat(big))
+    };
     let (shape, at, out, tip) = match b.kind {
-        Kind::Canine => (Leaf { long: 1.62, wide: 0.54, cup: 0.72, round: false, back: 0.22 }, Vec3::new(0.62, 0.72, 0.1), 0.44, fur * 0.35),
+        Kind::Canine => {
+            let skin = authored::canine(fur, pale, pink);
+            let at = Vec3::new(0.62, 0.72, 0.1);
+            return (skin, mount(at, 0.44));
+        }
         Kind::Dragon => (Leaf { long: 1.85, wide: 0.54, cup: 0.66, round: false, back: 0.45 }, Vec3::new(0.82, 0.46, 0.2), 0.9, hex(b.hair).lerp(fur, 0.3)),
         Kind::Bear => (Leaf { long: 0.7, wide: 0.44, cup: 0.5, round: true, back: 0.02 }, Vec3::new(0.72, 0.66, 0.1), 0.6, fur),
         Kind::Hare => (Leaf { long: 2.8, wide: 0.44, cup: 0.78, round: false, back: 0.6 }, Vec3::new(0.46, 0.82, 0.16), 0.2, fur * 0.4),
@@ -479,8 +489,6 @@ fn ear(b: &Build, young: bool) -> (Skin, Transform) {
             return (web, Transform::from_xyz(0.84, 0.18, 0.3).with_rotation(turn).with_scale(Vec3::splat(big)));
         }
     };
-    let at = if hat && b.kind != Kind::Dragon { at + Vec3::new(0.06, 0.1, 0.06) } else { at };
-    let turn = Quat::from_rotation_z(-out) * Quat::from_rotation_y(-0.35);
     let mut skin = leaf(&shape, fur, pink, tip);
     // Fluff out of the cup of it.
     let (w, l) = (shape.wide, shape.long);
@@ -488,7 +496,7 @@ fn ear(b: &Build, young: bool) -> (Skin, Transform) {
         let root = Vec3::new(x * w, 0.04, -0.12 * w - shape.cup * w * x * x);
         skin.add(lock(root, root + Vec3::new(-0.1 * x, 0.55 * high * l, -0.22 * w), Vec3::new(0.3 * x * w, high * l, -0.42 * w), wide * w, 0.45, Vec3::NEG_Z, pale * 0.8, pale));
     }
-    (skin, Transform::from_translation(at).with_rotation(turn).with_scale(Vec3::splat(big)))
+    (skin, mount(at, out))
 }
 
 /// A sheet lying on the head, `uv` as the shader wants it.

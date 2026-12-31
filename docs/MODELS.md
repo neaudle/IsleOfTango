@@ -27,3 +27,11 @@ commands.spawn((
 ```
 
 The [loader](../crates/tango_game/src/parts/models.rs) embeds referenced files in the executable and instances scene zero below each attachment. The [rover](../crates/tango_game/src/parts/rover_view/body.rs) combines the panel with generated geometry this way. Collision, attachment points and behaviour are simulation data; the GLB provides the visual model. The preview can be used to check the fit. Rebuild to include the final file and verify with the preview override off.
+
+## Edit an animated ear
+
+Import [canine-ear.glb](../crates/tango_game/assets/models/canine-ear.glb) into a clean Blender scene. Edit the single mesh in Edit Mode. The origin is the ear root. Blender +X points outwards, +Y faces the nose and +Z points to the tip. One unit is half a head width. Leave some geometry below the pivot to meet the scalp and several loops through the middle for bending. Tango mirrors the other ear and fits both to the head and hat.
+
+Keep the material names. Tango fills `Coat` with the villager’s fur colour, `Tip` with dark fur, `Bowl` with warm skin and `Down` with pale fur. The [character importer](../crates/tango_game/src/parts/faces/authored.rs) reads indexed triangles, normals and material names directly from the mesh. Apply object transforms before export. Scene transforms, textures and armatures are ignored.
+
+Use the GLB settings above and save as `target/preview/canine-ear.glb`. Launch with `TANGO_MODELS=target/preview` and look for canine villagers outdoors. In [the playtester](PLAYTEST.md#typed-commands), try `watch Marit 2.3 15` for a folded ear or `strip Pim 7 3.1 45` for a beanie in motion. If the resident is indoors, pick another from the people report. Relaunch after each export.

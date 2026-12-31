@@ -33,19 +33,29 @@ pub fn plugin(app: &mut App) {
 // exports on launch without compiling Rust or editing a shipped asset.
 fn register(registry: &EmbeddedAssetRegistry, model: Model) {
     let name = Path::new(model.name);
-    if let Some(dir) = std::env::var_os("TANGO_MODELS") {
-        let path = Path::new(&dir).join(name);
-        match std::fs::read(&path) {
-            Ok(bytes) => {
-                info!("Previewing {}", path.display());
-                registry.insert_asset(path, name, bytes);
-                return;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => warn!("Cannot preview {}: {e}", path.display()),
-        }
+    if let Some((path, bytes)) = model.preview() {
+        registry.insert_asset(path, name, bytes);
+    } else {
+        registry.insert_asset(name.into(), name, model.bytes);
     }
-    registry.insert_asset(name.into(), name, model.bytes);
+}
+
+impl Model {
+    pub fn preview(self) -> Option<(std::path::PathBuf, Vec<u8>)> {
+        let name = Path::new(self.name);
+        if let Some(dir) = std::env::var_os("TANGO_MODELS") {
+            let path = Path::new(&dir).join(name);
+            match std::fs::read(&path) {
+                Ok(bytes) => {
+                    info!("Previewing {}", path.display());
+                    return Some((path, bytes));
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => warn!("Cannot preview {}: {e}", path.display()),
+            }
+        }
+        None
+    }
 }
 
 fn instantiate(
