@@ -703,7 +703,13 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     let rod = p.holds_rod(&now).filter(|hold| !hold.slung);
     // Pointing and waving are for whichever has nothing in it.
     let one_handed = load.is_some_and(|load| load.one_handed(h));
-    let pointing = if p.points().is_none() { 0 } else if one_handed { -1 } else { 1 };
+    // And then for the one on that side, or it goes across them where nobody sees it.
+    let pointing = match p.points() {
+        None => 0,
+        Some(_) if one_handed => -1,
+        Some(at) if p.beat().is_some() && brolly.is_none() && (to_local * (at - now.pos)).x < 0.0 => -1,
+        Some(_) => 1,
+    };
 
     for (n, s) in [-1i8, 1].into_iter().enumerate() {
         let sf = s as f32;
@@ -831,7 +837,12 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
             way.z = way.z.min(0.25);
             pole = Vec3::new(sf * 0.6, -0.9, 0.3);
             grip = Grip::new(Vec3::NEG_Y, 0.15);
-            shoulder + (way * 0.27 + Vec3::Y * 0.03) * h
+            // At arm's length and well up, for whoever has to make it out from a rover.
+            if p.beat().is_some() {
+                shoulder + (way.normalize() + Vec3::Y * 0.4).normalize() * 0.335 * h
+            } else {
+                shoulder + (way * 0.27 + Vec3::Y * 0.03) * h
+            }
         } else if yawn.reach > 0.0 && !polite {
             // One paw goes all the way up and the other is lost behind the
             // head, both by way of the outside.

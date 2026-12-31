@@ -402,16 +402,19 @@ impl Umbrella {
         if !awake || it.carried || it.vel.length() > 0.6 || chase::afloat(world, it) || had && rover.vel.length() > 0.35 {
             return;
         }
-        // Whoever lost it, if they come across it again. Later on, anybody.
+        // Whoever lost it, if they come across it again. Later on, anybody, once the rover has let go of it.
         let could = |&i: &usize| {
             let p = &people[i];
             p.free() && p.chase.is_none() && p.body.is_none() && p.brolly.is_none() && p.after().is_none() && p.put_off <= 0.0 && (it.pos.y - p.pos.y).abs() < 2.5 && it.pos.xz().distance(p.at()) < SPOTTED
         };
-        let others = (0..people.len()).filter(|_| self.astray > LOST);
+        let others = (0..people.len()).filter(|_| self.astray > LOST && !had);
         if let Some(i) = self.who.into_iter().chain(others).find(could) {
             people[i].chase = Some(chase::Chase::of(k));
             people[i].doing = Doing::Chasing;
             self.who = Some(i);
+            return;
+        }
+        if had {
             return;
         }
         // Or it is on somebody's step.

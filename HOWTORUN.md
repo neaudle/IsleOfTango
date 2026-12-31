@@ -153,6 +153,9 @@ If you would rather have the rover its old colour, find some deep water.
 Somebody waving at you from their step may be short of something. Stop beside them and watch their hands: what it is,
 where it goes, and where they last saw one. Bring it or don't.
 
+Found something and no idea what it is for? Stop by a neighbour, or outside their door, with it in Chompy's mouth, and
+see what they make of it.
+
 On the grass by the Quay there are trestles with string round them, and timbers lie about the island that would go on top. They are long and
 heavy, and a trailer takes several. Put them down there and see what it turns into, and who comes.
 

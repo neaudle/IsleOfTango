@@ -10,6 +10,9 @@
 //! a wall or in a boat, a ball for the green. Requests are not currently counted as jobs. What happens when the thing turns up is up to whatever wanted it, and is the same
 //! whoever brings it.
 //!
+//! It goes the other way as well: hold something up to somebody, or to their door, and they show
+//! what they make of it (`showing.rs`).
+//!
 //! Nobody knows by magic where things are. They remember where they have seen them
 //! (`Sight`), and one that has been moved since is not there any more.
 
@@ -19,6 +22,7 @@ use crate::hearing;
 use crate::island::moor::same_shore;
 use crate::people::ask::Plea;
 use crate::people::{Act, Doing, Spot, heading_to};
+use crate::showing::HeldUp;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::ops::Range;
 
@@ -27,7 +31,7 @@ const PASSING: f32 = 24.0;
 const GONE: f32 = 34.0;
 /// It has stopped for them this near, m, and going no faster than this, m/s.
 const STOPS: f32 = 9.0;
-const STANDS: f32 = 0.5;
+pub(crate) const STANDS: f32 = 0.5;
 /// They come this far to one that has, m, and take no longer over it than this, s.
 const COMES: f32 = 16.0;
 const COMING: f32 = 9.0;
@@ -45,10 +49,10 @@ const BREATH: f32 = 12.0;
 const LOOK: f32 = 0.4;
 const NOTES: f32 = 1.0;
 /// Minutes of the day when anybody asks, and the rain they do it in.
-const HOURS: Range<f32> = 420.0..1230.0;
+pub(crate) const HOURS: Range<f32> = 420.0..1230.0;
 const DRY: f32 = 0.1;
 /// Children this far from a green are the ones who play there, m.
-const LOCAL: f32 = 320.0;
+pub(crate) const LOCAL: f32 = 320.0;
 /// How far off somebody out of doors sees what is lying about, m, and how near they have to
 /// go to see that it is not there now.
 const SEES: f32 = 30.0;
@@ -78,6 +82,9 @@ pub struct Ask {
     t: f32,
     /// Seconds since it stopped.
     stood: f32,
+    /// They want nothing, and are being shown this.
+    #[serde(default)]
+    shown: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -100,6 +107,8 @@ pub struct Asking {
     begun: bool,
     look: f32,
     note: f32,
+    #[serde(default)]
+    pub(crate) up: HeldUp,
 }
 
 impl Asking {
@@ -168,6 +177,7 @@ impl Game {
             self.asking.note = NOTES;
             self.see_what_lies_about();
         }
+        self.mind_what_is_held(dt);
         if let Some(mut ask) = self.asking.now {
             let stopped = self.rover.vel.length() < STANDS && self.people[ask.who].pos.distance(self.rover.pos) < COMES;
             (ask.t, ask.stood) = if stopped { (ask.t, ask.stood + dt) } else { (ask.t + dt, 0.0) };
@@ -185,10 +195,18 @@ impl Game {
             self.asking.look = LOOK;
             self.somebody_asks();
         }
+        if self.asking.now.is_none() {
+            self.somebody_is_shown();
+        }
     }
 
     /// How it is going. False when it is over.
     fn carry_on_asking(&mut self, ask: &mut Ask) -> bool {
+        if let Some(item) = ask.shown
+            && let Some(shown) = self.people[ask.who].plea.as_mut().and_then(|plea| plea.shown.as_mut())
+        {
+            shown.thing = self.items[item].pos;
+        }
         let p = &self.people[ask.who];
         // Not of one that has done them harm since.
         if p.news.rover() == Some(false) {
@@ -197,16 +215,26 @@ impl Game {
         if ask.telling {
             return matches!(p.doing, Doing::Asking(_));
         }
-        let Some(lack) = self.lacks().into_iter().find(|l| l.goes.distance(ask.goes) < 0.1) else { return false };
+        let lack = match ask.shown {
+            // Put away again, or off with it, before anybody got there.
+            Some(item) if ask.stood == 0.0 || self.arm.held.is_none_or(|h| h.item != item) => return false,
+            Some(_) => None,
+            None => {
+                let Some(lack) = self.lacks().into_iter().find(|l| l.goes.distance(ask.goes) < 0.1) else { return false };
+                Some(lack)
+            }
+        };
         // On the way out of the door there is nothing to be asked yet.
         if p.outdoors() && !p.could_ask() {
             return false;
         }
         let near = p.pos.distance(self.rover.pos);
-        let brought = self.has_one(&lack);
+        let brought = lack.is_some_and(|l| self.has_one(&l));
         if near > GONE || ask.t > WAVES || ask.stood > COMING * 2.0 {
             self.people[ask.who].shrug = 1.9;
-            self.has_asked(ask.goes, brought, MISSED);
+            if lack.is_some() {
+                self.has_asked(ask.goes, brought, MISSED);
+            }
             return false;
         }
         // Round to where whoever is driving can see their hands.
@@ -220,13 +248,15 @@ impl Game {
             return true;
         }
         if p.outdoors() && near < STOPS && ask.stood > 0.0 && p.noticed() {
-            let seen = self.recalls(ask.who, &lack);
+            let plea = lack.map(|l| Plea { what: l.what, goes: l.goes, seen: self.recalls(ask.who, &l), brought, shown: None });
             let p = &mut self.people[ask.who];
             p.drawn = p.drawn.filter(|s| s.act != Act::Ask);
-            p.plea = Some(Plea { what: lack.what, goes: lack.goes, seen, brought });
+            p.plea = plea.or(p.plea);
             p.plead();
             ask.telling = true;
-            self.has_asked(ask.goes, brought, TOLD);
+            if lack.is_some() {
+                self.has_asked(ask.goes, brought, TOLD);
+            }
             return true;
         }
         let rover = self.rover.pos.xz();
@@ -295,6 +325,11 @@ impl Game {
         }
         let Some((_, who, lack, brought)) = best else { return };
         let seen = self.recalls(who, &lack);
+        self.goes_over(who, Plea { what: lack.what, goes: lack.goes, seen, brought, shown: None }, None);
+    }
+
+    /// Out to the rover, or stopped on their way, to tell it that with their hands.
+    pub(crate) fn goes_over(&mut self, who: usize, plea: Plea, shown: Option<usize>) {
         let p = &self.people[who];
         let at = match p.house.filter(|_| !p.outdoors()) {
             Some(house) => Some(self.waits_at(house)),
@@ -304,8 +339,8 @@ impl Game {
         let spot = at.map(|at| Spot { at, face: heading_to(rover - at), act: Act::Ask });
         let p = &mut self.people[who];
         p.drawn = spot.or(p.drawn);
-        p.plea = Some(Plea { what: lack.what, goes: lack.goes, seen, brought });
-        self.asking.now = Some(Ask { who, goes: lack.goes, telling: false, t: 0.0, stood: 0.0 });
+        p.plea = Some(plea);
+        self.asking.now = Some(Ask { who, goes: plea.goes, telling: false, t: 0.0, stood: 0.0, shown });
     }
 
     /// They know it is there, think no ill of it and have nothing better to do.

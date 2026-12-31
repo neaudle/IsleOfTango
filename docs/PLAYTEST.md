@@ -253,6 +253,9 @@ commands below are shown in individual code spans.
 - `short NAME` takes a board off the house somebody lives in, puts the nearest loose one out of their reach and parks outside. After
   `weather fair`, by day, somebody comes out and asks for one: `short Greta`, `cam chase`, `strip Greta 30 3.2 20`. The
   `asking` report has who, what they want, where it goes, where they saw one and what they are showing.
+- Showing somebody a thing: `weather fair`, `outside Orla`, `cam chase`, `bring bush-tyres`, then `keys CLICK 0.2 F 11.8` has Chompy
+  pick it up and Orla out in front and pointing by the end of it. `bring sombrero` gets a laugh. `makes_of_it` in the `asking` report is what
+  they think. Greta wants a board of her own on a new island and asks for that first. `keys` takes 12 s at most.
 - `outing NAME` parks outside with the empty trailer on, and they come out to be taken to a view. `outing NAME there` starts at
   the far end, with both already by the bench: after `weather fair`, observe for 10 s, then `watch NAME 3.5 40` is the sitting. They put
   their stone down about 15 s after that (`strip NAME 40 5 60`). `outing stones N` puts N people's stones by the nearest bench.

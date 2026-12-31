@@ -19,11 +19,36 @@ pub struct Plea {
     pub seen: Option<Vec3>,
     /// The rover has one with it: all they have to show is where it goes.
     pub brought: bool,
+    /// They want nothing: it is holding this up to them, to see what they make of it (`showing.rs`).
+    #[serde(default)]
+    pub shown: Option<Shown>,
+}
+
+/// Something held up to somebody.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Shown {
+    /// Where it is now.
+    pub thing: Vec3,
+    pub sense: Sense,
+}
+
+/// What they make of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub enum Sense {
+    /// They know a place for that.
+    Goes,
+    Funny,
+    /// It is a thing. It is not one they can help with.
+    NoIdea,
 }
 
 /// What they are showing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Beat {
+    /// Nothing yet: having a good look at what they are being shown.
+    Look,
     /// How big and what shape, and how far through that, 0..1.
     Shape(f32),
     Goes,
@@ -38,14 +63,28 @@ const GOES: (f32, f32) = (3.3, 5.3);
 const SEEN: (f32, f32) = (5.6, 8.4);
 /// With one there already.
 const THERE: (f32, f32) = (0.5, 3.0);
+/// Being shown something: a look at it, and then what they think.
+const EYES: (f32, f32) = (0.3, 1.7);
+const SAYS: (f32, f32) = (1.9, 4.6);
 /// Seconds of looking to see whether it has got that.
 const AFTER: f32 = 1.2;
+/// How far round from the rover they turn to point, and how much of it is left to the arm, radians.
+const SIDE_ON: f32 = 0.5;
+const ARM: f32 = 0.6;
 /// Gone this far off in the middle of it, it is not listening, m.
 const LEFT: f32 = 15.0;
 
 impl Plea {
     fn beat(&self, t: f32) -> Option<Beat> {
         let is = |(from, to): (f32, f32)| (from..to).contains(&t);
+        if let Some(shown) = self.shown {
+            return match shown.sense {
+                _ if is(EYES) => Some(Beat::Look),
+                Sense::Goes if is(SAYS) => Some(Beat::Goes),
+                Sense::NoIdea if is(SAYS) => Some(Beat::Unknown),
+                _ => None,
+            };
+        }
         if self.brought {
             return is(THERE).then_some(Beat::Goes);
         }
@@ -58,7 +97,12 @@ impl Plea {
     }
 
     fn over(&self, t: f32) -> bool {
-        t > AFTER + if self.brought { THERE.1 } else { SEEN.1 }
+        let told = match self.shown {
+            Some(_) => SAYS.1,
+            None if self.brought => THERE.1,
+            None => SEEN.1,
+        };
+        t > AFTER + told
     }
 
     /// Where that has them pointing.
@@ -118,9 +162,19 @@ pub(super) fn step(p: &mut Resident, face: Vec3, t: f32, dt: f32) {
     }
     // Over there, and back to see whether it is following.
     let way = plea.points(t);
-    p.gaze = Some(way.unwrap_or(face));
-    p.turn(heading_to(way.unwrap_or(face).xz() - p.at()), dt * 0.8);
+    let thing = plea.shown.map(|s| s.thing).filter(|_| plea.beat(t) == Some(Beat::Look));
+    p.gaze = Some(way.or(thing).unwrap_or(face));
+    let to_rover = heading_to(face.xz() - p.at());
+    // Half round from it, with an arm out: any further and the arm is behind them, where the driver cannot see it.
+    let round = way.map_or(0.0, |way| {
+        let off = wrap(heading_to(way.xz() - p.at()) - to_rover);
+        off.signum() * (off.abs() - ARM).clamp(0.0, SIDE_ON)
+    });
+    p.turn(to_rover + round, dt * 0.8);
     let next = t + dt;
+    if plea.shown.is_some_and(|s| s.sense == Sense::Funny) && (t..next).contains(&SAYS.0) {
+        p.laugh = applause::LAUGH;
+    }
     if plea.beat(t) != Some(Beat::Unknown) && plea.beat(next) == Some(Beat::Unknown) {
         p.shrug = 1.9;
     }

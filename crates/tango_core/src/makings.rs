@@ -73,7 +73,7 @@ impl Making {
     }
 
     /// Where they say it goes, whichever piece is next.
-    fn goes(&self, world: &World) -> Vec3 {
+    pub(crate) fn goes(&self, world: &World) -> Vec3 {
         self.plan().place(world, Vec3::Y * 0.8)
     }
 }

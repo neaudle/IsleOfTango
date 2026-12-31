@@ -9,7 +9,7 @@ use super::*;
 
 /// Seconds of making a fuss, and of laughing.
 const FUSS: f32 = 2.6;
-const LAUGH: f32 = 2.6;
+pub(super) const LAUGH: f32 = 2.6;
 /// One this near the best they have seen is as good as that, as a part of it.
 const AS_GOOD: f32 = 0.93;
 
