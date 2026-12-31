@@ -29,6 +29,8 @@ pub struct Chase {
     /// The way it looks, and how fast that is coming round, radians and rad/s.
     pub yaw: f32,
     turning: f32,
+    /// Sustained turn of the rover on a bend, rad/s.
+    bend_rate: f32,
     pub focus: Vec3,
     /// How fast the road is climbing, with the bumps left out, m/s.
     climb: f32,
@@ -103,6 +105,7 @@ impl Default for Chase {
             perch: 0.0,
             yaw: 0.0,
             turning: 0.0,
+            bend_rate: 0.0,
             focus: Vec3::ZERO,
             climb: 0.0,
             steady: 1.0,
@@ -124,6 +127,7 @@ impl Chase {
     }
 
     fn settle(&mut self, at: Vec3, heading: f32) {
+        self.bend_rate = 0.0;
         (self.focus, self.yaw, self.nose) = (at + Vec3::Y * 0.28, heading, heading);
         (self.turning, self.climb, self.steady, self.wound, self.lift) = (0.0, 0.0, 1.0, 0.0, 0.0);
     }
@@ -187,7 +191,17 @@ impl Chase {
         // should brake the view as soon as the road comes back into frame.
         let error = wrap(want - self.yaw);
         let bend = error - error.clamp(-CORRECTION, CORRECTION);
-        let pan = (2.0 * error + 3.0 * fast * bend).clamp(-MAX_PAN, MAX_PAN);
+        // Let a sustained turn take up the slack in the view. Average
+        // signed rates so little corrections cancel each other out. A
+        // skid or tumble shouldn't prime the next turn.
+        let grip = 1.0 - smooth((0.12, 0.4), sliding.abs());
+        // Leave the gentler response for backing and tight manoeuvres.
+        let cruising = smooth((3.5, 7.0), vel.dot(facing * Vec3::NEG_Z));
+        let rate = round.clamp(-MAX_PAN, MAX_PAN) * cruising * grip * sure * self.landed();
+        self.bend_rate += (rate - self.bend_rate) * (1.0 - (-2.5 * dt).exp());
+        let following = smooth((0.19, 0.48), self.bend_rate.abs()) * cruising;
+        let gentle = 2.0 * error + 3.0 * fast * bend;
+        let pan = (gentle + following * ((5.5 * error - gentle).clamp(-0.24, 0.24))).clamp(-MAX_PAN, MAX_PAN);
         self.turning += (pan * self.landed() * sure - self.turning) * (1.0 - (-11.0 * dt).exp());
         self.yaw = wrap(self.yaw + self.turning * dt);
     }
@@ -448,6 +462,31 @@ mod tests {
     }
 
     /// Getting away, flat out and stopping dead: the rover stays put in the picture.
+    #[test]
+    fn sustained_bends_stay_in_view_across_frame_rates() {
+        for fps in [24, 60, 144] {
+            let dt = 1.0 / fps as f32;
+            let mut c = settled();
+            let mut at = FROM;
+            // Cross the heading wrap, straighten up and turn back.
+            let mut angle = PI - 0.5;
+            c.settle(at, angle);
+            for rate in [0.6, 0.0, -0.6] {
+                for n in 0..2 * fps {
+                    angle += rate * dt;
+                    let vel = facing(angle) * Vec3::NEG_Z * 8.0;
+                    at += vel * dt;
+                    c.trail(at, facing(angle), vel, dt);
+                    let lag = wrap(angle - c.yaw);
+                    if n >= fps {
+                        let limit = if rate == 0.0 { 0.02 } else { 0.12 };
+                        assert!(lag.abs() < limit, "{fps} fps, {rate} rad/s, trailing by {lag}");
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn it_is_never_left_behind_along_the_ground() {
         let mut c = settled();
