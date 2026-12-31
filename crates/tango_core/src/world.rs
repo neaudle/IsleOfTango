@@ -26,14 +26,16 @@ mod near;
 pub mod paving;
 pub mod plots;
 pub mod river;
+mod slab;
 mod tint;
 
 pub use landform::{Bump, Crater, Hillside, Lake, Vale};
 pub use lava::{Cinders, Flow};
+pub use slab::Slab;
 
 /// World extent in metres. X runs east, Z runs south, Y is up.
 pub const WORLD_W: f32 = 4096.0;
-pub const WORLD_D: f32 = 4096.0;
+pub const WORLD_D: f32 = 5632.0;
 const CELL: f32 = 8.0;
 const GW: usize = (WORLD_W / CELL) as usize + 1;
 const GD: usize = (WORLD_D / CELL) as usize + 1;
@@ -416,6 +418,7 @@ pub struct Layout {
     /// Hills shaped for a town to go up.
     pub hills: Vec<Hillside>,
     pub craters: Vec<Crater>,
+    pub slabs: Vec<Slab>,
     pub vales: Vec<Vale>,
     pub lakes: Vec<Lake>,
     /// What came down over all that since.

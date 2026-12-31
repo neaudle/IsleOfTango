@@ -67,6 +67,7 @@ impl Net {
     }
 
     /// From the road point nearest `from` to the one nearest `to`, and `to`.
+    /// Only `to`, if no road joins the two.
     pub fn route(&self, from: Vec2, to: Vec2) -> Vec<Vec2> {
         let Net { nodes, effort, links } = self;
         let nearest = |p: Vec2| (0..nodes.len()).min_by(|&a, &b| nodes[a].distance_squared(p).total_cmp(&nodes[b].distance_squared(p)));
@@ -93,6 +94,10 @@ impl Net {
                     heap.push((Reverse((nd * 16.0) as u32), next));
                 }
             }
+        }
+        // Over the water, with no road that goes there.
+        if dist[goal].is_infinite() {
+            return vec![to];
         }
         let mut path = vec![to];
         let mut at = goal;

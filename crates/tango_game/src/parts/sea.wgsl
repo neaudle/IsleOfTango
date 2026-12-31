@@ -32,7 +32,7 @@ struct Paint {
 @group(#{MATERIAL_BIND_GROUP}) @binding(106) var cover_s: sampler;
 
 // The map, m, and the deepest the chart can say (`sea.rs`).
-const LAND: vec2<f32> = vec2<f32>(4096.0, 4096.0);
+const LAND: vec2<f32> = vec2<f32>(4096.0, 5632.0);
 const DEEPEST: f32 = 30.0;
 
 // As light: over sand, over the drop, and white water.

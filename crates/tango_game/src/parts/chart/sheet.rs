@@ -21,9 +21,10 @@ use tango_core::world::{Look, Obstacle, Road, Surface, WORLD_D, WORLD_W, World};
 
 pub const SHADER: Handle<Shader> = bevy::asset::uuid_handle!("91d4c2be-70a3-4f16-8c5d-2be9047fa638");
 
-/// Between soundings, m, and how many to a side (`relief.wgsl`).
+/// Between soundings, m, and how many there are across and down (`relief.wgsl`).
 const CELL: f32 = 8.0;
 const SIDE: usize = (WORLD_W / CELL) as usize + 1;
+const DOWN: usize = (WORLD_D / CELL) as usize + 1;
 /// How far the sea goes on past the edge of the world, m.
 const OCEAN: f32 = 30_000.0;
 
@@ -61,7 +62,7 @@ pub struct Sheet {
 
 impl Sheet {
     pub fn print(world: &World) -> Sheet {
-        let soundings: Vec<f32> = (0..SIDE * SIDE)
+        let soundings: Vec<f32> = (0..SIDE * DOWN)
             .map(|k| {
                 let (x, z) = ((k % SIDE) as f32 * CELL, (k / SIDE) as f32 * CELL);
                 let land = world.landform(x, z);
@@ -70,10 +71,10 @@ impl Sheet {
                 if shore { world.height(x, z) } else { land.max(world.lake_at(x, z).map_or(f32::MIN, |l| l.level)) }
             })
             .collect();
-        let size = |n: usize| Extent3d { width: n as u32, height: n as u32, depth_or_array_layers: 1 };
+        let size = |w: usize, d: usize| Extent3d { width: w as u32, height: d as u32, depth_or_array_layers: 1 };
         let bytes = soundings.iter().flat_map(|h| h.to_le_bytes()).collect();
-        let heights = Image::new(size(SIDE), TextureDimension::D2, bytes, TextureFormat::R32Float, RenderAssetUsages::RENDER_WORLD);
-        let mut cover = Image::new(size(SIDE - 1), TextureDimension::D2, cover(world), TextureFormat::Rgba8Unorm, RenderAssetUsages::RENDER_WORLD);
+        let heights = Image::new(size(SIDE, DOWN), TextureDimension::D2, bytes, TextureFormat::R32Float, RenderAssetUsages::RENDER_WORLD);
+        let mut cover = Image::new(size(SIDE - 1, DOWN - 1), TextureDimension::D2, cover(world), TextureFormat::Rgba8Unorm, RenderAssetUsages::RENDER_WORLD);
         cover.sampler = ImageSampler::linear();
         Sheet { heights, cover, land: land(&soundings), built: built(world), roads: roads(world).mesh(), names: names(world, &soundings).mesh() }
     }
@@ -89,9 +90,9 @@ fn wade(world: &World, x: f32, z: f32) -> f32 {
 /// How much wood, bare rock and bog there is, a cell to a point, and how deep
 /// the lakes are: half is the shore. Rock and bog in one place is lava.
 fn cover(world: &World) -> Vec<u8> {
-    let side = SIDE - 1;
-    let mut data = vec![0u8; side * side * 4];
-    let rows = side.div_ceil(8);
+    let (side, down) = (SIDE - 1, DOWN - 1);
+    let mut data = vec![0u8; side * down * 4];
+    let rows = down.div_ceil(8);
     std::thread::scope(|s| {
         for (band, part) in data.chunks_mut(rows * side * 4).enumerate() {
             s.spawn(move || {
@@ -114,8 +115,8 @@ fn cover(world: &World) -> Vec<u8> {
 
 fn land(soundings: &[f32]) -> Mesh {
     let mut points: Vec<[f32; 3]> = soundings.iter().enumerate().map(|(k, h)| [(k % SIDE) as f32 * CELL, h.max(0.0) * TALLER, (k / SIDE) as f32 * CELL]).collect();
-    let mut order: Vec<u32> = Vec::with_capacity(SIDE * SIDE * 6);
-    for z in 0..SIDE - 1 {
+    let mut order: Vec<u32> = Vec::with_capacity(SIDE * DOWN * 6);
+    for z in 0..DOWN - 1 {
         for x in 0..SIDE - 1 {
             let k = (z * SIDE + x) as u32;
             let down = k + SIDE as u32;
@@ -287,9 +288,9 @@ fn roads(world: &World) -> Ink {
 /// Hilltops worth a figure: nothing higher for a good way round.
 fn tops(soundings: &[f32]) -> Vec<(Vec2, f32)> {
     const ROUND: i32 = 42;
-    let at = |x: i32, z: i32| soundings[z.clamp(0, SIDE as i32 - 1) as usize * SIDE + x.clamp(0, SIDE as i32 - 1) as usize];
+    let at = |x: i32, z: i32| soundings[z.clamp(0, DOWN as i32 - 1) as usize * SIDE + x.clamp(0, SIDE as i32 - 1) as usize];
     let mut all = Vec::new();
-    for z in 0..SIDE as i32 {
+    for z in 0..DOWN as i32 {
         for x in 0..SIDE as i32 {
             let h = at(x, z);
             // The nearest few settle it for nearly every spot.
@@ -340,7 +341,7 @@ mod tests {
     #[test]
     fn hilltops_are_told_from_shoulders() {
         let world = World::new(42);
-        let soundings: Vec<f32> = (0..SIDE * SIDE).map(|k| world.landform((k % SIDE) as f32 * CELL, (k / SIDE) as f32 * CELL)).collect();
+        let soundings: Vec<f32> = (0..SIDE * DOWN).map(|k| world.landform((k % SIDE) as f32 * CELL, (k / SIDE) as f32 * CELL)).collect();
         let tops = tops(&soundings);
         let highest = soundings.iter().copied().fold(0.0, f32::max);
         assert!((2..14).contains(&tops.len()), "{} of them", tops.len());

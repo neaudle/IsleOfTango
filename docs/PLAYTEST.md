@@ -23,6 +23,7 @@ cargo run --release -p tango_core --example tow -- straightens
 cargo run --release -p tango_core --example ledges
 cargo run --release -p tango_core --example leap
 cargo run --release -p tango_core --example trace -- 2662 2512 2645 2512
+cargo run --release -p tango_core --example paddle
 cargo run --release -p tango_core --example view
 cargo run --release -p tango_core --example view -- trace
 ```
@@ -68,6 +69,8 @@ Run it after changing any rule that digs or banks the land.
 `leap` drives flat out off the heap by the Jetty from further and further back and prints how far it flies: about 3.5 m from
 8 m back and 8 m from 50. Run it after changing the heap, the springs or the motor.
 `trace X0 Z0 X1 Z1` prints height, speed and wheels down along any stretch driven flat out, and `hands-off` lets go of the wheel.
+`paddle [X,Z X,Z ...]` goes over the sound on floats and prints where it is every ten seconds. From the Nab to the
+landing is a little under three minutes. `feel way` does not swim, and says there is no way.
 `lie X0 Z0 X1 Z1 STEP` prints the height of the finished land on a grid. Run it while shaping
 hills: a road more than 4 m off the land pulls the ground near it up or down, and can drain a lake.
 

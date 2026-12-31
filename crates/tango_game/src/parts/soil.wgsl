@@ -35,7 +35,7 @@ struct Hole {
 }
 const PLOT: f32 = 32.0;
 const ACROSS: i32 = 128;
-const DOWN: i32 = 128;
+const DOWN: i32 = 176;
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> air: Air;
 @group(#{MATERIAL_BIND_GROUP}) @binding(101) var grain: texture_2d<f32>;

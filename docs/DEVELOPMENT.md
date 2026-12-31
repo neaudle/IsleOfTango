@@ -453,6 +453,14 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   surface, bog, stones, color and the map all go by it. `island/lee.rs` uses them for the back of
   the volcano. The Slip there has cut the road, and only bush tyres cross it, or anybody over the
   sand at low water. Check with `cargo test -p tango_core lee::`.
+- `island/sound.rs` is the other island, south over the sound: its coast, glens, roads, places and the
+  skerries on the way. `world/slab.rs` is the shape of it, a tilted pile of lava flows: a `Slab` has a
+  coast, a way it rises (`up`) and `glens` cut into it, and `stair` makes the shelves. Much thinner layers
+  than `LAYER` come out as streaks, because the land is a grid of 8 m. Nothing but floats gets there. No
+  road joins the two, so `World::route` between them is only the far end: check for that before sending
+  anybody. Check with `cargo test -p tango_core sound::` and the `paddle` example.
+  Still to do: nobody lives there. The low ground along the Lagoon Road has room for houses and the
+  shore by the landing for a boat.
 - `world/river.rs` is the one river, the Spill, and `island/spill.rs` is where
   it runs, with its tracks, boulders and pools. Each `Bend` has a level, a
   half width and a depth. Speed comes from the fall, and `World::current`

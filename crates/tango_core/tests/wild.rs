@@ -106,12 +106,14 @@ fn water_and_wind_say_what_grows_where() {
     let world = world();
     // Bog lies in the low places, and nowhere anybody lives.
     let (mut bogs, mut above) = (0, 0.0);
-    for iz in 0..200 {
+    // By the shore, what is round them is the water and not the bed of the sea.
+    let lies = |p: Vec2| world.landform(p.x, p.y).max(0.0);
+    for iz in 0..(tango_core::world::WORLD_D / 20.0) as i32 {
         for ix in 0..200 {
             let p = Vec2::new(ix as f32 + 0.5, iz as f32 + 0.5) * 20.0;
             if world.ground(p.x, p.y).surface == Surface::Mud {
                 bogs += 1;
-                above += (0..8).map(|k| p + Vec2::from_angle(k as f32 * 0.785) * 60.0).map(|q| world.landform(q.x, q.y)).sum::<f32>() / 8.0 - world.landform(p.x, p.y);
+                above += (0..8).map(|k| p + Vec2::from_angle(k as f32 * 0.785) * 60.0).map(lies).sum::<f32>() / 8.0 - lies(p);
                 assert!(!world.settled(p), "a bog in the village at {p}");
             }
         }

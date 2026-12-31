@@ -103,15 +103,18 @@ fn nothing_is_built_on_a_road() {
 }
 
 #[test]
-fn every_place_with_a_road_can_be_reached_from_the_depot() {
+fn every_place_with_a_road_can_be_reached_from_the_depot_or_the_landing() {
     let world = world();
     for place in &world.places {
         // The otters lie up where no road goes, and none goes over snow,
-        // the steep turf on Whaleback or the Thumb, a hole in a bridge or the sea.
-        if [tango_core::otters::COVE, island::LID, island::WHALEBACK, island::THUMB, island::nab::NAB, island::nab::BUTTON].contains(&place.name) {
+        // the steep turf on Whaleback or the Thumb, a hole in a bridge, the sea or the Pales.
+        if [tango_core::otters::COVE, island::LID, island::WHALEBACK, island::THUMB, island::nab::NAB, island::nab::BUTTON, island::sound::PALES].contains(&place.name) {
             continue;
         }
-        let route = world.route(island::START, place.pos);
+        // Each island has roads of its own.
+        let landing = world.places[world.place_named(island::sound::LANDING).unwrap()].pos;
+        let from = if place.pos.y > island::sound::SHORE { landing } else { island::START };
+        let route = world.route(from, place.pos);
         let end = route[route.len() - 2];
         assert!(end.distance(place.pos) < place.radius, "the road to {} stops {:.0} m short", place.name, end.distance(place.pos));
         for pair in route.windows(2) {

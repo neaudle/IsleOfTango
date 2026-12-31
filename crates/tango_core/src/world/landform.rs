@@ -230,6 +230,7 @@ pub(super) fn raise(layout: &Layout, seed: u32) -> Vec<f32> {
                     *h = raw_height(layout, seed, p.x, p.y);
                     *h = layout.craters.iter().fold(*h, |h, c| c.shape(p, h, seed));
                     *h = layout.vales.iter().fold(*h, |h, v| v.shape(p, h, seed));
+                    *h = layout.slabs.iter().fold(*h, |h, s| s.shape(p, h, seed));
                     *h = layout.lakes.iter().fold(*h, |h, l| l.shape(p, h, seed));
                 }
             });

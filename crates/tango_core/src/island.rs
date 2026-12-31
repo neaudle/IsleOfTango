@@ -13,6 +13,7 @@
 //! along it, over a broken bridge, is the Nab (`nab`). Behind the eastern peak
 //! the sea comes in at the Hush (`hush`), on the long way round to the far shore.
 //! Round the back of the volcano is the broken road across the lava (`lee`).
+//! Over the sound to the south is the other island (`sound`).
 
 mod brambles;
 mod growth;
@@ -24,6 +25,7 @@ mod lots;
 pub mod nab;
 mod residents;
 mod saltgrass;
+pub mod sound;
 pub mod spill;
 mod stock;
 mod west;
@@ -132,6 +134,7 @@ pub fn layout() -> Layout {
     let mut layout = Layout {
         hills: [saltgrass::hill()].into_iter().chain(nab::hills()).chain(whaleback::hills()).chain(hush::hills()).collect(),
         craters: vec![kettle()],
+        slabs: Vec::new(),
         vales: [far_vale()].into_iter().chain(hush::vales()).collect(),
         lakes: vec![
             Lake { centre: KETTLE, r: 128.0, level: BRIM, deep: 26.0 },
@@ -152,6 +155,7 @@ pub fn layout() -> Layout {
     };
     west::connect(&mut layout);
     lee::connect(&mut layout);
+    sound::connect(&mut layout);
     layout
 }
 
@@ -528,6 +532,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(spill::SEATS)
     .chain(hush::SEATS)
     .chain(lee::SEATS)
+    .chain(sound::SEATS)
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -614,6 +619,10 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2951.0, 901.0, &[lee::SLIP, KETTLE_LAKE]),
         (2102.0, 2636.0, &[west::BROW, spill::SPILL_POOL, "Saltgrass Depot"]),
         (1408.0, 2821.0, &[west::HOOK, lamp::LAMP, west::BROW]),
+        // Over the sound: at the landing, and where the other roads leave the lagoon.
+        (2952.0, 3612.0, &[sound::BRINK, sound::SLAP, sound::GANNET_END]),
+        (2556.0, 3812.0, &[sound::BRINK, sound::SLAP, sound::LANDING]),
+        (2236.0, 3890.0, &[sound::SLAP, sound::OCEAN_SIDE, sound::GANNET_END, sound::LANDING]),
     ];
     let mut signs = Vec::new();
     let mut posts = Vec::new();

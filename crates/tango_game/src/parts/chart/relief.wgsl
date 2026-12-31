@@ -15,11 +15,11 @@
 @group(#{MATERIAL_BIND_GROUP}) @binding(3) var<uniform> tide: vec4<f32>;
 
 const CELL: f32 = 8.0;
-const LAST: i32 = 512;
-const WORLD: f32 = 4096.0;
+const LAST: vec2<i32> = vec2<i32>(512, 704);
+const WORLD: vec2<f32> = vec2<f32>(4096.0, 5632.0);
 
 fn sounding(i: vec2<i32>) -> f32 {
-    return textureLoad(heights, clamp(i, vec2<i32>(0), vec2<i32>(LAST)), 0).r;
+    return textureLoad(heights, clamp(i, vec2<i32>(0), LAST), 0).r;
 }
 
 // Height, and how it changes going east and south.
@@ -69,7 +69,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let metres = max(max(length(dpdx(p)), length(dpdy(p))), 0.0001);
     let rise = max(fwidth(h), 0.00001);
     let stuff = textureSample(cover, cover_sampler, p / WORLD);
-    let beyond = max(max(-p.x, p.x - WORLD), max(-p.y, p.y - WORLD)) > 0.0;
+    let beyond = any(p < vec2<f32>(0.0)) || any(p > WORLD);
 
     // The sea, in steps like a chart.
     let open_sea = paint(150.0, 195.0, 202.0);

@@ -1,0 +1,154 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The other island, over the sound from Saltgrass and the Nab. Nobody lives
+//! there yet. Where Tango is a volcano, this is the edge of something much
+//! older: a pile of lava flows tipped up to the south-east (`world/slab.rs`).
+//! From home it is a long wedge on the horizon.
+//!
+//! The near side is low, with a bar of sand, the Pales, and a lagoon behind
+//! it. The Rise Road goes up the long slope, along the top of the cliffs past
+//! the Brink and down again, and nothing on it is hard. Up the western glen
+//! the Slap Track goes through a gap in the cliffs and down to the sand on the
+//! ocean side. Round the foot of the cliffs there is only the beach, and
+//! across the glens only the shelves in the rock.
+//!
+//! It is a long paddle: on floats from the slip on the Nab, by way of two skerries.
+
+use crate::world::{Flow, Lake, Layout, Place, RoadPlan, Slab, Surface};
+use glam::Vec2;
+
+pub const LANDING: &str = "Selkie Landing";
+pub const PALES: &str = "The Pales";
+pub const BRINK: &str = "The Brink";
+pub const SLAP: &str = "The Slap";
+pub const OCEAN_SIDE: &str = "Ocean Side";
+pub const GANNET_END: &str = "Gannet End";
+pub const RISE_ROAD: &str = "Rise Road";
+pub const LAGOON_ROAD: &str = "Lagoon Road";
+pub const SLAP_TRACK: &str = "Slap Track";
+
+/// Everything south of this is over the sound, m.
+pub const SHORE: f32 = 3420.0;
+/// Where to put in on the Nab, and the two rocks on the way over.
+pub const FROM: [Vec2; 3] = [Vec2::new(3061.0, 3054.0), Vec2::new(3046.0, 3100.0), Vec2::new(3034.0, 3200.0)];
+pub const SKERRIES: [Vec2; 2] = [Vec2::new(3052.0, 3318.0), Vec2::new(3000.0, 3440.0)];
+
+/// The foot of the slip at the landing.
+pub const PUT_IN: Vec2 = Vec2::new(2948.0, 3572.0);
+
+const LAND: (f32, f32) = (2944.0, 3604.0);
+const TOP: (f32, f32) = (3474.0, 4568.0);
+const GAP: (f32, f32) = (2272.0, 4640.0);
+const SAND: (f32, f32) = (2300.0, 4880.0);
+const WEST: (f32, f32) = (1642.0, 4220.0);
+/// Where the Rise Road comes back down to the lagoon.
+const FOOT: (f32, f32) = (2560.0, 3806.0);
+
+fn slab() -> Slab {
+    Slab {
+        coast: vec![
+            // The low side, west to east.
+            (1560.0, 4180.0), (1700.0, 3960.0), (1900.0, 3820.0), (2080.0, 3770.0), (2300.0, 3800.0), (2520.0, 3750.0),
+            (2680.0, 3640.0), (2860.0, 3560.0), (2990.0, 3560.0),
+            // The cliffs, up to the Brink, round it and back.
+            (3080.0, 3640.0), (3180.0, 3800.0), (3350.0, 3950.0), (3540.0, 4130.0), (3690.0, 4370.0), (3690.0, 4620.0),
+            (3530.0, 4820.0), (3220.0, 4935.0), (2900.0, 4950.0), (2600.0, 4910.0), (2420.0, 4880.0), (2310.0, 4880.0),
+            (2200.0, 4870.0), (2100.0, 4840.0), (1900.0, 4780.0), (1690.0, 4620.0), (1560.0, 4420.0),
+        ],
+        up: Vec2::new(0.35, 0.937),
+        from: 4280.0,
+        over: 1260.0,
+        top: 200.0,
+        glens: vec![
+            // Right through, from the lagoon to the ocean.
+            vec![
+                (2240.0, 3830.0, 3.0, 80.0), (2220.0, 3960.0, 12.0, 60.0), (2230.0, 4120.0, 27.0, 50.0), (2240.0, 4300.0, 42.0, 42.0),
+                (2250.0, 4480.0, 57.0, 32.0), (GAP.0, GAP.1, 68.0, 22.0), (2290.0, 4740.0, 37.0, 24.0), (2310.0, 4840.0, 4.0, 40.0),
+            ],
+            // Out of a hollow below the Brink.
+            vec![
+                (3030.0, 4490.0, 112.0, 52.0), (2960.0, 4330.0, 90.0, 40.0), (2900.0, 4180.0, 60.0, 40.0), (2820.0, 4040.0, 35.0, 45.0),
+                (2720.0, 3900.0, 15.0, 55.0), (2640.0, 3770.0, 3.5, 70.0),
+            ],
+        ],
+    }
+}
+
+/// The tarn in the hollow under the Brink.
+pub const TARN: Lake = Lake { centre: Vec2::new(3034.0, 4478.0), r: 36.0, level: 110.0, deep: 5.0 };
+
+fn flows() -> Vec<Flow> {
+    let bar = |line| Flow { line, side: 24.0, ragged: 9.0, heaps: 0.0, bare: 0.0 };
+    let rock = |at: Vec2, half: f32, top: f32, side: f32| {
+        let line = vec![(at.x, at.y, half, top), (at.x + half * 0.7, at.y + half * 0.4, half * 0.8, top * 0.8)];
+        Flow { line, side, ragged: 5.0, heaps: 0.0, bare: 0.0 }
+    };
+    // A wheel has to find the bottom well before it is out of the water, at any tide.
+    let skerry = |at: Vec2, half: f32, top: f32| [(half + 18.0, -2.4, 24.0), (half + 3.0, 0.9, 16.0), (half - 5.0, top, 13.0)].map(|(half, top, side)| rock(at, half, top, side));
+    let mut flows = vec![
+        // The lagoon, and the bar at the mouth of it, which is dry at low water.
+        Flow { line: vec![(2590.0, 3690.0, 34.0, -3.5), (2420.0, 3700.0, 56.0, -6.0), (2240.0, 3710.0, 52.0, -5.5), (2120.0, 3716.0, 30.0, -3.0), (2060.0, 3726.0, 26.0, -0.7), (2010.0, 3734.0, 20.0, -2.0)], side: 34.0, ragged: 8.0, heaps: 0.0, bare: 0.0 },
+        // The Pales, from a corner of the shore nearly to the other side.
+        bar(vec![(2690.0, 3640.0, 26.0, 3.0), (2570.0, 3610.0, 24.0, 2.8), (2430.0, 3596.0, 27.0, 3.4), (2290.0, 3604.0, 24.0, 3.0), (2160.0, 3632.0, 22.0, 2.6), (2060.0, 3672.0, 13.0, 1.0)]),
+        // Stacks: off Gannet End, and off the Brink.
+        rock(Vec2::new(1500.0, 4196.0), 17.0, 34.0, 11.0),
+        rock(Vec2::new(1466.0, 4268.0), 12.0, 21.0, 10.0),
+        rock(Vec2::new(3786.0, 4650.0), 20.0, 62.0, 13.0),
+    ];
+    flows.extend(skerry(SKERRIES[0], 14.0, 3.2));
+    flows.extend(skerry(SKERRIES[1], 17.0, 4.0));
+    flows
+}
+
+fn roads() -> Vec<RoadPlan> {
+    let road = |name, kind, half_width, max_grade, through| RoadPlan { name, kind, half_width, max_grade, through };
+    vec![
+        road("Landing Yard", Surface::Gravel, 5.0, 0.04, vec![(2936.0, 3606.0), LAND, (2953.0, 3603.0)]),
+        road("Brink Yard", Surface::Gravel, 5.0, 0.03, vec![(3467.0, 4562.0), TOP, (3480.0, 4573.0)]),
+        road(LAGOON_ROAD, Surface::Gravel, 1.9, 0.12, vec![
+            LAND, (2880.0, 3622.0), (2810.0, 3660.0), (2735.0, 3730.0), (2650.0, 3790.0), FOOT, (2440.0, 3842.0), (2330.0, 3866.0),
+            (2230.0, 3884.0), (2120.0, 3876.0), (2000.0, 3896.0), (1880.0, 3942.0), (1790.0, 4020.0), (1712.0, 4116.0), WEST,
+        ]),
+        // Up off the beach, slantwise, for whoever has come over the water.
+        road("Landing Slip", Surface::Dirt, 1.6, 0.17, vec![(2852.0, 3637.0), (2862.0, 3616.0), (2888.0, 3598.0), (2918.0, 3584.0), PUT_IN.into()]),
+        road(RISE_ROAD, Surface::Gravel, 1.9, 0.135, vec![
+            LAND, (2990.0, 3650.0), (2996.0, 3730.0), (2950.0, 3800.0), (2968.0, 3872.0), (3060.0, 3900.0), (3130.0, 3950.0),
+            (3110.0, 4030.0), (3060.0, 4100.0), (3104.0, 4170.0), (3200.0, 4190.0), (3270.0, 4240.0), (3254.0, 4320.0),
+            (3200.0, 4386.0), (3240.0, 4452.0), (3340.0, 4480.0), (3420.0, 4520.0), TOP,
+            // Along the top.
+            (3440.0, 4602.0), (3388.0, 4632.0), (3300.0, 4662.0), (3170.0, 4696.0), (3020.0, 4712.0), (2860.0, 4696.0), (2710.0, 4650.0),
+            // And down between the glens.
+            (2600.0, 4570.0), (2530.0, 4480.0), (2570.0, 4390.0), (2640.0, 4310.0), (2600.0, 4230.0), (2500.0, 4190.0), (2440.0, 4120.0),
+            (2490.0, 4040.0), (2570.0, 3980.0), (2550.0, 3900.0), FOOT,
+        ]),
+        road(SLAP_TRACK, Surface::Dirt, 1.3, 0.3, vec![
+            (2230.0, 3884.0), (2222.0, 3980.0), (2246.0, 4100.0), (2234.0, 4220.0), (2258.0, 4340.0), (2242.0, 4460.0), (2264.0, 4560.0), GAP,
+            (2296.0, 4690.0), (2276.0, 4740.0), (2312.0, 4784.0), (2306.0, 4836.0), SAND,
+        ]),
+    ]
+}
+
+pub(super) fn connect(layout: &mut Layout) {
+    layout.slabs.push(slab());
+    layout.lakes.push(TARN);
+    layout.flows.extend(flows());
+    layout.roads.extend(roads());
+    let place = |name, at: (f32, f32), radius| Place { name, pos: at.into(), radius };
+    layout.places.extend([
+        place(LANDING, LAND, 16.0),
+        place(PALES, (2430.0, 3596.0), 30.0),
+        place(BRINK, TOP, 16.0),
+        place(SLAP, GAP, 14.0),
+        place(OCEAN_SIDE, SAND, 20.0),
+        place(GANNET_END, WEST, 16.0),
+    ]);
+}
+
+/// Benches, and what each looks at: home over the sound, out from the Brink, and the stacks.
+pub(super) const SEATS: [(Vec2, Vec2); 3] = [
+    (Vec2::new(2930.0, 3597.5), Vec2::new(2620.0, 2400.0)),
+    (Vec2::new(3489.0, 4571.0), Vec2::new(3786.0, 4650.0)),
+    (Vec2::new(1630.0, 4222.0), Vec2::new(1500.0, 4200.0)),
+];
