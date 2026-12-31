@@ -65,7 +65,7 @@ fn driving() -> CamMode {
 }
 
 pub fn open(path: &Path) -> Result<Option<(Game, Session)>, String> {
-    let file = match fs::read_to_string(path) {
+    let file = match fs::read(path) {
         Ok(data) => data,
         Err(e) if e.kind() == ErrorKind::NotFound => {
             let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
@@ -76,10 +76,11 @@ pub fn open(path: &Path) -> Result<Option<(Game, Session)>, String> {
         }
         Err(e) => return Err(e.to_string()),
     };
-    let (header, data) = file.split_once('\n').ok_or("missing session header")?;
-    // The first saves had one word here.
-    let written = if matches!(header, "drive" | "mount" | "cinema") { header } else { checked_view(header)? };
-    let (game, exactly) = reopen(data)?;
+    let mut lines = file.splitn(2, |&b| b == b'\n');
+    let header = lines.next().unwrap();
+    let data = lines.next().ok_or("missing session header")?;
+    let written = session_view(header).ok_or("unrecognized session")?;
+    let (game, exactly) = reopen(std::str::from_utf8(data).map_err(|_| "damaged island save")?)?;
     let mut session = ron::from_str::<Session>(written).unwrap_or_else(|_| {
         let mode = match written {
             "mount" => CamMode::Mount,
@@ -98,17 +99,35 @@ pub fn open(path: &Path) -> Result<Option<(Game, Session)>, String> {
 
 const VIEW: &str = "View 1 ";
 
-fn checked_view(header: &str) -> Result<&str, String> {
-    let (check, view) = header.strip_prefix(VIEW).and_then(|v| v.split_once(' ')).ok_or("unrecognized session")?;
-    if check != format!("{:08x}", crc32fast::hash(view.as_bytes())) {
-        return Err("damaged session view".into());
-    }
-    Ok(view)
+fn checked_view(header: &[u8]) -> Option<&str> {
+    let (check, view) = std::str::from_utf8(header.strip_prefix(VIEW.as_bytes())?).ok()?.split_once(' ')?;
+    (check == format!("{:08x}", crc32fast::hash(view.as_bytes()))).then_some(view)
 }
 
-/// The island time of a save, from its first line.
-pub fn peek(header: &str) -> Option<f64> {
-    ron::from_str::<Glimpse>(checked_view(header).ok()?).ok().map(|g| g.clock)
+// The first sessions were a single word. A damaged view can safely
+// resume as "drive", but leave unknown and future formats alone.
+fn session_view(header: &[u8]) -> Option<&str> {
+    match header {
+        b"drive" | b"mount" | b"cinema" => std::str::from_utf8(header).ok(),
+        _ if header.starts_with(VIEW.as_bytes()) => Some(checked_view(header).unwrap_or("drive")),
+        _ => None,
+    }
+}
+
+/// Normally only read the first line. If that copy of the clock is lost,
+/// consult the independently checksummed simulation in the same file.
+pub fn peek(mut file: impl std::io::BufRead) -> Option<f64> {
+    let mut bytes = Vec::new();
+    file.read_until(b'\n', &mut bytes).ok()?;
+    let header = bytes.strip_suffix(b"\n")?;
+    if let Ok(glimpse) = ron::from_str::<Glimpse>(session_view(header)?)
+        && glimpse.clock.is_finite()
+    {
+        return Some(glimpse.clock);
+    }
+    bytes.clear();
+    file.read_to_end(&mut bytes).ok()?;
+    tango_core::game::save::island_clock(&bytes)
 }
 
 #[cfg(test)]
@@ -182,7 +201,7 @@ pub fn damaged(bytes: &[u8]) -> bool {
     match checked_body(island) {
         Err(CheckError::Foreign) => false,
         Err(CheckError::Incomplete | CheckError::Damaged) => true,
-        Ok(_) => !std::str::from_utf8(header).is_ok_and(|line| checked_view(line).is_ok()),
+        Ok(_) => checked_view(header).is_none(),
     }
 }
 
@@ -267,6 +286,17 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64, managed: bo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_known_views_can_be_reset() {
+        let view = "(mode:Mount,clock:321.0)";
+        let header = format!("View 1 {:08x} {view}", crc32fast::hash(view.as_bytes()));
+        assert_eq!(session_view(header.as_bytes()), Some(view));
+        let damaged = header.replace("321", "123");
+        assert_eq!(session_view(damaged.as_bytes()), Some("drive"));
+        assert_eq!(session_view(header.replace("View 1", "View 2").as_bytes()), None);
+        assert_eq!(session_view(b"cinema"), Some("cinema"));
+    }
 
     /// Saves from before the driving view kept its own heading (December 2026).
     #[test]

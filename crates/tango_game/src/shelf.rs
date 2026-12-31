@@ -7,7 +7,7 @@
 use crate::binds::Binds;
 use crate::slots::{Island, Slot};
 use crate::{arg_after, save};
-use std::io::{BufRead, BufReader, ErrorKind};
+use std::io::{BufReader, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::SystemTime;
@@ -223,7 +223,7 @@ fn fallback(path: &Path) -> Option<PathBuf> {
 }
 
 fn clock(file: std::fs::File) -> Option<f64> {
-    save::peek(&BufReader::new(file).lines().next()?.ok()?)
+    save::peek(BufReader::new(file))
 }
 
 fn kept(path: &Path) -> Option<Kept> {

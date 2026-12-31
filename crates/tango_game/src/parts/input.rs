@@ -458,6 +458,24 @@ mod tests {
         assert!(!crate::save::damaged(&foreign));
         assert!(!crate::save::damaged(b"View 2 future"));
         assert!(!crate::save::damaged(&bytes));
+        // Lose the mounted view, including its copy of the time. The
+        // previous drive is older than the intact simulation on disk.
+        bytes[view_end - 1] = 0xff;
+        std::fs::write(&path, &bytes).unwrap();
+        assert_eq!(shelf.kept()[0].clock, Some(later.clock));
+        let recovered = shelf.open(None, false).unwrap();
+        let (game, session) = recovered.island.unwrap();
+        assert_eq!((game.clock, game.rover.pos), (later.clock, later.rover.pos));
+        assert_eq!(session.mode, CamMode::Chase);
+        let (driver, rig) = session.load(game, true);
+        let mut resumed = desk_with(driver);
+        resumed.insert_resource(rig);
+        hold(&mut resumed, "ESC", 0.1);
+        hold(&mut resumed, "W", 0.5);
+        assert_ne!(play(&resumed).game.rover.pos, later.rover.pos);
+        drop((resumed, recovered.slot));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+
         bytes.pop();
         assert!(crate::save::damaged(&bytes));
         bytes.truncate(view_end + 1);
