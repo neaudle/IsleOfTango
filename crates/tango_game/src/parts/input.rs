@@ -424,7 +424,7 @@ mod tests {
             assert!(crate::save::damaged(&bytes[..cut]), "cut at byte {cut}");
         }
         let mut foreign = bytes[..=view_end].to_vec();
-        foreign.extend_from_slice(b"Tango island 999\n");
+        foreign.extend_from_slice(b"Something else\n");
         assert!(!crate::save::damaged(&foreign));
         assert!(!crate::save::damaged(b"View 2 future"));
         assert!(!crate::save::damaged(&bytes));

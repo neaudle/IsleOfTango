@@ -147,7 +147,7 @@ enum Target {
 pub struct Resident {
     #[serde(skip_deserializing)]
     pub name: &'static str,
-    // The same field on the wire. Only occupied until save::resume
+    // The same field on the wire. Only occupied until `game::save`
     // finds the matching static name on this island.
     #[serde(skip_serializing, rename = "name")]
     pub(crate) saved_name: Box<str>,

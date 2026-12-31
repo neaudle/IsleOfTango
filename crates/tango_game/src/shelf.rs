@@ -16,6 +16,8 @@ const NAMES: [&str; 16] = [
     "Eider", "Crowberry", "Limpet", "Kittiwake", "Fireweed", "Driftwood", "Puffin", "Sandpiper",
     "Lupine", "Fulmar", "Sea Glass", "Cormorant", "Wild Rye", "Tern", "Moonsnail", "Heather",
 ];
+/// What the menu says of an island from before the game changed. There is room on it for 27 letters.
+const OLDER: &str = "The game has been updated";
 /// Flags that start a passing visit, which is not kept unless it says so.
 const PASSING: [&str; 4] = ["--save", "--from", "--at", "--minute"];
 
@@ -162,6 +164,7 @@ impl Shelf {
             for name in wanted.map(str::to_owned).into_iter().chain(good) {
                 let read = self.claim(&name).and_then(|slot| {
                     let path = self.path(&name);
+                    let mut from = path.clone();
                     let island = match save::open(&path).and_then(|value| value.ok_or_else(|| "it is gone".into())) {
                         Ok(island) => island,
                         Err(why) => {
@@ -169,10 +172,15 @@ impl Shelf {
                                 return Err(why);
                             };
                             eprintln!("{name}: {why}. Opened previous save.");
-                            trouble = Some(format!("{name} restored from previous save"));
+                            trouble = Some("Previous save restored".into());
+                            from = save::previous(&path);
                             copy
                         }
                     };
+                    if island.1.older {
+                        std::fs::copy(from, save::before(&path)).map_err(|e| format!("cannot keep a copy of it: {e}"))?;
+                        trouble.get_or_insert_with(|| OLDER.into());
+                    }
                     Ok((island, slot))
                 });
                 match read {
@@ -191,7 +199,7 @@ impl Shelf {
 /// Called under the island lock, including when discarding the current one.
 pub fn remove(path: &Path) -> std::io::Result<()> {
     // Remove the backup first so an interrupted deletion cannot bring it back.
-    for file in [&save::previous(path), path] {
+    for file in [&save::before(path), &save::previous(path), path] {
         if let Err(e) = std::fs::remove_file(file)
             && e.kind() != ErrorKind::NotFound
         {
@@ -215,8 +223,7 @@ fn fallback(path: &Path) -> Option<PathBuf> {
 }
 
 fn clock(file: std::fs::File) -> Option<f64> {
-    let mut lines = BufReader::new(file).lines().map_while(Result::ok);
-    save::peek(&lines.next()?, &lines.next()?)
+    save::peek(&BufReader::new(file).lines().next()?.ok()?)
 }
 
 fn kept(path: &Path) -> Option<Kept> {
@@ -300,7 +307,7 @@ mod tests {
         assert!(shelf.in_use(NAMES[0]) && shelf.delete(NAMES[0]).is_err(), "somebody is on it");
         drop((first, second));
 
-        // One from another build is newer. It is listed, passed over and left alone.
+        // Something else is newer. It is listed, passed over and left alone.
         let old = folder.join("Old.save");
         std::fs::write(&old, "drive\nTango island 1\n").unwrap();
         let clock = |name| shelf.kept().into_iter().find(|k| k.name == name).unwrap().clock;
@@ -316,6 +323,41 @@ mod tests {
 
         shelf.delete(NAMES[0]).unwrap();
         assert!(shelf.open(None, false).unwrap().island.is_none());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// Watched, and put down by a game with another idea of what a view and an island are.
+    #[test]
+    fn an_island_from_an_older_game_goes_on() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/older-{}", std::process::id()));
+        let shelf = Shelf::at(folder.clone()).unwrap();
+        let slot = shelf.fresh().unwrap();
+        let path = PathBuf::from(&slot.path);
+        store(&slot, 777_600.0);
+        drop(slot);
+        let saved = std::fs::read_to_string(&path).unwrap();
+        let body = saved.splitn(4, '\n').nth(3).unwrap().replace("doing:Indoors", "doing:Dancing");
+        let sum = |text: &str| crc32fast::hash(text.as_bytes());
+        let view = "(mode:Cinema,crane:3,clock:777600.0)";
+        let old = format!("View 1 {:08x} {view}\nTango island 9\n{:08x}\n{body}", sum(view), sum(&body));
+        std::fs::write(&path, &old).unwrap();
+        assert_eq!(shelf.kept()[0].clock, Some(777_600.0));
+
+        let opened = shelf.open(None, false).unwrap();
+        assert_eq!(opened.trouble.as_deref(), Some(OLDER));
+        let (game, session) = opened.island.unwrap();
+        assert_eq!((game.clock, session.mode), (777_600.0, crate::CamMode::Cinema));
+        let (play, rig) = session.load(game, true);
+        assert!(play.cinema.is_some());
+        save::now(&play, &rig, &opened.slot.path).unwrap();
+        drop(opened.slot);
+        assert_eq!(std::fs::read_to_string(save::before(&path)).unwrap(), old, "what it was is still there");
+        let again = shelf.open(None, false).unwrap();
+        assert!(again.trouble.is_none() && again.island.is_some());
+        drop(again.slot);
+
+        shelf.delete(NAMES[0]).unwrap();
+        assert!(!save::before(&path).exists());
         std::fs::remove_dir_all(folder).unwrap();
     }
 

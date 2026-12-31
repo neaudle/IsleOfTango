@@ -70,7 +70,13 @@ pub fn start(args: &[String], capture: bool) -> Result<(Option<Slot>, Option<Isl
     } else if let Some(path) = target {
         // Acquire ownership before reading so we never resume a stale frame.
         let slot = Slot::claim(path)?;
-        Ok((Some(slot), read(path)?))
+        let island = read(path)?;
+        if island.as_ref().is_some_and(|(_, session)| session.older) {
+            let copy = save::before(Path::new(path));
+            std::fs::copy(path, &copy).map_err(|e| format!("Cannot keep a copy of {path}: {e}"))?;
+            println!("The game has changed since {path} was saved. It is kept as it was in {}.", copy.display());
+        }
+        Ok((Some(slot), island))
     } else {
         Ok((None, None))
     }

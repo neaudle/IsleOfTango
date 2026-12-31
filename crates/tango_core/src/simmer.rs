@@ -103,6 +103,13 @@ impl Simmer {
         Simmer { run: flume.map_or(0.0, |f| f.holes()[0]), flume, ..Default::default() }
     }
 
+    /// What lasts of how it was before the game changed.
+    pub(crate) fn follow(&mut self, was: Simmer, to: &crate::game::save::since::Moves) {
+        let still = |who: BTreeSet<usize>| who.into_iter().filter_map(|p| to.person(p)).collect();
+        (self.run, self.fill, self.knows, self.been) = (was.run, was.fill, still(was.knows), still(was.been));
+        self.left = was.left.into_iter().filter_map(|(p, when)| Some((to.person(p)?, when))).collect();
+    }
+
     pub fn busy(&self, who: usize) -> bool {
         self.bathers.iter().any(|b| b.who == who)
     }
