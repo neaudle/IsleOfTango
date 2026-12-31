@@ -201,6 +201,24 @@ impl Look {
         }
     }
 
+    /// Legs out and eyes squeezed shut through the rush forward. Catch
+    /// sight of the bay just before the ropes turn, then brace coming back.
+    pub fn swinging(mut self, angle: f32, rate: f32, reach: f32, young: bool) -> Look {
+        let keen = ease(0.1, if young { 0.32 } else { 0.46 }, reach);
+        let high = keen * ease(0.7, 0.94, angle / reach.max(0.1));
+        let rush = (1.0 - high) * keen * ease(0.32, 0.72, rate / reach.max(0.1));
+        let brace = keen * ease(-0.35, -0.95, rate / reach.max(0.1));
+        self.open = (self.open + (1.28 - self.open) * high) * (1.0 - rush - 0.46 * brace);
+        self.joy = rush;
+        self.squint = self.squint * (1.0 - high) + 0.5 * rush;
+        self.brow += 0.65 * high + 0.3 * rush - 0.45 * brace;
+        self.wry += 0.7 * brace;
+        self.jaw += 0.35 * rush + 0.19 * high - 0.1 * brace;
+        self.curl += (1.0 - self.curl) * rush - 0.42 * high;
+        self.ears += 0.5 * high - 1.12 * rush + 0.36 * brace;
+        self
+    }
+
     /// The mouth as wide as it goes with the rest of the face screwed up
     /// behind it, and a look of not being quite back afterwards.
     pub fn gaping(self, gape: f32, smack: f32) -> Look {
@@ -382,6 +400,20 @@ mod tests {
             assert!(words >= 3 && now.jaw < 0.02);
         }
         assert_eq!(face(true, 13.0).jaw, 0.0);
+    }
+
+    #[test]
+    fn a_swing_has_two_different_passes_and_a_breath_at_the_top() {
+        let game = tango_core::game::Game::new(42);
+        let warm = Look::wearing(&game.people[tango_core::island::MARO].build, Mood::Warm);
+        assert_eq!(warm.swinging(0.0, 0.0, 0.0, false), warm);
+        let out = warm.swinging(0.0, 0.7, 0.5, false);
+        let high = warm.swinging(0.5, 0.0, 0.5, false);
+        let back = warm.swinging(0.0, -0.7, 0.5, false);
+        assert!(out.open == 0.0 && out.joy == 1.0 && out.jaw > high.jaw);
+        assert!(high.open > warm.open && high.ears > out.ears);
+        assert!(back.open > out.open && back.open < warm.open && back.jaw < high.jaw);
+        assert!(warm.swinging(0.0, 0.42, 0.3, true).joy > warm.swinging(0.0, 0.42, 0.3, false).joy);
     }
 
     #[test]
