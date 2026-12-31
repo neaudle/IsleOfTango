@@ -25,9 +25,6 @@ pub struct Session {
     /// Island time, for a list of islands to show without opening them.
     #[serde(default)]
     clock: f64,
-    /// The game has changed since it was put down, and nobody is where they were.
-    #[serde(skip)]
-    pub older: bool,
 }
 
 impl Session {
@@ -47,7 +44,7 @@ impl Session {
         Self {
             mode, rig: Rig::behind(&game.rover), mount: default(), chase: Chase::behind(&game.rover), glance: 0.0,
             cinema: (mode == CamMode::Cinema).then(|| tango_core::cinema::Director::new(game)),
-            folded: false, clock: game.clock, older: false,
+            folded: false, clock: game.clock,
         }
     }
 }
@@ -64,7 +61,27 @@ fn driving() -> CamMode {
     CamMode::Chase
 }
 
+// Hold on to the bytes we actually migrated until we know which slot
+// will be overwritten. A temporary visit never writes to its source.
+pub struct Loaded {
+    pub island: crate::slots::Island,
+    original: Option<Vec<u8>>,
+}
+
+impl Loaded {
+    pub fn preserve(&self, slot: &crate::slots::Slot) -> Result<Option<std::path::PathBuf>, String> {
+        let Some(bytes) = &self.original else { return Ok(None) };
+        let path = before(Path::new(&slot.path));
+        store(&path, bytes).map_err(|e| format!("Cannot keep a copy at {}: {e}", path.display()))?;
+        Ok(Some(path))
+    }
+}
+
 pub fn open(path: &Path) -> Result<Option<(Game, Session)>, String> {
+    Ok(read(path)?.map(|loaded| loaded.island))
+}
+
+pub fn read(path: &Path) -> Result<Option<Loaded>, String> {
     let file = match fs::read(path) {
         Ok(data) => data,
         Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -92,9 +109,8 @@ pub fn open(path: &Path) -> Result<Option<(Game, Session)>, String> {
     if !exactly {
         // Whoever was in the picture is somewhere else, and may have another number.
         session.cinema = (session.mode == CamMode::Cinema).then(|| tango_core::cinema::Director::new(&game));
-        session.older = true;
     }
-    Ok(Some((game, session)))
+    Ok(Some(Loaded { island: (game, session), original: (!exactly).then_some(file) }))
 }
 
 const VIEW: &str = "View 1 ";
@@ -151,7 +167,6 @@ impl Save {
             cinema: play.cinema.clone(),
             folded: play.chart.folded,
             clock: play.game.clock,
-            older: false,
         };
         Self { island: Checkpoint::capture(&play.game), session }
     }

@@ -52,11 +52,10 @@ pub fn start(args: &[String], capture: bool) -> Result<(Option<Slot>, Option<Isl
     if capture && (target.is_some() || from.is_some()) {
         return Err("--save and --from cannot be used with still captures".into());
     }
-    let read = |path: &str| save::open(Path::new(path))
-        .map_err(|why| format!("Cannot open island {path}: {why}"));
     if let Some(source) = from {
         // Read one complete checkpoint. The source may still be in play.
-        let island = read(source)?.ok_or_else(|| format!("No saved island at {source}"))?;
+        let island = save::open(Path::new(source)).map_err(|why| format!("Cannot open island {source}: {why}"))?
+            .ok_or_else(|| format!("No saved island at {source}"))?;
         let slot = target.map(Slot::claim).transpose()?;
         if let Some(path) = target {
             if Path::new(path).try_exists().map_err(|e| e.to_string())? {
@@ -70,13 +69,13 @@ pub fn start(args: &[String], capture: bool) -> Result<(Option<Slot>, Option<Isl
     } else if let Some(path) = target {
         // Acquire ownership before reading so we never resume a stale frame.
         let slot = Slot::claim(path)?;
-        let island = read(path)?;
-        if island.as_ref().is_some_and(|(_, session)| session.older) {
-            let copy = save::before(Path::new(path));
-            std::fs::copy(path, &copy).map_err(|e| format!("Cannot keep a copy of {path}: {e}"))?;
+        let loaded = save::read(Path::new(path)).map_err(|why| format!("Cannot open island {path}: {why}"))?;
+        if let Some(save) = &loaded
+            && let Some(copy) = save.preserve(&slot)?
+        {
             println!("The game has changed since {path} was saved. It is kept as it was in {}.", copy.display());
         }
-        Ok((Some(slot), island))
+        Ok((Some(slot), loaded.map(|save| save.island)))
     } else {
         Ok((None, None))
     }
