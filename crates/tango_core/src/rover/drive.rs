@@ -8,8 +8,10 @@
 //! Every tyre has one budget: its load times how well the ground holds. The
 //! motor, the brakes and the bend all spend from it. Ask for more and it
 //! slides, and there is a little less of it until it stops. All of the
-//! handling comes from that and from where the weight is. Nothing else turns
-//! the body or holds it up: catching a slide is the driver's job.
+//! handling comes from that and from where the weight is. What makes it eager
+//! is a differential (`shift`) that sends more of the pull to the wheel on the
+//! outside of the bend. It has only the tyres to do it with, so it can do no
+//! more than they hold, and in the air it does nothing.
 
 use super::body::{Bump, Forces};
 use super::{Controls, GRAVITY, Rover, Skid};
@@ -40,6 +42,16 @@ const PARKS: f32 = 0.4;
 const TURNS: f32 = 1.2;
 /// Brakes stop short of locking a wheel by this much.
 const BRAKES: f32 = 0.92;
+/// The most of a tyre's hold the differential will spend.
+const SHIFTS: f32 = 0.7;
+/// Digging, it locks, and both wheels pull alike: from the back pair spinning
+/// this much faster than the ground goes by, to this much, m/s.
+const LOCKS: (f32, f32) = (2.5, 6.5);
+/// How much of a tyre's hold the lever leaves for keeping the tail in line.
+const HANGS_ON: f32 = 0.35;
+/// How fast it is asked to come round with the wheel hard over and the lever
+/// up, rad/s, whatever the ground would bear: that is what the lever is for.
+const SWINGS: f32 = 3.0;
 /// What a wheel weighs to spin up, kg at the tread. The lower, the sooner a
 /// heavy foot shows.
 const TREAD_KG: f32 = 3.0;
@@ -201,6 +213,27 @@ impl Rover {
         (pedal * spec.pull.min(spec.power / speed.abs().max(0.1)) * left.max(-1.0), false)
     }
 
+    /// What the differential puts on the left wheel of a pair and takes off the
+    /// right one, N: enough to bring the nose round as fast as the wheel is
+    /// held over for, or to stop it swinging when it is held straight.
+    fn shift(&self, input: &Controls) -> f32 {
+        let speed = self.speed();
+        let spec = &self.spec;
+        if spec.vectors == 0.0 || self.hauled || self.grounded_wheels() < 4 {
+            return 0.0;
+        }
+        let grip = self.wheels.iter().map(|w| spec.holds(w.surface)).sum::<f32>() / 4.0 * GRAVITY;
+        let fast = speed.abs().max(0.1);
+        // As tight as the lock allows, and no tighter than the ground does.
+        let most = if input.handbrake { SWINGS } else { grip / fast };
+        let bend = input.steer.clamp(-1.0, 1.0) * most.min(fast * spec.lock.tan() / spec.wheelbase()) * speed.signum();
+        let short = bend + self.ang.dot(self.up());
+        let track = spec.wheels[1].attach.x - spec.wheels[0].attach.x;
+        let digs = self.wheels[2].over.abs().max(self.wheels[3].over.abs());
+        let open = 1.0 - ((digs - LOCKS.0) / (LOCKS.1 - LOCKS.0)).clamp(0.0, 1.0);
+        short * open * spec.vectors * (fast / 2.0).min(1.0) * spec.inertia().y / track
+    }
+
     /// Every wheel's spring and tyre for a step.
     #[allow(clippy::too_many_arguments)]
     fn turn_wheels(&mut self, world: &World, input: &Controls, near: &[&Obstacle], sum: &mut Forces, bump: &mut Bump, wet: f32, dt: f32) {
@@ -215,6 +248,7 @@ impl Rover {
         }
         let feet: [Option<Footing>; 4] = std::array::from_fn(|i| self.footing(i, world, near, wet));
         let pushed = |i: usize| feet[i].map_or(0.0, |f| f.comp);
+        let shift = self.shift(input);
         for (i, ws) in spec.wheels.iter().enumerate() {
             let mut w = self.wheels[i];
             w.skid = None;
@@ -291,8 +325,17 @@ impl Rover {
                 } else if stopping {
                     f.x = f.x.clamp(-BRAKES * limit, BRAKES * limit);
                 }
+                // The back pair does it, or the front while the lever is up.
+                if ws.steers == input.handbrake {
+                    f.x += (shift * -ws.attach.x.signum()).clamp(-SHIFTS * limit, SHIFTS * limit);
+                }
                 if lever {
-                    f.x = -(v_along / 0.3).clamp(-1.0, 1.0) * BRAKES * limit;
+                    // It drags against whichever way it slides, sideways as
+                    // well as on, with only a little hold left over to keep
+                    // the tail where it was.
+                    let hold = f.y.clamp(-HANGS_ON * limit, HANGS_ON * limit);
+                    f = Vec2::new(v_along, v_across) * (-BRAKES * limit / v.length().max(0.3));
+                    f.y += hold;
                 }
             }
             // One budget for all of it. What the motor asks for beyond that

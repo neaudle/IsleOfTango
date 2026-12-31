@@ -58,10 +58,12 @@ impl ItemKind {
                 }
             }
             // More than the tyres can put down from a standstill, slung out
-            // behind the back wheels.
+            // behind the back wheels and driving mostly those, so that a heavy
+            // foot brings the tail round and leaves the front ones to steer.
             ItemKind::RallyMotor => {
                 spec.pull *= 1.6;
                 spec.power *= 2.5;
+                spec.front_share = 0.38;
                 spec.top += 6.0;
                 spec.top_reverse += 2.0;
                 spec.brakes *= 1.2;

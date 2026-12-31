@@ -40,8 +40,11 @@ The rover ([`rover/`](../crates/tango_core/src/rover)) is one small model. `Rove
 list and nothing else, and `RoverSpec::runabout()` is where it starts. `drive.rs` is the feel: steering, motor,
 brakes and tyres, where each wheel has one budget of grip for all of them. The lever holds the
 back wheels only. Nothing steers into a slide, turns the body or keeps the nose down on the driver's
-behalf: those aids were taken out so that grip, weight and hands decide it, so give a machine that
-needs help a part anybody can see and not a hidden force. Still there, and next to look at: the
+behalf. Those aids were taken out, and it ploughed wide on every bend until the differential
+(`shift`, and `vectors` in the spec) took over from them: it moves pull from one back wheel to the
+other to bring the nose round, out of the hold those tyres have, and locks when they dig. While the
+lever is up the front pair does it. Tune eagerness there, and never with a hidden force. After any
+change compare `feel bends`: turn-in is what the player notices first. Still there, and next to look at: the
 trailer's own stops against folding and leaning (`STRAY`, `STOPS`, `HOLDS_UP`), and brakes that never
 lock (`BRAKES`). `body.rs` is
 springs and what the hull knocks against. The player's hands reach it only as `Controls`.

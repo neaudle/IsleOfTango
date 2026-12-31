@@ -68,6 +68,12 @@ pub struct RoverSpec {
     pub top_reverse: f32,
     /// How much of the pull goes to the front pair, 0..1.
     pub front_share: f32,
+    /// How hard the differential works the back pair against each other to
+    /// bring the nose round, against how far it is off the bend asked for:
+    /// 0 leaves both with the same pull. Not written down when it is 0, as
+    /// islands from before there was one do not have it.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub vectors: f32,
     /// All four brakes together, N.
     pub brakes: f32,
     /// What its tyres hold next to ordinary ones, on paving and on anything
@@ -85,6 +91,10 @@ pub struct RoverSpec {
     /// it if that leaves room for one, and how high the bed's rails are, m.
     pub bed_front: f32,
     pub rails: f32,
+}
+
+fn is_none(vectors: &f32) -> bool {
+    *vectors == 0.0
 }
 
 impl RoverSpec {
@@ -111,6 +121,7 @@ impl RoverSpec {
             top: 12.5,
             top_reverse: 5.0,
             front_share: 0.45,
+            vectors: 8.0,
             brakes: 260.0,
             grip: 1.0,
             loose: 1.0,

@@ -43,7 +43,8 @@ the larders every hour. Evenings should bring in about three times what mornings
 be bare at once, and everybody be home soon after midnight. Run it after changing what is eaten or how they bite.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
 surface, and finds the steepest slope it climbs there. Run it before and after touching
-the rover. `feel road NAME [CRUISE]` drives one road both ways and says how fast it
+the rover. `feel bends` is how soon the nose comes round, how wide it runs, how fast it swaps
+locks and what letting the pedal up does. `feel road NAME [CRUISE]` drives one road both ways and says how fast it
 went, how often it went over and where it stuck. `feel road all` drives every road:
 run it after changing the rover or a road's line.
 `feel way X,Z X,Z` plans a way across country for each lot of parts and drives it, to see
