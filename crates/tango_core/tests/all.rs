@@ -58,6 +58,7 @@ mod waiting;
 mod weather;
 mod wild;
 mod works;
+mod yawns;
 
 /// The island everybody plays on, made once. A `Game` on it has tides
 /// and tracks of its own (`World::apart`).

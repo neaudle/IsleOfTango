@@ -15,6 +15,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "charge" => charge(play, cmd),
         "leap" => leap(play, cmd),
         "stroll" => stroll(play, cmd),
+        "yawn" => yawn(play, cmd),
         "bring" => bring(play, cmd),
         "load" => load(play, cmd),
         "short" => short(play, cmd),
@@ -77,6 +78,16 @@ fn stroll(play: &mut Play, cmd: &Cmd) -> Reply {
     p.stand_at(&game.world, at);
     let far = p.door.distance(at);
     Ok((format!("{name} is {far:.0} m from home."), 0.5))
+}
+
+/// `yawn NAME` has somebody yawn, for whoever is looking to catch.
+fn yawn(play: &mut Play, cmd: &Cmd) -> Reply {
+    let name = cmd.word(1).ok_or("yawn NAME")?;
+    let p = play.game.people.iter_mut().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
+    if !p.outdoors() || !p.yawn() {
+        return Err(format!("{} has something else on: {:?}.", p.name, p.doing));
+    }
+    Ok((format!("{} yawns.", p.name), 0.1))
 }
 
 /// `weather rain`, `weather fair` everywhere from now on, or `weather auto`.

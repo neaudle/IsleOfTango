@@ -40,6 +40,10 @@ pub enum Mood {
     Glum,
     /// Has the floor.
     Telling,
+    /// Had the floor, until somebody yawned.
+    Unimpressed,
+    /// See `people_view::yawn`: this is only how it ends.
+    Yawning,
 }
 
 pub fn mood(p: &Resident) -> Mood {
@@ -88,6 +92,12 @@ pub fn mood(p: &Resident) -> Mood {
         // That is better.
         Doing::Righting(_) | Doing::Pushing(_) => return Mood::Straining,
         _ => {}
+    }
+    if p.yawning().is_some() {
+        return Mood::Yawning;
+    }
+    if p.miffed() {
+        return Mood::Unimpressed;
     }
     if p.shrug > 0.0 {
         return Mood::Doubtful;
@@ -147,7 +157,7 @@ pub struct Look {
 impl Look {
     /// How this person looks with nothing going on.
     pub fn own(b: &Build) -> Look {
-        Look { open: 1.0 - 0.5 * b.lids, squint: 0.12 * b.lids, slant: 0.0, joy: 0.0, brow: 0.0, wry: b.face.wry, pupil: 1.0, jaw: 0.0, curl: b.face.rest, ears: 0.15 - 0.3 * b.lids }
+        Look { open: 1.0 - 0.72 * b.lids, squint: 0.2 * b.lids, slant: 0.0, joy: 0.0, brow: 0.0, wry: b.face.wry, pupil: 1.0, jaw: 0.0, curl: b.face.rest, ears: 0.15 - 0.3 * b.lids }
     }
 
     pub fn wearing(b: &Build, mood: Mood) -> Look {
@@ -167,7 +177,27 @@ impl Look {
             Mood::Straining => Look { open: 0.3, squint: 0.6, slant: 0.6, joy: 0.3, brow: -0.3, wry: 0.0, jaw: 0.12, curl: -0.4, ears: -0.6, ..own },
             Mood::Intent => Look { open: own.open * 0.82, squint: 0.35, slant: 0.3, brow: -0.15, curl: own.curl * 0.4 - 0.1, ears: 0.35, ..own },
             Mood::Doubtful => Look { open: own.open * 0.75, squint: 0.2, slant: -0.2, brow: 0.45, wry: own.wry.max(0.9), curl: -0.45, ears: -0.35, ..own },
+            // Not a muscle more than it takes.
+            Mood::Unimpressed => Look { open: 0.36, squint: 0.1, slant: 0.0, brow: -0.2, wry: 0.0, pupil: 0.7, jaw: 0.0, curl: -0.15, ears: -0.3, ..own },
+            Mood::Yawning => Look { open: 0.4 * own.open, squint: 0.3, slant: -0.25, brow: 0.35, curl: 0.1, ears: -0.2, ..own },
             Mood::Glum => Look { open: own.open * 0.7, squint: 0.3, slant: -0.4, brow: 0.0, curl: -0.4, ears: -0.75, ..own },
+        }
+    }
+
+    /// The mouth as wide as it goes with the rest of the face screwed up
+    /// behind it, and a look of not being quite back afterwards.
+    pub fn gaping(self, gape: f32, smack: f32) -> Look {
+        let to = |a: f32, b: f32| a + (b - a) * gape;
+        Look {
+            open: self.open * (1.0 - (3.0 * gape).min(1.0)),
+            squint: to(self.squint, 0.9),
+            slant: to(self.slant, -0.5),
+            brow: to(self.brow, 0.8),
+            wry: to(self.wry, 0.0),
+            curl: to(self.curl, -0.3),
+            ears: to(self.ears, -0.85),
+            jaw: 0.78 * gape + 0.13 * smack,
+            ..self
         }
     }
 

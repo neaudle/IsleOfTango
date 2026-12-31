@@ -198,6 +198,10 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         with = Some(q.pos + Vec3::Y * q.build.height * 0.62);
         scene = Scene::Pair;
     }
+    // A big yawn is worth a moment of anybody's evening.
+    if p.yawning().is_some() {
+        pull = pull.max(0.66);
+    }
     // A wave is for somebody: keep them both in the picture.
     if p.wave > 0.0 && scene == Scene::Still {
         pull = pull.max(0.55);

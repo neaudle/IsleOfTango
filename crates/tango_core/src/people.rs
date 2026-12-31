@@ -38,6 +38,7 @@ mod room;
 pub(crate) mod thanks;
 pub(crate) mod trailer;
 mod way;
+pub mod yawn;
 use way::path;
 pub(crate) use balance::undercarriage;
 pub use build::{Build, Cut, Extra, Features, Hair, Kind, Marking};
@@ -175,6 +176,8 @@ pub struct Resident {
     /// And of laughing at something they saw (see `applause`).
     #[serde(default)]
     laugh: f32,
+    #[serde(default)]
+    sleepy: yawn::Sleepy,
     pub carrying: Option<usize>,
     /// Whether they know it is there now (see `notice`).
     noticed: notice::Noticed,
@@ -290,6 +293,7 @@ impl Resident {
             nod: 0.0,
             shrug: 0.0,
             laugh: 0.0,
+            sleepy: Default::default(),
             gestured: 0,
             carrying: None,
             noticed: Default::default(),
@@ -520,6 +524,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     let runaways = chase::runaways(people, a.items);
     room::step(people, a.world);
     company::step(people, a.world, a.clock);
+    yawn::step(people, &mut a, dt);
     // Somebody has worked out a way to somewhere this step. It is the one
     // slow thing anybody does, so the next of them waits a step to do it.
     let mut planned = false;
@@ -605,6 +610,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             }
         }
         company::attend(p, other, watching.then_some(face));
+        yawn::attend(p);
         answers::attend(p, &a);
         // Word of a good turn gets about, and it is owed a wave.
         if watching && p.free() && p.news.greets() {
@@ -781,7 +787,7 @@ fn go(p: &mut Resident, world: &World, want: Target, other: Option<Vec3>, planne
         p.target = Some(want);
         p.path = path(world, p.at(), to, p.radius());
     }
-    if unsure || company::hold(p, other, dt) {
+    if unsure || company::hold(p, other, dt) || yawn::hold(p, dt) {
         // Yet to think of a way, or stopped for a word.
         return;
     }

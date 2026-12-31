@@ -239,6 +239,7 @@ fn people(play: &Play) -> Value {
                 // Who they are with and what is being told, and everything they have heard of.
                 "talk": p.talk.map(|t| json!({"with": name(t.with), "tale": t.tale.as_ref().map(news), "telling": t.mine})),
                 "knows": p.news.iter().map(news).collect::<Vec<_>>(), "shrugging": p.shrug > 0.0,
+                "yawning": p.yawning(), "yawned_at": p.miffed(),
             })
         })
         .collect()
