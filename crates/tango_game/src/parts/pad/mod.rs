@@ -28,7 +28,7 @@ mod windows_reader;
 #[allow(dead_code)]
 mod macos_reader;
 
-pub use raw::{Btn, Raw};
+pub use raw::{Btn, Family, Raw};
 
 use crate::harness;
 use bevy::prelude::*;
@@ -45,9 +45,16 @@ impl Pad {
     pub fn steer(&self) -> f32 {
         shaped(Vec2::new(self.now.left.x, 0.0), 1.4).x
     }
-    /// The right trigger less the left one.
-    pub fn pedals(&self) -> f32 {
-        pulled(self.now.rt) - pulled(self.now.lt)
+    /// How far down a button is, which for a trigger can be part of the way.
+    pub fn pull(&self, button: Btn) -> f32 {
+        match button {
+            Btn::Lt => pulled(self.now.lt),
+            Btn::Rt => pulled(self.now.rt),
+            _ => f32::from(self.now.down(button)),
+        }
+    }
+    pub fn family(&self) -> Family {
+        self.now.family
     }
     /// The left stick as a way to go, right and down.
     pub fn walk(&self) -> Vec2 {
@@ -66,7 +73,11 @@ impl Pad {
     /// The next frame of it. Unplugged, or with the window behind another
     /// one, everything is let go.
     pub fn turn(&mut self, now: Option<Raw>) {
-        self.was = std::mem::replace(&mut self.now, now.unwrap_or_default());
+        let mut now = now.unwrap_or_default();
+        // No reader says so itself: half way down, a trigger is a button.
+        now.set(Btn::Lt, now.lt > 0.5);
+        now.set(Btn::Rt, now.rt > 0.5);
+        self.was = std::mem::replace(&mut self.now, now);
     }
 }
 

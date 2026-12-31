@@ -4,36 +4,31 @@
 
 //! What `--help` prints.
 
-pub const HELP: &str = "Isle of Tango.
+use crate::binds::{Act, Binds};
+use crate::pad::Family;
+
+pub fn help() -> String {
+    let binds = Binds::default();
+    let line = |act: &Act| {
+        let [keys, pad] = [false, true].map(|by_pad| binds.both(*act, by_pad, Family::Letters));
+        format!("  {:<24}{keys:<18}{pad}\n", act.what())
+    };
+    let controls: String = Act::ALL.iter().map(line).collect();
+    format!("{USAGE}{controls}{FLAGS}")
+}
+
+const USAGE: &str = "Isle of Tango.
 
 usage: tango_game [SEED] [FLAGS...]
 
 Starts on the main menu, and keeps your islands between sessions.
-Watching, in Cinema Tango:
-  A / D                  previous or next subject
-  W                      automatic subject selection
-  N                      switch between Cinema Tango and driving
 
-In any view:
-  Hold right click or I  look closer: how somebody or a house is and what has happened
-                         to them, or what a thing is for and the state it is in
-                         [hold LB, or B while watching]
+Controls as they come, on keyboard and mouse and on a controller. Change them from the menu.
+The mouse or right stick looks round, and the wheel zooms.
+  THIS MENU, AND PAUSE    ESC               MENU
+";
 
-Driving, with a controller's buttons in brackets:
-  W A S D or arrows      drive and steer [RT, LT, left stick]
-  Space                  handbrake [A]
-  Mouse, wheel           look round and zoom [right stick]
-  Left click             have Chompy fetch, put down or fit an object [X or RB]
-  F                      headlamps [Up]
-  H                      let go of the trailer, or hitch it up close behind [B]
-  C                      chase or driver's view [right stick click]
-  V                      free camera, and back [Left]
-  M                      map: click marks a stop, X rubs one out [Right, A, X]
-  Tab                    keep the map in the corner, or not [hold Right]
-  Hold R                 tow home [hold Down]
-  T                      tap for the time and tides, hold to let time go by [View]
-  Escape                 pause and the main menu, or resume [Menu]
-
+const FLAGS: &str = "
 Flags:
   -h, --help                 print this help and exit
   --islands FOLDER           keep islands here instead of the usual place

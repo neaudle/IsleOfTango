@@ -167,8 +167,8 @@ commands below are shown in individual code spans.
   scroll steps. `glance off` releases the view.
 - `keys` presses the player's own keys, which tests the controls themselves. Name
   what is held, then for how many seconds, as often as you like up to 20 s
-  in all and 12 s for any one hold: `keys W 2 W D 1.5 SPACE 1`. Letters, `UP`, `DOWN`, `LEFT`, `RIGHT`, `SPACE`, `SHIFT`,
-  `ENTER` and `ESC` are keys. `CLICK` is the left button, `LOOK300x-40` the mouse moving
+  in all and 12 s for any one hold: `keys W 2 W D 1.5 SPACE 1`. Keys go by their names
+  on the menu (`NAMES` in `binds.rs`), and `ESC`. A number is always seconds. `CLICK` is the left button, `LOOK300x-40` the mouse moving
   that many pixels a second. A `watch` shot stays up while driving.
   `keys T 8` lets nearly seven island hours go by, unless something wakes the driver first.
 - `look NAME` holds the look closer button on a resident, a house by its name, a tagged item, `rover` or `trailer`,

@@ -13,6 +13,8 @@
 use super::ink::{ALWAYS, Hand, Ink, On, colour};
 use super::sheet::{INK, PAPER, on_the_map};
 use crate::Play;
+use crate::binds::Act;
+use crate::pad::Btn;
 use bevy::math::Vec3Swizzles;
 use bevy::prelude::*;
 use tango_core::island::nab::Bridge;
@@ -147,7 +149,8 @@ pub fn margin(play: &Play) -> Drawn {
     let bar = scale(pose.metres());
     let long = bar.0 / pose.metres();
     let planned = !play.game.atlas.stops.is_empty();
-    let what = format!("{} {:.2} {long:.0} {planned} {}", chart.by_pad, pose.yaw, chart.pointer.is_none());
+    let all = hints(play, planned);
+    let what = format!("{:.2} {long:.0} {all:?} {}", pose.yaw, chart.pointer.is_none());
 
     let corner = |x: f32, y: f32| On::Glass(Vec2::new(x, y));
     let title = Hand { spread: 4.0, halo: Some(PAPER), ..Hand::plain(15.0, INK) };
@@ -164,7 +167,7 @@ pub fn margin(play: &Play) -> Drawn {
     }
     ink.write(foot, Vec2::new(34.0, 38.0), &bar.1, Hand { halo: Some(PAPER), ..Hand::plain(7.0, INK) });
 
-    hints(&mut ink, corner(0.0, -1.0), chart.by_pad, planned);
+    line_up(&mut ink, corner(0.0, -1.0), all);
     // Without a pointer it is the middle that is meant.
     if chart.pointer.is_none() {
         for (wide, rgb) in [(5.0, PAPER), (2.0, INK)] {
@@ -197,25 +200,51 @@ fn north(ink: &mut Ink, on: On, at: Vec2, size: f32, yaw: f32) {
     ink.centred(on, p(0.0, 0.76) - Vec2::Y * n.cap * 0.5, "N", n);
 }
 
-fn hints(ink: &mut Ink, on: On, by_pad: bool, planned: bool) {
-    let mut all = if by_pad {
-        vec![("L stick", "move"), ("RT LT", "zoom"), ("R stick", "turn"), ("A", "mark a stop"), ("X", "rub out"), ("Y", "keep in the corner"), ("B", "close")]
-    } else {
-        vec![("Drag", "move"), ("Wheel", "zoom"), ("Right drag", "turn"), ("Click", "mark a stop"), ("X", "rub out"), ("Tab", "keep in the corner"), ("M", "close")]
+/// Which key does what, as the player has them.
+fn hints(play: &Play, planned: bool) -> Vec<(String, &'static str)> {
+    let (by_pad, family) = (play.chart.by_pad, play.menu.family);
+    let key = |act| {
+        let name = play.menu.binds.first(act, by_pad, family);
+        // Only the short ones on a controller are printed in capitals.
+        if name.len() < 3 { name } else { name[..1].to_owned() + &name[1..].to_lowercase() }
     };
-    if !planned {
-        all.retain(|h| h.0 != "X");
+    let fixed = |button: Btn| button.name(family).to_owned();
+    let mut all = if by_pad {
+        vec![
+            ("L stick".into(), "move"),
+            (format!("{} {}", key(Act::Nearer), key(Act::Further)), "zoom"),
+            ("R stick".into(), "turn"),
+            (key(Act::Mark), "mark a stop"),
+            (fixed(Btn::Y), "keep in the corner"),
+            (fixed(Btn::B), "close"),
+        ]
+    } else {
+        vec![
+            ("Drag".into(), "move"),
+            ("Wheel".into(), "zoom"),
+            ("Right drag".into(), "turn"),
+            ("Click".into(), "mark a stop"),
+            (key(Act::Corner), "keep in the corner"),
+            (key(Act::Chart), "close"),
+        ]
+    };
+    if planned {
+        all.insert(4, (key(Act::Rub), "rub out"));
     }
+    all
+}
+
+fn line_up(ink: &mut Ink, on: On, all: Vec<(String, &str)>) {
     let key = Hand::plain(6.8, 0xb4531f);
     let what = Hand::plain(6.8, INK);
     const NEXT: f32 = 6.0;
     const APART: f32 = 17.0;
-    let wide = all.iter().map(|h| key.width(h.0) + NEXT + what.width(h.1) + APART).sum::<f32>() - APART;
+    let wide = all.iter().map(|h| key.width(&h.0) + NEXT + what.width(h.1) + APART).sum::<f32>() - APART;
     card(ink, on, Vec2::new(-wide * 0.5 - 16.0, 18.0), Vec2::new(wide * 0.5 + 16.0, 46.0));
     let mut x = -wide * 0.5;
     for (k, w) in all {
-        ink.write(on, Vec2::new(x, 28.5), k, key);
-        x += key.width(k) + NEXT;
+        ink.write(on, Vec2::new(x, 28.5), &k, key);
+        x += key.width(&k) + NEXT;
         ink.write(on, Vec2::new(x, 28.5), w, what);
         x += what.width(w) + APART;
     }

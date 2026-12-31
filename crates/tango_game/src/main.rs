@@ -4,6 +4,7 @@
 
 //! Isle of Tango: the window on the game. All rules live in `tango_core`.
 
+mod binds;
 mod chomp;
 mod focus;
 mod help;
@@ -20,7 +21,6 @@ use bevy::prelude::*;
 use tango_core::game::Game;
 use tango_core::rover::Controls;
 
-pub use help::HELP;
 pub use play::{CamMode, Island, MainCam, Play, Shot};
 
 /// The order of a frame. Systems in one stage do not depend on each other
@@ -67,7 +67,7 @@ fn arg_after<'a>(args: &'a [String], flag: &str) -> Option<&'a [String]> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        print!("{HELP}");
+        print!("{}", help::help());
         return;
     }
     let seed = args.first().and_then(|a| a.parse::<u32>().ok()).unwrap_or(42);
