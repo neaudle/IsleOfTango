@@ -22,6 +22,7 @@ use bevy::prelude::*;
 use bodies::{PALM, Rest, tail_clear};
 use figures::{Figure, ROUGH, Sitter};
 use gait::{Gait, vault};
+pub use loose::Bob;
 use momentum::{FLOURISH, GRASP, Momentum};
 use std::f32::consts::{PI, TAU};
 use tango_core::people::balance::Body;

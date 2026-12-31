@@ -280,6 +280,12 @@ impl Loose {
                         if at.distance(brow) < clear {
                             at = held(brow + (at - brow).normalize_or(Vec3::NEG_Y) * clear);
                         }
+                        // Ducking down is quicker than wool falls. It goes with them, not up over their eyes.
+                        let over = to.y + 0.1 * u;
+                        if at.y > over && onto(at).z < 0.0 {
+                            at = held(at.with_y(over));
+                            going.y = going.y.min(0.0);
+                        }
                         at.y = at.y.max(floor(at) + 0.02);
                         end[i].at = at;
                         end[i].going = going.clamp_length_max(14.0);

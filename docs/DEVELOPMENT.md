@@ -518,7 +518,9 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   found there, and never draw the way to a stop or say what is in it. `net.rs` is for residents and signposts.
   Check with `cargo test -p tango_core atlas::` and `cargo test -p tango_game chart`.
 - Animals are carved, not put together from balls: see `carve`, `join` and
-  `tuft` in `faces/sculpt.rs`.
+  `tuft` in `faces/sculpt.rs`. Hair is rows of locks laid over a skull (`faces/hair.rs`):
+  keep the lowest row under the rest, or a bent head shows bare at the nape, and end
+  fringes above the eyes. Ears bend at a second joint (`faces/ears.rs`).
 - Everybody has a rough figure from the start and is given a fine one only
   near the lens (`people_view/figures.rs`). Both are the same sculpture on
   the same bones: `grain` is how much bigger the strokes are. Multiply every

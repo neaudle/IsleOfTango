@@ -10,6 +10,8 @@
 //!
 //! Lengths are in skulls: 1 is half the width of the head. -z is the nose.
 
+mod ears;
+mod hair;
 mod marks;
 mod mood;
 pub mod sculpt;
@@ -82,7 +84,7 @@ pub struct Head {
 pub fn plugin(app: &mut App) {
     app.add_plugins((MaterialPlugin::<Inked>::default(), marks::plugin));
     let _ = app.world_mut().resource_mut::<Assets<Shader>>().insert(SHADER.id(), Shader::from_wgsl(include_str!("face.wgsl"), "face.wgsl"));
-    app.add_systems(Update, animate.after(crate::people_view::sync).in_set(crate::Stage::Show));
+    app.add_systems(Update, (animate, ears::flop).chain().after(crate::people_view::sync).in_set(crate::Stage::Show));
 }
 
 /// How far a fright or a temper has their fur on end, 0 to 1.
@@ -347,81 +349,21 @@ fn crown(b: &Build, young: bool, grain: f32) -> (Skin, Vec<[f32; 3]>) {
     let (fur, pale) = (hex(b.fur), hex(b.pale));
     let (mut skin, mut loose) = (Skin::default(), Vec::new());
     let v = Vec3::new;
-    let mut strand = |root: Vec3, bend: Vec3, tip: Vec3, wide: f32| {
-        // Flat to the head wherever it hangs.
-        let face = v(bend.x, 0.3 * bend.y.max(0.0), bend.z).normalize_or(Vec3::NEG_Z);
-        // One that stands straight up has no flat side to lie on: show it to the front.
-        let upright = (tip - bend).normalize_or_zero().dot(face).max((bend - root).normalize_or_zero().dot(face)) > 0.75;
-        let face = if upright { Vec3::NEG_Z } else { face };
-        let one = lock(root, bend, tip, wide, 0.5, face, deep.lerp(hair, 0.5), bright);
-        loose.extend(swings(b, tip, &one.points));
-        skin.add(one);
-    };
-    match b.face.hair {
-        Hair::Bare => {
-            for (x, long) in [(-0.14, 0.26), (0.03, 0.36), (0.18, 0.24)] {
-                strand(v(x, 1.0, -0.12), v(x * 1.4, 1.1 + long * 0.5, -0.3), v(x * 2.2, 1.02 + long, -0.42), 0.09);
-            }
-        }
-        Hair::Sweep => {
-            // Parted low on one side and thrown across the other eye.
-            for (k, (tx, ty, w)) in [(0.98, -0.42, 0.2), (0.86, 0.02, 0.22), (0.62, 0.2, 0.21), (0.36, 0.38, 0.18), (0.1, 0.5, 0.14)].into_iter().enumerate() {
-                let k = k as f32;
-                strand(v(-0.32 + 0.03 * k, 1.03, -0.12 - 0.09 * k), v(tx * 0.72 + 0.08, 1.12 - 0.04 * k, -0.72 - 0.09 * k), v(tx, ty, -0.62 - 0.11 * k), w);
-            }
-            for (tx, ty, tz, w) in [(-0.8, 0.44, -0.72, 0.15), (-1.02, 0.05, -0.38, 0.18), (-1.12, -0.42, 0.0, 0.17)] {
-                strand(v(-0.34, 1.03, -0.12), v(tx * 0.95, 0.98, tz * 0.8), v(tx, ty, tz), w);
-            }
-            for x in [-0.85, -0.5, -0.15, 0.2, 0.55, 0.88] {
-                strand(v(x * 0.8, 0.5, 0.86), v(x * 1.15, -0.05, 1.42), v(x * 1.05 + 0.1, -1.15 + 0.25 * x.abs(), 1.18), 0.26);
-            }
-        }
-        Hair::Shag => {
-            for (x, tx, ty, w) in [(-0.5, -0.8, 0.34, 0.16), (-0.3, -0.46, 0.46, 0.17), (-0.08, -0.05, 0.36, 0.17), (0.16, 0.28, 0.5, 0.17), (0.36, 0.62, 0.36, 0.16), (0.52, 0.9, 0.42, 0.14)] {
-                strand(v(x, 0.98 - 0.25 * x.abs(), -0.3), v(x * 1.2, 1.12 - 0.2 * x.abs(), -0.78), v(tx, ty, -0.96 + 0.3 * tx * tx), w);
-            }
-            for (x, y, z, dx, dy, dz) in [(-0.35, 1.0, 0.1, -0.5, 0.35, 0.1), (0.1, 1.05, 0.05, 0.12, 0.42, 0.05), (0.42, 0.95, 0.2, 0.55, 0.25, 0.25), (-0.1, 0.95, 0.5, -0.15, 0.3, 0.5), (-0.7, 0.55, 0.45, -0.6, 0.0, 0.3), (0.7, 0.55, 0.45, 0.62, 0.02, 0.25)] {
-                strand(v(x, y, z), v(x + dx * 0.4, y + dy * 0.9, z + dz * 0.4), v(x + dx, y + dy, z + dz), 0.18);
-            }
-            for x in [-0.72, -0.38, 0.0, 0.36, 0.7] {
-                strand(v(x * 0.9, 0.35, 0.95), v(x * 1.1, 0.0, 1.35), v(x * 1.25, -0.6 + 0.3 * x.abs(), 1.38), 0.22);
-            }
-        }
-        Hair::Long => {
-            for s in [-1.0, 1.0] {
-                for (tx, ty, tz, w) in [(0.2, 0.42, -0.98, 0.13), (0.56, 0.5, -0.92, 0.17), (0.95, 0.12, -0.58, 0.19), (1.08, -0.72, -0.34, 0.2), (1.12, -1.1, 0.0, 0.2)] {
-                    strand(v(0.04 * s, 1.06, -0.2 + 0.1 * tx), v(s * (tx * 0.9 + 0.05), 1.08 - 0.2 * tx, tz * 0.85), v(s * tx, ty, tz), w);
-                }
-            }
-            for x in [-0.9, -0.56, -0.2, 0.18, 0.54, 0.9] {
-                strand(v(x * 0.8, 0.5, 0.84), v(x * 1.2, -0.2, 1.42), v(x * 1.08, -1.75 + 0.4 * x.abs(), 1.05), 0.28);
-            }
-        }
-        Hair::Crest if b.kind == Kind::Fish => {
-            // A sail, from the brow over the crown and down the back of the head.
-            let arc = |u: f32, far: f32| {
-                let a = 1.2 + 2.2 * u;
-                v(0.0, 0.15 + 0.92 * far * a.sin(), 0.14 - far * a.cos())
-            };
-            let edge = |u: f32| arc(u, 1.2 + 0.5 * (u * 2.6).sin()) + Vec3::Z * 0.3;
-            skin.add(fin(|u| arc(u, 0.9), edge, Vec3::X, 0.07, 8, fur.lerp(hex(b.paws), 0.6), hex(b.face.mark)));
-        }
-        Hair::Crest => {
-            for k in 0..8 {
-                let t = k as f32 / 7.0;
-                let a = 0.95 - 2.1 * t;
-                let root = v(0.0, 0.15 + 0.86 * a.sin().max(-0.4), 0.14 - 0.95 * (a).cos() * (1.0 - 2.0 * ease(0.2, 0.7, t)));
-                let out = v(0.0, root.y - 0.1, root.z - 0.1).normalize_or(Vec3::Y);
-                let back = v(0.0, -0.1, 1.0);
-                for x in [-0.13, 0.13] {
-                    let long = 0.6 + 0.25 * (t * 3.0).sin();
-                    strand(root + v(x, -0.03, 0.0), root + out * long * 0.7 + v(x * 1.6, 0.0, 0.0), root + out * long * 0.7 + back * long * 0.75 + v(x * 2.4, 0.0, 0.0), 0.2);
-                }
-            }
-            for (tx, ty) in [(0.34, 0.5), (0.62, 0.3)] {
-                strand(v(0.1, 1.0, -0.3), v(tx * 0.9, 1.1, -0.8), v(tx, ty, -0.94), 0.14);
-            }
-        }
+    if b.kind == Kind::Fish && b.face.hair == Hair::Crest {
+        // A sail, from the brow over the crown and down the back of the head.
+        let arc = |u: f32, far: f32| {
+            let a = 1.2 + 2.2 * u;
+            v(0.0, 0.15 + 0.92 * far * a.sin(), 0.14 - far * a.cos())
+        };
+        let edge = |u: f32| arc(u, 1.2 + 0.5 * (u * 2.6).sin()) + Vec3::Z * 0.3;
+        skin.add(fin(|u| arc(u, 0.9), edge, Vec3::X, 0.07, 8, fur.lerp(hex(b.paws), 0.6), hex(b.face.mark)));
+    } else {
+        // No two heads of hair fall quite the same.
+        let own = ((b.fur ^ b.face.iris ^ b.hair) & 0xffff) as i32;
+        hair::grow(b.face.hair, young, own, hair::Dye { deep, hair, bright }, |one, tip| {
+            loose.extend(swings(b, tip, &one.points));
+            skin.add(one);
+        });
     }
     if b.face.hair != Hair::Bare && b.face.hair != Hair::Crest {
         let edge = v(0.0, -0.75, -0.66);
@@ -521,10 +463,10 @@ fn ear(b: &Build, young: bool) -> (Skin, Transform) {
     let pink = pale.lerp(hex(0xd88f86), 0.45);
     let big = if young { 0.85 } else { 1.0 };
     let (shape, at, out, tip) = match b.kind {
-        Kind::Canine => (Leaf { long: 1.35, wide: 0.42, cup: 0.7, round: false, back: 0.18 }, Vec3::new(0.62, 0.72, 0.1), 0.38, fur * 0.35),
-        Kind::Dragon => (Leaf { long: 1.5, wide: 0.4, cup: 0.6, round: false, back: 0.4 }, Vec3::new(0.86, 0.4, 0.22), 1.05, hex(b.hair).lerp(fur, 0.3)),
-        Kind::Bear => (Leaf { long: 0.6, wide: 0.36, cup: 0.5, round: true, back: 0.02 }, Vec3::new(0.72, 0.66, 0.1), 0.6, fur),
-        Kind::Hare => (Leaf { long: 2.7, wide: 0.36, cup: 0.75, round: false, back: 0.7 }, Vec3::new(0.46, 0.82, 0.16), 0.2, fur * 0.4),
+        Kind::Canine => (Leaf { long: 1.62, wide: 0.54, cup: 0.72, round: false, back: 0.22 }, Vec3::new(0.62, 0.72, 0.1), 0.44, fur * 0.35),
+        Kind::Dragon => (Leaf { long: 1.85, wide: 0.54, cup: 0.66, round: false, back: 0.45 }, Vec3::new(0.82, 0.46, 0.2), 0.9, hex(b.hair).lerp(fur, 0.3)),
+        Kind::Bear => (Leaf { long: 0.7, wide: 0.44, cup: 0.5, round: true, back: 0.02 }, Vec3::new(0.72, 0.66, 0.1), 0.6, fur),
+        Kind::Hare => (Leaf { long: 2.8, wide: 0.44, cup: 0.78, round: false, back: 0.6 }, Vec3::new(0.46, 0.82, 0.16), 0.2, fur * 0.4),
         Kind::Fish => {
             // A fin, swept back from low on the side of the head.
             let edge = |u: f32| {
@@ -538,7 +480,14 @@ fn ear(b: &Build, young: bool) -> (Skin, Transform) {
     };
     let at = if hat && b.kind != Kind::Dragon { at + Vec3::new(0.06, 0.1, 0.06) } else { at };
     let turn = Quat::from_rotation_z(-out) * Quat::from_rotation_y(-0.35);
-    (leaf(&shape, fur, pink, tip), Transform::from_translation(at).with_rotation(turn).with_scale(Vec3::splat(big)))
+    let mut skin = leaf(&shape, fur, pink, tip);
+    // Fluff out of the cup of it.
+    let (w, l) = (shape.wide, shape.long);
+    for (x, high, wide) in [(-0.62, 0.42, 0.29), (0.62, 0.36, 0.29), (-0.2, 0.56, 0.26), (0.26, 0.5, 0.26)] {
+        let root = Vec3::new(x * w, 0.04, -0.12 * w - shape.cup * w * x * x);
+        skin.add(lock(root, root + Vec3::new(-0.1 * x, 0.55 * high * l, -0.22 * w), Vec3::new(0.3 * x * w, high * l, -0.42 * w), wide * w, 0.45, Vec3::NEG_Z, pale * 0.8, pale));
+    }
+    (skin, Transform::from_translation(at).with_rotation(turn).with_scale(Vec3::splat(big)))
 }
 
 /// A sheet lying on the head, `uv` as the shader wants it.
@@ -671,11 +620,13 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, plain: &Handle<
     let jaw = put(lower, Transform::from_translation(hinge(&c) * k));
     let (leaf, set) = ear(b, young);
     let ear_at = Transform { translation: set.translation * k, ..set };
+    let (half, bend) = ears::bending(&leaf);
     let mut flap = |s: f32| {
         let skin = leaf.copy();
-        put(meshes.add(if s < 0.0 { skin.mirrored() } else { skin }.mesh(k)), Transform::IDENTITY)
+        put(meshes.add(ears::jointed(if s < 0.0 { skin.mirrored() } else { skin }.mesh(k), &bend)), Transform::IDENTITY)
     };
     let ears = [flap(-1.0), flap(1.0)];
+    ears::hinge(commands, binds, root, ears, half * k, b, young);
     let locks = PARTING.map(|at| commands.spawn((Transform::from_translation(at * k), Visibility::Inherited, ChildOf(head))).id());
     let binding: Vec<Mat4> = [Vec3::ZERO].into_iter().chain(PARTING).map(|at| Mat4::from_translation(-at * k)).collect();
     commands.entity(top).insert(SkinnedMesh { inverse_bindposes: binds.add(SkinnedMeshInverseBindposes::from(binding)), joints: [head].into_iter().chain(locks).collect() });

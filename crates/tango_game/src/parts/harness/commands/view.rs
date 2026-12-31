@@ -167,7 +167,9 @@ fn watch(play: &mut Play, cmd: &Cmd) -> Reply {
     };
     let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("watch takes a resident's name, rover, otters, or off")?;
     let out = Quat::from_rotation_y(-round) * p.forward();
-    let eye = above(p.pos + out * dist + Vec3::Y * (p.build.height * 0.7));
-    play.shot = Some(Shot { eye, target: p.pos + Vec3::Y * p.build.height * 0.6, fov: 0.85 });
+    // Up close it is the face that is wanted.
+    let (high, at) = if dist < 2.5 { (1.05, 1.0) } else { (0.7, 0.6) };
+    let eye = above(p.pos + out * dist + Vec3::Y * (p.build.height * high));
+    play.shot = Some(Shot { eye, target: p.pos + Vec3::Y * p.build.height * at, fov: 0.85 });
     Ok((format!("Watching {}.", p.name), 0.5))
 }
