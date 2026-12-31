@@ -69,7 +69,7 @@ fn upright(game: &Game) -> bool {
     game.rover.up().y > 0.8 && trailer(game).body.up().y > 0.8
 }
 
-/// The point of it: with nothing in it at all, it is still worth having on.
+/// Acceleration and climbing measurements for an empty trailer.
 #[test]
 fn empty_it_is_quicker_away_and_gets_up_what_the_rover_cannot() {
     let climbed = |mut game: Game, seconds: f32| {
@@ -164,7 +164,7 @@ fn backed_into_with_the_pedal_down_it_is_caught_all_the_same() {
     }
 }
 
-/// Nobody has to learn to back it: the wheel does what it does without one.
+/// Reversing compares steering with the trailer attached.
 #[test]
 fn it_backs_the_way_it_is_steered() {
     for lengths in [0, 6] {

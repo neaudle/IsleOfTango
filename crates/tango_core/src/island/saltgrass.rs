@@ -12,8 +12,7 @@
 //! by the name too (`Home::named`), so a street can move and take its houses
 //! and everybody's day with it.
 //!
-//! It takes somebody half an island hour to walk a hundred metres. Give a
-//! household a house near whatever fills its day.
+//! It takes somebody half an island hour to walk a hundred metres.
 
 use super::VILLAGE;
 use crate::world::heap::Heap;
@@ -136,7 +135,7 @@ pub(super) enum Side {
 /// the street.
 pub(super) struct Lot {
     /// Its own for good. How big the house is, just where it sits and what
-    /// colour it is come from this, so a new house takes the next: 65.
+    /// colour it is come from this.
     pub number: u8,
     pub name: &'static str,
     pub street: &'static str,
@@ -177,9 +176,7 @@ pub(super) fn keeps(house: &str) -> &'static [Look] {
     }
 }
 
-/// Every house in the village, street by street, and somebody lives in each. A
-/// new one comes with whoever is moving in, and goes anywhere there is room.
-/// Never give an old name to another house: people live by them.
+/// Current houses in the village, street by street. House names identify homes.
 pub(super) fn lots() -> Vec<Lot> {
     use Side::{Above, Below, East, West};
     let row = |street, side, houses: &[(u8, f32, &'static str)]| houses.iter().map(|&(number, along, name)| Lot { number, name, street, side, along }).collect::<Vec<_>>();

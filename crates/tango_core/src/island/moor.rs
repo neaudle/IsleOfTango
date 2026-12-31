@@ -63,7 +63,7 @@ fn face(iris: u32, marking: Marking, mark: u32, hair: Hair, rest: f32, wry: f32,
     Features { iris, marking, mark, hair, rest, wry, fang }
 }
 
-/// Whoever lives here. New people go at the end.
+/// The current residents of Hagg End.
 pub(super) fn people(world: &World) -> Vec<Resident> {
     let at = |house: &str, name: &'static str, build: Build| Resident::new(name, build, door_of(world, house));
     if world.plot_named("Moss House").is_none() {

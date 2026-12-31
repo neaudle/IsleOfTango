@@ -9,8 +9,7 @@
 //! what the pair of you were carrying has to go somewhere: `balance` says
 //! who keeps their feet.
 //!
-//! No activity needs a rule of its own for this. One that has its feet doing
-//! something new only has to say so in [`on_the_move`].
+//! [`on_the_move`] determines when this logic applies.
 
 use super::way::over_rail;
 use super::*;

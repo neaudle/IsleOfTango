@@ -7,8 +7,7 @@
 //! they are after, where that goes and where they last saw one (`people::ask`).
 //!
 //! What anybody lacks is only what the island is short of (`Game::lacks`): a board for a hole in
-//! a wall, in a boat or on a swing, a ball for the green. It is no job, and nothing keeps count of
-//! it. What happens when the thing turns up is up to whatever wanted it, and is the same
+//! a wall, in a boat or on a swing, a ball for the green. Requests are not currently counted as jobs. What happens when the thing turns up is up to whatever wanted it, and is the same
 //! whoever brings it.
 //!
 //! Nobody knows by magic where things are. They remember where they have seen them

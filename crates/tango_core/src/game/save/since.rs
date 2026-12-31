@@ -85,8 +85,7 @@ impl<'a> Piece<'a> {
     }
 }
 
-/// What to look for. A field that is taken out of the game can stay out of here, and
-/// a new one needs a line only if it should outlast a change to the game.
+/// The fields read when recovering an island saved by another build.
 #[derive(Default, Deserialize)]
 #[serde(default, bound(deserialize = "'de: 'a"))]
 struct Saved<'a> {

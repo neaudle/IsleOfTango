@@ -492,7 +492,7 @@ impl Director {
     /// Switch on: start with whatever is most worth a look, with a leaning
     /// towards what is going on around the rover.
     pub fn new(game: &Game) -> Director {
-        // Only for somebody who is up to something: a parked machine is no reason to stay.
+        // The nearby bonus excludes the rover and places.
         let near = |s: &Story| if s.pull > 0.25 && s.at.distance(game.rover.pos) < 40.0 && !matches!(s.subject, Subject::Rover | Subject::Place(_)) { 0.2 } else { 0.0 };
         let best = stories(game).into_iter().max_by(|a, b| (a.pull + near(a)).total_cmp(&(b.pull + near(b))));
         let subject = best.map_or(Subject::Rover, |s| s.subject);

@@ -8,8 +8,8 @@
 //! runabout and whatever is on it. What comes off is a loose thing again, in
 //! Chompy's mouth, so nothing is ever used up and anything can be put back.
 //!
-//! To add one: its kind in `cargo/kinds/`, where it lies in `island::FINDS`,
-//! its line in `slot` and `fit` here, and how it looks in
+//! Part data is in `cargo/kinds/`, placements in `island::FINDS`, slots and
+//! fitting in `slot` and `fit`, and models in
 //! `tango_game/src/parts/rover_view/fittings.rs`.
 
 use super::RoverSpec;

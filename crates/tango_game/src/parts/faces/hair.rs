@@ -5,7 +5,7 @@
 //! Hair. Every lock grows from a parting, lies along the skull as far as it
 //! reaches and falls free from there, and the ones above lie over the ones
 //! below, so that a head of it has a shape from behind as well. The fringe
-//! stops short of the eyes: whatever else hair is for, faces have to be read.
+//! currently stops short of the eyes.
 //!
 //! Directions round the head are in degrees: 0 is over the nose, 90 the right
 //! ear (+x) and 180 the nape; and up from level with the middle of the skull.

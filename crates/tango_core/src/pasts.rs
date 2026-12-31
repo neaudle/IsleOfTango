@@ -9,11 +9,9 @@
 //! Only people and houses have a past. A thing is what it is now, and nothing
 //! follows it about.
 //!
-//! Never make anything up for it. What happened before the island was opened, or
-//! where nobody could tell, is left out.
+//! This log omits events before the island was opened and unobserved events.
 //!
-//! What is news about somebody gets in by itself (`step_pasts`). Anything else that
-//! happens to a house wants an `Event`, and a call to `at_house` where it happens.
+//! `step_pasts` records news about people; `at_house` records events at houses.
 
 use crate::cargo::ItemKind;
 use crate::game::Game;
@@ -179,7 +177,7 @@ impl Game {
         let mut thanked = Vec::new();
         for (who, (p, life)) in self.people.iter().zip(&mut lives).enumerate() {
             let me = Hand::Person(who);
-            // Fetching and carrying is not worth remembering.
+            // The current log filters out delivery deeds.
             let fresh = p.news.iter().filter(|n| n.who == who && n.when > life.upto && n.deed != Deed::Brought);
             let mut fresh: Vec<_> = fresh.copied().collect();
             fresh.sort_by(|a, b| a.when.total_cmp(&b.when));

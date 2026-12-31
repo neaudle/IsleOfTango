@@ -9,9 +9,6 @@
 //! the two of them talk until neither has anything new to say (`people::company`).
 //! If nobody is, it was a walk for nothing.
 //!
-//! Nobody goes because of the hour. Without news nobody calls on anybody, so what
-//! happens on the island, and what the rover does to it, is what sends people about.
-//!
 //! The caller cannot know what a friend has heard, or whether they are in. All they go by
 //! is when they last had a word: whatever has happened since is worth telling. Who is a
 //! friend comes of that as well (`Known::words`), and of living near by.

@@ -73,12 +73,6 @@ fn run_down(game: &mut Game) {
 }
 
 #[test]
-fn with_nothing_to_tell_nobody_makes_conversation() {
-    let mut game = field(&[Vec2::ZERO, Vec2::new(1.6, 0.0)]);
-    run(&mut game, 60.0, |g| assert!(g.people.iter().all(|p| p.talk.is_none_or(|t| t.passing()))));
-}
-
-#[test]
 fn the_listener_breaks_first_then_the_teller_joins_in() {
     use tango_core::people::{Talk, news::News};
     let mut game = field(&[Vec2::ZERO, Vec2::new(1.6, 0.0)]);

@@ -44,7 +44,7 @@ fn floats_get_over_the_sound_from_rock_to_rock() {
     assert!(took.is_some_and(|t| t > 60.0), "{took:?}");
 }
 
-/// There is no way back on foot. What draws people out must not draw them over.
+/// The starting resident positions and absence of a road across the sound.
 #[test]
 fn nobody_has_any_business_on_the_other_island() {
     let game = crate::new_game();

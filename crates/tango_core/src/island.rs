@@ -453,8 +453,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     let Lots { houses, names, taken: plots } = lots;
     // What is built on round a house: a lean-to, the oil tank and the
     // woodpile. Each stands close in against its own walls, clear of the
-    // door, the roads and the neighbours. Anything that looks as if it could
-    // be picked up or used belongs in `stock`, where it can be.
+    // door, the roads and the neighbours. Loose items are in `stock`.
     for House { centre, half, yaw, .. } in houses.into_iter().filter(|h| h.yard) {
         let pick = |salt: u32| world.scatter(centre.x as i32, centre.y as i32, 300 + salt);
         let (s, c) = yaw.sin_cos();

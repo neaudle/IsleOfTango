@@ -9,7 +9,7 @@
 //! be there at once. So the camera asks `Focus::show` before it goes far.
 //! Until the new place is ready it keeps the picture it has, while whatever
 //! draws the surroundings works at `coming()` and calls `owe` for as long as
-//! something is missing. A new part of the scenery needs only to do the same.
+//! something is missing.
 
 use bevy::math::Vec3Swizzles;
 use bevy::platform::collections::HashMap;

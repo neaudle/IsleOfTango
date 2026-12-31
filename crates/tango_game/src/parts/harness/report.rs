@@ -5,8 +5,7 @@
 //! What a playtester is told about the game besides the picture.
 //!
 //! The rover's own readings sit at the top of the report. Everything else is
-//! a named section with a function of its own: a new feature adds a function
-//! and one line to `SECTIONS`.
+//! a named section listed with its reporting function in `SECTIONS`.
 //!
 //! Whatever is close to the rover is told in full. Further off than `CLOSE`,
 //! people out of doors get a short line, and people indoors and things lying

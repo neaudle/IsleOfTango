@@ -9,7 +9,7 @@
 //! There is the bridge at the Gut (`island/nab.rs`), the flume to the Simmer
 //! (`island/simmer.rs`) and the seat of the swing (`island/swing.rs`). Let go of near a free place, a board slides into it.
 //!
-//! For another one add it to `all`.
+//! The current works are listed in `all`.
 
 use crate::cargo::{Item, ItemKind};
 use crate::game::Game;

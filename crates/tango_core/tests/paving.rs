@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Worn roads: worth watching, never a trap.
+//! Road wear and traversability tests.
 
 use crate::shared_island as world;
 use tango_core::game::Game;

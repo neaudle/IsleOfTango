@@ -2,9 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The island as laid out must be a place a small rover can actually get
-//! around: roads without walls across them, nothing built on the
-//! carriageway, and a road to every place that claims one.
+//! Tests of the current road layout, carriageway obstructions and access.
 
 use crate::shared_island as world;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};

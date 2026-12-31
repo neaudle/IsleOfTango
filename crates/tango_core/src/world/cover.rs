@@ -9,8 +9,7 @@
 //!
 //! Everything that wants to know what the wild ground is like asks for its
 //! `Habitat`: what the wheels sink into, the ground's colour, the grass and
-//! flowers, and the thickets and groves. A new plant should too, so
-//! that it turns up in country the player can learn to recognise.
+//! flowers, and the thickets and groves.
 
 use super::{CELL, GD, GW, World};
 use crate::noise::{fbm, mix, smoothstep};

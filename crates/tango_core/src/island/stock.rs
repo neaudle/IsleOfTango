@@ -5,11 +5,9 @@
 //! The loose things the island starts with.
 //!
 //! Every file in `stock/` is found by the build; there is no list to add it
-//! to. Each gives `things`, the things it sets down and where. Give every
-//! one a tag of its own with `tagged`.
+//! to. Each gives `things`, the things it sets down and where.
 //!
-//! Things stand in the game's list in no order anybody should rely on.
-//! Find one with `island::tagged`, never by number.
+//! Item list order can change; `island::tagged` looks up items by tag.
 
 use super::on;
 use crate::cargo::{Item, ItemKind};

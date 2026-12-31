@@ -5,9 +5,7 @@
 //! What the driver has written on the map. The land and the roads come printed
 //! on it. The names of places go in as they are learned, from a signpost read in
 //! passing or by going there. The stops of a journey are theirs to put in, and
-//! each is rubbed out on arrival. What there is to find out there, and how to
-//! get to it, is for them to work out: nothing they have only seen writes
-//! itself down.
+//! each is rubbed out on arrival. Seeing an item does not create a map marker.
 
 use crate::rover::Rover;
 use crate::world::World;
