@@ -36,6 +36,7 @@ pub mod outings;
 pub mod pasts;
 pub mod people;
 pub mod rover;
+mod showing;
 pub mod siding;
 pub mod sitting;
 pub mod supper;

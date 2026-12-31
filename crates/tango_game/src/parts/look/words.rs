@@ -17,6 +17,7 @@ use tango_core::cargo::ItemKind;
 use tango_core::game::{DAY, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::pasts::{Event, Hand, Past, Whereabouts};
+use tango_core::people::ask::Sense;
 use tango_core::people::news::Deed;
 use tango_core::people::{Act, Doing};
 
@@ -273,6 +274,24 @@ fn mid(name: &str) -> String {
 fn asking(game: &Game, who: usize) -> String {
     let Some(plea) = game.people[who].plea else { return String::new() };
     let boat = game.boats.all.iter().any(|b| b.pos.distance(plea.goes) < 1.0);
+    if let Some(shown) = plea.shown {
+        let bridge = || game.works.iter().any(|w| w.places.iter().any(|p| p.at.distance(plea.goes) < 0.1));
+        return match (shown.sense, plea.what) {
+            (Sense::Funny, _) => "Cannot keep a straight face.",
+            (Sense::NoIdea, _) => "Has no idea what you want done with that.",
+            (_, ItemKind::Ball) => "Knows which green that came off.",
+            (_, ItemKind::Timber) => "Knows somebody who is making a table.",
+            (_, ItemKind::Engine) => "Knows the boat that belongs to.",
+            (_, ItemKind::Plank) if boat => "Knows a boat that could do with that.",
+            (_, ItemKind::Plank) if bridge() => "Knows a bridge that could do with that.",
+            (_, ItemKind::Plank) => "Knows a wall that could do with that.",
+            (_, ItemKind::Fish) => "Would find room for that indoors.",
+            (_, ItemKind::Umbrella) if plea.goes.xz().distance(tango_core::island::START) < 0.1 => "Has seen that at the depot.",
+            (_, ItemKind::Basket | ItemKind::Umbrella) => "Knows whose door that belongs by.",
+            _ => "Would take that to the depot, to be fitted.",
+        }
+        .into();
+    }
     let (wants, goes) = match plea.what {
         ItemKind::Ball => ("Wants their ball back.", "Showing you the way to the green."),
         ItemKind::Timber => ("Wants a timber, for the table on the grass.", "Showing you where the table is going to be."),

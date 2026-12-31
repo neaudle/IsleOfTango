@@ -217,6 +217,14 @@ before editing generated registrations.
   They point only to what they or their household have seen (`Sight`), so it may have gone since. Nobody asks a rover
   that has done them harm, or further than `LOCAL` from where the thing goes. Check with `cargo test -p tango_core asking::`.
   Nobody asks another neighbour, and what they are told by others does not get into `Sight`.
+- [`showing.rs`](../crates/tango_core/src/showing.rs) is the other way about: the rover stops by somebody, or by their door, with a thing
+  in Chompy's mouth, and they come and look at it. `makes_of_it` is the only place that says what anybody thinks of a thing: they
+  point to where it would be of use or whose door it belongs by, laugh (hats) or shrug. The walk over and the hands are those of `asking.rs`, so whoever
+  wants something of their own goes first. There is one answer until the rover has gone `MOVED` or holds something else.
+  They know every hole and gap by magic, not by `Sight`. Everybody would say the same of the same thing, apart from what is
+  nearest to them; what is on the rack or the trailer is not looked at; nobody remembers having been shown it, or takes it.
+  `people::ask::step` keeps them half turned to the rover as they point (`SIDE_ON`), so a place right behind them is pointed to
+  rather wide of it, and it is the eyes that are exact. Check with `cargo test -p tango_core showing::`.
 - [`outings.rs`](../crates/tango_core/src/outings.rs) is a grown-up being taken to see a view. Whoever notices an empty trailer go by
   comes out and waves. `people/lift.rs` does the riding. At the bench they sit, put a painted stone beside it and are glad of a lift
   home. `World::views` finds benches with a dry road to them.
@@ -230,7 +238,7 @@ before editing generated registrations.
   Only people and houses have a past. Nothing follows a thing about. Their own news, lifts and visits
   get in by themselves (`step_pasts`). `Game::at_house` records an `Event` at a house. Nobody on the island reads any of it: what they go by is `news`.
   Places other than houses have no past. Check with `cargo test -p tango_core pasts::`.
-- Loose boards and lost umbrellas are known by magic, and the rover cannot tell anybody anything.
+- Loose boards and lost umbrellas are known by magic. All the rover can tell anybody is what Chompy is holding (`showing.rs`).
 - `cinema.rs` picks what Cinema Tango shows by each story's `pull`. Homes are
   private: when a resident the viewer follows goes in, it waits outside, and `channels` has only who is out. Dances, stirring an empty pan and pub stories came round on a timer and were taken out.
   See what the day looks like with the `airtime` example.

@@ -61,7 +61,7 @@ fn asking(play: &Play) -> Value {
     let game = &play.game;
     let one = |a: tango_core::asking::Ask| {
         let p = &game.people[a.who];
-        let plea = p.plea.map(|plea| json!({"what": plea.what.name(), "goes": plea.goes.to_array(), "seen": plea.seen.map(|at| at.to_array()), "brought": plea.brought}));
+        let plea = p.plea.map(|plea| json!({"what": plea.what.name(), "goes": plea.goes.to_array(), "seen": plea.seen.map(|at| at.to_array()), "brought": plea.brought, "makes_of_it": plea.shown.map(|s| format!("{:?}", s.sense))}));
         json!({"who": p.name, "telling": a.telling, "showing": format!("{:?}", p.beat()), "plea": plea, "position": p.pos.to_array()})
     };
     game.asking.now.map_or(Value::Null, one)

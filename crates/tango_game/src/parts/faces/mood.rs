@@ -10,6 +10,7 @@
 use super::sculpt::ease;
 use bevy::prelude::*;
 use tango_core::fishing::Stage;
+use tango_core::people::ask::Beat;
 use tango_core::people::news::Deed;
 use tango_core::people::{Act, Build, Doing, Resident, Talk};
 
@@ -61,6 +62,8 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Sprawled(_) | Doing::Rising(_) if p.young => return Mood::Warm,
         Doing::Sprawled(_) | Doing::Rising(_) if p.body.as_ref().is_some_and(|b| b.blames()) => return Mood::Cross,
         Doing::Sprawled(_) | Doing::Rising(_) => return Mood::Doubtful,
+        Doing::Asking(_) if p.beat() == Some(Beat::Look) => return Mood::Curious,
+        Doing::Asking(_) if p.laughs().is_some() => return Mood::Delighted,
         Doing::Asking(_) if p.shrug <= 0.0 => return if p.beat().is_some() { Mood::Telling } else { Mood::Warm },
         Doing::Thanking(_) => return Mood::Delighted,
         Doing::Cheering(_) => return Mood::Delighted,
