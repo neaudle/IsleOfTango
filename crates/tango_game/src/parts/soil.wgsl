@@ -203,6 +203,34 @@ fn lay(m: Made, share: f32, c: vec3<f32>, w: vec4<f32>) -> Made {
     return Made(mix(m.c, c, share), mix(m.w, w, share), m.tip * (1.0 - share), m.water * (1.0 - share));
 }
 
+// The pictures as they lie on a wall, looked at from the side: the near and the
+// large one, how high the near one stands a little along and a little up, and the slow patches.
+struct Wall {
+    a: vec4<f32>,
+    b: vec4<f32>,
+    along: vec4<f32>,
+    up: vec4<f32>,
+    slow: f32,
+}
+
+fn wall(q: vec2<f32>, qx: vec2<f32>, qy: vec2<f32>, by: f32) -> Wall {
+    let e = 1.5 / 1024.0;
+    let uv = q / TILE;
+    let gx = dragged(qx / TILE, vec2<f32>(by, 0.0) / TILE);
+    let gy = dragged(qy / TILE, vec2<f32>(by, 0.0) / TILE);
+    let turn = mat2x2<f32>(0.8, 0.6, -0.6, 0.8);
+    let large = turn * uv / 3.7;
+    let lx = turn * gx / 3.7;
+    let ly = turn * gy / 3.7;
+    return Wall(
+        textureSampleGrad(grain, grain_s, uv, gx, gy),
+        textureSampleGrad(grain, grain_s, large, lx, ly),
+        textureSampleGrad(grain, grain_s, uv + vec2<f32>(e, 0.0), gx, gy),
+        textureSampleGrad(grain, grain_s, uv + vec2<f32>(0.0, e), gx, gy),
+        textureSampleGrad(cloud, cloud_s, large / 6.0, lx / 6.0, ly / 6.0).r,
+    );
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr_input = pbr_input_from_standard_material(in, is_front);
@@ -217,14 +245,39 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let e = 1.5 / 1024.0;
     let gx = dragged(dpdx(uv), slide / TILE);
     let gy = dragged(dpdy(uv), slide / TILE);
-    let a = textureSampleGrad(grain, grain_s, uv, gx, gy);
+    var a = textureSampleGrad(grain, grain_s, uv, gx, gy);
     let ax = textureSampleGrad(grain, grain_s, uv + vec2<f32>(e, 0.0), gx, gy);
     let az = textureSampleGrad(grain, grain_s, uv + vec2<f32>(0.0, e), gx, gy);
     // The same again much larger, turned, so that the repeat never shows.
     let drag = vec2<f32>(slide.x * 0.8 - slide.y * 0.6, slide.x * 0.6 + slide.y * 0.8) / (TILE * 3.7);
-    let b = textureSampleGrad(grain, grain_s, turned, dragged(dpdx(turned), drag), dragged(dpdy(turned), drag));
+    var b = textureSampleGrad(grain, grain_s, turned, dragged(dpdx(turned), drag), dragged(dpdy(turned), drag));
     // Slow patches a dozen metres over, for what no picture that small can do.
-    let slow = textureSample(cloud, cloud_s, turned / 6.0).r;
+    var slow = textureSample(cloud, cloud_s, turned / 6.0).r;
+    // How the pictures stand out: x and z from above, and all three ways on a wall.
+    var rx = ax - a;
+    var ry = vec4<f32>(0.0);
+    var rz = az - a;
+    // The shear undoes itself on a cliff that happens to lean its way, so where
+    // it is steep they are laid on from whichever side it faces.
+    let face = normalize(in.world_normal);
+    let steep = 1.0 - smoothstep(0.62, 0.82, face.y);
+    let step_x = dpdx(at);
+    let step_y = dpdy(at);
+    if steep > 0.0 {
+        let east = smoothstep(0.35, 0.65, face.x * face.x / max(face.x * face.x + face.z * face.z, 1e-6));
+        var s = Wall(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0), 0.0);
+        if east > 0.0 { s = wall(at.zy, step_x.zy, step_y.zy, slide.y); }
+        let sz = (s.along - s.a) * east;
+        var t = s;
+        if east < 1.0 { t = wall(at.xy, step_x.xy, step_y.xy, slide.x); }
+        let sx = (t.along - t.a) * (1.0 - east);
+        rx = mix(rx, sx, steep);
+        ry = mix(t.up - t.a, s.up - s.a, east) * steep;
+        rz = mix(rz, sz, steep);
+        a = mix(a, mix(t.a, s.a, east), steep);
+        b = mix(b, mix(t.b, s.b, east), steep);
+        slow = mix(slow, mix(t.slow, s.slow, east), steep);
+    }
     // How much ground one pixel takes in, m.
     let span = clamp(max(length(fwidth(at.xz)), 0.001), 0.001, 8.0);
     let foot = Foot(dpdx(at.xz), dpdy(at.xz));
@@ -389,13 +442,13 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     c = mix(c, c * vec3<f32>(1.35, 1.08, 0.8), thatch * 0.6);
     c = mix(c, c * vec3<f32>(0.86, 0.96, 1.12), w.y * smoothstep(0.45, 0.65, b.b + (a.g - 0.5) * 0.7));
 
-    let slope = vec2<f32>(dot(w, ax - a), dot(w, az - a)) * dot(w, vec4<f32>(0.9, 1.5, 0.8, 1.5));
+    let slope = vec3<f32>(dot(w, rx), dot(w, ry), dot(w, rz)) * dot(w, vec4<f32>(0.9, 1.5, 0.8, 1.5));
     // Skimmed by the eye only the tops show, and lamps a hand's breadth up
     // skim everything: full relief there is nothing but black cracks.
     let skim = 0.12 + 1.48 * smoothstep(0.05, 0.5, dot(pbr_input.N, pbr_input.V));
     let relief = skim * mix(0.16, 1.0, air.sun.w * (1.0 - 0.5 * wet));
     let flat_n = pbr_input.N;
-    pbr_input.N = normalize(pbr_input.N - vec3<f32>(slope.x, 0.0, slope.y) * relief - vec3<f32>(m.tip.x, 0.0, m.tip.y));
+    pbr_input.N = normalize(pbr_input.N - slope * relief - vec3<f32>(m.tip.x, 0.0, m.tip.y));
     // Water stands in the low places first.
     pbr_input.material.perceptual_roughness = clamp(pbr_input.material.perceptual_roughness - wet * 0.14 * (w.y + w.z) * (1.0 - smoothstep(0.35, 0.65, a.g)), 0.2, 1.0);
 

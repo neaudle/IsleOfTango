@@ -15,6 +15,7 @@
 //! On the way there the road goes between ponds and dunes that the ice left (`teacups`).
 //! Round the back of the volcano is the broken road across the lava (`lee`), and
 //! between that and the Spill a mountain that ice made, with a pass over it (`latch`).
+//! High on the volcano over the Far Road is a hollow with roads round it (`pocket`).
 //! Below the Bay Road there is a swing (`swing`).
 //! Above Loft Row there is a hot spring, and a bath for it to run to (`simmer`).
 //! Over all that is a shelf in the hill, with a stream that falls off it (`mantel`).
@@ -40,6 +41,7 @@ pub mod simmer;
 pub mod swing;
 pub mod slip;
 pub mod plans;
+pub mod pocket;
 pub mod sound;
 pub mod spill;
 mod stock;
@@ -172,6 +174,7 @@ pub fn layout() -> Layout {
     west::connect(&mut layout);
     lee::connect(&mut layout);
     latch::connect(&mut layout);
+    pocket::connect(&mut layout);
     sound::connect(&mut layout);
     gannet::connect(&mut layout);
     tumble::connect(&mut layout);
@@ -555,6 +558,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(teacups::SEATS)
     .chain(lee::SEATS)
     .chain(latch::SEATS)
+    .chain(pocket::SEATS)
     .chain(mantel::SEATS)
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
@@ -645,6 +649,11 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         // Where the Far Road leaves it, and where the Kettle Track leaves that.
         (2950.0, 2262.0, &[WIND_GAP, KETTLE_LAKE, FARSIDE, STILE]),
         (2850.0, 1796.0, &[KETTLE_LAKE, FARSIDE, SHOULDER]),
+        // Off the Far Road to the Pocket, half way up, and where the other two ways up to it leave.
+        (2918.0, 1534.0, &[pocket::POCKET, FARSIDE, WIND_GAP]),
+        (2822.0, 1535.0, &[pocket::POCKET, KETTLE_LAKE, "Saltgrass Depot"]),
+        (2690.0, 1858.0, &[pocket::POCKET, KETTLE_LAKE, WIND_GAP]),
+        (2826.0, 802.0, &[pocket::POCKET, lee::SLIP, FARSIDE]),
         (2954.0, 906.0, &[whaleback::COVE, WIND_GAP]),
         // Both ends of the Hush Road, and where the Stile Track comes down to it.
         (3082.0, 2793.0, &[HUSH, "Saltgrass Depot", nab::GUT]),

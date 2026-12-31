@@ -489,6 +489,11 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   climb to the top that asks for bush tyres, are lines (`CRACK`, `CURL`) that nothing grows on (`threads`).
   A road in a deep cutting lets the hill down a hundred metres off: if a spur comes out lower than it was
   planned, build the island without the nearest track and compare. Check with `cargo test -p tango_core latch::`.
+- `island/pocket.rs` is the volcano's east side: a hollow with a tarn, three roads that meet up there, a spine
+  (`SPINE`) that asks for bush tyres and a gully behind it (`GULLY`) that is the short way in. A road's bank reaches
+  32 m and lays back whatever is there. It shows in `World::height` and not in `landform`, so if a ridge comes out
+  too low or a road too steep, look for another road beside it: move that out, or have it join square on.
+  Check with `cargo test -p tango_core pocket::`.
 - `island/teacups.rs` is what the ice left between Saltgrass and the Hush: the Long Bank with the Hush Road on it (`BANK`),
   the ponds, a ridge between them, and a glen up the mountain (`GLEN`) that only lugged tyres climb. `world/dunes.rs` makes
   the sand in front of it, gentle on the side the wind comes from and steep on the other, and `World::drift` says how much
@@ -540,6 +545,7 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   the edge of a patch, flickers when driven over unless it fades to its share of the pixel. In `soil.wgsl`, `band` uses `reach` and `textureSampleGrad` uses `dragged`. Both allow for
   `slide`, how far the ground goes by while a frame is taken (`Going` in `scene.rs`). Check it with
   `shimmer 0.005` and `shimmer 0.17`, and look at it standing still and driving, from both views.
+- `wall` in `soil.wgsl` takes the texture of steep ground from the side. From above it would be drawn out into upright streaks.
 - `sea.rs` and `sea.wgsl` draw the sea. The mesh is flat: the
   waves and surf are all shading, worked out from the wind and a chart of the
   depths. `sea.wgsl` and `soil.wgsl` repeat the size of the map.
