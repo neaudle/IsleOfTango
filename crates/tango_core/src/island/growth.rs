@@ -149,7 +149,9 @@ pub fn cover_in(world: &World, min: Vec2, max: Vec2) -> Vec<Tuft> {
                 continue;
             }
             let g = world.ground(x, z);
-            let rooted = g.surface == Surface::Grass || g.surface == Surface::Mud && kind == Growth::Tussock;
+            // Marram is a tussock as well, and what holds a dune together.
+            let holds = g.surface == Surface::Mud || g.surface == Surface::Sand && world.drift(x, z) > 0.3 && g.height > 3.2;
+            let rooted = g.surface == Surface::Grass || holds && kind == Growth::Tussock;
             if !rooted || g.water.is_some() || world.under_house(x, z, 0.3) {
                 continue;
             }

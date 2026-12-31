@@ -88,7 +88,8 @@ fn wade(world: &World, x: f32, z: f32) -> f32 {
 }
 
 /// How much wood, bare rock and bog there is, a cell to a point, and how deep
-/// the lakes are: half is the shore. Rock and bog in one place is lava.
+/// the lakes are: half is the shore. Rock and bog in one place is lava, and
+/// rock and wood is dunes.
 fn cover(world: &World) -> Vec<u8> {
     let (side, down) = (SIDE - 1, DOWN - 1);
     let mut data = vec![0u8; side * down * 4];
@@ -100,11 +101,16 @@ fn cover(world: &World) -> Vec<u8> {
                     let (x, z) = (((k % side) as f32 + 0.5) * CELL, ((k / side + band * rows) as f32 + 0.5) * CELL);
                     if world.landform(x, z) > 0.0 {
                         let here = world.habitat(x, z);
-                        let stone = world.ground(x, z).stone;
+                        let ground = world.ground(x, z);
+                        let stone = ground.stone;
                         // Bare rock is never bog, so the two together stand for young lava.
                         let lava = ((world.crust(x, z) - 0.3) * 4.0).clamp(0.0, 1.0);
                         let (stone, bog) = (stone.max(lava), (here.bog * (1.0 - stone)).max(lava));
-                        out.copy_from_slice(&[here.wood * (1.0 - lava), stone, bog, 0.5 + wade(world, x, z) / 8.0].map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8));
+                        // Nor does much wood stand on bare rock: all of both is dunes.
+                        let blown = ground.surface == Surface::Sand && world.drift(x, z) > 0.3;
+                        // Clear bog on sand so wet hollows cannot also read as lava.
+                        let (wood, stone, bog) = if blown { (1.0, 1.0, 0.0) } else { (here.wood * (1.0 - lava) * (1.0 - 0.5 * stone), stone, bog) };
+                        out.copy_from_slice(&[wood, stone, bog, 0.5 + wade(world, x, z) / 8.0].map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8));
                     }
                 }
             });

@@ -500,6 +500,11 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   climb to the top that asks for bush tyres, are lines (`CRACK`, `CURL`) that nothing grows on (`threads`).
   A road in a deep cutting lets the hill down a hundred metres off: if a spur comes out lower than it was
   planned, build the island without the nearest track and compare. Check with `cargo test -p tango_core latch::`.
+- `island/teacups.rs` is what the ice left between Saltgrass and the Hush: the Long Bank with the Hush Road on it (`BANK`),
+  the ponds, a ridge between them, and a glen up the mountain (`GLEN`) that only lugged tyres climb. `world/dunes.rs` makes
+  the sand in front of it, gentle on the side the wind comes from and steep on the other, and `World::drift` says how much
+  of the ground is blown sand. Surface, stones, marram and the map go by that. Two `Vale`s that meet at different widths
+  want to be separate, or there is a cliff where one line widens. Check with `cargo test -p tango_core teacups::`.
 - `island/sound.rs` is the other island, south over the sound: its coast, glens, roads, places and the
   skerries on the way. `world/slab.rs` is the shape of it, a tilted pile of lava flows: a `Slab` has a
   coast, a way it rises (`up`) and `glens` cut into it, and `stair` makes the shelves. Much thinner layers

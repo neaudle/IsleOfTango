@@ -90,8 +90,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     ground = mix(ground, paint(244.0, 242.0, 236.0), smoothstep(390.0, 460.0, h));
     ground = mix(ground, paint(150.0, 178.0, 128.0), stuff.r * 0.8);
     ground = mix(ground, paint(186.0, 176.0, 164.0), stuff.g * 0.45);
-    // Sand along the shore.
-    ground = mix(ground, paint(236.0, 222.0, 182.0), 1.0 - smoothstep(1.6, 2.8, h));
+    // Sand along the shore, and where the wind has heaped it up.
+    let blown = smoothstep(0.7, 0.9, min(stuff.r, stuff.g));
+    ground = mix(ground, paint(236.0, 222.0, 182.0), max(blown, 1.0 - smoothstep(1.6, 2.8, h)));
     // What the tide has only lent is darker, and wet.
     ground = mix(ground, paint(205.0, 188.0, 148.0), 1.0 - smoothstep(-0.1, 0.1, h));
     // Young lava is dark and stippled, right down to the sea.

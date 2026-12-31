@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use serde::{Deserialize, Serialize};
 
 pub mod cover;
+pub mod dunes;
 pub mod halls;
 pub mod heap;
 mod landform;
@@ -436,6 +437,8 @@ pub struct Layout {
     /// What came down over all that since.
     pub flows: Vec<Flow>,
     pub cinders: Vec<Cinders>,
+    /// And what the wind has heaped up since that.
+    pub dunes: Vec<dunes::Dunes>,
     /// One river, from its spring to the sea.
     pub river: Vec<river::Bend>,
     /// Kept and drained ground round a settlement: centre, radius.
@@ -473,6 +476,8 @@ pub struct World {
     slope: Arc<Vec<f32>>,
     /// What the youngest ground is made of (`lava::cover`).
     crust: Arc<Vec<f32>>,
+    /// How much of it is sand the wind has heaped up (`dunes::blow`).
+    drift: Arc<Vec<f32>>,
     /// Where water gathers and the wind is kept off (see `habitat`).
     cover: Arc<cover::Cover>,
     pub roads: Vec<Road>,
@@ -515,6 +520,7 @@ impl World {
     pub fn build(seed: u32, layout: Layout) -> World {
         let mut base = landform::raise(&layout, seed);
         let crust = lava::cover(&mut base, &layout.flows, &layout.cinders, seed);
+        let drift = dunes::blow(&mut base, &layout.dunes, seed);
         for hill in &layout.hills {
             let (from, to) = ((hill.centre - hill.foot).max(Vec2::ZERO) / CELL, (hill.centre + hill.foot) / CELL);
             for iz in from.y as usize..=(to.y as usize + 1).min(GD - 1) {
@@ -531,6 +537,7 @@ impl World {
             slope: Arc::default(),
             base: Arc::new(base),
             crust: Arc::new(crust),
+            drift: Arc::new(drift),
             cover: Arc::default(),
             roads: Vec::new(),
             net: OnceLock::new(),
@@ -601,6 +608,7 @@ impl World {
             base: Arc::default(),
             slope: Arc::default(),
             crust: Arc::default(),
+            drift: Arc::default(),
             cover: Arc::default(),
             roads: Vec::new(),
             net: OnceLock::new(),
@@ -668,12 +676,32 @@ impl World {
 
     /// How much young lava there is here, 0..1, or below nothing how much is cinders.
     pub fn crust(&self, x: f32, z: f32) -> f32 {
-        if self.crust.is_empty() {
+        Self::between(&self.crust, x, z)
+    }
+
+    /// How much of the ground here is blown sand, 0..1.
+    pub fn drift(&self, x: f32, z: f32) -> f32 {
+        Self::between(&self.drift, x, z)
+    }
+
+    /// Whether it is sand that shows, or turf that has got a hold on it.
+    fn dune(&self, x: f32, z: f32) -> bool {
+        let drift = self.drift(x, z);
+        if drift < 0.15 {
+            return false;
+        }
+        let turf = 0.5 * smoothstep(0.12, 0.4, fbm(x / 46.0, z / 46.0, 2, self.seed ^ 91));
+        drift + 0.35 * fbm(x / 12.0, z / 12.0, 3, self.seed ^ 90) - turf > 0.42
+    }
+
+    /// What a grid of cells has at a point.
+    fn between(grid: &[f32], x: f32, z: f32) -> f32 {
+        if grid.is_empty() {
             return 0.0;
         }
         let (gx, gz) = ((x / CELL).clamp(0.0, GW as f32 - 1.001), (z / CELL).clamp(0.0, GD as f32 - 1.001));
         let k = gz as usize * GW + gx as usize;
-        let (a, b, c, d) = (self.crust[k], self.crust[k + 1], self.crust[k + GW], self.crust[k + GW + 1]);
+        let (a, b, c, d) = (grid[k], grid[k + 1], grid[k + GW], grid[k + GW + 1]);
         mix(mix(a, b, gx.fract()), mix(c, d, gx.fract()), gz.fract())
     }
 
@@ -1056,6 +1084,9 @@ impl World {
         if h < 2.3 + n * 0.9 {
             return if h < 0.5 && blend < 0.4 && self.skerry(x, z, h) > 0.5 { Surface::Rock } else { Surface::Sand };
         }
+        if self.dune(x, z) {
+            return Surface::Sand;
+        }
         if self.stone(x, z, core) > 0.5 {
             return Surface::Rock;
         }
@@ -1091,7 +1122,7 @@ impl World {
                 return lava;
             }
         }
-        if crust < -0.5 {
+        if crust < -0.5 || self.drift(x, z) > 0.15 {
             return 0.0;
         }
         let cliff = smoothstep(-0.05, 0.05, slope - 0.78 - n * 0.14);

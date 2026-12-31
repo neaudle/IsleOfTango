@@ -12,6 +12,7 @@
 //! West along the bay is the Lamp, an island at high water (`lamp`). East
 //! along it, over a broken bridge, is the Nab (`nab`). Behind the eastern peak
 //! the sea comes in at the Hush (`hush`), on the long way round to the far shore.
+//! On the way there the road goes between ponds and dunes that the ice left (`teacups`).
 //! Round the back of the volcano is the broken road across the lava (`lee`), and
 //! between that and the Spill a mountain that ice made, with a pass over it (`latch`).
 //! Above Loft Row there is a hot spring, and a bath for it to run to (`simmer`).
@@ -37,6 +38,7 @@ pub mod slip;
 pub mod sound;
 pub mod spill;
 mod stock;
+pub mod teacups;
 pub mod tumble;
 mod west;
 mod whaleback;
@@ -154,6 +156,7 @@ pub fn layout() -> Layout {
         slumps: Vec::new(),
         flows: Vec::new(),
         cinders: Vec::new(),
+        dunes: Vec::new(),
         river: spill::river(),
         bumps: bumps.into_iter().chain(lamp::bumps()).chain(hush::bumps()).collect(),
         roads: roads().into_iter().chain(simmer::roads()).chain(slip::roads()).chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).chain(whaleback::roads()).chain(hush::roads()).collect(),
@@ -167,6 +170,7 @@ pub fn layout() -> Layout {
     sound::connect(&mut layout);
     gannet::connect(&mut layout);
     tumble::connect(&mut layout);
+    teacups::connect(&mut layout);
     layout
 }
 
@@ -542,6 +546,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .into_iter()
     .chain(spill::SEATS)
     .chain(hush::SEATS)
+    .chain(teacups::SEATS)
     .chain(lee::SEATS)
     .chain(latch::SEATS)
     .chain(sound::SEATS)
@@ -619,6 +624,11 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2954.0, 906.0, &[whaleback::COVE, WIND_GAP]),
         // Both ends of the Hush Road, and where the Stile Track comes down to it.
         (3082.0, 2793.0, &[HUSH, "Saltgrass Depot", nab::GUT]),
+        // Off the Long Bank to either side, and where the Wriggle comes out on the Stile Track.
+        (3344.0, 2642.0, &[teacups::TEACUPS, HUSH, "Saltgrass Depot"]),
+        (3398.0, 2600.0, &[teacups::MARRAM, HUSH, "Saltgrass Depot"]),
+        (3050.0, 2234.0, &[teacups::TEACUPS, STILE, SHOULDER]),
+        (3326.0, 2058.0, &[teacups::COLD_SHOULDER, STILE, SHOULDER]),
         (3692.0, 2212.0, &[HUSH, STILE, "Saltgrass Depot"]),
         (3200.0, 918.0, &[HUSH, whaleback::COVE, FARSIDE]),
         (2858.0, 2484.0, &[SHOULDER, "Saltgrass Depot", WRACK_SANDS, nab::GUT]),
