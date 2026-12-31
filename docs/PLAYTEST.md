@@ -14,6 +14,7 @@ cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example lapse -- 8
 cargo run --release -p tango_core --example drays -- 5 8
 cargo run --release -p tango_core --example wood -- 3
+cargo run --release -p tango_core --example boards -- 1
 cargo run --release -p tango_core --example crowd -- 15.4 2
 cargo run --release -p tango_core --example angling -- 7 18
 cargo run --release -p tango_core --example feel
@@ -227,6 +228,8 @@ commands below are shown in individual code spans.
   sticker on the rover. With `wood Orla 0` they come out and do the chalking themselves.
   `stickers N` puts the first N houses' on at once. The `slates` report has what is
   asked for and where, who is out at a slate or at the rover, and whose stickers there are.
+- `board NAME` takes a board off the house somebody lives in and parks facing the hole. `board NAME 9` drives at the wall
+  at 9 m/s instead. In the dry by day somebody comes out to it.
 - `leap [METRES]` lines the rover up that far (9 to 55) back from the lip of the heap by the Jetty. `leap 13`,
   `stroll Eskil -9` and then `keys W 3.5` is one that somebody sees and measures. Further back needs steering to stay on it. The
   `leaps` report has the last one, the stakes, who is measuring and who has come to watch.

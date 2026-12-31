@@ -31,9 +31,9 @@ type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
 struct In(#[serde(with = "Game")] Game);
 
 /// Goes up whenever what is saved changes, and older islands stop opening.
-const HEADER: &str = "Tango island 33\n";
+const HEADER: &str = "Tango island 34\n";
 /// The ones before that still open. Whatever they knew nothing of starts afresh.
-const BEFORE: [&str; 9] = ["Tango island 32\n", "Tango island 31\n", "Tango island 30\n", "Tango island 29\n", "Tango island 28\n", "Tango island 27\n", "Tango island 26\n", "Tango island 25\n", "Tango island 24\n"];
+const BEFORE: [&str; 10] = ["Tango island 33\n", "Tango island 32\n", "Tango island 31\n", "Tango island 30\n", "Tango island 29\n", "Tango island 28\n", "Tango island 27\n", "Tango island 26\n", "Tango island 25\n", "Tango island 24\n"];
 
 mod homes;
 use homes::Addresses;
@@ -79,6 +79,7 @@ fn frame(g: &Game) -> Game<Terrain> {
         works: Vec::new(),
         works_timer: g.works_timer,
         lamplight: g.lamplight.clone(),
+        siding: g.siding.clone(),
         woodpiles: g.woodpiles.clone(),
         gleaning: g.gleaning.clone(),
         peats: g.peats.clone(),
@@ -128,6 +129,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
     let people = island::people(world);
     let items = island::stock(world);
     game.woodpiles.yards = crate::woodpiles::Yard::all(world, &people).into();
+    game.siding.bind(world, &people);
     game.supper.see(world, &people);
     let umbrellas = Umbrellas::new(world, &people);
     let matches = Kickabouts::new(world);
@@ -187,7 +189,7 @@ impl Game {
         for i in 0..self.items.len() {
             let it = &self.items[i];
             let in_hand = self.arm.held.is_some_and(|h| h.item == i) || self.people.iter().any(|p| p.carrying == Some(i));
-            if off_a_fence(it) && it.carried && !in_hand && !self.in_a_work(i) {
+            if off_a_fence(it) && it.carried && !in_hand && !self.in_a_work(i) && !self.siding.has(i) {
                 self.items[i].stand(crate::flotsam::ADRIFT, glam::Quat::IDENTITY);
                 self.items[i].carried = true;
             }
@@ -217,8 +219,8 @@ fn bind_stock(saved: &mut [Item], stock: Vec<Item>) -> Result<Vec<Item>, String>
     let mut additions = Vec::new();
     for item in &stock {
         if available.contains_key(item.tag.as_ref()) {
-            // Nobody owns the fish in the sea or the peat in the moss, and a basket hangs up in any house (`Berries::see`).
-            if (item.carried || item.fitted) && !Game::uncaught(item) && !crate::peat::uncut(item) && item.kind != ItemKind::Basket {
+            // Nobody owns the fish in the sea, the peat in the moss or the boards of a sound wall, and a basket hangs up in any house (`Berries::see`).
+            if (item.carried || item.fitted) && !Game::uncaught(item) && !crate::siding::is_spare(item) && !crate::peat::uncut(item) && item.kind != ItemKind::Basket {
                 return Err(format!("new cargo {:?} needs an owner", item.tag));
             }
             additions.push(item.clone());

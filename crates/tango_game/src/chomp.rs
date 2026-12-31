@@ -298,6 +298,8 @@ mod tests {
     #[test]
     fn a_tap_stacks_boards_on_the_rack() {
         let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2600.0, 2404.0), 1.57);
+        // The house alongside has a hole in it, and they would take one off the rack for that.
+        game.siding.gaps.clear();
         wait(&mut game, 0.5, 0.0);
         let boards = ["board-f", "board-g", "board-h"].map(|t| tagged(&game.items, t).unwrap());
         // Across the way, end on, and anyhow.

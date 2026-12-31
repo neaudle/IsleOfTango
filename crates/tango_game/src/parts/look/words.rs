@@ -134,6 +134,12 @@ fn home(game: &Game, house: usize) -> Card {
     if game.slates.stuck.iter().any(|s| s.house == house) {
         now.push("Their sticker is on your rover.".into());
     }
+    match game.siding.state(&game.world, house) {
+        (0, 0) => {}
+        (0, _) => now.push("Patched with a board off something else.".into()),
+        (1, _) => now.push("There is a board off the wall.".into()),
+        (n, _) => now.push(format!("There are {n} boards off the walls.")),
+    }
     let title = or(game.house_name(house), "A house");
     Card { title: title.into(), under, now: now.join(" "), lines: lines(game, game.pasts.of_house(house), HOME), foot: String::new() }
 }
@@ -210,6 +216,8 @@ pub fn about(game: &Game, who: usize) -> String {
             (ItemKind::Peat, true) => "Taking a dry load of peat home.".into(),
             (ItemKind::Peat, false) => "Going for a load of dry peat.".into(),
             (ItemKind::Ball, _) => "Seeing to the ball.".into(),
+            (ItemKind::Plank, true) => "Putting a board up where there is one off.".into(),
+            (ItemKind::Plank, false) => "Going for a board, to mend the wall.".into(),
             (kind, true) => format!("Carrying a {}.", kind.name().to_lowercase()),
             (kind, false) => format!("Going for a {}.", kind.name().to_lowercase()),
         };
@@ -252,7 +260,7 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::Driftwood => "Burns in any stove.",
         ItemKind::Peat => "Burns in any stove, once it is dry.",
         ItemKind::Fish => "Supper, by any door.",
-        ItemKind::Plank => "Mends a bridge.",
+        ItemKind::Plank => "Mends a bridge, or a wall.",
         ItemKind::Basket => "For berries. Go gently.",
         ItemKind::Umbrella => "Belongs to whoever is holding it.",
         ItemKind::Ball => "Wanted on the green.",
@@ -297,8 +305,8 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
     // Of somebody by name it wants saying who did it, and of them it does not.
     let they = if whom == "them" { String::new() } else { format!("{whom} ") };
     let (sign, text) = match p.event {
-        Event::Mended => (Some(Sign::Mend), format!("{} mended the fence", by("Somebody"))),
-        Event::Broken => (Some(Sign::Break), format!("{} had a board off the fence", by("Something"))),
+        Event::Mended => (Some(Sign::Mend), format!("{} nailed a board up", by("Somebody"))),
+        Event::Broken => (Some(Sign::Break), format!("{} had a board off", by("Something"))),
         Event::Sent { kind, to } => (Some(Sign::House), format!("{}sent {} to {}", if at_home { by("Somebody").to_owned() + " " } else { they }, one(kind), house(to))),
         Event::TakenIn { kind } => {
             // Whoever lives there only fetched it in off the step, or off the rack.
@@ -311,7 +319,7 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
             let (sign, what) = match deed {
                 Deed::Fell => (Sign::Fall, format!("{they}fell over")),
                 Deed::Knocked => (Sign::Fall, format!("You knocked {whom} over")),
-                Deed::Broken => (Sign::Break, if whom == "them" { "You broke their fence".into() } else { format!("You broke the fence of {whom}") }),
+                Deed::Broken => (Sign::Break, if whom == "them" { "You had a board off their house".into() } else { format!("You had a board off the house of {whom}") }),
                 Deed::Blown => (Sign::Wind, format!("{they}lost a fight with an umbrella")),
                 Deed::Chased => (Sign::Wind, format!("{they}ran after an umbrella")),
                 Deed::Celebrated => (Sign::Good, format!("{they}celebrated a goal")),

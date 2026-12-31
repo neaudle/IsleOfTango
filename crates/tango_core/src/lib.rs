@@ -33,6 +33,7 @@ pub mod pasts;
 pub mod peat;
 pub mod people;
 pub mod rover;
+pub mod siding;
 pub mod slates;
 pub mod supper;
 pub mod tide;

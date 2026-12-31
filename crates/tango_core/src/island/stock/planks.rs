@@ -29,5 +29,7 @@ pub(super) fn things(world: &World) -> Vec<Item> {
             all.push(on(world, ItemKind::Plank, at.x, at.y, yaw + 0.07 * k as f32).tagged(tag));
         }
     }
+    // And those that are part of a house until something has them off.
+    all.extend(crate::siding::spares());
     all
 }

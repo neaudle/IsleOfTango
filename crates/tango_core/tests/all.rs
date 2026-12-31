@@ -49,6 +49,7 @@ mod push;
 mod river;
 mod room;
 mod save;
+mod siding;
 mod supper;
 mod tides;
 mod tracks;

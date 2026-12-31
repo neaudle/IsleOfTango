@@ -419,6 +419,17 @@ before editing generated registrations.
   (`carried`, at its place), so there is no other state to keep. The bridge at the Gut is the only one: a board
   let go of on the deck slides along into the nearest gap (`SLIDES_IN`), and `tango_game/src/chomp.rs` has
   Chompy put it down as near to one as he can reach.  Another work goes in `works::all`. Loose boards are in `island/stock/planks.rs`.
+- [`siding.rs`](../crates/tango_core/src/siding.rs) has the boards on the houses. `Siding::bays` is worked out from
+  the houses: every place a board can come off, clear of the door, the landing and the windows. Stone and sheet walls have none.
+  A rover, trailer or dray that hits one hard enough (`HOLDS`), or a wind over `BLOWS`, has a board off with
+  `Game::board_off`, and it is an ordinary item in that house's paint. `Siding::gaps` is the only state kept: a hole, or
+  what it was mended with. The household puts up the nearest loose board by daylight in the dry, whatever its colour. One on a
+  rover's rack is only taken when it is parked within `HANDED` of the hole. A new island starts with three off.
+  The boards wait out of the world as `clap-0` and up (`is_spare`), so anything that goes through the items by kind
+  should skip those. `siding_view.rs` draws the hole and `things/kinds/plank.rs` the paint.
+  Check with `cargo test -p tango_core siding::` and the `boards` example.
+  Still to do: somebody to hold the other end, looking further than `HERE` for a board, asking the driver for one,
+  and Chompy putting one straight up to a hole.
 - Saves before version 32 can contain garden boards tagged `rail-0` and up. Keep their item indices
   stable. `clear_the_fences` in `game/save.rs` retires boards still nailed up and preserves loose boards,
   boards in hand and boards used to repair the bridge. Check with `cargo test save::`.

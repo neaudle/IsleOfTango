@@ -73,6 +73,8 @@ fn damaged_save_is_rejected_before_loading() {
 #[test]
 fn households_survive_a_different_scenery_and_rack_order() {
     let mut game = super::new_game();
+    // Nothing has happened at any house yet, not even the last gale.
+    game.pasts = Default::default();
     let home = game.woodpiles.yards[0].house;
     let visitor = game.people.iter_mut().find(|p| p.house != Some(home)).unwrap();
     visitor.guest = Some(home);

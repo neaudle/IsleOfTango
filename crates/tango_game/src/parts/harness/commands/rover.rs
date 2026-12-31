@@ -26,6 +26,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "wood" => wood(play, cmd),
         "fish" => fish(play, cmd),
         "outside" => outside(play, cmd),
+        "board" => board(play, cmd),
         "berries" => berries(play, cmd),
         _ => return None,
     })
@@ -201,6 +202,26 @@ fn outside(play: &mut Play, cmd: &Cmd) -> Reply {
     let spot = plot.gate() + out * 1.8;
     game.place_rover(spot, tango_core::people::heading_to(out.perp()));
     Ok((format!("Outside {}, {:.0},{:.0}.", plot.name, spot.x, spot.y), 1.0))
+}
+
+/// `board NAME` has a board off the house somebody lives in and parks the rover facing the hole.
+/// `board NAME SPEED` drives it at the same wall instead.
+fn board(play: &mut Play, cmd: &Cmd) -> Reply {
+    let game = &mut play.game;
+    let name = cmd.word(1).ok_or("board NAME [SPEED]")?;
+    let house = game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).and_then(|p| p.house).ok_or("nobody is called that")?;
+    let open: Vec<usize> = game.siding.open().map(|g| g.bay).collect();
+    let k = (0..game.siding.bays.len()).find(|k| game.siding.bays[*k].house == house && !open.contains(k)).ok_or("that house has no boards to lose")?;
+    let (at, out) = (game.siding.bays[k].put.at, game.siding.bays[k].out);
+    let facing = tango_core::people::heading_to(-out.xz());
+    if let Some(speed) = cmd.number(2) {
+        game.place_rover(at.xz() + out.xz() * 2.0, facing);
+        game.rover.vel = -out * speed.clamp(0.5, 15.0);
+        return Ok((format!("At the wall by {:.0},{:.0}.", at.x, at.z), 1.0));
+    }
+    game.place_rover(at.xz() + out.xz() * 4.0, facing);
+    game.board_off(k, out * 0.8);
+    Ok((format!("A board off at {:.0},{:.0}.", at.x, at.z), 1.0))
 }
 
 /// `topple [DEGREES]` rolls the rover over to the right, onto its side unless told.

@@ -93,7 +93,7 @@ pub struct Flotsam {
 
 impl Flotsam {
     pub fn new(world: &World, items: &[Item], clock: f64) -> Flotsam {
-        let out = (0..items.len()).filter(|&i| items[i].pos == ADRIFT && !matches!(items[i].kind, ItemKind::Fish | ItemKind::Peat));
+        let out = (0..items.len()).filter(|&i| items[i].pos == ADRIFT && !matches!(items[i].kind, ItemKind::Fish | ItemKind::Peat) && !crate::siding::is_spare(&items[i]));
         Flotsam { all: out.map(|i| (i, None)).collect(), tide: tide::high_waters(clock), strand: strand(world).into() }
     }
 

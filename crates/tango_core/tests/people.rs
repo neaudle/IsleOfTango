@@ -78,6 +78,7 @@ fn an_islander_stops_a_rover_and_is_none_the_worse() {
     let mut game = game_at(island::START, 0.0);
     // Nothing for him to be getting on with but the yard.
     game.works.clear();
+    game.siding.gaps.clear();
     let maro = who(&game, "Maro");
     let stood = game.people[maro].at();
     // Straight at him from six metres, flat out.
@@ -118,6 +119,7 @@ fn a_neighbour_tips_a_fallen_rover_back_onto_its_wheels() {
     let mut game = game_at(island::START, 0.0);
     // Nothing for him to be getting on with but the yard.
     game.works.clear();
+    game.siding.gaps.clear();
     let maro = who(&game, "Maro");
     let at = game.people[maro].at() + Vec2::new(-5.0, 1.0);
     game.place_rover(at, 0.0);

@@ -34,6 +34,8 @@ fn until(game: &mut Game, seconds: f32, so: impl Fn(&Game) -> bool) -> bool {
 fn a_long_way_from_home() -> (Game, usize, Vec<Vec2>) {
     let mut game = Game::in_world(shared_island(), island::START, island::START_HEADING);
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
+    // Nor is there anything to see to at the house.
+    game.siding.gaps.clear();
     let who = island::MARO;
     let way = game.world.route(Vec2::new(2946.0, 2269.0), game.people[who].door);
     let long: f32 = way.windows(2).map(|w| w[0].distance(w[1])).sum();

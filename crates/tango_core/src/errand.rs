@@ -88,6 +88,6 @@ impl Errands {
 impl Game {
     /// Whether somebody has something to see to already.
     pub fn engaged(&self, who: usize) -> bool {
-        self.chores.iter().any(|c| c.who == who) || self.woodpiles.errands.busy(who) || self.gleaning.busy(who) || self.peats.busy(who) || self.supper.busy(who) || self.berries.busy(who) || self.slates.busy(who)
+        self.chores.iter().any(|c| c.who == who) || self.woodpiles.errands.busy(who) || self.gleaning.busy(who) || self.peats.busy(who) || self.supper.busy(who) || self.berries.busy(who) || self.siding.errands.busy(who) || self.slates.busy(who)
     }
 }

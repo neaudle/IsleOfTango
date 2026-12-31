@@ -132,11 +132,12 @@ impl Game {
         self.chores.clear();
         self.see_what_is_laid();
         self.see_lamps();
+        self.step_siding(BEAT);
         // One that is up nowhere was let go of half way there.
         for i in 0..self.items.len() {
             let it = &self.items[i];
             let loose = it.kind == ItemKind::Plank && it.carried && it.pos != crate::flotsam::ADRIFT && !self.people.iter().any(|p| p.carrying == Some(i));
-            if loose && !self.in_a_work(i) {
+            if loose && !self.in_a_work(i) && !self.siding.has(i) {
                 self.items[i].carried = false;
                 self.items[i].wake();
             }

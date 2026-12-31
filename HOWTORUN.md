@@ -122,6 +122,9 @@ to go, pick each other up, and leave them wherever they got to. They stop for yo
 
 With a board in his mouth by a broken bridge, click and he lays it in the gap.
 
+Drive into a wooden house hard enough and a board comes off it. Whoever lives there nails one back up when it is
+light and dry. Put any board down near the hole, or park right by it with one on the rack, and they will use yours.
+
 Chompy can pick up a fish somebody has landed. Left by any door, it is that household's supper. Drive about
 near a float and nothing will bite there.
 

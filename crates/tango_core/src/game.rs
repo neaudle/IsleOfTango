@@ -80,6 +80,9 @@ pub struct Game<W = Arc<World>> {
     pub(crate) works_timer: f32,
     /// Where there is a street lamp burning just now (`lamps.rs`).
     pub lamplight: Vec<Vec2>,
+    /// The boards that are off the houses, and who is putting them back.
+    #[serde(default)]
+    pub siding: crate::siding::Siding,
     /// The firewood by the houses.
     pub woodpiles: crate::woodpiles::Woodpiles,
     /// Who is down on the shore looking for more.
@@ -143,6 +146,7 @@ impl Game {
             works: crate::works::all(&world),
             works_timer: 0.0,
             lamplight: Vec::new(),
+            siding: crate::siding::Siding::new(&world, &people),
             woodpiles: crate::woodpiles::Woodpiles::new(&world, &people),
             gleaning: Default::default(),
             peats: Default::default(),
@@ -170,6 +174,7 @@ impl Game {
             game.weather.forced = Some(Sky::FAIR);
         }
         game.berries = crate::berries::Berries::new(&game.world, &game.people, &game.items, &game.supper.kitchens);
+        game.after_the_gale();
         game.hang_slates();
         game.chalk_up();
         game.look_up();
@@ -319,6 +324,7 @@ impl Game {
     fn turn(&mut self, input: &Controls) {
         self.drive_arm();
         self.step_works();
+        self.meet_walls();
         self.move_rover_and_cargo(input);
         self.jolt_baskets();
 
