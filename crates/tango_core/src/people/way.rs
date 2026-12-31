@@ -35,7 +35,8 @@ fn close(girth: f32) -> f32 {
 /// Nothing standing here that they would have to go round.
 fn free(world: &World, p: Vec2, room: f32) -> bool {
     // A porch is walked up onto, and only its sides are in the way.
-    !world.railing(p, room) && world.obstacles_near(p.x, p.y).filter(|ob| ob.look != crate::world::Look::Porch).all(|ob| {
+    // Nor does anybody walk off the end of a heap of earth.
+    !world.railing(p, room) && !world.heaps.iter().any(|m| m.holds(p, 0.5 * room)) && world.obstacles_near(p.x, p.y).filter(|ob| ob.look != crate::world::Look::Porch).all(|ob| {
         let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();
         q.x > ob.half.x + room || q.z > ob.half.z + room || ob.centre.y + ob.half.y < world.height(p.x, p.y) + 0.2
     })
@@ -213,6 +214,7 @@ fn open(world: &World, from: Vec2, to: Vec2) -> bool {
         let room = if p.distance(from).min(p.distance(to)) < 1.2 { 0.3 } else { 0.7 };
         world.dry(p.x, p.y)
             && !world.railing(p, room)
+            && !world.heaps.iter().any(|m| m.holds(p, 0.0))
             && world.obstacles_near(p.x, p.y).filter(|ob| ob.look != crate::world::Look::Porch).all(|ob| {
                 let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();
                 q.x > ob.half.x + room || q.z > ob.half.z + room

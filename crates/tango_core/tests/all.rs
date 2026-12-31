@@ -31,6 +31,7 @@ mod lamps;
 mod lifts;
 mod line;
 mod land;
+mod leaps;
 mod lee;
 mod nab;
 mod neighbours;

@@ -31,9 +31,9 @@ type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
 struct In(#[serde(with = "Game")] Game);
 
 /// Goes up whenever what is saved changes, and older islands stop opening.
-const HEADER: &str = "Tango island 26\n";
+const HEADER: &str = "Tango island 27\n";
 /// The ones before that still open. Whatever they knew nothing of starts afresh.
-const BEFORE: [&str; 2] = ["Tango island 25\n", "Tango island 24\n"];
+const BEFORE: [&str; 3] = ["Tango island 26\n", "Tango island 25\n", "Tango island 24\n"];
 
 mod homes;
 use homes::Addresses;
@@ -61,6 +61,7 @@ fn frame(g: &Game) -> Game<Terrain> {
         world: (w.seed, w.tide(), w.risen(), w.marks.freeze()),
         kickabouts: g.kickabouts.clone(),
         otters: g.otters.clone(),
+        leaps: g.leaps.clone(),
         flotsam: g.flotsam.clone(),
         tracks: g.tracks.clone(),
         umbrellas: g.umbrellas.clone(),

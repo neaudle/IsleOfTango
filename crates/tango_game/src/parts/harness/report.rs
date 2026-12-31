@@ -28,6 +28,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("trailer", trailer),
     ("face", face),
     ("otters", otters),
+    ("leaps", leaps),
     ("people", people),
     ("cold", cold),
     ("fences", fences),
@@ -243,6 +244,19 @@ fn otters(play: &Play) -> Value {
         "metres_away": o.cove.middle.distance(bevy::math::Vec2::new(r.pos.x, r.pos.z)),
         "all": o.all.iter().map(|a| json!({"position": [a.pos.x, a.pos.y], "doing": format!("{:?}", a.doing)})).collect::<Vec<_>>(),
     })))
+}
+
+/// How far it last flew and who saw, the stakes there are, and who is out about it.
+fn leaps(play: &Play) -> Value {
+    use tango_core::people::Act;
+    let (game, leaps) = (&play.game, &play.game.leaps);
+    let watching = game.people.iter().filter(|p| p.drawn.is_some_and(|s| s.act == Act::Watch));
+    json!({
+        "last": leaps.last.map(|l| json!({"from": l.from.to_array(), "to": l.to.to_array(), "metres": l.long, "seconds": l.air, "flop": l.flop, "seen_by": l.seen})),
+        "stakes": leaps.stakes.iter().map(|s| json!({"at": s.at.to_array(), "metres": s.long})).collect::<Vec<_>>(),
+        "measuring": leaps.pacing.map(|p| game.people[p.who].name),
+        "watching": watching.map(|p| p.name).collect::<Vec<_>>(),
+    })
 }
 
 fn sky(play: &Play) -> Value {

@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod cover;
 pub mod halls;
+pub mod heap;
 mod landform;
 mod lava;
 mod near;
@@ -419,6 +420,7 @@ pub struct Layout {
     pub river: Vec<river::Bend>,
     /// Kept and drained ground round a settlement: centre, radius.
     pub kept: Vec<(Vec2, f32)>,
+    pub heaps: Vec<heap::Heap>,
 }
 
 /// Where on a road a point is.
@@ -467,6 +469,8 @@ pub struct World {
     bench: Option<(Surface, f32, f32)>,
     /// Fresh water, which no tide moves.
     pub lakes: Vec<Lake>,
+    /// Earth tipped on top of all that.
+    pub heaps: Vec<heap::Heap>,
     pub river: Arc<river::River>,
     /// How far the river is above its ordinary level (`river::spate`), m.
     risen: Arc<AtomicU32>,
@@ -518,6 +522,7 @@ impl World {
             dry: layout.kept,
             bench: None,
             lakes: layout.lakes,
+            heaps: layout.heaps,
             river: Arc::new(river),
             risen: Arc::default(),
             tide: Arc::default(),
@@ -591,6 +596,7 @@ impl World {
             dry: Vec::new(),
             bench: Some((surface, grade_x, grade_z)),
             lakes: Vec::new(),
+            heaps: Vec::new(),
             river: Arc::default(),
             risen: Arc::default(),
             tide: Arc::default(),
@@ -922,9 +928,20 @@ impl World {
         }
         // Nobody digs up the road to put a house beside it.
         if on.is_none() {
-            h = self.plots.dug(Vec2::new(x, z), h, -rim);
+            h = self.plots.dug(Vec2::new(x, z), h, -rim) + self.heaped(x, z);
         }
         Core { h, blend: if wsum == 0.0 { 0.0 } else { blend }, road: on, rim, river: river.filter(river::Beside::wets), stone: OnceCell::new() }
+    }
+
+    /// How much earth has been tipped here, m.
+    pub fn heaped(&self, x: f32, z: f32) -> f32 {
+        self.heaps.iter().map(|m| m.rise(Vec2::new(x, z))).fold(0.0, f32::max)
+    }
+
+    /// Whether nothing has grown yet on what was tipped here.
+    fn bare_earth(&self, x: f32, z: f32) -> bool {
+        let h = self.heaped(x, z);
+        h > 0.0 && h + 0.3 * noise(x / 0.8, z / 0.8, self.seed ^ 74) + 0.15 * noise(x / 0.3, z / 0.3, self.seed ^ 75) > 0.36
     }
 
     pub fn tide(&self) -> f32 {
@@ -1009,6 +1026,10 @@ impl World {
         // By the river there are bars of it, on one side and then the other.
         if core.river.is_some_and(|r| h < r.level + 0.1 + 0.25 * noise(x / 6.0, z / 6.0, self.seed ^ 36)) {
             return Surface::Sand;
+        }
+        // Turf has crept up the foot of what was tipped, and no further.
+        if self.bare_earth(x, z) {
+            return Surface::Dirt;
         }
         let slope = self.slope_at(x, z);
         let crust = self.crust(x, z);
@@ -1179,7 +1200,7 @@ impl World {
                 let fray = 0.2 * noise(x / 0.9, z / 0.9, self.seed ^ 61);
                 (self.classify(x, z, &core, false), smoothstep(-fray, 0.55 - fray, core.rim))
             }
-            None if surface == Surface::Dirt => (self.classify(x, z, &core, false), self.plots.bare(Vec2::new(x, z))),
+            None if surface == Surface::Dirt && !self.bare_earth(x, z) => (self.classify(x, z, &core, false), self.plots.bare(Vec2::new(x, z))),
             None => (surface, 1.0),
         };
         let stone = match beside {

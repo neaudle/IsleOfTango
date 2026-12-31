@@ -42,6 +42,10 @@ pub enum Deed {
     Rescued,
     /// The rover did them a good turn.
     Helped,
+    /// Saw the rover fly, and come down on its wheels (see `leaps`).
+    Flew,
+    /// Saw it come down on anything else.
+    Flopped,
     /// Saw something useful lying there. Told to whoever is after one, and
     /// kept with what they know of such things (`finds`), not here.
     Spotted,
@@ -50,7 +54,7 @@ pub enum Deed {
 impl Deed {
     /// Good for a laugh afterwards.
     pub fn comic(self) -> bool {
-        matches!(self, Deed::Fell | Deed::Blown | Deed::Chased | Deed::Lost)
+        matches!(self, Deed::Fell | Deed::Blown | Deed::Chased | Deed::Lost | Deed::Flopped)
     }
 
     /// Only worth hearing from whoever did it.
@@ -88,6 +92,9 @@ pub struct Known {
     now: Option<Deed>,
     /// The rover has just done something for them.
     pub(super) thankful: bool,
+    /// The longest they have seen the rover fly, m.
+    #[serde(default)]
+    pub(super) flown: f32,
     /// They think well of the rover, and have not had the chance to show it.
     owes: bool,
 }
@@ -176,7 +183,7 @@ fn of(p: &Resident) -> Option<Deed> {
         Doing::Sprawled(_) | Doing::Rising(_) => Some(Deed::Fell),
         Doing::Wrestling(_) => Some(Deed::Blown),
         Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) => Some(Deed::Chased),
-        Doing::Cheering(_) => Some(Deed::Celebrated),
+        Doing::Cheering(_) if p.game.is_some() => Some(Deed::Celebrated),
         Doing::Setting(_) => Some(Deed::Brought),
         Doing::Righting(_) | Doing::Pushing(_) => Some(Deed::Rescued),
         Doing::Hooked => match p.rod?.stage {
@@ -203,6 +210,19 @@ pub(crate) fn broken(people: &mut [Resident], world: &World, house: usize, at: V
             Some(old) => old.when = clock,
             None => p.news.learn(news),
         }
+    }
+}
+
+/// The rover has left the ground, and these saw how that went.
+pub(crate) fn flew(people: &mut [Resident], saw: &[usize], deed: Deed, at: Vec3, clock: f64) {
+    let Some(&who) = saw.first() else { return };
+    for &i in saw {
+        let p = &mut people[i];
+        // Whatever they are making a fuss about, it is not a goal.
+        p.news.now = of(p);
+        // A morning of it is one thing to tell.
+        p.news.all.retain(|n| n.deed != deed || clock - n.when >= AGAIN);
+        p.news.learn(News { who, deed, at, when: clock });
     }
 }
 

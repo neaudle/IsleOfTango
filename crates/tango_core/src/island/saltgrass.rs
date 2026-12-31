@@ -16,6 +16,7 @@
 //! household a house near whatever fills its day.
 
 use super::VILLAGE;
+use crate::world::heap::Heap;
 use crate::world::{Hillside, Look, RoadPlan, Surface};
 use glam::Vec2;
 
@@ -32,6 +33,10 @@ pub(super) const FAR_HOUSE: &str = "Far House";
 
 /// The level grass between the Quay and the beach.
 pub(super) const GREEN: Vec2 = Vec2::new(2600.0, 2503.0);
+/// What was dug out for the jetty, tipped on the grass across from the green
+/// and never taken away. All those barrows going up one end of it have left
+/// it a rather particular shape.
+pub(super) const HEAP: Heap = Heap { top: Vec2::new(2649.5, 2512.0), way: Vec2::NEG_X, long: 8.5, half: 1.5, high: 1.6 };
 
 /// The hill the village is built on, from the bed of the bay up to where the
 /// mountain takes over. The shelves are where the streets go.

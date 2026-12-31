@@ -19,6 +19,7 @@ use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
 mod answers;
+mod applause;
 pub mod balance;
 pub mod brolly;
 mod build;
@@ -61,6 +62,12 @@ pub enum Act {
     Pick,
     /// By the water with a rod (see `fishing`).
     Fish,
+    /// To one side of where the rover flies, in case it does (see `leaps`).
+    Watch,
+    /// Where it left the ground, about to pace it out to where it came down.
+    Pace,
+    /// There, down on their haunches with a stake.
+    Plant,
 }
 
 /// A place to stand, which way to face there and what to do.
@@ -107,7 +114,7 @@ pub enum Doing {
     Football,
     /// A boot going at it: seconds since the start of the swing.
     Kicking(f32),
-    /// It went in: seconds of making the most of it.
+    /// It went in, or the rover flew: seconds of making the most of it.
     Cheering(f32),
     /// Their umbrella has got away from them: seconds of clutching at it (see `chase`).
     Fumbling(f32),
@@ -163,6 +170,9 @@ pub struct Resident {
     /// Seconds of nodding and of shrugging left.
     pub nod: f32,
     pub shrug: f32,
+    /// And of laughing at something they saw (see `applause`).
+    #[serde(default)]
+    laugh: f32,
     pub carrying: Option<usize>,
     /// Whether they know it is there now (see `notice`).
     noticed: notice::Noticed,
@@ -272,6 +282,7 @@ impl Resident {
             wave: 0.0,
             nod: 0.0,
             shrug: 0.0,
+            laugh: 0.0,
             gestured: 0,
             carrying: None,
             noticed: Default::default(),
@@ -507,6 +518,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         p.wave = (p.wave - dt).max(0.0);
         p.nod = (p.nod - dt).max(0.0);
         p.shrug = (p.shrug - dt).max(0.0);
+        p.laugh = (p.laugh - dt).max(0.0);
         let near = a.rover.pos.xz().distance(p.at());
         let level = p.level_with(a.rover);
         // Nobody keeps clear of what they are getting on, or unloading, or shoving.
@@ -586,6 +598,10 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         p.hurry = if p.young { 1.4 } else { 1.0 };
         let crouch = match p.doing {
             Doing::Indoors | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => 0.0,
+            Doing::Cheering(t) if p.game.is_none() => {
+                applause::step(p, face, t, dt);
+                0.0
+            }
             Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) => {
                 let stays = matches!(p.wanted(), Target::Spot(s) if s.act == Act::Football);
                 kickabout::step(p, &mut a, stays, dt);
@@ -643,7 +659,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                     if p.doing == Doing::At(Act::Fish) && p.talk.is_none() {
                         p.gaze = p.gaze.or(p.rod.filter(|r| r.stage != crate::fishing::Stage::Slung).map(|r| r.end));
                     }
-                    0.0
+                    applause::attend(p, face)
                 }
             }
             Doing::Answering(t) => {

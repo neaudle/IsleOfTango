@@ -143,6 +143,7 @@ pub fn layout() -> Layout {
         bumps: bumps.into_iter().chain(lamp::bumps()).chain(hush::bumps()).collect(),
         roads: roads().into_iter().chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).chain(whaleback::roads()).chain(hush::roads()).collect(),
         places: places().into_iter().chain(lamp::places()).chain(spill::places()).chain(nab::places()).chain(whaleback::places()).chain(hush::places()).collect(),
+        heaps: vec![saltgrass::HEAP],
         kept: vec![(VILLAGE, 190.0), (FAR_HOUSE, 30.0), lamp::KEPT],
     };
     west::connect(&mut layout);

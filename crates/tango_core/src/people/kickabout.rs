@@ -481,7 +481,7 @@ fn running(p: &Resident) -> f32 {
 
 /// In the middle of a game.
 pub(super) fn on_it(p: &Resident) -> bool {
-    matches!(p.doing, Doing::Football | Doing::Kicking(_) | Doing::Cheering(_))
+    matches!(p.doing, Doing::Football | Doing::Kicking(_)) || matches!(p.doing, Doing::Cheering(_)) && p.game.is_some()
 }
 
 /// There for a game, whether or not there is one.

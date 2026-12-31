@@ -21,6 +21,8 @@ cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example tow
 cargo run --release -p tango_core --example tow -- straightens
 cargo run --release -p tango_core --example ledges
+cargo run --release -p tango_core --example leap
+cargo run --release -p tango_core --example trace -- 2662 2512 2645 2512
 cargo run --release -p tango_core --example view
 cargo run --release -p tango_core --example view -- trace
 ```
@@ -64,6 +66,9 @@ after touching the view, the springs or the steering. `view "Saddle Road" 11` is
 prints the nose, the way it is going and the view through each stunt.
 `ledges` lists every place by a road where the ground drops with no width at all.
 Run it after changing any rule that digs or banks the land.
+`leap` drives flat out off the heap by the Jetty from further and further back and prints how far it flies: about 3.5 m from
+8 m back and 8 m from 50. Run it after changing the heap, the springs or the motor.
+`trace X0 Z0 X1 Z1` prints height, speed and wheels down along any stretch driven flat out, and `hands-off` lets go of the wheel.
 `lie X0 Z0 X1 Z1 STEP` prints the height of the finished land on a grid. Run it while shaping
 hills: a road more than 4 m off the land pulls the ground near it up or down, and can drain a lake.
 
@@ -204,6 +209,9 @@ commands below are shown in individual code spans.
 - `gift NAME` parks the rover outside somebody's house, with any gift it was given still on the rack. `gift NAME NAME [wood]` then
   has the first household send the second a fish, or wood. So `cam chase`, `gift Toma`, `gift Toma Sorrel`, a few
   seconds, and `gift Sorrel` is a whole delivery. The `gifts` report lists what is on its way and who owes whom.
+- `leap [METRES]` lines the rover up that far (9 to 55) back from the lip of the heap by the Jetty. `leap 13`,
+  `stroll Eskil -9` and then `keys W 3.5` is one that somebody sees and measures. Further back needs steering to stay on it. The
+  `leaps` report has the last one, the stakes, who is measuring and who has come to watch.
 - `fence NAME [METRES]` puts the rover square on to the garden fence of the house somebody lives in.
   Then `cinema off` and `keys W 1.5` goes through it. Drive off again, or they cannot get at the
   board. The `fences` report counts the boards and lists each gap and whose it is. Boards that are up

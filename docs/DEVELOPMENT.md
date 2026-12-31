@@ -210,6 +210,15 @@ before editing generated registrations.
   (`fetch_ball`). One further off stays there until somebody brings it. `cargo/round.rs` moves the ball. Any
   `Item` with a `round()` radius rolls and bounces instead of sliding.
   Check with `cargo test -p tango_core football::`.
+- [`leaps.rs`](../crates/tango_core/src/leaps.rs) is the rover leaving the ground, off anything. `Leaps::follow`
+  says how far and whether it ended on its wheels. Whoever could see cheers what they have not seen bettered, waves at
+  the rest and laughs at a flop (`people/applause.rs`), and it becomes news. The nearest who is free paces out a long one
+  and leaves a `Stake` there, which only moves for a longer one from the same place. People who have heard come and
+  watch while the rover is back there, stood to one side (`ringside`). `leap_view.rs` draws the stake.
+  `world/heap.rs` is a heap of earth to go off, and `Layout::heaps` is where they are. The one by the Jetty is far enough
+  from the road that the road's bank does not level it. Check with `cargo test -p tango_core leaps::` and the `leap` example.
+  Still to do: only the rover flies, never the ball or a trailer by itself; the stakes stay for good if nobody beats
+  them; nobody boasts of having been aboard.
 - [`supper.rs`](../crates/tango_core/src/supper.rs) is what there is to eat. A `Kitchen` is a house somebody
   lives in, `Supper::larders` is the kg in it, and everybody at home eats out of it by day. When one runs low an
   adult takes a rod to a `Mark` by the water (`send_fishing`), sooner near somebody already fishing, and

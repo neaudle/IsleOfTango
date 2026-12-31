@@ -111,7 +111,7 @@ pub(super) fn ready(p: &Resident) -> bool {
 
 /// On their own two feet and free to put them somewhere else.
 fn on_foot(p: &Resident) -> bool {
-    p.free() || p.doing == Doing::Carrying || chase::afoot(p) || p.doing == Doing::Football
+    p.free() || p.doing == Doing::Carrying || chase::afoot(p) || p.doing == Doing::Football || applause::at_it(p)
 }
 
 /// Near enough that this rover could be against them, or make them step

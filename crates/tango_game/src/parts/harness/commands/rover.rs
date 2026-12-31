@@ -13,6 +13,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
         "at" => at(play, cmd),
         "charge" => charge(play, cmd),
+        "leap" => leap(play, cmd),
         "stroll" => stroll(play, cmd),
         "bring" => bring(play, cmd),
         "trailer" => trailer(play, cmd),
@@ -51,6 +52,15 @@ fn charge(play: &mut Play, cmd: &Cmd) -> Reply {
     play.game.place_rover(at - way * 1.8, tango_core::people::heading_to(way));
     play.game.rover.vel = play.game.rover.forward() * speed;
     Ok((format!("At {name}, {speed:.0} m/s."), 0.5))
+}
+
+/// `leap [METRES]` lines the rover up with the heap by the jetty, that far back from the edge of it.
+fn leap(play: &mut Play, cmd: &Cmd) -> Reply {
+    let heap = *play.game.world.heaps.first().ok_or("there is nothing to leap off")?;
+    let back = cmd.number(1).unwrap_or(40.0).clamp(9.0, 55.0);
+    let at = heap.top - heap.way * back;
+    play.game.place_rover(at, tango_core::people::heading_to(heap.way));
+    Ok((format!("{back:.0} m back from the edge, at {:.0},{:.0}.", at.x, at.y), 1.0))
 }
 
 /// `stroll NAME [METRES]` puts somebody out on foot beside the rover, a little

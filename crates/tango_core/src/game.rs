@@ -41,6 +41,9 @@ pub const DAY: f64 = 86_400.0;
 pub struct Game<W = Arc<World>> {
     pub kickabouts: crate::people::kickabout::Kickabouts,
     pub otters: Option<crate::otters::Otters>,
+    /// How far the rover has flown, and what people made of it.
+    #[serde(default)]
+    pub leaps: crate::leaps::Leaps,
     /// What the sea has.
     #[serde(default)]
     pub flotsam: crate::flotsam::Flotsam,
@@ -125,6 +128,7 @@ impl Game {
             fences: crate::fences::Fences::new(&world, bays, first),
             kickabouts: crate::people::kickabout::Kickabouts::new(&world),
             otters: crate::otters::Otters::new(&world),
+            leaps: Default::default(),
             flotsam: crate::flotsam::Flotsam::new(&world, &items, clock),
             tracks: tracks::Tracks::new(),
             umbrellas: crate::people::brolly::Umbrellas::new(&world, &people),

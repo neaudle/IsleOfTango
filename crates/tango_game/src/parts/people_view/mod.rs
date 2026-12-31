@@ -425,8 +425,9 @@ pub(crate) struct Laugh {
 /// Catch a breath, tip back, then fold over in diminishing bursts. Use
 /// conversation time so the jaw and shoulders agree even when joining mid-laugh.
 pub(crate) fn laugh(p: &Resident) -> Option<Laugh> {
-    let talk = p.talk?;
-    let u = talk.laugh()?;
+    // At something somebody told them, or at something they saw for themselves.
+    let told = p.talk.and_then(|talk| Some((talk.laugh()?, if talk.mine { 0.68 } else { 1.0 })));
+    let (u, size) = told.or_else(|| Some((p.laughs()?, 1.0)))?;
     let rise = |a: f32, b: f32| {
         let x = ((u - a) / (b - a)).clamp(0.0, 1.0);
         x * x * (3.0 - 2.0 * x)
@@ -435,7 +436,6 @@ pub(crate) fn laugh(p: &Resident) -> Option<Laugh> {
     let clutch = rise(0.12, 0.31) - rise(0.72, 1.0);
     let burst = |a: f32| rise(a, a + 0.06) - rise(a + 0.07, a + 0.18);
     let shakes = burst(0.24) + 0.76 * burst(0.44) + 0.5 * burst(0.69);
-    let size = if talk.mine { 0.68 } else { 1.0 };
     Some(Laugh {
         lean: size * (0.23 * clutch + 0.17 * shakes - 0.17 * back),
         pitch: size * (0.36 * back - 0.14 * clutch - 0.21 * shakes),

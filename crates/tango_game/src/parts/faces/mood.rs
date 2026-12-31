@@ -92,6 +92,9 @@ pub fn mood(p: &Resident) -> Mood {
     if p.shrug > 0.0 {
         return Mood::Doubtful;
     }
+    if p.laughs().is_some() {
+        return Mood::Delighted;
+    }
     if let Some(talk) = p.talk.filter(|t| !t.passing()) {
         if talk.laughing() {
             return Mood::Delighted;
