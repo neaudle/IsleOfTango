@@ -4,8 +4,8 @@
 
 //! Chompy pushing on the ground. The claw goes to one place in the world and
 //! stays there, and the arm moves the rover instead: up off its side
-//! (`Task::Brace`). Nothing else rights a rover but a neighbour, a tow or a
-//! pull on the line (`line.rs`).
+//! (`Task::Brace`). Nothing else rights a rover but a neighbour or
+//! a tow.
 //!
 //! The force is the arm's own, so its reach and strength decide what it can
 //! do, and all of it goes through the claw.

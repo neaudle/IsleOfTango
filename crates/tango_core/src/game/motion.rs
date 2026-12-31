@@ -5,7 +5,6 @@
 use super::Game;
 use crate::cargo::{self, Item};
 use crate::chompy::{self, Task};
-use crate::line::{self, Around, End, Line, Stage};
 use crate::people::{Bearing, Doing, Resident};
 use crate::rover::{Controls, STEP};
 use glam::{Quat, Vec3};
@@ -56,57 +55,6 @@ impl Game {
         }
     }
 
-    /// All that Chompy's grapnel or its cable could meet.
-    pub fn around(&self) -> Around<'_> {
-        Around { world: &self.world, rover: &self.rover, items: &self.items, trailer: self.trailer.as_ref(), people: &self.people }
-    }
-
-    /// Have Chompy spit his grapnel at a place. His jaws need to be empty, and it home.
-    pub fn cast(&mut self, to: Vec3) -> bool {
-        let free = self.arm.held.is_none() && self.arm.line.is_none() && matches!(self.arm.chompy.task, Task::Rest | Task::Miss(_));
-        if free {
-            self.arm.line = Some(Line::aimed(to));
-            self.arm.chompy.start(Task::Line);
-        }
-        free
-    }
-
-    /// What the grapnel has caught in.
-    pub fn on_line(&self) -> Option<End> {
-        self.arm.line.as_ref()?.fast()
-    }
-
-    /// Have it let go of that and come home.
-    pub fn uncast(&mut self) {
-        let Some(end) = self.on_line() else { return };
-        let at = self.around().end(end);
-        if let Some(line) = &mut self.arm.line {
-            line.let_go(at);
-        }
-    }
-
-    /// The cable as drawn this frame, from the root of the boom out by every
-    /// corner to the grapnel, and the way that points. None while it is in his mouth.
-    pub fn shown_line(&self) -> Option<(Vec<Vec3>, Vec3)> {
-        let line = self.arm.line.as_ref()?;
-        let (pos, rot) = self.shown_rover();
-        let from = pos + rot * self.arm.spec.base;
-        let end = match line.stage {
-            Stage::Out { at, going, .. } => self.shown(at, going),
-            Stage::Home { at } => at,
-            Stage::Aim { .. } => return None,
-            Stage::Fast(End::Item { i, on }) => {
-                let it = &self.items[i];
-                let (pos, rot) = self.shown_pose(it.pos, it.rot, it.vel, it.ang);
-                pos + rot * on
-            }
-            Stage::Fast(end) => self.around().end(end),
-        };
-        let last = line.bends.last().copied().unwrap_or(from);
-        let path = [from].into_iter().chain(line.bends.iter().copied()).chain([end]).collect();
-        Some((path, (end - last).normalize_or(rot * Vec3::NEG_Z)))
-    }
-
     pub(super) fn drive_arm(&mut self) {
         self.arm.chompy.eager = self.arm.held.is_some_and(|h| !self.arm.chompy.took_off && self.could_fit(h.item));
         self.arm.chompy.bed = match (self.arm.chompy.task, &self.trailer) {
@@ -117,8 +65,7 @@ impl Game {
             (Some(held), Some(t)) => t.boxes_in(&self.items[held.item]),
             _ => 0.0,
         };
-        let around = Around { world: &self.world, rover: &self.rover, items: &self.items, trailer: self.trailer.as_ref(), people: &self.people };
-        match chompy::step(&mut self.arm, &around, &self.rover, STEP) {
+        match chompy::step(&mut self.arm, &self.world, &self.rover, &self.items, STEP) {
             chompy::Does::Close => {
                 let after = self.arm.chompy.task;
                 if self.arm.close(&mut self.items, &self.rover).is_some() {
@@ -144,12 +91,7 @@ impl Game {
         all.extend(self.trailer.as_mut().map(|t| &mut t.body));
         all.extend(self.drays.iter_mut().map(|d| &mut d.body));
         cargo::forces(&mut self.items, &self.world, &mut all, STEP);
-        if line::step(&mut self.arm, &self.world, &mut self.rover, &mut self.items, self.trailer.as_mut(), &self.people, STEP) {
-            self.arm.chompy.start(Task::Draw);
-        }
         self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP);
-        let braked = Controls { handbrake: input.handbrake || self.arm.line.as_ref().is_some_and(|l| l.brakes), ..*input };
-        let input = &braked;
         if let Some(t) = &mut self.trailer {
             t.step(&self.world, &mut self.rover, input, self.sky.wet, STEP);
             let b = &t.body;

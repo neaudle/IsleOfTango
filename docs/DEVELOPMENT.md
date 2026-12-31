@@ -20,16 +20,6 @@ reach, strain and collisions are the arm's. There is no working it by hand.
 A hold on the island itself is in [`hold.rs`](../crates/tango_core/src/hold.rs): the claw stays put
 and the arm moves the rover. `Task::Brace` pushes it up off its side or back, and is the only thing
 that does but a neighbour or a tow. Check with `cargo test -p tango_core --test all hold::`.
-Further off than the boom goes, he spits a grapnel out on a cable
-([`line.rs`](../crates/tango_core/src/line.rs), `Task::Line`; drawn by `parts/rover_view/grapnel.rs`).
-His head never leaves his neck, and `point` is how he acts the work: facing it, spitting, biting on the
-cable, hauling, and taking what comes. `Around::first` is the first thing on a
-straight way, `throw` lobs it over what is in the way, and `meant` is what the driver is looking at.
-`End` is what it has caught in: the island, an `Item` or the unhitched trailer. What a pull does to
-the two ends comes from their own weight, so another kind of `End` (a boat, a gate) needs only a place, a speed,
-how readily it comes, and what it takes to pull the grapnel off. The cable lies round corners in `lie`.
-Check with `cargo test -p tango_core --test all line::`, the `line` and `fetch` examples, and by eye
-with `strip rover` ([typed commands](PLAYTEST.md#typed-commands)).
 `would_balk` says beforehand what would stop it, and `climb` how high
 to go to clear an edge. Chompy's button, choice of
 target and choice of landing are in `tango_game/src/chomp.rs`. Check with
@@ -427,7 +417,7 @@ before editing generated registrations.
   should be something they want, from somebody or something that is there, and different for each of them.
   Nobody sits on the benches at the viewpoints either; the pose went with the fire.
 - [`flotsam.rs`](../crates/tango_core/src/flotsam.rs) replenishes burnt wood at high water.
-  Cargo and trailers stay in the water. Deep losses may be unreachable with the line.
+  Cargo and trailers stay in the water.
 - A load that is `Item::spans_rack` (a board) lies across the side rails, clear of the crane,
   and stacks. Chompy clears the bumper with it, levels it and swings it slowly; `sight.rs`
   says where it goes. `cargo::rides` holds it on until a knock or a steep hill. Check with

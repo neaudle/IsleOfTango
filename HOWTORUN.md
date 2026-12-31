@@ -68,7 +68,6 @@ on the usual schedule and requires a new filename. Continue it later with
 | Look round, zoom | Mouse, wheel | Right stick |
 | Look closer at somebody, something or a house | Hold right click or I | Hold LB |
 | Chompy fetches, sets down or fits a part | Left click | X or RB |
-| Chompy's grapnel: he spits it out on a rope | Left click at something further off, hold to be pulled | X or RB |
 | Back on its wheels | Left click | X or RB |
 | Headlamps | F | Up |
 | Let go of the trailer, or hitch it | H | B |
@@ -91,13 +90,6 @@ E and Q (RT, LT) zooms, a right drag (right stick) turns it and N (right stick c
 north back at the top. Click or Space (A) marks a stop, and X (X) rubs out the last. A
 stop also goes once you reach it. The way there is yours to find from the hills, the water
 and the roads. Names come from signposts and from going there.
-
-Click at something out of reach and Chompy spits a grapnel at it, up to 15 m, and hauls on the rope
-with his teeth. A small orange spot shows what it would catch in. Loose things come to you by themselves. Hold on to a tree, a post,
-a rock or a house and he winds the rover in to it, up banks the wheels only slide on. Back off while
-you hold and he lets you down again. Let go of the button and he lets go. Grass and earth give him
-something to pull on too, but not much, and paving gives him nothing. A trailer you have left comes
-rolling back to you while you hold.
 
 Orange pennants stand by some of the parts for the rover. Bring one back to the depot yard: when Chompy
 bobs with it, click to fit it. What comes off is in Chompy's mouth, to keep or put back.

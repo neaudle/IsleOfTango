@@ -13,7 +13,6 @@
 use crate::arm::{APEX, Arm, ELEV_MAX, FLEX};
 use crate::cargo::{self, Item, RAIL_H, Solid};
 use crate::hold;
-use crate::line::{self, Around};
 use crate::rover::Rover;
 use crate::world::World;
 use glam::{Quat, Vec3, Vec3Swizzles};
@@ -46,8 +45,6 @@ pub enum Task {
     Swing(f32),
     /// Pushing the ground away until the rover is back on its wheels (`hold.rs`).
     Brace,
-    /// It has its grapnel out on the cable (`line.rs`).
-    Line,
     /// Putting it on the rover: up, a waggle, and down hard.
     Fit,
     /// Reaching for what it cannot have, and snapping at the air.
@@ -327,8 +324,7 @@ fn clear_the_nose(arm: &mut Arm, rover: &Rover, it: &Item, wrist: Option<f32>) {
 }
 
 /// One step of whatever it is doing. The joints move after this.
-pub fn step(arm: &mut Arm, around: &Around, rover: &Rover, dt: f32) -> Does {
-    let (world, items) = (around.world, around.items);
+pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32) -> Does {
     if arm.chompy.task == Task::Brace {
         arm.chompy.since += dt;
         arm.gaze = 0.0;
@@ -336,14 +332,6 @@ pub fn step(arm: &mut Arm, around: &Around, rover: &Rover, dt: f32) -> Does {
             arm.go_limp();
         }
         return Does::Nothing;
-    }
-    if arm.chompy.task == Task::Line {
-        // Whichever way up the rover hangs, it hangs on.
-        arm.chompy.since += dt;
-        if line::point(arm, around, rover, dt) {
-            return Does::Nothing;
-        }
-        arm.chompy.start(Task::Rest);
     }
     if rover.tipped() || rover.swimming() {
         arm.go_limp();
@@ -496,7 +484,7 @@ pub fn step(arm: &mut Arm, around: &Around, rover: &Rover, dt: f32) -> Does {
             }
         },
         // Seen to above.
-        Task::Brace | Task::Line => {}
+        Task::Brace => {}
         Task::Fit => {
             let down = since > FITS * 0.7;
             arm.aim(0.0, if down { 0.05 } else { 1.0 });
