@@ -8,12 +8,8 @@ use bevy::prelude::*;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use tango_core::chase::Chase;
 use tango_core::game::save::{CheckError, Checkpoint, checked_body, reopen};
-
-/// The last save did not reach the disk. The menu says so.
-pub static FAILED: AtomicBool = AtomicBool::new(false);
 
 // The lens filters and director's current shot belong to this session,
 // independently of the simulation. Never restore pressed buttons.
@@ -117,7 +113,7 @@ pub fn peek(header: &str) -> Option<f64> {
 
 #[cfg(test)]
 pub fn now(play: &Play, rig: &Rig, path: &str) -> Result<(), String> {
-    Save::capture(play, rig)?.write(path, false)
+    Save::capture(play, rig).write(path, false)
 }
 
 struct Save {
@@ -126,7 +122,7 @@ struct Save {
 }
 
 impl Save {
-    fn capture(play: &Play, rig: &Rig) -> Result<Self, String> {
+    fn capture(play: &Play, rig: &Rig) -> Self {
         let session = Session {
             mode: play.cam,
             rig: rig.clone(),
@@ -138,12 +134,13 @@ impl Save {
             clock: play.game.clock,
             older: false,
         };
-        Ok(Self { island: Checkpoint::capture(&play.game)?, session })
+        Self { island: Checkpoint::capture(&play.game), session }
     }
 
     fn write(self, path: &str, managed: bool) -> Result<(), String> {
         let view = ron::to_string(&self.session).map_err(|e| e.to_string())?;
-        let data = format!("{VIEW}{:08x} {view}\n{}", crc32fast::hash(view.as_bytes()), self.island.encode()?);
+        let header = format!("{VIEW}{:08x} {view}\n", crc32fast::hash(view.as_bytes()));
+        let data = self.island.append_to(header)?;
         let path = Path::new(path);
         if managed {
             // Never rotate a damaged primary over the copy we just resumed.
@@ -207,12 +204,12 @@ fn store(path: &Path, data: &[u8]) -> Result<(), String> {
 
 type WriteTask = std::thread::JoinHandle<Result<(), String>>;
 
-fn finish(task: WriteTask, path: &str) {
-    let done = task.join().unwrap_or_else(|_| Err("save thread stopped".into()));
-    FAILED.store(done.is_err(), Ordering::Relaxed);
-    if let Err(why) = done {
+// Use app time for retries so a paused island can recover too.
+fn report(result: Result<(), String>, path: &str, elapsed: f64) -> Option<f64> {
+    result.err().map(|why| {
         eprintln!("Could not save island to {path}: {why}");
-    }
+        elapsed + 5.0
+    })
 }
 
 pub fn install(app: &mut App, path: String, managed: bool) {
@@ -224,37 +221,45 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64, managed: bo
     let mut last = app.world().resource::<Play>().game.clock;
     let mut pending: Option<WriteTask> = None;
     let mut pause_requested = false;
-    app.add_systems(Last, move |mut exit: MessageReader<AppExit>, play: Res<Play>, rig: Res<Rig>| {
+    let mut retry = None;
+    app.add_systems(Last, move |time: Res<Time>, mut exit: MessageReader<AppExit>, mut play: ResMut<Play>, rig: Res<Rig>| {
         let closing = exit.read().any(|event| matches!(event, AppExit::Success));
         let now = play.game.clock;
         pause_requested |= play.paused && now > last;
         // One writer per session. Never let an earlier checkpoint replace
         // the last frame, even if the player closes while the disk is busy.
         if pending.as_ref().is_some_and(|task| closing || task.is_finished()) {
-            finish(pending.take().unwrap(), &path);
+            let result = pending.take().unwrap().join().unwrap_or_else(|_| Err("save thread stopped".into()));
+            retry = report(result, &path, time.elapsed_secs_f64());
         }
         if play.menu.untouched() {
             // Nobody has begun to play, or it is being thrown away.
-            (last, pause_requested) = (now, false);
+            (last, pause_requested, retry) = (now, false, None);
         } else if closing {
-            match Save::capture(&play, &rig).and_then(|save| save.write(&path, managed)) {
-                Ok(()) => println!("Saved island to {path}"),
-                Err(e) => eprintln!("Could not save island to {path}: {e}"),
+            let result = Save::capture(&play, &rig).write(&path, managed);
+            if result.is_ok() {
+                println!("Saved island to {path}");
             }
-        } else if pending.is_none() && (pause_requested || !play.hurry.on() && now - last >= seconds * tango_core::game::TIME_RATE) {
-            last = now;
-            pause_requested = false;
-            // Freeze one coherent frame before releasing the simulation.
-            // The worker scans tracks, encodes both parts and writes the file.
-            let target = path.clone();
-            match Save::capture(&play, &rig).and_then(|save| {
-                std::thread::Builder::new()
-                    .spawn(move || save.write(&target, managed))
-                    .map_err(|e| e.to_string())
-            }) {
-                Ok(task) => pending = Some(task),
-                Err(e) => eprintln!("Could not start save to {path}: {e}"),
+            retry = report(result, &path, time.elapsed_secs_f64());
+        } else if pending.is_none() {
+            let due = match retry {
+                Some(deadline) => time.elapsed_secs_f64() >= deadline,
+                None => pause_requested || !play.hurry.on() && now - last >= seconds * tango_core::game::TIME_RATE,
+            };
+            if due {
+                last = now;
+                pause_requested = false;
+                // Freeze one coherent frame before releasing the simulation.
+                let save = Save::capture(&play, &rig);
+                let target = path.clone();
+                match std::thread::Builder::new().spawn(move || save.write(&target, managed)) {
+                    Ok(task) => pending = Some(task),
+                    Err(e) => retry = report(Err(e.to_string()), &path, time.elapsed_secs_f64()),
+                }
             }
+        }
+        if play.menu.save_failed != retry.is_some() {
+            play.menu.save_failed = retry.is_some();
         }
     });
 }

@@ -376,6 +376,34 @@ mod tests {
     }
 
     #[test]
+    fn a_paused_drive_retries_when_storage_returns() {
+        use std::time::{Duration, Instant};
+
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/retry-{}", std::process::id()));
+        let path = folder.join("drive.save");
+        let mut app = desk();
+        crate::save::install(&mut app, path.to_str().unwrap().to_owned(), true);
+        hold(&mut app, "W", 0.5);
+        hold(&mut app, "ESC", 0.1);
+        let paused = play(&app).game.clock;
+        let wait_for_warning = |app: &mut App, visible| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while play(app).menu.save_failed != visible {
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(5));
+                frames(app, 1);
+            }
+        };
+        wait_for_warning(&mut app, true);
+        std::fs::create_dir(&folder).unwrap();
+        app.world_mut().resource_mut::<Time>().advance_by(Duration::from_secs(5));
+        wait_for_warning(&mut app, false);
+        assert!(play(&app).paused);
+        assert_eq!(crate::save::open(&path).unwrap().unwrap().0.clock, paused);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
     fn recover_a_drive_without_closing() {
         use std::time::{Duration, Instant};
 

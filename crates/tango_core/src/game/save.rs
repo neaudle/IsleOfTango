@@ -49,13 +49,25 @@ pub struct Checkpoint {
 }
 
 impl Checkpoint {
-    pub fn capture(game: &Game) -> Result<Self, String> {
-        Ok(Self { addresses: Addresses::of(&game.world), game: frame(game) })
+    pub fn capture(game: &Game) -> Self {
+        Self { addresses: Addresses::of(&game.world), game: frame(game) }
     }
 
     pub fn encode(self) -> Result<String, String> {
-        let body = encode_body(&self.game, &self.addresses)?;
-        Ok(format!("{HEADER}{:08x}\n{body}", crc32fast::hash(body.as_bytes())))
+        self.append_to(String::new())
+    }
+
+    /// Keep the session prefix and island in one buffer, filling in the
+    /// checksum only once the last track has been written.
+    pub fn append_to(self, mut data: String) -> Result<String, String> {
+        data.push_str(HEADER);
+        let check = data.len();
+        data.push_str("00000000\n");
+        let start = data.len();
+        write_body(&mut data, &self.game, &self.addresses).map_err(|e| e.to_string())?;
+        let crc = crc32fast::hash(&data.as_bytes()[start..]);
+        data.replace_range(check..start - 1, &format!("{crc:08x}"));
+        Ok(data)
     }
 }
 
@@ -99,11 +111,22 @@ fn frame(g: &Game) -> Game<Terrain> {
 }
 
 pub fn snapshot(game: &Game) -> Result<String, String> {
-    Checkpoint::capture(game)?.encode()
+    Checkpoint::capture(game).encode()
 }
 
-fn encode_body(game: &Game<Terrain>, addresses: &Addresses) -> Result<String, String> {
-    ron::to_string(&(addresses, Out(game))).map_err(|e| e.to_string())
+fn write_body(out: impl std::fmt::Write, game: &Game<Terrain>, addresses: &Addresses) -> ron::Result<()> {
+    ron::ser::to_writer(out, &(addresses, Out(game)))
+}
+
+// Compare as RON is emitted, stopping at the first difference without
+// allocating another island-sized string during resume.
+struct Remaining<'a>(&'a str);
+
+impl std::fmt::Write for Remaining<'_> {
+    fn write_str(&mut self, part: &str) -> std::fmt::Result {
+        self.0 = self.0.strip_prefix(part).ok_or(std::fmt::Error)?;
+        Ok(())
+    }
 }
 
 pub enum CheckError {
@@ -182,7 +205,9 @@ fn unchanged(body: &str) -> Option<Game> {
     game.siding.bind(world, &people);
     game.boats.bind(world);
     game.supper.see(world, &people);
-    if encode_body(&frame(&game), &addresses).ok()? != body {
+    let mut remaining = Remaining(body);
+    write_body(&mut remaining, &frame(&game), &addresses).ok()?;
+    if !remaining.0.is_empty() {
         return None;
     }
     game.berries.see(&game.world, &people, &game.items, &game.supper.kitchens);

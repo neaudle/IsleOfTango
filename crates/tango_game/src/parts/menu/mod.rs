@@ -60,6 +60,7 @@ impl Row {
 pub struct Menu {
     /// The game has just been started and nobody has begun to play yet.
     pub title: bool,
+    pub save_failed: bool,
     pub centre_ring: bool,
     pub binds: Binds,
     /// Whose letters are on the controller.

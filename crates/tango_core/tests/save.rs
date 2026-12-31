@@ -16,7 +16,7 @@ fn a_delayed_checkpoint_keeps_even_overwritten_tracks() {
     let roll = |g: &tango_core::game::Game| g.world.marks.stroke(at, at + Vec2::Y, 0.12, 0.3, 1.0);
     roll(&game);
     let expected = snapshot(&game).unwrap();
-    let checkpoint = Checkpoint::capture(&game).unwrap();
+    let checkpoint = Checkpoint::capture(&game);
 
     // Delay the worker until the same tile, water and rover have all moved.
     roll(&game);

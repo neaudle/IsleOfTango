@@ -9,7 +9,6 @@ use super::{Menu, Page};
 use crate::shelf::Next;
 use crate::{Play, Stage, overlay::{AMBER, DARK, DIM, Lens, MENU, PAPER, Sheet}};
 use bevy::prelude::*;
-use std::sync::atomic::Ordering;
 
 /// Dots: in from the rim, down to the first row, and from row to row.
 const IN: usize = 12;
@@ -99,7 +98,7 @@ fn draw(menu: &Menu, clock: f64) -> Sheet {
     let foot = match &menu.leave {
         Some(Next::Quit) => "GOODBYE",
         Some(_) => "ONE MOMENT",
-        None if crate::save::FAILED.load(Ordering::Relaxed) => "THE LAST SAVE FAILED",
+        None if menu.save_failed => "THE LAST SAVE FAILED",
         None => &menu.note,
     };
     sheet.write(foot, IN, tall - 13, 1, AMBER);
@@ -155,7 +154,7 @@ fn show(
 
     let clock = play.game.clock;
     let menu = &play.menu;
-    let now = (menu.rows(), menu.at, menu.heading(clock), menu.note.clone(), menu.leave.clone(), crate::save::FAILED.load(Ordering::Relaxed));
+    let now = (menu.rows(), menu.at, menu.heading(clock), menu.note.clone(), menu.leave.clone(), menu.save_failed);
     if drawn.as_ref() == Some(&now) {
         return;
     }
