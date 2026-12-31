@@ -176,6 +176,30 @@ pub fn checked_body(data: &[u8]) -> Result<&[u8], CheckError> {
     Ok(body)
 }
 
+/// Recover one overwritten byte of the fixed framing of a current save.
+/// Neither the checksum nor the body can be inferred. Keep both verbatim.
+pub fn repair_frame(data: &[u8]) -> Option<Vec<u8>> {
+    let end = HEADER.len() + 8;
+    let separator = *data.get(end)?;
+    let label = &data[..HEADER.len()];
+    if label == HEADER.as_bytes() && separator == b'\n' {
+        return None;
+    }
+    let differences = label.iter().zip(HEADER.as_bytes()).filter(|(a, b)| a != b).count();
+    if differences + usize::from(separator != b'\n') != 1 {
+        return None;
+    }
+    // Other builds used other numbers. Leave a readable header alone.
+    if std::str::from_utf8(label).is_ok() && checked_body(data).is_ok() {
+        return None;
+    }
+    let mut repaired = data.to_owned();
+    repaired[..HEADER.len()].copy_from_slice(HEADER.as_bytes());
+    repaired[end] = b'\n';
+    checked_body(&repaired).ok()?;
+    Some(repaired)
+}
+
 /// Recover the shelf time without generating terrain when the view is lost.
 pub fn island_clock(data: &[u8]) -> Option<f64> {
     #[derive(Deserialize)]

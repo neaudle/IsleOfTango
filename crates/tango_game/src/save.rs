@@ -6,6 +6,7 @@
 use crate::{CamMode, Game, Play, camera::Rig, mount::Mount};
 use crate::shelf::Next;
 use bevy::prelude::*;
+use std::borrow::Cow;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::Path;
@@ -100,7 +101,7 @@ pub fn read(path: &Path) -> Result<Option<Loaded>, String> {
 fn decode(file: &[u8]) -> Result<Loaded, String> {
     let (header, data) = records(file).ok_or("missing session header")?;
     let written = session_view(header).ok_or("unrecognized session")?;
-    let (game, exactly) = reopen(std::str::from_utf8(data).map_err(|_| "damaged island save")?)?;
+    let (game, exactly) = reopen(std::str::from_utf8(&data).map_err(|_| "damaged island save")?)?;
     let mut session = ron::from_str::<Session>(written).unwrap_or_else(|_| {
         let mode = match written {
             "mount" => CamMode::Mount,
@@ -119,7 +120,11 @@ fn decode(file: &[u8]) -> Result<Loaded, String> {
 const VIEW: &str = "View 1 ";
 
 fn checked_view(header: &[u8]) -> Option<&str> {
-    let (check, view) = std::str::from_utf8(header.strip_prefix(VIEW.as_bytes())?).ok()?.split_once(' ')?;
+    checked_payload(header.strip_prefix(VIEW.as_bytes())?)
+}
+
+fn checked_payload(payload: &[u8]) -> Option<&str> {
+    let (check, view) = std::str::from_utf8(payload).ok()?.split_once(' ')?;
     (check == format!("{:08x}", crc32fast::hash(view.as_bytes()))).then_some(view)
 }
 
@@ -136,7 +141,19 @@ fn session_view(header: &[u8]) -> Option<&str> {
 // A stray newline in the view, or a lost separator, can put the first
 // line break on either side of the true boundary. Only resynchronise a
 // known, broken view, and only against an independently verified island.
-fn records(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+fn records(bytes: &[u8]) -> Option<(&[u8], Cow<'_, [u8]>)> {
+    // A newline can even land inside the label. Require an intact v1
+    // payload and island before treating a near match as a lost view.
+    if let Some((label, rest)) = bytes.split_at_checked(VIEW.len())
+        && label != VIEW.as_bytes()
+        && label.iter().zip(VIEW.as_bytes()).filter(|(a, b)| a != b).count() == 1
+        && label[5] == b'1'
+        && let Some(end) = rest.iter().position(|&b| b == b'\n')
+        && checked_payload(&rest[..end]).is_some()
+        && checked_body(&rest[end + 1..]).is_ok()
+    {
+        return Some((VIEW.as_bytes(), Cow::Borrowed(&rest[end + 1..])));
+    }
     let mut lines = bytes.splitn(2, |&b| b == b'\n');
     let header = lines.next()?;
     let island = lines.next()?;
@@ -147,9 +164,15 @@ fn records(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
         && let Some(at) = bytes.windows(START.len()).position(|part| part == START)
         && checked_body(&bytes[at..]).is_ok()
     {
-        return Some((header, &bytes[at..]));
+        return Some((header, Cow::Borrowed(&bytes[at..])));
     }
-    Some((header, island))
+    if header.starts_with(VIEW.as_bytes())
+        && let Some(repaired) = tango_core::game::save::repair_frame(island)
+        && checked_view(header).is_some()
+    {
+        return Some((header, Cow::Owned(repaired)));
+    }
+    Some((header, Cow::Borrowed(island)))
 }
 
 /// Choose the same checkpoint for browsing and playing. A lost view
@@ -187,10 +210,10 @@ fn peek(bytes: &[u8]) -> Option<f64> {
     if let Ok(glimpse) = ron::from_str::<Glimpse>(view)
         && glimpse.clock.is_finite()
     {
-        checked_body(island).ok()?;
+        checked_body(&island).ok()?;
         return Some(glimpse.clock);
     }
-    tango_core::game::save::island_clock(island)
+    tango_core::game::save::island_clock(&island)
 }
 
 #[cfg(test)]
@@ -251,7 +274,7 @@ pub fn before(path: &Path) -> std::path::PathBuf {
 // Check the two envelopes without rebuilding terrain on every autosave.
 // Only definite damage qualifies. A file that is something else altogether
 // must be left alone.
-enum Damage { None, View, Island }
+enum Damage { None, View, Frame, Island }
 
 pub fn damaged(bytes: &[u8]) -> bool {
     !matches!(damage(bytes), Damage::None)
@@ -268,7 +291,10 @@ fn damage(bytes: &[u8]) -> Damage {
     if !header.starts_with(VIEW.as_bytes()) {
         return Damage::None;
     }
-    match checked_body(island) {
+    if matches!(island, Cow::Owned(_)) {
+        return Damage::Frame;
+    }
+    match checked_body(&island) {
         Err(CheckError::Incomplete | CheckError::Damaged) => Damage::Island,
         Ok(_) if checked_view(header).is_none() => Damage::View,
         Ok(_) | Err(CheckError::Foreign) => Damage::None,
@@ -397,6 +423,19 @@ mod tests {
         assert_eq!(session_view(damaged.as_bytes()), Some("drive"));
         assert_eq!(session_view(header.replace("View 1", "View 2").as_bytes()), None);
         assert_eq!(session_view(b"cinema"), Some("cinema"));
+    }
+
+    #[test]
+    fn a_matching_checksum_does_not_make_an_unknown_view_ours() {
+        let view = "(mode:Mount,clock:321.0)";
+        let island = "Tango island 36\n00000000\n";
+        let file = format!("View 1 {:08x} {view}\n{island}", crc32fast::hash(view.as_bytes()));
+        assert!(!damaged(file.as_bytes()), "older island number");
+        for version in ["2", "10", "X"] {
+            let other = file.replace("View 1", &format!("View {version}"));
+            assert_eq!(peek(other.as_bytes()), None);
+            assert!(!damaged(other.as_bytes()));
+        }
     }
 
     /// Saves from before the driving view kept its own heading (December 2026).

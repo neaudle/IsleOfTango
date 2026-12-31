@@ -42,6 +42,9 @@ Those three are for new islands only.
 Menu islands keep the last distinct checkpoint beside the current one as
 `NAME.save.previous`. If just the camera record fails its checksum, the
 game keeps the latest island and starts you paused behind the rover.
+The game can also recover a single overwritten byte in the current island
+label or its line breaks when both checksums still match. A damaged camera
+label can reset the view if the camera version is still recognizable.
 If the current save is missing, empty or fails the island checksum,
 the game tries the previous checkpoint and tells you when it opens an earlier save.
 Progress since that checkpoint is lost. Deleting an island removes all its files.
