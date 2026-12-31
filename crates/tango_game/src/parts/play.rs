@@ -41,6 +41,8 @@ pub struct Play {
     /// Remaining time before a moving rover recentres the view.
     pub glance: f32,
     pub chase: tango_core::chase::Chase,
+    /// Where the camera has got to, going after something thrown.
+    pub after: Option<Vec3>,
     /// Simulation steps per frame: 1 normally.
     pub rate: u32,
     /// Frame time to use instead of the real clock (windowless runs).
@@ -85,6 +87,7 @@ impl Play {
             mount: Default::default(),
             glance: 0.0,
             chase: Default::default(),
+            after: None,
             rate: 1,
             controls: Controls::default(),
             frame_dt: 1.0 / 60.0,

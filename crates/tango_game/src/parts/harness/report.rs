@@ -31,6 +31,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("supper", supper),
     ("paint", paint),
     ("swing", swing),
+    ("fling", fling),
     ("sitting", sitting),
     ("makings", makings),
     ("asking", asking),
@@ -307,6 +308,16 @@ fn makings(play: &Play) -> Value {
         })
     });
     json!(all.collect::<Vec<_>>())
+}
+
+/// How the Fling stands, and where what was thrown has got to.
+fn fling(play: &Play) -> Value {
+    let f = &play.game.fling;
+    json!({
+        "stage": format!("{:?}", f.stage), "notches": f.notches, "faces_deg": f.facing().to_degrees(), "winding": play.game.winding(),
+        "rover_on_it": play.game.on_the_fling(),
+        "thrown": play.game.in_flight().map(|(at, vel, since)| json!({"at": at.to_array(), "speed": vel.length(), "seconds": since})),
+    })
 }
 
 /// How the swing is going, who is there for a go, and who knows of it.

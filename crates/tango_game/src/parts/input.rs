@@ -270,6 +270,12 @@ pub fn hands(
                 steer: (on.axis(Act::Right, Act::Left) + pad.steer()).clamp(-1.0, 1.0),
                 handbrake: on.down(Act::Handbrake),
             };
+            // Seen enough of whatever was thrown. Chompy does nothing about that press: nobody could
+            // see what he would do it to.
+            let mut tapped = on.tapped(Act::Chompy);
+            if (play.controls.throttle != 0.0 || play.controls.steer != 0.0 || tapped) && play.game.fling.watched.take().is_some() {
+                tapped = false;
+            }
             glance(play, turn, scroll, dt);
             if on.tapped(Act::Lamps) {
                 play.game.toggle_lights();
@@ -282,7 +288,7 @@ pub fn hands(
             if was < TOW && habit.tow >= TOW {
                 play.game.recover();
             }
-            chomp::hands(play, on.tapped(Act::Chompy), on.down(Act::Chompy), dt);
+            chomp::hands(play, tapped, on.down(Act::Chompy), dt);
         }
     }
 }
@@ -293,7 +299,7 @@ fn glance(play: &mut Play, turn: Vec2, scroll: f32, dt: f32) {
     let looking = turn != Vec2::ZERO || scroll != 0.0;
     let parked = play.game.rover.vel.length() < 0.8;
     // Keep the view off to the side while the driver lines up a throw.
-    let aiming = matches!(play.game.arm.chompy.task, tango_core::chompy::Task::Swing(_));
+    let aiming = matches!(play.game.arm.chompy.task, tango_core::chompy::Task::Swing(_) | tango_core::chompy::Task::Tug(_));
     play.glance = if looking { GLANCE } else if parked || aiming { play.glance } else { (play.glance - dt).max(0.0) };
     if play.cam == CamMode::Chase {
         play.chase.adjust(play.glance > 0.0, turn, scroll);

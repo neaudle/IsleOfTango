@@ -38,6 +38,21 @@ fn setup(mut commands: Commands, target: Res<harness::Target>) {
     ));
 }
 
+/// After something that has been thrown, from behind it, as long as there is anything to see.
+/// `from` is where the camera was.
+fn after_it(game: &tango_core::game::Game, from: Vec3, dt: f32) -> Option<(Vec3, Vec3)> {
+    let (at, vel, since) = game.in_flight()?;
+    let back = -vel.with_y(0.0).normalize_or((at - from).with_y(0.0).normalize_or_zero());
+    // Slow to leave, so that it is seen to go. Come down, it is only looked at.
+    let speed = vel.length();
+    let want = if speed > 3.0 { at + back * 6.5 + Vec3::Y * 2.6 } else { from };
+    let keen = 7.0 * ((since - 0.25) / 1.2).clamp(0.0, 1.0);
+    let mut eye = from.lerp(want, 1.0 - (-keen * dt).exp());
+    let ground = game.world.height(eye.x, eye.z).max(game.world.water_level(eye.x, eye.z));
+    eye.y = eye.y.max(ground + 1.4);
+    Some((eye, at))
+}
+
 /// Places the camera for whichever way the player is looking at the world.
 /// One that goes further than it could travel waits for `Focus` to say so.
 pub(crate) fn place(
@@ -59,6 +74,7 @@ pub(crate) fn place(
     // Keep it following even when another view is showing.
     if play.cam != CamMode::Chase {
         play.chase.held = false;
+        play.after = None;
     }
     play.chase.follow(&play.game, dt);
 
@@ -70,6 +86,10 @@ pub(crate) fn place(
         match play.cam {
             CamMode::Chase => {
                 let (eye, look) = play.chase.view(&play.game, dt);
+                let from = play.after.unwrap_or(eye);
+                let thrown = after_it(&play.game, from, dt);
+                play.after = thrown.map(|(eye, _)| eye);
+                let (eye, look) = thrown.unwrap_or((eye, look));
                 (toward(eye, look), look)
             }
             CamMode::Mount => {

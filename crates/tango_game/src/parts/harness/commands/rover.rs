@@ -31,6 +31,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "board" => board(play, cmd),
         "short" => short(play, cmd),
         "swing" => swing(play, cmd),
+        "fling" => fling(play, cmd),
         "making" => making(play, cmd),
         "boat" => boat(play, cmd),
         "soak" => soak(play, cmd),
@@ -236,6 +237,37 @@ fn swing(play: &mut Play, cmd: &Cmd) -> Reply {
         game.people[who].stand_at(&game.world, at - OUT.xz() * 0.8);
     }
     Ok((format!("The swing is at {:.0},{:.0}.", UNDER.x, UNDER.y), 0.5))
+}
+
+/// `fling [TAG]` parks the rover at the lever of the Fling, with that on the platform if anything is
+/// named, and `fling on` parks the rover on the platform itself.
+fn fling(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::island::fling::{FACES, MIDDLE};
+    let rig = play.game.fling.rig.ok_or("there is no Fling here")?;
+    let on = cmd.word(1) == Some("on");
+    let thing = if on || cmd.word(1).is_none() { None } else { Some(tagged(play, cmd)?) };
+    let game = &mut play.game;
+    if on || thing.is_some() {
+        for it in game.items.iter_mut().filter(|it| !it.carried && it.pos.distance(rig.floor) < 1.6) {
+            let to = tango_core::cargo::Item::on_ground(it.kind, &game.world, MIDDLE.x + 1.0, MIDDLE.y - 3.4, 0.0);
+            it.stand(to.pos, to.rot);
+        }
+    }
+    if on {
+        game.place_rover(MIDDLE, FACES);
+        return Ok(("On the platform.".into(), 1.0));
+    }
+    if let Some(i) = thing {
+        if game.items[i].carried {
+            return Err("somebody has that".into());
+        }
+        let to = tango_core::cargo::Item::on_ground(game.items[i].kind, &game.world, MIDDLE.x, MIDDLE.y, 0.0);
+        game.items[i].stand(to.pos, to.rot);
+    }
+    let ahead = tango_core::glam::Vec2::new(FACES.sin(), -FACES.cos());
+    let at = rig.post().xz() - ahead * 0.85;
+    game.place_rover(at, FACES);
+    Ok((format!("At the lever, {:.0},{:.0}.", at.x, at.y), 1.0))
 }
 
 /// `making [PIECES] [NAME...]` has that many pieces on the Long Table, or all of them, and

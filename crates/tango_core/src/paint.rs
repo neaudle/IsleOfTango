@@ -262,6 +262,11 @@ impl Game {
             let (vel, full) = (it.vel, inside(it));
             let was = self.paint.was[n].unwrap_or(vel);
             self.paint.was[n] = Some(was.lerp(vel, 1.0 - (-STEP / SUDDEN).exp()));
+            if self.fling.lifts(i) {
+                // Pressed down in the tin all the way up. It is the ground that has it out.
+                self.paint.was[n] = Some(vel);
+                continue;
+            }
             if full <= 0.0 {
                 continue;
             }

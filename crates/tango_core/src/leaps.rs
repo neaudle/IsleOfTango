@@ -29,6 +29,8 @@ const LEAST: f32 = 3.0;
 const AIR: f32 = 0.3;
 /// And less than this is not worth a stake, m.
 const STAKED: f32 = 4.0;
+/// Further than this and only the far end of it is gone to, m.
+const TREK: f32 = 30.0;
 /// It has to be longer by this much to move one, m.
 const BETTER: f32 = 0.1;
 /// Seconds after coming down before anybody knows how it went, and before
@@ -173,7 +175,8 @@ impl Leaps {
             (Some(f), true) => (f.at, f.air) = (r.pos, f.air + STEP),
             (Some(f), false) => {
                 let long = f.from.xz().distance(r.pos.xz());
-                if long >= LEAST && f.air >= AIR {
+                // It may bounce, and that is still the same leap.
+                if long >= LEAST && f.air >= AIR && self.down.is_none_or(|(l, _)| l.long < long) {
                     self.down = Some((Leap { from: f.from, to: r.pos, long, air: f.air, flop: false, seen: 0 }, 0.0));
                 }
                 self.up = None;
@@ -274,7 +277,8 @@ impl Game {
         let stake = Stake { at: end + way * 0.55, way, from, to, long: leap.long, since: self.clock };
         let face = heading_to(way);
         let (start, end) = (Spot { at: start, face, act: Act::Pace }, Spot { at: end, face, act: Act::Plant });
-        self.people[who].drawn = Some(start);
+        // Nobody goes all the way back to the start of a very long one: they saw where that was.
+        self.people[who].drawn = Some(if leap.long > TREK { end } else { start });
         self.leaps.pacing = Some(Pacing { who, stake, start, end, t: 0.0, there: 0.0 });
     }
 
@@ -364,7 +368,7 @@ impl Game {
     /// Well out to one side of where it goes over, with room to either hand.
     fn ringside(&self, who: usize, stake: &Stake) -> Option<Spot> {
         let (p, out) = (&self.people[who], stake.way.perp());
-        let middle = stake.from.lerp(stake.to, 0.7);
+        let middle = if stake.long > TREK { stake.to - stake.way * 6.0 } else { stake.from.lerp(stake.to, 0.7) };
         // Whichever side they come from.
         let side = if (p.at() - middle).dot(out) < 0.0 { -1.0 } else { 1.0 };
         let taken = |s: Vec2| self.people.iter().any(|q| q.drawn.is_some_and(|d| d.at.distance(s) < 1.0));

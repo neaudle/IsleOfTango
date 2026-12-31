@@ -345,6 +345,8 @@ pub enum Look {
     Flume,
     /// The lower end of a spar that a swing hangs from (`island::swing`).
     Swing,
+    /// The post with the lever on it, where things are thrown from (`island::fling`).
+    Fling,
     /// One post of a goal on a village green, `tint` being which end's.
     GoalPost,
     /// A length of wall of a building that can be driven into (`halls`).

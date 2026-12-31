@@ -17,6 +17,8 @@
 //! - loaded, holding it swings the load the way the view faces, and letting
 //!   go of the button lets go of the load;
 //! - by the swing (`tango_core/src/swing.rs`), a press gives whatever is on the end of the ropes a shove;
+//! - at the lever of the Fling (`tango_core/src/fling.rs`), or parked on its platform, holding it
+//!   winds the springs and turns the thing the way the view faces, and letting go lets fly;
 //! - with nothing loose in reach, it stretches out that way and snaps at the air;
 //! - held down with nothing in its mouth, it bites into whatever the island has there and
 //!   hauls the rover along the way the view faces, or shoves it off backwards with the
@@ -114,7 +116,7 @@ pub fn look(play: &mut Play) {
         let near = game.people.iter().filter(|p| p.outdoors()).map(|p| p.pos + Vec3::Y * p.build.height * 0.9);
         near.filter(|at| at.distance(shoulder) < 3.0).min_by(|a, b| a.distance(shoulder).total_cmp(&b.distance(shoulder)))
     };
-    let notice = play.chomp.item.map(|(i, _)| game.items[i].pos).or_else(|| game.swing_seat().filter(|at| at.distance(shoulder) < 7.0)).or_else(face);
+    let notice = play.chomp.item.map(|(i, _)| game.items[i].pos).or_else(|| game.fling_lever().filter(|at| at.distance(shoulder) < 3.0)).or_else(|| game.swing_seat().filter(|at| at.distance(shoulder) < 7.0)).or_else(face);
     play.game.arm.chompy.notice = notice;
     if !play.at_the_wheel() || play.game.rover.tipped() {
         let_go(play);
@@ -137,6 +139,7 @@ fn driver(play: &Play) -> (Vec3, Vec3) {
 /// The button is no longer in anybody's hand.
 pub fn let_go(play: &mut Play) {
     (play.chomp.pressed, play.chomp.reaches) = (None, None);
+    play.game.ease_the_fling();
     match play.game.arm.chompy.task {
         Task::Swing(_) => play.game.arm.chompy.start(Task::Draw),
         Task::Haul(way, _) => play.game.haul(way, false),
@@ -152,6 +155,26 @@ fn wanted(play: &Play, after: Option<usize>) -> Vec3 {
         return -r.forward();
     }
     after.map_or_else(|| driver(play).1, |i| play.game.items[i].pos - r.pos)
+}
+
+/// The lever, if that is what the driver means by it and not some loose thing beside it.
+fn lever(play: &Play) -> Option<Vec3> {
+    let (eye, forward) = driver(play);
+    let at = play.game.fling_ahead(eye, forward)?;
+    let off = |p: Vec3| (p - eye).angle_between(forward);
+    let nearer = play.chomp.item.is_some_and(|(i, why)| why.is_none() && off(play.game.items[i].pos) < off(at));
+    (!nearer).then_some(at)
+}
+
+/// Which way the driver would have it thrown.
+fn throws(play: &Play) -> f32 {
+    let bearing = |v: Vec3| v.x.atan2(-v.z);
+    let view = bearing(driver(play).1);
+    if play.cam == crate::CamMode::Mount && play.game.on_the_fling() {
+        // The view goes round with the platform then, so it is by how far they look aside.
+        return play.game.fling.facing() + view - play.game.rover.heading();
+    }
+    view
 }
 
 /// The button is down, or has just come up, with nothing in his mouth.
@@ -189,6 +212,15 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
         }
         return;
     }
+    if play.game.winding() {
+        if down {
+            let bearing = throws(play);
+            play.game.work_the_fling(bearing);
+        } else {
+            play.game.let_fly();
+        }
+        return;
+    }
     if !tapped {
         haul(play, down, dt);
     }
@@ -205,6 +237,10 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
             let (eye, forward) = driver(play);
             if let Some(at) = play.game.swing_ahead(eye, forward).filter(|_| !matches!(task, Task::Fetch(_) | Task::Haul(..))) {
                 return play.game.arm.chompy.start(Task::Miss(at));
+            }
+            if lever(play).is_some() && !matches!(task, Task::Fetch(_) | Task::Haul(..)) {
+                let bearing = throws(play);
+                return play.game.work_the_fling(bearing);
             }
             let at = match play.chomp.item {
                 Some((i, None | Some(Balk::Heavy))) => return play.game.arm.chompy.start(Task::Fetch(i)),
@@ -457,5 +493,48 @@ mod tests {
         assert!(!on_the_rack(0.0), "looking at the road is not looking at the rack");
         let tilts: Vec<bool> = (0..12).map(|_| on_the_rack(25.0)).collect();
         assert!(tilts.iter().filter(|&&on| on).count() >= 3, "hard to aim at the rack: {tilts:?}");
+    }
+
+    /// The one button at the lever: held it winds and turns, let go it throws, and with the
+    /// driver called away it does neither.
+    #[test]
+    fn the_button_winds_the_fling_and_lets_it_go() {
+        let mut play = Play::new(Game::in_world(Arc::new(World::new(42)), Vec2::new(2300.0, 2300.0), 0.0), true);
+        let rig = play.game.fling.rig.unwrap();
+        let bag = tagged(&play.game.items, "sandbag-a").unwrap();
+        let ahead = play.game.fling.facing();
+        let out = Vec3::new(ahead.sin(), 0.0, -ahead.cos());
+        let at = rig.post() - out * 0.85;
+        play.game.place_rover(Vec2::new(at.x, at.z), ahead);
+        wait(&mut play.game, 0.5, 0.0);
+        let eye = play.game.rover.pos + Vec3::Y - out * 2.4;
+        let level = (out - Vec3::Y * 0.19).normalize();
+        let hold = |play: &mut Play, frames: usize, fresh: bool, aside: f32| {
+            play.view = (eye, Quat::from_rotation_y(-aside) * level);
+            for k in 0..frames {
+                look(play);
+                hands(play, fresh && k == 0, true, 1.0 / 60.0);
+                play.game.tick(&Controls::default(), 1.0 / 60.0);
+            }
+        };
+        hold(&mut play, 150, true, 0.0);
+        assert!(play.game.fling.notches >= 3, "{:?}", play.game.arm.chompy);
+        let_go(&mut play);
+        assert!(!play.game.winding() && play.game.fling.notches == 0 && play.game.in_flight().is_none());
+        wait(&mut play.game, 1.0, 0.0);
+        hold(&mut play, 240, true, 0.0);
+        // Held on, and looking off to the right.
+        hold(&mut play, 120, false, 0.5);
+        assert!((play.game.fling.yaw - 0.5).abs() < 0.05, "{}", play.game.fling.yaw);
+        hands(&mut play, false, false, 1.0 / 60.0);
+        wait(&mut play.game, 1.5, 0.0);
+        let went = (play.game.items[bag].pos - rig.floor).with_y(0.0);
+        assert!(went.length() > 15.0, "{went}");
+        assert!(went.angle_between(Quat::from_rotation_y(-0.5) * out) < 0.1, "not where the driver was looking: {went}");
+        // Again at once, with the platform still coming down: he has the lever, and not the ground.
+        assert!(play.game.fling_lever().is_none());
+        let from = play.game.rover.pos;
+        hold(&mut play, 360, true, 0.0);
+        assert!(play.game.fling.notches > 0 && play.game.rover.pos.distance(from) < 0.1, "{:?}", play.game.arm.chompy);
     }
 }

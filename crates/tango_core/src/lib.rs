@@ -17,6 +17,7 @@ pub mod chompy;
 mod errand;
 pub mod fires;
 pub mod fishing;
+pub mod fling;
 pub mod game;
 pub mod gesture;
 pub mod hearing;

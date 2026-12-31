@@ -87,6 +87,9 @@ pub struct Game<W = Arc<World>> {
     /// How the swing is going, and who is there for a go.
     #[serde(default)]
     pub swing: crate::swing::Swing,
+    /// The thing for throwing things, and what is on it.
+    #[serde(default, skip_serializing_if = "crate::fling::Fling::untouched")]
+    pub fling: crate::fling::Fling,
     /// Who is out waving the rover down, and what everybody has seen lying about.
     #[serde(default)]
     pub asking: crate::asking::Asking,
@@ -155,6 +158,7 @@ impl Game {
             supper: crate::supper::Supper::new(&world, &people),
             sitting: crate::sitting::Sitting::new(&world),
             swing: crate::swing::Swing::new(&world),
+            fling: crate::fling::Fling::new(&world),
             asking: Default::default(),
             boats: crate::boats::Boats::new(&world),
             makings: crate::makings::Makings::new(&world),
@@ -330,6 +334,7 @@ impl Game {
         self.step_canopy();
         self.lean_on_it();
         self.move_rover_and_cargo(input);
+        self.step_fling();
 
         // Residents see the result of the move.
         self.clock += STEP as f64 * TIME_RATE;

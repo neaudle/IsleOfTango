@@ -130,7 +130,7 @@ macro_rules! checkpoint_fields {
 checkpoint_fields! {
     kickabouts, otters, leaps, tracks, umbrellas, canopy, lit, rover, arm, trailer,
     items, people, clock, atlas, body, chores, works_timer, lamplight, siding,
-    supper, sitting, swing, asking, boats, makings, pasts, weather, sky, carry,
+    supper, sitting, swing, fling, asking, boats, makings, pasts, weather, sky, carry,
     survey_timer, over, bogged,
     outings, wrack, paint,
 }
@@ -225,6 +225,7 @@ fn unchanged(body: &str, addresses: Addresses, game: &mut Game) -> Option<()> {
     let world = &game.world;
     game.sitting.bind(world)?;
     game.swing.hung = island::swing::Hung::of(world);
+    game.fling.rig = island::fling::Rig::of(world);
 
     // Names and tags belong to the island, and numbers go by its lists.
     let people = island::people(world);

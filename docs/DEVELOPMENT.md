@@ -431,6 +431,12 @@ before editing generated registrations.
   come again and again; grown-ups come once to try it, and stay if a child of theirs is there. `take_turns` is whose go it is and who
   gets behind. `people/aswing.rs` poses them on the ropes, in the air and pushing. `swing_view.rs` draws it. Check with `cargo test -p tango_core swing::`.
   The swing has no creak, and does not knock over anybody walking through its way.
+- [`fling.rs`](../crates/tango_core/src/fling.rs) is the Fling at the end of Loft Row, and `island/fling.rs` its place and measurements.
+  The springs hold the same for every notch (`HOLDS`), so mass and air drag decide how far a thing goes. Everything over the platform is swept up
+  with it, then let go at `LETS_GO` to fly, land, burst or be found by the rules it always had. Chompy works the lever with `Task::Tug`.
+  `chomp.rs` has the button, and `after_it` in `camera.rs` follows a load. The rover goes with the ordinary view, which holds still while the platform
+  turns under it (`chase.rs`). How a thrown rover lands is mostly luck. `fling_view.rs` draws it. Check with `cargo test -p tango_core fling::`,
+  and see ranges with the `fling` example. It is silent, people walk through the frame, and nobody comes to see it for its own sake.
 - [`sitting.rs`](../crates/tango_core/src/sitting.rs) is everywhere people sit down together out of doors: the hot bath, a finished
   table and every bench. A `Place` is its seats and a `Kind`; each kind has a `Habit` (how far it is seen from and walked to, the hours,
   how long anybody stays), and hearing of it, taking a seat, staying and getting up are the same code for all of them. `would_sit` is

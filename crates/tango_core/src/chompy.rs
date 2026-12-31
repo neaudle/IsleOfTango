@@ -50,6 +50,8 @@ pub enum Task {
     Haul(Vec3, bool),
     /// Putting it on the rover: up, a waggle, and down hard.
     Fit,
+    /// Working a lever that is here just now (`fling.rs`).
+    Tug(Vec3),
     /// Reaching for what it cannot have, and snapping at the air.
     Miss(Vec3),
 }
@@ -377,7 +379,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
     // The load may be gone, or have come from somewhere else.
     let task = match (arm.chompy.task, arm.held) {
         (Task::Draw | Task::Carry | Task::Lay(_) | Task::Swing(_) | Task::Fit, None) => Task::Rest,
-        (Task::Rest | Task::Fetch(_) | Task::Miss(_), Some(_)) => Task::Draw,
+        (Task::Rest | Task::Fetch(_) | Task::Miss(_) | Task::Tug(_), Some(_)) => Task::Draw,
         (task, _) => task,
     };
     if task != arm.chompy.task {
@@ -565,6 +567,18 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             let (elev, len) = if (0.45..0.78).contains(&t) { (0.85, 0.95) } else { ((clear / 0.34).min(0.6).asin(), 0.34) };
             arm.aim(swing, elev);
             (arm.want_len, arm.want_bow) = (len, [0.0; 2]);
+        }
+        Task::Tug(at) => {
+            eyes = Some(at);
+            let there = arm.at(rover, at, 0.12);
+            grasping = arm.at(rover, at, 0.3);
+            arm.mouth = if there { 0.03 } else { arm.spec.jaw * 0.6 };
+            if head_for(arm, rover, at, None, clear, 0.04).is_none() || !there && since > PATIENCE {
+                arm.chompy.start(Task::Miss(at));
+                arm.chompy.balked = true;
+            } else if there {
+                arm.chompy.since = 0.0;
+            }
         }
         Task::Miss(at) => {
             // Out to the end of its reach, two snaps, and home.

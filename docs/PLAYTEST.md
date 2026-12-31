@@ -27,6 +27,7 @@ cargo run --release -p tango_core --example stack
 cargo run --release -p tango_core --example ledges
 cargo run --release -p tango_core --example haul
 cargo run --release -p tango_core --example leap
+cargo run --release -p tango_core --example fling -- 20
 cargo run --release -p tango_core --example windup
 cargo run --release -p tango_core --example trace -- 2662 2512 2645 2512
 cargo run --release -p tango_core --example paddle
@@ -229,6 +230,9 @@ commands below are shown in individual code spans.
   has whoever is near come of their own accord. `strip Yrsa 16 5 90` is one from the side, there and back.
   To push, `at 2549 2415.1 180` and `keys CLICK 0.2` as it turns to go away. The `swing` report has how far out it is, who is on it,
   behind it or waiting, who has been and who has heard of it.
+- `fling TAG` puts a loose thing on the platform of the Fling and the rover at the lever; `fling` alone leaves the platform as it is, and
+  `fling on` parks the rover on it. With `cam chase`, `keys CLICK 3` winds and lets go, and `observe` for a few seconds
+  goes after it. `glance 80 0` first turns it to the right. The `fling` report has the notches, which way it faces and where the load has got to.
 - `soak NAME` puts somebody beside the bath at the Simmer, on their way in. `at 2714 2303.5 60`, `soak Sanna`, `watch Sanna` shows
   somebody getting in. Two `keys T 5` in a row get to the evening; one long hold can run past the time a tool allows.
   The `sitting` report has the bath, the table and any bench in use: who is there or on the way, how tired they are, who has been and who knows of it.

@@ -150,6 +150,11 @@ There are benches about the village too. Whoever is on their way home with tired
 Just below the Bay Road a swing hangs off a yellow mast. Park uphill of it and click, and Chompy gives whoever is on it
 a push. When you do it is everything.
 
+Where Loft Row runs out, above the village, stands the Fling. Put anything on its platform, park with the red lever
+in Chompy's reach and hold his button. He pumps, the red float climbs the mast, and it turns to where you look. Let go and
+away it goes, with you watching. Any press or pedal brings you back to the rover. Heavy things go furthest.
+Drive on to the platform yourself, up to the chock, and there is a red bar there for him too.
+
 Drive into a wooden house hard enough and a board comes off it. Whoever lives there nails one back up when it is
 light and dry. Put any board down near the hole, or park right by it with one on the rack, and they will use yours.
 

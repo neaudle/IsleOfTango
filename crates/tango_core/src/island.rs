@@ -18,6 +18,7 @@
 //! between that and the Spill a mountain that ice made, with a pass over it (`latch`).
 //! High on the volcano over the Far Road is a hollow with roads round it (`pocket`).
 //! Below the Bay Road there is a swing (`swing`).
+//! Where Loft Row runs out there is something to throw things with (`fling`).
 //! Above Loft Row there is a hot spring, and a bath for it to run to (`simmer`).
 //! Over all that is a shelf in the hill, with a stream that falls off it (`mantel`).
 //! On the beach by the Jetty somebody keeps a boat (`slip`).
@@ -26,6 +27,7 @@
 //! A wall of rock goes right across its moors, with small lakes on either side (`stitch`).
 
 mod brambles;
+pub mod fling;
 mod gannet;
 mod growth;
 mod hush;
@@ -175,8 +177,8 @@ pub fn layout() -> Layout {
         dykes: Vec::new(),
         river: [spill::stream()].into_iter().chain(mantel::streams()).collect(),
         bumps: bumps.into_iter().chain(lamp::bumps()).chain(hush::bumps()).collect(),
-        roads: roads().into_iter().chain(simmer::roads()).chain(slip::roads()).chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).chain(whaleback::roads()).chain(hush::roads()).collect(),
-        places: places().into_iter().chain(lamp::places()).chain(simmer::places()).chain(swing::places()).chain(spill::places()).chain(nab::places()).chain(whaleback::places()).chain(hush::places()).collect(),
+        roads: roads().into_iter().chain(simmer::roads()).chain(fling::roads()).chain(slip::roads()).chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).chain(whaleback::roads()).chain(hush::roads()).collect(),
+        places: places().into_iter().chain(lamp::places()).chain(simmer::places()).chain(fling::places()).chain(swing::places()).chain(spill::places()).chain(nab::places()).chain(whaleback::places()).chain(hush::places()).collect(),
         heaps: vec![saltgrass::HEAP],
         kept: vec![(VILLAGE, 190.0), (FAR_HOUSE, 30.0), lamp::KEPT, moor::KEPT],
     };
@@ -604,6 +606,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     out.extend(nab::built(world));
     out.extend(simmer::built(world));
     out.extend(swing::built(world));
+    out.extend(fling::built(world));
     out.extend(slip::built(world));
     out.extend(plans::built(world));
     out.extend(culverts(world));
@@ -660,6 +663,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
     let wanted: Vec<(f32, f32, &[&str])> = vec![
         (2611.0, 2392.0, &[JETTY, SHOULDER, WRACK_SANDS, nab::GUT]),
         (2646.0, 2399.0, &[SHOULDER, JETTY]),
+        // Where Loft Row leaves the Saddle Road.
+        (2696.0, 2326.0, &[fling::FLING, simmer::SIMMER, SHOULDER, "Saltgrass Depot"]),
         // Where the Saddle Road meets the shoulder, and the foot of the Shoulder Road.
         (2938.0, 2256.0, &["Saltgrass Depot", WRACK_SANDS]),
         // Where the Far Road leaves it, and where the Kettle Track leaves that.

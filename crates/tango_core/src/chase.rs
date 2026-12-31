@@ -128,6 +128,11 @@ impl Chase {
     /// Keep behind the rover as drawn, whichever view is showing.
     pub fn follow(&mut self, game: &Game, dt: f32) {
         let (at, facing) = game.shown_rover();
+        // Turned round on the platform, the rover goes by the view and not the view by the rover.
+        if game.on_the_fling() && matches!(game.arm.chompy.task, crate::chompy::Task::Tug(_)) {
+            (self.nose, self.turning, self.bend) = (bearing(facing * Vec3::NEG_Z), 0.0, 0.0);
+            return self.keep_up(at, game.rover.vel, dt);
+        }
         self.trail(at, facing, game.rover.vel, dt);
     }
 

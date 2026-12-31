@@ -313,6 +313,7 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::PaintPot => "The lid is long gone. Mind how you go.",
         ItemKind::Umbrella => "Catches the wind, and takes whoever holds it along.",
         ItemKind::Ball => "Wanted on the green.",
+        ItemKind::Sandbag => "A good weight for throwing. Mind the roofs.",
         ItemKind::GlassFloat => "Came in with a gale. Looks well by a door.",
         ItemKind::Engine => "Goes on the back of a boat, and takes it further.",
         ItemKind::BushTyres => "Bite in mud, turf and scree. They squirm on paving.",
