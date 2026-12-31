@@ -112,6 +112,7 @@ fn home(game: &Game, house: usize) -> Card {
     let round: Vec<&str> = game.guests(house).map(|i| game.people[i].name).collect();
     match (round.len(), game.supper.pots.get(&house)) {
         (0, None) => {}
+        _ if game.eats_out(house) => now.push("Having supper out at the table.".into()),
         (0, Some(pot)) => now.push(format!("Fish for supper, and enough for {}.", if pot.seats() == 1 { "one more" } else { "company" })),
         (1, _) => now.push(format!("{} is round for supper.", round[0])),
         _ => now.push(format!("{} are round for supper.", list(&round))),
@@ -232,6 +233,11 @@ pub fn about(game: &Game, who: usize) -> String {
                 (_, true) => "Knows just where that goes.".into(),
                 _ => "Going for a timber, for the table.".into(),
             },
+            (ItemKind::Cookpot, true) => match game.supper.feast.as_ref().map(|f| f.stage) {
+                Some(tango_core::feast::Stage::Back) => "Taking the pot home.".into(),
+                _ => "Bringing supper out to the table.".into(),
+            },
+            (ItemKind::Cookpot, false) => "Seeing to the pot.".into(),
             (kind, true) => format!("Carrying a {}.", kind.name().to_lowercase()),
             (kind, false) => format!("Going for a {}.", kind.name().to_lowercase()),
         };
@@ -251,6 +257,8 @@ pub fn about(game: &Game, who: usize) -> String {
         Some(Act::Pace) => "Pacing out how far you flew.".into(),
         Some(Act::Plant) => "Marking where you came down.".into(),
         Some(Act::View) => "Taking it all in.".into(),
+        Some(Act::Table) if p.bowl.is_some() => "Having supper at the table.".into(),
+        Some(Act::Table) if p.act().is_none() && game.sitting.of(who).is_some_and(|place| game.served(place.at).is_some()) => "There is supper on the table, and room.".into(),
         Some(Act::Table) if p.act().is_some() => match game.sitting.of(who).map_or(0, |place| place.sat().count()) {
             0 | 1 => "Sitting at the table, to see who comes.",
             _ => "Sitting at the table with the neighbours.",
@@ -298,6 +306,7 @@ fn asking(game: &Game, who: usize) -> String {
             (_, ItemKind::Plank) if bridge() => "Knows a bridge that could do with that.",
             (_, ItemKind::Plank) => "Knows a wall that could do with that.",
             (_, ItemKind::Fish) => "Would find room for that indoors.",
+            (_, ItemKind::Cookpot) => "That is somebody's supper.",
             _ => "Has seen that at the depot.",
         }
         .into();
@@ -335,6 +344,7 @@ fn boating(game: &Game, who: usize) -> &'static str {
 fn use_of(kind: ItemKind) -> &'static str {
     match kind {
         ItemKind::Fish => "Supper, by any door. The bigger it is, the more come round for it.",
+        ItemKind::Cookpot => "For a whole table. It has to stay the right way up.",
         ItemKind::Plank => "Mends a bridge, a wall or a boat.",
         ItemKind::Timber => "Thick enough to sit on, or to eat off. Heavy.",
         ItemKind::PaintPot => "The lid is long gone. Mind how you go.",

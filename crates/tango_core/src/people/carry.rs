@@ -62,6 +62,18 @@ impl Resident {
         }
     }
 
+    /// Into both arms with this, from indoors or from where they stand, and off with it.
+    pub(crate) fn take_up(&mut self, world: &World, me: usize, item: usize, to: Put) {
+        if self.doing == Doing::Indoors {
+            self.come_out(world);
+        }
+        self.path.clear();
+        self.target = None;
+        self.carrying = Some(item);
+        self.job = Some(Chore { who: me, item, to });
+        self.doing = Doing::Carrying;
+    }
+
     /// What they had in their hands is indoors, and so nearly are they.
     pub(crate) fn hand_over(&mut self) {
         (self.carrying, self.job) = (None, None);

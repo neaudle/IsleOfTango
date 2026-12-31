@@ -97,6 +97,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 // All this way, and a stone to show for it.
                 Act::View => 0.86,
                 Act::Stone => 0.88,
+                Act::Table if p.bowl.is_some() => if p.talk.is_some() { 0.87 } else { 0.83 },
                 // Better with somebody next to them.
                 Act::Table | Act::Bench => if p.talk.is_some() { 0.82 } else { 0.58 },
             }

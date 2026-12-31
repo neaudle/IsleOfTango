@@ -402,7 +402,7 @@ impl Game {
                 let long = self.clock - t;
                 let said = s.quiet > if company { habit.silence.0 } else { habit.silence.1 };
                 let rested = self.sitting.weary[s.who] <= habit.rested;
-                p.talk.is_none_or(|t| t.passing()) && (long > habit.least && said && rested || long > habit.most)
+                p.bowl.is_none() && p.talk.is_none_or(|t| t.passing()) && (long > habit.least && said && rested || long > habit.most)
             });
             let on = still && !lost && !done && !p.sheltering && (habit.hours.start..habit.late).contains(&minute);
             let p = &mut self.people[s.who];
@@ -476,7 +476,8 @@ impl Game {
         }
         let loose = p.doing == Doing::Indoors || p.doing == Doing::Walking && p.bound_for().is_none_or(|b| b.1.is_none());
         let left = place.mind.left.get(&who).copied();
-        if !loose || !idle(p) || p.rain > DRY || self.engaged(who) || left.is_some_and(|t| self.clock - t < habit.again) {
+        let supper = self.served(place.at).filter(|f| !f.had.contains_key(&who));
+        if !loose || !idle(p) || p.rain > DRY || self.engaged(who) || supper.is_none() && left.is_some_and(|t| self.clock - t < habit.again) {
             return None;
         }
         // Children go with somebody.
@@ -491,6 +492,8 @@ impl Game {
                 let worth = if minute > EVENING { EVENING_WORTH - 0.06 * place.sitters.len().min(3) as f32 } else { WORTH };
                 (new || weary > worth).then_some(weary + if new { 0.5 } else { 0.0 })?
             }
+            // There is a pot on it. Whose it is goes first, and then whoever knows them best.
+            Kind::Table(_) if let Some(f) = supper => 2.0 + if who == f.cook { 3.0 } else if p.house == Some(f.house) { 2.0 } else { 0.1 * p.news.words(f.cook).min(10) as f32 },
             Kind::Table(k) => {
                 let friend = p.news.closest();
                 let told = |k: usize| p.news.last_word(k).unwrap_or(f64::MIN);
@@ -518,6 +521,11 @@ impl Game {
         }
         let keen = place.mind.knows.iter().filter_map(|&i| Some((self.would_sit(place, i, minute)?, i)));
         if let Some((_, who)) = keen.max_by(|a, b| a.0.total_cmp(&b.0)) {
+            // Nobody has the last seat off whoever made the supper.
+            let last = place.seats.len() <= place.sitters.len() + 1;
+            if last && self.keeps_seat(place.at).is_some_and(|cook| cook != who) {
+                return;
+            }
             self.go_and_sit(n, who);
         }
     }

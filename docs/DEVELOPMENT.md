@@ -288,14 +288,23 @@ before editing generated registrations.
   others, whole households at a time, as many as `Pot::seats` has room for and only in the dry. They go home at 21:30 (`clear_the_table`), and
   everybody who sat there has had one more word with the rest (`Known::words`), which is what makes friends. A guest is `Resident::guest` with
   their own house on the same island (`Game::round`), so news and dark windows at home follow from that.
-  Without fish nobody goes round. Try it with the `supper` example, which has every house in turn as host. Nothing shows of the meal
-  itself, nobody invites anybody in so many words, and fish is the only reason to go round so far.
+  Without fish nobody goes round. Try it with the `supper` example, which has every house in turn as host. Nothing shows of a meal
+  indoors, nobody invites anybody in so many words, and fish is the only reason to go round so far.
   Nobody fishes from the shore. A rota used to send somebody from every house to the nearest bank once a day, for a fish that made no
   difference to anybody and went straight back in the sea. It was 41% of all the time anybody spent out of doors, and two thirds of that
   was the walk. It was taken out, and with it the places to stand (`Mark`), `Act::Fish` and `Doing::Hooked`. The larders that every house
   had to keep filled went before it. The only fish that come ashore now are Eskil's, once his boat is mended (`boats.rs`).
   Without a rover about (`outings.rs`) grown-ups have little to come out for by day.
   Check with `cargo test -p tango_core -- supper:: company::`.
+- [`feast.rs`](../crates/tango_core/src/feast.rs) is supper out of doors. On a dry evening the house with fish in that is nearest a finished
+  table, within `OUT` of it, takes the pot out there instead of having people in (`lay_the_table`). The pot (`ItemKind::Cookpot`) is an ordinary
+  loose thing: it weighs what is in it, stands on the timbers by itself, and can be knocked off, driven away with or tipped out. Somebody
+  fetches it back while there is any left. `Feast::stage` is how far it has got. A pot on the table is the best reason to go and sit there (`sitting.rs`).
+  Whoever has a seat has up to `SECONDS` bowls, and [`people/sup.rs`](../crates/tango_core/src/people/sup.rs) has the one they are on: over to the pot,
+  a spoon at a time, and the last of it drunk off. `people_view/bowl.rs` draws the bowl and the spoon, sized to the eater, and `things/kinds/cookpot.rs` the pot.
+  Everybody who ate has had a word with the rest, as if they had been round. There is one pot, so one house at a time, and only as many
+  eat as the table has seats. A bowl is never a loose thing: it goes when its owner is knocked over. None of it makes a sound.
+  Check with `cargo test -p tango_core -- feast:: sup::`.
 - [`fishing.rs`](../crates/tango_core/src/fishing.rs) is the rod, for whoever is out in a boat: one `Rod` on a `Resident`, its `Stage`, and
   where the fish at the end of it is. Its bend and the line are worked out from the pull, and `holds_rod` is where the hands go.
   They bite best at dawn, at dusk and on a rising tide (`biting`), and not with a rover paddling about
@@ -487,7 +496,7 @@ before editing generated registrations.
   (`World::set_made`). Once it is finished, who comes to it is up to `sitting.rs`. Pieces lie in `island/stock/timbers.rs`.
   Check with `cargo test -p tango_core makings::`.
   The household only takes a timber out of Chompy's mouth once it is
-  put down; nobody eats or leaves anything on the table; the hammer has no sound.
+  put down; supper is the only thing anybody brings to the table (`feast.rs`); the hammer has no sound.
 - [`siding.rs`](../crates/tango_core/src/siding.rs) has the boards on the houses. `Siding::bays` is worked out from
   the houses: every place a board can come off, clear of the door, the landing and the windows. Stone and sheet walls have none.
   A rover or trailer that hits one hard enough (`HOLDS`), or a wind over `BLOWS`, has a board off with

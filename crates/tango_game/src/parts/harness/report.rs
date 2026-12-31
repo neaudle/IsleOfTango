@@ -216,6 +216,11 @@ fn supper(play: &Play) -> Value {
             "house": game.house_name(house), "kg": pot.kg, "seats": pot.seats(),
             "guests": game.guests(house).map(|i| game.people[i].name).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
+        "outside": game.supper.feast.as_ref().map(|f| json!({
+            "house": game.house_name(f.house), "stage": format!("{:?}", f.stage), "bowls": f.bowls, "pot": game.items[f.item].pos.to_array(),
+            "cook": game.people[f.cook].name, "had": f.had.iter().map(|(&i, h)| (game.people[i].name, h.0)).collect::<Vec<_>>(),
+            "eating": game.people.iter().filter(|p| p.supping().is_some()).map(|p| p.name).collect::<Vec<_>>(),
+        })),
         "rods": rods.map(|(p, r)| json!({
             "name": p.name, "at": [p.pos.x, p.pos.z], "door": [p.door.x, p.door.y], "stage": format!("{:?}", r.stage), "seconds": r.t,
             "float": r.end.to_array(), "bend": r.bend, "kg": r.kg,

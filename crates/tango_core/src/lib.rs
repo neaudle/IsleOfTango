@@ -15,6 +15,7 @@ pub mod cargo;
 pub mod chase;
 pub mod chompy;
 mod errand;
+pub mod feast;
 pub mod fires;
 pub mod fishing;
 pub mod fling;

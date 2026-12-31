@@ -202,7 +202,14 @@ fn skull(b: &Build) -> f32 {
     0.08 * b.height
 }
 
-fn coat(c: &Cast, b: &Build, p: Vec3, n: Vec3) -> Rgb {
+/// Where a spoon goes in, m from the middle of a head: well along the muzzle, between the lips.
+pub fn lips(b: &Build, young: bool) -> Vec3 {
+    let c = Cast::new(b, young);
+    let z = -0.5 - c.long * 0.88;
+    Vec3::new(0.0, c.lips(z) - 0.05, z) * skull(b)
+}
+
+fn coat(c: &Cast,b: &Build, p: Vec3, n: Vec3) -> Rgb {
     let (fur, pale, mark) = (hex(b.fur), hex(b.pale), hex(b.face.mark));
     let x = p.x.abs();
     let (tip, muzzle) = (c.tip(), ((-0.5 - p.z) / c.long).clamp(0.0, 1.0));
@@ -712,6 +719,10 @@ fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &
         }
         if mood == Mood::Delighted && let Some(laugh) = crate::people_view::laugh(p) {
             want.jaw = laugh.jaw;
+        }
+        // Open for the spoon on its way in, and shut on it.
+        if let Some(sup) = p.supping() {
+            want.jaw = want.jaw.max(0.55 * ((sup.spoon - 0.45) / 0.4).clamp(0.0, 1.0)).max(0.3 * sup.tip);
         }
         let now = if frozen && head.sent.is_none() { want } else { head.now.towards(want, if frozen { 0.0 } else { dt }) };
         let (t, who) = (puppet.clock, puppet.who);

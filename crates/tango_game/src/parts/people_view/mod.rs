@@ -10,6 +10,7 @@
 //! has the last word: it is what makes that pose somebody with weight.
 
 mod bodies;
+mod bowl;
 mod figures;
 mod fur;
 mod gait;
@@ -85,6 +86,10 @@ pub enum Bone {
     Ruff(usize),
     /// In the right hand while there is something to nail up (see `load`).
     Hammer,
+    /// In the left hand and the right while there is something to eat, and what is in the first (see `bowl`).
+    Bowl,
+    Broth,
+    Spoon,
 }
 
 /// How big the head is drawn for the body: a child's is most of them.
@@ -96,7 +101,7 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<Made>()
         .add_systems(Startup, arrive)
         .add_systems(Update, (arrive, sync).chain().in_set(crate::Stage::Show))
-        .add_systems(Update, (figures::tend, load::hammers).in_set(crate::Stage::Surroundings));
+        .add_systems(Update, (figures::tend, load::hammers, bowl::lay).in_set(crate::Stage::Surroundings));
 }
 
 /// How many people there are figures of, and what those have in common.
@@ -367,10 +372,16 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, says: &Says, out: &mut 
     let look = level * Quat::from_rotation_y(-head.x - shake) * Quat::from_rotation_x(head.y);
     out.push((Bone::Head, Transform::from_translation(skull).with_rotation(look).with_scale(Vec3::splat(head_scale(p.young)))));
 
+    let sup = p.supping();
+    let mouth = skull + look * (crate::faces::lips(b, p.young) * head_scale(p.young));
     for (n, s) in [-1i8, 1].into_iter().enumerate() {
         let sf = s as f32;
         let shoulder = chest + torso * Vec3::new(sf * 0.11 * h * k, -0.025 * h, 0.0);
-        let want = local(body.hands()[n]);
+        // The core has no idea how long anybody's nose is.
+        let want = match sup {
+            Some(sup) => bowl::to_mouth(&sup, s, h, mouth, local(body.hands()[n])),
+            None => local(body.hands()[n]),
+        };
         // Fingers spread in the air, flat on whatever stops them.
         let low = !upright && want.y < 0.07 * h;
         let ahead = torso * Vec3::new(sf * 0.5, 0.0, -1.0);
@@ -382,10 +393,16 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, says: &Says, out: &mut 
         } else if p.doing == Doing::Boating && !(s > 0 && p.wave > 0.0) {
             // Over the handle from above, and round it.
             (want, Grip::new(torso * Vec3::new(0.0, -1.0, -0.4), 1.2))
+        } else if sup.is_some() && !(s > 0 && p.wave > 0.0) {
+            // A bowl sits on the fingers, and a spoon in a fist.
+            (want, if s < 0 { Grip::new(Vec3::new(0.25, 1.0, 0.0), 0.6) } else { Grip::new(Vec3::new(-1.0, 0.25, 0.0), 1.25) })
         } else {
             (want, Grip::new(torso * Vec3::NEG_Z, if p.carrying.is_some() { 0.3 } else { 0.0 }))
         };
         arm(&rest, h, torso, shoulder, want, torso * Vec3::new(sf * 0.6, -0.3, 0.7), grip, s, out);
+    }
+    if let Some(sup) = sup {
+        bowl::held(&sup, &rest, h, mouth, out);
     }
 }
 
@@ -949,7 +966,11 @@ pub fn sync(
         // The head turns to what they are watching, as far as a neck goes;
         // otherwise it follows the work down.
         let rest = Vec2::new(0.0, -0.45 * now.crouch);
+        let sup = p.supping();
         let want = match p.gaze {
+            // Nobody finds their own mouth looking at the neighbours.
+            _ if let Some(s) = sup.filter(|s| s.spoon.max(s.tip).max(s.over) > 0.02) => Vec2::new(0.0, 0.3 * s.tip - 0.12 * s.spoon - 0.3 * s.over),
+            None if sup.is_some() => Vec2::new(0.0, -0.32),
             // From however their neck has ended up.
             Some(at) if let Some(body) = &p.body.or_else(|| p.sat(0.0)) => {
                 let d = head_frame(p, body).inverse() * (to_local * (at - body.head()));

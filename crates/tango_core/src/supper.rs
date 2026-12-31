@@ -10,9 +10,12 @@
 //! most to say to come over at dusk, as many as there is fish for, and go home to bed. Under one
 //! roof they hear all there is to hear (`people::news`), and know one another better afterwards.
 //! Nobody goes short without: a house that has had no fish has its supper by itself.
+//!
+//! With a table to have it at near by, they take it out there instead (`feast.rs`).
 
 use crate::cargo::{ADRIFT, ItemKind};
 use crate::errand::{Errand, Errands};
+use crate::feast::Feast;
 use crate::game::Game;
 use crate::homes;
 use crate::island::moor::same_shore;
@@ -46,12 +49,15 @@ const LOOK: f32 = 2.0;
 pub struct Pot {
     pub kg: f32,
     /// It is on the table. What comes in after that is for tomorrow.
-    served: bool,
+    pub(crate) served: bool,
+    /// The rover had something to do with it.
+    #[serde(default)]
+    pub(crate) brought: bool,
 }
 
 impl Pot {
     pub fn of(kg: f32) -> Pot {
-        Pot { kg, served: false }
+        Pot { kg, ..Pot::default() }
     }
 
     /// How many there is enough for, besides whoever lives there.
@@ -90,6 +96,8 @@ pub struct Supper {
     pub(crate) errands: Errands,
     /// Which houses have fish in.
     pub pots: BTreeMap<usize, Pot>,
+    /// The one that is eaten out of doors, if any is.
+    pub feast: Option<Feast>,
     look: f32,
     #[serde(skip)]
     pub kitchens: Arc<Vec<Kitchen>>,
@@ -118,7 +126,7 @@ impl Supper {
     }
 
     pub fn busy(&self, who: usize) -> bool {
-        self.errands.busy(who)
+        self.errands.busy(who) || self.feast.as_ref().is_some_and(|f| f.busy(who))
     }
 
     /// Home with it, on their own two feet.
@@ -135,16 +143,26 @@ impl Game {
         let kitchens = self.supper.kitchens.clone();
         self.take_in(&kitchens);
         self.meet_fish(&kitchens, dt);
-        self.chores.extend(self.supper.errands.all.iter().map(Errand::chore));
+        self.step_feast(!(DUSK.start..LATE).contains(&minute), dt);
         self.supper.look -= dt;
         if self.supper.look <= 0.0 {
             self.supper.look = LOOK;
             if (DUSK.start..LATE).contains(&minute) {
+                if DUSK.contains(&minute) && self.supper.feast.is_none() {
+                    self.lay_the_table();
+                }
                 self.have_round(minute);
             } else {
                 self.clear_the_table();
             }
         }
+        self.chores.extend(self.supper.errands.all.iter().map(Errand::chore));
+        self.chores.extend(self.supper.feast.iter().flat_map(Feast::chores));
+    }
+
+    /// This house has its supper out at a table.
+    pub fn eats_out(&self, house: usize) -> bool {
+        self.supper.feast.as_ref().is_some_and(|f| f.house == house)
     }
 
     /// Whether somebody is round at a neighbour's for supper, or on their way. Staying over the
@@ -176,7 +194,7 @@ impl Game {
         }
         let kitchens = self.supper.kitchens.clone();
         let step = |house: usize| kitchens.iter().find(|k| k.house == house).map(|k| k.door);
-        for (&house, pot) in &self.supper.pots {
+        for (&house, pot) in self.supper.pots.iter().filter(|(house, _)| !self.eats_out(**house)) {
             let (Some(hosts), Some(door)) = (lives.get(&house), step(house)) else { continue };
             // Somebody has to be in to open the door.
             let free = pot.seats().saturating_sub(self.guests(house).count());
@@ -208,7 +226,7 @@ impl Game {
     /// It is late: everybody who came goes home, better friends than they were.
     fn clear_the_table(&mut self) {
         let clock = self.clock;
-        let done: Vec<usize> = self.supper.pots.iter().filter(|(_, pot)| pot.served).map(|(&house, _)| house).collect();
+        let done: Vec<usize> = self.supper.pots.iter().filter(|(house, pot)| pot.served && !self.eats_out(**house)).map(|(&house, _)| house).collect();
         for house in done {
             self.supper.pots.remove(&house);
             let sat: Vec<usize> = (0..self.people.len()).filter(|&i| self.people[i].house == Some(house) && self.people[i].doing == Doing::Indoors).collect();
@@ -249,10 +267,12 @@ impl Game {
         let Some((k, who, item)) = self.supper.errands.all.iter().find_map(home) else { return };
         self.supper.errands.all.retain(|e| e.item != item);
         self.people[who].hand_over();
+        let brought = self.items[item].brought;
         self.taken_in(item, kitchens[k].house, Hand::Person(who));
         let pot = self.supper.pots.entry(kitchens[k].house).or_default();
         // Late in the evening it keeps until the next.
         pot.kg += self.items[item].mass;
+        pot.brought |= brought;
         self.eaten(item);
     }
 

@@ -112,7 +112,8 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         let top = plan.pieces[0].top.y;
         let mut bag = Bag::default();
         // Lupins out of the ditch, in a jar.
-        let jar = Vec3::new(-0.06, top, 0.05);
+        // The middle is for the pot (`feast.rs`), and so is the way to it from either end.
+        let jar = Vec3::new(-0.27, top, 0.27);
         upright(&mut bag, &glass, 0.042, 0.11, jar + Vec3::Y * 0.055);
         upright(&mut bag, &iron, 0.035, 0.008, jar + Vec3::Y * 0.113);
         for k in 0..6 {
@@ -127,7 +128,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
             }
         }
         // And a lantern, for whoever is still there at dusk.
-        let lamp = Vec3::new(0.16, top, -0.03);
+        let lamp = Vec3::new(0.27, top, -0.27);
         upright(&mut bag, &iron, 0.052, 0.02, lamp + Vec3::Y * 0.01);
         upright(&mut bag, &iron, 0.05, 0.016, lamp + Vec3::Y * 0.158);
         upright(&mut bag, &iron, 0.028, 0.03, lamp + Vec3::Y * 0.178);

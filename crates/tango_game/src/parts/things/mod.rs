@@ -16,7 +16,10 @@
 
 use crate::scene::{paint, part, srgb};
 use crate::rest::Settle;
+use bevy::asset::RenderAssetUsages;
+use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+use std::f32::consts::TAU;
 use tango_core::cargo::ItemKind;
 
 /// One loose thing, by its place in the game's list.
@@ -40,6 +43,28 @@ pub trait Drawn {
 
 fn block(x: f32, y: f32, z: f32) -> Mesh {
     Mesh::from(Cuboid::new(x, y, z))
+}
+
+/// Turned on a wheel: `(out, up)` from the middle of the bottom, round and back.
+pub(crate) fn turned(line: &[(f32, f32)], about: u32) -> Mesh {
+    let (mut at, mut order) = (Vec::new(), Vec::new());
+    for &(r, y) in line {
+        at.extend((0..about).map(|k| {
+            let a = k as f32 * TAU / about as f32;
+            [r * a.cos(), y, r * a.sin()]
+        }));
+    }
+    for i in 1..line.len() as u32 {
+        for k in 0..about {
+            let next = (k + 1) % about;
+            let [a, b, c, d] = [(i - 1) * about + k, (i - 1) * about + next, i * about + k, i * about + next];
+            order.extend([a, c, b, b, c, d]);
+        }
+    }
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, at)
+        .with_inserted_indices(Indices::U32(order))
+        .with_computed_smooth_normals()
 }
 
 /// A kind nobody has drawn yet: bare board the size of the real thing.

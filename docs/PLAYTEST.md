@@ -231,6 +231,10 @@ commands below are shown in individual code spans.
 - `supper NAME KG` has that much fish in where NAME lives and the rover outside, on a dry evening just before anybody sets off to it.
   `cam chase` and ten seconds has them coming down the road, `look Red Steps` (the house) says who, and `supper late` is a few minutes
   before they go home. The `supper` report has every pot and its guests.
+- For supper outdoors, send `making`, `supper Marit 6`, `at 2549 2506 320` and `cam chase` in order.
+  Observe at MAX until `outside` in the `supper` report shows Marit eating. It lists the diners and remaining servings.
+  Try `watch Marit 2.7 -40` to see the bowl and spoon. Then `watch off`, `bring cookpot` and `keys CLICK 0.2 SPACE 3`
+  put the pot within reach and have Chompy lift it. Use `glance 0 600` and `keys CLICK 0.15 SPACE 2` to set it on the flatbed.
 - `fish here KG` lays a fish of that size by the rover's nose. By a door, whoever lives there comes out for it.
   `fish Eskil` has something take his bait, once he is out in the boat with the float in the water (`boat go`).
   The `supper` report has how well they are biting and how he is getting on with the rod.

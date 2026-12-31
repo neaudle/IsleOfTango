@@ -100,6 +100,8 @@ impl Game {
             // Any door will do, and theirs is a door.
             ItemKind::Fish => Some(ground(p.door) + Vec3::Y),
             ItemKind::Umbrella => depot,
+            // Back on the table with it.
+            ItemKind::Cookpot => self.supper.feast.as_ref().map(|f| ground(f.at) + Vec3::Y).filter(local),
             kind if kind.is_hat() => return (Sense::Funny, p.pos),
             _ => None,
         };

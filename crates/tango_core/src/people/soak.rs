@@ -46,6 +46,7 @@ pub(super) fn step(p: &mut Resident, dt: f32) -> f32 {
         p.doing = Doing::Walking;
         return 0.0;
     }
+    sup::step(p, stays, dt);
     p.turn(was.face, dt);
     // Well on to it, with the edge of a bench behind their knees.
     let edge = if was.act == Act::Soak { 0.0 } else { 0.1 };
@@ -83,12 +84,29 @@ impl Resident {
 
         let hips = self.pos + up * (rim + 0.085 * h);
         let sway = 0.02 * (t * 0.5).sin();
-        let spine = (up + ahead * (if back { -0.2 } else { 0.17 } + sway + laugh)).normalize();
+        // Right over the table for the pot, and a little way down to meet the spoon.
+        let sup = self.supping();
+        let leans = sup.map_or(0.0, |s| 0.42 * s.over + 0.07 * s.spoon - 0.24 * s.tip);
+        let spine = (up + ahead * (if back { -0.2 } else { 0.17 } + sway + laugh + leans)).normalize();
         let chest = hips + spine * SPINE * h;
         let head = chest + (spine + up).normalize() * NECK * h;
         let telling = self.talk.is_some_and(|t| t.speaking()) && !self.miffed();
+        // The top of the table, if there is one.
+        let board = self.pos.y + rim + crate::island::plans::TABLE - crate::island::SEAT;
         let hand = |side: f32| {
-            if self.wave > 0.0 && side > 0.0 {
+            if let Some(s) = sup.filter(|_| side < 0.0 || self.wave <= 0.0) {
+                // The bowl in the left hand, held up off the table, and the spoon in the right.
+                let mouth = head + (ahead * 0.13 - up * 0.045) * h;
+                let bowl = (hips + (ahead * 0.235 - right * 0.035) * h).with_y(board + 0.05 * h).lerp(mouth - (up * 0.05 + ahead * 0.01) * h, s.tip);
+                let own = if side < 0.0 {
+                    bowl
+                } else {
+                    let dips = bowl + (right * 0.075 + up * 0.05) * h;
+                    dips.lerp(mouth + (right * 0.07 + ahead * 0.03) * h, s.spoon).lerp(bowl + right * 0.09 * h, s.tip)
+                };
+                let rim = s.pot + up * 0.1 - (s.pot - chest).with_y(0.0).normalize_or_zero() * 0.1;
+                own.lerp(rim + right * side * 0.08, s.over)
+            } else if self.wave > 0.0 && side > 0.0 {
                 let swing = (t * 10.0).sin() * 0.07;
                 chest + (right * (0.2 + swing) + up * 0.24 + ahead * 0.1) * h
             } else if telling {
@@ -99,7 +117,7 @@ impl Resident {
             } else if table {
                 // Forearms on the top of it.
                 let on = hips + (right * side * 0.13 * k + ahead * 0.23) * h;
-                on.with_y(self.pos.y + rim + crate::island::plans::TABLE - crate::island::SEAT + 0.03)
+                on.with_y(board + 0.03)
             } else {
                 // Paws on their knees.
                 hips + (right * side * 0.09 * k + ahead * 0.17 + up * 0.05) * h

@@ -38,6 +38,7 @@ mod pace;
 mod room;
 mod row;
 mod soak;
+pub mod sup;
 pub(crate) mod thanks;
 pub(crate) mod trailer;
 mod way;
@@ -253,6 +254,9 @@ pub struct Resident {
     /// The top of what they mean to sit on (see `sitting`).
     #[serde(default)]
     pub(crate) perch: Option<Vec3>,
+    /// What they are eating (see `sup`).
+    #[serde(default)]
+    pub bowl: Option<sup::Bowl>,
     /// What they go on with if they keep their feet.
     after: Option<Doing>,
     /// Who they are having a word with, if anybody (see `company`).
@@ -330,6 +334,7 @@ impl Resident {
             body: None,
             plea: None,
             perch: None,
+            bowl: None,
             after: None,
             talk: None,
             spoke: Vec::new(),
@@ -444,6 +449,7 @@ pub fn settle(people: &mut [Resident], world: &World) {
         p.game = None;
         p.talk = None;
         p.plea = None;
+        p.bowl = None;
         p.crouch = 0.0;
         p.rod = None;
     }

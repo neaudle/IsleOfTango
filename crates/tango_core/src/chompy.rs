@@ -191,6 +191,13 @@ pub fn grip_on(arm: &Arm, rover: &Rover, item: &Item) -> Vec3 {
             return grip;
         }
     }
+    if item.kind == cargo::ItemKind::Cookpot {
+        // Over the lip of it, and not through the side.
+        let lip = item.pos + item.rot * Vec3::Y * 0.08;
+        if arm.solve(rover, lip).is_some() {
+            return lip;
+        }
+    }
     item.pos
 }
 
@@ -435,7 +442,12 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
         _ => in_the_way(world, rover, items, held),
     };
     let load = held.and_then(|i| items.get(i));
-    let half = load.map_or(0.0, |it| it.half.y);
+    // A pot hangs from its lip, and the rest of it is further down.
+    let slung = match (load, arm.held) {
+        (Some(it), Some(held)) if it.kind == cargo::ItemKind::Cookpot => held.anchor[1].max(0.0),
+        _ => 0.0,
+    };
+    let half = load.map_or(0.0, |it| it.half.y) + slung;
     // Over the rails, and whatever else is on the rack.
     let lid = rover.spec.body_offset.y + rover.spec.body_half.y;
     let stacked = items
@@ -578,11 +590,11 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
                 does = Does::Open;
             }
         }
-        Task::Lay(at) => match arm.solve(rover, at).and_then(|(swing, ..)| {
+        Task::Lay(at) => match arm.solve(rover, at + Vec3::Y * slung).and_then(|(swing, ..)| {
             let wrist = square(arm, items, swing);
             // What it sets down off the rover may have sides to be lifted over.
             let own = rover.spec.over_lid(rover.rot.inverse() * (at - rover.pos));
-            head_for(arm, rover, at, wrist, clear, if own { 0.08 } else { 0.2 })
+            head_for(arm, rover, at + Vec3::Y * slung, wrist, clear, if own { 0.08 } else { 0.2 })
         }) {
             Some(true) => does = Does::Open,
             Some(false) if since < patience => {}
