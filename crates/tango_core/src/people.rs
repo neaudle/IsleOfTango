@@ -77,7 +77,7 @@ pub enum Act {
     Knock,
     /// On the step or the path below it, for a word with whoever is on the other.
     Call,
-    /// Sat round the hot bath with their feet in (see `soak`).
+    /// Sat round the hot bath with their feet in (see `sitting`).
     Soak,
     /// Beside the swing or in front of it, waiting for a go (see `swing`).
     Swing,
@@ -90,8 +90,10 @@ pub enum Act {
     View,
     /// Down beside it, putting a stone with the others.
     Stone,
-    /// Sat at a table out of doors, for the company (see `makings`).
+    /// Sat at a table out of doors, for the company (see `sitting`).
     Table,
+    /// Sat on a bench they were passing, or beside somebody who was.
+    Bench,
 }
 
 /// A place to stand, which way to face there and what to do.
@@ -276,7 +278,7 @@ pub struct Resident {
     /// What they would like the rover to fetch, while they are out asking it.
     #[serde(default)]
     pub plea: Option<ask::Plea>,
-    /// The top of the bench they mean to sit on (see `outings`).
+    /// The top of what they mean to sit on (see `sitting`).
     #[serde(default)]
     pub(crate) perch: Option<Vec3>,
     /// What they go on with if they keep their feet.

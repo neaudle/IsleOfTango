@@ -19,6 +19,7 @@
 use crate::errand::idle;
 use crate::game::Game;
 use crate::island::moor::same_shore;
+use crate::island::saltgrass::SEATS;
 use crate::people::news::Deed;
 use crate::people::{Act, Doing, Spot, heading_to};
 use crate::trailer::Trailer;
@@ -83,7 +84,7 @@ impl View {
         }
         let way = bench.dir_to_world(Vec3::Z).xz();
         let fits = |p: Vec2| crate::people::has_room(world, p, 0.36);
-        let stand = [0.68, 0.8, 0.95].into_iter().map(|out| at + way * out).find(|&p| fits(p))?;
+        let [stand] = crate::sitting::before(world, bench, [0.0])?;
         // Off the end of it. The stones go on the side that looks out, so that nobody has to step
         // over them to get back to the road.
         let mut ends = [0.75, 1.05].into_iter().flat_map(|out| [1.0, -1.0].map(|side| at + way.perp() * side * (bench.half.x + out)));
@@ -101,7 +102,7 @@ impl View {
     }
 }
 
-/// Every bench there is a dry road to from the village.
+/// Every bench there is a dry road to from the village. Those in it are for stopping at on the way by.
 pub(crate) fn survey(world: &World) -> Vec<View> {
     let from = crate::island::START;
     let reached = |v: &View| {
@@ -109,7 +110,7 @@ pub(crate) fn survey(world: &World) -> Vec<View> {
         let close = way.last().is_some_and(|end| end.distance(v.stand) < ROADSIDE);
         close && way.iter().step_by(3).all(|p| world.dry(p.x, p.y))
     };
-    let benches = world.obstacles.iter().filter(|o| o.look == Look::Bench);
+    let benches = world.obstacles.iter().filter(|o| o.look == Look::Bench && !SEATS.iter().any(|s| s.0 == o.centre.xz()));
     benches.filter_map(|b| View::of(world, b)).filter(reached).collect()
 }
 
@@ -201,7 +202,7 @@ impl Game {
     /// have always wondered about.
     pub fn would_see(&self, who: usize) -> Option<View> {
         let p = &self.people[who];
-        let new = |v: &&View| AWAY.contains(&v.stand.distance(p.door)) && same_shore(v.stand, p.door) && !self.outings.been(who, v.seat.xz());
+        let new = |v: &&View| AWAY.contains(&v.stand.distance(p.door)) && same_shore(v.stand, p.door) && !self.outings.been(who, v.seat.xz()) && !self.sitting.taken(v.seat.xz());
         let mut heard: Vec<_> = p.news.iter().filter(|n| n.deed == Deed::Viewed && n.who != who).collect();
         heard.sort_by(|a, b| b.when.total_cmp(&a.when));
         let told = heard.into_iter().find_map(|n| self.world.views().iter().filter(new).find(|v| v.stand.distance(n.at.xz()) < 6.0));

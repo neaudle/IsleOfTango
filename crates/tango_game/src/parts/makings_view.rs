@@ -11,6 +11,7 @@ use bevy::prelude::*;
 use std::f32::consts::TAU;
 use tango_core::game::sun_height;
 use tango_core::island::plans::{PLANS, Plan};
+use tango_core::sitting::Kind;
 
 const POLE: u32 = 0x9b8a6c;
 const BARK: u32 = 0x5a4a3b;
@@ -171,7 +172,7 @@ fn light(play: Res<crate::Play>, mut lamps: Query<(&mut Lantern, &mut PointLight
     let game = &play.game;
     let dark = sun_height(game.minute_of_day()) - game.sky.gloom() < DUSK;
     for (mut lamp, mut light) in &mut lamps {
-        let lit = dark && game.makings.all.get(lamp.0).is_some_and(|m| m.done() && m.in_use());
+        let lit = dark && game.sitting.find(Kind::Table(lamp.0)).is_some_and(|n| game.sitting.places[n].in_use());
         if lit == lamp.2 {
             continue;
         }

@@ -187,12 +187,11 @@ fn sync(play: Res<crate::Play>, paint: Res<Paint>, air: Res<Air>, river: Option<
 fn source(game: &Game, k: usize) -> (Vec3, f32) {
     let (v, world) = (&VENTS[k], &game.world);
     let on = |at: Vec2, y: f32| Vec3::new(at.x, y + v.over, at.y);
-    let bath = &game.simmer;
+    let flume = simmer::Flume::of(world);
     match k.checked_sub(BATHS) {
         None => (on(v.at, world.water_level(v.at.x, v.at.y)), 1.0),
-        Some(0) => (on(v.at, world.height(v.at.x, v.at.y)), if bath.flume.is_some() { 1.0 } else { 0.0 }),
-        Some(1) => (on(v.at, world.height(v.at.x, v.at.y)), if bath.flume.is_some() { 1.0 } else { 0.0 }),
-        Some(_) => match bath.flume {
+        Some(0 | 1) => (on(v.at, world.height(v.at.x, v.at.y)), if flume.is_some() { 1.0 } else { 0.0 }),
+        Some(_) => match flume {
             Some(f) => (crate::simmer_view::lands(world, &f) + Vec3::Y * v.over, 1.0),
             None => (on(v.at, 0.0), 0.0),
         },

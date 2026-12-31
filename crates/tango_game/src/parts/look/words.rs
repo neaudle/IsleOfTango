@@ -242,12 +242,21 @@ pub fn about(game: &Game, who: usize) -> String {
         Some(Act::Pace) => "Pacing out how far you flew.".into(),
         Some(Act::Plant) => "Marking where you came down.".into(),
         Some(Act::View) => "Taking it all in.".into(),
-        Some(Act::Table) if p.act().is_some() => match game.makings.all.iter().flat_map(|m| &m.sitters).filter(|s| s.since.is_some()).count() {
+        Some(Act::Table) if p.act().is_some() => match game.sitting.of(who).map_or(0, |place| place.sat().count()) {
             0 | 1 => "Sitting at the table, to see who comes.",
             _ => "Sitting at the table with the neighbours.",
         }
         .into(),
         Some(Act::Table) => "Off to sit at the table.".into(),
+        Some(Act::Bench) => {
+            let other = game.sitting.of(who).and_then(|place| place.sat().find(|&k| k != who)).map(|k| game.people[k].name);
+            match (other, p.act().is_some()) {
+                (Some(name), true) => format!("Sitting with {name}."),
+                (Some(name), false) => format!("Going over to sit with {name}."),
+                (None, true) => "Taking the weight off.".into(),
+                (None, false) => "Stopping for a sit down.".into(),
+            }
+        }
         _ if !p.outdoors() => "Indoors.".into(),
         _ if p.sheltering => "Getting in out of the rain.".into(),
         _ if p.bound_for().is_some_and(|(_, act)| act.is_none()) => "On the way home.".into(),

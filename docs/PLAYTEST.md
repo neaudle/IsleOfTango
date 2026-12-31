@@ -51,8 +51,8 @@ at different speeds.
 mended to begin with, and a whole trip takes about nine minutes of play.
 `crossing DAYS HOUR` has the engine on it already, and prints each time somebody goes over the sound, stays or comes home, and at the end
 who knows of something on the other island. The weather is fair unless `weather` comes after that.
-`makings [HOUR] [PIECES] [HOURS]` prints how the long table gets on from that hour with so many pieces on already, who comes to sit
-at it, and at the end how many hours a day it had 0 to 4 people. A few hours a day with somebody there is usual, and none in rain.
+`sitting [HOUR] [HOURS] [PIECES]` prints who sits down where from that hour, how tired they were and when they get up: at the bath, on the
+benches, and at the long table with so many pieces on already (5 finishes it). At the end it has how long each had somebody there, and company.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
 surface, and finds the steepest slope it climbs there. `feel bends` is how soon the nose comes round, how wide it runs, how fast it swaps
 locks and what letting the pedal up does. `feel road NAME [CRUISE]` drives one road both ways and says how fast it
@@ -223,12 +223,15 @@ commands below are shown in individual code spans.
   To push, `at 2549 2415.1 180` and `keys CLICK 0.2` as it turns to go away. The `swing` report has how far out it is, who is on it,
   behind it or waiting, who has been and who has heard of it.
 - `soak NAME` puts somebody beside the bath at the Simmer, on their way in. `at 2714 2303.5 60`, `soak Sanna`, `watch Sanna` shows
-  somebody getting in. The `simmer` report has who is there, who has been and who has heard of it. Two `keys T 5` in a row
-  get to the evening; one long hold can run past the time a tool allows.
+  somebody getting in. Two `keys T 5` in a row get to the evening; one long hold can run past the time a tool allows.
+  The `sitting` report has the bath, the table and any bench in use: who is there or on the way, how tired they are, who has been and who knows of it.
+- `bench NAME...` has the first of them sit down on the bench nearest the rover, and the next come to join them. `bench` alone says where
+  it is. `at 2570 2407 260`, `bench Greta Odde`, `strip Greta 16 4 200` is sitting down, and `strip Odde 40 5 160` a little later is
+  company arriving, with Greta already moved along.
 - `making [PIECES] [NAME...]` puts that many timbers on the long table by the Quay, all five unless told, and sits everybody named at
   it once it is whole. `making Odde Greta Toma`, `strip Odde 30 3.6 60` is company; anybody with something else on is refused. To see it built, by day: `at 2550 2505 330`, `trailer empty`, `cam chase`,
   `bring timber-b`, `strip rover 40 3.4 60 keys CLICK 0.2` is Chompy taking a timber, and Marit walks over for the one lying there.
-  The `makings` report has which pieces are on, who is sitting, who has been and who knows of it.
+  The `makings` report has which pieces are on, and the `sitting` report who is at it.
 - `boat [BOARDS [PAINT]]` puts that many boards (0 to 3) and that much paint (0 to 1) on Eskil's boat. `boat go` mends it and
   sends Eskil out in it. After `weather fair` and `boat go`, observe for about 13 s at `MAX` and then `strip Eskil 18 4 50` is the rowing.
   `boat sound` has it mended and out once already, and wanting its engine. After that `outside Eskil` has

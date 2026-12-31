@@ -20,8 +20,9 @@ const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false };
 
 fn fair() -> Game {
     let mut game = new_game();
-    // Nobody is away at the swing or the bath.
-    (game.swing.hung, game.simmer.flume) = (None, None);
+    // Nobody is away at the swing, or sitting down somewhere.
+    game.swing.hung = None;
+    game.sitting.places.iter_mut().for_each(|p| p.seats.clear());
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game
 }

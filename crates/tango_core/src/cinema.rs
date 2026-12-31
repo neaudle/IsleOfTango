@@ -101,8 +101,8 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 // All this way, and a stone to show for it.
                 Act::View => 0.86,
                 Act::Stone => 0.88,
-                // Better with somebody across from them.
-                Act::Table => if p.talk.is_some() { 0.82 } else { 0.58 },
+                // Better with somebody next to them.
+                Act::Table | Act::Bench => if p.talk.is_some() { 0.82 } else { 0.58 },
             }
         }
         Doing::Fetching => {
@@ -263,8 +263,8 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             Doing::At(Act::Soak) => h * 1.5,
             // And some of what they have come to look at.
             Doing::At(Act::View) => h * 1.8,
-            // Whoever is across the table as well.
-            Doing::At(Act::Table) => h * 1.6,
+            // Whoever is there with them as well.
+            Doing::At(Act::Table | Act::Bench) => h * 1.6,
             _ => h,
         },
         with,

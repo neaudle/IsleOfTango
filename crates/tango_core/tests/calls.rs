@@ -20,12 +20,18 @@ fn morning() -> Game {
     let mut game = new_game();
     game.place_rover(Vec2::new(2300.0, 2300.0), 0.0);
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
-    // Nobody is away at the swing or the bath.
-    (game.swing.hung, game.simmer.flume) = (None, None);
+    // Nobody is away at the swing, or sitting down somewhere.
+    game.swing.hung = None;
+    no_seats(&mut game);
     game.clock = (3.0 * 24.0 + 11.0) * 3600.0;
     game.gather();
     game.look_up();
     game
+}
+
+/// Nowhere to go and sit down, until the island is opened again.
+fn no_seats(game: &mut Game) {
+    game.sitting.places.iter_mut().for_each(|p| p.seats.clear());
 }
 
 fn until(game: &mut Game, most: f32, what: &str, so: impl Fn(&Game) -> bool) {
@@ -61,6 +67,7 @@ fn a_neighbour_knocks_and_hears_all_about_it_and_both_go_in_again() {
     until(&mut game, 120.0, "at the door", |g| g.calls.by(a).is_some_and(|c| c.stage == Stage::Knocking));
     // Closed and opened again on the doorstep, it goes on.
     let mut game = resume(&snapshot(&game).unwrap()).unwrap();
+    no_seats(&mut game);
     assert!(!game.people[b].outdoors(), "nobody comes out before there is a knock");
     until(&mut game, 20.0, "talking", |g| g.people[a].talk.is_some_and(|t| t.with == b && !t.mine));
     assert!(game.people[a].pos.distance(game.people[b].pos) < 3.1);

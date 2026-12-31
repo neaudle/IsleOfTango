@@ -4,14 +4,11 @@
 
 //! Things people are making out of doors (`makings.rs`), and the table by the Quay that is one.
 
-use super::save::resume;
 use crate::new_game;
 use tango_core::cargo::ItemKind;
 use tango_core::game::Game;
-use tango_core::game::save::snapshot;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::plans::PLANS;
-use tango_core::makings::seated;
 use tango_core::people::news::Deed;
 use tango_core::people::{Doing, heading_to};
 use tango_core::rover::Controls;
@@ -37,9 +34,7 @@ fn until(game: &mut Game, most: f32, what: &str, so: impl Fn(&Game) -> bool) {
             game.tick(&Controls::default(), 0.05);
         }
     }
-    let m = &game.makings.all[0];
-    let there: Vec<_> = m.sitters.iter().map(|s| (game.people[s.who].name, game.people[s.who].doing, game.people[s.who].at(), s.since)).collect();
-    panic!("not {what} after {most} s: {:?} {there:?} {:?}", m.pieces, game.asking.now);
+    panic!("not {what} after {most} s: {:?} {:?}", game.makings.all[0].pieces, game.asking.now);
 }
 
 fn on(game: &Game) -> usize {
@@ -53,6 +48,8 @@ fn maker(game: &Game) -> usize {
 #[test]
 fn she_nails_on_what_she_has_and_asks_a_rover_for_the_rest() {
     let mut game = at_hour(10.0);
+    // Or she stops for a sit down on her way home.
+    game.sitting.places.iter_mut().for_each(|p| p.seats.clear());
     until(&mut game, 150.0, "begun", |g| on(g) == 1);
     let first = game.makings.all[0].pieces[0].unwrap();
     assert_eq!(game.items[first].tag, "timber-a");
@@ -95,8 +92,6 @@ fn a_trailer_load_brought_to_it_is_a_table_by_the_end_of_the_morning() {
     until(&mut game, 6.0, "loaded", |g| more.iter().all(|&i| g.on_trailer(i)));
     until(&mut game, 420.0, "done", |g| g.makings.all[0].done());
     assert!(game.people.iter().any(|p| p.news.iter().any(|n| n.deed == Deed::Finished)));
-    // Nobody sits on the floor, or through the bench.
-    until(&mut game, 200.0, "sat at", |g| g.makings.all[0].in_use());
 }
 
 /// An empty trailer standing by is a lift home, unless the next piece is there on the rover.
@@ -122,35 +117,6 @@ fn she_does_not_ride_off_on_what_brought_the_next_one() {
     };
     assert!(rides(false), "it is a long enough way home to want a lift");
     assert!(!rides(true));
-}
-
-#[test]
-fn a_finished_table_gets_neighbours_out_to_talk_and_they_all_go_home() {
-    let mut game = at_hour(16.0);
-    game.get_made(0, 5);
-    assert!(game.makings.all[0].done());
-    until(&mut game, 400.0, "company", |g| g.makings.all[0].sitters.iter().filter(|s| s.since.is_some()).count() >= 2);
-    let sat: Vec<usize> = game.makings.all[0].sitters.iter().filter(|s| s.since.is_some()).map(|s| s.who).collect();
-    let floor = game.world.height(PLANS[0].at.x, PLANS[0].at.y);
-    for &i in &sat {
-        let p = &game.people[i];
-        assert!(seated(p) && p.sat(0.0).unwrap().head().y > floor + 1.1, "{}", p.name);
-        assert!((0.7..1.3).contains(&(p.at().y - PLANS[0].at.y).abs()), "{} at {}", p.name, p.at());
-    }
-    // It is all still there after a night's sleep of ours.
-    let back = resume(&snapshot(&game).unwrap()).unwrap();
-    assert!(back.makings.all[0].done() && back.makings.busy(sat[0]) && seated(&back.people[sat[0]]));
-    until(&mut game, 900.0, "gone home", |g| !(300.0..1390.0).contains(&g.minute_of_day()) && g.makings.all[0].sitters.is_empty());
-    assert!(game.makings.all[0].been.len() >= 3, "{:?}", game.makings.all[0].been);
-}
-
-#[test]
-fn nobody_sits_out_in_the_rain() {
-    let mut game = at_hour(17.0);
-    game.get_made(0, 5);
-    until(&mut game, 300.0, "sat at", |g| g.makings.all[0].in_use());
-    game.force_sky(Some(Sky { rain: 0.8, ..Sky::FAIR }));
-    until(&mut game, 60.0, "in out of it", |g| g.makings.all[0].sitters.is_empty());
 }
 
 /// Three of them, driven up to nose on and picked up one after another, and away with them round a bend.

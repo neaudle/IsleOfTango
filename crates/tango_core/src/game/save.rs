@@ -104,7 +104,7 @@ macro_rules! checkpoint_fields {
 checkpoint_fields! {
     kickabouts, otters, leaps, tracks, umbrellas, canopy, lit, rover, arm, trailer,
     items, people, clock, atlas, body, chores, works_timer, lamplight, siding,
-    supper, berries, simmer, swing, calls, asking, boats, makings, pasts, weather, sky, carry,
+    supper, berries, sitting, swing, calls, asking, boats, makings, pasts, weather, sky, carry,
     survey_timer, over, bogged,
     outings,
 }
@@ -197,7 +197,7 @@ pub fn reopen_with(data: &str, build: fn(u32) -> World) -> Result<(Game, bool), 
 /// Down to the last bit, provided nothing it refers to is any different.
 fn unchanged(body: &str, addresses: Addresses, game: &mut Game) -> Option<()> {
     let world = &game.world;
-    game.simmer.flume = island::simmer::Flume::of(world);
+    game.sitting.bind(world)?;
     game.swing.hung = island::swing::Hung::of(world);
 
     // Names and tags belong to the island, and numbers go by its lists.

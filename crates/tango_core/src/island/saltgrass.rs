@@ -36,6 +36,14 @@ pub(super) const GREEN: Vec2 = Vec2::new(2600.0, 2503.0);
 /// it a rather particular shape.
 pub(super) const HEAP: Heap = Heap { top: Vec2::new(2649.5, 2512.0), way: Vec2::NEG_X, long: 8.5, half: 1.5, high: 1.6 };
 
+/// Benches for anybody with a hill still to climb, and what they look at: by the swing on the Bay
+/// Road, at the top of Loft Row, and on the touchline.
+pub(crate) const SEATS: [(Vec2, Vec2); 3] = [
+    (Vec2::new(2557.5, 2407.8), Vec2::new(2570.0, 2560.0)),
+    (Vec2::new(2645.0, 2316.0), Vec2::new(2630.0, 2560.0)),
+    (Vec2::new(2594.0, 2494.0), GREEN),
+];
+
 /// The hill the village is built on, from the bed of the bay up to where the
 /// mountain takes over. The shelves are where the streets go.
 pub(super) fn hill() -> Hillside {
