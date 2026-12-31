@@ -8,7 +8,7 @@
 //! middle of is let go, and they are where the hour has them.
 //!
 //! Only what lasts is read, and each piece by itself: one this build cannot make out
-//! is lost, and nothing else with it. Things go by tag, people by name and houses by plot name or
+//! is lost, and nothing else with it. Things go by tag and kind, people by name and houses by plot name or
 //! doorstep. A number out of the save means nothing until it has been
 //! through [`Moves`].
 use super::*;
@@ -31,16 +31,12 @@ pub(crate) struct Moves {
     houses: BTreeMap<usize, usize>,
 }
 
-/// Keep a place even for an illegible record. Later references use the old indices.
-fn remap<'a, 'b>(
-    current: impl Iterator<Item = &'a str>,
-    saved: impl Iterator<Item = Option<Cow<'b, str>>>,
-) -> Vec<Option<usize>> {
+fn index<'a>(current: impl Iterator<Item = &'a str>) -> HashMap<&'a str, usize> {
     let mut index = HashMap::new();
     for (i, key) in current.enumerate() {
         index.entry(key).or_insert(i);
     }
-    saved.map(|key| index.get(key?.as_ref()).copied()).collect()
+    index
 }
 
 impl Moves {
@@ -141,19 +137,15 @@ struct Pulled {
 }
 
 #[derive(Deserialize)]
-struct Tag<'a> {
-    #[serde(borrow)]
-    tag: Cow<'a, str>,
-}
-
-#[derive(Deserialize)]
 struct Name<'a> {
     #[serde(borrow)]
     name: Cow<'a, str>,
 }
 
 #[derive(Deserialize)]
-struct Thing {
+struct Thing<'a> {
+    #[serde(borrow)]
+    tag: Cow<'a, str>,
     kind: ItemKind,
     half: Vec3,
     mass: f32,
@@ -201,10 +193,19 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     // Without the seed there is no saying which island it was.
     let (seed, _, _, marks) = saved.world.read::<(u32, f32, f32, Piece)>().ok_or("no island in this save")?;
     let mut game = Game::in_world(terrain(seed), island::START, island::START_HEADING);
-    let moves = Moves {
-        people: remap(game.people.iter().map(|p| p.name), saved.people.iter().map(|p| p.read::<Name>().map(|n| n.name))),
-        items: remap(game.items.iter().map(|i| i.tag.as_ref()), saved.items.iter().map(|i| i.read::<Tag>().map(|t| t.tag))),
-        houses: addresses.now(&game.world),
+    // Keep every old index, even for illegible records. Resolve cargo once,
+    // before a repair, a sighting or the arm can claim a replacement by tag.
+    let things: Vec<_> = saved.items.into_iter().map(|p| p.read::<Thing>()).collect();
+    let moves = {
+        let names = index(game.people.iter().map(|p| p.name));
+        let tags = index(game.items.iter().map(|i| i.tag.as_ref()));
+        let people = saved.people.iter().map(|p| names.get(p.read::<Name>()?.name.as_ref()).copied()).collect();
+        let items = things.iter().map(|thing| {
+            let thing = thing.as_ref()?;
+            let &i = tags.get(thing.tag.as_ref())?;
+            (thing.kind == game.items[i].kind && thing.pos.is_finite() && thing.rot.is_finite()).then_some(i)
+        }).collect();
+        Moves { people, items, houses: addresses.now(&game.world) }
     };
 
     if let Some(mut print) = marks.read::<Imprint>() {
@@ -246,24 +247,22 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     let pose = saved.arm.read::<crate::arm::Grip>();
     let held = pose.as_ref().and_then(|p| p.held);
     let mut load = None;
-    for (was, piece) in saved.items.iter().enumerate() {
-        let (Some(i), Some(thing)) = (moves.item(was), piece.read::<Thing>()) else { continue };
-        if thing.kind == game.items[i].kind && thing.pos.is_finite() && thing.rot.is_finite() {
-            if thing.kind == ItemKind::Umbrella && game.items[i].tag != crate::canopy::TAG
-                && !game.umbrellas.restore(&umbrellas, &moves, &game.people, i, &game.items[i].tag)
-            {
-                continue;
-            }
-            let mut lift = risen(thing.pos);
-            if let Some(h) = held.filter(|h| h.item == was && !thing.carried)
-                && let Some((_, (_, by))) = &rover
-            {
-                // An extended load can be nearer the trailer than the rover.
-                lift = *by;
-                load = Some(crate::arm::Held { item: i, ..h });
-            }
-            game.put_back(i, &thing, lift);
+    for (was, thing) in things.into_iter().enumerate() {
+        let (Some(i), Some(thing)) = (moves.item(was), thing) else { continue };
+        if thing.kind == ItemKind::Umbrella && game.items[i].tag != crate::canopy::TAG
+            && !game.umbrellas.restore(&umbrellas, &moves, &game.people, i, &game.items[i].tag)
+        {
+            continue;
         }
+        let mut lift = risen(thing.pos);
+        if let Some(h) = held.filter(|h| h.item == was && !thing.carried)
+            && let Some((_, (_, by))) = &rover
+        {
+            // An extended load can be nearer the trailer than the rover.
+            lift = *by;
+            load = Some(crate::arm::Held { item: i, ..h });
+        }
+        game.put_back(i, &thing, lift);
     }
     game.umbrellas.place_at_doors(&game.world, &mut game.items);
     if let Some(matches) = saved.kickabouts.read() {
@@ -339,7 +338,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
 
 impl Game {
     /// One thing where it was left. `risen` is how far whatever it was on has come up.
-    fn put_back(&mut self, i: usize, was: &Thing, risen: f32) {
+    fn put_back(&mut self, i: usize, was: &Thing<'_>, risen: f32) {
         let fresh = &self.items[i];
         match was.kind {
             // Older islands used cargo for the swing seat and the flume floor.

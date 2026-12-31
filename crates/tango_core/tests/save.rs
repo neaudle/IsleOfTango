@@ -213,6 +213,29 @@ fn what_was_done_to_an_island_outlasts_a_change_to_the_game() {
 }
 
 #[test]
+fn a_reused_cargo_tag_cannot_put_a_duck_in_the_wall() {
+    let mut game = super::new_game();
+    let duck = tagged(&game.items, "duck").unwrap();
+    let a = tagged(&game.items, "board-a").unwrap();
+    let b = tagged(&game.items, "board-b").unwrap();
+    // In this older stock list the duck's tag belonged to a plank.
+    game.items[duck].tag = "old-duck".into();
+    game.items[a].tag = "duck".into();
+    for (gap, i) in game.siding.gaps.iter_mut().zip([a, b]) {
+        let put = &game.siding.bays[gap.bay].put;
+        game.items[i].stand(put.at, put.lie);
+        game.items[i].carried = true;
+        gap.board = Some(i);
+    }
+    let (mut open, exact) = reopen(&snapshot(&game).unwrap()).unwrap();
+    assert!(!exact);
+    assert!(!open.siding.has(duck));
+    assert!(open.siding.has(b));
+    let bay = open.siding.gaps[0].bay;
+    assert_eq!(open.board_off(bay, Default::default()), None);
+}
+
+#[test]
 fn unreadable_spare_does_not_displace_the_tyres_in_use() {
     use tango_core::rover::parts::{Slot, fitted, in_slot};
 
