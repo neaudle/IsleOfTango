@@ -671,6 +671,14 @@ fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &
         {
             want = want.talking(talk);
         }
+        if p.doing == tango_core::people::Doing::Swinging && mood != Mood::Shocked && p.laughs().is_none() {
+            let swing = &play.game.swing;
+            if let Some(hung) = swing.hung
+                && swing.goers.iter().any(|g| g.who == puppet.who && matches!(g.leg, tango_core::swing::Leg::Riding(_)))
+            {
+                want = Look::wearing(b, Mood::Warm).swinging(swing.angle, swing.rate, swing.reach(hung.long), p.young);
+            }
+        }
         if let Some(yawn) = crate::people_view::yawn(p) {
             want = want.gaping(yawn.gape, yawn.smack);
         }
