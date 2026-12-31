@@ -73,7 +73,7 @@ fn person(game: &Game, who: usize) -> Card {
     let family: Vec<&str> = game.people.iter().filter(|q| q.house == p.house && q.house.is_some() && q.name != p.name).map(|q| q.name).collect();
     let house = p.house.map_or("", |h| game.house_name(h));
     let with = if family.is_empty() { String::new() } else { format!("with {}", list(&family)) };
-    let staying = p.guest.map(|_| format!("Staying at {house}"));
+    let staying = p.guest.map(|_| if game.round(who) { format!("Round at {} for supper", or(house, "a neighbour's")) } else { format!("Staying at {house}") });
     let under = [staying.as_deref().unwrap_or(house), &with].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
     let foot = match p.news.rover() {
         Some(true) => "Thinks well of you.",
@@ -107,8 +107,15 @@ fn thing(game: &Game, i: usize) -> Card {
 }
 
 fn home(game: &Game, house: usize) -> Card {
-    let family: Vec<&str> = game.people.iter().filter(|p| p.house == Some(house)).map(|p| p.name).collect();
-    let mut now = Vec::new();
+    let family: Vec<&str> = game.people.iter().filter(|p| p.lives_at() == Some(house)).map(|p| p.name).collect();
+    let mut now: Vec<String> = Vec::new();
+    let round: Vec<&str> = game.guests(house).map(|i| game.people[i].name).collect();
+    match (round.len(), game.supper.pots.get(&house)) {
+        (0, None) => {}
+        (0, Some(pot)) => now.push(format!("Fish for supper, and enough for {}.", if pot.seats() == 1 { "one more" } else { "company" })),
+        (1, _) => now.push(format!("{} is round for supper.", round[0])),
+        _ => now.push(format!("{} are round for supper.", list(&round))),
+    }
     match game.siding.state(&game.world, house) {
         (0, 0) => {}
         (0, _) => now.push("Patched with a board off something else.".into()),
@@ -240,9 +247,11 @@ pub fn about(game: &Game, who: usize) -> String {
                 (None, false) => "Stopping for a sit down.".into(),
             }
         }
+        _ if !p.outdoors() && game.round(who) => "Having supper with the neighbours.".into(),
         _ if !p.outdoors() => "Indoors.".into(),
         _ if p.sheltering && game.weather.gale(game.clock) > 0.0 => "Getting in out of the gale.".into(),
         _ if p.sheltering => "Getting in out of the rain.".into(),
+        _ if game.round(who) => format!("Off to supper at {}.", or(p.house.map_or("", |h| game.house_name(h)), "a neighbour's")),
         _ if p.bound_for().is_some_and(|(_, act)| act.is_none()) => "On the way home.".into(),
         _ => "Out and about.".into(),
     }
@@ -306,7 +315,7 @@ fn boating(game: &Game, who: usize) -> &'static str {
 /// What a thing does, for whoever has never had one.
 fn use_of(kind: ItemKind) -> &'static str {
     match kind {
-        ItemKind::Fish => "Supper, by any door.",
+        ItemKind::Fish => "Supper, by any door. The bigger it is, the more come round for it.",
         ItemKind::Plank => "Mends a bridge, a wall or a boat.",
         ItemKind::Timber => "Thick enough to sit on, or to eat off. Heavy.",
         ItemKind::PaintPot => "The lid is long gone. Mind how you go.",
@@ -368,6 +377,8 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
             let how = if p.rover() { "brought" } else { "took in" };
             (None, format!("{} {how} a {}", by("Somebody"), kind.name().to_lowercase()))
         }
+        Event::CameRound { more: 0 } => (Some(Sign::Good), format!("{} came round for supper", by("Somebody"))),
+        Event::CameRound { more } => (Some(Sign::Good), format!("{} and {more} more came round for supper", by("Somebody"))),
         Event::Rode { from, metres } => (Some(Sign::Rover), format!("{they}rode {} with you, {}", far(metres), from_there(game, from))),
         Event::Did(deed) => {
             let (sign, what) = match deed {

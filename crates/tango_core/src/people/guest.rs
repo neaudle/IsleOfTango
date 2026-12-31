@@ -30,6 +30,18 @@ impl Resident {
         self.guest.map_or(self.house, |g| g.house)
     }
 
+    /// Out of their own door, and round to somebody else's on foot.
+    pub(crate) fn set_off_to(&mut self, world: &World, door: Vec2, house: usize, clock: f64) {
+        self.come_out(world);
+        self.stay_with(door, Some(house), clock);
+    }
+
+    /// Out of there again, and home.
+    pub(crate) fn set_off_home(&mut self, world: &World) {
+        self.come_out(world);
+        self.go_back();
+    }
+
     /// From now on this is where they go in.
     pub(crate) fn stay_with(&mut self, door: Vec2, house: Option<usize>, clock: f64) {
         self.guest = self.guest.or(Some(Guest { door: self.door, house: self.house, since: clock }));

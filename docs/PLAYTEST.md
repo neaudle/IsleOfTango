@@ -20,6 +20,7 @@ cargo run --release -p tango_core --example crossing -- 3 6 weather
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example gales -- 1 12
 cargo run --release -p tango_core --example gust -- 9
+cargo run --release -p tango_core --example supper -- 5
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example tow
 cargo run --release -p tango_core --example tow -- straightens
@@ -53,6 +54,7 @@ mended to begin with, and a whole trip takes about nine minutes of play.
 who knows of something on the other island. The weather is fair unless `weather` comes after that.
 `gales [N] [HOURS] [SEED]` parks the rover through the Nth gale and prints who is out at the height of it (nobody should be, or not for long),
 what comes off the houses, and which floats come ashore and are hung up in the hours after.
+`supper [KG]` takes that much fish in at every house, each on an island of its own, and prints who comes round and when they are home.
 `sitting [HOUR] [HOURS] [PIECES]` prints who sits down where from that hour, how tired they were and when they get up: at the bath, on the
 benches, and at the long table with so many pieces on already (5 finishes it). At the end it has how long each had somebody there, and company.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
@@ -225,6 +227,9 @@ commands below are shown in individual code spans.
   straight after it is the whole of one. Each person's `yawning` report is how many seconds in they are.
 - `goal NAME` rolls the ball in for the side NAME is on, in the middle of a game. `strip NAME 20 4 90` straight after it is the
   whole of their celebration, or their misery. Hares, canines, fish, bears and dragons each have their own.
+- `supper NAME KG` has that much fish in where NAME lives and the rover outside, on a dry evening just before anybody sets off to it.
+  `cam chase` and ten seconds has them coming down the road, `look Red Steps` (the house) says who, and `supper late` is a few minutes
+  before they go home. The `supper` report has every pot and its guests.
 - `fish here KG` lays a fish of that size by the rover's nose. By a door, whoever lives there comes out for it.
   `fish Eskil` has something take his bait, once he is out in the boat with the float in the water (`boat go`).
   The `supper` report has how well they are biting and how he is getting on with the rod.

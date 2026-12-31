@@ -27,6 +27,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "fit" => fit(play, cmd),
         "weather" => weather(play, cmd),
         "fish" => fish(play, cmd),
+        "supper" => supper(play, cmd),
         "outside" => outside(play, cmd),
         "board" => board(play, cmd),
         "short" => short(play, cmd),
@@ -222,6 +223,26 @@ fn fish(play: &mut Play, cmd: &Cmd) -> Reply {
     let who = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
     let out = game.people[who].rod.as_mut().is_some_and(|r| r.hurry());
     if out { Ok((format!("Something takes {name}'s bait."), 2.0)) } else { Err("their float is not in the water".into()) }
+}
+
+/// `supper NAME KG` has that much fish in where somebody lives, on a dry evening just before
+/// anybody sets off to it, with the rover outside. `supper late` is when they go home.
+fn supper(play: &mut Play, cmd: &Cmd) -> Reply {
+    const DAY: f64 = 86_400.0;
+    let name = cmd.word(1).ok_or("supper NAME KG, or supper late")?;
+    let late = name == "late";
+    if !late {
+        let house = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).and_then(|p| p.lives_at()).ok_or("nobody is called that")?;
+        outside(play, cmd)?;
+        let kg = cmd.number(2).unwrap_or(5.0).clamp(1.0, 12.0);
+        play.game.supper.pots.insert(house, tango_core::supper::Pot::of(kg));
+    }
+    let game = &mut play.game;
+    game.force_sky(Some(Sky::FAIR));
+    let to = if late { 21.4 } else { 16.95 } * 3600.0;
+    game.clock += (to - game.clock.rem_euclid(DAY)).rem_euclid(DAY);
+    game.look_up();
+    Ok((if late { "It is getting late.".into() } else { format!("There is fish in at {name}'s.") }, 1.0))
 }
 
 /// `swing [NAME...]` stands everybody named beside the Long Swing for a go.

@@ -277,12 +277,18 @@ before editing generated registrations.
   them; nobody boasts of having been aboard.
 - [`supper.rs`](../crates/tango_core/src/supper.rs) is fish going in at a door. One within 8 m of a door is taken in there whoever
   brought it, and the rover is thanked. A `Kitchen` is only where a house takes things in.
+  It is that house's `Pot` for the evening. At dusk (17:00 to 19:30) neighbours within 200 m come round for it (`have_round`), friends before
+  others, whole households at a time, as many as `Pot::seats` has room for and only in the dry. They go home at 21:30 (`clear_the_table`), and
+  everybody who sat there has had one more word with the rest (`Known::words`), which is what makes friends. A guest is `Resident::guest` with
+  their own house on the same island (`Game::round`), so news and dark windows at home follow from that.
+  Without fish nobody goes round. Try it with the `supper` example, which has every house in turn as host. Nothing shows of the meal
+  itself, nobody invites anybody in so many words, and fish is the only reason to go round so far.
   Nobody fishes from the shore. A rota used to send somebody from every house to the nearest bank once a day, for a fish that made no
   difference to anybody and went straight back in the sea. It was 41% of all the time anybody spent out of doors, and two thirds of that
   was the walk. It was taken out, and with it the places to stand (`Mark`), `Act::Fish` and `Doing::Hooked`. The larders that every house
   had to keep filled went before it. The only fish that come ashore now are Eskil's, once his boat is mended (`boats.rs`).
   Without a rover about (`outings.rs`) grown-ups have little to come out for by day.
-  Check with `cargo test -p tango_core supper::`.
+  Check with `cargo test -p tango_core -- supper:: company::`.
 - [`fishing.rs`](../crates/tango_core/src/fishing.rs) is the rod, for whoever is out in a boat: one `Rod` on a `Resident`, its `Stage`, and
   where the fish at the end of it is. Its bend and the line are worked out from the pull, and `holds_rod` is where the hands go.
   They bite best at dawn, at dusk and on a rising tide (`biting`), and not with a rover paddling about
@@ -329,7 +335,8 @@ before editing generated registrations.
   until they go back, so every rule about neighbours, shelter and nights holds for them as it stands. Ask
   `Resident::lives_at` for the house that is their own: whose boat it is, or who somebody's family are.
   Check with `cargo test -p tango_core crossing::` and the `crossing` example.
-  guests do nothing a neighbour would not, and hosts make nothing of them (a meal, a look round, the view); nobody takes
+  Going round to supper (`supper.rs`) is the same thing for an evening.
+  Over the sound, guests do nothing a neighbour would not, and hosts make nothing of them (a meal, a look round, the view); nobody takes
   anything over with them; children do not go; the rover cannot get a ride.
 - `people/lift.rs` is getting a lift. Anybody walking `WORTH` metres or more, for whatever reason,
   looks out for a hitched trailer with nothing on it, waves to it, and climbs on if it stops near

@@ -87,6 +87,10 @@ impl Game {
     fn longing(&self, i: usize) -> Option<f32> {
         let p = &self.people[i];
         if let Some(g) = p.guest {
+            // Only round at a neighbour's for supper.
+            if same_shore(g.door(), p.door) {
+                return None;
+            }
             // Nothing there but their own bed.
             return (self.clock - g.since > STAYS).then_some(10.0 + ((self.clock - g.since) / STAYS) as f32);
         }
