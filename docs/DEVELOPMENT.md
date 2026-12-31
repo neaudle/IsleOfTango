@@ -44,16 +44,20 @@ Check with `cargo test -p tango_core driving::` and the `feel` example.
 
 The outside driving view is [`chase.rs`](../crates/tango_core/src/chase.rs), in the core so that it can
 be measured without a window. Its first duty is not to make anybody sick. It looks along the way the
-rover is *going*, so a slide or a spin turns the rover in the picture and not the picture, and it stops
-following one that goes round and round (`wound`). Bumps stay in the rover's springs (`climb`). By a wall it
-slides in along its own line, begins before the wall is there (`SOON`), and tips over the roof only if
-it is kept in. It used to trail along the ground, stand back with speed and tip with the hill. All of that moved the
-picture on an ordinary drive and was taken out. Ease everything new in it, and never let anything move the horizon at once. After any
+rover is *going*, so a slide or a spin turns the rover in the picture and not the picture, and it does not
+go round with a tight circle (`SPINS`). There is one rule for turning: it closes on that way, and comes round as fast
+as the rover does once the rover keeps turning (`bend`). Bumps stay in the rover's springs (`climb`). By a wall it
+slides in along its own line, begins before the wall is there (`SOON`), and looks the same way however near it
+stands. Only with hardly any room left does it go up and look down (`PERCH`), or the rover is out of the picture. It used
+to trail along the ground, stand back with speed, tip with the hill, look past a passenger's shoulder and have
+separate rules for small corrections, long bends and jolts. All of that moved the picture or hid what did, and was
+taken out. Change the one rule before adding a case beside it. Ease everything new in it, and never let anything move the horizon at once. After any
 change run the `view` example: `turn`, `jerk`, `bob` and `tilt` should not go up. Check with
 `cargo test -p tango_core chase::`.
 Still to do: the driver's view (`mount.rs`) has not been measured, there is no setting for how closely
 the view follows, and squeezing between two houses still tips and lifts it more than anything else does
-(`houses from 2542, 2406`).
+(`houses from 2696, 2413` and `2542, 2406`). Small steering corrections come through more than
+they did under the old separate rules (`jerk` 34, was 19), and it is slower to look along a slide that is caught (`late` 22, was 7).
 
 A rover left standing comes to rest (`rover/rest.rs`) and skips its physics until the pedals, a
 push, or the ground or water under it changes. Anything else that alters it, such as a new spec,
@@ -271,7 +275,7 @@ before editing generated registrations.
   so being thrown off is only letting go of it, and it counts as being knocked over. `feel` turns what
   the seat does into a pull on their hands, and never asks how fast it is going. `weigh`
   writes their mass into the trailer's own spec, and takes it out again.
-  The chase camera moves back and to one side to see past them (`PAST` in `chase.rs`).
+  The chase camera stands further back for them (`TOWING` in `chase.rs`), and the road shows to either side.
   Check with `cargo test -p tango_core lifts::`. After changing their grip or the trailer, read the `lifts`
   example: 10 m/s home down the bay road should be all right, and 13 should not.
   Still to do: Chompy can put cargo down where somebody is sitting, whoever is thrown off falls
