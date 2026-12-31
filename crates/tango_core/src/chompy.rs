@@ -98,6 +98,9 @@ pub struct Chompy {
     /// way, in the world.
     #[serde(skip)]
     pub itches: Option<Vec3>,
+    /// Driver's adjustment to the outward stroke, radians above the usual arc.
+    #[serde(skip)]
+    pub loft: f32,
     /// Seconds into a yawn (see `people/yawn.rs`).
     #[serde(default)]
     pub yawn: Option<f32>,
@@ -109,6 +112,7 @@ pub struct Chompy {
 
 impl Chompy {
     pub fn start(&mut self, task: Task) {
+        self.loft = 0.0;
         (self.task, self.since, self.balked) = (task, 0.0, false);
     }
 
@@ -592,7 +596,15 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             if wrap(swing - arm.swing).abs() > 0.12 && t > 0.4 {
                 arm.chompy.since = 0.0;
             }
-            let (elev, len) = if (0.45..0.78).contains(&t) { (0.85, 0.95) } else { ((clear / 0.34).min(0.6).asin(), 0.34) };
+            // Show the angle on the backswing too, keeping the load clear
+            // of the rack. The joints alone impart the launch velocity.
+            let tucked = (clear / 0.34).min(0.6).asin();
+            let loft = arm.chompy.loft;
+            let (elev, len) = if (0.45..0.78).contains(&t) {
+                ((0.85 + loft).max(0.2), 0.95)
+            } else {
+                (tucked + loft.max(0.0), 0.34)
+            };
             arm.aim(swing, elev);
             (arm.want_len, arm.want_bow) = (len, [0.0; 2]);
         }

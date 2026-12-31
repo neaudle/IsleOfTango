@@ -34,6 +34,10 @@ impl Mount {
         self.zoom = (self.zoom + scroll * 0.12).clamp(0.0, 1.1);
     }
 
+    pub fn tilt_down(&self) -> f32 {
+        self.pan.y
+    }
+
     pub fn release(&mut self) {
         self.held = false;
     }

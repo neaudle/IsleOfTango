@@ -115,8 +115,8 @@ stop also goes once you reach it. Purple arrows at the edges of the corner map p
 beyond it. The way there is yours to find from the hills, the water
 and the roads. Names come from signposts and from going there.
 
-With something in Chompy's mouth, hold the button and turn the view to aim. Watch the
-arm and let go as it swings out. Driving as you throw changes where it lands.
+With something in Chompy's mouth, hold the button and turn the view to aim. Tilt up for a lob
+or down for a low throw. Watch the arm and let go as it swings out. Driving as you throw changes where it lands.
 To put it on the rack, tilt the view right down onto the rover and click. Boards and boxes stack, and a
 pile stays put until you drive like you want it off.
 

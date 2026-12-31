@@ -319,12 +319,18 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
         *held += dt;
         let forward = play.view.1;
         let bearing = forward.x.atan2(-forward.z);
+        // Use the driver's tilt so a hill or a wall moving the camera
+        // cannot change the stroke. Chase has only a quarter radian up.
+        let tilt = if play.cam == crate::CamMode::Mount { play.mount.tilt_down() } else { play.chase.orbit.y };
         if let Task::Swing(aim) = &mut play.game.arm.chompy.task {
             // Steer the swing without restarting the stroke.
             *aim = bearing;
         } else if *held > HOLD && task == Task::Carry {
             play.game.arm.chompy.start(Task::Swing(bearing));
+        } else {
+            return;
         }
+        play.game.arm.chompy.loft = (-1.5 * tilt).clamp(-0.65, 0.375);
         return;
     }
     play.chomp.pressed = None;
@@ -632,6 +638,71 @@ mod tests {
         assert!(!on_the_rack(0.0), "looking at the road is not looking at the rack");
         let tilts: Vec<bool> = (0..12).map(|_| on_the_rack(25.0)).collect();
         assert!(tilts.iter().filter(|&&on| on).count() >= 3, "hard to aim at the rack: {tilts:?}");
+    }
+
+    #[test]
+    fn tilting_mid_swing_changes_a_low_pass_into_a_lob() {
+        const DT: f32 = 1.0 / 60.0;
+        let throw = |camera, tilt| {
+            let world = World::bench(tango_core::world::Surface::Asphalt, 0.0, 0.0);
+            let mut play = Play::new(Game::in_world(Arc::new(world), Vec2::splat(1000.0), 0.0), true);
+            wait(&mut play.game, 0.5, 0.0);
+            let r = &play.game.rover;
+            let at = r.pos + r.rot * play.game.arm.spec.base + r.forward() * 0.55;
+            let ball = play.game.items.len();
+            play.game.items.push(Item::on_ground(ItemKind::Ball, &play.game.world, at.x, at.z, 0.0));
+            let step = |play: &mut Play, tap, down| {
+                play.chase.follow(&play.game, DT);
+                play.view = if play.cam == crate::CamMode::Mount {
+                    let r = &play.game.rover;
+                    let (aim, _) = play.mount.view(r.rot, DT);
+                    (r.pos + r.rot * r.spec.lens(), aim * Vec3::NEG_Z)
+                } else {
+                    let (eye, target) = play.chase.view(&play.game, DT);
+                    (eye, (target - eye).normalize())
+                };
+                look(play);
+                hands(play, tap, down, DT);
+                play.game.tick(&Controls::default(), DT);
+            };
+            step(&mut play, true, true);
+            for _ in 0..120 {
+                step(&mut play, false, false);
+            }
+            assert_eq!(play.game.arm.chompy.task, Task::Carry);
+            play.cam = camera;
+            step(&mut play, true, true);
+            for _ in 0..120 {
+                step(&mut play, false, true);
+                if matches!(play.game.arm.chompy.task, Task::Swing(_)) {
+                    break;
+                }
+            }
+            let motion = Vec2::new(0.0, tilt);
+            if camera == crate::CamMode::Mount {
+                play.mount.look(motion, 0.0);
+            } else {
+                play.chase.adjust(true, motion, 0.0);
+            }
+            // Release on the same outward stroke in every case.
+            for _ in 0..38 {
+                step(&mut play, false, true);
+            }
+            let from = play.game.rover.pos;
+            step(&mut play, false, false);
+            assert!(play.game.arm.held.is_none());
+            let mut peak = 0.0f32;
+            for _ in 0..60 {
+                step(&mut play, false, false);
+                peak = peak.max(play.game.items[ball].pos.y - from.y);
+            }
+            (peak, from.z - play.game.items[ball].pos.z)
+        };
+        for camera in [crate::CamMode::Chase, crate::CamMode::Mount] {
+            let low = throw(camera, 125.0);
+            let lob = throw(camera, -62.5);
+            assert!(lob.0 > low.0 + 0.8 && low.1 > lob.1 + 0.8 && lob.1 > 1.0, "{low:?} {lob:?}");
+        }
     }
 
     /// The one button at the lever: held it winds and turns, let go it throws, and with the
