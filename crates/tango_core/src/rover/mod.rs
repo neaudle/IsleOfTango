@@ -11,6 +11,7 @@
 //! `drive` is the pedal, the rack, the springs and the tyres. `body` is the
 //! box between them meeting the ground, the water and whatever stands about.
 
+mod assembly;
 mod body;
 mod clockwork;
 mod drive;
@@ -18,7 +19,7 @@ pub mod jets;
 pub mod parts;
 mod rest;
 
-use crate::cargo::{ItemKind, RACK_FRONT, RAIL_H};
+use crate::cargo::ItemKind;
 use crate::game::DUSK;
 use crate::touch::Tread;
 use crate::world::{Surface, World};
@@ -113,42 +114,6 @@ fn bare(bolted: &[Option<ItemKind>; 3]) -> bool {
 }
 
 impl RoverSpec {
-    /// The runabout everybody starts with: Chompy on the nose, a flat bed
-    /// behind, fat tyres at the corners and more go than it looks.
-    pub fn runabout() -> RoverSpec {
-        let wheel = |x: f32, z: f32| WheelSpec { attach: Vec3::new(x, 0.0, z), steers: z < 0.0 };
-        RoverSpec {
-            mass: 26.0,
-            balance: Vec3::new(0.0, -0.05, 0.01),
-            body_half: Vec3::new(0.20, 0.11, 0.36),
-            body_offset: Vec3::ZERO,
-            wheels: vec![wheel(-0.28, -0.24), wheel(0.28, -0.24), wheel(-0.28, 0.24), wheel(0.28, 0.24)],
-            links: 0,
-            wheel_radius: 0.14,
-            tyre_half: 0.065,
-            strut: 0.1,
-            travel: 0.1,
-            spring: 1750.0,
-            bump: 78.0,
-            rebound: 125.0,
-            sway_bar: 550.0,
-            pull: 215.0,
-            power: 760.0,
-            top: 12.5,
-            top_reverse: 5.0,
-            front_share: 0.45,
-            vectors: 8.0,
-            winds: 0.0,
-            brakes: 260.0,
-            grip: 1.0,
-            loose: 1.0,
-            lock: 0.62,
-            bolted: [None; 3],
-            bed_front: RACK_FRONT,
-            rails: RAIL_H,
-        }
-    }
-
     /// Optical centre of the wide-angle lens on the right cheek, in the
     /// rover's own frame.
     pub fn lens(&self) -> Vec3 {

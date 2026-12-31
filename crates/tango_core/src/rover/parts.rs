@@ -5,7 +5,7 @@
 //! What can be put on the rover and taken off it again. A part is a loose
 //! thing like any other (`cargo`) until it is fitted: then it rides along
 //! `carried`, and `fitted` says where. The `RoverSpec` is worked out again from the
-//! runabout and whatever is on it. What comes off is a loose thing again, in
+//! assemblies in `assembly`. What comes off is a loose thing again, in
 //! Chompy's mouth, so nothing is ever used up and anything can be put back.
 //!
 //! Tyres and motor are swapped for others. A float or a pulsejet is
@@ -13,8 +13,8 @@
 //! anywhere: lifts its corner out of the water, or pushes from where it is. What a
 //! rover with one on the left and nothing on the right does is nobody's rule.
 //!
-//! A ladder frame links on behind and brings an axle and a length of bed
-//! (`RoverSpec::link`). Everything that asks about the rover's shape goes by its
+//! A ladder frame links on behind and brings an axle and a length of bed.
+//! Everything that asks about the rover's shape goes by its
 //! list of wheels and the size of its hull, so nothing else knows there are such things.
 //!
 //! Part data is in `cargo/kinds/`, where each lies in `island::FINDS`, where it
@@ -98,67 +98,9 @@ impl ItemKind {
     pub fn bolts_on(self) -> bool {
         self.slots().len() > 1 || self.slots() == [Slot::Frame]
     }
-
-    /// What having it on there changes. The runabout's own parts, and hats, change
-    /// nothing.
-    fn fit(self, slot: Slot, spec: &mut RoverSpec) {
-        match self {
-            // Bigger, softer and lugged. They claw at turf, mud and scree,
-            // and squirm on paving.
-            ItemKind::BushTyres => {
-                spec.wheel_radius += 0.025;
-                spec.tyre_half += 0.014;
-                spec.loose *= 1.45;
-                spec.grip *= 0.9;
-                spec.top -= 0.7;
-                spec.mass += 1.2;
-                for w in &mut spec.wheels {
-                    w.attach.x += 0.014 * w.attach.x.signum();
-                }
-            }
-            // More than the tyres can put down from a standstill, slung out
-            // behind the back wheels and driving mostly those, so that a heavy
-            // foot brings the tail round and leaves the front ones to steer.
-            ItemKind::RallyMotor => {
-                spec.pull *= 1.6;
-                spec.power *= 2.5;
-                spec.front_share = 0.38;
-                spec.top += 6.0;
-                spec.top_reverse += 2.0;
-                spec.brakes *= 1.2;
-                spec.mass += 2.6;
-                spec.balance.z += 0.015;
-            }
-            // Not much of a motor. It is the spring that does it (`clockwork`).
-            ItemKind::Clockwork => {
-                spec.winds = 2000.0;
-                spec.power *= 0.95;
-                spec.top -= 0.5;
-                spec.front_share = 0.4;
-                spec.mass += 2.0;
-                spec.balance.z += 0.01;
-            }
-            // On land it is one more thing to drag about.
-            ItemKind::Float => {
-                spec.top -= 0.75;
-                spec.bolt(slot, self);
-            }
-            ItemKind::LadderFrame => spec.link(self),
-            // It pushes on the rover and not the road (`jets`).
-            ItemKind::PulseJet => spec.bolt(slot, self),
-            _ => {}
-        }
-    }
 }
 
 impl RoverSpec {
-    /// The runabout with these on it, each where it says.
-    pub fn fitted(parts: impl IntoIterator<Item = (Slot, ItemKind)>) -> RoverSpec {
-        let mut spec = RoverSpec::runabout();
-        parts.into_iter().for_each(|(slot, part)| part.fit(slot, &mut spec));
-        spec
-    }
-
     /// The runabout with these on it, each in the first place there is room.
     pub fn with(parts: impl IntoIterator<Item = ItemKind>) -> RoverSpec {
         let mut full = Vec::new();
@@ -167,34 +109,6 @@ impl RoverSpec {
             full.push(slot);
             Some((slot, kind))
         }))
-    }
-
-    /// Its weight goes on where it is, and the balance point goes some way after it.
-    fn bolt(&mut self, slot: Slot, kind: ItemKind) {
-        let Some(n) = BOLTS.iter().position(|b| *b == slot) else { return };
-        self.bolted[n] = Some(kind);
-        let kg = kind.facts().kg;
-        self.mass += kg;
-        self.balance += (self.place(slot, kind).0 - self.balance) * (kg / self.mass);
-    }
-
-    /// Another length of frame behind the last, on springs and tyres like the
-    /// rest. Nothing in front of the join is any different, or anywhere else:
-    /// what the rover is like to drive with it comes from where the wheels, the
-    /// weight and the ends of it are now.
-    fn link(&mut self, kind: ItemKind) {
-        let kg = kind.facts().kg;
-        let middle = self.tail() + LINK * 0.5;
-        let mut pair = self.wheels[self.wheels.len() - 2..].to_vec();
-        for w in &mut pair {
-            w.attach.z += LINK;
-        }
-        self.wheels.extend(pair);
-        self.body_half.z += LINK * 0.5;
-        self.body_offset.z += LINK * 0.5;
-        self.mass += kg;
-        self.balance.z += (middle - self.balance.z) * (kg / self.mass);
-        self.links += 1;
     }
 
     /// What is bolted on, and where.
@@ -213,6 +127,8 @@ impl RoverSpec {
         let end = self.tail();
         let side = if slot == Slot::Left { -1.0 } else { 1.0 };
         match (slot, kind) {
+            (Slot::Motor, ItemKind::RallyMotor) => (self.motor_centre(kind), Quat::from_rotation_y(FRAC_PI_2)),
+            (Slot::Motor, _) => (self.motor_centre(kind), Quat::IDENTITY),
             // The one that is there, or else where it would go.
             (Slot::Frame, _) => (Vec3::new(0.0, -0.015, end + LINK * if self.links > 0 { -0.5 } else { 0.5 }), Quat::IDENTITY),
             // Over the motor, and the key of a wind-up one.

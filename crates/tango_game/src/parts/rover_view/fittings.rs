@@ -273,11 +273,11 @@ pub(super) fn bolted(spec: &RoverSpec) -> Casting {
 
 /// The motor where it hangs on the tail, under the lamps. The little one is
 /// inside, and only its cap shows.
-pub(super) fn tail(kinds: &[ItemKind], half: Vec3) -> Casting {
+pub(super) fn tail(kinds: &[ItemKind], spec: &RoverSpec) -> Casting {
     let mut c = Casting::default();
-    let (h, l) = (half.y * 1000.0, half.z * 1000.0);
+    let (h, l) = (spec.body_half.y * 1000.0, spec.tail() * 1000.0);
     if kinds.contains(&ItemKind::Clockwork) {
-        c.set(drum(PROUD + 16.0), Quat::IDENTITY, Vec3::new(0.0, HIGH, l + PROUD));
+        c.set(drum(PROUD + 16.0), Quat::IDENTITY, spec.motor_centre(ItemKind::Clockwork) * 1000.0);
         for s in [-1.0, 1.0] {
             c.case(IRON, [s * 78.0, -h * 0.72, l + 9.0], [16.0, 34.0, 18.0], 3.0);
         }
@@ -288,7 +288,8 @@ pub(super) fn tail(kinds: &[ItemKind], half: Vec3) -> Casting {
         c.boss(TEAL, [0.0, -h * 0.55, l + 10.0], Vec3::Z, 26.0, 8.0);
         return c;
     }
-    c.set(motor(ItemKind::RallyMotor), Quat::from_rotation_y(FRAC_PI_2), Vec3::new(0.0, -h * 0.72, l + 44.0));
+    let (at, turn) = spec.place(Slot::Motor, ItemKind::RallyMotor);
+    c.set(motor(ItemKind::RallyMotor), turn, at * 1000.0);
     for s in [-1.0, 1.0] {
         // What it hangs by, and a pipe up each side with a lip on it.
         c.case(IRON, [s * 70.0, -h * 0.35, l + 14.0], [14.0, 90.0, 40.0], 3.0);
