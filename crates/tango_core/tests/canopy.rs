@@ -166,7 +166,7 @@ fn it_is_saved_as_it_is_held() {
     let (mut game, i) = with_it(4.0);
     game.canopy.open = true;
     go(&mut game, 1.5, 0.3);
-    let mut again = save::resume(&save::snapshot(&game).unwrap()).unwrap();
+    let mut again = super::save::resume(&save::snapshot(&game).unwrap()).unwrap();
     for g in [&mut game, &mut again] {
         go(g, 1.0, 0.5);
     }

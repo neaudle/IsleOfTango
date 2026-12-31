@@ -5,9 +5,10 @@
 //! The boards on the houses (`siding.rs`): what has one off, and who puts one back.
 
 use crate::new_game;
+use super::save::resume;
 use tango_core::cargo::{ItemKind, on_rack};
 use tango_core::game::Game;
-use tango_core::game::save::{resume, snapshot};
+use tango_core::game::save::snapshot;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::people::news::Deed;
 use tango_core::rover::Controls;

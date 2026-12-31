@@ -5,8 +5,9 @@
 //! What gets written on the map, by the driver and on the way.
 
 use crate::{new_game, shared_island};
+use super::save::resume;
 use tango_core::game::Game;
-use tango_core::game::save::{resume, snapshot};
+use tango_core::game::save::snapshot;
 use tango_core::glam::Vec2;
 use tango_core::island::{self, spill};
 

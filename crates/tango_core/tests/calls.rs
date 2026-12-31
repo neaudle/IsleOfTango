@@ -5,9 +5,10 @@
 //! Neighbours going round to see one another (`calls.rs`).
 
 use crate::new_game;
+use super::save::resume;
 use tango_core::calls::Stage;
 use tango_core::game::Game;
-use tango_core::game::save::{resume, snapshot};
+use tango_core::game::save::snapshot;
 use tango_core::glam::Vec2;
 use tango_core::pasts::{Event, Hand};
 use tango_core::people::Doing;

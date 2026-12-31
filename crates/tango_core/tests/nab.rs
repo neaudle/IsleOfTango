@@ -118,7 +118,7 @@ fn a_mended_bridge_is_still_mended_when_the_island_is_opened_again() {
     let put = game.works.iter().find(|w| w.wants == ItemKind::Plank).unwrap().places[4];
     let solid = |game: &Game| game.world.solids_near(put.at.x, put.at.z).any(|o| o.to_local(put.at).abs().cmple(o.half + 0.001).all() && o.half.x > 0.6);
     assert!(solid(&game) && !solid(&new_game()));
-    let again = save::resume(&save::snapshot(&game).unwrap()).unwrap();
+    let again = super::save::resume(&save::snapshot(&game).unwrap()).unwrap();
     assert!(solid(&again));
 }
 

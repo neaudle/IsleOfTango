@@ -2,10 +2,23 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use tango_core::game::save::{Checkpoint, reopen, resume, snapshot};
+use tango_core::game::Game;
+use tango_core::game::save::{Checkpoint, reopen_with, snapshot};
 use tango_core::glam::Vec2;
 use tango_core::island::tagged;
 use tango_core::rover::{Controls, RoverSpec};
+
+pub(super) fn reopen(data: &str) -> Result<(Game, bool), String> {
+    reopen_with(data, |seed| {
+        let world = super::shared_island();
+        assert_eq!(seed, world.seed);
+        world.apart()
+    })
+}
+
+pub(super) fn resume(data: &str) -> Result<Game, String> {
+    reopen(data).map(|(game, _)| game)
+}
 
 #[test]
 fn a_delayed_checkpoint_keeps_even_overwritten_tracks() {
@@ -36,7 +49,7 @@ fn leaving_mid_turn_keeps_the_whole_island_in_step() {
         uninterrupted.tick(&drive, 0.016);
     }
     let saved = snapshot(&uninterrupted).unwrap();
-    let (mut resumed, exactly) = reopen(&saved).unwrap();
+    let (mut resumed, exactly) = tango_core::game::save::reopen(&saved).unwrap();
     assert!(exactly);
     for _ in 0..90 {
         uninterrupted.tick(&drive, 0.016);
@@ -191,7 +204,12 @@ fn nothing_is_left_under_the_ground() {
     game.items[board].pos.y -= 5.0;
     let saved = snapshot(&game).unwrap();
     let old = body(&saved).replace(",works_timer:", ",dances:0,works_timer:");
-    let open = resume(&sealed(&old)).unwrap();
+    let (open, exact) = reopen(&sealed(&old)).unwrap();
+    assert!(!exact);
+    // The whole record parsed, but did not match. Keep the same land
+    // through migration without sharing any live tracks.
+    assert!(std::sync::Arc::ptr_eq(&game.world.plots, &open.world.plots));
+    assert!(!std::sync::Arc::ptr_eq(&game.world.marks, &open.world.marks));
     assert!((open.rover.pos.y - rover).abs() < 0.2);
     let lies = open.items[tagged(&open.items, "board-a").unwrap()].pos.y;
     assert!((lies - lay).abs() < 0.3, "{lies} not {lay}");

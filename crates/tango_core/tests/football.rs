@@ -5,9 +5,10 @@
 //! Football on the green: a ball that is round, a game that gets played with
 //! it, and a rover that can score, get in the way or make off with it.
 
+use super::save::reopen;
 use tango_core::cargo::ItemKind;
 use tango_core::cinema::{Director, Subject};
-use tango_core::game::{Game, save::{reopen, snapshot}};
+use tango_core::game::{Game, save::snapshot};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::people::{self, Doing};
 use tango_core::rover::Controls;

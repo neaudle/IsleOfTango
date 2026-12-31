@@ -5,7 +5,8 @@
 //! Leaving the ground, and what people make of it (`leaps.rs`).
 
 use crate::new_game;
-use tango_core::game::save::{resume, snapshot};
+use super::save::resume;
+use tango_core::game::save::snapshot;
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::people::news::Deed;

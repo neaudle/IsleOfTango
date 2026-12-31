@@ -51,7 +51,6 @@ pub struct Game<W = Arc<World>> {
     pub canopy: crate::canopy::Canopy,
     /// Houses with a fire in (`fires.rs`).
     pub lit: std::collections::BTreeSet<usize>,
-    #[serde(deserialize_with = "save::terrain::deserialize", bound(deserialize = "W: From<Arc<World>>"))]
     pub world: W,
     pub rover: Rover,
     pub arm: Arm,

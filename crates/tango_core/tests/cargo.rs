@@ -6,9 +6,10 @@
 
 use crate::shared_island as island;
 use std::sync::Arc;
+use super::save::resume;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::game::Game;
-use tango_core::game::save::{resume, snapshot};
+use tango_core::game::save::snapshot;
 use tango_core::glam::{Quat, Vec2, Vec3};
 use tango_core::island;
 use tango_core::rover::Controls;

@@ -6,11 +6,12 @@
 //! (`boats.rs`, `island/slip.rs`).
 
 use crate::new_game;
+use super::save::resume;
 use tango_core::boats::{Boat, HOLES, Leg};
 use tango_core::cargo::ItemKind;
 use tango_core::fishing::{Rod, Stage};
 use tango_core::game::Game;
-use tango_core::game::save::{resume, snapshot};
+use tango_core::game::save::snapshot;
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::people::news::Deed;
 use tango_core::people::{Act, Doing};
