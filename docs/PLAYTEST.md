@@ -29,6 +29,7 @@ cargo run --release -p tango_core --example haul
 cargo run --release -p tango_core --example leap
 cargo run --release -p tango_core --example fling -- 20
 cargo run --release -p tango_core --example windup
+cargo run --release -p tango_core --example jets
 cargo run --release -p tango_core --example trace -- 2662 2512 2645 2512
 cargo run --release -p tango_core --example paddle
 cargo run --release -p tango_core --example view
@@ -72,6 +73,7 @@ prints the nose, the way it is going and the view through each stunt.
 `windup` is the wind-up motor next to the others: how far it is backed up to wind it, how it gets away, what it climbs and
 how far it flies off that heap from a run up of 10 to 35 m. Now and then one lands on its roof, with the stock motor
 as with this one.
+`jets` is the same for the pulsejets: getting away, climbing, cooling down, and leaps with them lit all the way or only at the edge.
 `trace X0 Z0 X1 Z1` prints height, speed and wheels down along any stretch driven flat out, and `hands-off` lets go of the wheel.
 `paddle [X,Z X,Z ...]` goes over the sound on floats and prints where it is every ten seconds. From the Nab to the
 landing is a little under three minutes. `feel way` does not swim, and says there is no way.
@@ -204,6 +206,7 @@ commands below are shown in individual code spans.
   `long-springs`, `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,
   `stock-motor`, `stock-springs`, `duck`, `captains-cap`, `floats`, `step-boards`.
   `wind-up-motor` is another: `keys S 3` winds it, and the `wound` report is how tight it is, 0 to 1.
+  `pulse-jets` too: `cam chase`, then `keys W SHIFT 3`. The `jets` report has `heat` and `fire`, 0 to 1, and `choked`.
   The `parts` report lists what is on it, and `lamps_burning` is how many street lamps are lit.
 - `trailer` hitches the trailer on behind the rover with what is on it, and `trailer X Z [HEADING]`
   stands it somewhere by itself. `keys H 0.1` lets it go. The `trailer` report has what is on it,

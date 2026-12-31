@@ -112,6 +112,8 @@ impl Rover {
     pub(crate) fn gather(&mut self, world: &World, input: &Controls, dt: f32, wet: f32) -> bool {
         self.throttle = towards(self.throttle, input.throttle.clamp(-1.0, 1.0), PEDAL * dt);
         self.turn_rack(input, dt);
+        self.burn(input, wet, dt);
+        self.thrust();
         if self.rests(world, input, dt) {
             return false;
         }
@@ -260,9 +262,11 @@ impl Rover {
         let spec = self.spec.clone();
         let (up, speed) = (self.up(), self.speed());
         let coasting = self.throttle.abs() < 0.02;
+        // Pushed along by something else, the wheels are let roll.
+        let rolls = self.hauled || self.alight() > 0.0;
         let (asked, stopping) = if coasting { (0.0, false) } else { self.asked(self.throttle, speed) };
         self.braking = speed.abs() > 0.2 && (stopping || input.handbrake);
-        let parked = !self.hauled && speed.abs() < PARKS && (input.handbrake || (coasting && input.throttle == 0.0));
+        let parked = !rolls && speed.abs() < PARKS && (input.handbrake || (coasting && input.throttle == 0.0));
         for (w, ws) in self.wheels.iter_mut().zip(&spec.wheels) {
             w.steer = if ws.steers { self.steer } else { 0.0 };
         }
@@ -271,7 +275,7 @@ impl Rover {
         let shift = self.shift(input);
         let sprung = self.sprung(input);
         // Past what it could do by itself, the motor only runs along.
-        let asked = if sprung > 0.0 && speed > 0.0 { asked.max(0.0) } else { asked };
+        let asked = if (sprung > 0.0 || self.alight() > 0.0 && !stopping) && speed > 0.0 { asked.max(0.0) } else { asked };
         // How fast the tread of the wheels that are down goes by, all told.
         let (mut tread, mut down) = (0.0, 0.0);
         for (i, ws) in spec.wheels.iter().enumerate() {
@@ -338,7 +342,7 @@ impl Rover {
             if !parked {
                 f.y = f.y.clamp(-limit, limit);
                 f.x = (asked + sprung) * share;
-                if coasting && !self.hauled {
+                if coasting && !rolls {
                     // On a descent the motor also resists gravity. Each tyre
                     // takes its own share: load is normal to the slope, so
                     // divide by its cosine to recover the supported weight.

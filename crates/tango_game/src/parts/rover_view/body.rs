@@ -269,6 +269,10 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
         }
     }
 
+    if kinds.contains(&ItemKind::PulseJets) {
+        super::jets::build(commands, meshes, materials, root, spec);
+    }
+
     let mut lamp = |colour: u32, kind: Lamp, mesh: Mesh, at: Vec3| _ = lamp(commands, meshes, materials, root, colour, kind, mesh, at);
     let l = spec.body_half.z;
     let disc = |r: f32| Mesh::from(Cylinder::new(r, 0.006)).rotated_by(Quat::from_rotation_x(FRAC_PI_2));

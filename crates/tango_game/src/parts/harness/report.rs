@@ -142,6 +142,8 @@ fn rover(play: &Play) -> Value {
         "odometer_m": r.odometer,
         // How tight the spring of a wind-up motor is, 0..1.
         "wound": play.game.rover.tightness(),
+        // The pulsejets: how hot, 0..1, how much of a fire, and whether they are out until they cool.
+        "jets": json!({"heat": r.heat(), "fire": r.alight(), "choked": r.choked()}),
         "parts": tango_core::rover::parts::fitted(&play.game.items).map(|(_, kind)| kind.name()).collect::<Vec<_>>(),
     })
 }

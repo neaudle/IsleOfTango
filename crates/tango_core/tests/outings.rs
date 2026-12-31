@@ -16,7 +16,7 @@ use tango_core::people::{Act, Doing, heading_to};
 use tango_core::rover::Controls;
 use tango_core::trailer::Trailer;
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, jets: false };
 
 fn fair() -> Game {
     let mut game = new_game();

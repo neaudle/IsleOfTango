@@ -324,6 +324,7 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::LongSprings => "Clear what would catch the belly, and lean on bends.",
         ItemKind::StockSprings => "Low and steady.",
         ItemKind::Floats => "Keep the deck dry on water. Wide and heavy ashore.",
+        ItemKind::PulseJets => "Loud, hot and in a hurry. Dull red is fine. White is not.",
         ItemKind::StepBoards => "Go down either side.",
         kind if kind.slot() == Some(tango_core::rover::parts::Slot::Hat) => "Fits Chompy.",
         _ => "",

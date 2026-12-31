@@ -167,6 +167,9 @@ fn float(long: f32) -> Casting {
 pub(super) fn sides(kinds: &[ItemKind], spec: &RoverSpec) -> Casting {
     let mut c = Casting::default();
     let w = spec.body_half.x * 1000.0;
+    if kinds.contains(&ItemKind::PulseJets) {
+        super::jets::cowls(&mut c, spec);
+    }
     for s in [-1.0, 1.0] {
         if kinds.contains(&ItemKind::Floats) {
             let out = spec.outrigger * 1000.0;
@@ -360,6 +363,7 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
             }
             c.case(OAK, [0.0, 0.0, 0.0], [120.0, 24.0, 90.0], 3.0);
         }
+        ItemKind::PulseJets => c = super::jets::lying(),
         ItemKind::StepBoards => {
             for s in [-1.0, 1.0] {
                 c.case(OAK, [s * half.x * 0.52, 0.0, 0.0], [half.x * 0.92, half.y * 1.2, half.z * 2.0], 3.0);

@@ -193,10 +193,11 @@ impl Rover {
                     met.push((local, -gap - 0.004, n));
                 }
             }
-            // The ends of the floats stick out past everything else.
-            if self.spec.outrigger > 0.0 {
+            // The ends of floats or pipes stick out past everything else.
+            let out = self.spec.outrigger.max(if self.spec.jets > 0.0 { super::jets::OUT } else { 0.0 });
+            if out > 0.0 {
                 for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-                    let local = Vec3::new(x * (self.spec.outrigger + FLOAT), -0.02, z * FLOATS_LONG);
+                    let local = Vec3::new(x * (out + FLOAT), -0.02, z * FLOATS_LONG);
                     let (gap, n) = outside(ob, self.pos + self.rot * local);
                     if gap < 0.0 {
                         met.push((local, -gap, n));

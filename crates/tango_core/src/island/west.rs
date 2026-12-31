@@ -8,12 +8,16 @@
 
 use super::dome;
 use crate::world::{Layout, Place, RoadPlan, Surface};
+use glam::Vec2;
 
 pub(super) const HOOK: &str = "The Hook";
 pub(super) const BROW: &str = "West Brow";
 const SADDLE: (f32, f32) = (1576.0, 2677.0);
 const FORK: (f32, f32) = (1412.0, 2826.0);
 const POINT: (f32, f32) = (1455.0, 2940.0);
+
+/// Where the pulsejets lie: by the road at the point.
+pub(super) const JETS_AT: Vec2 = Vec2::new(1459.5, 2937.0);
 
 /// Laid last so both ends meet their existing roads at grade.
 pub(super) fn connect(layout: &mut Layout) {

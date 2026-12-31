@@ -16,7 +16,7 @@ use tango_core::rover::Controls;
 use tango_core::trailer::{IN, OUT, Trailer, ball};
 use tango_core::world::{Surface, World};
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, jets: false };
 const GO: Controls = Controls { throttle: 1.0, ..IDLE };
 
 fn run(game: &mut Game, input: Controls, seconds: f32) {

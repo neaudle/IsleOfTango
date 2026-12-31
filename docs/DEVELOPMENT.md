@@ -78,6 +78,11 @@ in the air or in water winds nothing, it always comes off slack, and nobody has 
 Check with `cargo test -p tango_core clockwork::`, and after changing the numbers run the `windup` example.
 Floats (`Slot::Sides`) are the part for water: `buoyant`, `paddles` and `outrigger` in the spec.
 Check with `cargo test -p tango_core --test all parts::`.
+Pulsejets go in the same slot (`rover/jets.rs`, `jets` in the spec is what the pair pushes with, N). They push on the chassis level with
+its balance point, so they do not pitch it over in the air, and the wheel closes the inside one a little. `Rover::heat` is their only
+state worth knowing, and the colour of the pipes the only gauge. `Game::blow_about` is what comes out of the back: it throws loose things,
+and takes people off their feet through `balance::blown`. The heap by the Jetty hit off its middle with them lit turns the rover over.
+Check with `cargo test -p tango_core --test all jets::`, and after changing the numbers run the `jets` example.
 
 The rover advances in fixed 240 Hz steps. The [presentation helpers](../crates/tango_core/src/game/motion.rs)
 `Game::shown`, `shown_pose`, `shown_rover` and `shown_person` draw at the time

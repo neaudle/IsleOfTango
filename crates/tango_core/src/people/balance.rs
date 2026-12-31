@@ -319,6 +319,15 @@ pub(super) fn pelted(p: &mut Resident, world: &World, items: &mut [Item]) {
     }
 }
 
+/// The blast of a pair of pulsejets has caught them, and would have them going this fast.
+pub(crate) fn blown(p: &mut Resident, world: &World, drift: Vec2) {
+    let held = p.ride.is_some() || matches!(p.doing, Doing::Swinging | Doing::Boating | Doing::Lifting(_));
+    if standing(p) && !held {
+        let going = dir(p.heading) * p.speed;
+        unbalance(p, world, Vec2::ZERO, going * 0.5 + drift, Culprit::Player);
+    }
+}
+
 /// One step of being off balance, on the ground or on the way up. `movers`
 /// are the rovers about, the player's first.
 pub(super) fn step(p: &mut Resident, world: &World, movers: &mut [&mut Rover], items: &mut [Item], dt: f32) {
