@@ -33,7 +33,7 @@ fn covered(air: Air, p: vec2<f32>, cover: texture_2d<f32>, s: sampler) -> f32 {
 // nothing is cloud. `lod` is how much of the fine shape to leave out. The sky
 // builds its clouds up from this, so they stand where their shadows lie.
 fn bank(air: Air, p: vec2<f32>, c: f32, lod: f32, cloud: texture_2d<f32>, s: sampler) -> f32 {
-    return textureSampleLevel(cloud, s, (p - air.drift.xy) / MASS, lod).r - 1.0 + smoothstep(0.05, 0.85, c);
+    return textureSampleLevel(cloud, s, (p - air.drift.xy) / MASS, lod).b - 1.0 + smoothstep(0.05, 0.85, c);
 }
 
 // How much of the sun a cloud keeps off a point on the ground, 0..1.

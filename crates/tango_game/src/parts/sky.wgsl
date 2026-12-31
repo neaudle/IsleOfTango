@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// The sky on the inside of its shell: the blue, the sun, the stars, and
+// The sky, on one triangle behind everything: the blue, the sun, the stars, and
 // cloud with depth to it, all in the place the weather says it is.
 
 #import bevy_pbr::{
@@ -33,15 +33,19 @@ struct Paint {
 @group(#{MATERIAL_BIND_GROUP}) @binding(107) var puffs: texture_3d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(108) var puffs_s: sampler;
 
-// The most looks along the way through the cloud, the furthest that way goes,
-// m, and the most `inside` changes over a metre of it.
-const STEPS: i32 = 96;
-const REACH: f32 = 12000.0;
-const STEEP: f32 = 0.004;
+// The most looks along the way through the cloud, and the furthest that way goes, m.
+const STEPS: i32 = 112;
+const REACH: f32 = 14000.0;
+// The most the lumps change over a metre, and the most everything else does.
+const LUMPY: f32 = 0.0075;
+const SMOOTH: f32 = 0.0035;
 // How wide the two sizes of puff are before they repeat, m. Both go into
 // `MASS`, where the drift wraps, a whole number of times.
 const PUFF: f32 = 1800.0;
 const CURL: f32 = 450.0;
+// How far the lumps stand out at the most, and how wide a pixel is a metre off.
+const PROUD: f32 = 0.44;
+const PIXEL: f32 = 0.0013;
 
 fn hash(p: vec3<f32>) -> f32 {
     var q = fract(p * 0.1031);
@@ -57,43 +61,51 @@ fn stars(d: vec3<f32>) -> f32 {
     return step(0.985, r) * (1.0 - smoothstep(0.05, 0.32, off)) * (0.3 + 0.7 * hash(cell + 7.0));
 }
 
-// How far inside a cloud a point is: more than nothing is cloud. `fine` is the
-// smallest shape worth having, m. Nothing much smaller than a step along the
-// way is asked for, so there is little to miss between two of them.
-fn inside(p: vec3<f32>, fine: f32) -> f32 {
-    let much = covered(air, p.xz, cover, cover_s);
-    let over = bank(air, p.xz, much, 3.0, cloud, cloud_s);
+// How far inside a cloud a point is, more than nothing being cloud, and how far
+// inside it could be with every lump there standing out as far as they do.
+// `fine` is the smallest shape worth having, m.
+fn inside(p: vec3<f32>, fine: f32) -> vec2<f32> {
     let q = vec3<f32>(p.x - air.drift.x, p.y, p.z - air.drift.y);
-    let big = textureSampleLevel(puffs, puffs_s, q / PUFF, log2(max(fine * 64.0 / PUFF, 1.0))).r;
-    let small = textureSampleLevel(puffs, puffs_s, q / CURL, log2(max(fine * 64.0 / CURL, 1.0))).r;
-    let up = (p.y - BASE) / DEEP;
-    return over + ((big - 0.5) * 0.62 + (small - 0.5) * 0.16) * smoothstep(0.05, 0.3, much) - up * 0.42;
+    let big = textureSampleLevel(puffs, puffs_s, q / PUFF, log2(max(fine * 64.0 / PUFF, 1.0))).r - 0.5;
+    let small = textureSampleLevel(puffs, puffs_s, q / CURL, log2(max(fine * 64.0 / CURL, 1.0))).r - 0.5;
+    let much = covered(air, p.xz, cover, cover_s);
+    // The lumps push the whole wall about, or it would go straight up from the
+    // edge of the shadow like a cut cake.
+    let over = bank(air, p.xz + vec2<f32>(big, -big) * 170.0, much, 0.0, cloud, cloud_s);
+    // It narrows as it goes up, and no cloud is so big that it reaches the
+    // top of the layer and is sliced off there. The foot is tucked in.
+    let up = clamp((p.y - BASE) / DEEP, 0.0, 1.0);
+    let tuck = max(1.0 - up / 0.13, 0.0);
+    let bare = over - up * (0.45 + 1.1 * up * up) - 0.2 * tuck * tuck;
+    let lumps = (big * 0.6 + small * 0.28) * smoothstep(0.05, 0.3, much);
+    return vec2<f32>(bare + lumps, bare + PROUD);
 }
 
 // The colour of a cloud where the eye meets it.
 fn lit(p: vec3<f32>, fine: f32, to_sun: f32) -> vec3<f32> {
     let sun = air.sun.xyz;
     let day = air.sun.w;
-    let deep = inside(p, fine);
-    let e = max(fine, 28.0);
-    let falls = deep - vec3<f32>(inside(p + vec3<f32>(e, 0.0, 0.0), fine), inside(p + vec3<f32>(0.0, e, 0.0), fine), inside(p + vec3<f32>(0.0, 0.0, e), fine));
-    // The foot of it is flat.
-    let up = (p.y - BASE) / DEEP;
-    let foot = 1.0 - smoothstep(0.0, 0.1, up);
-    let n = normalize(mix(falls / max(length(falls), 0.0001), vec3<f32>(0.0, -1.0, 0.0), 0.8 * foot) + vec3<f32>(0.0, 0.0001, 0.0));
-    // What stands between here and the sun.
-    let before = max(inside(p + sun * 190.0, max(fine, 60.0)), 0.0);
-    let bright = smoothstep(-0.8, 0.6, dot(n, sun)) * exp(-before * 1.8) * (0.4 + 0.6 * smoothstep(0.0, 0.3, up));
+    let deep = inside(p, fine).x;
+    let e = max(fine, 24.0);
+    let falls = deep - vec3<f32>(inside(p + vec3<f32>(e, 0.0, 0.0), fine).x, inside(p + vec3<f32>(0.0, e, 0.0), fine).x, inside(p + vec3<f32>(0.0, 0.0, e), fine).x);
+    let n = normalize(falls + vec3<f32>(0.0, 0.0001, 0.0));
+    let up = clamp((p.y - BASE) / DEEP, 0.0, 1.0);
+    // What stands between here and the sun, close by and further on.
+    let before = max(inside(p + sun * 90.0, max(fine, 30.0)).x, 0.0) * 1.2 + max(inside(p + sun * 300.0, max(fine, 90.0)).x, 0.0);
+    let bright = smoothstep(-0.55, 0.75, dot(n, sun)) * exp(-before * 1.9) * (0.45 + 0.55 * smoothstep(0.0, 0.3, up));
     let heavy = smoothstep(0.5, 1.0, covered(air, p.xz, cover, cover_s));
-    let sunlit = mix(paint.horizon.rgb * 0.55, mix(vec3<f32>(1.12, 1.09, 1.03), paint.glow.rgb * 1.15, paint.glow.a * 0.8), 0.12 + 0.88 * day);
+    let sunlit = mix(paint.horizon.rgb * 0.55, mix(vec3<f32>(1.12, 1.09, 1.03), paint.glow.rgb * 1.15, paint.glow.a * 0.8), 0.05 + 0.95 * day) * mix(vec3<f32>(0.78, 0.92, 1.2), vec3<f32>(1.0), day);
     // Out of the sun it is lit by all the rest of the sky and the cloud round
-    // it, which is paler than the blue. The foot of a thick bank is the dark
-    // that means rain.
+    // it, which is paler than the blue, and from under it by the sea. The foot
+    // of a thick bank is the dark that means rain.
     let blue = mix(paint.zenith.rgb, paint.horizon.rgb, 0.55 + 0.3 * n.y);
-    let shade = mix(blue, vec3<f32>(0.56, 0.61, 0.68), 0.75 * day * (1.0 - 0.7 * paint.glow.a)) * (1.0 - 0.45 * heavy);
+    let shade = mix(blue, vec3<f32>(0.56, 0.61, 0.68), 0.7 * day * (1.0 - 0.7 * paint.glow.a)) * (1.0 - 0.45 * heavy) * (0.94 + 0.14 * n.y)
+        // Moonlight finds its way round inside one too, or its creases are black.
+        + vec3<f32>(0.018, 0.023, 0.034) * (1.0 - day) * (1.0 - 0.7 * heavy);
     // A bright rim on whatever stands before the sun.
-    let rim = paint.glow.rgb * pow(to_sun, 8.0) * exp(-max(deep, 0.0) * 14.0) * 0.4 * day;
-    return mix(shade, sunlit, bright * (1.0 - 0.7 * heavy)) + rim;
+    let rim = paint.glow.rgb * pow(to_sun, 8.0) * exp(-max(deep, 0.0) * 14.0) * 0.4 * day * smoothstep(0.35, 0.0, before);
+    // Little of the sun comes straight through a thick bank, and the moon only silvers one.
+    return mix(shade, sunlit, bright * (1.0 - 0.82 * heavy) * (0.55 + 0.45 * day)) + rim;
 }
 
 @fragment
@@ -112,53 +124,67 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     c += paint.glow.rgb * smoothstep(0.99985, 0.99992, to_sun) * 3.0 * day;
     c += vec3<f32>(0.75, 0.82, 1.0) * stars(d) * (1.0 - day) * (1.0 - low * low);
 
-    // Through the cloud from its foot up. The way in is found by looking for
-    // where it begins and not by adding up haze, so an edge is an edge, and
-    // the same picture comes out however the steps happen to fall.
+    // Through the cloud from its foot up, until the way goes into some. A way
+    // that only just misses takes a share of what it missed, by how many
+    // pixels off that was, so that an edge is drawn smooth and not in steps.
     let rise = smoothstep(0.012, 0.035, d.y);
     let near = max(BASE - eye.y, 0.0) / max(d.y, 0.012);
     if rise > 0.0 && eye.y < BASE + DEEP && near < 40000.0 {
         let end = near + min((BASE + DEEP - max(eye.y, BASE)) / d.y, REACH);
-        // How far in it is before nothing shows through.
-        let soft = 0.05;
         var clear = 1.0;
         var light = vec3<f32>(0.0);
         var reached = 0.0;
         var t = near;
         var was = -1.0;
-        var pace = 0.0;
-        var fine = max(t * 0.008, 14.0);
+        var pace = 1.0;
+        var fine = max(t * 0.005, 10.0);
         var now = inside(eye + d * t, fine);
         for (var i = 0; i < STEPS && t < end; i++) {
-            // Long strides through clear air and short ones by a cloud: `STEEP`
-            // says how soon one could begin.
-            let stride = max(fine * 0.5, -now / STEEP) * (1.0 + f32(i) / 50.0);
+            // As far as there can be nothing, and by a cloud never less than a
+            // part of the smallest shape there is.
+            let stride = max(fine * 0.45 * (1.0 + f32(i) / 40.0), max(-now.x / LUMPY, -now.y / SMOOTH));
             let next = inside(eye + d * (t + stride), fine);
-            var here = t;
-            var deep = 0.0;
-            if now >= soft {
-                // Back to where it closed over.
-                here -= pace * clamp((now - soft) / max(now - was, 0.0001), 0.0, 1.0);
-                deep = soft;
-            } else if now >= was && now > next {
-                // Only brushed. The deepest of it is somewhere between these three.
-                let lean = select(0.0, next - was, i > 0);
-                deep = min(now + lean * lean / (8.0 * max(2.0 * now - was - next, 0.0001)), max(now, soft));
+            if now.x >= 0.0 {
+                // Back to where it went in, or the foot of it shows the steps as rings.
+                var here = t;
+                if i > 0 {
+                    var out_ = vec2<f32>(t - pace, was);
+                    var in_ = vec2<f32>(t, now.x);
+                    for (var k = 0; k < 4; k++) {
+                        here = mix(out_.x, in_.x, clamp(out_.y / min(out_.y - in_.y, -0.0001), 0.1, 0.9));
+                        let found = inside(eye + d * here, fine).x;
+                        if found < 0.0 {
+                            out_ = vec2<f32>(here, found);
+                        } else {
+                            in_ = vec2<f32>(here, found);
+                        }
+                    }
+                }
+                light += clear * lit(eye + d * here, fine, to_sun);
+                reached += clear * here;
+                clear = 0.0;
+                break;
             }
-            if deep > 0.0 {
-                let stop = smoothstep(0.0, soft, deep);
-                light += clear * stop * lit(eye + d * here, fine, to_sun);
-                reached += clear * stop * here;
-                clear *= 1.0 - stop;
-                if clear < 0.02 {
-                    break;
+            let soft = clamp(t * PIXEL * 0.007, 0.012, 0.09);
+            if now.x >= was && now.x > next.x && now.x > -4.0 * soft {
+                // The nearest it came is somewhere between these three.
+                let lean = select(0.0, next.x - was, i > 0);
+                let peak = now.x + lean * lean / (8.0 * max(2.0 * now.x - was - next.x, 0.0001));
+                let stop = smoothstep(-soft, 0.0, peak);
+                if stop > 0.0 {
+                    light += clear * stop * lit(eye + d * t, fine, to_sun);
+                    reached += clear * stop * t;
+                    clear *= 1.0 - stop;
+                    if clear < 0.02 {
+                        break;
+                    }
                 }
             }
-            was = now;
+            was = now.x;
             now = next;
             pace = stride;
             t += stride;
-            fine = max(t * 0.008, 14.0);
+            fine = max(t * 0.005, 10.0);
         }
         let solid = 1.0 - clear;
         if solid > 0.001 {

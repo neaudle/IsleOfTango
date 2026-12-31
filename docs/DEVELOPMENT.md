@@ -569,11 +569,13 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   and `sky.wgsl` and `air.wgsl` for sky and cloud shadows.
 - Clouds are solid things with an edge, not haze added up. `bank` in `air.wgsl` says where one stands, for the
   sky, its shadow and its reflection alike. `inside` in `sky.wgsl` builds it up with the lumps from `grain.rs`,
-  and the march there looks for its surface and lights it once.
-  Still rough: some far edges are frayed, and cloud low over the horizon has faint upright stripes.
-- `shimmer 0.17` also shows a few hair-thin dashed lines right across the sky, older than these clouds. They
-  stay with the clouds off, and go when everything without a plain `StandardMaterial` or the ground's is hidden.
-  Hiding the grass and the far tufts, or cutting up the sea's mesh, did not help.
+  and the march there looks for its surface and lights it once. The lumps push the bank about before it is
+  looked up, or the walls of a cloud come out as upright stripes, and its height falls away before the top of
+  the layer, or the tops come out sliced flat. A ray that only just misses counts for part of a pixel, which
+  is what keeps the edges smooth.
+- To find out what draws a stray line, have one shader after another return a blinding colour. Hair-thin dashes
+  right across the sky turned out to be brows: the corner of the sheet an eye is drawn on missed the head, and
+  `meet` in `faces/sculpt.rs` followed it out for thousands of kilometres.
 - Anything drawn on the ground that is narrower than a pixel somewhere, such as a crack, a painted line or
   the edge of a patch, flickers when driven over unless it fades to its share of the pixel. In `soil.wgsl`, `band` uses `reach` and `textureSampleGrad` uses `dragged`. Both allow for
   `slide`, how far the ground goes by while a frame is taken (`Going` in `scene.rs`). Check it with

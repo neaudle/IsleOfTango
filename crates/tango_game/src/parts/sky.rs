@@ -9,8 +9,11 @@
 //! land and sea under it, as one `Air`.
 
 use crate::grain::{Air, Grain};
+use bevy::asset::RenderAssetUsages;
+use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::NotShadowCaster;
 use bevy::math::DVec2;
+use bevy::mesh::PrimitiveTopology;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
@@ -32,6 +35,8 @@ const STALE: f64 = 600.0;
 /// The cloud pattern comes round again after this many metres (`MASS` in `air.wgsl`).
 const AROUND: f64 = 7200.0;
 const STREAKS: u32 = 900;
+/// Half the height of the sky's triangle at 1 m, enough for 120 degrees on a very wide window.
+const WIDE: f32 = 8.0;
 
 /// The colours of the hour, for `sky.wgsl` and the sea that mirrors it.
 #[derive(Clone, Copy, Debug, Default, Reflect, ShaderType, Resource)]
@@ -68,7 +73,7 @@ impl MaterialExtension for Heavens {
 type Firmament = ExtendedMaterial<StandardMaterial, Heavens>;
 
 #[derive(Component)]
-pub struct Dome;
+pub struct Backdrop;
 
 #[derive(Component)]
 pub struct Streak(u32);
@@ -92,12 +97,16 @@ pub fn plugin(app: &mut App) {
 }
 
 fn setup(mut commands: Commands, grain: Res<Grain>, mut meshes: ResMut<Assets<Mesh>>, mut skies: ResMut<Assets<Firmament>>, mut materials: ResMut<Assets<StandardMaterial>>) {
-    // A shell that travels with the camera, beyond everything there is.
+    // One triangle square to the camera, beyond everything there is and wider than any lens.
+    let mut sheet = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
+    sheet.insert_attribute(Mesh::ATTRIBUTE_POSITION, vec![[-WIDE, -WIDE, -1.0], [3.0 * WIDE, -WIDE, -1.0], [-WIDE, 3.0 * WIDE, -1.0]]);
+    sheet.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, 1.0]; 3]);
+    sheet.insert_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.0, 0.0]; 3]);
     let sky = skies.add(Firmament {
         base: StandardMaterial { unlit: true, cull_mode: None, fog_enabled: false, ..default() },
         extension: Heavens { paint: default(), air: default(), cloud: grain.cloud.clone(), cover: grain.cover.clone(), puffs: grain.puffs.clone() },
     });
-    commands.spawn((Dome, Mesh3d(meshes.add(Sphere::new(1.0).mesh().ico(4).unwrap())), MeshMaterial3d(sky), Transform::from_scale(Vec3::splat(11_000.0)), NotShadowCaster));
+    commands.spawn((Backdrop, Mesh3d(meshes.add(sheet)), MeshMaterial3d(sky), Transform::from_scale(Vec3::splat(11_000.0)), NotShadowCaster, NoFrustumCulling));
     let rain = materials.add(StandardMaterial {
         base_color: Color::srgba(0.82, 0.87, 0.92, 0.3),
         unlit: true,
@@ -172,17 +181,17 @@ fn light(c: [f32; 3], w: f32) -> Vec4 {
     Vec4::new(c.red, c.green, c.blue, w)
 }
 
-pub fn paint(play: Res<crate::Play>, seen: Res<Seen>, air: Res<Air>, mut paint: ResMut<Paint>, mut dome: Single<(&mut Transform, &MeshMaterial3d<Firmament>), (With<Dome>, Without<crate::MainCam>)>, cam: Single<&Transform, With<crate::MainCam>>, mut skies: ResMut<Assets<Firmament>>) {
+pub fn paint(play: Res<crate::Play>, seen: Res<Seen>, air: Res<Air>, mut paint: ResMut<Paint>, mut backdrop: Single<(&mut Transform, &MeshMaterial3d<Firmament>), (With<Backdrop>, Without<crate::MainCam>)>, cam: Single<&Transform, With<crate::MainCam>>, mut skies: ResMut<Assets<Firmament>>) {
     let sky = seen.0;
     let d = crate::scene::daylight(play.game.minute_of_day());
-    dome.0.translation = cam.translation;
+    (backdrop.0.translation, backdrop.0.rotation) = (cam.translation, cam.rotation);
     *paint = Paint {
         zenith: light(d.sky, 0.0),
         horizon: light(d.horizon, sky.fog),
         haze: light(crate::scene::haze(&d, &sky), sky.rain),
         glow: light(d.sun_colour, d.dusk),
     };
-    if let Some(m) = skies.get_mut(&dome.1.0) {
+    if let Some(m) = skies.get_mut(&backdrop.1.0) {
         m.extension.air = *air;
         m.extension.paint = *paint;
     }

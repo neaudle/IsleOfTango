@@ -27,9 +27,10 @@ const PUFFS: usize = 64;
 pub struct Grain {
     /// Heights 0..1: red turf, green stones, blue sand, alpha rock.
     pub ground: Handle<Image>,
-    /// Red: how readily cloud forms, spread so that a quarter of the sky is
-    /// above 0.75, half above 0.5 and so on. Green: small billows, which water has
-    /// for its waves.
+    /// Red: patches of every size, spread so that a quarter of them is above 0.75,
+    /// half above 0.5 and so on, which the wind on the water goes by. Green: small
+    /// billows, for its waves. Blue: only the largest of the patches, which is where
+    /// cloud stands. Its lumps come from `puffs`.
     pub cloud: Handle<Image>,
     /// Lumps in all three directions, for the sides and tops of clouds.
     pub puffs: Handle<Image>,
@@ -208,9 +209,9 @@ fn ground() -> Vec<u8> {
 
 fn cloud() -> Vec<u8> {
     let n = CLOUD;
-    let mass = field(n, |u, w, _, _| {
+    let mass = |octaves: u32| field(n, move |u, w, _, _| {
         let (mut sum, mut amp, mut p) = (0.0, 0.5, 5);
-        for o in 0..6 {
+        for o in 0..octaves {
             sum += amp * tiled(u * p as f32, w * p as f32, p, 60 + o);
             (amp, p) = (amp * 0.52, p * 2);
         }
@@ -224,8 +225,8 @@ fn cloud() -> Vec<u8> {
         }
         sum
     });
-    let (mass, billow) = (spread(&mass), level(billow));
-    (0..n * n).flat_map(|k| [(mass[k] * 255.0) as u8, (billow[k] * 255.0) as u8, 0, 255]).collect()
+    let (mass, body, billow) = (spread(&mass(6)), spread(&mass(3)), level(billow));
+    (0..n * n).flat_map(|k| [(mass[k] * 255.0) as u8, (billow[k] * 255.0) as u8, (body[k] * 255.0) as u8, 255]).collect()
 }
 
 /// A cube of round lumps on round lumps, with every smaller size of itself.

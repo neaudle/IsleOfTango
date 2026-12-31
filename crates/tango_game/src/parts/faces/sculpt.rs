@@ -241,16 +241,22 @@ pub fn carve(shape: impl Fn(Vec3) -> f32, colour: impl Fn(Vec3, Vec3) -> Rgb, lo
 }
 
 /// Where a straight line first meets the shape.
+/// Where it only passes the shape by, the place it came nearest.
 pub fn meet(shape: &impl Fn(Vec3) -> f32, from: Vec3, along: Vec3) -> Vec3 {
     let mut p = from;
+    let mut nearest = (f32::MAX, from);
     for _ in 0..48 {
         let d = shape(p);
-        if d.abs() < 5e-4 {
+        if d.abs() < nearest.0 {
+            nearest = (d.abs(), p);
+        }
+        // Nothing is as far across as this, so it has gone by.
+        if d.abs() < 5e-4 || p.distance(from) > 4.0 {
             break;
         }
         p += along * d * 0.8;
     }
-    p
+    nearest.1
 }
 
 /// How many times a lock is cut across below its root, and how many points
