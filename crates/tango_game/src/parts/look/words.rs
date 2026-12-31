@@ -177,6 +177,7 @@ pub fn about(game: &Game, who: usize) -> String {
         Doing::Cheering(_) => return "Cheering.".into(),
         Doing::Sunk(_) => return "Having let one in.".into(),
         Doing::Boating => return boating(game, who).into(),
+        _ if p.plea.is_some() => return asking(game, who),
         Doing::Showing(_) => return "Showing you which way it goes.".into(),
         _ => {}
     }
@@ -223,6 +224,22 @@ pub fn about(game: &Game, who: usize) -> String {
         _ if p.sheltering => "Getting in out of the rain.".into(),
         _ if p.bound_for().is_some_and(|(_, act)| act.is_none()) => "On the way home.".into(),
         _ => "Out and about.".into(),
+    }
+}
+
+/// What they want the rover for.
+fn asking(game: &Game, who: usize) -> String {
+    let Some(plea) = game.people[who].plea else { return String::new() };
+    let boat = game.boats.all.iter().any(|b| b.pos.distance(plea.goes) < 1.0);
+    let (wants, goes) = match plea.what {
+        ItemKind::Ball => ("Wants their ball back.", "Showing you the way to the green."),
+        _ if boat => ("Wants a board for the boat.", "Showing you where a board goes on the boat."),
+        _ => ("Wants a board for the hole in the wall.", "Showing you where a board goes on the wall."),
+    };
+    match (plea.brought, plea.seen) {
+        (true, _) => goes.into(),
+        (_, Some(at)) => format!("{wants} The last they saw was {}.", at_there(game, at.xz())),
+        _ => format!("{wants} They have not seen one about."),
     }
 }
 

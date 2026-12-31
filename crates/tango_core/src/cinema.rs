@@ -91,6 +91,8 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 // Will anybody come to the door?
                 Act::Knock => 0.8,
                 Act::Call => 0.7,
+                // Will it stop?
+                Act::Ask => 0.76,
                 Act::Paint => 0.74,
                 Act::Crew => 0.8,
                 // Steam against a low sun, and then by lamplight.
@@ -127,6 +129,11 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             scene = Scene::Pair;
             with = item_at;
             0.85
+        }
+        Doing::Asking(_) => {
+            scene = Scene::Pair;
+            with = machine;
+            0.88
         }
         Doing::Thanking(_) | Doing::Showing(_) => {
             scene = Scene::Pair;

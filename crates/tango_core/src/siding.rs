@@ -70,6 +70,8 @@ const HERE: f32 = 25.0;
 /// One on a parked rover has to be brought closer than that to be meant for it, m. Anything
 /// further off is somebody else's load.
 const HANDED: f32 = 6.0;
+/// Unless it went to get one because they asked. Then it is theirs if it stops outside, m.
+const ASKED: f32 = 16.0;
 /// Seconds between one look at the walls and the next.
 const ASK: f32 = 1.5;
 /// How long it takes to nail one up, s.
@@ -452,6 +454,32 @@ impl Game {
         self.chores.extend(self.siding.errands.all.iter().map(Errand::chore));
     }
 
+    /// Holes that whoever lives there has nothing to put in, by house: nobody is seeing to them
+    /// and there is no board near enough to go and get.
+    pub(crate) fn wants_boards(&self) -> Vec<(usize, Vec3)> {
+        let bays = &self.siding.bays;
+        let near = |at: Vec3| {
+            self.items.iter().enumerate().any(|(i, it)| {
+                let off = it.pos.distance(at);
+                it.kind == ItemKind::Plank && !it.carried && off < HERE && !self.aboard(i) && !self.siding.errands.spoken(i) && !self.nearer_hole(it.pos, off)
+            })
+        };
+        let open = self.siding.open().filter(|g| bays[g.bay].lived_in && !self.siding.errands.all.iter().any(|e| e.to == bays[g.bay].put));
+        open.filter(|g| !near(g.at)).map(|g| (bays[g.bay].house, g.at)).collect()
+    }
+
+    /// Whether there is a hole nearer than this to a board that lies here: it is for that one.
+    fn nearer_hole(&self, at: Vec3, off: f32) -> bool {
+        self.siding.open().any(|g| g.at.distance(at) < off)
+    }
+
+    /// Whether what lies here is for some other wall or boat than the one at `but`.
+    pub(crate) fn bespoke(&self, at: Vec3, but: Vec3) -> bool {
+        let walls = self.siding.open().filter(|g| self.siding.bays[g.bay].lived_in).map(|g| (g.at, HERE));
+        let boats = self.boats.all.iter().filter(|b| !b.sound()).map(|b| (b.pos, crate::boats::HERE));
+        walls.chain(boats).any(|(place, far)| place.distance(but) > 0.1 && place.distance(at) < far)
+    }
+
     /// Whichever wall it gets behind the boards of, so long as there is somebody there to mind.
     fn blow_on_walls(&mut self, bays: &[Bay]) {
         let wind = self.weather.wind(self.clock);
@@ -506,7 +534,8 @@ impl Game {
     fn mend_walls(&mut self, bays: &[Bay], look: bool, dt: f32) {
         let still = self.rover.vel.length() < 0.35;
         let mut errands = std::mem::take(&mut self.siding.errands);
-        errands.keep(&self.people, &self.items, dt, |e| self.aboard(e.item) && !(still && self.items[e.item].pos.distance(e.to.at) < HANDED));
+        let handed = |hole: Vec3| if self.asking.sent_for(hole) { ASKED } else { HANDED };
+        errands.keep(&self.people, &self.items, dt, |e| self.aboard(e.item) && !(still && self.items[e.item].pos.distance(e.to.at) < handed(e.to.at)));
         if look && DAYTIME.contains(&self.minute_of_day()) {
             for bay in self.siding.open().map(|g| &bays[g.bay]).filter(|b| b.lived_in) {
                 if errands.all.iter().any(|e| e.to == bay.put) || self.sky_at(bay.put.stand).rain > DRY {
@@ -516,8 +545,8 @@ impl Game {
                 let lies = |i: &usize| {
                     let it = &self.items[*i];
                     // One lying under somebody else's hole is theirs.
-                    let theirs = || self.siding.open().any(|g| g.at.distance(it.pos) < off(i));
-                    it.kind == ItemKind::Plank && !it.carried && it.vel.length() < 0.35 && off(i) < HERE && (!self.aboard(*i) || still && off(i) < HANDED) && !errands.spoken(*i) && !theirs()
+                    let theirs = || self.nearer_hole(it.pos, off(i));
+                    it.kind == ItemKind::Plank && !it.carried && it.vel.length() < 0.35 && off(i) < HERE && (!self.aboard(*i) || still && off(i) < handed(bay.put.at)) && !errands.spoken(*i) && !theirs()
                 };
                 let Some(item) = (0..self.items.len()).filter(lies).min_by(|a, b| off(a).total_cmp(&off(b))) else { continue };
                 if let Some(who) = self.spare_hands(&errands, bay.house, |p| p.at().distance(bay.put.stand) < 60.0) {

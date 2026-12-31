@@ -210,6 +210,7 @@ impl Game {
         self.step_berries(minute, BEAT);
         self.step_simmer(minute, BEAT);
         self.step_calls(minute, BEAT);
+        self.step_asking(BEAT);
         self.step_pasts();
     }
 }

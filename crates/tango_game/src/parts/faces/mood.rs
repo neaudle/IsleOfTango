@@ -60,6 +60,7 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Sprawled(_) | Doing::Rising(_) if p.young => return Mood::Warm,
         Doing::Sprawled(_) | Doing::Rising(_) if p.body.as_ref().is_some_and(|b| b.blames()) => return Mood::Cross,
         Doing::Sprawled(_) | Doing::Rising(_) => return Mood::Doubtful,
+        Doing::Asking(_) if p.shrug <= 0.0 => return if p.beat().is_some() { Mood::Telling } else { Mood::Warm },
         Doing::Thanking(_) => return Mood::Delighted,
         Doing::Cheering(_) => return Mood::Delighted,
         // It cannot have. It has.

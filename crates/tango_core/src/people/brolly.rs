@@ -396,7 +396,7 @@ fn both_hands(p: &Resident) -> bool {
     p.carrying.is_some()
         || p.reach.is_some()
         || match p.doing {
-            Doing::At(_) | Doing::Walking | Doing::Pause(_) | Doing::Thanking(_) | Doing::Answering(_) | Doing::Wrestling(_) | Doing::Puffing(_) => false,
+            Doing::At(_) | Doing::Walking | Doing::Pause(_) | Doing::Thanking(_) | Doing::Answering(_) | Doing::Asking(_) | Doing::Wrestling(_) | Doing::Puffing(_) => false,
             _ => true,
         }
 }

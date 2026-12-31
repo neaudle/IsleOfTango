@@ -59,7 +59,7 @@ const AHEAD: f32 = LONG + 0.5;
 /// How long it takes to nail one on, s.
 const NAILS: f32 = 5.0;
 /// As far as they look for a board, m, and how much further for every day without one.
-const HERE: f32 = 13.0;
+pub(crate) const HERE: f32 = 13.0;
 const FURTHER: f32 = 9.0;
 /// Minutes of the day when anybody works on it, and between which they set out in it. Then home.
 const DAYTIME: Range<f32> = 400.0..1230.0;
@@ -685,6 +685,13 @@ impl Game {
             }
             self.chores.extend(self.boats.all[k].errands.all.iter().map(Errand::chore));
         }
+    }
+
+    /// Boats with a hole and nothing near to put in it, and whose they are.
+    pub(crate) fn boats_want_boards(&self) -> Vec<(usize, Vec3)> {
+        let near = |at: Vec3| self.items.iter().enumerate().any(|(i, it)| it.kind == ItemKind::Plank && !it.carried && it.pos.distance(at) < HERE && !self.aboard(i));
+        let short = self.boats.all.iter().filter(|b| !b.upright && b.boards.iter().any(Option::is_none) && b.errands.all.is_empty());
+        short.filter_map(|b| Some((b.house?, b.pos))).filter(|(_, at)| !near(*at)).collect()
     }
 
     fn nail_boards(&mut self, k: usize, house: usize, minute: f32, dt: f32) {

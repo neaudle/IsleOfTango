@@ -90,6 +90,9 @@ pub struct Game<W = Arc<World>> {
     /// Who is on the way to a neighbour's, or at the door.
     #[serde(default)]
     pub calls: crate::calls::Calls,
+    /// Who is out waving the rover down, and what everybody has seen lying about.
+    #[serde(default)]
+    pub asking: crate::asking::Asking,
     /// Whose boats there are, and where they have got to.
     #[serde(default)]
     pub boats: crate::boats::Boats,
@@ -144,6 +147,7 @@ impl Game {
             berries: Default::default(),
             simmer: crate::simmer::Simmer::new(&world),
             calls: Default::default(),
+            asking: Default::default(),
             boats: crate::boats::Boats::new(&world),
             pasts: Default::default(),
             people,
