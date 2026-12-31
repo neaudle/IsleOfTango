@@ -158,6 +158,8 @@ pub fn resume(data: &str) -> Result<Game, String> {
     }
     addresses.bind(&mut game, &people)?;
     game.items.extend(additions);
+    // The parts are what is saved. What they come to is up to this build.
+    game.rover.spec = crate::rover::RoverSpec::with(crate::rover::parts::fitted(&game.items).map(|(_, kind)| kind));
     game.see_what_is_laid();
     Ok(game)
 }

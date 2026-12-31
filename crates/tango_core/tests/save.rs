@@ -69,6 +69,21 @@ fn leaving_with_the_line_out_keeps_it_out() {
     assert!(snapshot(&resumed).unwrap() == snapshot(&game).unwrap());
 }
 
+/// The parts are saved and the numbers they come to are not trusted: an island
+/// from before the differential still opens, and has one.
+#[test]
+fn an_older_rover_drives_like_a_new_one() {
+    let game = super::new_game();
+    let saved = snapshot(&game).unwrap();
+    let (header, rest) = saved.split_once('\n').unwrap();
+    let body = rest.split_once('\n').unwrap().1;
+    let written = format!("vectors:{:?},", game.rover.spec.vectors);
+    assert_eq!(body.matches(&written).count(), 1, "how is it written now?");
+    let old = body.replace(&written, "");
+    let old = format!("{header}\n{:08x}\n{old}", crc32fast::hash(old.as_bytes()));
+    assert_eq!(resume(&old).unwrap().rover.spec.vectors, game.rover.spec.vectors);
+}
+
 #[test]
 fn damaged_save_is_rejected_before_loading() {
     let mut data = snapshot(&super::new_game()).unwrap();

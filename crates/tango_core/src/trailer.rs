@@ -119,6 +119,7 @@ pub fn spec() -> RoverSpec {
         top: 15.0,
         top_reverse: 5.0,
         front_share: 0.5,
+        vectors: 0.0,
         loose: 1.5,
         lock: 0.5,
         bed_front: 0.0,

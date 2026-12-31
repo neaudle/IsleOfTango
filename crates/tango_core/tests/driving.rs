@@ -163,6 +163,30 @@ fn hard_round_at_full_speed_it_keeps_its_wheels_down() {
     }
 }
 
+/// Turned hard, the nose comes round at once and goes on coming round: it does
+/// not plough on wide with the front wheels scrubbing.
+#[test]
+fn it_turns_in_at_once_and_does_not_run_wide() {
+    for (surface, speed, soon, widest) in [
+        (Surface::Asphalt, 6.0, 14.0, 8.0),
+        (Surface::Gravel, 3.0, 14.0, 6.0),
+        (Surface::Dirt, 3.0, 12.0, 7.0),
+        (Surface::Dirt, 10.0, 8.5, 22.0),
+        (Surface::Grass, 10.0, 7.5, 26.0),
+    ] {
+        let mut game = bench(surface, 0.0, 0.0);
+        up_to(&mut game, speed);
+        let input = Controls { steer: 1.0, throttle: 0.6, ..IDLE };
+        let before = game.rover.forward();
+        run(&mut game, input, 0.25);
+        let round = before.angle_between(game.rover.forward()).to_degrees();
+        assert!(round > soon, "{surface:?} at {speed}: only {round} degrees in a quarter of a second");
+        run(&mut game, input, 0.75);
+        let radius = game.rover.vel.length() / game.rover.ang.y.abs();
+        assert!(radius < widest, "{surface:?} at {speed}: it runs {radius} m wide");
+    }
+}
+
 #[test]
 fn it_goes_where_it_is_pointed_again_as_soon_as_the_wheel_is_let_go() {
     // Snow is another matter: there it takes a hand on the wheel.
@@ -192,7 +216,7 @@ fn the_lever_brings_the_tail_round_and_the_pedal_gathers_it_up() {
             game.tick(&Controls { throttle: 0.5, ..IDLE }, 1.0 / 60.0);
             out = out.max(slide(&game));
         }
-        assert!((15.0..60.0).contains(&out), "{surface:?}: the tail came out {out} degrees");
+        assert!((35.0..100.0).contains(&out), "{surface:?}: the tail came out {out} degrees");
         assert!(slide(&game) < 6.0, "{surface:?}: still {} degrees sideways", slide(&game));
         assert!(!game.rover.tipped());
     }

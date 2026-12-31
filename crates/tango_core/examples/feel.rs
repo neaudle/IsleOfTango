@@ -9,6 +9,7 @@
 //! `cargo run -p tango_core --example feel road "Saddle Road" [CRUISE]` drives one
 //! road, or `road all` every one, and says how that went. `feel way X,Z X,Z [X,Z ...]`
 //! plans a way across country for each lot of parts and drives it.
+//! `feel bends` is how eagerly it turns in, swaps locks and lets its tail out.
 //! `feel pedal X,Z HEADING` holds the pedal down there with nobody steering.
 //! Put `with BushTyres,RallyMotor` first to do the others on those (`rover/parts.rs`).
 
@@ -54,78 +55,151 @@ fn slide(game: &Game) -> f32 {
 }
 
 fn surfaces() {
-    let go = Controls { throttle: 1.0, ..Default::default() };
     println!("surface   0-5 m/s  top  stop from 8  bend at 8: g  slide  lean | lever: turned  worst  caught  | climbs");
-    for surface in [Surface::Asphalt, Surface::Gravel, Surface::Dirt, Surface::Grass, Surface::Sand, Surface::Mud, Surface::Snow, Surface::Rock] {
+    use Surface::{Asphalt, Dirt, Grass, Gravel, Mud, Rock, Sand, Snow};
+    each([Asphalt, Gravel, Dirt, Grass, Sand, Mud, Snow, Rock], surface_row);
+}
+
+/// A few lines about each surface, worked out side by side.
+fn each<const N: usize>(surfaces: [Surface; N], about: fn(Surface) -> String) {
+    std::thread::scope(|s| {
+        let runs = surfaces.map(|surface| s.spawn(move || about(surface)));
+        runs.into_iter().for_each(|run| print!("{}", run.join().unwrap()));
+    });
+}
+
+fn surface_row(surface: Surface) -> String {
+    let go = Controls { throttle: 1.0, ..Default::default() };
+    let mut game = bench(surface, 0.0);
+    let mut away = 0.0;
+    while game.rover.speed() < 5.0 && away < 9.0 {
+        game.tick(&go, FRAME);
+        away += FRAME;
+    }
+    hold(&mut game, go, 8.0);
+    let top = game.rover.speed();
+
+    let at_eight = || {
         let mut game = bench(surface, 0.0);
-        let mut away = 0.0;
-        while game.rover.speed() < 5.0 && away < 9.0 {
+        let mut driver = 0.0;
+        while game.rover.speed() < 8.0f32.min(top * 0.9) && driver < 9.0 {
             game.tick(&go, FRAME);
-            away += FRAME;
+            driver += FRAME;
         }
-        hold(&mut game, go, 8.0);
-        let top = game.rover.speed();
+        game
+    };
+    let mut game = at_eight();
+    let from = game.rover.pos;
+    while game.rover.speed() > 0.1 {
+        game.tick(&Controls { throttle: -1.0, ..Default::default() }, FRAME);
+    }
+    let stop = game.rover.pos.distance(from);
 
-        let at_eight = || {
-            let mut game = bench(surface, 0.0);
-            let mut driver = 0.0;
-            while game.rover.speed() < 8.0f32.min(top * 0.9) && driver < 9.0 {
-                game.tick(&go, FRAME);
-                driver += FRAME;
-            }
-            game
-        };
-        let mut game = at_eight();
-        let from = game.rover.pos;
-        while game.rover.speed() > 0.1 {
-            game.tick(&Controls { throttle: -1.0, ..Default::default() }, FRAME);
-        }
-        let stop = game.rover.pos.distance(from);
-
-        let mut game = at_eight();
-        let (mut worst, mut lean) = (0.0f32, 1.0f32);
-        let mut turned = 0.0;
-        for _ in 0..90 {
-            let before = game.rover.heading();
-            game.tick(&Controls { throttle: 0.6, steer: 1.0, ..Default::default() }, FRAME);
-            turned += (game.rover.heading() - before + 9.42477).rem_euclid(6.28319) - std::f32::consts::PI;
-            worst = worst.max(slide(&game).abs());
-            lean = lean.min(game.rover.up().y);
-        }
-        let pull = turned / 1.5 * game.rover.vel.length() / 9.81;
-
-        let mut game = at_eight();
+    let mut game = at_eight();
+    let (mut worst, mut lean) = (0.0f32, 1.0f32);
+    let mut turned = 0.0;
+    for _ in 0..90 {
         let before = game.rover.heading();
-        let mut out = 0.0f32;
-        for _ in 0..30 {
-            game.tick(&Controls { throttle: 0.0, steer: 1.0, handbrake: true, ..Default::default() }, FRAME);
-            out = out.max(slide(&game).abs());
-        }
-        let round = (game.rover.heading() - before).to_degrees().rem_euclid(360.0);
-        let mut caught = 0.0;
-        while slide(&game).abs() > 5.0 && caught < 5.0 {
-            game.tick(&Controls { throttle: 0.5, ..Default::default() }, FRAME);
-            out = out.max(slide(&game).abs());
-            caught += FRAME;
-        }
+        game.tick(&Controls { throttle: 0.6, steer: 1.0, ..Default::default() }, FRAME);
+        turned += (game.rover.heading() - before + 9.42477).rem_euclid(6.28319) - std::f32::consts::PI;
+        worst = worst.max(slide(&game).abs());
+        lean = lean.min(game.rover.up().y);
+    }
+    let pull = turned / 1.5 * game.rover.vel.length() / 9.81;
 
-        let climbs = (1..=16)
-            .map(|k| k as f32 * 0.05)
-            .take_while(|&grade| {
-                let mut game = bench(surface, grade);
-                let from = game.rover.pos.y;
-                hold(&mut game, go, 3.0);
-                game.rover.pos.y - from > 0.6 * grade && !game.rover.tipped()
-            })
-            .last()
-            .unwrap_or(0.0);
-        println!(
-            "{:<9} {away:>6.2}  {top:>5.1}  {stop:>8.1}  {pull:>12.2}  {worst:>6.0}  {:>4.0} | {round:>12.0}  {out:>5.0}  {caught:>6.2}  | {:>4.0}%",
+    let mut game = at_eight();
+    let before = game.rover.heading();
+    let mut out = 0.0f32;
+    for _ in 0..30 {
+        game.tick(&Controls { throttle: 0.0, steer: 1.0, handbrake: true, ..Default::default() }, FRAME);
+        out = out.max(slide(&game).abs());
+    }
+    let round = (game.rover.heading() - before).to_degrees().rem_euclid(360.0);
+    let mut caught = 0.0;
+    while slide(&game).abs() > 5.0 && caught < 5.0 {
+        game.tick(&Controls { throttle: 0.5, ..Default::default() }, FRAME);
+        out = out.max(slide(&game).abs());
+        caught += FRAME;
+    }
+
+    let climbs = (1..=16)
+        .map(|k| k as f32 * 0.05)
+        .take_while(|&grade| {
+            let mut game = bench(surface, grade);
+            let from = game.rover.pos.y;
+            hold(&mut game, go, 3.0);
+            game.rover.pos.y - from > 0.6 * grade && !game.rover.tipped()
+        })
+        .last()
+        .unwrap_or(0.0);
+    format!(
+        "{:<9} {away:>6.2}  {top:>5.1}  {stop:>8.1}  {pull:>12.2}  {worst:>6.0}  {:>4.0} | {round:>12.0}  {out:>5.0}  {caught:>6.2}  | {:>4.0}%\n",
+        surface.name(),
+        lean.acos().to_degrees(),
+        climbs * 100.0
+    )
+}
+
+/// Full lock from a straight run: how far round the nose is a little later, and
+/// how far it slides. Then flicked over to the other lock, and, on another go,
+/// the pedal let up half way round.
+fn bends() {
+    println!("surface   m/s pedal | nose round after 0.25 s  0.5 s  1 s | radius  slide | flick: s to swap | let up: slide");
+    each([Surface::Asphalt, Surface::Gravel, Surface::Dirt, Surface::Grass, Surface::Mud, Surface::Snow], bend);
+}
+
+fn bend(surface: Surface) -> String {
+    let mut lines = String::new();
+    for (speed, throttle) in [(3.0, 0.6), (6.0, 0.6), (6.0, 1.0), (10.0, 0.0), (10.0, 0.6), (10.0, 1.0)] {
+        // A second on full lock, and what it was doing by then.
+        let entered = || {
+            let mut game = bench(surface, 0.0);
+            let mut t = 0.0;
+            while game.rover.speed() < speed {
+                game.tick(&Controls { throttle: 1.0, ..Default::default() }, FRAME);
+                t += FRAME;
+                if t > 9.0 {
+                    return None;
+                }
+            }
+            let (mut turned, mut at, mut worst, mut rate) = (0.0, [0.0; 3], 0.0f32, 0.0);
+            for k in 1..=60 {
+                rate = turn(&mut game, throttle, 1.0);
+                turned += rate * FRAME;
+                worst = worst.max(slide(&game).abs());
+                if let Some(n) = [15, 30, 60].iter().position(|&when| when == k) {
+                    at[n] = turned.to_degrees();
+                }
+            }
+            Some((game, at, worst, rate))
+        };
+        let (Some((mut game, at, worst, rate)), Some((mut lifted, ..))) = (entered(), entered()) else { continue };
+        let radius = game.rover.vel.length() / rate.abs().max(0.01);
+        let mut swap = 0.0;
+        while swap < 3.0 && turn(&mut game, throttle, -1.0) > -0.7 * rate {
+            swap += FRAME;
+        }
+        let mut off = 0.0f32;
+        for _ in 0..45 {
+            turn(&mut lifted, 0.0, 1.0);
+            off = off.max(slide(&lifted).abs());
+        }
+        lines += &format!(
+            "{:<9} {speed:>3} {throttle:>5} | {:>22.0} {:>6.0} {:>4.0} | {radius:>6.1} {worst:>6.0} | {swap:>16.2} | {off:>6.0}\n",
             surface.name(),
-            lean.acos().to_degrees(),
-            climbs * 100.0
+            at[0],
+            at[1],
+            at[2]
         );
     }
+    lines
+}
+
+/// One frame of this, and how fast the nose came round to the right, rad/s.
+fn turn(game: &mut Game, throttle: f32, steer: f32) -> f32 {
+    let before = game.rover.heading();
+    game.tick(&Controls { throttle, steer, ..Default::default() }, FRAME);
+    ((game.rover.heading() - before + 9.42477).rem_euclid(6.28319) - std::f32::consts::PI) / FRAME
 }
 
 /// One way through these points. It gives up after 15 s without getting anywhere.
@@ -319,6 +393,7 @@ fn main() {
         Some("way") => way(&args[1..], false),
         Some("line") => way(&args[1..], true),
         Some("road") => road(args.get(1).map_or("all", String::as_str), args.get(2).and_then(|a| a.parse().ok()).unwrap_or(6.0)),
+        Some("bends") => bends(),
         _ => surfaces(),
     }
 }
