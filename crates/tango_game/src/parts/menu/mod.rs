@@ -78,6 +78,7 @@ pub struct Menu {
     name: String,
     /// It has never been put on the shelf.
     new: bool,
+    has_islands: bool,
     kept: Vec<Kept>,
     note: String,
     /// Asked for, to be done when the frame is over.
@@ -169,7 +170,12 @@ impl Menu {
     fn go(&mut self, page: Page) {
         self.listening = None;
         self.note = if page == Page::Controls { CHOOSE.into() } else { String::new() };
-        self.kept = self.shelf.as_ref().map(Shelf::kept).unwrap_or_default();
+        // Checking every checkpoint is only necessary on the island list.
+        match page {
+            Page::Front => self.has_islands = self.shelf.as_ref().is_some_and(Shelf::has_islands),
+            Page::Islands => self.kept = self.shelf.as_ref().map(Shelf::kept).unwrap_or_default(),
+            _ => {}
+        }
         let back = self.up().as_ref() == Some(&page);
         let from = std::mem::replace(&mut self.page, page);
         // Back up a page, the row that led down is lit.
@@ -196,7 +202,7 @@ impl Menu {
                     rows.push(Row::new("CONTINUE", Do::Play(None)));
                 }
                 if self.shelf.is_some() {
-                    if !self.kept.is_empty() {
+                    if self.has_islands {
                         rows.push(Row::new("ISLANDS", Do::Go(Page::Islands)));
                     }
                     if !(self.title && self.new) {
@@ -435,9 +441,15 @@ mod tests {
         crate::save::now(&play, &rig, &opened.slot.path).unwrap();
         let other = shelf.open(None, true).unwrap();
         crate::save::now(&play, &rig, &other.slot.path).unwrap();
-        // Only the previous checkpoint survives for the other island.
+        // A day later the new checkpoint loses its last byte, but the camera time survives.
         let path = std::path::Path::new(&other.slot.path);
         std::fs::rename(path, crate::save::previous(path)).unwrap();
+        let earlier = day(play.game.clock);
+        play.game.clock += 86_400.0;
+        crate::save::now(&play, &rig, &other.slot.path).unwrap();
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        file.set_len(file.metadata().unwrap().len() - 1).unwrap();
+        drop(file);
         let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
         play.paused = true;
         play.menu.unfold();
@@ -446,6 +458,8 @@ mod tests {
         assert!(!play.menu.centre_ring && !shelf.centre_ring());
         choose(&mut play, "ISLANDS");
         assert_eq!(play.menu.at, 0, "a new page starts at the top");
+        let row = play.menu.rows().into_iter().find(|r| r.label == name.to_uppercase()).unwrap();
+        assert_eq!(row.aside, earlier);
         choose(&mut play, &name.to_uppercase());
         choose(&mut play, "GO THERE");
         assert!(play.menu.leave.is_none() && !play.menu.note.is_empty(), "somebody else has it open");

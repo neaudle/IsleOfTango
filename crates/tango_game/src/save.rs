@@ -93,7 +93,11 @@ pub fn read(path: &Path) -> Result<Option<Loaded>, String> {
         }
         Err(e) => return Err(e.to_string()),
     };
-    let (header, data) = records(&file).ok_or("missing session header")?;
+    decode(&file).map(Some)
+}
+
+fn decode(file: &[u8]) -> Result<Loaded, String> {
+    let (header, data) = records(file).ok_or("missing session header")?;
     let written = session_view(header).ok_or("unrecognized session")?;
     let (game, exactly) = reopen(std::str::from_utf8(data).map_err(|_| "damaged island save")?)?;
     let mut session = ron::from_str::<Session>(written).unwrap_or_else(|_| {
@@ -108,7 +112,7 @@ pub fn read(path: &Path) -> Result<Option<Loaded>, String> {
         // Whoever was in the picture is somewhere else, and may have another number.
         session.cinema = (session.mode == CamMode::Cinema).then(|| tango_core::cinema::Director::new(&game));
     }
-    Ok(Some(Loaded { island: (game, session), original: (!exactly).then_some(file) }))
+    Ok(Loaded { island: (game, session), original: (!exactly).then(|| file.to_owned()) })
 }
 
 const VIEW: &str = "View 1 ";
@@ -147,19 +151,44 @@ fn records(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     Some((header, island))
 }
 
-/// Normally only read the first line. If that copy of the clock is lost,
-/// consult the independently checksummed simulation in the same file.
-pub fn peek(mut file: impl std::io::BufRead) -> Option<f64> {
-    let mut bytes = Vec::new();
-    file.read_until(b'\n', &mut bytes).ok()?;
-    let header = bytes.strip_suffix(b"\n")?;
-    if let Ok(glimpse) = ron::from_str::<Glimpse>(session_view(header)?)
+/// Choose the same checkpoint for browsing and playing. A lost view
+/// costs only the camera. Only a lost island warrants rolling back.
+fn managed<T>(path: &Path, read: impl Fn(&[u8]) -> Result<T, String>) -> Result<(T, bool), String> {
+    let why = match fs::read(path) {
+        Ok(bytes) => match read(&bytes) {
+            Ok(value) => return Ok((value, false)),
+            Err(why) if matches!(damage(&bytes), Damage::Island) => why,
+            Err(why) => return Err(why),
+        },
+        Err(e) if e.kind() == ErrorKind::NotFound && !path.is_symlink() => "it is gone".into(),
+        Err(e) => return Err(e.to_string()),
+    };
+    let copy = previous(path);
+    if !copy.symlink_metadata().is_ok_and(|m| m.is_file()) {
+        return Err(why);
+    }
+    let bytes = fs::read(copy).map_err(|e| e.to_string())?;
+    read(&bytes).map(|value| (value, true))
+}
+
+pub fn resume(path: &Path) -> Result<(Loaded, bool), String> {
+    managed(path, decode)
+}
+
+pub fn clock(path: &Path) -> Option<f64> {
+    managed(path, |bytes| peek(bytes).ok_or_else(|| "missing island time".into())).ok().map(|(time, _)| time)
+}
+
+/// Check the simulation before trusting the camera's copy of its time.
+fn peek(bytes: &[u8]) -> Option<f64> {
+    let (header, island) = records(bytes)?;
+    let view = session_view(header)?;
+    if let Ok(glimpse) = ron::from_str::<Glimpse>(view)
         && glimpse.clock.is_finite()
     {
+        checked_body(island).ok()?;
         return Some(glimpse.clock);
     }
-    file.read_to_end(&mut bytes).ok()?;
-    let (_, island) = records(&bytes)?;
     tango_core::game::save::island_clock(island)
 }
 
@@ -221,17 +250,27 @@ pub fn before(path: &Path) -> std::path::PathBuf {
 // Check the two envelopes without rebuilding terrain on every autosave.
 // Only definite damage qualifies. A file that is something else altogether
 // must be left alone.
+enum Damage { None, View, Island }
+
 pub fn damaged(bytes: &[u8]) -> bool {
+    !matches!(damage(bytes), Damage::None)
+}
+
+fn damage(bytes: &[u8]) -> Damage {
     let Some((header, island)) = records(bytes) else {
-        return VIEW.as_bytes().starts_with(bytes) || bytes.starts_with(VIEW.as_bytes());
+        return if VIEW.as_bytes().starts_with(bytes) || bytes.starts_with(VIEW.as_bytes()) {
+            Damage::Island
+        } else {
+            Damage::None
+        };
     };
     if !header.starts_with(VIEW.as_bytes()) {
-        return false;
+        return Damage::None;
     }
     match checked_body(island) {
-        Err(CheckError::Foreign) => false,
-        Err(CheckError::Incomplete | CheckError::Damaged) => true,
-        Ok(_) => checked_view(header).is_none(),
+        Err(CheckError::Incomplete | CheckError::Damaged) => Damage::Island,
+        Ok(_) if checked_view(header).is_none() => Damage::View,
+        Ok(_) | Err(CheckError::Foreign) => Damage::None,
     }
 }
 

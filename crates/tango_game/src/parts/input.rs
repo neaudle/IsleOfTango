@@ -473,6 +473,11 @@ mod tests {
             assert_eq!((game.clock, game.rover.pos), (later.clock, later.rover.pos));
             assert!(crate::save::damaged(&broken), "keep the previous drive during repair");
         }
+        // A good camera timestamp cannot vouch for the drive beneath it.
+        for cut in [view_end + 1, bytes.len() - 1] {
+            std::fs::write(&path, &bytes[..cut]).unwrap();
+            assert_eq!(shelf.kept()[0].clock, Some(paused.clock));
+        }
         bytes[view_end - 1] = 0xff;
         std::fs::write(&path, &bytes).unwrap();
         assert_eq!(shelf.kept()[0].clock, Some(later.clock));
