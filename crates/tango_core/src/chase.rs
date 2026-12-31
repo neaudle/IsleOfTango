@@ -199,9 +199,13 @@ impl Chase {
         let cruising = smooth((3.5, 7.0), vel.dot(facing * Vec3::NEG_Z));
         let rate = round.clamp(-MAX_PAN, MAX_PAN) * cruising * grip * sure * self.landed();
         self.bend_rate += (rate - self.bend_rate) * (1.0 - (-2.5 * dt).exp());
-        let following = smooth((0.19, 0.48), self.bend_rate.abs()) * cruising;
+        // Once the bend is established, match part of its angular speed
+        // directly. Use the current rate so we stop leading as soon as the
+        // driver straightens up, even while the average is still high.
+        let following = smooth((0.15, 0.48), self.bend_rate.abs()) * cruising * grip;
         let gentle = 2.0 * error + 3.0 * fast * bend;
-        let pan = (gentle + following * ((5.5 * error - gentle).clamp(-0.24, 0.24))).clamp(-MAX_PAN, MAX_PAN);
+        let tracking = 3.0 * error + 0.72 * rate;
+        let pan = (gentle + following * (tracking - gentle).clamp(-0.5, 0.5)).clamp(-MAX_PAN, MAX_PAN);
         self.turning += (pan * self.landed() * sure - self.turning) * (1.0 - (-11.0 * dt).exp());
         self.yaw = wrap(self.yaw + self.turning * dt);
     }
@@ -461,7 +465,6 @@ mod tests {
         assert!(wrap(c.yaw - yaw).abs() < 0.5 && wrap(c.yaw - 1.5).abs() < 0.03, "over the bonnet, backing up");
     }
 
-    /// Getting away, flat out and stopping dead: the rover stays put in the picture.
     #[test]
     fn sustained_bends_stay_in_view_across_frame_rates() {
         for fps in [24, 60, 144] {
@@ -479,7 +482,7 @@ mod tests {
                     c.trail(at, facing(angle), vel, dt);
                     let lag = wrap(angle - c.yaw);
                     if n >= fps {
-                        let limit = if rate == 0.0 { 0.02 } else { 0.12 };
+                        let limit = if rate == 0.0 { 0.02 } else { 4.0_f32.to_radians() };
                         assert!(lag.abs() < limit, "{fps} fps, {rate} rad/s, trailing by {lag}");
                     }
                 }
@@ -487,6 +490,7 @@ mod tests {
         }
     }
 
+    /// Getting away, flat out and stopping dead: the rover stays put in the picture.
     #[test]
     fn it_is_never_left_behind_along_the_ground() {
         let mut c = settled();
