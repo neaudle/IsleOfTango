@@ -63,6 +63,10 @@ fn nobody_out_for_a_reason_of_their_own_walks_through_anything() {
                 if ob.look == Look::Porch && (ob.centre.y + ob.half.y < p.pos.y + 0.2 || open()) {
                     continue;
                 }
+                // The rim of the bath is what they sit on.
+                if p.act() == Some(Act::Soak) && p.crouch > 0.0 && ob.look == Look::Kerb {
+                    continue;
+                }
                 let q = ob.to_local(Vec3::new(p.pos.x, ob.centre.y, p.pos.z)).abs();
                 assert!(q.x > ob.half.x + 0.05 || q.z > ob.half.z + 0.05, "{} is inside a {:?} at {}", p.name, ob.look, p.at());
             }

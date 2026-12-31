@@ -314,23 +314,23 @@ fn makings(play: &Play) -> Value {
     json!(all.collect::<Vec<_>>())
 }
 
-/// How far the hot water gets, who is in it or on the way, and who knows of it.
+/// How the swing is going, who is there for a go, and who knows of it.
 fn swing(play: &Play) -> Value {
     let (game, s) = (&play.game, &play.game.swing);
     let name = |i: usize| game.people[i].name;
     json!({
-        "angle": s.angle, "rate": s.rate, "board": s.board,
+        "angle": s.angle, "rate": s.rate,
         "goers": s.goers.iter().map(|g| json!({"name": name(g.who), "leg": format!("{:?}", g.leg).split('(').next(), "doing": format!("{:?}", game.people[g.who].doing)})).collect::<Vec<_>>(),
         "knows": s.knows.iter().map(|&i| name(i)).collect::<Vec<_>>(),
         "been": s.been.iter().map(|&i| name(i)).collect::<Vec<_>>(),
     })
 }
 
+/// Who is in the hot water or on the way, and who knows of it.
 fn simmer(play: &Play) -> Value {
     let (game, s) = (&play.game, &play.game.simmer);
     let name = |i: usize| game.people[i].name;
     json!({
-        "run": s.run, "fill": s.fill, "holes": s.flume.map(|f| f.holes()),
         "bathers": s.bathers.iter().map(|b| json!({"name": name(b.who), "seat": b.seat, "in": b.since.is_some(), "weary": s.weary.get(b.who)})).collect::<Vec<_>>(),
         "knows": s.knows.iter().map(|&i| name(i)).collect::<Vec<_>>(),
         "been": s.been.iter().map(|&i| name(i)).collect::<Vec<_>>(),

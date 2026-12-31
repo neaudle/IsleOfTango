@@ -111,6 +111,7 @@ pub struct Known {
     #[serde(deserialize_with = "crate::game::save::since::legible")]
     all: Vec<News>,
     /// What they are in the middle of, so that it is only news once.
+    #[serde(deserialize_with = "crate::game::save::since::legible_one")]
     now: Option<Deed>,
     /// The rover has just done something for them.
     pub(super) thankful: bool,

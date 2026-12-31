@@ -191,9 +191,9 @@ fn source(game: &Game, k: usize) -> (Vec3, f32) {
     match k.checked_sub(BATHS) {
         None => (on(v.at, world.water_level(v.at.x, v.at.y)), 1.0),
         Some(0) => (on(v.at, world.height(v.at.x, v.at.y)), if bath.flume.is_some() { 1.0 } else { 0.0 }),
-        Some(1) => (on(v.at, world.height(v.at.x, v.at.y)), bath.fill),
-        Some(_) => match bath.flume.and_then(|f| crate::simmer_view::lands(world, &f, bath.run, bath.fill)) {
-            Some(at) => (at + Vec3::Y * v.over, 1.0),
+        Some(1) => (on(v.at, world.height(v.at.x, v.at.y)), if bath.flume.is_some() { 1.0 } else { 0.0 }),
+        Some(_) => match bath.flume {
+            Some(f) => (crate::simmer_view::lands(world, &f) + Vec3::Y * v.over, 1.0),
             None => (on(v.at, 0.0), 0.0),
         },
     }

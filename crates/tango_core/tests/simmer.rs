@@ -2,15 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Hot water down the hill, board by board, and the neighbours it brings
+//! Hot water down the hill, and the neighbours it brings
 //! (`simmer.rs`, `island/simmer.rs`).
 
 use crate::new_game;
 use super::save::resume;
-use tango_core::cargo::ItemKind;
 use tango_core::game::Game;
 use tango_core::game::save::snapshot;
-use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
+use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::island::simmer::{BATH, SEATS, seat};
 use tango_core::people::Act;
 use tango_core::people::news::Deed;
@@ -42,41 +41,12 @@ fn until(game: &mut Game, most: f32, what: &str, so: impl Fn(&Game) -> bool) {
         wait(game, 0.5);
     }
     let going: Vec<_> = game.simmer.bathers.iter().map(|b| (game.people[b.who].name, game.people[b.who].doing, game.people[b.who].at(), b.since)).collect();
-    panic!("not {what} after {most} s: {:?} {:?} {going:?}", game.simmer.run, game.simmer.fill);
-}
-
-
-#[test]
-fn every_board_lets_the_water_on_to_the_next_hole() {
-    let mut game = at_hour(11.0);
-    let flume = game.simmer.flume.unwrap();
-    let holes = flume.holes();
-    for (n, hole) in holes.into_iter().enumerate() {
-        game.mend_the_simmer(n);
-        wait(&mut game, 5.0);
-        assert!((game.simmer.run - hole).abs() < 0.01 && game.simmer.fill == 0.0, "{n} boards: {} of {hole}", game.simmer.run);
-    }
-    // The last of them is let go of over the hole, askew, as it comes out of a claw.
-    let work = game.works.iter().find(|w| w.wants == ItemKind::Plank && w.places.iter().any(|p| p.stand.distance(BATH) < 4.0)).unwrap();
-    let put = work.places[holes.len() - 1];
-    let loose = game.items.iter().position(|it| it.kind == ItemKind::Plank && !it.carried).unwrap();
-    game.items[loose].stand(put.at + Vec3::new(0.12, 0.3, 0.1), Quat::from_rotation_y(0.9) * put.lie);
-    until(&mut game, 8.0, "laid", |g| g.items[loose].carried);
-    assert!(game.items[loose].pos.distance(put.at) < 0.05, "{} for {}", game.items[loose].pos, put.at);
-    until(&mut game, 60.0, "full", |g| g.simmer.fill >= 1.0);
-    // Out it comes again, and that is that.
-    game.items[loose].carried = false;
-    game.items[loose].stand(put.at + Vec3::new(6.0, 1.5, 6.0), put.lie);
-    wait(&mut game, 1.0);
-    assert!(game.simmer.run <= holes[3] + 0.01 && game.simmer.fill < 1.0);
+    panic!("not {what} after {most} s: {going:?}");
 }
 
 #[test]
 fn neighbours_who_see_the_steam_come_up_and_sit_round_it_and_tell_the_rest() {
     let mut game = at_hour(17.5);
-    wait(&mut game, 20.0);
-    assert!(game.simmer.knows.is_empty(), "nobody has anything to know");
-    game.mend_the_simmer(usize::MAX);
     until(&mut game, 240.0, "in it", |g| g.simmer.bathers.iter().any(|b| b.since.is_some()));
     until(&mut game, 240.0, "company", |g| g.simmer.bathers.iter().filter(|b| b.since.is_some()).count() >= 2);
     let sat: Vec<usize> = game.simmer.bathers.iter().filter(|b| b.since.is_some()).map(|b| b.who).collect();
@@ -96,9 +66,8 @@ fn neighbours_who_see_the_steam_come_up_and_sit_round_it_and_tell_the_rest() {
 }
 
 #[test]
-fn hot_water_does_tired_feet_good_and_a_dry_bath_none() {
+fn hot_water_does_tired_feet_good() {
     let mut game = at_hour(14.0);
-    game.mend_the_simmer(usize::MAX);
     let oskar = game.people.iter().position(|p| !p.young && p.house.is_some()).unwrap();
     let sit = |game: &mut Game| {
         assert!(game.go_bathing(oskar));
@@ -117,16 +86,6 @@ fn hot_water_does_tired_feet_good_and_a_dry_bath_none() {
     assert!(soaking(&back.people[oskar]) && back.simmer.flume.is_some() && back.simmer.busy(oskar));
     until(&mut game, 200.0, "done", |g| !g.simmer.busy(oskar));
     until(&mut game, 5.0, "out of it", |g| g.people[oskar].act() != Some(Act::Soak));
-    // And when the water has gone?
-    game.simmer.fill = 0.0;
-    game.simmer.run = 0.0;
-    let boards: Vec<usize> = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Plank && game.items[i].pos.distance(Vec3::new(BATH.x, 39.0, BATH.y)) < 12.0).collect();
-    for i in boards {
-        game.items[i].carried = false;
-        game.items[i].stand(Vec3::new(2600.0, 60.0, 2404.0), Quat::IDENTITY);
-    }
-    sit(&mut game);
-    until(&mut game, 6.0, "off home", |g| !g.simmer.busy(oskar) && g.people[oskar].drawn.is_none());
 }
 
 

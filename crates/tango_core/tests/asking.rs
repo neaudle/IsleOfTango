@@ -32,6 +32,8 @@ fn until(game: &mut Game, seconds: f32, done: impl Fn(&Game) -> bool) -> bool {
 fn short(name: &str) -> (Game, usize, usize, Vec3) {
     let mut game = new_game();
     game.force_sky(Some(Sky::FAIR));
+    // Nobody is away at the swing or the bath.
+    (game.swing.hung, game.simmer.flume) = (None, None);
     game.clock = 5.0 * 86_400.0 + 10.0 * 3600.0;
     game.siding.gaps.clear();
     game.gather();

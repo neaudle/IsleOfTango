@@ -237,7 +237,7 @@ before editing generated registrations.
 - `people/kickabout.rs` is football on the greens. `island::pitches` marks
   them out and `island/stock/balls.rs` puts a ball on each. `call`
   brings children out to it while it is light, and sends them in when it is lost, they are tired or it is dark.
-  Two are enough for a game. A child can fetch a loose ball within `OVERLOOKED` of the green
+  After three goals they take a three-hour break. A child can fetch a loose ball within `OVERLOOKED` of the green
   (`fetch_ball`). One further off stays there until somebody brings it. `cargo/round.rs` moves the ball. Any
   `Item` with a `round()` radius rolls and bounces instead of sliding.
   Check with `cargo test -p tango_core football::`.
@@ -395,7 +395,7 @@ before editing generated registrations.
   whenever it is dark. `NightLight` in `village/mod.rs` draws them. `lamps::near` is used for football. Check with `cargo test -p tango_core lamps::`.
   There were power cells here, to be found by wrecks and put in lamps or spent on a surge. They went
   because the village sat dark until a visitor lit it, and because the surge filled itself for nothing.
-  After dark there are only the children at football.
+  The street lamps let children play after dark.
 - [`errand.rs`](../crates/tango_core/src/errand.rs) is one person seeing to one thing, for anywhere
   that wants things brought to it (`supper`, `siding`): when they give up, and
   what is not worth trying again. 
@@ -404,20 +404,15 @@ before editing generated registrations.
   to a box of the specified size. Individual items are placed by `island/stock/`. Items can be looked up by tag with `island::tagged`.
 - [`works.rs`](../crates/tango_core/src/works.rs) is what can be put right with something brought to it: a
   list of places and the kind of thing that goes in them. What is up is the item that was brought
-  (`carried`, at its place), so there is no other state to keep. There are three, the bridge at the Gut, the flume at
-  the Simmer and the seat of the Long Swing: a board let go of over any of them slides into the nearest gap, as far as that work's `Slides` allow, and
-  `tango_game/src/chomp.rs` has Chompy put it down as near to one as he can reach. `works::all` lists the bridge first. Loose boards are in `island/stock/planks.rs`.
-- [`swing.rs`](../crates/tango_core/src/swing.rs) is the Long Swing below the Bay Road. `island/swing.rs` has the place: spars, a mast,
-  two good ropes and no seat. `Work::hangs` lets the board that is up in it move, so a place there is anywhere on the end of the ropes.
+  (`carried`, at its place). At the Gut, Chompy sets a board down within reach and it slides into the nearest gap in the bridge. Loose boards are in `island/stock/planks.rs`.
+- [`swing.rs`](../crates/tango_core/src/swing.rs) is the Long Swing below the Bay Road. `island/swing.rs` places it.
   It is one weight on two ropes (`angle`, `rate`): leaning, a neighbour's hands, Chompy's snout and the rover all only push it,
-  so a push does what its moment makes of it. Over `LOSES` nobody holds on. Children who see it has a seat, or are told (`Deed::Swung`),
+  so a push does what its moment makes of it. Over `LOSES` nobody holds on. Children who see it, or are told (`Deed::Swung`),
   come again and again; grown-ups come once to try it, and stay if a child of theirs is there. `take_turns` is whose go it is and who
-  gets behind. `people/aswing.rs` poses them on the ropes, in the air and pushing. Children who live near ask a rover for a board
-  while there is none (`asking.rs`). `swing_view.rs` draws it. Check with `cargo test -p tango_core swing::`.
+  gets behind. `people/aswing.rs` poses them on the ropes, in the air and pushing. `swing_view.rs` draws it. Check with `cargo test -p tango_core swing::`.
   The swing has no creak, and does not knock over anybody walking through its way.
 - [`simmer.rs`](../crates/tango_core/src/simmer.rs) is the hot water above Loft Row. `island/simmer.rs` has the place: a
-  spring, a wooden flume with four boards out of its floor (`GONE`) and a stone foot bath. The water runs as far as the
-  first hole (`run`) and the bath fills once it gets there (`fill`). Take a board out and it runs dry again. Grown-ups who
+  spring, a wooden flume and a stone foot bath. Grown-ups who
   see the steam or are told of it (`Deed::Soaked`) go when their legs are tired or they have never been, and sooner of an
   evening if somebody is in already. They sit with `people/soak.rs`, which lends them the body of somebody thrown.
   `simmer_view.rs` draws it, and its steam is with the rest in `river.rs`. It is something patched up by the road, not the
@@ -444,7 +439,7 @@ before editing generated registrations.
   Nobody holds the other end or looks further than `HERE` for a board, and Chompy cannot put one straight up to a hole.
 - There was an evening fire by the depot: a timer filled its seven seats with whoever lived nearest from
   half past four until bedtime, two more were sent for its wood, and a roof could be built over them. It was taken out.
-  Hardly any grown-ups are out of an evening. Once the Simmer is mended a few sit there of an evening and news gets about; until then hardly any does.
+  In the evening, people gather at the Simmer and exchange news.
 - Cargo and trailers that go in the sea stay in it, and the tide brings nothing in. Only a fish swims off (`lose_the_sunk` in `fishing.rs`).
 - A load that is `Item::spans_rack` (a board) lies across the side rails, clear of the crane,
   and stacks. Chompy runs it out until its near end is clear of the bumper, lifts it as it lies, turns it across and only then

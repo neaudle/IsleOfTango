@@ -136,11 +136,10 @@ With a board in his mouth by a broken bridge, click and he lays it in the gap.
 There is an orange umbrella in the depot yard. With it in his mouth, click and he puts it up, and click again and he
 shuts it. Open, it drags at the rover and catches the wind. It slows a fall, and on floats it is a sail.
 
-Above Loft Row, steam comes off a wooden trough with boards missing from its floor. He can lay those too, and the hot
-water runs on to the next hole. See where it gets to, and who turns up.
+Above Loft Row, follow the steam to the Simmer, where neighbours stop to soak their feet.
 
-Just below the Bay Road two long ropes hang off a yellow mast with nothing between them. Lay a board across the ends
-and somebody will be along. Park uphill of it and click, and he gives whoever is on it a push. When you do it is everything.
+Just below the Bay Road a swing hangs off a yellow mast. Park uphill of it and click, and Chompy gives whoever is on it
+a push. When you do it is everything.
 
 Drive into a wooden house hard enough and a board comes off it. Whoever lives there nails one back up when it is
 light and dry. Put any board down near the hole, or park right by it with one on the rack, and they will use yours.

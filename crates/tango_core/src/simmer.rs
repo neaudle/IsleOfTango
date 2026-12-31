@@ -5,12 +5,7 @@
 //! Hot water running down a flume to a bath, and who comes to sit round it
 //! (`island/simmer.rs` is the place itself).
 //!
-//! The water gets as far as the first hole in the floor of the flume. A board
-//! in that lets it on to the next (`works.rs`), and with all of them in, the
-//! bath fills. Take the water away and it goes cold and empties.
-//!
-//! Nobody is told that it is running. Those who live in sight of the steam see
-//! it, and everybody else hears of it from somebody who has had their feet in
+//! Nobody is told to go. Those who live in sight of the steam see it, and everybody else hears of it from somebody who has had their feet in
 //! (`news`). What gets them up there is being footsore or cold, which comes of
 //! walking and of rain, and wears off slowly at home and quickly in hot water.
 //! Whoever has never been goes to see for themselves.
@@ -20,21 +15,11 @@ use crate::game::Game;
 use crate::island::simmer::{BATH, Flume, SEATS, seat};
 use crate::people::news::Deed;
 use crate::people::{Act, Doing, Resident, Spot, heading_to};
-use crate::works::What;
 use crate::world::World;
-use glam::Vec3Swizzles;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// How fast the water comes down, m/s, and seconds to fill the bath and for it to drain.
-const FLOWS: f32 = 0.9;
-const FILLS: f32 = 40.0;
-const DRAINS: f32 = 120.0;
-/// With less than this much in it, it is no bath.
-const DRY: f32 = 0.3;
 /// How far off the steam is seen from a door or a window, m.
 const STEAM: f32 = 95.0;
-/// How near anybody has to get to find out that there is no water in it, m.
-const LOOKS_IN: f32 = 6.0;
 
 /// Seconds out of doors to be worn out by nothing but being there, by walking,
 /// and by standing in a downpour with no umbrella.
@@ -62,8 +47,6 @@ const ASK: f32 = 5.0;
 const ASTRAY: f32 = 420.0;
 /// It will do them for this long, island seconds.
 const AGAIN: f64 = 6.0 * 3600.0;
-/// How far off a rover gets a wave for it, m.
-const SIGHT: f32 = 22.0;
 
 /// Somebody with a place round it, there or on the way.
 #[derive(Clone, Copy, Debug)]
@@ -79,13 +62,9 @@ pub struct Bather {
 #[derive(Clone, Debug, Default)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Simmer {
-    /// How far down the flume the water gets, m.
-    pub run: f32,
-    /// How full the bath is, 0..1.
-    pub fill: f32,
     /// How footsore and cold everybody is, 0..1.
     pub weary: Vec<f32>,
-    /// Who knows that it is running, as far as they know, and who has been in it.
+    /// Who knows of it, and who has been in it.
     pub knows: BTreeSet<usize>,
     pub been: BTreeSet<usize>,
     pub bathers: Vec<Bather>,
@@ -98,25 +77,18 @@ pub struct Simmer {
 
 impl Simmer {
     pub fn new(world: &World) -> Simmer {
-        let flume = Flume::of(world);
-        // It has been running out of that hole for years.
-        Simmer { run: flume.map_or(0.0, |f| f.holes()[0]), flume, ..Default::default() }
+        Simmer { flume: Flume::of(world), ..Default::default() }
     }
 
     /// What lasts of how it was before the game changed.
     pub(crate) fn follow(&mut self, was: Simmer, to: &crate::game::save::since::Moves) {
         let still = |who: BTreeSet<usize>| who.into_iter().filter_map(|p| to.person(p)).collect();
-        (self.run, self.fill, self.knows, self.been) = (was.run, was.fill, still(was.knows), still(was.been));
+        (self.knows, self.been) = (still(was.knows), still(was.been));
         self.left = was.left.into_iter().filter_map(|(p, when)| Some((to.person(p)?, when))).collect();
     }
 
     pub fn busy(&self, who: usize) -> bool {
         self.bathers.iter().any(|b| b.who == who)
-    }
-
-    /// Whether anybody would call that a bath.
-    pub fn hot(&self) -> bool {
-        self.fill >= DRY
     }
 }
 
@@ -127,20 +99,11 @@ fn spot(k: usize) -> Spot {
 }
 
 impl Game {
-    /// How far down the flume the first hole is, or the end of it.
-    fn runs_to(&self, flume: &Flume) -> f32 {
-        let Some(work) = self.works.iter().find(|w| w.what == What::Flume) else { return 0.0 };
-        flume.holes().into_iter().enumerate().find(|&(k, _)| work.board(k, &self.items).is_none()).map_or(flume.long, |h| h.1)
-    }
-
     /// Ten times a second, with the rest of what there is to do (`works.rs`).
     pub(crate) fn step_simmer(&mut self, minute: f32, dt: f32) {
-        let Some(flume) = self.simmer.flume else { return };
-        let end = self.runs_to(&flume);
-        let s = &mut self.simmer;
-        s.run = (s.run + FLOWS * dt).min(end);
-        let filling = s.run >= flume.long - 0.01;
-        s.fill = (s.fill + if filling { dt / FILLS } else { -dt / DRAINS }).clamp(0.0, 1.0);
+        if self.simmer.flume.is_none() {
+            return;
+        }
         self.wear(dt);
         self.see_to_bathers(minute, dt);
         self.simmer.ask -= dt;
@@ -173,8 +136,7 @@ impl Game {
     fn hear_of_it(&mut self) {
         let s = &mut self.simmer;
         for (i, p) in self.people.iter().enumerate() {
-            let sees = s.hot() && p.at().distance(BATH) < STEAM;
-            // What they heard before they found it dry is no news.
+            let sees = p.at().distance(BATH) < STEAM;
             let told = !s.been.contains(&i) && p.news.iter().any(|n| n.deed == Deed::Soaked);
             if sees || told {
                 s.knows.insert(i);
@@ -184,7 +146,6 @@ impl Game {
 
     fn see_to_bathers(&mut self, minute: f32, dt: f32) {
         let mut bathers = std::mem::take(&mut self.simmer.bathers);
-        let hot = self.simmer.hot();
         bathers.retain_mut(|b| {
             let p = &self.people[b.who];
             if p.body.is_some() {
@@ -192,11 +153,10 @@ impl Game {
                 return true;
             }
             let still = p.drawn.is_some_and(|d| d.act == Act::Soak);
-            let mut thanks = false;
             if soaking(p) {
                 if b.since.is_none() {
                     b.since = Some(self.clock);
-                    thanks = self.simmer.been.insert(b.who) && self.thanks_to_rover();
+                    self.simmer.been.insert(b.who);
                 }
             } else if p.doing == Doing::Walking {
                 b.walked += dt;
@@ -207,33 +167,16 @@ impl Game {
                 let long = self.clock - t;
                 !listens && long > LEAST && self.simmer.weary[b.who] <= 0.0 || long > MOST
             });
-            let dry = !hot && p.at().distance(BATH) < LOOKS_IN;
-            let on = still && !lost && !done && !dry && !p.sheltering && HOURS.contains(&minute);
-            let p = &mut self.people[b.who];
-            if thanks {
-                p.grateful();
-            }
-            if dry {
-                // Well, that was a long way to come.
-                p.shrug = 1.9;
-                self.simmer.knows.remove(&b.who);
-                self.simmer.been.insert(b.who);
-            }
+            let on = still && !lost && !done && !p.sheltering && HOURS.contains(&minute);
             if !on {
                 self.simmer.left.insert(b.who, self.clock);
             }
             if !on && still {
-                p.drawn = None;
+                self.people[b.who].drawn = None;
             }
             on
         });
         self.simmer.bathers = bathers;
-    }
-
-    /// Whether the rover is here, and has had anything to do with it.
-    fn thanks_to_rover(&self) -> bool {
-        let brought = |w: &crate::works::Work| (0..w.places.len()).filter_map(|k| w.board(k, &self.items)).any(|i| self.items[i].brought);
-        self.rover.pos.xz().distance(BATH) < SIGHT && self.works.iter().any(|w| w.what == What::Flume && brought(w))
     }
 
     /// Whoever would most like to, and has nothing else on.
@@ -281,26 +224,6 @@ impl Game {
         self.people[who].drawn = Some(spot(k));
         self.simmer.bathers.push(Bather { who, seat: k, since: None, walked: 0.0 });
         true
-    }
-
-    /// The first so many boards in, and with all of them the bath as full as it
-    /// gets (tools and tests, not play).
-    pub fn mend_the_simmer(&mut self, boards: usize) {
-        let Some(k) = self.works.iter().position(|w| w.what == What::Flume) else { return };
-        let places = self.works[k].places.clone();
-        for (n, put) in places.iter().enumerate().take(boards) {
-            let loose = |it: &crate::cargo::Item| it.kind == self.works[k].wants && !it.carried;
-            if self.works[k].board(n, &self.items).is_none()
-                && let Some(i) = self.items.iter().position(loose)
-            {
-                self.items[i].stand(put.at, put.lie);
-                self.items[i].carried = true;
-            }
-        }
-        if boards >= places.len() {
-            self.simmer.run = self.simmer.flume.map_or(0.0, |f| f.long);
-            self.simmer.fill = 1.0;
-        }
     }
 }
 

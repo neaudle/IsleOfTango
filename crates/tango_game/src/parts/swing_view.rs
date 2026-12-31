@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The Long Swing (`tango_core::island::swing`): its spars, the mast across them and
-//! the ropes. The board it has for a seat is a loose thing like any other, and draws itself.
+//! The Long Swing (`tango_core::island::swing`): its spars, the mast across them, and
+//! the ropes with the seat on the end of them.
 
 use crate::village::{Bag, Kit};
 use bevy::prelude::*;
@@ -17,20 +17,20 @@ const BARE: u32 = 0x9a8d78;
 const LASHING: u32 = 0xc9bfa2;
 const ROPE: u32 = 0x3f7f9c;
 const FLOATS: [u32; 3] = [0xf07a24, 0xe9e2d6, 0xd8452e];
-/// How thick a rope is, m, and how much of the end of it was a loop round the old seat.
+/// How thick a rope is, m, and how much of the end of it is a loop round the seat.
 const THICK: f32 = 0.017;
 const LOOP: f32 = 0.17;
+/// Half the seat: how far out each way, thick and deep, m.
+const SEAT: Vec3 = Vec3::new(0.65, 0.016, 0.14);
+const WOOD: u32 = 0xb8a88a;
+const PAINT: u32 = 0xb5523a;
 
-/// One of the two, -1 or 1, with the loop on its end.
+/// Everything that goes to and fro.
 #[derive(Component)]
-struct Rope(f32);
-
-/// Seconds the wind has had to play with them.
-#[derive(Resource, Default)]
-struct Idle(f32);
+struct Hanging;
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Idle>().add_systems(Startup, setup.after(crate::scene::setup)).add_systems(Update, sway.in_set(crate::Stage::Show));
+    app.add_systems(Startup, setup.after(crate::scene::setup)).add_systems(Update, sway.in_set(crate::Stage::Show));
 }
 
 /// A pole from here to there, thicker at the first end.
@@ -46,7 +46,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let mut paint = |hex: u32| kit.flat(&mut materials, hex);
     let spars = SPARS.map(&mut paint);
     let floats = FLOATS.map(&mut paint);
-    let [mast, bare, lashing, rope] = [MAST, BARE, LASHING, ROPE].map(paint);
+    let [mast, bare, lashing, rope, wood, coat] = [MAST, BARE, LASHING, ROPE, WOOD, PAINT].map(paint);
     let origin = hung.pivot;
     let mut bag = Bag::default();
     for (n, (end, way)) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)].into_iter().enumerate() {
@@ -82,43 +82,38 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let root = commands.spawn((Transform::from_translation(origin), Visibility::Visible)).id();
     bag.spawn(&mut commands, &mut meshes, root);
 
-    for side in [-1.0f32, 1.0] {
-        let mut bag = Bag::default();
-        let straight = hung.long - LOOP;
-        bag.round(&rope, THICK, straight, Transform::from_xyz(0.0, -straight * 0.5, 0.0));
-        // The knot, and the loop below it that a board goes through.
-        bag.round(&rope, THICK * 2.1, 0.07, Transform::from_xyz(0.0, -straight, 0.0));
-        bag.round(&lashing, THICK * 1.5, 0.05, Transform::from_xyz(0.0, -straight + 0.08, 0.0));
+    let mut bag = Bag::default();
+    let straight = hung.long - LOOP;
+    for x in [-APART, APART] {
+        bag.round(&rope, THICK, straight, Transform::from_xyz(x, -straight * 0.5, 0.0));
+        // The knot, and the loop below it that the seat goes through.
+        bag.round(&rope, THICK * 2.1, 0.07, Transform::from_xyz(x, -straight, 0.0));
+        bag.round(&lashing, THICK * 1.5, 0.05, Transform::from_xyz(x, -straight + 0.08, 0.0));
         let ring: Vec<Vec3> = (0..=14)
             .map(|k| {
                 let a = k as f32 / 14.0 * TAU;
-                Vec3::new(0.0, -straight - 0.1 + 0.1 * a.cos(), 0.15 * a.sin() * (1.0 - 0.45 * a.cos()).min(1.0))
+                Vec3::new(x, -straight - 0.1 + 0.1 * a.cos(), 0.15 * a.sin() * (1.0 - 0.45 * a.cos()).min(1.0))
             })
             .collect();
         for leg in ring.windows(2) {
             let (mesh, at) = pole(leg[0], leg[1], THICK, THICK);
             bag.add(&rope, mesh, at);
         }
-        let top = commands.spawn((Rope(side), Transform::from_translation(origin + Vec3::X * side * APART), Visibility::Visible)).id();
-        bag.spawn(&mut commands, &mut meshes, top);
     }
+    // An old board, with most of its paint sat off it.
+    let at = Vec3::NEG_Y * hung.long;
+    bag.turned(&wood, SEAT * 2.0, Transform::from_translation(at));
+    for end in [-1.0f32, 1.0] {
+        bag.turned(&coat, Vec3::new(0.12, SEAT.y * 2.0 + 0.003, SEAT.z * 2.0 + 0.003), Transform::from_translation(at + Vec3::X * end * (SEAT.x - 0.075)));
+    }
+    let top = commands.spawn((Hanging, Transform::from_translation(origin), Visibility::Visible)).id();
+    bag.spawn(&mut commands, &mut meshes, top);
 }
 
-fn sway(play: Res<crate::Play>, time: Res<Time>, mut idle: ResMut<Idle>, mut ropes: Query<(&Rope, &mut Transform)>) {
+fn sway(play: Res<crate::Play>, mut hanging: Query<&mut Transform, With<Hanging>>) {
     let game = &play.game;
-    if !(play.paused || play.waiting) {
-        idle.0 = (idle.0 + play.fixed_dt.unwrap_or(time.delta_secs()).min(0.1)) % 3600.0;
-    }
-    let blows = (game.sky.wind.length() / 12.0).min(1.0);
-    for (rope, mut at) in &mut ropes {
-        let turn = if game.swing.board.is_some() {
-            Quat::from_rotation_x(-(game.swing.angle + game.swing.rate * game.lead()))
-        } else {
-            // Each on its own, with nothing to keep them together.
-            let t = idle.0 + rope.0;
-            let play = 0.012 + 0.07 * blows;
-            Quat::from_rotation_x(play * (t * 1.4 + 0.3 * (t * 0.37).sin()).sin()) * Quat::from_rotation_z(play * 0.5 * (t * 1.13 + rope.0).sin())
-        };
+    let turn = Quat::from_rotation_x(-(game.swing.angle + game.swing.rate * game.lead()));
+    for mut at in &mut hanging {
         if at.rotation.angle_between(turn) > 1e-5 {
             at.rotation = turn;
         }

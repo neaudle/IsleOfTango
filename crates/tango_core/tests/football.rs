@@ -119,21 +119,24 @@ fn it_can_be_driven_at_flat_out() {
 }
 
 #[test]
-fn the_children_play_and_somebody_scores() {
+fn the_children_celebrate_the_last_goal_then_take_a_break() {
     let (mut game, _) = green(15.4);
-    run(&mut game, 150.0);
-    let goals = game.kickabouts.all[0].score.iter().sum::<u32>();
-    assert!((2..=25).contains(&goals), "{goals} goals in two and a half minutes");
-    assert_eq!(game.kickabouts.all[0].rover_goals, 0);
-    // Any of them may have stopped to look at something just now.
-    let playing = |game: &Game| here(game).filter(|p| p.game.is_some()).count();
-    for _ in 0..6 {
-        if playing(&game) == 6 {
+    let mut most = 0;
+    for _ in 0..150 {
+        run(&mut game, 1.0);
+        most = most.max(here(&game).filter(|p| p.game.is_some()).count());
+        if game.kickabouts.all[0].score.iter().sum::<u32>() == 3 {
             break;
         }
-        run(&mut game, 1.0);
     }
-    assert_eq!(playing(&game), 6, "they did not stay in it");
+    let play = &game.kickabouts.all[0];
+    assert_eq!(most, 6);
+    assert_eq!(play.score.iter().sum::<u32>(), 3);
+    assert_eq!(play.rover_goals, 0);
+    run(&mut game, 0.5);
+    assert!(here(&game).any(|p| p.game.is_some() && matches!(p.doing, Doing::Cheering(_))));
+    run(&mut game, 8.0);
+    assert!(here(&game).all(|p| p.game.is_none()), "still playing after the third goal");
 }
 
 #[test]

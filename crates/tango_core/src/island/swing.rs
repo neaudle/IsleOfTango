@@ -4,13 +4,10 @@
 
 //! The Long Swing: two pairs of old spars and a mast across the top of them,
 //! where the grass drops away below the Bay Road and there is nothing in front but
-//! the bay. The ropes are good. The seat has gone (`works.rs`). What it does when
-//! it has one, and who comes, is in `swing.rs`.
+//! the bay. What it does, and who comes, is in `swing.rs`.
 
-use crate::people::Put;
 use crate::world::{Look, Obstacle, Place, World};
-use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
-use std::f32::consts::FRAC_PI_2;
+use glam::{Vec2, Vec3, Vec3Swizzles};
 
 pub const SWING: &str = "The Long Swing";
 /// The ground under the seat. It swings out along `OUT`, which is down the hill.
@@ -51,18 +48,9 @@ impl Hung {
         OUT * angle.cos() + Vec3::Y * angle.sin()
     }
 
-    /// The middle of the seat, and how a board lies there: long way across.
+    /// The middle of the seat.
     pub fn seat(&self, angle: f32) -> Vec3 {
         self.pivot - Self::up(angle) * self.long
-    }
-
-    pub fn lie(angle: f32) -> Quat {
-        Quat::from_rotation_x(-angle) * Quat::from_rotation_y(FRAC_PI_2)
-    }
-
-    /// Whether this is on the end of the ropes, wherever they have got to.
-    pub fn holds(&self, at: Vec3) -> bool {
-        (at.x - self.pivot.x).abs() < 0.01 && (at.distance(self.pivot) - self.long).abs() < 0.01
     }
 
     /// The top and the foot of each spar: `end` and `way` are -1 or 1.
@@ -71,11 +59,6 @@ impl Hung {
         let foot = self.pivot.xz() + Vec2::new(end * SPAN, way * SPLAY);
         (top, Vec3::new(foot.x, world.height(foot.x, foot.y), foot.y))
     }
-}
-
-/// Where the board goes.
-pub fn gap(world: &World) -> Vec<Put> {
-    Hung::of(world).map(|h| Put { at: h.seat(0.0), stand: h.seat(0.0).xz(), lie: Hung::lie(0.0), fix: 0.0 }).into_iter().collect()
 }
 
 pub(super) fn places() -> Vec<Place> {

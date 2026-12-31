@@ -60,6 +60,11 @@ pub(crate) fn legible<'de, D: serde::Deserializer<'de>, T: DeserializeOwned>(inp
     Vec::<&RawValue>::deserialize(input).map(readable)
 }
 
+/// Discard an obsolete current deed without losing the rest of a person's news.
+pub(crate) fn legible_one<'de, D: serde::Deserializer<'de>, T: DeserializeOwned>(input: D) -> Result<Option<T>, D::Error> {
+    <&RawValue>::deserialize(input).map(|raw| raw.into_rust().ok().flatten())
+}
+
 pub(crate) fn legible_each<'de, D: serde::Deserializer<'de>, T: DeserializeOwned>(input: D) -> Result<BTreeMap<usize, Vec<T>>, D::Error> {
     let all = BTreeMap::<usize, Vec<&RawValue>>::deserialize(input)?;
     Ok(all.into_iter().map(|(k, list)| (k, readable(list))).collect())
@@ -296,6 +301,15 @@ impl Game {
     fn put_back(&mut self, i: usize, was: &Thing, risen: f32) {
         let fresh = &self.items[i];
         match was.kind {
+            // Older islands used cargo for the swing seat and the flume floor.
+            // Leave those boards in stock instead of dropping them inside the fixtures.
+            ItemKind::Plank if was.carried => {
+                let seat = self.swing.hung.is_some_and(|h| (was.pos.x - h.pivot.x).abs() < 0.01 && (was.pos.distance(h.pivot) - h.long).abs() < 0.01);
+                let floor = self.simmer.flume.is_some_and(|f| (0..f.boards()).any(|k| was.pos.distance(f.at(f.board(k), 0.0, -was.half.y)) < 0.01));
+                if seat || floor {
+                    return;
+                }
+            }
             // One in somebody's arms went home with them.
             ItemKind::Basket if was.carried => return,
             ItemKind::Fish if was.carried => return,

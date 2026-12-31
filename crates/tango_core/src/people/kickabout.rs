@@ -55,7 +55,7 @@ const OVERLOOKED: f32 = 80.0;
 /// How many can play, and how many goals before they have had enough of it for
 /// a while, island seconds.
 const PLACES: usize = 6;
-const ENOUGH: u32 = 12;
+const ENOUGH: u32 = 3;
 const TIRED: f64 = 3.0 * 3600.0;
 /// Nobody waits longer than this for a ball that has gone, s.
 const PATIENCE: f32 = 90.0;
@@ -237,6 +237,10 @@ impl Kickabouts {
         for m in &self.all {
             let light = OUT.contains(&(day / 3600.0)) && (sun || crate::lamps::near(lamps, m.pitch.centre));
             let theirs = |p: &Resident| p.drawn.is_some_and(|s| s.act == Act::Football && s.at.distance(m.pitch.centre) < FAR);
+            // Finish celebrating the last goal before leaving the green.
+            if clock < m.tired && m.fuss > 0.0 {
+                continue;
+            }
             if !light || clock < m.tired || m.missing > PATIENCE {
                 for p in people.iter_mut().filter(|p| theirs(p)) {
                     p.drawn = None;
@@ -284,6 +288,7 @@ impl Match {
 
     #[allow(clippy::too_many_arguments)]
     fn follow(&mut self, b: usize, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, had: bool, clock: f64, dt: f32) {
+        self.fuss = (self.fuss - dt).max(0.0);
         let ball = &items[b];
         let (at, vel) = (ball.pos, ball.vel);
         let (was, went) = std::mem::replace(&mut self.was, (at, vel));
@@ -379,7 +384,6 @@ impl Match {
                 }
             }
         }
-        self.fuss = (self.fuss - dt).max(0.0);
         if self.restart && self.fuss == 0.0 && local.length() < 2.2 && vel.length() < 1.6 {
             self.restart = false;
         }

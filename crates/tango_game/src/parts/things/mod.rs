@@ -97,8 +97,7 @@ fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform, &
             // On the rover it is the rover's to draw.
             seen.set_if_neq(if item.fitted { Visibility::Hidden } else { Visibility::Visible });
             // Something held or lying still is where the last step left it.
-            let swings = play.game.swing.board == Some(view.0);
-            let (translation, rotation) = if !swings && (item.carried || item.asleep) {
+            let (translation, rotation) = if item.carried || item.asleep {
                 // What is part of a boat goes as fast as the boat.
                 let going = if item.carried { play.game.boats.takes_along(view.0) } else { None };
                 (play.game.shown(item.pos, going.unwrap_or(Vec3::ZERO)), item.rot)

@@ -30,7 +30,7 @@ fn main() {
         let (off, up) = game.siding.gaps.iter().fold((0, 0), |(off, up), g| if g.board.is_some() { (off, up + 1) } else { (off + 1, up) });
         println!("  {off} boards off the houses, {up} put up, {} stakes", game.leaps.stakes.len());
         for w in &game.works {
-            println!("  {:?}: {} of {} boards", w.what, w.up(&game.items), w.places.len());
+            println!("  the bridge: {} of {} boards", w.up(&game.items), w.places.len());
         }
         let news: usize = game.people.iter().map(|p| p.news.iter().count()).sum();
         let pasts: usize = (0..game.people.len()).map(|i| game.pasts.of_person(i).len()).sum();

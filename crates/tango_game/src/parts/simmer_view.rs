@@ -3,9 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The Simmer (`tango_core::island::simmer`): the flume, the ring of stones and
-//! the hot water in them, as far as it gets. Its steam goes up with the rest of
-//! it in `river`. Boards that have been laid in the flume are loose things and
-//! draw themselves.
+//! the hot water in them. Its steam goes up with the rest of it in `river`.
 
 use crate::village::{Bag, Kit, NightLight};
 use bevy::asset::RenderAssetUsages;
@@ -29,65 +27,41 @@ const BED: u32 = 0x56635a;
 /// Half as wide as the floor it runs down, m, and how deep it runs.
 const HALF: f32 = 0.145;
 const RUNS: f32 = 0.045;
-/// How fast it goes, m/s. What it does when there is no floor left is fall.
+/// How fast it goes, m/s.
 const SPEED: f32 = 1.3;
 /// The floor of the bath over the yard, m. The yard is not as level as that.
 const FLOOR: f32 = 0.055;
 /// Nobody can see it move from further off than this, m.
 const FAR: f32 = 160.0;
 
-/// The water, what it last looked like, and how long it has been running.
+/// The water, and how long it has been running.
 #[derive(Resource, Default)]
 struct Course {
-    drawn: Option<(f32, f32)>,
-    stream: Handle<Mesh>,
     paints: [Handle<StandardMaterial>; 2],
     clock: f32,
 }
-
-#[derive(Component)]
-struct Pool;
-
-#[derive(Component)]
-struct Puddle;
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Course>().add_systems(Startup, setup.after(crate::scene::setup)).add_systems(Update, flow.in_set(crate::Stage::Surroundings));
 }
 
-/// How high the water in the bath stands over the yard, m.
-fn top(fill: f32) -> f32 {
-    FLOOR + (DEEP - FLOOR) * fill
+/// Where it comes down in the bath.
+pub(crate) fn lands(world: &World, flume: &Flume) -> Vec3 {
+    let lip = flume.at(flume.long, 0.0, 0.0);
+    let top = world.height(BATH.x, BATH.y) + DEEP;
+    let t = ((lip.y - top).max(0.0) / 4.9).sqrt();
+    lip.with_y(top) + flume.way().with_y(0.0).normalize() * SPEED * t
 }
 
-/// Where the water leaves the flume, if it has got to a hole or to the end of it.
-fn lets_go(flume: &Flume, run: f32) -> bool {
-    run >= flume.long - 0.02 || flume.holes().iter().any(|h| (h - run).abs() < 0.02)
-}
-
-/// Where it comes down, on the ground or in the bath.
-pub(crate) fn lands(world: &World, flume: &Flume, run: f32, fill: f32) -> Option<Vec3> {
-    if !lets_go(flume, run) {
-        return None;
-    }
-    let lip = flume.at(run, 0.0, 0.0);
-    let floor = if run >= flume.long - 0.02 { world.height(BATH.x, BATH.y) + top(fill) } else { world.height(lip.x, lip.z) };
-    let t = ((lip.y - floor).max(0.0) / 4.9).sqrt();
-    let way = flume.way().with_y(0.0).normalize();
-    Some(lip.with_y(floor) + way * SPEED * t)
-}
-
-/// The top of it from the spring to where it stops, and over the edge if there is one.
-fn course(world: &World, flume: &Flume, run: f32, fill: f32) -> Vec<Vec3> {
-    let steps = (run / 0.4).ceil().max(1.0);
-    let mut path: Vec<Vec3> = (0..=steps as i32).map(|k| flume.at(run * k as f32 / steps, 0.0, RUNS)).collect();
-    if let Some(foot) = lands(world, flume, run, fill) {
-        let lip = flume.at(run, 0.0, RUNS);
-        path.extend((1..=8).map(|k| {
-            let u = k as f32 / 8.0;
-            lip.lerp(foot, u).with_y(lip.y + (foot.y - lip.y) * u * u)
-        }));
-    }
+/// The top of it from the spring to the end of the flume, and over the edge.
+fn course(world: &World, flume: &Flume) -> Vec<Vec3> {
+    let steps = (flume.long / 0.4).ceil();
+    let mut path: Vec<Vec3> = (0..=steps as i32).map(|k| flume.at(flume.long * k as f32 / steps, 0.0, RUNS)).collect();
+    let (lip, foot) = (flume.at(flume.long, 0.0, RUNS), lands(world, flume));
+    path.extend((1..=8).map(|k| {
+        let u = k as f32 / 8.0;
+        lip.lerp(foot, u).with_y(lip.y + (foot.y - lip.y) * u * u)
+    }));
     path
 }
 
@@ -182,22 +156,17 @@ fn setup(
     let along = |z: f32, side: f32, up: f32| Transform::from_translation(flume.at(z, side, up) - origin).with_rotation(lie);
     for k in 0..flume.boards() as i32 {
         let mid = flume.board(k as usize);
-        let gone = Flume::gone(k as usize);
         let of = |salt: u32| &timber[(r(k, salt) * 3.99) as usize];
-        if !gone {
-            bag.turned(of(1), Vec3::new(SIDE * 2.0, 0.035, PITCH - 0.012), along(mid, 0.0, -0.018));
-        }
+        bag.turned(of(1), Vec3::new(SIDE * 2.0, 0.035, PITCH - 0.012), along(mid, 0.0, -0.018));
         for side in [-1.0, 1.0] {
-            // The sides have lasted better than the floor. Where that went, most
-            // of the board above it has gone with it.
-            let (top, low) = if gone { (0.04, -0.13) } else { (0.125, -0.1) };
+            let (top, low) = (0.125, -0.1);
             let lie = along(mid, side * (SIDE + 0.012), (top + low) * 0.5) * Transform::from_rotation(Quat::from_rotation_x(0.006 * (r(k, 4) - 0.5)));
             bag.turned(of(2 + side as u32 % 2), Vec3::new(0.028, top - low, PITCH - 0.006), lie);
             // What the floor lies on.
             bag.turned(&legs, Vec3::new(0.04, 0.04, PITCH), along(mid, side * (SIDE - 0.03), -0.095));
         }
         // A strap across the top holds the sides together.
-        if !gone && k % 2 == 0 {
+        if k % 2 == 0 {
             bag.turned(of(6), Vec3::new(SIDE * 2.0 + 0.1, 0.024, 0.06), along(mid - PITCH * 0.36, 0.0, 0.137));
         }
     }
@@ -273,54 +242,13 @@ fn setup(
         ..default()
     };
     water.paints = [materials.add(wet(0xb9e3df, 0.8)), materials.add(wet(0x7cc9bf, 0.86))];
-    water.stream = meshes.add(ribbon(&course(world, &flume, 0.5, 0.0), origin, Vec3::X));
-    commands.spawn((Mesh3d(water.stream.clone()), MeshMaterial3d(water.paints[0].clone()), Transform::from_translation(origin), bevy::camera::visibility::NoFrustumCulling, NotShadowCaster));
+    let stream = meshes.add(ribbon(&course(world, &flume), origin, lie * Vec3::X));
+    commands.spawn((Mesh3d(stream), MeshMaterial3d(water.paints[0].clone()), Transform::from_translation(origin), NotShadowCaster));
     let pool = meshes.add(Circle::new(1.0).mesh().resolution(40).build().rotated_by(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)));
-    commands.spawn((Pool, Mesh3d(pool.clone()), MeshMaterial3d(water.paints[1].clone()), Transform::from_translation(origin).with_scale(Vec3::new(INSIDE + 0.09, 1.0, INSIDE + 0.09)), Visibility::Hidden, NotShadowCaster));
-    // Wet ground has no edge to it.
-    let soft = images.add(crate::hearth_view::wisp());
-    let mud = materials.add(StandardMaterial { base_color: crate::scene::srgb(0x1d1810).with_alpha(0.85), base_color_texture: Some(soft), alpha_mode: AlphaMode::Blend, perceptual_roughness: 0.6, reflectance: 0.2, ..default() });
-    commands.spawn((Puddle, Mesh3d(pool), MeshMaterial3d(mud), Transform::IDENTITY, Visibility::Hidden, NotShadowCaster));
-
+    commands.spawn((Mesh3d(pool), MeshMaterial3d(water.paints[1].clone()), Transform::from_translation(origin + Vec3::Y * DEEP).with_scale(Vec3::new(INSIDE + 0.09, 1.0, INSIDE + 0.09)), NotShadowCaster));
 }
 
-type Still<'w, 's, T, N> = Option<Single<'w, 's, (&'static mut Transform, &'static mut Visibility), (With<T>, Without<N>)>>;
-
-fn flow(
-    play: Res<crate::Play>,
-    time: Res<Time>,
-    mut water: ResMut<Course>,
-    eye: Single<&Transform, (With<crate::MainCam>, Without<Pool>, Without<Puddle>)>,
-    pool: Still<Pool, Puddle>,
-    puddle: Still<Puddle, Pool>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    let game = &play.game;
-    let Some(flume) = game.simmer.flume else { return };
-    let (world, now) = (&game.world, (game.simmer.run, game.simmer.fill));
-    let floor = world.height(BATH.x, BATH.y);
-    if water.drawn.is_none_or(|was| (was.0 - now.0).abs() > 0.004 || (was.1 - now.1).abs() > 0.004) {
-        water.drawn = Some(now);
-        let origin = BATH.extend(floor).xzy();
-        let side = flume.lie() * Vec3::X;
-        let _ = meshes.insert(&water.stream, ribbon(&course(world, &flume, now.0, now.1), origin, side));
-        if let Some(mut pool) = pool {
-            pool.0.translation.y = floor + top(now.1);
-            pool.1.set_if_neq(if now.1 > 0.01 { Visibility::Visible } else { Visibility::Hidden });
-        }
-        if let Some(mut puddle) = puddle {
-            let spilt = lands(world, &flume, now.0, now.1).filter(|_| now.0 < flume.long - 0.02);
-            puddle.1.set_if_neq(if spilt.is_some() { Visibility::Visible } else { Visibility::Hidden });
-            if let Some(at) = spilt {
-                // Longer the way it runs off.
-                let n = Vec3::new(world.height(at.x - 0.3, at.z) - world.height(at.x + 0.3, at.z), 0.6, world.height(at.x, at.z - 0.3) - world.height(at.x, at.z + 0.3)).normalize();
-                let off = n.with_y(0.0).normalize_or(Vec3::X);
-                let turn = Quat::from_rotation_arc(Vec3::Y, n) * Quat::from_rotation_y(off.x.atan2(off.z));
-                *puddle.0 = Transform::from_translation(at + off * 0.4 + n * 0.03 - Vec3::Y * 0.3 * (off.dot(n) / n.y)).with_rotation(turn).with_scale(Vec3::new(0.75, 1.0, 1.3));
-            }
-        }
-    }
+fn flow(play: Res<crate::Play>, time: Res<Time>, mut water: ResMut<Course>, eye: Single<&Transform, With<crate::MainCam>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     if eye.translation.xz().distance(BATH) > FAR {
         return;
     }
@@ -341,18 +269,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn water_goes_down_the_flume_and_falls_where_there_is_no_floor() {
+    fn water_goes_down_the_flume_and_into_the_bath() {
         let world = World::new(42);
         let flume = Flume::of(&world).unwrap();
-        let [first, second, ..] = flume.holes();
-        let ends = |run: f32| *course(&world, &flume, run, 0.0).last().unwrap();
-        let (hole, bath) = (ends(first), ends(flume.long));
-        assert!((hole.y - world.height(hole.x, hole.z)).abs() < 0.15, "{hole}");
-        assert!(bath.xz().distance(BATH) < INSIDE && bath.y < flume.at(flume.long, 0.0, 0.0).y - 0.2, "{bath}");
-        // On its way to the next it is still in the flume.
-        assert!(lands(&world, &flume, (first + second) * 0.5, 0.0).is_none());
-        for run in [first, flume.long] {
-            assert!(course(&world, &flume, run, 0.0).windows(2).all(|p| p[1].y < p[0].y), "uphill");
-        }
+        let path = course(&world, &flume);
+        let bath = *path.last().unwrap();
+        assert!(bath.xz().distance(BATH) < INSIDE && bath.y < flume.at(flume.long, 0.0, 0.0).y - 0.1, "{bath}");
+        assert!(path.windows(2).all(|p| p[1].y < p[0].y), "uphill");
     }
 }

@@ -154,7 +154,7 @@ impl Game {
             supper: crate::supper::Supper::new(&world, &people),
             berries: Default::default(),
             simmer: crate::simmer::Simmer::new(&world),
-            swing: Default::default(),
+            swing: crate::swing::Swing::new(&world),
             calls: Default::default(),
             asking: Default::default(),
             boats: crate::boats::Boats::new(&world),

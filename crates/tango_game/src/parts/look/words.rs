@@ -266,7 +266,6 @@ fn asking(game: &Game, who: usize) -> String {
     let boat = game.boats.all.iter().any(|b| b.pos.distance(plea.goes) < 1.0);
     let (wants, goes) = match plea.what {
         ItemKind::Ball => ("Wants their ball back.", "Showing you the way to the green."),
-        _ if game.works.iter().any(|w| w.takes(plea.goes) && w.hangs.is_some()) => ("Wants a board to sit on, for the swing.", "Showing you where a board goes on the swing."),
         ItemKind::Timber => ("Wants a timber, for the table on the grass.", "Showing you where the table is going to be."),
         ItemKind::Engine => ("Wants the engine for the boat.", "Showing you where the engine goes."),
         _ if boat => ("Wants a board for the boat.", "Showing you where a board goes on the boat."),
@@ -298,7 +297,7 @@ fn boating(game: &Game, who: usize) -> &'static str {
 fn use_of(kind: ItemKind) -> &'static str {
     match kind {
         ItemKind::Fish => "Supper, by any door.",
-        ItemKind::Plank => "Mends a bridge, a flume, a wall or a boat. Makes a good seat.",
+        ItemKind::Plank => "Mends a bridge, a wall or a boat.",
         ItemKind::Timber => "Thick enough to sit on, or to eat off. Heavy.",
         ItemKind::Basket => "For berries. Go gently.",
         ItemKind::Umbrella => "Catches the wind, and takes whoever holds it along.",

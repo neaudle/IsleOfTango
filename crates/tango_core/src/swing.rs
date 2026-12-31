@@ -2,14 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The Long Swing (`island/swing.rs` is where it stands), once it has a board to sit on.
+//! The Long Swing (`island/swing.rs` is where it stands).
 //!
 //! It is a weight on two ropes and nothing more. Whoever is on it works it up by
 //! leaning, whoever is behind it shoves, and so can Chompy: his snout and the rover
 //! are solid to it, so what a push does depends on when it comes. One that meets it
 //! on its way back stops it.
 //!
-//! Nobody is sent. They see that it has a seat again, or somebody tells them
+//! Nobody is sent. They see it from where they are, or somebody tells them
 //! (`news`), and come for a go: children as often as they can, anybody else once to
 //! see what it is like, and then when a child of theirs is there to be pushed.
 
@@ -23,6 +23,7 @@ use crate::people::news::Deed;
 use crate::people::balance::mass;
 use crate::people::{Act, Doing, Resident, Spot, heading_to, undercarriage};
 use crate::rover::{GRAVITY, Rover, STEP};
+use crate::world::World;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -50,7 +51,7 @@ const GIVES: f32 = 30.0;
 const TEMPTING: f32 = 2.4;
 const AHEAD: f32 = 0.6;
 
-/// How far off a seat on the ropes is seen, and somebody on it, m.
+/// How far off it is seen, and somebody on it, m.
 const SEEN: f32 = 80.0;
 const SEEN_GOING: f32 = 130.0;
 /// Nobody walks further for it, m.
@@ -113,8 +114,6 @@ pub struct Swing {
     /// How far forward it is, radians, and how fast it is going.
     pub angle: f32,
     pub rate: f32,
-    /// The board on it.
-    pub board: Option<usize>,
     pub goers: Vec<Goer>,
     pub knows: BTreeSet<usize>,
     pub been: BTreeSet<usize>,
@@ -122,10 +121,16 @@ pub struct Swing {
     ask: f32,
     /// Seconds it has hung still under somebody.
     still: f32,
+    #[serde(skip)]
+    pub hung: Option<Hung>,
 }
 
 impl Swing {
-    /// What lasts of how it was before the game changed. The board is where it was.
+    pub fn new(world: &World) -> Swing {
+        Swing { hung: Hung::of(world), ..Default::default() }
+    }
+
+    /// What lasts of how it was before the game changed.
     pub(crate) fn follow(&mut self, was: Swing, to: &crate::game::save::since::Moves) {
         let still = |who: BTreeSet<usize>| who.into_iter().filter_map(|p| to.person(p)).collect();
         (self.knows, self.been) = (still(was.knows), still(was.been));
@@ -178,14 +183,9 @@ fn lasts(p: &Resident) -> f32 {
 }
 
 impl Game {
-    fn swing_work(&self) -> Option<(usize, Hung)> {
-        self.works.iter().enumerate().find_map(|(k, w)| Some((k, w.hangs?)))
-    }
-
     /// Where Chompy would have to shove to push it, if the driver is looking at it and it is near enough to try.
     pub fn swing_ahead(&self, eye: Vec3, forward: Vec3) -> Option<Vec3> {
-        self.swing.board?;
-        let (_, hung) = self.swing_work()?;
+        let hung = self.swing.hung?;
         let seat = hung.seat(self.swing.angle) + Hung::up(self.swing.angle) * 0.1;
         let shoulder = self.rover.pos + self.rover.rot * self.arm.spec.base;
         let way = (seat - shoulder).with_y(0.0).normalize_or(self.rover.forward());
@@ -196,24 +196,13 @@ impl Game {
 
     /// The seat, for whoever cannot help watching it go to and fro.
     pub fn swing_seat(&self) -> Option<Vec3> {
-        self.swing.board.filter(|_| self.swing.rate.abs() > 0.02 || self.swing.angle.abs() > 0.02)?;
-        Some(self.swing_work()?.1.seat(self.swing.angle))
-    }
-
-    /// Whether it is short of a seat, and where that goes.
-    pub(crate) fn swing_wants_board(&self) -> Option<Vec3> {
-        let (k, hung) = self.swing_work()?;
-        self.works[k].board(0, &self.items).is_none().then(|| hung.seat(0.0))
+        let hung = self.swing.hung.filter(|_| self.swing.rate.abs() > 0.02 || self.swing.angle.abs() > 0.02)?;
+        Some(hung.seat(self.swing.angle))
     }
 
     /// Every step: the ropes, and whoever is on them.
     pub(crate) fn step_swing(&mut self) {
-        let Some(board) = self.swing.board else { return };
-        let Some((_, hung)) = self.swing_work() else { return };
-        if !(self.items[board].carried && hung.holds(self.items[board].pos)) {
-            self.swing.board = None;
-            return;
-        }
+        let Some(hung) = self.swing.hung else { return };
         let near = self.rover.pos.distance_squared(hung.seat(self.swing.angle)) < 9.0;
         let towed = self.trailer.as_ref().is_some_and(|t| t.body.pos.distance_squared(hung.seat(self.swing.angle)) < 9.0);
         let idle = self.swing.goers.iter().all(|g| self.people[g.who].doing != Doing::Swinging);
@@ -224,10 +213,6 @@ impl Game {
         self.go_to_and_fro(&hung, &mut goers, near, towed);
         self.carry_goers(&hung, &mut goers);
         self.swing.goers = goers;
-        let (angle, rate) = (self.swing.angle, self.swing.rate);
-        let it = &mut self.items[board];
-        (it.pos, it.rot) = (hung.seat(angle), Hung::lie(angle));
-        (it.vel, it.ang) = (Hung::along(angle) * (rate * hung.long), Vec3::NEG_X * rate);
     }
 
     fn go_to_and_fro(&mut self, hung: &Hung, goers: &mut [Goer], near: bool, towed: bool) {
@@ -417,13 +402,7 @@ impl Game {
 
     /// Ten times a second, with the rest of what there is to do (`works.rs`).
     pub(crate) fn mind_the_swing(&mut self, minute: f32, dt: f32) {
-        let Some((k, hung)) = self.swing_work() else { return };
-        let board = self.works[k].board(0, &self.items);
-        if board != self.swing.board {
-            // It has just dropped on to the ropes, and goes on a little.
-            (self.swing.board, self.swing.angle) = (board, 0.0);
-            self.swing.rate = if board.is_some() { 0.18 } else { 0.0 };
-        }
+        let Some(hung) = self.swing.hung else { return };
         let mut goers = std::mem::take(&mut self.swing.goers);
         let homes: Vec<usize> = goers.iter().map(|g| &self.people[g.who]).filter(|p| p.young).filter_map(|p| p.house).collect();
         goers.retain_mut(|g| self.still_goes(g, &homes, minute, dt));
@@ -441,7 +420,7 @@ impl Game {
     /// children who are here live.
     fn still_goes(&mut self, g: &mut Goer, homes: &[usize], minute: f32, dt: f32) -> bool {
         let p = &self.people[g.who];
-        if p.doing == Doing::Swinging && self.swing.board.is_some() {
+        if p.doing == Doing::Swinging {
             return true;
         }
         if p.body.is_some() {
@@ -456,12 +435,13 @@ impl Game {
         // A turn of their own is not all that somebody came for.
         let minds = !p.young && g.goes < u32::MAX && p.house.is_some_and(|h| homes.contains(&h));
         let still = p.drawn.is_some_and(|d| d.act == Act::Swing) || g.goes > 0 && p.drawn.is_none();
-        let on = still && self.swing.board.is_some() && !p.sheltering && HOURS.contains(&minute) && g.walked < ASTRAY && (g.goes < enough || minds);
+        let on = still && !p.sheltering && HOURS.contains(&minute) && g.walked < ASTRAY && (g.goes < enough || minds);
         let had_a_go = g.goes > 0 && std::mem::take(&mut g.pushed) && self.rover.pos.distance(p.pos) < SIGHT;
-        let first = g.goes > 0 && self.swing.been.insert(g.who);
-        let brought = self.swing.board.is_some_and(|b| self.items[b].brought) && self.rover.pos.distance(p.pos) < SIGHT;
+        if g.goes > 0 {
+            self.swing.been.insert(g.who);
+        }
         let p = &mut self.people[g.who];
-        if had_a_go || first && brought {
+        if had_a_go {
             p.grateful();
         }
         if on {
@@ -472,13 +452,7 @@ impl Game {
             return true;
         }
         self.swing.left.insert(g.who, self.clock);
-        if self.swing.board.is_none() {
-            self.swing.knows.remove(&g.who);
-            p.shrug = 1.9;
-        }
-        if p.doing == Doing::Swinging {
-            p.disembark();
-        } else if p.drawn.is_some_and(|d| d.act == Act::Swing) {
+        if p.drawn.is_some_and(|d| d.act == Act::Swing) {
             p.drawn = None;
         }
         false
@@ -486,9 +460,6 @@ impl Game {
 
     /// Whose go it is, and who pushes.
     fn take_turns(&mut self, hung: &Hung, goers: &mut [Goer]) {
-        if self.swing.board.is_none() {
-            return;
-        }
         let reach = self.swing.reach(hung.long);
         let there = |people: &[Resident], g: &Goer| people[g.who].act() == Some(Act::Swing);
         let taken = goers.iter().any(|g| !matches!(g.leg, Leg::Waiting | Leg::Round | Leg::Pushing(_) | Leg::Flying(..)));
@@ -551,7 +522,7 @@ impl Game {
         let s = &mut self.swing;
         let far = if s.ridden() { SEEN_GOING } else { SEEN };
         for (i, p) in self.people.iter().enumerate() {
-            let sees = s.board.is_some() && p.at().distance(UNDER) < far;
+            let sees = p.at().distance(UNDER) < far;
             let told = !s.been.contains(&i) && p.news.iter().any(|n| n.deed == Deed::Swung);
             if sees || told {
                 s.knows.insert(i);
@@ -562,7 +533,7 @@ impl Game {
     /// Whoever would most like one.
     fn somebody_wants_a_go(&mut self, minute: f32) {
         let s = &self.swing;
-        if s.board.is_none() || !HOURS.contains(&(minute + 45.0)) || s.goers.len() >= PLACES {
+        if !HOURS.contains(&(minute + 45.0)) || s.goers.len() >= PLACES {
             return;
         }
         let keen = |&i: &usize| -> Option<f32> {
@@ -600,18 +571,6 @@ impl Game {
             self.people[g.who].disembark();
         }
         (self.swing.angle, self.swing.rate) = (0.0, 0.0);
-    }
-
-    /// A loose board on the ropes (tools and tests, not play).
-    pub fn mend_the_swing(&mut self) -> bool {
-        let Some((k, _)) = self.swing_work() else { return false };
-        let put = self.works[k].places[0];
-        if self.works[k].board(0, &self.items).is_none() {
-            let Some(i) = self.items.iter().position(|it| it.kind == self.works[k].wants && !it.carried) else { return false };
-            self.items[i].stand(put.at, put.lie);
-            self.items[i].carried = true;
-        }
-        true
     }
 }
 

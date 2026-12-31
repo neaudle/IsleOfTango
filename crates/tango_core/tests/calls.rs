@@ -20,6 +20,8 @@ fn morning() -> Game {
     let mut game = new_game();
     game.place_rover(Vec2::new(2300.0, 2300.0), 0.0);
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
+    // Nobody is away at the swing or the bath.
+    (game.swing.hung, game.simmer.flume) = (None, None);
     game.clock = (3.0 * 24.0 + 11.0) * 3600.0;
     game.gather();
     game.look_up();

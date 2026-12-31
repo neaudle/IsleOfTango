@@ -32,7 +32,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "short" => short(play, cmd),
         "berries" => berries(play, cmd),
         "swing" => swing(play, cmd),
-        "simmer" => simmer(play, cmd),
         "making" => making(play, cmd),
         "boat" => boat(play, cmd),
         "soak" => soak(play, cmd),
@@ -246,13 +245,10 @@ fn berries(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((format!("{name} is at the thicket at {:.0},{:.0}. Their door is at {:.0},{:.0}.", there.at.x, there.at.y, door.x, door.y), 0.5))
 }
 
-/// `swing [NAME...]` puts a seat on the Long Swing, and stands everybody named beside it for a go.
+/// `swing [NAME...]` stands everybody named beside the Long Swing for a go.
 fn swing(play: &mut Play, cmd: &Cmd) -> Reply {
     use tango_core::island::swing::{OUT, UNDER};
     let game = &mut play.game;
-    if !game.mend_the_swing() {
-        return Err("there is no board to be had".into());
-    }
     for name in (1..).map_while(|n| cmd.word(n)) {
         let who = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
         if game.engaged(who) || !game.go_swinging(who) {
@@ -280,14 +276,6 @@ fn making(play: &mut Play, cmd: &Cmd) -> Reply {
         game.people[who].stand_at(&game.world, from + (from - at).normalize() * 0.5);
     }
     Ok((format!("The table is at {:.0},{:.0}.", at.x, at.y), 0.5))
-}
-
-/// `simmer [BOARDS]` has that many of the missing boards back in the flume. All
-/// of them, and the bath is full already.
-fn simmer(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::island::simmer::BATH;
-    play.game.mend_the_simmer(cmd.number(1).map_or(usize::MAX, |n| n.max(0.0) as usize));
-    Ok((format!("The bath is at {:.0},{:.0}.", BATH.x, BATH.y), 1.0))
 }
 
 /// `boat [BOARDS [PAINT]]` has that many boards back on the boat ashore and that much of its

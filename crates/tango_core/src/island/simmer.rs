@@ -4,13 +4,10 @@
 
 //! The Simmer: hot water that comes out of the hill above Loft Row, and a stone
 //! bath to put your feet in that somebody built lower down, where it is level.
-//! A wooden flume brings the one to the other. Boards have gone out of the floor
-//! of it, so the water falls through the first hole and the bath is dry
-//! (`works.rs`). What happens when it is not is in `simmer.rs`.
+//! A wooden flume brings the one to the other. Who comes to sit round it is in
+//! `simmer.rs`.
 
 use super::SEAT;
-use crate::cargo::ItemKind;
-use crate::people::Put;
 use crate::world::{Look, Obstacle, Place, RoadPlan, Surface, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use std::f32::consts::TAU;
@@ -40,8 +37,6 @@ pub const SIDE: f32 = 0.17;
 const UP: f32 = 0.16;
 /// How far over the rim it lets go of the water, m.
 const DROP: f32 = 0.13;
-/// The boards that are gone, counted down from the spring.
-const GONE: [usize; 4] = [1, 3, 4, 6];
 
 pub(super) fn roads() -> Vec<RoadPlan> {
     vec![
@@ -108,26 +103,6 @@ impl Flume {
     pub fn board(&self, k: usize) -> f32 {
         self.long - (self.boards() - k) as f32 * PITCH + PITCH * 0.5
     }
-
-    pub fn gone(k: usize) -> bool {
-        GONE.contains(&k)
-    }
-
-    /// Where the hole left by each of the missing ones starts.
-    pub fn holes(&self) -> [f32; GONE.len()] {
-        GONE.map(|k| self.board(k) - PITCH * 0.5)
-    }
-}
-
-/// Where boards go to mend it, from the top down.
-pub fn gaps(world: &World) -> Vec<Put> {
-    let half = ItemKind::Plank.build().0.y;
-    let Some(flume) = Flume::of(world) else { return Vec::new() };
-    let put = |k: usize| {
-        let at = flume.at(flume.board(k), 0.0, -half);
-        Put { at, stand: at.xz(), lie: flume.lie(), fix: 0.0 }
-    };
-    GONE.into_iter().map(put).collect()
 }
 
 /// Out from the middle of the bath towards a stone of the ring.
@@ -161,14 +136,7 @@ pub(super) fn built(world: &World) -> Vec<Obstacle> {
     let mut put = |centre: Vec3, half: Vec3, tint| all.push(Obstacle { look: Look::Flume, centre, half, yaw, tint });
     for k in 0..flume.boards() {
         let along = flume.board(k);
-        if Flume::gone(k) {
-            // Only what the board lay on.
-            for side in [-1.0, 1.0] {
-                put(flume.at(along, side * SIDE, -0.09), Vec3::new(0.03, 0.05, PITCH * 0.5), 1);
-            }
-        } else {
-            put(flume.at(along, 0.0, -0.02), Vec3::new(SIDE + 0.02, 0.1, PITCH * 0.5), 0);
-        }
+        put(flume.at(along, 0.0, -0.02), Vec3::new(SIDE + 0.02, 0.1, PITCH * 0.5), 0);
         // A pair of legs at the head of every other board.
         if k % 2 == 0 {
             let top = flume.at(along - PITCH * 0.5, 0.0, -0.1);

@@ -198,6 +198,7 @@ pub fn reopen_with(data: &str, build: fn(u32) -> World) -> Result<(Game, bool), 
 fn unchanged(body: &str, addresses: Addresses, game: &mut Game) -> Option<()> {
     let world = &game.world;
     game.simmer.flume = island::simmer::Flume::of(world);
+    game.swing.hung = island::swing::Hung::of(world);
 
     // Names and tags belong to the island, and numbers go by its lists.
     let people = island::people(world);

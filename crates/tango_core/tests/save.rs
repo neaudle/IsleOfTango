@@ -123,6 +123,7 @@ fn what_was_done_to_an_island_outlasts_a_change_to_the_game() {
     assert!(body(&saved).contains("news:(all:[],"), "how is it written now?");
     let old = body(&saved)
         .replacen("news:(all:[", told, 1)
+        .replace("now:None", "now:Some(Danced)")
         .replace("doing:Indoors", "doing:Dancing(0.5)")
         .replace(",works_timer:", ",dances:[1,2],works_timer:");
     let (mut open, exactly) = reopen(&sealed(&old)).unwrap();
@@ -255,4 +256,23 @@ fn borrowed_and_stray_umbrellas_follow_their_tags_across_builds() {
     open.tick(&Controls::default(), 0.05);
     assert!(!open.items[loose].carried && open.items[loose].pos.distance(at) < 0.3);
     assert!(reopen(&snapshot(&open).unwrap()).unwrap().1);
+}
+
+#[test]
+fn old_seat_and_flume_boards_do_not_overlap_their_replacements() {
+    let mut game = super::new_game();
+    let seat = tagged(&game.items, "board-a").unwrap();
+    let floor = tagged(&game.items, "board-b").unwrap();
+    let stock = [seat, floor].map(|i| game.items[i].pos);
+    let f = game.simmer.flume.unwrap();
+    game.items[seat].pos = game.swing.hung.unwrap().seat(0.4);
+    game.items[floor].pos = f.at(f.board(3), 0.0, -game.items[floor].half.y);
+    for i in [seat, floor] {
+        game.items[i].carried = true;
+    }
+    let old = body(&snapshot(&game).unwrap()).replace("simmer:(", "simmer:(fill:1.0,run:8.0,");
+    let (open, exact) = reopen(&sealed(&old)).unwrap();
+    assert!(!exact);
+    assert_eq!([seat, floor].map(|i| open.items[i].pos), stock);
+    assert!(open.swing.hung.is_some() && open.simmer.flume.is_some());
 }

@@ -2,16 +2,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A board on two ropes, who comes for a go on it, and what a push does
+//! A seat on two ropes, who comes for a go on it, and what a push does
 //! (`swing.rs`, `island/swing.rs`).
 
 use super::save::resume;
 use crate::new_game;
-use tango_core::cargo::ItemKind;
 use tango_core::chompy::Task;
 use tango_core::game::Game;
 use tango_core::game::save::snapshot;
-use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
+use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::swing::{Hung, OUT, UNDER};
 use tango_core::people::news::Deed;
 use tango_core::people::{Doing, heading_to};
@@ -47,7 +46,7 @@ fn until(game: &mut Game, most: f32, what: &str, mut so: impl FnMut(&Game) -> bo
 }
 
 fn hung(game: &Game) -> Hung {
-    game.works.iter().find_map(|w| w.hangs).unwrap()
+    game.swing.hung.unwrap()
 }
 
 /// Up the hill from the seat, nose to it, this far from under it.
@@ -57,14 +56,9 @@ fn park_behind(game: &mut Game, far: f32) {
 }
 
 #[test]
-fn a_board_dropped_over_the_ropes_hangs_there_and_swings() {
+fn there_and_back_takes_as_long_as_the_ropes_say() {
     let mut game = morning();
     let hung = hung(&game);
-    let loose = game.items.iter().position(|it| it.kind == ItemKind::Plank && !it.carried).unwrap();
-    game.items[loose].stand(hung.seat(0.0) + Vec3::new(0.2, 0.25, -0.15), Quat::from_rotation_y(0.7));
-    until(&mut game, 5.0, "hung", |g| g.swing.board == Some(loose));
-    until(&mut game, 5.0, "swinging", |g| g.swing.angle.abs() > 0.03);
-    assert!(hung.holds(game.items[loose].pos), "{}", game.items[loose].pos);
     // There and back is as long as it ought to be for ropes like that.
     game.swing.goers.clear();
     (game.swing.angle, game.swing.rate) = (0.3, 0.0);
@@ -79,9 +73,6 @@ fn a_board_dropped_over_the_ropes_hangs_there_and_swings() {
 #[test]
 fn children_who_see_it_come_for_a_go_and_somebody_pushes() {
     let mut game = morning();
-    wait(&mut game, 6.0);
-    assert!(game.swing.knows.is_empty() && game.swing.goers.is_empty(), "there is nothing to sit on");
-    assert!(game.mend_the_swing());
     until(&mut game, 120.0, "ridden", |g| g.swing.goers.iter().any(|g| matches!(g.leg, Leg::Riding(_))));
     let (mut most, mut pushed, mut flew) = (0.0f32, false, false);
     let long = hung(&game).long;
@@ -107,10 +98,9 @@ fn children_who_see_it_come_for_a_go_and_somebody_pushes() {
 #[test]
 fn whoever_jumps_off_gets_out_of_the_way_and_more_often_than_not_lands_on_their_feet() {
     let mut game = morning();
-    game.mend_the_swing();
     let (mut jumps, mut falls, mut off) = (0, 0, None::<usize>);
     let mut goes = std::collections::BTreeSet::new();
-    for _ in 0..(420 * 20) {
+    for _ in 0..(700 * 20) {
         game.tick(&Controls::default(), 0.05);
         for g in &game.swing.goers {
             match g.leg {
@@ -143,7 +133,6 @@ fn chompy_pushes_it_higher_if_he_minds_when() {
     let push = |well: bool| {
         let mut game = morning();
         game.people.clear();
-        game.mend_the_swing();
         park_behind(&mut game, 1.45);
         let long = hung(&game).long;
         (game.swing.angle, game.swing.rate) = (0.0, 0.0);
@@ -173,7 +162,6 @@ fn chompy_pushes_it_higher_if_he_minds_when() {
 #[test]
 fn from_in_front_he_gets_them_by_the_shins() {
     let mut game = morning();
-    game.mend_the_swing();
     until(&mut game, 160.0, "ridden", |g| g.swing.goers.iter().any(|g| matches!(g.leg, Leg::Riding(t) if t > 1.0)));
     game.place_rover(UNDER + OUT.xz() * 1.45, heading_to(-OUT.xz()));
     // Just past the bottom of it, on the way back.
@@ -193,7 +181,6 @@ fn from_in_front_he_gets_them_by_the_shins() {
 fn a_rover_under_it_stops_it_and_feels_it() {
     let mut game = morning();
     game.people.clear();
-    game.mend_the_swing();
     park_behind(&mut game, 0.8);
     (game.swing.angle, game.swing.rate) = (0.7, 0.0);
     let from = game.rover.pos;
@@ -207,7 +194,6 @@ fn a_rover_under_it_stops_it_and_feels_it() {
 #[test]
 fn too_high_and_they_come_off_it_and_get_up_again() {
     let mut game = morning();
-    game.mend_the_swing();
     until(&mut game, 160.0, "ridden", |g| g.swing.goers.iter().any(|g| matches!(g.leg, Leg::Riding(t) if t > 1.0)));
     let who = game.swing.goers.iter().find(|g| matches!(g.leg, Leg::Riding(_))).unwrap().who;
     (game.swing.angle, game.swing.rate) = (0.0, 2.1);
@@ -220,11 +206,9 @@ fn too_high_and_they_come_off_it_and_get_up_again() {
 #[test]
 fn a_go_on_it_goes_on_after_a_save() {
     let mut game = morning();
-    game.mend_the_swing();
     until(&mut game, 160.0, "ridden", |g| g.swing.goers.iter().any(|g| matches!(g.leg, Leg::Riding(t) if t > 3.0)));
     let mut back = resume(&snapshot(&game).unwrap()).unwrap();
     wait(&mut game, 4.0);
     wait(&mut back, 4.0);
     assert_eq!((game.swing.angle, game.swing.rate), (back.swing.angle, back.swing.rate));
-    assert_eq!(back.swing.board, game.swing.board);
 }

@@ -10,6 +10,7 @@ Run from the workspace root. These tools use the simulation without a renderer.
 ```sh
 cargo run -p tango_core --example day -- Pell
 cargo run -p tango_core --example airtime -- 3
+cargo run -p tango_core --example whatfor -- 1
 cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example lapse -- 8
 cargo run -p tango_core --example reopen -- old-island.save
@@ -33,7 +34,7 @@ cargo run --release -p tango_core --example view -- trace
 
 [Examples](../crates/tango_core/examples) include a road drive,
 a resident's day, and what Cinema Tango chooses to
-show every other hour over the requested number of minutes. `cost`
+show every other hour over the requested number of minutes. `whatfor DAYS` compares outdoor activity with camera time by sampling five independent four-hour stretches per day, starting at 05:00. `cost`
 times making the island, asking about the ground and a minute of play in
 several places, for before-and-after comparisons.
 `lapse HOURS` runs the island on with the rover parked, and prints how long the island hours
@@ -215,12 +216,11 @@ commands below are shown in individual code spans.
   that much in it (3.6 is heaped). It refuses anybody who has something else on. Park within 12 m before it is full and they put it on the rack.
   `berries here KG` puts a basket on the rack. After that, `keys W 1.8 W D 0.7` leaves a trail of them, and `at` somebody's gate has it taken in
   if the basket is put on again there. The `berries` report lists the trips, the baskets, the nearest thicket and how much has been spilt.
-- `swing [NAME...]` puts a seat on the Long Swing and stands everybody named beside it. `at 2549 2410.5 180`, `cam chase`, `swing`
-  has whoever is near come of their own accord within half a minute. `strip Yrsa 16 5 90` is one from the side, there and back.
+- `swing NAME...` stands everybody named beside the Long Swing. With nobody named, `at 2549 2410.5 180`, `cam chase`
+  has whoever is near come of their own accord. `strip Yrsa 16 5 90` is one from the side, there and back.
   To push, `at 2549 2415.1 180` and `keys CLICK 0.2` as it turns to go away. The `swing` report has how far out it is, who is on it,
   behind it or waiting, who has been and who has heard of it.
-- `simmer [BOARDS]` lays that many boards in the flume at the Simmer, all of them unless told, and fills the bath if it is whole.
-  `soak NAME` puts somebody beside it on their way in. `at 2714 2303.5 60`, `simmer`, `soak Sanna`, `watch Sanna` shows
+- `soak NAME` puts somebody beside the bath at the Simmer, on their way in. `at 2714 2303.5 60`, `soak Sanna`, `watch Sanna` shows
   somebody getting in. The `simmer` report has who is there, who has been and who has heard of it. Two `keys T 5` in a row
   get to the evening; one long hold can run past the time a tool allows.
 - `making [PIECES] [NAME...]` puts that many timbers on the long table by the Quay, all five unless told, and sits everybody named at
