@@ -39,8 +39,8 @@ fn chompy_can_lift_one_and_a_stack_of_three_rides_home() {
         game.items[i].stand(at, rot);
     }
     wait(&mut game, 1.0);
-    // Home the ordinary way: along the road, at a sensible pace.
-    let mut driver = Driver::to(&game.world, &game.rover, Vec2::new(2680.0, 2415.0), 5.0);
+    // Home the ordinary way: along the road, at a sensible pace, and not up against the house at the end of it.
+    let mut driver = Driver::to(&game.world, &game.rover, Vec2::new(2675.0, 2407.7), 5.0);
     for _ in 0..40 * 60 {
         let input = driver.controls(&game.rover);
         game.tick(&input, 1.0 / 60.0);

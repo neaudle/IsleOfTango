@@ -6,9 +6,7 @@
 
 use super::{Cmd, Reply};
 use crate::Play;
-use tango_core::cargo::ItemKind;
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
-use tango_core::island;
 use tango_core::sitting::Kind;
 use tango_core::weather::Sky;
 use tango_core::world::{WORLD_D, WORLD_W};
@@ -408,16 +406,9 @@ fn board(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((format!("A board off at {:.0},{:.0}.", at.x, at.z), 1.0))
 }
 
-/// `short NAME` has a board off the house somebody lives in and gone from there, and parks outside.
+/// `short NAME` has a board off the house somebody lives in, and parks outside.
 fn short(play: &mut Play, cmd: &Cmd) -> Reply {
     board(play, cmd)?;
-    let game = &mut play.game;
-    let gone = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Plank && !game.items[i].carried).min_by(|&a, &b| game.items[a].pos.distance(game.rover.pos).total_cmp(&game.items[b].pos.distance(game.rover.pos)));
-    if let Some(i) = gone {
-        let (at, rot) = (island::START + Vec2::new(-12.0, -10.0), game.items[i].rot);
-        let y = game.world.height(at.x, at.y) + 0.1;
-        game.items[i].stand(Vec3::new(at.x, y, at.y), rot);
-    }
     outside(play, cmd)
 }
 

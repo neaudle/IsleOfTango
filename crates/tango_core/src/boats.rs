@@ -66,9 +66,8 @@ const GRIPS: f32 = -0.2;
 const TIPS: f32 = 1.3;
 /// How long it takes to nail one on, s.
 const NAILS: f32 = 5.0;
-/// As far as they look for a board, m, and how much further for every day without one.
+/// A board or an engine that a rover has brought this near is for it, m.
 pub(crate) const HERE: f32 = 13.0;
-const FURTHER: f32 = 9.0;
 /// Minutes of the day when anybody works on it, and between which they set out in it. Then home.
 pub(crate) const DAYTIME: Range<f32> = 400.0..1230.0;
 const SAILS: Range<f32> = 300.0..1140.0;
@@ -208,9 +207,8 @@ pub struct Boat {
     pub(crate) crossed: f64,
     #[serde(default)]
     pub mate: Option<Mate>,
-    /// When anybody will next do anything about it, and when a board last went on.
+    /// When anybody will next do anything about it.
     pub(crate) rests: f64,
-    since: f64,
     errands: Errands,
     ask: f32,
     #[serde(skip)]
@@ -271,7 +269,6 @@ impl Boat {
             crossed: f64::MIN,
             mate: None,
             rests: 0.0,
-            since: 0.0,
             errands: Errands::default(),
             ask: 0.0,
             house: slip::house(world, &BERTHS[berth]),
@@ -516,7 +513,7 @@ impl Boats {
         for old in was.all {
             let Some(b) = self.all.iter_mut().find(|b| b.berth == old.berth) else { continue };
             b.boards = old.boards.map(|i| i.and_then(|i| to.item(i)));
-            (b.helped, b.paint, b.trips, b.rests, b.since) = (old.helped, old.paint, old.trips, old.rests, old.since);
+            (b.helped, b.paint, b.trips, b.rests) = (old.helped, old.paint, old.trips, old.rests);
             b.upright = old.upright && b.boards.iter().all(Option::is_some);
             (b.engine, b.crossed) = (old.engine.and_then(|i| to.item(i)), old.crossed);
             b.stand(world);
@@ -980,18 +977,15 @@ impl Game {
         short.filter_map(|b| Some((b.house?, b.pos))).filter(|(_, at)| !near(*at)).collect()
     }
 
-    /// Boats with a hole and nothing near to put in it, and whose they are.
+    /// Boats with a hole that nothing has been brought for, and whose they are.
     pub(crate) fn boats_want_boards(&self) -> Vec<(usize, Vec3)> {
-        let near = |at: Vec3| self.items.iter().enumerate().any(|(i, it)| it.kind == ItemKind::Plank && !it.carried && it.pos.distance(at) < HERE && !self.aboard(i));
+        let near = |at: Vec3| self.items.iter().enumerate().any(|(i, it)| it.kind == ItemKind::Plank && !it.carried && it.pos.distance(at) < HERE && self.brought(i) && !self.aboard(i));
         let short = self.boats.all.iter().filter(|b| !b.upright && b.boards.iter().any(Option::is_none) && b.errands.all.is_empty());
         short.filter_map(|b| Some((b.house?, b.pos))).filter(|(_, at)| !near(*at)).collect()
     }
 
     fn nail_boards(&mut self, k: usize, house: usize, minute: f32, dt: f32) {
         let mut b = self.boats.all[k].clone();
-        if b.since == 0.0 {
-            b.since = self.clock;
-        }
         for hole in 0..HOLES.len() {
             if b.boards[hole].is_some() {
                 continue;
@@ -1002,7 +996,7 @@ impl Game {
                 it.kind == ItemKind::Plank && it.carried && it.pos.distance(put.at) < 0.01 && !self.people.iter().any(|p| p.carrying == Some(*i))
             };
             let Some(i) = (0..self.items.len()).find(on) else { continue };
-            (b.boards[hole], b.since) = (Some(i), self.clock);
+            b.boards[hole] = Some(i);
             b.helped |= std::mem::take(&mut self.items[i].brought);
             let by = b.errands.all.iter().find(|e| e.item == i).map_or(Hand::Nobody, |e| Hand::Person(e.who));
             b.errands.all.retain(|e| e.item != i);
@@ -1013,12 +1007,11 @@ impl Game {
         let pad = b.at_berth().pad;
         let open = (0..HOLES.len()).find(|&h| b.boards[h].is_none());
         if let Some(hole) = open.filter(|_| b.errands.all.is_empty() && DAYTIME.contains(&minute) && self.sky_at(pad).rain <= DRY) {
-            let far = HERE + FURTHER * ((self.clock - b.since) / crate::game::DAY) as f32;
             let gap = |i: &usize| self.items[*i].pos.xz().distance(pad);
             let lies = |i: &usize| {
                 let it = &self.items[*i];
                 let spoken = || b.errands.spoken(*i) || self.siding.errands.spoken(*i);
-                it.kind == ItemKind::Plank && !it.carried && it.vel.length() < 0.35 && gap(i) < far && (!self.aboard(*i) || still && gap(i) < HERE) && !spoken()
+                it.kind == ItemKind::Plank && !it.carried && it.vel.length() < 0.35 && gap(i) < HERE && self.brought(*i) && (still || !self.aboard(*i)) && !spoken()
             };
             let hands = |i: &usize| {
                 let p = &self.people[*i];

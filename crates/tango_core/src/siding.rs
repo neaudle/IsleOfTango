@@ -8,9 +8,9 @@
 //! house it came from, and there is a hole where it was until there is a board
 //! in it again.
 //!
-//! Whoever lives there puts one up, by daylight and in the dry, and is not fussy: it
-//! can be the one that came off, one off the neighbours or one a rover has
-//! brought. A wall wears what it was mended with.
+//! It stays there until a rover brings one. Whoever lives there puts that up, by daylight
+//! and in the dry, and is not fussy: it can be the one that came off or any other. A
+//! wall wears what it was mended with.
 //!
 //! [`Bay`] is where a board can come off, worked out from the island. [`Gap`] is
 //! a place where one has. A sound wall is not kept track of at all, and the boards
@@ -65,10 +65,8 @@ const BLOWS: f32 = 7.5;
 const TEARS: f32 = 0.0012;
 const ENOUGH: usize = 4;
 
-/// A board this near a hole is what goes in it, m.
-const HERE: f32 = 25.0;
-/// One on a parked rover has to be brought closer than that to be meant for it, m. Anything
-/// further off is somebody else's load.
+/// A board that a rover has brought this near a hole is what goes in it, m, on it or off it.
+/// Anything further off is somebody else's.
 const HANDED: f32 = 6.0;
 /// Unless it went to get one because they asked. Then it is theirs if it stops outside, m.
 const ASKED: f32 = 16.0;
@@ -79,10 +77,6 @@ const NAILS: f32 = 4.0;
 /// Minutes of the day when anybody goes out to it, and the rain they do it in.
 const DAYTIME: Range<f32> = 400.0..1260.0;
 const DRY: f32 = 0.12;
-/// Its own board back in its own place is only a wall again after this long,
-/// island seconds, and out of sight of the rover, m.
-const SETTLED: f64 = 6.0 * 3600.0;
-const SIGHT: f32 = 90.0;
 
 /// As many boards as can be off, or up in the wrong place, all over the island.
 pub const SPARE: usize = 36;
@@ -258,6 +252,11 @@ impl Siding {
         self.gaps.iter().filter(|g| g.board.is_none())
     }
 
+    /// Whether this is something the rover broke and has done nothing about.
+    pub(crate) fn wrong(&self, item: usize) -> bool {
+        self.wronged.contains(&item)
+    }
+
     /// How many boards are off this house, and how many are up that never belonged to it.
     pub fn state(&self, world: &World, house: usize) -> (usize, usize) {
         let mine = || self.gaps.iter().filter(|g| self.bays[g.bay].house == house);
@@ -374,7 +373,7 @@ impl Game {
         it.stand(bay.put.at + bay.out * 0.04, bay.put.lie);
         it.vel = vel;
         it.carried = false;
-        it.favour = 0.0;
+        (it.favour, it.brought) = (0.0, false);
         Some(item)
     }
 
@@ -388,19 +387,12 @@ impl Game {
         let mended = self.siding.gaps.iter().enumerate().filter_map(|(k, g)| Some((k, ours(g)?, g.since)));
         let (k, item, _) = mended.min_by(|a, b| a.2.total_cmp(&b.2))?;
         self.siding.gaps.remove(k);
-        self.part_of_the_wall(item);
+        self.siding.coats.remove(&item);
         Some(item)
     }
 
-    /// Nobody could tell it from the rest any more.
-    fn part_of_the_wall(&mut self, item: usize) {
-        self.items[item].stand(ADRIFT, Quat::IDENTITY);
-        (self.items[item].carried, self.items[item].asleep) = (true, true);
-        self.siding.coats.remove(&item);
-    }
-
-    /// What the last gale had off, round about where the rover starts: two that lie where they
-    /// fell, and one that has blown away down the street.
+    /// What the last gale had off, round about where the rover starts, each lying where
+    /// it fell.
     pub(crate) fn after_the_gale(&mut self) {
         let start = crate::island::START;
         let bays = self.siding.bays.clone();
@@ -421,7 +413,7 @@ impl Game {
             let Some(item) = self.board_off(k, Vec3::ZERO) else { return };
             done.push(bay.house);
             let from = bay.put.at.xz() + bay.out.xz() * 0.6;
-            let blown = if done.len() == 2 { self.weather.wind(self.clock).normalize_or(Vec2::X) * (HERE + 9.0) } else { bay.out.xz() * 1.3 };
+            let blown = bay.out.xz() * 1.3;
             // Somewhere round there that a board can lie.
             let lies = |p: &Vec2| clear_of_things(&self.world, *p, 0.6) && self.world.height(p.x, p.y) > 1.0 && self.world.slope_at(p.x, p.y) < 0.3;
             let at = (0..12).map(|t| from + Vec2::from_angle(t as f32 * 0.52).rotate(blown)).find(lies).unwrap_or(from);
@@ -445,34 +437,32 @@ impl Game {
         if look {
             self.siding.ask = ASK;
             self.blow_on_walls(&bays);
-            self.weather_in(&bays);
         }
         self.mend_walls(&bays, look, dt);
         self.chores.extend(self.siding.errands.all.iter().map(Errand::chore));
     }
 
-    /// Holes that whoever lives there has nothing to put in, by house: nobody is seeing to them
-    /// and there is no board near enough to go and get.
+    /// How near a hole a board has to be brought to be meant for it.
+    fn handed(&self, hole: Vec3) -> f32 {
+        if self.asking.sent_for(hole) { ASKED } else { HANDED }
+    }
+
+    /// Holes that no board has been brought for, by house.
     pub(crate) fn wants_boards(&self) -> Vec<(usize, Vec3)> {
         let bays = &self.siding.bays;
         let near = |at: Vec3| {
+            let far = self.handed(at);
             self.items.iter().enumerate().any(|(i, it)| {
-                let off = it.pos.distance(at);
-                it.kind == ItemKind::Plank && !it.carried && off < HERE && !self.aboard(i) && !self.siding.errands.spoken(i) && !self.nearer_hole(it.pos, off)
+                it.kind == ItemKind::Plank && !it.carried && it.pos.distance(at) < far && self.brought(i) && !self.aboard(i) && !self.siding.errands.spoken(i)
             })
         };
         let open = self.siding.open().filter(|g| !self.siding.errands.all.iter().any(|e| e.to == bays[g.bay].put));
         open.filter(|g| !near(g.at)).map(|g| (bays[g.bay].house, g.at)).collect()
     }
 
-    /// Whether there is a hole nearer than this to a board that lies here: it is for that one.
-    fn nearer_hole(&self, at: Vec3, off: f32) -> bool {
-        self.siding.open().any(|g| g.at.distance(at) < off)
-    }
-
-    /// Whether what lies here is for some other wall or boat than the one at `but`.
+    /// Whether what lies here is by some other hole, in a wall or a boat, than the one at `but`.
     pub(crate) fn bespoke(&self, at: Vec3, but: Vec3) -> bool {
-        let walls = self.siding.open().map(|g| (g.at, HERE));
+        let walls = self.siding.open().map(|g| (g.at, HANDED));
         let boats = self.boats.all.iter().filter(|b| !b.sound()).map(|b| (b.pos, crate::boats::HERE));
         walls.chain(boats).any(|(place, far)| place.distance(but) > 0.1 && place.distance(at) < far)
     }
@@ -490,17 +480,6 @@ impl Game {
         let throw = bays[k].out * 1.2 + (wind * 0.25).extend(0.8).xzy();
         if self.board_off(k, throw).is_some() {
             self.at_house(bays[k].house, Hand::Wind, Event::Broken);
-        }
-    }
-
-    /// A house that has its own boards back is as it was, once nobody is there to see the join go.
-    fn weather_in(&mut self, bays: &[Bay]) {
-        let done = self.siding.gaps.iter().position(|g| {
-            let paint = || Home::of(&self.world, &self.world.obstacles[bays[g.bay].house]).paint;
-            self.clock - g.since > SETTLED && g.at.distance(self.rover.pos) > SIGHT && g.board.is_some_and(|b| self.items[b].tag.starts_with(CLAP) && self.siding.coat(b) == Some(paint()))
-        });
-        if let Some(item) = done.and_then(|k| self.siding.gaps.remove(k).board) {
-            self.part_of_the_wall(item);
         }
     }
 
@@ -524,23 +503,21 @@ impl Game {
         }
     }
 
-    /// Whoever lives there sees to it, one board at a time each.
+    /// Whoever lives there puts up what has been brought, one board at a time each.
     fn mend_walls(&mut self, bays: &[Bay], look: bool, dt: f32) {
         let still = self.rover.vel.length() < 0.35;
         let mut errands = std::mem::take(&mut self.siding.errands);
-        let handed = |hole: Vec3| if self.asking.sent_for(hole) { ASKED } else { HANDED };
-        errands.keep(&self.people, &self.items, dt, |e| self.aboard(e.item) && !(still && self.items[e.item].pos.distance(e.to.at) < handed(e.to.at)));
+        errands.keep(&self.people, &self.items, dt, |e| self.aboard(e.item) && !(still && self.items[e.item].pos.distance(e.to.at) < self.handed(e.to.at)));
         if look && DAYTIME.contains(&self.minute_of_day()) {
             for bay in self.siding.open().map(|g| &bays[g.bay]) {
                 if errands.all.iter().any(|e| e.to == bay.put) || self.sky_at(bay.put.stand).rain > DRY {
                     continue;
                 }
+                let far = self.handed(bay.put.at);
                 let off = |i: &usize| self.items[*i].pos.distance(bay.put.at);
                 let lies = |i: &usize| {
                     let it = &self.items[*i];
-                    // One lying under somebody else's hole is theirs.
-                    let theirs = || self.nearer_hole(it.pos, off(i));
-                    it.kind == ItemKind::Plank && !it.carried && it.vel.length() < 0.35 && off(i) < HERE && (!self.aboard(*i) || still && off(i) < handed(bay.put.at)) && !errands.spoken(*i) && !theirs()
+                    it.kind == ItemKind::Plank && !it.carried && it.vel.length() < 0.35 && off(i) < far && self.brought(*i) && (still || !self.aboard(*i)) && !errands.spoken(*i)
                 };
                 let Some(item) = (0..self.items.len()).filter(lies).min_by(|a, b| off(a).total_cmp(&off(b))) else { continue };
                 if let Some(who) = self.spare_hands(&errands, bay.house, |p| p.at().distance(bay.put.stand) < 60.0) {

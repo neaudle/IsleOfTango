@@ -63,6 +63,13 @@ pub(super) fn receive(p: &mut Resident, items: &mut [Item], rover: &Rover) {
 }
 
 impl Game {
+    /// Whether the rover has this with it or has had it, and nobody has made use of it since. What it
+    /// knocked off a wall does not count until Chompy has taken it up.
+    pub(crate) fn brought(&self, item: usize) -> bool {
+        let it = &self.items[item];
+        !self.siding.wrong(item) && (it.brought || it.favour > LATELY || self.aboard(item))
+    }
+
     /// This thing has got to where it was wanted without anybody's hands on it.
     pub(crate) fn good_turn(&mut self, item: usize) {
         let it = &mut self.items[item];

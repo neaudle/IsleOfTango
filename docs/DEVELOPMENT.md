@@ -205,7 +205,7 @@ before editing generated registrations.
 - Neighbours used to walk over and knock to pass on news, and that was taken out: of 45 visits in one island day 44 were about
   a go on the swing or a soak, half found nobody in, and nothing came of any of them. Nobody goes to see somebody who was hurt now.
 - [`asking.rs`](../crates/tango_core/src/asking.rs) is people stopping the rover to ask for something. `lacks` is the only place
-  that says what: a board for a wall or a boat with none within reach, or a football gone from its green. Whoever
+  that says what: a board for a wall or a boat that none has been brought for, or a football gone from its green. Whoever
   wants it and notices the rover comes out and waves. If it stops they show with their hands what they want, where it
   goes and where they last saw one (`people/ask.rs`), from a clear spot out in front of the driver (`in_view`), because
   beside the rover the whole of it happened out of the picture. If it has one with it they only show where it goes, and
@@ -291,8 +291,8 @@ before editing generated registrations.
   A football and a loose board take no paint and leave none; Chompy never has any on him, though the rest of the rover does; nobody
   paints a house or a boat out of a tin; it is not news; it makes no sound.
 - [`boats.rs`](../crates/tango_core/src/boats.rs) is boats that belong to somebody. There is one, Eskil's, upside down over the
-  beach by the Jetty with three boards gone. Somebody from that house paints it when it is dry and nails on any loose board
-  near it or on a rover parked there, and looks further afield each day without one. Once it is sound they turn it over, shove
+  beach by the Jetty with three boards gone. Somebody from that house paints it when it is dry and nails on any board
+  a rover has brought within `HERE` of it. They never go and get one, so without the rover it stays ashore. Once it is sound they turn it over, shove
   it down to the tide, row out and fish, and what they catch goes in as supper (`Supper::ashore`). `Leg` is how far they have
   got, and everything about a trip is in `Game::sail`. It goes by its strokes and floats on `World::tide`.
   `people/row.rs` holds whoever is in one or has hold of it (`Doing::Boating`), and `boats_view.rs` draws it.
@@ -469,12 +469,14 @@ before editing generated registrations.
   the houses: every place a board can come off, clear of the door, the landing and the windows. Stone and sheet walls have none.
   A rover or trailer that hits one hard enough (`HOLDS`), or a wind over `BLOWS`, has a board off with
   `Game::board_off`, and it is an ordinary item in that house's paint. `Siding::gaps` is the only state kept: a hole, or
-  what it was mended with. The household puts up the nearest loose board by daylight in the dry, whatever its colour. One on a
-  rover's rack is only taken when it is parked within `HANDED` of the hole, or `ASKED` if it had none when they
-  asked it for one (`asking.rs`). A new island starts with three off.
+  what it was mended with. A hole stays until a rover brings a board (`Game::brought`) within `HANDED` of it, on the rack or set
+  down, or within `ASKED` if it had none when they asked it for one (`asking.rs`). Then the household puts it up by daylight in the dry,
+  whatever its colour. What the rover itself knocked off does not count until Chompy has taken it up.
+  Households used to fetch any loose board within 25 m by themselves, and Eskil looked further every day, so that whatever a gale or the
+  rover broke was whole again in minutes with nobody driving. That was taken out. A new island starts with three off.
   The boards wait out of the world as `clap-0` and up (`is_spare`). `siding_view.rs` draws the hole and `things/kinds/plank.rs` the paint.
-  Check with `cargo test -p tango_core siding::` and the `boards` example.
-  Nobody holds the other end or looks further than `HERE` for a board, and Chompy cannot put one straight up to a hole.
+  Check with `cargo test -p tango_core siding::`.
+  Nobody holds the other end, and Chompy cannot put one straight up to a hole.
 - There was an evening fire by the depot: a timer filled its seven seats with whoever lived nearest from
   half past four until bedtime, two more were sent for its wood, and a roof could be built over them. It was taken out.
   In the evening, people gather at the Simmer and exchange news.

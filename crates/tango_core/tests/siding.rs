@@ -7,6 +7,7 @@
 use crate::new_game;
 use super::save::resume;
 use tango_core::cargo::{ItemKind, on_rack};
+use tango_core::chompy::Task;
 use tango_core::game::Game;
 use tango_core::game::save::snapshot;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
@@ -111,7 +112,7 @@ fn a_nudge_holds_and_a_run_at_it_does_not() {
 }
 
 #[test]
-fn whoever_lives_there_hears_it_and_puts_it_back() {
+fn what_the_rover_broke_stays_broken_until_it_takes_the_board_up() {
     let mut game = morning();
     let k = targets(&game)[0];
     let house = game.siding.bays[k].house;
@@ -120,12 +121,33 @@ fn whoever_lives_there_hears_it_and_puts_it_back() {
     assert!(broken > 0);
     let minds = |game: &Game| game.people.iter().any(|p| p.house == Some(house) && p.news.rover() == Some(false));
     assert!(minds(&game), "nobody at home heard it");
+    // Whether it goes or stays, with the boards lying under the hole.
+    wait(&mut game, 60.0);
     game.place_rover(tango_core::island::START, 0.0);
-    let family = |game: &Game| game.people.iter().filter(|p| p.house == Some(house)).map(|p| (p.name, p.doing, p.at())).collect::<Vec<_>>();
-    assert!(mended(&mut game), "still {} off: {:?}", off(&game), family(&game));
-    assert_eq!(game.siding.gaps.len(), broken);
-    assert_eq!(game.siding.state(&game.world, house), (0, 0), "its own boards are no patch");
-    assert!(minds(&game), "thanked for breaking the house");
+    wait(&mut game, 120.0);
+    assert_eq!(off(&game), broken, "somebody put it right for us");
+    // Back for one of them, and it need only be let go of there.
+    let (at, way) = (game.siding.bays[k].put.stand, game.siding.bays[k].out.xz());
+    let i = (0..game.items.len())
+        .filter(|&i| !game.items[i].carried && game.siding.coat(i).is_some())
+        .min_by(|&a, &b| game.items[a].pos.distance(game.siding.bays[k].put.at).total_cmp(&game.items[b].pos.distance(game.siding.bays[k].put.at)))
+        .unwrap();
+    game.place_rover(at + way * 2.0, (-way.x).atan2(way.y));
+    let lies = game.rover.pos + game.rover.forward() * 0.9;
+    let across = tango_core::glam::Quat::from_rotation_y(-game.rover.heading() + std::f32::consts::FRAC_PI_2);
+    game.items[i].stand(lies.with_y(game.world.height(lies.x, lies.z) + 0.1), across);
+    wait(&mut game, 0.3);
+    game.arm.chompy.start(Task::Fetch(i));
+    assert!((0..200).any(|_| {
+        wait(&mut game, 0.1);
+        game.arm.held.is_some_and(|h| h.item == i)
+    }), "Chompy never had it: {:?}", game.arm.chompy);
+    game.arm.open();
+    assert!((0..300).any(|_| {
+        wait(&mut game, 1.0);
+        game.siding.has(i)
+    }), "not put up");
+    assert_eq!(game.siding.state(&game.world, house), (broken - 1, 0), "its own board is no patch");
 }
 
 #[test]
@@ -134,6 +156,7 @@ fn a_board_goes_from_the_grass_to_the_wall_without_a_jump() {
     let mut game = morning();
     let k = targets(&game)[0];
     let i = game.board_off(k, Vec3::ZERO).unwrap();
+    game.items[i].brought = true;
     game.place_rover(tango_core::island::START, 0.0);
     let (mut carried, mut nailed) = (0, 0);
     for _ in 0..(300.0 / DT) as usize {

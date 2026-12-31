@@ -67,10 +67,12 @@ fn its_owner_paints_it_and_nails_on_whatever_board_is_brought() {
     let mut game = at_hour(8.0);
     let who = game.skipper(0).unwrap();
     let pad = boat(&game).pos.xz();
-    until(&mut game, 200.0, "wearing the board that lay by it", |g| boat(g).boards.iter().flatten().count() == 1);
-    assert!(!boat(&game).helped);
     until(&mut game, 200.0, "being painted", |g| g.people[who].act() == Some(Act::Paint) && boat(g).paint > 0.02);
-    // With no more of them near, one comes on a rover.
+    for _ in 0..1200 {
+        game.tick(&Controls::default(), 0.05);
+    }
+    assert!(boat(&game).boards.iter().all(Option::is_none), "it helped itself to the board that lies by it");
+    // One comes on a rover.
     let board = game.items.iter().rposition(|it| it.kind == ItemKind::Plank && !it.carried && it.pos.xz().distance(pad) > 60.0).unwrap();
     game.place_rover(pad + Vec2::new(-5.0, -0.5), 0.0);
     let bed = game.rover.pos + Vec3::Y * 0.45;
