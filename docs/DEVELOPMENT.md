@@ -494,6 +494,9 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   the same bones: `grain` is how much bigger the strokes are. Multiply every
   new `carve` cell on a body or a head by it, and look at the result at both
   distances. People added to the game later get figures by themselves.
+- Everybody walks their own way, worked out from their body and face in
+  `people_view/gait.rs`. Hip height and stride share one leg's reach: raise
+  one and the other has to shorten, or the back foot leaves the ground early.
 - Hair, scarf ends and long hems are not posed. They hang from the finished
   pose and the air goes past them, from the game's own wind and from the
   wearer moving (`people_view/loose.rs`). For another loose thing, give it

@@ -12,6 +12,7 @@
 mod bodies;
 mod figures;
 mod fur;
+mod gait;
 mod loose;
 mod momentum;
 
@@ -20,7 +21,8 @@ use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
 use bodies::{PALM, Rest, tail_clear};
 use figures::{Figure, ROUGH, Sitter};
-use momentum::{FLOURISH, GRASP, Momentum, cycle};
+use gait::{Gait, vault};
+use momentum::{FLOURISH, GRASP, Momentum};
 use std::f32::consts::{PI, TAU};
 use tango_core::people::balance::Body;
 use tango_core::people::{Act, Doing, Kind, Resident};
@@ -487,6 +489,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let (h, k) = (b.height, b.bulk);
     let rest = Rest::new(b);
     let now = p.now(0.0);
+    let own = Gait::of(p);
     let ph = gait.phase * TAU;
     let boot = if let Doing::Kicking(at) = p.doing { Some(Boot::at(at)) } else { None };
     // Off the other foot, which stays where it was put.
@@ -512,27 +515,30 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let braced = hop != 0.0 || boot.is_some() || matches!(p.doing, Doing::Pushing(_) | Doing::Puffing(_) | Doing::Hooked);
     let at_ease = if braced { 0.0 } else { (1.0 - walk) * (1.0 - c) * (1.0 - shuffle) };
     let slouch = (4.0 * (t * 0.42).sin()).tanh() * at_ease;
-    let onto = slouch - under.cos() * 0.45 * walk * (1.0 - 0.5 * run);
+    let onto = slouch - under.cos() * 0.45 * own.sway * walk * (1.0 - 0.5 * run);
     // Having a word with somebody, on their feet or off them.
     let chat = p.talk.filter(|t| !t.passing());
     let telling = chat.is_some_and(|t| t.speaking());
     let laugh = laugh(p).unwrap_or_default();
 
     // Vaulting over a stiff leg at a walk; at a run, down into it and off again.
-    let bob = (2.0 * under).cos() * walk * (0.012 * (1.0 - run) - 0.038 * run) - 0.02 * run - 0.012 * slouch.abs();
+    let bob = walk * ((vault(under) - 1.0) * 0.014 * own.bounce * (1.0 - run) - (2.0 * under).cos() * 0.038 * run) - 0.02 * run - 0.012 * slouch.abs();
+    // Stood up, there is only a little bend left in their knees, and none to
+    // spare over the leg they are on.
+    let tall = if braced { 0.0 } else { (1.0 - c) * (0.036 + (0.008 - 0.006 * own.sway) * walk) * (1.0 - run) };
     let pelvis = Vec3::new(
         (0.032 * onto + 0.2 * tilt.x) * h,
-        h * (0.5 - 0.21 * c + bob - 0.1 * tilt.length() - 0.1 * gait.slope(0.0).length()) + up + 0.085 * h * hop.min(0.0),
+        h * (0.5 + tall - 0.21 * c + bob - 0.1 * tilt.length() - 0.1 * gait.slope(0.0).length()) + up + 0.085 * h * hop.min(0.0),
         // Pulling up, their feet get there before the rest of them.
         (0.05 * c - 0.2 * tilt.y.min(0.0)) * h,
     );
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.05 + heave + 0.9 * c + 0.07 * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + match act { Some(Act::Look) => 0.12, Some(Act::Pick) => 0.4, _ => 0.0 } + laugh.lean - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0))
+    let lean = 0.03 + own.stoop * (1.0 - run) + heave + 0.9 * c + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + match act { Some(Act::Look) => 0.12, Some(Act::Pick) => 0.4, _ => 0.0 } + laugh.lean - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0))
         // Their weight against the fish's.
         - p.rod.filter(|_| p.doing == Doing::Hooked).map_or(0.0, |r| 0.34 * r.bend);
     // Shoulders against the hips, and round first into a turn.
-    let twist = (0.1 + 0.12 * run) * walk * ph.cos() + boot.map_or(0.0, |b| 0.3 * b.out) - (0.07 * gait.turning).clamp(-0.3, 0.3);
+    let twist = (0.1 * own.arms + (0.22 - 0.1 * own.arms) * run) * walk * ph.cos() + boot.map_or(0.0, |b| 0.3 * b.out) - (0.07 * gait.turning).clamp(-0.3, 0.3);
     // A shrug: shoulders up, palms out, head on one side. It rises and settles.
     let shrug = (p.shrug / 0.35).min((1.9 - p.shrug) / 0.25).clamp(0.0, 1.0);
     let cock = 0.24 * shrug + 0.07 * slouch;
@@ -555,10 +561,10 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
         let sf = s as f32;
         let u = (ph / TAU + if s < 0 { 0.0 } else { 0.5 }).rem_euclid(1.0);
         // As far as the ground goes by while it is down, so that it never slips.
-        let step = 0.5 * duty * cycle(h, run);
+        let step = 0.5 * duty * own.cycle(h, run);
         let v = ((u - duty) / (1.0 - duty)).max(0.0);
         let along = if u < duty { -step + 2.0 * step * u / duty } else { step * swing(v) };
-        let lift = (v * PI).sin() * walk.max(shuffle);
+        let lift = (v * PI).sin() * walk.max(shuffle) * (own.lift + (1.0 - own.lift) * run);
         // Heels up behind at a run.
         let heel = (v * 1.6 * PI).sin().max(0.0) * run * walk;
         // Braced to push: one foot planted well back, until the thing moves and they step after it.
@@ -580,7 +586,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
         let hip = pelvis + hips * Vec3::new(sf * 0.075 * h * k, 0.0, 0.0);
         let (knee, hock) = reach(hip, toe + shank, THIGH * h, SHIN * h, Vec3::new(sf * 0.25, 0.0, -1.0));
         let toe = hock - shank;
-        leg(&rest, s, [hip, knee, hock, toe], sole * Quat::from_rotation_x(-0.5 * lift - 0.8 * heel - 0.7 * hop.max(0.0) + boot.map_or(0.0, |b| 0.7 * b.out)), out);
+        leg(&rest, s, [hip, knee, hock, toe], sole * Quat::from_rotation_y(-sf * own.toes * (1.0 - run)) * Quat::from_rotation_x(-0.5 * lift * (1.0 - 1.7 * v * (1.0 - run)) - 0.8 * heel - 0.7 * hop.max(0.0) + boot.map_or(0.0, |b| 0.7 * b.out)), out);
     }
 
     // The tail hangs off the hips, swings against the stride, and comes up
@@ -591,7 +597,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     for i in 0..TAIL {
         let f = i as f32 / TAIL as f32;
         let pitch = root + curl * f + 0.55 * c + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
-        let yaw = (ph - i as f32 * 0.7).sin() * scull * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist - 0.12 * onto;
+        let yaw = (ph - i as f32 * 0.7).sin() * scull * (own.tail + (1.0 - own.tail) * run) * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist - 0.12 * onto;
         let along = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
         let mut next = at + along * (b.tail * h / TAIL as f32);
         next.y = next.y.max(tail_clear(b, (i + 1) as f32 / TAIL as f32));
@@ -624,17 +630,21 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
         let shoulder = chest + torso * Vec3::new(sf * 0.11 * h * k, (-0.025 + 0.03 * shrug) * h, 0.0);
         // Swung against the legs, and thrown forward by a stop.
         let fore = sf * ph.cos() * walk;
-        let easy = Vec3::new(sf * 0.035, -0.325, -0.02 - 0.1 * fore + 0.3 * tilt.y.min(0.0)) * h;
+        // The arm comes round a little after the leg it goes with, further
+        // forwards than back, and bends as it comes.
+        let late = sf * (ph - 0.3).cos() * walk * own.arms;
+        let ahead = late.max(0.0);
+        let easy = Vec3::new(sf * (0.05 + own.wide - 0.035 * ahead), -0.345 + 0.045 * ahead, 0.015 - 0.12 * late - 0.05 * ahead + 0.3 * tilt.y.min(0.0)) * h;
         let pump = if arms_back(p) {
             Vec3::new(sf * (0.07 + 0.01 * (t * 19.0 + sf).sin()), -0.06 + 0.015 * (t * 23.0 + sf).sin(), 0.31) * h
         } else {
             Vec3::new(sf * (0.05 - 0.05 * fore.max(0.0)), -0.19 + 0.1 * fore, -0.07 - 0.17 * fore) * h
         };
         let hang = shoulder + easy.lerp(pump, run);
-        let mut pole = Vec3::new(sf * 0.6, -0.6, 0.7);
+        let mut pole = Vec3::new(sf * 0.95, -0.6, 0.6);
         // At ease: palm to the thigh, fingers half curled.
         let inwards = Vec3::X * -sf;
-        let mut grip = Grip::new(inwards, if arms_back(p) { 0.5 - 0.5 * run } else { 0.5 + 0.7 * run });
+        let mut grip = Grip::new(inwards, if arms_back(p) { 0.5 - 0.5 * run } else { 0.85 + 0.35 * run });
         let mut manner = FLOURISH;
         let want = if let (Some(held), true) = (brolly, s < 0 || wrestling) {
             pole = Vec3::new(sf * 0.7, -0.9, 0.2);
@@ -656,7 +666,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             grip = Grip::flat(Vec3::NEG_Y, Vec3::new(-sf * 0.25, -0.25, -1.0));
             Vec3::new(sf * 0.1 * h * k, 0.27 * h, -0.13 * h)
         } else if let (Some((at, half)), false) = (carried, s > 0 && p.points().is_some()) {
-            grip.curl = 0.25;
+            grip.curl = 0.6;
             manner = GRASP;
             at + Vec3::new(sf * (half + 0.02), 0.0, 0.0)
         } else if let Some(at) = p.reach {
@@ -902,52 +912,50 @@ mod tests {
     #[test]
     fn a_foot_that_is_down_stays_where_it_was_put_and_only_a_run_leaves_the_ground() {
         let game = tango_core::game::Game::new(42);
-        // One of each sort of animal and a child, up a hill.
-        for kind in [Kind::Dragon, Kind::Canine, Kind::Bear, Kind::Hare, Kind::Fish] {
-            for young in [false, true] {
-                let Some(p) = game.people.iter().find(|p| p.build.kind == kind && p.young == young) else { continue };
-                let h = p.build.height;
-                for (pace, flies) in [(1.0, false), (3.2, true)] {
-                    let mut p = p.clone();
-                    (p.doing, p.heading, p.speed, p.crouch) = (Doing::Walking, 0.7, pace * 0.66 * h, 0.0);
-                    (p.talk, p.gaze) = (None, None);
-                    let slope = Vec2::new(0.1, -0.05);
-                    let (mut gait, mut out) = (Momentum::default(), Vec::new());
-                    let mut last: [Option<Vec3>; 2] = [None; 2];
-                    let (mut held, mut air) = (0, 0);
-                    for n in 0..360 {
-                        let by = p.forward() * p.speed * DT;
-                        p.pos += by + Vec3::Y * slope.dot(by.xz());
-                        p.stride += p.speed * DT;
-                        out.clear();
-                        let now = p.now(0.0);
-                        gait.follow(&p, &now, slope, DT);
-                        pose(&p, n as f32 * DT, Vec2::ZERO, None, &mut gait, DT, &mut out);
-                        assert!(out.iter().all(|(_, t)| t.is_finite()), "{}", p.name);
-                        // Settled into it.
-                        if n < 120 {
-                            continue;
-                        }
-                        let mut down = 0;
-                        for (side, s) in [-1i8, 1].into_iter().enumerate() {
-                            let foot = out.iter().find(|(b, _)| *b == Bone::Foot(s)).unwrap().1.translation;
-                            let foot = Quat::from_rotation_y(-now.heading) * foot;
-                            let clear = foot.y - slope.dot(foot.xz());
-                            assert!(clear > -0.01 * h, "{}'s foot is {clear} into the ground", p.name);
-                            let at = (clear < 0.001 * h).then_some(foot + p.pos);
-                            if let (Some(was), Some(at)) = (last[side], at) {
-                                let slip = at.distance(was) / (p.speed * DT);
-                                assert!(slip < 0.1, "{} slips {slip} of a pace of {pace}, {} of a height behind and {} up, {} through the stride", p.name, (Quat::from_rotation_y(now.heading) * foot).z / h, clear / h, (gait.phase + side as f32 * 0.5).fract());
-                                held += 1;
-                            }
-                            down += at.is_some() as u32;
-                            last[side] = at;
-                        }
-                        air += (down == 0) as u32;
+        // Everybody has a walk of their own. Up a hill.
+        for p in &game.people {
+            let h = p.build.height;
+            for (pace, flies) in [(1.0, false), (3.2, true)] {
+                let mut p = p.clone();
+                (p.doing, p.heading, p.speed, p.crouch) = (Doing::Walking, 0.7, pace * 0.66 * h, 0.0);
+                (p.talk, p.gaze) = (None, None);
+                let slope = Vec2::new(0.1, -0.05);
+                let (mut gait, mut out) = (Momentum::default(), Vec::new());
+                let mut last: [Option<Vec3>; 2] = [None; 2];
+                let (mut held, mut air) = (0, 0);
+                for n in 0..360 {
+                    let by = p.forward() * p.speed * DT;
+                    p.pos += by + Vec3::Y * slope.dot(by.xz());
+                    p.stride += p.speed * DT;
+                    out.clear();
+                    let now = p.now(0.0);
+                    gait.follow(&p, &now, slope, DT);
+                    pose(&p, n as f32 * DT, Vec2::ZERO, None, &mut gait, DT, &mut out);
+                    assert!(out.iter().all(|(_, t)| t.is_finite()), "{}", p.name);
+                    // Settled into it.
+                    if n < 120 {
+                        continue;
                     }
-                    assert!(held > 60, "{} is hardly ever on the ground: {held}", p.name);
-                    assert!((air > 20) == flies, "{} at {pace}: {air} frames in the air", p.name);
+                    let mut down = 0;
+                    for (side, s) in [-1i8, 1].into_iter().enumerate() {
+                        let foot = out.iter().find(|(b, _)| *b == Bone::Foot(s)).unwrap().1.translation;
+                        let foot = Quat::from_rotation_y(-now.heading) * foot;
+                        let clear = foot.y - slope.dot(foot.xz());
+                        assert!(clear > -0.01 * h, "{}'s foot is {clear} into the ground", p.name);
+                        let at = (clear < 0.001 * h).then_some(foot + p.pos);
+                        if let (Some(was), Some(at)) = (last[side], at) {
+                            let slip = at.distance(was) / (p.speed * DT);
+                            assert!(slip < 0.1, "{} slips {slip} of a pace of {pace}, {} of a height behind and {} up, {} through the stride", p.name, (Quat::from_rotation_y(now.heading) * foot).z / h, clear / h, (gait.phase + side as f32 * 0.5).fract());
+                            held += 1;
+                        }
+                        down += at.is_some() as u32;
+                        last[side] = at;
+                    }
+                    air += (down == 0) as u32;
                 }
+                // Hips carried too high for the stride would lift the back foot early.
+                assert!(held > if flies { 60 } else { 230 }, "{} is hardly ever on the ground: {held}", p.name);
+                assert!((air > 20) == flies, "{} at {pace}: {air} frames in the air", p.name);
             }
         }
     }

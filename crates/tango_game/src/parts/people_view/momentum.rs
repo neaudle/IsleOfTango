@@ -12,6 +12,7 @@
 //! place with or without it.
 
 use super::fur::Fur;
+use super::gait::Gait;
 use super::loose::Loose;
 use super::{Bone, TAIL, turned};
 use bevy::prelude::*;
@@ -117,11 +118,6 @@ pub struct Momentum {
     pub fur: Fur,
 }
 
-/// How far they get in one stride, m.
-pub fn cycle(h: f32, run: f32) -> f32 {
-    h * (0.78 + 0.62 * run)
-}
-
 impl Momentum {
     /// Out of sight: whatever they were in the middle of is over.
     pub fn forget(&mut self) {
@@ -147,10 +143,10 @@ impl Momentum {
 
     /// Bring this up to where they have got to now, on ground that rises like this.
     pub fn follow(&mut self, p: &Resident, now: &Bearing, slope: Vec2, dt: f32) {
-        let h = p.build.height;
+        let (h, gait) = (p.build.height, Gait::of(p));
         let run = ((p.speed / (0.66 * h) - 1.6) / 1.2).clamp(0.0, 1.0);
         if !self.known || self.pos.distance(now.pos) > ELSEWHERE {
-            *self = Momentum { known: true, pos: now.pos, stride: now.stride, speed: p.speed, heading: now.heading, phase: now.stride / cycle(h, run), run, slope, ..default() };
+            *self = Momentum { known: true, pos: now.pos, stride: now.stride, speed: p.speed, heading: now.heading, phase: now.stride / gait.cycle(h, run), run, slope, ..default() };
         }
         let by = now.pos - self.pos;
         self.pos = now.pos;
@@ -172,7 +168,7 @@ impl Momentum {
         self.run += (run - self.run) * (1.0 - (-10.0 * dt).exp());
         // Somebody turning on the spot has to pick their feet up to do it.
         let shuffle = 0.3 * self.shuffle(p.speed) * self.turning.abs() * dt;
-        self.phase = (self.phase + gone.clamp(-0.5, 0.5) / cycle(h, self.run) + shuffle).rem_euclid(1.0);
+        self.phase = (self.phase + gone.clamp(-0.5, 0.5) / gait.cycle(h, self.run) + shuffle).rem_euclid(1.0);
 
         // How hard they are speeding up and turning, from how far behind a
         // slow follower of each has been left.
