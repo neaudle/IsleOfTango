@@ -52,6 +52,18 @@ In the game, `parts/input.rs` turns keys, mouse and pad into those, and `parts/r
 draws the truck from the same spec. Nothing about it runs flat, wears or breaks.
 Check with `cargo test -p tango_core driving::` and the `feel` example.
 
+The outside driving view is [`chase.rs`](../crates/tango_core/src/chase.rs), in the core so that it can
+be measured without a window. Its first duty is not to make anybody sick. It looks along the way the
+rover is *going*, so a slide or a spin turns the rover in the picture and not the picture, and it stops
+following one that goes round and round (`wound`). Bumps stay in the rover's springs (`climb`). By a wall it
+slides in along its own line, begins before the wall is there (`SOON`), and tips over the roof only if
+it is kept in. Ease everything new in it, and never let anything move the horizon at once. After any
+change run the `view` example: `turn`, `jerk`, `bob` and `tilt` should not go up. Check with
+`cargo test -p tango_core chase::`.
+Still to do: the driver's view (`mount.rs`) has not been measured, there is no setting for how closely
+the view follows, and squeezing between two houses still tips and lifts it more than anything else does
+(`houses from 2542, 2406`).
+
 A rover left standing comes to rest (`rover/rest.rs`) and skips its physics until the pedals, a
 push, or the ground or water under it changes. Anything else that alters it, such as a new spec,
 calls `stir`.
@@ -223,7 +235,7 @@ before editing generated registrations.
   so being thrown off is only letting go of it, and it counts as being knocked over. `feel` turns what
   the seat does into a pull on their hands, and never asks how fast it is going. `weigh`
   writes their mass into the trailer's own spec, and takes it out again.
-  The chase camera moves back and to one side to see past them (`PAST` in `parts/camera.rs`).
+  The chase camera moves back and to one side to see past them (`PAST` in `chase.rs`).
   Check with `cargo test -p tango_core lifts::`. After changing their grip or the trailer, read the `lifts`
   example: 10 m/s home down the bay road should be all right, and 13 should not.
   Still to do: Chompy can put cargo down where somebody is sitting, whoever is thrown off falls

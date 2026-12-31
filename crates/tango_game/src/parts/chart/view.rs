@@ -207,7 +207,7 @@ impl Chart {
         now.centre = now.centre.lerp(to.centre, ease);
         now.height += (to.height - now.height) * ease;
         now.span *= (to.span / now.span).powf(ease);
-        now.yaw += crate::camera::wrap(to.yaw - now.yaw) * ease;
+        now.yaw += tango_core::chase::wrap(to.yaw - now.yaw) * ease;
         now.tilt += (to.tilt - now.tilt) * ease;
     }
 }
@@ -249,7 +249,7 @@ pub fn hands(play: &mut Play, h: Hands) {
     if h.mouse.any_pressed([MouseButton::Right, MouseButton::Middle]) {
         turn += h.turn * Vec2::new(0.005, 0.004);
     }
-    chart.to.yaw = crate::camera::wrap(chart.to.yaw + turn.x);
+    chart.to.yaw = tango_core::chase::wrap(chart.to.yaw + turn.x);
     chart.to.tilt = (chart.to.tilt + turn.y).clamp(-0.7, 0.5);
     if h.keys.just_pressed(KeyN) || h.pad.tapped(Btn::R3) {
         (chart.to.yaw, chart.to.tilt) = (0.0, 0.0);

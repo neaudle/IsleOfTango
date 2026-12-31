@@ -21,6 +21,8 @@ cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example tow
 cargo run --release -p tango_core --example tow -- straightens
 cargo run --release -p tango_core --example ledges
+cargo run --release -p tango_core --example view
+cargo run --release -p tango_core --example view -- trace
 ```
 
 [Examples](../crates/tango_core/examples) include a road drive,
@@ -53,6 +55,10 @@ run it after changing the rover or a road's line.
 which arrive. `feel line X,Z X,Z ...` drives through the points as given instead, in one go.
 `feel pedal X,Z HEADING` holds the pedal down there with nobody steering.
 Put `with BushTyres,RallyMotor` first to do the others on those parts.
+`view` measures how much the outside driving view swings, jerks, bobs and tilts over real roads, among the
+houses and through slides and spins, and explains its columns at the top of the file. Run it before and
+after touching the view, the springs or the steering. `view "Saddle Road" 11` is one road, and `view trace`
+prints the nose, the way it is going and the view through each stunt.
 `ledges` lists every place by a road where the ground drops with no width at all.
 Run it after changing any rule that digs or banks the land.
 `lie X0 Z0 X1 Z1 STEP` prints the height of the finished land on a grid. Run it while shaping

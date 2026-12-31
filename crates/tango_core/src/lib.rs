@@ -8,6 +8,7 @@
 pub mod arm;
 pub mod atlas;
 pub mod cargo;
+pub mod chase;
 pub mod chompy;
 mod errand;
 pub mod fences;

@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use crate::{chase, mount, spray};
+use crate::{mount, spray};
 use bevy::prelude::*;
 use std::sync::Arc;
 use tango_core::game::Game;
@@ -40,7 +40,7 @@ pub struct Play {
     pub mount: mount::Mount,
     /// Remaining time before a moving rover recentres the view.
     pub glance: f32,
-    pub chase: chase::Chase,
+    pub chase: tango_core::chase::Chase,
     /// Simulation steps per frame: 1 normally.
     pub rate: u32,
     /// Frame time to use instead of the real clock (windowless runs).

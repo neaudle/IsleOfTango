@@ -4,7 +4,6 @@
 
 //! Isle of Tango: the window on the game. All rules live in `tango_core`.
 
-mod chase;
 mod chomp;
 mod focus;
 mod help;
