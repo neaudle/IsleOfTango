@@ -44,11 +44,11 @@ fn floats_get_over_the_sound_from_rock_to_rock() {
     assert!(took.is_some_and(|t| t > 60.0), "{took:?}");
 }
 
-/// They have no way back. What draws people out must not draw them there.
+/// There is no way back on foot. What draws people out must not draw them over.
 #[test]
-fn nobody_has_any_business_over_the_sound() {
+fn nobody_has_any_business_on_the_other_island() {
     let game = crate::new_game();
-    let far: Vec<&str> = game.people.iter().filter(|p| p.pos.z > sound::SHORE || p.door.y > sound::SHORE).map(|p| p.name).collect();
+    let far: Vec<&str> = game.people.iter().filter(|p| (p.pos.z > sound::SHORE) != (p.door.y > sound::SHORE)).map(|p| p.name).collect();
     assert!(far.is_empty(), "{far:?}");
     assert_eq!(game.world.drive(START, place(sound::LANDING)).len(), 1, "a way by road over the sound");
 }

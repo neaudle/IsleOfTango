@@ -34,6 +34,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("cold", cold),
     ("fences", fences),
     ("gleaning", gleaning),
+    ("peats", peats),
     ("supper", supper),
     ("gifts", gifts),
     ("berries", berries),
@@ -199,6 +200,15 @@ fn cold(play: &Play) -> Value {
     let of = |house: usize| game.people.iter().filter(move |p| p.house == Some(house)).map(|p| p.name).collect::<Vec<_>>();
     let out = game.people.iter().filter(|p| p.house.is_some_and(|h| game.woodpiles.cold(h)));
     out.map(|p| json!({"name": p.name, "with": p.guest.map(of)})).collect()
+}
+
+/// Who is out on the moss, and how wet everything is that has been cut.
+fn peats(play: &Play) -> Value {
+    use tango_core::cargo::ItemKind;
+    let game = &play.game;
+    let out: Vec<Value> = game.peats.out.iter().map(|o| json!({"name": game.people[o.who].name, "seconds_cutting": o.cut, "putting_out": o.load.map(|i| &game.items[i].tag)})).collect();
+    let loads: Vec<Value> = game.items.iter().filter(|it| it.kind == ItemKind::Peat && !tango_core::peat::uncut(it)).map(|it| json!({"tag": it.tag, "at": [it.pos.x, it.pos.z], "wet": tango_core::peat::wet(it), "burns": tango_core::peat::burns(it)})).collect();
+    json!({"out": out, "loads": loads})
 }
 
 /// Who is down on the shore looking for wood, and what they are going by.

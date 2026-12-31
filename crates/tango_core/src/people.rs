@@ -60,6 +60,8 @@ pub enum Act {
     Look,
     /// In among the salmonberries (see `berries`).
     Pick,
+    /// At the bank with a spade (see `peat`).
+    Cut,
     /// By the water with a rod (see `fishing`).
     Fish,
     /// To one side of where the rover flies, in case it does (see `leaps`).

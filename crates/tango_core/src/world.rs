@@ -314,7 +314,10 @@ pub enum Look {
     Leanto,
     /// A heating-oil tank on a timber cradle.
     Tank,
+    /// Firewood by a wall, or a stack of peat (`woodpiles`).
     Woodpile,
+    /// Uncut moss, with a face to it where people have been cutting (`peat`).
+    PeatBank,
     /// A lamp on a pole by the road.
     StreetLamp,
     /// A lighthouse. `tint` 0 is the box that is drawn (`island::lamp`).

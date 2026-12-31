@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The other island, over the sound from Saltgrass and the Nab. Nobody lives
-//! there yet. Where Tango is a volcano, this is the edge of something much
+//! The other island, over the sound from Saltgrass and the Nab. The few
+//! who live there are in `moor`. Where Tango is a volcano, this is the edge of something much
 //! older: a pile of lava flows tipped up to the south-east (`world/slab.rs`).
 //! From home it is a long wedge on the horizon.
 //!
@@ -135,6 +135,7 @@ pub(super) fn connect(layout: &mut Layout) {
     layout.lakes.push(TARN);
     layout.flows.extend(flows());
     layout.roads.extend(roads());
+    layout.roads.push(super::moor::lane());
     let place = |name, at: (f32, f32), radius| Place { name, pos: at.into(), radius };
     layout.places.extend([
         place(LANDING, LAND, 16.0),

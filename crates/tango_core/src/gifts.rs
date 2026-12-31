@@ -13,6 +13,9 @@
 //! name on it, for whoever comes along. Nobody has to take it: after a while it
 //! is anybody's.
 //!
+//! Over the sound there is nobody to carry it. But a rover stood at the door with floats
+//! on is as good as a boat, and that is when people think of whoever lives there.
+//!
 //! Whoever was sent something sends something back, once they have it to spare.
 //!
 //! Another sort of thing to send wants an arm in `spare`, `lacks`, `welcomes`,
@@ -26,12 +29,13 @@ use crate::fishing::sized;
 use crate::game::Game;
 use crate::homes;
 use crate::island::clear_of_things;
+use crate::island::moor::same_shore;
 use crate::people::{Doing, Put};
 use crate::woodpiles::idle;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
 /// What people send one another.
-const GOODS: [ItemKind; 2] = [ItemKind::Fish, ItemKind::Driftwood];
+const GOODS: [ItemKind; 3] = [ItemKind::Fish, ItemKind::Driftwood, ItemKind::Peat];
 /// Nobody walks further than this with something for somebody else, m.
 const WALKS: f32 = 130.0;
 /// With a rover at the door, anything further than this may as well go on it, m.
@@ -187,8 +191,20 @@ impl Game {
     fn spare(&self, kind: ItemKind, house: usize) -> bool {
         match kind {
             ItemKind::Fish => self.supper.of(house).is_some_and(|k| self.supper.larders[k] > self.supper.kitchens[k].eats * KEEPS + FISH.0),
-            _ => self.woodpiles.left(house).is_some_and(|wood| wood >= KEEPS_WOOD + 1.0),
+            _ => self.fuel(house) == Some(kind) && self.woodpiles.left(house).is_some_and(|wood| wood >= KEEPS_WOOD + 1.0),
         }
+    }
+
+    /// What there is on this house's pile.
+    fn fuel(&self, house: usize) -> Option<ItemKind> {
+        let yard = self.woodpiles.of(house)?;
+        Some(if self.woodpiles.yards[yard].peat { ItemKind::Peat } else { ItemKind::Driftwood })
+    }
+
+    /// Whether anything can be got from one of these houses to the other: by land, or
+    /// on a rover that swims.
+    fn can_reach(&self, from: usize, to: usize, outside: bool) -> bool {
+        same_shore(self.step_of(from), self.step_of(to)) || outside && self.rover.spec.buoyant > 1.5
     }
 
     /// Who is without, and who no longer is.
@@ -220,7 +236,8 @@ impl Game {
             ItemKind::Fish => self.supper.of(house).is_some_and(|k| self.in_hand(k, house) < self.supper.kitchens[k].eats * SHORT),
             _ => self.woodpiles.left(house).is_some_and(|wood| wood < SHORT_WOOD),
         };
-        short && !self.gifts.all.iter().any(|g| g.to == house && self.items[g.item].kind == kind)
+        let same = |other: ItemKind| (other == ItemKind::Fish) == (kind == ItemKind::Fish);
+        short && !self.gifts.all.iter().any(|g| g.to == house && same(self.items[g.item].kind))
     }
 
     /// Whether a house with some already would still find a use for it.
@@ -243,6 +260,12 @@ impl Game {
             return Some(i);
         }
         let k = self.woodpiles.of(from)?;
+        if kind == ItemKind::Peat {
+            let i = self.items.iter().position(crate::peat::uncut)?;
+            self.woodpiles.piles[k].wood -= 1.0;
+            self.items[i].mass = crate::peat::weighs(0.0);
+            return Some(i);
+        }
         let i = (0..self.items.len()).find(|&i| self.items[i].kind == kind && self.flotsam.has(i))?;
         self.woodpiles.piles[k].wood -= 1.0;
         self.flotsam.back_from_sea(i);
@@ -279,13 +302,13 @@ impl Game {
             let far = |to: usize| self.step_of(to).distance(door);
             let outside = self.waits_outside(from);
             // What they owe comes before what they could do for anybody.
-            let owed = self.gifts.owed.iter().filter(|d| d.by == from && !self.house_name(d.to).is_empty()).find_map(|d| {
+            let owed = self.gifts.owed.iter().filter(|d| d.by == from && !self.house_name(d.to).is_empty() && self.can_reach(from, d.to, outside)).find_map(|d| {
                 let kind = GOODS.into_iter().find(|&k| self.spare(k, from) && self.welcomes(k, d.to))?;
                 Some((d.to, kind, true))
             });
             let needed = || {
                 GOODS.into_iter().filter(|&k| self.spare(k, from)).find_map(|kind| {
-                    let short = lived.iter().copied().filter(|&to| to != from && self.in_want(kind, to));
+                    let short = lived.iter().copied().filter(|&to| to != from && self.in_want(kind, to) && self.can_reach(from, to, outside));
                     // On wheels it may as well be whoever is hardest to get to. On foot it is whoever is nearest.
                     let nearer = |a: &usize, b: &usize| far(*a).total_cmp(&far(*b));
                     let to = if outside { short.max_by(nearer) } else { short.min_by(nearer) };
@@ -297,6 +320,10 @@ impl Game {
             // They would sooner have nothing to do with one that knocks people over.
             let loader = if outside && far(to) > ROUND_THE_CORNER { self.sender(from, true) } else { None };
             if loader.is_none() && !walk && waiting >= WAITING {
+                continue;
+            }
+            // Nobody stands a thing by the gate for a boat that may never come.
+            if loader.is_none() && !same_shore(door, self.step_of(to)) {
                 continue;
             }
             let Some(who) = loader.or_else(|| self.sender(from, false)) else { continue };

@@ -93,7 +93,7 @@ pub struct Flotsam {
 
 impl Flotsam {
     pub fn new(world: &World, items: &[Item], clock: f64) -> Flotsam {
-        let out = (0..items.len()).filter(|&i| items[i].pos == ADRIFT && items[i].kind != ItemKind::Fish);
+        let out = (0..items.len()).filter(|&i| items[i].pos == ADRIFT && !matches!(items[i].kind, ItemKind::Fish | ItemKind::Peat));
         Flotsam { all: out.map(|i| (i, None)).collect(), tide: tide::high_waters(clock), strand: strand(world).into() }
     }
 
@@ -111,6 +111,10 @@ impl Flotsam {
 impl Game {
     /// Away out to sea with it.
     pub fn cast_adrift(&mut self, item: usize) {
+        // That goes to pieces, and there is more where it came from.
+        if self.items[item].kind == ItemKind::Peat {
+            return self.back_to_the_moss(item);
+        }
         self.items[item].stand(ADRIFT, Quat::IDENTITY);
         self.items[item].carried = true;
         // A fish in the sea is not lost.
@@ -119,7 +123,7 @@ impl Game {
         }
     }
 
-    /// Return released fish to the sea and remove invalid bodies.
+    /// Return released fish to the sea, let it have any peat, and remove invalid bodies.
     pub(crate) fn lose_the_sunk(&mut self, dt: f32) {
         for i in 0..self.items.len() {
             let it = &self.items[i];
@@ -127,7 +131,7 @@ impl Game {
                 continue;
             }
             let broken = !it.pos.is_finite() || !it.vel.is_finite() || !it.rot.is_finite();
-            if !broken && it.kind != ItemKind::Fish {
+            if !broken && !matches!(it.kind, ItemKind::Fish | ItemKind::Peat) {
                 continue;
             }
             let deep = !broken && self.world.water_level(it.pos.x, it.pos.z) > it.pos.y - 0.1 && !self.aboard(i);

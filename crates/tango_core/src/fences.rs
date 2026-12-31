@@ -112,12 +112,13 @@ pub struct Fences {
     pub bays: std::sync::Arc<Vec<Bay>>,
 }
 
+/// (There is no timber to spare for it on the other island.)
 /// The posts and rails of every garden there is room for one round, for the
 /// island to be made with. The front goes along the street with a way in at the steps,
 /// and round both sides. The back is open to the hill.
 pub(crate) fn lay(world: &World) -> Vec<Obstacle> {
     let mut all = Vec::new();
-    for plot in world.plots.all.iter().filter(|p| world.scatter(p.centre.x as i32, p.centre.y as i32, 1501) < FENCED) {
+    for plot in world.plots.all.iter().filter(|p| p.centre.y < crate::island::sound::SHORE && world.scatter(p.centre.x as i32, p.centre.y as i32, 1501) < FENCED) {
         let bays = round(world, plot);
         if bays.len() < FEWEST {
             continue;

@@ -95,6 +95,24 @@ fn it_puts_each_sort_of_thing_on_the_rack_and_leaves_what_is_too_heavy() {
     assert!(game.rover.up().y > 0.9 && !game.aboard(i));
 }
 
+/// It is the water that makes the difference, not the size.
+#[test]
+fn a_dry_load_of_peat_comes_up_and_a_sodden_one_does_not() {
+    for yaw in [0.0, 0.3, 0.8, 1.4] {
+        let mut game = yard(&[]);
+        let i = put(&mut game, ItemKind::Peat, 0.1, 0.7, yaw);
+        game.items[i].mass = tango_core::peat::SODDEN;
+        assert_eq!(balk(&game, i), Some(Balk::Heavy), "{yaw}");
+        game.items[i].mass = tango_core::peat::weighs(0.0);
+        assert_eq!(balk(&game, i), None, "{yaw}");
+        assert!(fetch(&mut game, i).is_some(), "{yaw}: {:?}", game.arm.chompy);
+        let at = cargo::on_rack(&game.rover, game.items[i].half) + Vec3::Y * 0.02;
+        game.arm.chompy.start(Task::Lay(at));
+        run(&mut game, 0.0, 2.0);
+        assert!(game.arm.held.is_none() && game.aboard(i), "{yaw} did not stay on the rack");
+    }
+}
+
 #[test]
 fn it_bends_round_a_post_but_not_through_a_fence_or_past_its_reach() {
     let mut open = yard(&[]);

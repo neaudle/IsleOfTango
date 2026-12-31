@@ -161,10 +161,9 @@ impl Supper {
     }
 
     /// Houses have other numbers than when this was saved. `old` is which
-    /// house each larder is in now.
-    pub(crate) fn rehouse(&mut self, old: &[usize], house: impl Fn(usize) -> Result<usize, &'static str>) -> Result<(), String> {
+    /// house each larder is in now, and `larders` what is in those of whoever is new.
+    pub(crate) fn rehouse(&mut self, old: &[usize], mut larders: Vec<f32>, house: impl Fn(usize) -> Result<usize, &'static str>) -> Result<(), String> {
         let place = |k: usize| old.get(k).and_then(|&h| self.kitchens.iter().position(|q| q.house == h)).ok_or("larder has changed households");
-        let mut larders = vec![0.0; self.kitchens.len()];
         for (k, food) in self.larders.iter().enumerate() {
             larders[place(k)?] = *food;
         }

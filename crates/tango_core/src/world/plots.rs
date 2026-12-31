@@ -210,7 +210,7 @@ pub struct Plots {
     /// The buildings that can be driven into.
     pub halls: Vec<Hall>,
     near: Near<u16, 4>,
-    /// Each a line of points from a house's steps to where it comes out.
+    /// Each a line of points: from a house's steps to where it comes out, or where people work.
     pub paths: Vec<Vec<Vec2>>,
     legs: Vec<(Vec2, Vec2)>,
     trodden: Near<u16, 4>,
@@ -282,7 +282,16 @@ impl Plots {
         smoothstep(-0.1, 0.25, self.trodden(p))
     }
 
-    /// Wear a path from every front door to the road.
+    fn wear(&mut self, way: Vec<Vec2>) {
+        for leg in way.windows(2) {
+            let id = self.legs.len() as u16;
+            self.legs.push((leg[0], leg[1]));
+            self.trodden.add(leg[0].min(leg[1]) - TROD - 0.6, leg[0].max(leg[1]) + TROD + 0.6, id);
+        }
+        self.paths.push(way);
+    }
+
+    /// Wear a path from every front door to the road, and wherever else people go.
     pub(super) fn tread(world: &World) -> Plots {
         let mut plots = (*world.plots).clone();
         // The nearest to a road go first, so that the rows behind can join them.
@@ -312,13 +321,10 @@ impl Plots {
             let Some(way) = [joined, own].into_iter().flatten().min_by(|a, b| long(a).total_cmp(&long(b))) else {
                 continue;
             };
-            let way = eased(way);
-            for leg in way.windows(2) {
-                let id = plots.legs.len() as u16;
-                plots.legs.push((leg[0], leg[1]));
-                plots.trodden.add(leg[0].min(leg[1]) - TROD - 0.6, leg[0].max(leg[1]) + TROD + 0.6, id);
-            }
-            plots.paths.push(way);
+            plots.wear(eased(way));
+        }
+        for way in crate::island::moor::trodden(world) {
+            plots.wear(way);
         }
         plots
     }

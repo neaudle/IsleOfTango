@@ -62,11 +62,17 @@ impl Addresses {
         for (old, pile) in self.piles.into_iter().zip(game.woodpiles.piles.drain(..)) {
             stores.insert(house(old)?, pile);
         }
-        for yard in game.woodpiles.yards.iter() {
-            game.woodpiles.piles.push(stores.remove(&yard.house).ok_or("woodpile has changed households")?);
+        // A house nobody lived in then has whatever it would have had from the start.
+        let moved_in = |h: usize| people[game.people.len()..].iter().any(|p| p.house == Some(h));
+        let fresh = crate::woodpiles::Woodpiles::new(&game.world, people).piles;
+        for (yard, fresh) in game.woodpiles.yards.iter().zip(fresh) {
+            let had = stores.remove(&yard.house).or_else(|| moved_in(yard.house).then_some(fresh));
+            game.woodpiles.piles.push(had.ok_or("woodpile has changed households")?);
         }
+        let larders = crate::supper::Supper::new(&game.world, people).larders;
+        let fresh: Vec<f32> = game.supper.kitchens.iter().zip(larders).map(|(k, kg)| if moved_in(k.house) { kg } else { 0.0 }).collect();
         let old = self.kitchens.into_iter().map(house).collect::<Result<Vec<_>, _>>()?;
-        game.supper.rehouse(&old, house)?;
+        game.supper.rehouse(&old, fresh, house)?;
         game.gifts.rehouse(house)?;
         game.berries.rehouse(house)?;
         game.pasts.rehouse(house)

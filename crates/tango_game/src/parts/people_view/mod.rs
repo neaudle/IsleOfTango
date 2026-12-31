@@ -534,7 +534,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     );
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.03 + own.stoop * (1.0 - run) + heave + 0.9 * c + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + match act { Some(Act::Look) => 0.12, Some(Act::Pick) => 0.4, _ => 0.0 } + laugh.lean - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0))
+    let lean = 0.03 + own.stoop * (1.0 - run) + heave + 0.9 * c + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + match act { Some(Act::Look) => 0.12, Some(Act::Pick) => 0.4, Some(Act::Cut) => crate::peat_view::dig(t).lean, _ => 0.0 } + laugh.lean - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0))
         // Their weight against the fish's.
         - p.rod.filter(|_| p.doing == Doing::Hooked).map_or(0.0, |r| 0.34 * r.bend);
     // Shoulders against the hips, and round first into a turn.
@@ -607,7 +607,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
 
     let neck = chest + torso * Vec3::new(0.0, 0.05 * h, -0.008 * h);
     // Running, or looking down, the chin goes out over the chest and not into it.
-    let pitch = head.y + nod(p).pitch - if act == Some(Act::Pick) { 0.3 } else { 0.0 };
+    let pitch = head.y + nod(p).pitch - match act { Some(Act::Pick) => 0.3, Some(Act::Cut) => 0.35, _ => 0.0 };
     let crane = 0.1 * (-pitch).clamp(0.0, 1.0) * (1.0 - 0.6 * c) + 0.025 * run;
     let skull = neck + Vec3::new(0.0, 0.085 + 0.2 * crane, -0.02 - 0.03 * c) * h + Quat::from_rotation_y(-head.x) * Vec3::NEG_Z * crane * h;
     // The neck goes some of the way round with the head.
@@ -708,6 +708,13 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             grip = Grip::flat(Vec3::new(0.0, -0.95, 0.3), Vec3::new(-0.85, 0.15, -0.5));
             let brow = face.rotation * Vec3::new(0.07, 0.078, -0.135) * big;
             skull + brow * h
+        } else if act == Some(Act::Cut) {
+            // One paw on the handle and the other a good way down the shaft.
+            let dig = crate::peat_view::dig(t);
+            pole = Vec3::new(sf * 0.8, -0.8, 0.4);
+            grip = Grip::new(Vec3::new(inwards.x, 0.2, -0.3), 1.2);
+            manner = GRASP;
+            dig.hands(h)[if s > 0 { 0 } else { 1 }]
         } else if act == Some(Act::Pick) && laugh.clutch == 0.0 {
             // One paw holds the leaf aside and the other goes in after them.
             pole = Vec3::new(sf * 0.9, -0.7, 0.3);
@@ -857,7 +864,9 @@ pub fn sync(
         let (weather, clock) = (&play.game.weather, play.game.clock);
         let blows = weather.wind(clock) * (0.5 + 0.8 * weather.gust(clock, now.pos.xz()));
         gait.wind = Vec3::new(blows.x, 0.0, blows.y);
-        pose(p, puppet.clock, puppet.head, carried, gait, lived, &mut scratch);
+        // With a spade it is the spade that keeps the time.
+        let beat = play.game.dug(puppet.who).unwrap_or(puppet.clock);
+        pose(p, beat, puppet.head, carried, gait, lived, &mut scratch);
         settle_ends(p, gait, Quat::from_rotation_y(-now.heading), lived, &mut scratch);
         if puppet.loose != p.body.is_some() {
             puppet.loose = p.body.is_some();
