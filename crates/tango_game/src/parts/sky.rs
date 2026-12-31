@@ -54,6 +54,9 @@ pub struct Heavens {
     #[texture(105)]
     #[sampler(106)]
     cover: Handle<Image>,
+    #[texture(107, dimension = "3d")]
+    #[sampler(108)]
+    puffs: Handle<Image>,
 }
 
 impl MaterialExtension for Heavens {
@@ -92,7 +95,7 @@ fn setup(mut commands: Commands, grain: Res<Grain>, mut meshes: ResMut<Assets<Me
     // A shell that travels with the camera, beyond everything there is.
     let sky = skies.add(Firmament {
         base: StandardMaterial { unlit: true, cull_mode: None, fog_enabled: false, ..default() },
-        extension: Heavens { paint: default(), air: default(), cloud: grain.cloud.clone(), cover: grain.cover.clone() },
+        extension: Heavens { paint: default(), air: default(), cloud: grain.cloud.clone(), cover: grain.cover.clone(), puffs: grain.puffs.clone() },
     });
     commands.spawn((Dome, Mesh3d(meshes.add(Sphere::new(1.0).mesh().ico(4).unwrap())), MeshMaterial3d(sky), Transform::from_scale(Vec3::splat(11_000.0)), NotShadowCaster));
     let rain = materials.add(StandardMaterial {

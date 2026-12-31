@@ -498,6 +498,15 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   `turf.rs` and `turf.wgsl` for everything that stands in the wind,
   `wild.rs` for rocks and the `Batch` that plants are built in,
   and `sky.wgsl` and `air.wgsl` for sky and cloud shadows.
+- Clouds are solid things with an edge, not haze added up. `bank` in `air.wgsl` says where one stands, for the
+  sky, its shadow and its reflection alike. `inside` in `sky.wgsl` builds it up with the lumps from `grain.rs`,
+  and the march there looks for its surface and lights it once. Never blur steps with noise: it shows as grain.
+  A change to `inside` that makes it steeper needs a bigger `STEEP`, or rays step over thin cloud.
+  Still rough: some far edges are frayed, and cloud low over the horizon has faint upright stripes.
+- `shimmer 0.17` also shows a few hair-thin dashed lines right across the sky, older than these clouds. They
+  stay with the clouds off, and go when everything without a plain `StandardMaterial` or the ground's is hidden.
+  Hiding the grass and the far tufts, or cutting up the sea's mesh, did not help. Left to try, one at a time:
+  marks, river, lakes and sea, near tufts, leaf, faces.
 - Anything drawn on the ground that is narrower than a pixel somewhere, such as a crack, a painted line or
   the edge of a patch, flickers when driven over unless it fades to its share of the pixel. In `soil.wgsl`, give
   lines to `band` with their `reach`, and pictures to `textureSampleGrad` with `dragged`. Both allow for

@@ -12,7 +12,7 @@
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
 }
-#import tango::air::{Air, BASE, covered, inside, shaded}
+#import tango::air::{Air, BASE, bank, covered, shaded}
 
 // The same as in `sky.wgsl`.
 struct Paint {
@@ -178,9 +178,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var sky = mix(paint.zenith.rgb, paint.horizon.rgb, low * low);
     let climb = max(r.y, 0.06);
     let up = at.xz + r.xz / climb * (BASE + 120.0);
-    let bank = smoothstep(-0.05, 0.3, inside(air, up, 0.25, covered(air, up, cover, cover_s), cloud, cloud_s)) * smoothstep(0.03, 0.2, r.y);
+    let clouds = smoothstep(-0.05, 0.3, bank(air, up, covered(air, up, cover, cover_s), 2.0, cloud, cloud_s)) * smoothstep(0.03, 0.2, r.y);
     let puff = mix(paint.horizon.rgb * 0.7, vec3<f32>(0.80, 0.82, 0.84), 0.15 + 0.6 * light) * (1.0 - 0.35 * air.drift.w);
-    sky = mix(sky, puff, bank * 0.62);
+    sky = mix(sky, puff, clouds * 0.62);
     sky = mix(sky, paint.haze.rgb, clamp(max(paint.horizon.a, paint.haze.a * 0.7) + smoothstep(0.55, 1.0, air.drift.w) * 0.6, 0.0, 1.0));
     // The sun's road: every facet that throws it this way.
     let road = max(dot(r, air.sun.xyz), 0.0);

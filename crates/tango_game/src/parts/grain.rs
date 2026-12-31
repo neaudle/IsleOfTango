@@ -4,9 +4,10 @@
 
 //! The close-up texture of the island, drawn once when the game starts:
 //! matted turf, loose stones, blown sand and bare rock on one repeating
-//! picture, and the billows clouds are cut from on another. `terrain`,
-//! `turf` and `sky` all draw from these and share `air.wgsl`, so a cloud,
-//! its shadow and the grass under it are one and the same weather.
+//! picture, where clouds stand on another, and the lumps they are built of
+//! in a cube. `terrain`, `turf` and `sky` all draw from these and share
+//! `air.wgsl`, so a cloud, its shadow and the grass under it are one and the
+//! same weather.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
@@ -20,14 +21,18 @@ const AIR: Handle<Shader> = bevy::asset::uuid_handle!("51c9e2a4-7f0b-4d0e-9a53-2
 /// (`TILE` in `soil.wgsl`), so one of its pixels is 4 mm.
 const GROUND: usize = 1024;
 const CLOUD: usize = 512;
+const PUFFS: usize = 64;
 
 #[derive(Resource)]
 pub struct Grain {
     /// Heights 0..1: red turf, green stones, blue sand, alpha rock.
     pub ground: Handle<Image>,
     /// Red: how readily cloud forms, spread so that a quarter of the sky is
-    /// above 0.75, half above 0.5 and so on. Green: small billows.
+    /// above 0.75, half above 0.5 and so on. Green: small billows, which water has
+    /// for its waves.
     pub cloud: Handle<Image>,
+    /// Lumps in all three directions, for the sides and tops of clouds.
+    pub puffs: Handle<Image>,
     /// How much cloud there is where, kept by `sky`.
     pub cover: Handle<Image>,
 }
@@ -63,6 +68,7 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     commands.insert_resource(Grain {
         ground: images.add(picture(ground, GROUND, TextureFormat::Rgba8Unorm, ImageAddressMode::Repeat)),
         cloud: images.add(picture(cloud, CLOUD, TextureFormat::Rgba8Unorm, ImageAddressMode::Repeat)),
+        puffs: images.add(puffs()),
         cover: images.add(cover),
     });
 }
@@ -220,6 +226,58 @@ fn cloud() -> Vec<u8> {
     });
     let (mass, billow) = (spread(&mass), level(billow));
     (0..n * n).flat_map(|k| [(mass[k] * 255.0) as u8, (billow[k] * 255.0) as u8, 0, 255]).collect()
+}
+
+/// A cube of round lumps on round lumps, with every smaller size of itself.
+/// It repeats all ways.
+fn puffs() -> Image {
+    let n = PUFFS;
+    // How near the closest of the points strewn about is, one to a cell.
+    let lump = |p: Vec3, cells: i32, seed: u32| {
+        let p = p * cells as f32;
+        let mut near = 1.0f32;
+        for k in 0..27 {
+            let c = p.floor().as_ivec3() + IVec3::new(k % 3, k / 3 % 3, k / 9) - 1;
+            let w = c.rem_euclid(IVec3::splat(cells));
+            let r = |salt: u32| rand01(w.x + w.y * cells, w.z, seed + salt);
+            near = near.min((c.as_vec3() + Vec3::new(r(0), r(1), r(2))).distance_squared(p));
+        }
+        1.0 - near
+    };
+    let mut data = vec![0u8; n * n * n];
+    std::thread::scope(|s| {
+        for (band, sheets) in data.chunks_mut(n * n * n / 8).enumerate() {
+            s.spawn(move || {
+                for (k, v) in sheets.iter_mut().enumerate() {
+                    let k = k + band * n * n * n / 8;
+                    let p = Vec3::new((k % n) as f32, (k / n % n) as f32, (k / n / n) as f32) / n as f32;
+                    let sum = 0.6 * lump(p, 4, 80) + 0.27 * lump(p, 8, 90) + 0.13 * lump(p, 16, 100);
+                    *v = ((sum * 1.5 - 0.65).clamp(0.0, 1.0) * 255.0) as u8;
+                }
+            });
+        }
+    });
+    let size = Extent3d { width: n as u32, height: n as u32, depth_or_array_layers: n as u32 };
+    let mut image = Image::new(size, TextureDimension::D3, data.clone(), TextureFormat::R8Unorm, RenderAssetUsages::RENDER_WORLD);
+    let (mut side, mut from, mut levels) = (n, 0, 1);
+    while side > 1 {
+        let (half, next) = (side / 2, data.len());
+        for k in 0..half * half * half {
+            let [x, y, z] = [k % half, k / half % half, k / half / half].map(|v| v * 2);
+            let sum: u32 = (0..8).map(|c| data[from + ((z + c / 4) * side + y + c / 2 % 2) * side + x + c % 2] as u32).sum();
+            data.push(((sum + 4) / 8) as u8);
+        }
+        (side, from, levels) = (half, next, levels + 1);
+    }
+    image.texture_descriptor.mip_level_count = levels;
+    image.data = Some(data);
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        address_mode_w: ImageAddressMode::Repeat,
+        ..ImageSamplerDescriptor::linear()
+    });
+    image
 }
 
 /// Every value's place in the order of them all, 0 the least .. 1 the most.
