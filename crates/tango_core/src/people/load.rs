@@ -4,31 +4,22 @@
 
 //! Where a thing is while somebody walks about with it. It comes up in front
 //! of them as they straighten, and from there goes wherever it is easiest to
-//! carry: a basket hangs from its hoop and swings, a board goes on edge under
-//! one arm, and the rest is hugged. `people_view` puts hands on it by the same
+//! carry: a board goes on edge under one arm, and the rest is hugged. `people_view` puts hands on it by the same
 //! `Hold`.
 
 use super::*;
 use crate::cargo::ItemKind;
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::f32::consts::{FRAC_PI_2, PI};
 
 /// How somebody has hold of a thing on the move. Anything that leaves them a
 /// hand free is in the right one.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Hold {
-    /// By its handle, hanging at their side.
-    Swung,
     /// On edge under one arm, fore and aft.
     Tucked,
     /// In both arms.
     Hugged,
 }
-
-/// From the middle of a basket up to the grip of its hoop, m.
-pub const HOOP: f32 = 0.26;
-
-/// How soon a swinging basket hangs still again, 1/s.
-const GIVES: f32 = 2.6;
 
 /// How quickly what they carry follows them, 1/s.
 const FOLLOWS: f32 = 12.0;
@@ -36,7 +27,6 @@ const FOLLOWS: f32 = 12.0;
 impl Item {
     pub fn hold(&self) -> Hold {
         match self.kind {
-            ItemKind::Basket => Hold::Swung,
             ItemKind::Plank | ItemKind::Timber => Hold::Tucked,
             _ => Hold::Hugged,
         }
@@ -64,11 +54,6 @@ fn rides(p: &Resident, it: &Item) -> (Vec3, Quat) {
     let front = at(0.0, (0.55 - 0.24 * c) * h, (0.17 * h).max(0.1 * wide + deep) + 0.12 * c * h);
     match it.hold() {
         Hold::Hugged => (front, hugged(p.heading, it)),
-        Hold::Swung => {
-            let low = at(0.07 * h, (0.47 - 0.27 * c) * h, 0.24 * h);
-            let fist = low.lerp(at(0.115 * wide + it.half.x, 0.47 * h, 0.03 * h), up);
-            (fist - Vec3::Y * HOOP, facing * Quat::from_rotation_y(FRAC_PI_2))
-        }
         Hold::Tucked => {
             let side = at(0.16 * wide + 0.025, 0.46 * h + it.half.x, 0.02 * h);
             // Its face to their ribs: up against a wall, that is the side that shows,
@@ -95,39 +80,8 @@ pub(super) fn along(p: &Resident, it: &mut Item, dt: f32) {
     let (at, rot) = rides(p, it);
     // Led by as much as the easing leaves it behind, or walking they are inside it.
     let at = at + p.forward() * p.speed / FOLLOWS;
-    match it.hold() {
-        Hold::Swung => swing(p, it, at + Vec3::Y * HOOP, rot, ease, dt),
-        _ => {
-            it.pos = it.pos.lerp(at, ease);
-            it.rot = it.rot.slerp(nearest(it, rot), ease);
-        }
-    }
-}
-
-/// Hung from a hand on its way to `to`. While it is, `vel` is how the hand is
-/// going and `ang` how fast the thing swings under it.
-fn swing(p: &Resident, it: &mut Item, to: Vec3, rot: Quat, ease: f32, dt: f32) {
-    let was = it.pos + it.rot * Vec3::Y * HOOP;
-    let hand = was.lerp(to, ease);
-    let vel = (hand - was) / dt;
-    let pull = ((vel - it.vel) / dt).clamp_length_max(9.0);
-    it.vel = vel;
-    // Every step gives it a push.
-    let step = (p.stride / (0.68 * p.build.height) * TAU).sin() * 1.1 * p.speed.min(1.5);
-    let push = (pull + p.forward() * step).xz();
-    let going = it.ang.xz() + ((push - (it.rot * Vec3::Y).xz() * crate::rover::GRAVITY) / HOOP - it.ang.xz() * GIVES) * dt;
-    let off = ((it.rot * Vec3::Y).xz() + going * dt).clamp_length_max(0.45);
-    it.ang = Vec3::new(going.x, 0.0, going.y);
-    let hangs = Vec3::new(off.x, (1.0 - off.length_squared()).sqrt(), off.y);
-    // The hoop is the same from either side.
-    let yaw = |q: Quat| {
-        let z = q * Vec3::Z;
-        z.x.atan2(z.z)
-    };
-    let is = yaw(it.rot);
-    let turn = (yaw(rot) - is + FRAC_PI_2).rem_euclid(PI) - FRAC_PI_2;
-    it.rot = Quat::from_rotation_arc(Vec3::Y, hangs) * Quat::from_rotation_y(is + turn * ease);
-    it.pos = hand - hangs * HOOP;
+    it.pos = it.pos.lerp(at, ease);
+    it.rot = it.rot.slerp(nearest(it, rot), ease);
 }
 
 /// The hammer is out this long after a board is up, s, and then lands so many

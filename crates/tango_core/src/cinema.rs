@@ -87,7 +87,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Football => 0.3,
                 Act::Watch => 0.45,
                 Act::Pace | Act::Plant => 0.8,
-                Act::Pick => 0.72,
                 // Will it stop?
                 Act::Ask => 0.76,
                 Act::Paint => 0.74,
@@ -126,7 +125,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             with = machine;
             0.88
         }
-        Doing::Thanking(_) | Doing::Showing(_) => {
+        Doing::Thanking(_) => {
             scene = Scene::Pair;
             with = machine;
             0.7

@@ -101,8 +101,6 @@ impl Game {
             ItemKind::GlassFloat => self.bare_hook(p.at(), LOCAL).filter(ashore),
             // Any door will do, and theirs is a door.
             ItemKind::Fish => Some(ground(p.door) + Vec3::Y),
-            // Everybody knows whose is whose.
-            ItemKind::Basket => self.berries.baskets.iter().find(|b| b.item == item).and_then(|b| step(b.house)).filter(ashore),
             ItemKind::Umbrella if it.tag == crate::canopy::TAG => depot,
             ItemKind::Umbrella => self.umbrellas.of(item).and_then(|u| step(u.house)).filter(ashore),
             kind if kind.slot() == Some(Slot::Hat) => return (Sense::Funny, p.pos),

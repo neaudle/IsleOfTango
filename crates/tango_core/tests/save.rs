@@ -6,6 +6,7 @@ use tango_core::game::Game;
 use tango_core::game::save::{Checkpoint, reopen_with, snapshot};
 use tango_core::glam::Vec2;
 use tango_core::island::tagged;
+use tango_core::pasts::{Event, Hand};
 use tango_core::rover::{Controls, RoverSpec};
 use tango_core::sitting::Kind;
 
@@ -78,7 +79,7 @@ fn old_door_only_saves_keep_momentum_and_can_still_migrate() {
         game.tick(&Controls { throttle: 1.0, ..Default::default() }, 0.016);
     }
     let home = game.supper.kitchens[0].house;
-    game.berries.went.push((home, game.clock));
+    game.at_house(home, Hand::Rover, Event::Mended);
     let saved = snapshot(&game).unwrap();
     let (doors, rest) = body(&saved).split_once(",names:{").unwrap();
     let (_, rest) = rest.split_once('}').unwrap();
@@ -88,7 +89,8 @@ fn old_door_only_saves_keep_momentum_and_can_still_migrate() {
     assert!(snapshot(&same).unwrap() == saved);
     let (migrated, exact) = reopen(&sealed(&old.replace(",works_timer:", ",obsolete:true,works_timer:"))).unwrap();
     assert!(!exact);
-    assert_eq!(migrated.berries.went, game.berries.went);
+    assert_eq!(migrated.pasts.of_house(home), game.pasts.of_house(home));
+    assert_eq!(migrated.pasts.of_house(home).len(), 1);
 }
 
 #[test]
@@ -100,7 +102,9 @@ fn a_house_keeps_its_history_when_another_takes_its_spot() {
     let second = game.supper.kitchens[1].house;
     let (a, b) = (game.house_name(first), game.house_name(second));
     assert!(!a.is_empty() && !b.is_empty());
-    game.berries.went.extend([(first, 7.0), (second, 8.0)]);
+    game.at_house(first, Hand::Rover, Event::Mended);
+    game.at_house(second, Hand::Wind, Event::Broken);
+    let of_a = game.pasts.of_house(first).to_vec();
 
     // In the old layout B stood on A's site. The house on B's site is gone.
     let world = Arc::make_mut(&mut game.world);
@@ -113,7 +117,8 @@ fn a_house_keeps_its_history_when_another_takes_its_spot() {
     }
     let (migrated, exact) = reopen(&snapshot(&game).unwrap()).unwrap();
     assert!(!exact);
-    assert_eq!(migrated.berries.went, [(second, 7.0)]);
+    assert_eq!(migrated.pasts.of_house(second), of_a);
+    assert!(migrated.pasts.of_house(first).is_empty());
 }
 
 /// This body under a header of its own, as some other build would have left it.
@@ -144,7 +149,6 @@ fn what_was_done_to_an_island_outlasts_a_change_to_the_game() {
     let (from, to) = (Vec2::new(2585.0, 2275.0), Vec2::new(2585.0, 2276.0));
     game.world.marks.stroke(from, to, 0.12, 0.3, 1.0);
     let home = game.supper.kitchens[0].house;
-    game.berries.went.push((home, 7.0));
     let (rover, hat_at) = (game.rover.pos, game.items[hat].pos);
     let holes: Vec<usize> = game.siding.gaps.iter().map(|g| g.bay).collect();
     assert!(!holes.is_empty());
@@ -161,7 +165,9 @@ fn what_was_done_to_an_island_outlasts_a_change_to_the_game() {
     game.items.reverse();
     let world = std::sync::Arc::make_mut(&mut game.world);
     world.obstacles.reverse();
-    game.berries.went[0].0 = world.obstacles.len() - 1 - home;
+    let moved = world.obstacles.len() - 1 - home;
+    game.at_house(moved, Hand::Rover, Event::Mended);
+    let mended = game.pasts.of_house(moved).to_vec();
 
     // Nobody can dance any more, and nobody was called by these numbers before.
     let saved = snapshot(&game).unwrap();
@@ -182,7 +188,7 @@ fn what_was_done_to_an_island_outlasts_a_change_to_the_game() {
     assert_eq!(open.works[0].up(&open.items), 1);
     assert!(!thing("rally-motor").carried, "whoever had it has put it down");
     assert!(tagged(&open.items, "swan").is_none() && !thing("duck").carried);
-    assert_eq!(open.berries.went, [(home, 7.0)]);
+    assert_eq!(open.pasts.of_house(home), mended);
     assert_eq!(open.siding.gaps.iter().map(|g| g.bay).collect::<Vec<_>>(), holes);
     assert!(open.world.marks.at(2585.0, 2275.5) > 0.0, "the tracks are still there");
 

@@ -304,7 +304,7 @@ pub enum Look {
     Rock,
     /// A wind-shaped willow thicket, too dense to push through.
     Willow,
-    /// A bush of a salmonberry thicket (`berries`). `tint` is which thicket's.
+    /// A bush of a salmonberry thicket (`island/brambles.rs`). `tint` is which thicket's.
     Salmonberry,
     /// The trunk of a Sitka spruce or of an alder. Its boughs are overhead.
     Spruce,

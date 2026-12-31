@@ -46,9 +46,6 @@ take and a fingerprint of how it all ended. Comparing fingerprints across runs r
 the repairs and what people know. It can compare older saves with the current build.
 `crowd FROM HOURS` prints how long people were inside one another and doing what, and how many were knocked off balance or
 down by it. A second or so in two hours is usual, with ten or fifteen stumbles and a few falls at most.
-`berries HOURS FROM` prints who goes picking where and what they bring home. In dry weather up to four households are out
-at once, for two to four hours. In rain they shelter and may come home with nothing. `berries drive` takes a full basket down four roads
-at different speeds.
 `boatlog SECONDS HOUR` prints what goes on round Eskil's boat, a line whenever it changes. With `go` after that the boat is
 mended to begin with, and a whole trip takes about nine minutes of play.
 `crossing DAYS HOUR` has the engine on it already, and prints each time somebody goes over the sound, stays or comes home, and at the end
@@ -224,10 +221,6 @@ commands below are shown in individual code spans.
 - `fish here KG` lays a fish of that size by the rover's nose. By a door, whoever lives there comes out for it.
   `fish Eskil` has something take his bait, once he is out in the boat with the float in the water (`boat go`).
   The `supper` report has how well they are biting and how he is getting on with the rod.
-- `berries NAME [KG]` has somebody, and a child of theirs who is in, at the thicket nearest their door with a basket that has
-  that much in it (3.6 is heaped). It refuses anybody who has something else on. Park within 12 m before it is full and they put it on the rack.
-  `berries here KG` puts a basket on the rack. After that, `keys W 1.8 W D 0.7` leaves a trail of them, and `at` somebody's gate has it taken in
-  if the basket is put on again there. The `berries` report lists the trips, the baskets, the nearest thicket and how much has been spilt.
 - `load paint-pink` puts a tin of paint on the rack (`-blue`, `-yellow`, `-orange` and `-white` are the others). `at 2611 2404 270`, `cam chase`,
   `load paint-yellow`, `keys W 2.5` and `strip rover 40 1.6 80 keys W A 1.2 W 1` is one over the front of the rover and up a house.
   `splash NAME [HUE]` has half a tin come down on somebody who is out. The `paint` report has every puddle and tin, how much each

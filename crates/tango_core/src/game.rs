@@ -81,9 +81,6 @@ pub struct Game<W = Arc<World>> {
     /// Fish on their way in at a door.
     #[serde(default)]
     pub supper: crate::supper::Supper,
-    /// What is ripe on the hills, and who is out with a basket.
-    #[serde(default)]
-    pub berries: crate::berries::Berries,
     /// Everywhere there is to sit out of doors, who is there and how tired everybody is.
     #[serde(default)]
     pub sitting: crate::sitting::Sitting,
@@ -156,7 +153,6 @@ impl Game {
             lamplight: Vec::new(),
             siding: crate::siding::Siding::new(&world),
             supper: crate::supper::Supper::new(&world, &people),
-            berries: Default::default(),
             sitting: crate::sitting::Sitting::new(&world),
             swing: crate::swing::Swing::new(&world),
             asking: Default::default(),
@@ -184,7 +180,6 @@ impl Game {
         if !lived_in {
             game.weather.forced = Some(Sky::FAIR);
         }
-        game.berries = crate::berries::Berries::new(&game.world, &game.people, &game.items, &game.supper.kitchens);
         game.after_the_gale();
         game.look_up();
         game.gather();
@@ -335,7 +330,6 @@ impl Game {
         self.step_canopy();
         self.lean_on_it();
         self.move_rover_and_cargo(input);
-        self.jolt_baskets();
 
         // Residents see the result of the move.
         self.clock += STEP as f64 * TIME_RATE;

@@ -174,7 +174,7 @@ before editing generated registrations.
   nothing to tell them apart but a face and a trade in a comment that the game knew nothing of, and 37 were taken out. Some places live off whoever is near: with nobody at the
   east end of Loft Row, nobody sees the Simmer steam. Nobody has a timetable. Everybody is at
   home until something draws them out: `Resident::drawn` is a `Spot` they would sooner be at, and
-  it is the only reason to be outside besides a chore. The ball on the green, berries on the hill
+  it is the only reason to be outside besides a chore. The ball on the green
   and hot water at the Simmer each set it, and clear it when the reason has gone. The first lines of
   each file say what that person cares about. Walks along the tideline
   and evenings in the pub used to happen because of the hour and were taken out.
@@ -261,7 +261,7 @@ before editing generated registrations.
   difference to anybody and went straight back in the sea. It was 41% of all the time anybody spent out of doors, and two thirds of that
   was the walk. It was taken out, and with it the places to stand (`Mark`), `Act::Fish` and `Doing::Hooked`. The larders that every house
   had to keep filled went before it. The only fish that come ashore now are Eskil's, once his boat is mended (`boats.rs`).
-  Without a rover about (`outings.rs`) grown-ups have little to come out for by day, and after the berries nothing until dark.
+  Without a rover about (`outings.rs`) grown-ups have little to come out for by day.
   Check with `cargo test -p tango_core supper::`.
 - [`fishing.rs`](../crates/tango_core/src/fishing.rs) is the rod, for whoever is out in a boat: one `Rod` on a `Resident`, its `Stage`, and
   where the fish at the end of it is. Its bend and the line are worked out from the pull, and `holds_rod` is where the hands go.
@@ -269,17 +269,6 @@ before editing generated registrations.
   within hearing of the float. A fish in the sea is an `Item` that is `carried` at `ADRIFT` (`Game::uncaught`).
   They are all sizes (`half` and `mass`), and an eaten one goes back.
   Check with `cargo test -p tango_core boats::` and the `boatlog` example.
-- [`berries.rs`](../crates/tango_core/src/berries.rs) is salmonberries. `island/brambles.rs` plants the thickets, `Berries::ripe`
-  is the kg on each, and a bare one takes three days to come again. A household with a basket
-  that has not been for a day makes a `Trip`, with a child who is in. They only find out that a thicket is bare by standing in
-  front of it, and then remember. A basket is an open `Item`: what it weighs over `EMPTY` is what is in it, and
-  `jolt_baskets` pours some out when the pull it feels itself is too far off square, whoever or whatever
-  is carrying it. Pickers put a full one on an empty rack stood close by if home is
-  far, and point the way. Any basket within 8 m of a door is taken in there, and stays with that house.
-  `parts/berry_view.rs` draws the fruit, what is falling and what lies about.
-  Check with `cargo test -p tango_core berries::` and the `berries` example.
-  nobody waves a rover over to a full basket, or tells a neighbour where they are ripe; nobody asks for a lift to a
-  far thicket; gulls do not come down to what is spilt, it only goes; Chompy cannot pick.
 - [`paint.rs`](../crates/tango_core/src/paint.rs) is paint, and the five open tins of it that stand about (`POTS`). A tin is an
   open `Item`: what it weighs is what is in it. It pours when it leans, slops when it is jolted and bursts when it is hit. From there it is
   one rule: whatever is where it lands has it on, and wheels and feet that go through it wet print it further on.
@@ -309,7 +298,7 @@ before editing generated registrations.
 - [`weather.rs`](../crates/tango_core/src/weather.rs) has a gale in every day and a half (`gale_next`), a function of the seed and the
   clock like the rest of the sky, with the first on the first evening. `signal` is the storm lantern on the mast by the depot
   (`island::MAST`, `parts/storm_mast.rs`), five hours ahead, and the almanac has it too. The sky is swept clear for half a day after one.
-  Nobody starts on a trip, by boat or for berries, that a gale would catch them on (`threatens`).
+  Nobody starts on a boat trip that a gale would catch them on (`threatens`).
   [`wrack.rs`](../crates/tango_core/src/wrack.rs) is what one does: `lean_on_it` pushes on the side of the rover and a hitched
   trailer, less in the lee of something, and `wash_up` leaves glass floats and boards along shores that lay open to it. The floats and
   boards there are, are a fixed number: what is not ashore is `ADRIFT`, and what nobody has moved goes out with the next one.
@@ -353,8 +342,8 @@ before editing generated registrations.
   thing, and whoever gets their hands on it next waves. `Game::good_turn` records a thing used
   up without being picked up.
 - `island/lots.rs` chooses where houses stand. A lot's `number` settles the size, paint and exact spot of its house.
-  Keep the plot name unique and stable when moving a house. Saves use it for household history,
-  berry picking and umbrella ownership. Wall repairs still match individual board positions. [World plots](../crates/tango_core/src/world/plots.rs)
+  Keep the plot name unique and stable when moving a house. Saves use it for household history
+  and umbrella ownership. Wall repairs still match individual board positions. [World plots](../crates/tango_core/src/world/plots.rs)
   set each floor height, dig the hill out round it and lay the landing, steps
   and worn path. `Plots::wear` wears any other line, for a wheel and to look at. `homes.rs` picks a roof, walls and footing for each house.
   `tango_game/src/parts/village/houses.rs` builds what those describe. Nothing is
@@ -395,7 +384,7 @@ before editing generated registrations.
   the shore has nothing on it to find, and the trailer has nothing on it at the start.
 - Nothing is sent from one house to another. A scheduler used to know what every house was short of, load the rover
   of whoever parked outside and mark its map, and keep count of who owed whom. It was taken out. What is
-  left at a door is still taken in there, whoever brought it (`supper.rs`, `berries.rs`), and that is
+  left at a door is still taken in there, whoever brought it (`supper.rs`), and that is
   how the rover helps.
 - People walk round a rover or trailer that is standing in their way (`Resident::skirt` in `people/feet.rs`).
   `notice::parked` is what counts as standing. Whoever is unloading, pushing or boarding it is let through.
@@ -553,6 +542,9 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
 - What grows where comes from `World::habitat` in `world/cover.rs`: water
   running downhill, shelter from the west wind, height and slope. `island/growth.rs` sets out stones, trees and low
   plants from it, and `world/tint.rs` colors the ground.
+- `island/brambles.rs` plants the salmonberry bushes, which are only plants. Households used to go out for the
+  fruit once a day with a basket. It was 23% of the time anybody spent out of doors and a quarter of Cinema Tango, nearly all of it
+  the walk, and the basket was emptied at the door for nothing. Picking, baskets and spilt fruit were taken out.
 - `groves.rs` draws the trees and thickets and `tufts.rs` the low growth, each
   as a coarse shape seen from anywhere and fine leaf laid over it near the
   camera. See `grain.rs` for
