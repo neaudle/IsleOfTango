@@ -2,8 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Haru smokes fish and Mirren eats it. They have been together so long
-//! that they stand the same way.
+//! Haru and Mirren, who have been together so long that they stand the same way.
 
 use super::*;
 

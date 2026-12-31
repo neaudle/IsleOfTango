@@ -2,8 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Greta has the big house across from the depot. She has heard all the stories
-//! before, and laughs in the right place every time.
+//! Greta has the big house across from the depot.
 
 use super::*;
 

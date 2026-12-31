@@ -2,8 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Ione keeps the island's tide and weather book, and is out looking at
-//! both most of the day.
+//! Ione lives by herself on Loft Row.
 
 use super::*;
 

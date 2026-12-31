@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Gorm has the last house before the brae and all of the bay under it. Lalla
-//! is staying with him until the boat goes.
+//! is staying with him.
 
 use super::*;
 

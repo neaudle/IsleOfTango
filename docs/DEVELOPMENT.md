@@ -176,7 +176,11 @@ before editing generated registrations.
   goes from the end of one road to the end of the other. A plank of it is a `Look::Span`. One with
   a `tint` is missing until a board is laid there (`World::laid`), and then the wheels go over it.
   Three boards carry a rover across flat out, six at a brisk pace, and eight at any. Check with `nab::`.
-- `island/households/` says who lives in each house. Nobody has a timetable. Everybody is at
+- `island/households/` says who lives in each house. There were 85 people here, most of them one of several with
+  nothing to tell them apart but a face and a trade in a comment that the game knew nothing of, and 37 were taken out. Do not
+  add another until there is something only they do, want or know that a player could come across, and give it to
+  somebody already here first. Their houses still stand, empty. Some places live off whoever is near: with nobody at the
+  east end of Loft Row, nobody sees the Simmer steam. Nobody has a timetable. Everybody is at
   home until something draws them out: `Resident::drawn` is a `Spot` they would sooner be at, and
   it is the only reason to be outside besides a chore. The ball on the green, fish that are biting
   and hot water at the Simmer each set it, and clear it when the reason has gone. The first lines of

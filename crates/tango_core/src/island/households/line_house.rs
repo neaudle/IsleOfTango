@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Marit has more washing than line. Most of it is Pim's.
+//! Marit, and Pim, who is hers.
 
 use super::*;
 
