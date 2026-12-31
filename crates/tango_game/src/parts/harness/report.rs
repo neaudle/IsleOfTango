@@ -34,6 +34,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("berries", berries),
     ("simmer", simmer),
     ("calls", calls),
+    ("boats", boats),
     ("sky", sky),
     ("cinema", cinema),
     ("map", map),
@@ -257,6 +258,17 @@ fn sky(play: &Play) -> Value {
         "wind_ms": game.sky.wind.length(), "visibility_m": game.sky.visibility(), "word": game.sky.word(),
         "forced": game.weather.forced.is_some(),
     })
+}
+
+/// Where each boat is, what has been done to it, and what is being done with it.
+fn boats(play: &Play) -> Value {
+    let game = &play.game;
+    game.boats.all.iter().map(|b| json!({
+        "at": b.pos.to_array(), "heading": b.heading, "pace": b.pace, "upright": b.upright, "sound": b.sound(),
+        "boards": b.boards, "paint": b.paint, "trips": b.trips, "catch": b.catch,
+        "crew": b.crew.map(|c| json!({"who": game.people[c.who].name, "leg": format!("{:?}", c.leg)})),
+        "painter": b.shift.map(|s| game.people[s.who].name),
+    })).collect()
 }
 
 /// How far the hot water gets, who is in it or on the way, and who knows of it.

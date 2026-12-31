@@ -15,6 +15,7 @@
 //! Round the back of the volcano is the broken road across the lava (`lee`), and
 //! between that and the Spill a mountain that ice made, with a pass over it (`latch`).
 //! Above Loft Row there is a hot spring, and a bath for it to run to (`simmer`).
+//! On the beach by the Jetty somebody keeps a boat (`slip`).
 //! Over the sound to the south is the other island (`sound`), and the few houses on it (`moor`).
 
 mod brambles;
@@ -31,6 +32,7 @@ pub mod nab;
 mod residents;
 mod saltgrass;
 pub mod simmer;
+pub mod slip;
 pub mod sound;
 pub mod spill;
 mod stock;
@@ -151,7 +153,7 @@ pub fn layout() -> Layout {
         cinders: Vec::new(),
         river: spill::river(),
         bumps: bumps.into_iter().chain(lamp::bumps()).chain(hush::bumps()).collect(),
-        roads: roads().into_iter().chain(simmer::roads()).chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).chain(whaleback::roads()).chain(hush::roads()).collect(),
+        roads: roads().into_iter().chain(simmer::roads()).chain(slip::roads()).chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).chain(whaleback::roads()).chain(hush::roads()).collect(),
         places: places().into_iter().chain(lamp::places()).chain(simmer::places()).chain(spill::places()).chain(nab::places()).chain(whaleback::places()).chain(hush::places()).collect(),
         heaps: vec![saltgrass::HEAP],
         kept: vec![(VILLAGE, 190.0), (FAR_HOUSE, 30.0), lamp::KEPT, moor::KEPT],
@@ -564,6 +566,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     }
     out.extend(nab::built(world));
     out.extend(simmer::built(world));
+    out.extend(slip::built(world));
     out
 }
 

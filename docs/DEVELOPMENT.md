@@ -280,6 +280,18 @@ before editing generated registrations.
   Check with `cargo test -p tango_core berries::` and the `berries` example.
   Still to do: nobody waves a rover over to a full basket, or tells a neighbour where they are ripe; nobody asks for a lift to a
   far thicket; gulls do not come down to what is spilt, it only goes; Chompy cannot pick.
+- [`boats.rs`](../crates/tango_core/src/boats.rs) is boats that belong to somebody. There is one, Eskil's, upside down over the
+  beach by the Jetty with three boards gone. Somebody from that house paints it when it is dry and nails on any loose board
+  near it or on a rover parked there, and looks further afield each day without one. Once it is sound they turn it over, shove
+  it down to the tide, row out and fish, and what they catch goes in as supper (`Supper::ashore`). `Leg` is how far they have
+  got, and everything about a trip is in `Game::sail`. It goes by its strokes and floats on `World::tide`.
+  `people/row.rs` holds whoever is in one or has hold of it (`Doing::Boating`), and `boats_view.rs` draws it.
+  Ashore it is a `Look::Hull` to walk into, which is not there while it is out (`World::set_afloat`).
+  Another boat is another `Berth` in `island/slip.rs`, with a `RoadPlan` to stand on. Keep that short and no more than 3 m to each
+  side: a wider one counts as a yard, and its banks took half a metre off the leaping heap.
+  Check with `cargo test -p tango_core boats::` and the `boatlog` example.
+  Still to do: somebody to go with them, a load or somewhere to get to (the landing over the sound has room), a boat that wears and
+  wants mending again, looking closer at the boat itself, and the sound of the oars.
 - `people/lift.rs` is getting a lift. Anybody walking `WORTH` metres or more, for whatever reason,
   looks out for a hitched trailer with nothing on it, waves to it, and climbs on if it stops near
   them: one grown-up, or two children. They point the way now and then, and get down where it stops

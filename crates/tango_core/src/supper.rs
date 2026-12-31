@@ -275,7 +275,8 @@ impl Game {
         let luck = |k: &Kitchen| self.world.scatter(k.door.x as i32, k.door.y as i32, 1501 + self.day());
         let mut fresh: Vec<&Kitchen> = kitchens.iter().filter(|k| !supper.went.iter().any(|w| w.0 == k.house)).collect();
         fresh.sort_by(|a, b| luck(a).total_cmp(&luck(b)));
-        for k in fresh {
+        // With a boat to go in, nobody stands on the bank.
+        for k in fresh.into_iter().filter(|k| !self.boats.sound(k.house)) {
             let door = k.door;
             let free = |m: &&Mark| m.at.distance(door) < AFIELD && !supper.out.iter().any(|o| o.at == m.at) && !supper.shunned.contains(&m.at);
             // Next to a neighbour, if there is one there already and it is not far out of the way.

@@ -175,6 +175,7 @@ pub fn about(game: &Game, who: usize) -> String {
         Doing::Football | Doing::Kicking(_) => return "Playing football.".into(),
         Doing::Hooked => return "There is something on the line!".into(),
         Doing::Cheering(_) => return "Cheering.".into(),
+        Doing::Boating => return boating(game, who).into(),
         Doing::Showing(_) => return "Showing you which way it goes.".into(),
         _ => {}
     }
@@ -197,6 +198,7 @@ pub fn about(game: &Game, who: usize) -> String {
             (ItemKind::Fish, true) => "Taking a fish home.".into(),
             (ItemKind::Fish, false) => "Going to fetch a fish in.".into(),
             (ItemKind::Ball, _) => "Seeing to the ball.".into(),
+            (ItemKind::Plank, _) if game.boats.busy(who) => "Seeing to a board for the boat.".into(),
             (ItemKind::Plank, true) => "Putting a board up where there is one off.".into(),
             (ItemKind::Plank, false) => "Going for a board, to mend the wall.".into(),
             (kind, true) => format!("Carrying a {}.", kind.name().to_lowercase()),
@@ -207,6 +209,8 @@ pub fn about(game: &Game, who: usize) -> String {
     match act {
         Some(Act::Fish) => if p.act().is_some() { "Fishing." } else { "Going fishing." }.into(),
         Some(Act::Pick) => format!("{} salmonberries.", if p.act().is_some() { "Picking" } else { "Off to pick" }),
+        Some(Act::Paint) => if p.act().is_some() { "Painting the bottom of the boat." } else { "Going down to see to the boat." }.into(),
+        Some(Act::Crew) => "Taking the boat out.".into(),
         Some(Act::Football) => "Down at the green for a game.".into(),
         Some(Act::Watch) => "Waiting to see you fly.".into(),
         Some(Act::Soak) if p.act().is_some() => "Warming their feet.".into(),
@@ -221,11 +225,24 @@ pub fn about(game: &Game, who: usize) -> String {
     }
 }
 
+fn boating(game: &Game, who: usize) -> &'static str {
+    use tango_core::boats::Leg;
+    match game.boats.of(who).and_then(|b| b.crew).map(|c| c.leg) {
+        Some(Leg::Turning(_)) => "Turning the boat over.",
+        Some(Leg::Shoving) => "Getting the boat down to the water.",
+        Some(Leg::Fishing(_)) if game.people[who].rod.is_some_and(|r| r.fights()) => "There is something on the line!",
+        Some(Leg::Fishing(_)) => "Fishing from the boat.",
+        Some(Leg::Back(_)) => "Rowing home.",
+        Some(Leg::Landing(_) | Leg::Hauling) => "Getting the boat up the beach.",
+        _ => "Rowing out.",
+    }
+}
+
 /// What a thing does, for whoever has never had one.
 fn use_of(kind: ItemKind) -> &'static str {
     match kind {
         ItemKind::Fish => "Supper, by any door.",
-        ItemKind::Plank => "Mends a bridge, a flume or a wall.",
+        ItemKind::Plank => "Mends a bridge, a flume, a wall or a boat.",
         ItemKind::Basket => "For berries. Go gently.",
         ItemKind::Umbrella => "Catches the wind, and takes whoever holds it along.",
         ItemKind::Ball => "Wanted on the green.",
@@ -265,6 +282,7 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
     let they = if whom == "them" { String::new() } else { format!("{whom} ") };
     let (sign, text) = match p.event {
         Event::Mended => (Some(Sign::Mend), format!("{} nailed a board up", by("Somebody"))),
+        Event::Planked => (Some(Sign::Mend), format!("{} nailed a board on the boat", by("Somebody"))),
         Event::Broken => (Some(Sign::Break), format!("{} had a board off", by("Something"))),
         Event::Called => (Some(Sign::Person), format!("{} called round", by("Somebody"))),
         Event::TakenIn { kind } => {
@@ -287,6 +305,7 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
                 Deed::Helped => (Sign::Good, format!("You did {whom} a good turn")),
                 Deed::Flew => (Sign::Good, format!("{they}saw you fly")),
                 Deed::Flopped => (Sign::Fall, format!("{they}saw you come down badly")),
+                Deed::Launched => (Sign::Good, format!("{they}put the boat back in the water")),
                 Deed::Soaked => (Sign::Good, format!("{they}had a soak")),
                 _ => (Sign::Person, format!("{they}was busy")),
             };

@@ -52,6 +52,8 @@ pub enum Event {
     Mended,
     /// A neighbour came to the door, and somebody was in (`calls.rs`).
     Called,
+    /// Another board on the bottom of their boat (`boats.rs`).
+    Planked,
     /// Taken in.
     TakenIn { kind: ItemKind },
     /// Something somebody did, or had done to them.

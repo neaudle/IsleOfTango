@@ -13,6 +13,7 @@ use tango_core::world::World;
 mod atlas;
 mod balance;
 mod berries;
+mod boats;
 mod bump;
 mod calls;
 mod canopy;

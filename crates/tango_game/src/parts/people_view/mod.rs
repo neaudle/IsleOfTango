@@ -311,6 +311,10 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Tr
             // Out over the back of the stones, and down behind them to the ground.
             let sway = (t * 1.1 - f * 2.2).sin() * 0.16 * f;
             hips * Vec3::new(sway, 0.12 - 2.6 * f * f, 1.0 - 0.45 * f)
+        } else if p.doing == Doing::Boating {
+            // Off the back of the seat and along the floor.
+            let sway = (t * 1.1 - f * 2.2).sin() * 0.2 * f;
+            hips * Vec3::new(sway, -0.9 + 0.8 * f, 0.7)
         } else {
             away
         };
@@ -341,6 +345,9 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Tr
         let ahead = torso * Vec3::new(sf * 0.5, 0.0, -1.0);
         let (want, grip) = if low {
             (want + Vec3::Y * 0.02 * h, Grip::flat(Vec3::NEG_Y, Vec3::new(ahead.x, 0.0, ahead.z).normalize_or(Vec3::NEG_Z)))
+        } else if p.doing == Doing::Boating && !(s > 0 && p.wave > 0.0) {
+            // Over the handle from above, and round it.
+            (want, Grip::new(torso * Vec3::new(0.0, -1.0, -0.4), 1.2))
         } else {
             (want, Grip::new(torso * Vec3::NEG_Z, if p.carrying.is_some() { 0.3 } else { 0.0 }))
         };
@@ -599,7 +606,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
         // Heels up behind at a run.
         let heel = (v * 1.6 * PI).sin().max(0.0) * run * walk;
         // Braced to push: one foot planted well back, until the thing moves and they step after it.
-        let brace = if matches!(p.doing, Doing::Pushing(_) | Doing::Hooked) { sf * 0.11 * h * (1.0 - walk) } else { 0.0 };
+        let brace = if matches!(p.doing, Doing::Pushing(_) | Doing::Hooked | Doing::Boating) { sf * 0.11 * h * (1.0 - walk) } else { 0.0 };
         // The leg with nothing on it goes out a little in front, picked up on the way.
         let idle = (-sf * slouch).clamp(0.0, 1.0);
         let narrow = 1.0 - 0.45 * run;
@@ -700,7 +707,11 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             grip.curl = 0.6;
             manner = GRASP;
             at + Vec3::new(sf * (half + 0.02), 0.0, 0.0)
-        } else if let Some(at) = p.reach {
+        } else if let (Some(at), Some(Act::Paint), true) = (p.reach, p.act(), s > 0) {
+            grip.curl = 1.1;
+            manner = GRASP;
+            local(at)
+        } else if let Some(at) = p.reach.filter(|_| p.act() != Some(Act::Paint)) {
             grip.curl = 0.35;
             manner = GRASP;
             local(at) + Vec3::new(sf * 0.1, 0.02, 0.0)

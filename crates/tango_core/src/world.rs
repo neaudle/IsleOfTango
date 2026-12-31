@@ -350,6 +350,8 @@ pub enum Look {
     Span,
     /// What holds a bridge up, and its rails.
     Trestle,
+    /// A boat ashore, `tint` being which. It is not there while it is out (`World::afloat`).
+    Hull,
 }
 
 /// One board on a signpost.
@@ -493,6 +495,8 @@ pub struct World {
     /// Which of a bridge's missing planks have been put back, a bit to each
     /// in the order of their `tint` (see `works`).
     laid: Arc<AtomicU32>,
+    /// Which boats are off their places on the shore, a bit to each (see `boats`).
+    afloat: Arc<AtomicU32>,
     /// How high the sea stands (see `tide`): never above 0.
     tide: Arc<AtomicU32>,
     /// Where wheels and feet have pressed the ground.
@@ -541,6 +545,7 @@ impl World {
             risen: Arc::default(),
             tide: Arc::default(),
             laid: Arc::default(),
+            afloat: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
         };
@@ -610,6 +615,7 @@ impl World {
             risen: Arc::default(),
             tide: Arc::default(),
             laid: Arc::default(),
+            afloat: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
         }
@@ -623,6 +629,7 @@ impl World {
             marks: Arc::default(),
             tide: Arc::default(),
             laid: Arc::default(),
+            afloat: Arc::default(),
             risen: Arc::default(),
             ..self.clone()
         }
@@ -768,14 +775,21 @@ impl World {
         self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize]).filter(|o| !o.hollow() && self.there(o))
     }
 
-    /// Whether it is there at all: a missing plank is not until it is laid.
+    /// Whether it is there at all: a missing plank is not until it is laid, nor a boat that is out.
     fn there(&self, o: &Obstacle) -> bool {
+        if o.look == Look::Hull {
+            return self.afloat.load(Ordering::Relaxed) >> o.tint & 1 == 0;
+        }
         o.look != Look::Span || o.tint == 0 || self.laid.load(Ordering::Relaxed) >> (o.tint - 1) & 1 == 1
     }
 
     /// Whoever keeps the boards says which places have one.
     pub(crate) fn set_laid(&self, places: u32) {
         self.laid.store(places, Ordering::Relaxed);
+    }
+
+    pub(crate) fn set_afloat(&self, boats: u32) {
+        self.afloat.store(boats, Ordering::Relaxed);
     }
 
     /// How many of the missing planks there are by now.

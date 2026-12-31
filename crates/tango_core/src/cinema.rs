@@ -91,6 +91,8 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 // Will anybody come to the door?
                 Act::Knock => 0.8,
                 Act::Call => 0.7,
+                Act::Paint => 0.74,
+                Act::Crew => 0.8,
                 // Steam against a low sun, and then by lamplight.
                 Act::Soak => 0.56 + 0.18 * (1.0 - (sun_height(game.minute_of_day()) - 0.02).abs() / 0.3).clamp(0.0, 1.0),
                 // Waiting is best watched as the sun goes down.
@@ -139,6 +141,11 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             scene = Scene::Pair;
             with = machine;
             0.92
+        }
+        // The boat goes with them, and is the size of the picture.
+        Doing::Boating => {
+            scene = if game.boats.of(i).is_some_and(|b| b.pace.abs() > 0.3) { Scene::Travel } else { Scene::Still };
+            0.95
         }
         Doing::Pause(_) => 0.45,
         Doing::Reeling(_) => 0.97,
@@ -219,7 +226,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         scene,
         at,
         vel: match &p.body {
-            Some(b) if p.doing == Doing::Riding => b.pace(),
+            Some(b) if matches!(p.doing, Doing::Riding | Doing::Boating) => b.pace(),
             _ if scene == Scene::Travel => p.forward() * p.speed,
             _ => Vec3::ZERO,
         },
@@ -230,6 +237,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) | Doing::Fumbling(_) | Doing::Chasing => h * 1.9,
             // The machine as well.
             Doing::Riding => h * 1.35,
+            Doing::Boating => h * 1.8,
             // The whole of the rod.
             Doing::At(Act::Fish) | Doing::Hooked => h * 1.6,
             // Whoever is next to them, and what they have their feet in.

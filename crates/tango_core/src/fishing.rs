@@ -192,7 +192,10 @@ impl Resident {
         let long = 1.45 * h;
         let ahead = Vec3::new(now.heading.sin(), 0.0, -now.heading.cos());
         let right = Vec3::new(-ahead.z, 0.0, ahead.x);
-        if rod.stage == Stage::Slung || self.body.is_some() {
+        // Sat in a boat they have it as high over the seat as they would stood behind it.
+        let sat = self.body.filter(|_| self.doing == Doing::Boating);
+        let foot = sat.map_or(now.pos, |b| b.pelvis() - Vec3::Y * 0.3 * h);
+        if rod.stage == Stage::Slung || self.body.is_some() && sat.is_none() {
             // Down beside the left hip and up past the right ear.
             let (back, up) = match &self.body {
                 Some(b) => (-b.front, (b.chest() - b.pelvis()).normalize_or(Vec3::Y)),
@@ -219,7 +222,7 @@ impl Resident {
         };
         let way = ahead * raised.cos() + Vec3::Y * raised.sin();
         // Tucked in at the waist, and out in front to lean against a pull.
-        let fist = now.pos + (Vec3::Y * (0.5 + 0.06 * rod.bend) + ahead * (0.17 + 0.05 * rod.bend) + right * 0.06) * h;
+        let fist = foot + (Vec3::Y * (0.5 + 0.06 * rod.bend) + ahead * (0.17 + 0.05 * rod.bend) + right * 0.06) * h;
         let butt = fist - way * 0.16 * h;
         let tip = butt + way * long;
         let pull = (rod.end - tip).normalize_or(ahead);
@@ -260,6 +263,10 @@ impl Game {
     }
 
     /// Whether this one is still in the sea.
+    pub fn is_uncaught(it: &Item) -> bool {
+        Self::uncaught(it)
+    }
+
     pub(crate) fn uncaught(it: &Item) -> bool {
         it.kind == ItemKind::Fish && it.carried && it.pos == ADRIFT
     }
@@ -312,8 +319,11 @@ impl Game {
 
     fn step_rod(&mut self, who: usize, rod: &mut Rod) {
         let p = &self.people[who];
-        let fishing = matches!(p.doing, Doing::At(Act::Fish) | Doing::Hooked);
-        if !fishing || p.body.is_some() {
+        let boating = p.doing == Doing::Boating;
+        let fishing = matches!(p.doing, Doing::At(Act::Fish) | Doing::Hooked) && p.body.is_none();
+        // In a boat they stay sat where they are, whatever is on the line.
+        let turn_to = |p: &mut Resident, to: Doing| p.doing = if boating { Doing::Boating } else { to };
+        if !fishing && !boating {
             // Knocked down or called away: whatever was on it is gone. A fish
             // already in the air comes down where it is.
             if let Some(i) = rod.item.take() {
@@ -369,7 +379,7 @@ impl Game {
                     rod.tired = 0.0;
                     rod.vel = Vec2::ZERO;
                     rod.turn(Stage::Playing);
-                    self.people[who].doing = Doing::Hooked;
+                    turn_to(&mut self.people[who], Doing::Hooked);
                 }
             }
             Stage::Playing => self.play(who, rod),
@@ -385,7 +395,7 @@ impl Game {
                 let nth = self.supper.lying(p.house) as f32;
                 let bank = p.pos + right * (0.75 + 0.34 * nth) - p.forward() * 0.1;
                 let lies = Item::on_ground(ItemKind::Fish, &self.world, bank.x, bank.z, p.heading + 0.3);
-                let to = lies.pos + lies.rot * Vec3::Y * (half.y - lies.half.y);
+                let to = if boating { p.pos + p.forward() * 0.5 } else { lies.pos + lies.rot * Vec3::Y * (half.y - lies.half.y) };
                 let slap = (rod.t * 17.0).sin() * (1.0 - k);
                 // Hung by the lip on the way, and flat at the end of it.
                 let hung = Quat::from_rotation_y(-p.heading) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_y(slap * 0.6);
@@ -394,6 +404,14 @@ impl Game {
                 it.pos = rod.end.lerp(to, ease) + Vec3::Y * 1.3 * 4.0 * k * (1.0 - k);
                 it.rot = hung.slerp(lies.rot, (k * 2.0 - 1.0).max(0.0));
                 rod.bend = 0.45 * (1.0 - k);
+                if k >= 1.0 && boating {
+                    (rod.item, rod.bend) = (None, 0.0);
+                    rod.turn(Stage::Slung);
+                    if !self.boat_takes(who, i) {
+                        self.eaten(i);
+                    }
+                    return;
+                }
                 if k >= 1.0 {
                     it.stand(to, lies.rot);
                     it.carried = false;
@@ -401,7 +419,7 @@ impl Game {
                     rod.turn(Stage::Slung);
                     let house = p.house;
                     self.supper.ashore(i, house, self.clock);
-                    self.people[who].doing = Doing::At(Act::Fish);
+                    turn_to(&mut self.people[who], Doing::At(Act::Fish));
                 }
             }
             Stage::Lost => {
@@ -409,7 +427,7 @@ impl Game {
                 rod.end.y = water(&self.world, rod.end.xz());
                 if rod.t > SLACK {
                     rod.turn(Stage::Slung);
-                    self.people[who].doing = Doing::At(Act::Fish);
+                    turn_to(&mut self.people[who], Doing::At(Act::Fish));
                 }
             }
         }

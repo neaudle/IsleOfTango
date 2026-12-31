@@ -10,7 +10,7 @@ use super::*;
 use glam::Vec2;
 
 /// Side by side on the ground: the first, which way they lie, and their tags.
-const LYING: [(Vec2, f32, &[&str]); 7] = [
+const LYING: [(Vec2, f32, &[&str]); 8] = [
     (Vec2::new(2603.6, 2371.4), 0.3, &["board-a", "board-b", "board-c", "board-d", "board-e"]),
     (Vec2::new(2637.1, 2527.0), 0.1, &["board-f", "board-g", "board-h"]),
     (Vec2::new(2907.0, 2556.4), -0.25, &["board-i", "board-j", "board-k"]),
@@ -18,6 +18,8 @@ const LYING: [(Vec2, f32, &[&str]); 7] = [
     (Vec2::new(3097.6, 2934.0), 0.15, &["board-o", "board-p", "board-q"]),
     (Vec2::new(3082.0, 2862.0), -0.3, &["board-r", "board-s", "board-t"]),
     (Vec2::new(3009.5, 2661.0), 0.5, &["board-u", "board-v", "board-w"]),
+    // One for Eskil's boat, which wants three (`boats.rs`).
+    (Vec2::new(2656.6, 2521.0), 0.9, &["board-x"]),
 ];
 
 pub(super) fn things(world: &World) -> Vec<Item> {

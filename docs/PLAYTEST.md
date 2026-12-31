@@ -16,6 +16,7 @@ cargo run -p tango_core --example reopen -- old-island.save
 cargo run --release -p tango_core --example boards -- 1
 cargo run --release -p tango_core --example crowd -- 15.4 2
 cargo run --release -p tango_core --example angling -- 7 18
+cargo run --release -p tango_core --example boatlog -- 620 12 go
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example gust -- 9
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
@@ -48,6 +49,8 @@ be home soon after midnight. Run it after changing when people go or how they bi
 `berries HOURS FROM` prints who goes picking where and what they bring home. In dry weather up to four households are out
 at once, for two to four hours. In rain they shelter and may come home with nothing. `berries drive` takes a full basket down four roads
 at different speeds: at a crawl nearly all of it should get there, and flat out a good part should not.
+`boatlog SECONDS HOUR` prints what goes on round Eskil's boat, a line whenever it changes. With `go` after that the boat is
+mended to begin with, and a whole trip takes about nine minutes of play.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
 surface, and finds the steepest slope it climbs there. Run it before and after touching
 the rover. `feel bends` is how soon the nose comes round, how wide it runs, how fast it swaps
@@ -217,6 +220,10 @@ commands below are shown in individual code spans.
   `soak NAME` puts somebody beside it on their way in. `at 2714 2303.5 60`, `simmer`, `soak Hollis`, `watch Hollis` shows
   somebody getting in. The `simmer` report has who is there, who has been and who has heard of it. Two `keys T 5` in a row
   get to the evening; one long hold can run past the time a tool allows.
+- `boat [BOARDS [PAINT]]` puts that many boards (0 to 3) and that much paint (0 to 1) on Eskil's boat. `boat go` mends it and
+  sends Eskil out in it. After `weather fair` and `boat go`, observe for about 13 s at `MAX` and then `strip Eskil 18 4 50` is the rowing.
+  The `boats` report has where it is, what is on it, who has it and how far they have got. The boards are taken
+  from anywhere on the island, so do not trust board counts elsewhere afterwards.
 - `outside NAME` parks the rover in front of the house somebody lives in. `fish here 2` after it is a delivery.
 - `call NAME ON` has somebody knock for somebody who lives elsewhere, and gives them something to go about. They start from just
   short of the door. `call Milla Orla`, `strip Milla 12 3.5 115` is the knock; the angle is from the way they face, so a small one

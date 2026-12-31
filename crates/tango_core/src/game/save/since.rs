@@ -95,6 +95,7 @@ struct Saved {
     supper: Piece,
     berries: Piece,
     simmer: Piece,
+    boats: Piece,
     leaps: Piece,
     pasts: Piece,
 }
@@ -199,6 +200,10 @@ pub(super) fn carry_over(body: &str) -> Result<Game, String> {
         siding.bind(&game.world, &game.people);
         game.siding = siding;
     }
+    if let Some(boats) = saved.boats.read() {
+        let world = game.world.clone();
+        game.boats.follow(boats, &world, &moves);
+    }
     // Then what is lying about, and what is on the machines goes up with them.
     let rover = saved.rover.read::<Stood>().and_then(|s| Some((s.pos, stood(&game.world, &s, game.rover.spec.clone())?)));
     let trailer = saved.trailer.read::<Option<Pulled>>().flatten()
@@ -271,7 +276,7 @@ impl Game {
         }
         let mut it = Item::at(was.kind, was.pos, was.rot);
         (it.tag, it.half, it.mass, it.favour) = (fresh.tag.clone(), was.half, was.mass, was.favour);
-        let up = self.siding.has(i) || self.works.iter().any(|w| w.wants == was.kind && w.places.iter().any(|p| p.at.distance(was.pos) < 0.01));
+        let up = self.siding.has(i) || self.boats.has(i) || self.works.iter().any(|w| w.wants == was.kind && w.places.iter().any(|p| p.at.distance(was.pos) < 0.01));
         if was.fitted {
             (it.fitted, it.carried) = (true, true);
         } else if was.carried && (was.pos == ADRIFT || up) {

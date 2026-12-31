@@ -48,6 +48,8 @@ pub enum Deed {
     Flopped,
     /// Had their feet in hot water (see `simmer`).
     Soaked,
+    /// Put their boat back in the water (see `boats`).
+    Launched,
 }
 
 impl Deed {
@@ -250,7 +252,22 @@ fn of(p: &Resident) -> Option<Deed> {
             Stage::Lost => Some(Deed::Lost),
             _ => None,
         },
+        Doing::Boating => match p.rod?.stage {
+            Stage::Landing => Some(Deed::Caught),
+            Stage::Lost => Some(Deed::Lost),
+            _ => None,
+        },
         _ => None,
+    }
+}
+
+/// Somebody has done a thing that can be seen from all along the shore.
+pub(crate) fn told(people: &mut [Resident], world: &World, who: usize, deed: Deed, at: Vec3, clock: f64) {
+    let news = News { who, deed, at, when: clock };
+    for (i, p) in people.iter_mut().enumerate() {
+        if i == who || p.outdoors() && p.pos.distance(at) < 4.0 * SIGHT && !hidden(world, p.face_at(), at + Vec3::Y * 1.5) {
+            p.news.learn(news);
+        }
     }
 }
 

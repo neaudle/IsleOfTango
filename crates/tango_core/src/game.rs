@@ -90,6 +90,9 @@ pub struct Game<W = Arc<World>> {
     /// Who is on the way to a neighbour's, or at the door.
     #[serde(default)]
     pub calls: crate::calls::Calls,
+    /// Whose boats there are, and where they have got to.
+    #[serde(default)]
+    pub boats: crate::boats::Boats,
     /// What has happened to everybody and at every house.
     #[serde(default)]
     pub pasts: crate::pasts::Pasts,
@@ -141,6 +144,7 @@ impl Game {
             berries: Default::default(),
             simmer: crate::simmer::Simmer::new(&world),
             calls: Default::default(),
+            boats: crate::boats::Boats::new(&world),
             pasts: Default::default(),
             people,
             over: 0.0,
@@ -171,6 +175,7 @@ impl Game {
     /// Everybody already where this hour would have drawn them, for an island
     /// just opened or the clock put to some other time.
     pub fn gather(&mut self) {
+        self.beach_boats();
         self.see_lamps();
         self.kickabouts.call(&mut self.people, &self.lamplight, self.clock);
         people::settle(&mut self.people, &self.world);

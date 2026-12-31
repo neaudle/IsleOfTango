@@ -33,6 +33,7 @@ pub mod news;
 mod notice;
 mod pace;
 mod room;
+mod row;
 mod soak;
 pub(crate) mod thanks;
 pub(crate) mod trailer;
@@ -47,6 +48,8 @@ pub use company::Talk;
 pub use help::{BOGGED, PUSH, PUSH_RANGE};
 pub use pace::Bearing;
 pub(crate) use way::{fits as has_room, footway};
+pub use row::BRUSH;
+pub(crate) use row::Thwart;
 
 /// What somebody does with their hands at a place.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -71,6 +74,9 @@ pub enum Act {
     Call,
     /// Sat round the hot bath with their feet in (see `soak`).
     Soak,
+    /// At the bottom of an upturned boat with a brush, and about to take one out (see `boats`).
+    Paint,
+    Crew,
 }
 
 /// A place to stand, which way to face there and what to do.
@@ -135,6 +141,8 @@ pub enum Doing {
     Riding,
     /// Something is on the end of their line, or was until just now (see `fishing`).
     Hooked,
+    /// In a boat, or with their hands on one that is going somewhere (see `row`).
+    Boating,
     /// Something of theirs is on the rover: seconds of showing it where that goes.
     Showing(f32),
 }
@@ -537,6 +545,10 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             }
             continue;
         }
+        if p.doing == Doing::Boating {
+            // Where they are is up to the boat.
+            continue;
+        }
         if balance::loose(p) && p.ride.is_some() {
             // Run into on the way over to it. It goes without them.
             (p.ride, p.target, p.stuck) = (None, None, 0.0);
@@ -598,7 +610,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         // A child's ordinary way of getting about is half a skip.
         p.hurry = if p.young { 1.4 } else { 1.0 };
         let crouch = match p.doing {
-            Doing::Indoors | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => 0.0,
+            Doing::Indoors | Doing::Boating | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => 0.0,
             Doing::Cheering(t) if p.game.is_none() => {
                 applause::step(p, face, t, dt);
                 0.0
@@ -658,7 +670,11 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                     if p.doing == Doing::At(Act::Fish) && p.talk.is_none() {
                         p.gaze = p.gaze.or(p.rod.filter(|r| r.stage != crate::fishing::Stage::Slung).map(|r| r.end));
                     }
-                    applause::attend(p, face)
+                    if p.act() == Some(Act::Paint) && p.talk.is_none_or(|t| t.passing()) {
+                        row::paint(p, a.clock)
+                    } else {
+                        applause::attend(p, face)
+                    }
                 }
             }
             Doing::Answering(t) => {

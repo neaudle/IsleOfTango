@@ -87,6 +87,7 @@ fn frame(g: &Game) -> Game<Terrain> {
         berries: g.berries.clone(),
         simmer: g.simmer.clone(),
         calls: g.calls.clone(),
+        boats: g.boats.clone(),
         pasts: g.pasts.clone(),
         weather: g.weather,
         sky: g.sky,
@@ -179,6 +180,7 @@ fn unchanged(body: &str) -> Option<Game> {
         play.pitch.ball = original.pitch.ball;
     }
     game.siding.bind(world, &people);
+    game.boats.bind(world);
     game.supper.see(world, &people);
     if encode_body(&frame(&game), &addresses).ok()? != body {
         return None;
@@ -187,5 +189,6 @@ fn unchanged(body: &str) -> Option<Game> {
     // The parts are what is saved. What they come to is up to this build.
     game.rover.spec = RoverSpec::with(crate::rover::parts::fitted(&game.items).map(|(_, kind)| kind));
     game.see_what_is_laid();
+    game.see_what_is_afloat();
     Some(game)
 }
