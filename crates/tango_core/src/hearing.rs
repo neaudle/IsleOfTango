@@ -3,7 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What can be heard of a rover, and from where. It is a quiet thing: the
-//! motor when it is working, the tyres when it is rolling.
+//! motor when it is working, the tyres when it is rolling. Unless it has
+//! pulsejets on, and they are lit.
 
 use crate::rover::Rover;
 use crate::world::{Look, World};
@@ -14,7 +15,8 @@ pub fn rolls(rover: &Rover) -> f32 {
     let pace = rover.vel.length();
     // A big spring clicks as it is wound and whirrs as it runs down.
     let spring = if rover.whirrs() { 6.0 } else { 0.0 };
-    if pace < 0.3 && rover.throttle.abs() < 0.1 { 0.0 } else { 0.2 + 0.7 * pace + 2.0 * rover.throttle.abs() + spring }
+    let jets = 60.0 * rover.alight();
+    jets + if pace < 0.3 && rover.throttle.abs() < 0.1 { 0.0 } else { 0.2 + 0.7 * pace + 2.0 * rover.throttle.abs() + spring }
 }
 
 /// Something solid, or the ground itself, between an eye or an ear and a rover.

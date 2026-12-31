@@ -17,7 +17,7 @@ use tango_core::people::news::Deed;
 use tango_core::rover::Controls;
 use tango_core::trailer::Trailer;
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, jets: false };
 
 fn run(game: &mut Game, input: Controls, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {
@@ -117,7 +117,7 @@ fn thrown_about_they_come_off_and_remember_it() {
     let mut off = false;
     for n in 0..360 {
         let steer = if n / 35 % 2 == 0 { 1.0 } else { -1.0 };
-        run(&mut game, Controls { throttle: 1.0, steer, handbrake: n % 35 < 8 }, 1.0 / 60.0);
+        run(&mut game, Controls { throttle: 1.0, steer, handbrake: n % 35 < 8, jets: false }, 1.0 / 60.0);
         off |= matches!(game.people[who].doing, Doing::Sprawled(_));
     }
     assert!(off, "{:?} {:?}", game.people[who].doing, game.people[who].lift());

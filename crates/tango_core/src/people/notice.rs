@@ -77,7 +77,10 @@ pub(super) fn senses(p: &Resident, world: &World, rover: &Rover) -> bool {
     let far = to.length();
     // A child is never still long enough to have a back to creep up on.
     let facing = || p.young || dir(p.heading).dot(to) > EDGE * far;
-    p.level_with(rover) && far < SIGHT && (far < hearing::rolls(rover) || (facing() && !hearing::hidden(world, p.face_at(), rover.pos + Vec3::Y * 0.3)))
+    // A noise comes up a bank and round a corner. A look does neither.
+    let level = p.level_with(rover);
+    let heard = far < hearing::rolls(rover) && (level || rover.alight() > 0.0);
+    heard || level && far < SIGHT && facing() && !hearing::hidden(world, p.face_at(), rover.pos + Vec3::Y * 0.3)
 }
 
 /// Keep up with whether they know the player's rover is there.

@@ -269,6 +269,7 @@ pub fn hands(
                 throttle: on.axis(Act::Ahead, Act::Back),
                 steer: (on.axis(Act::Right, Act::Left) + pad.steer()).clamp(-1.0, 1.0),
                 handbrake: on.down(Act::Handbrake),
+                jets: on.down(Act::Jets),
             };
             glance(play, turn, scroll, dt);
             if on.tapped(Act::Lamps) {

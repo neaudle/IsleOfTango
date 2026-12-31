@@ -82,6 +82,7 @@ in the same way as the ring. The sticks, the wheel and the menu's own keys stay 
 |---|---|---|
 | Drive | W A S D or arrows | RT and LT, left stick |
 | Handbrake | Space | A |
+| Pulsejets, once you have found them | Hold Shift | Hold left stick click |
 | Look round, zoom | Mouse, wheel | Right stick |
 | Look closer at somebody, something or a house | Hold right click or I | Hold LB |
 | Chompy fetches, sets down or fits a part | Left click | X or RB |
@@ -127,6 +128,10 @@ To pack one for later instead, look down at the rack or the trailer and click.
 
 One of them, by the run up to the heap of earth near the Jetty, has a big key in it. With that on, back up and watch
 the key. It stays wound for as long as you like, and the lever holds it while you get your foot down.
+
+Another is a long way west, where the Hook Road gives out: a pair of pulsejets, one for each side. Hold Shift (left stick click)
+and they push, on the ground, up banks the tyres cannot hold and in the air. The pipes redden as they heat. When they cough, let go:
+if they get too hot they go out until they have cooled. Driving on cools them faster than standing. Mind who is behind you.
 
 An empty trailer stands in the depot yard. Back up to its bar and it is on, and
 H (B) lets it go or takes hold of it again. Its four wheels are driven off the rover's pedal and

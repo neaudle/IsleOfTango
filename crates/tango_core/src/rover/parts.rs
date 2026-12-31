@@ -34,7 +34,7 @@ impl ItemKind {
             ItemKind::RoadTyres | ItemKind::BushTyres => Slot::Tyres,
             ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => Slot::Motor,
             ItemKind::StockSprings | ItemKind::LongSprings => Slot::Springs,
-            ItemKind::StepBoards | ItemKind::Floats => Slot::Sides,
+            ItemKind::StepBoards | ItemKind::Floats | ItemKind::PulseJets => Slot::Sides,
             ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => Slot::Hat,
             _ => return None,
         })
@@ -97,6 +97,12 @@ impl ItemKind {
                 spec.outrigger = 0.425;
                 spec.top -= 1.5;
                 spec.mass += 3.4;
+            }
+            // They push on the rover and not the road (`jets`). Wide, and in
+            // the way of the floats.
+            ItemKind::PulseJets => {
+                spec.jets = 185.0;
+                spec.mass += 4.6;
             }
             _ => {}
         }

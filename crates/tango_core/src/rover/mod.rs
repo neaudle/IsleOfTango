@@ -14,6 +14,7 @@
 mod body;
 mod clockwork;
 mod drive;
+pub mod jets;
 pub mod parts;
 mod rest;
 
@@ -79,6 +80,9 @@ pub struct RoverSpec {
     /// other motor.
     #[serde(default, skip_serializing_if = "is_none")]
     pub winds: f32,
+    /// What a pair of pulsejets pushes with, N: 0 without them.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub jets: f32,
     /// All four brakes together, N.
     pub brakes: f32,
     /// What its tyres hold next to ordinary ones, on paving and on anything
@@ -128,6 +132,7 @@ impl RoverSpec {
             front_share: 0.45,
             vectors: 8.0,
             winds: 0.0,
+            jets: 0.0,
             brakes: 260.0,
             grip: 1.0,
             loose: 1.0,
@@ -214,6 +219,8 @@ pub struct Controls {
     /// -1 full left .. 1 full right.
     pub steer: f32,
     pub handbrake: bool,
+    /// The fire in the pulsejets, if it has them.
+    pub jets: bool,
 }
 
 /// A sliding contact, in world space.
@@ -295,6 +302,14 @@ pub struct Rover {
     /// What there is in the spring of a wind-up motor, J.
     #[serde(default, skip_serializing_if = "is_none")]
     pub(crate) wound: f32,
+    /// How hot its pulsejets are, how much of a fire there is in them, and
+    /// whether they got too hot and went out (`jets.rs`).
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub(crate) heat: f32,
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub(crate) fire: f32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) choked: bool,
     /// What cargo and the arm are doing to the chassis this step: a force
     /// through the chassis origin, N, and a torque about it, N m.
     pub push: Vec3,
@@ -327,6 +342,9 @@ impl Rover {
             scraping: false,
             hauled: false,
             wound: 0.0,
+            heat: 0.0,
+            fire: 0.0,
+            choked: false,
             push: Vec3::ZERO,
             twist: Vec3::ZERO,
             rest: Default::default(),

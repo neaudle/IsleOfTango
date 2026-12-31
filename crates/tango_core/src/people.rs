@@ -582,7 +582,9 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         notice::listen(p, &a, dt);
         p.skip_covered(a.world);
         // A look, and then back to their own affairs, unless it has something for them.
-        let watching = near < 12.0 && level && (notice::fresh(p) || coming && p.noticed());
+        // Fire is another matter, for as long as there is any.
+        let blazing = near < 40.0 && a.rover.alight() > 0.0 && p.noticed();
+        let watching = blazing || near < 12.0 && level && (notice::fresh(p) || coming && p.noticed());
         let face = a.rover.pos + Vec3::Y * 0.15;
         p.gaze = watching.then_some(face);
         // Somebody on the ground is worth a turn of the head.

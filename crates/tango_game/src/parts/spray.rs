@@ -22,6 +22,8 @@ pub struct Spray {
     wash: f32,
     /// Chompy has his teeth in something.
     bitten: bool,
+    /// And whatever the pulsejets blow on.
+    blown: f32,
     seed: u32,
     launches: Vec<(Surface, Clod)>,
 }
@@ -59,6 +61,31 @@ impl Spray {
             self.dig(rover, first);
         }
         self.bite(game);
+        self.blow(game);
+    }
+
+    /// Dirt and water off the ground behind lit pulsejets, where they reach it.
+    fn blow(&mut self, game: &Game) {
+        let r = &game.rover;
+        self.blown += STEP * 260.0 * r.roars();
+        while self.blown >= 1.0 {
+            self.blown -= 1.0;
+            let (mouth, way) = r.mouths()[usize::from(self.random() < 0.5)];
+            let at = mouth + way * (0.25 + 2.0 * self.random());
+            let ground = game.world.ground(at.x, at.z);
+            let (top, surface) = ground.water.filter(|w| *w > ground.height).map_or((ground.height, ground.surface), |w| (w, Surface::Water));
+            if !(-0.05..0.5).contains(&(at.y - top)) || matches!(surface, Surface::Asphalt | Surface::Rock | Surface::Deck) {
+                continue;
+            }
+            let side = way.cross(Vec3::Y) * (self.random() * 2.0 - 1.0);
+            let clod = Clod {
+                pos: Vec3::new(at.x, top + 0.02, at.z) + side * 0.12,
+                velocity: way.with_y(0.0) * (4.0 + 6.0 * self.random()) + side * 1.6 + Vec3::Y * (0.8 + 2.4 * self.random()) + r.vel * 0.15,
+                size: 0.006 + 0.014 * self.random(),
+                age: -self.elapsed,
+            };
+            self.launches.push((surface, clod));
+        }
     }
 
     /// Bits fly where Chompy's jaws go into the ground, and where they come out.

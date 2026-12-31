@@ -20,6 +20,8 @@ pub(crate) mod coat;
 mod crane;
 #[path = "rover_view/fittings.rs"]
 pub mod fittings;
+#[path = "rover_view/jets.rs"]
+mod jets;
 #[path = "rover_view/trailer.rs"]
 mod trailer;
 
@@ -40,7 +42,7 @@ struct Bodywork;
 pub fn plugin(app: &mut App) {
     coat::plugin(app);
     app.add_systems(Startup, (build, trailer::build))
-        .add_systems(Update, ((refit, sync, body::sync).chain(), body::shine, trailer::sync).in_set(crate::Stage::Show));
+        .add_systems(Update, ((refit, sync, body::sync).chain(), body::shine, jets::burn, trailer::sync).in_set(crate::Stage::Show));
 }
 
 fn build(

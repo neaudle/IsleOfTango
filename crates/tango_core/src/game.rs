@@ -329,6 +329,7 @@ impl Game {
         self.meet_walls();
         self.step_canopy();
         self.lean_on_it();
+        self.blow_about();
         self.move_rover_and_cargo(input);
 
         // Residents see the result of the move.

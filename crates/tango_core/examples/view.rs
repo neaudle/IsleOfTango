@@ -140,7 +140,7 @@ fn stunt(name: &str, surface: Surface, moves: &[(f32, f32, bool, f32)]) {
     seen.trace = std::env::args().nth(1).as_deref() == Some("trace");
     for &(throttle, steer, handbrake, seconds) in moves {
         for _ in 0..(seconds / FRAME) as usize {
-            seen.frame(&mut game, Controls { throttle, steer, handbrake });
+            seen.frame(&mut game, Controls { throttle, steer, handbrake, jets: false });
         }
     }
     seen.row(name);

@@ -42,6 +42,7 @@ acts! {
     Left "STEER LEFT",
     Right "STEER RIGHT",
     Handbrake "HANDBRAKE",
+    Jets "PULSEJETS",
     Chompy "CHOMPY FETCHES OR HAULS",
     Closer "LOOK CLOSER",
     Lamps "HEADLAMPS",
@@ -162,7 +163,7 @@ impl Act {
         use Act::*;
         match self {
             Ahead | Back | Left | Right if device == KEYS => WHEEL | FREE | MAP,
-            Ahead | Back | Left | Right | Handbrake | Chompy | Lamps | Hitch | Tow => WHEEL,
+            Ahead | Back | Left | Right | Handbrake | Jets | Chompy | Lamps | Hitch | Tow => WHEEL,
             Closer => WHEEL | FREE,
             Time | Watch | Seat | Fly => OUT,
             Chart | Corner => OUT | MAP,
@@ -185,6 +186,7 @@ impl Act {
             Act::Left => [keys(KeyA, ArrowLeft), none],
             Act::Right => [keys(KeyD, ArrowRight), none],
             Act::Handbrake => [key(Space), pad(Btn::A)],
+            Act::Jets => [keys(ShiftLeft, ShiftRight), pad(Btn::L3)],
             Act::Chompy => [[Some(Press::Mouse(MouseButton::Left)), None], [Some(Press::Pad(Btn::X)), Some(Press::Pad(Btn::Rb))]],
             Act::Closer => [look, pad(Btn::Lb)],
             Act::Lamps => [key(KeyF), pad(Btn::Up)],
