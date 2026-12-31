@@ -214,7 +214,7 @@ impl Menu {
                     row.aside = match k.clock {
                         _ if k.name == self.name => "YOU ARE HERE".into(),
                         Some(clock) => day(clock),
-                        None => "OTHER VERSION".into(),
+                        None => "WILL NOT OPEN".into(),
                     };
                     rows.push(row);
                 }

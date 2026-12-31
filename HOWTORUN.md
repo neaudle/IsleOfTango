@@ -39,14 +39,17 @@ Those three are for new islands only.
 Menu islands keep the last distinct checkpoint beside the current one as
 `NAME.save.previous`. If the current save is missing, empty or fails a checksum,
 the game tries that checkpoint and tells you when it opens an earlier save.
-Progress since that checkpoint is lost. Deleting an island removes both files.
+Progress since that checkpoint is lost. Deleting an island removes all its files.
 Explicit `--save` paths still keep just one checkpoint.
 
 Only one running game can write each island. Leave its empty `.lock` file
 beside it. The system releases the lock when the game exits or crashes.
 
-Saves are for the same game build. The menu lists one it cannot open as `OTHER VERSION`
-and leaves it alone. An existing island opens paused.
+Islands go on when the game changes. The first time a different build opens one, the rover is
+standing still where you left it and people have dropped what they were doing. Your cargo, parts, repairs and map, and what people
+know and remember, are kept as far as the new game still has them. The file as it was is kept as
+`NAME.save.before`; rename it to `NAME.save` to go back. The menu lists a file it cannot read as
+`WILL NOT OPEN` and leaves it alone. An existing island opens paused.
 Press Escape or Menu to continue. A moving rover keeps its momentum,
 so you can hold the brake as you resume.
 All four views resume where you left them, including the angle of the

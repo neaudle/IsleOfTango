@@ -86,6 +86,7 @@ pub struct News {
 #[derive(Clone, Debug, Default)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Known {
+    #[serde(deserialize_with = "crate::game::save::since::legible")]
     all: Vec<News>,
     /// What they are in the middle of, so that it is only news once.
     now: Option<Deed>,
@@ -111,6 +112,12 @@ const MOST: usize = 10;
 impl Known {
     pub fn iter(&self) -> impl Iterator<Item = &News> {
         self.all.iter()
+    }
+
+    /// To the people there are since the game changed. Nobody talks of somebody who is not here.
+    pub(crate) fn follow(&mut self, to: &crate::game::save::since::Moves) {
+        self.all = self.all.iter().filter_map(|n| Some(News { who: to.person(n.who)?, ..*n })).collect();
+        self.now = None;
     }
 
     fn has(&self, n: &News) -> bool {

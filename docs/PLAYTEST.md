@@ -12,6 +12,7 @@ cargo run -p tango_core --example day -- Pell
 cargo run -p tango_core --example airtime -- 3
 cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example lapse -- 8
+cargo run -p tango_core --example reopen -- old-island.save
 cargo run --release -p tango_core --example boards -- 1
 cargo run --release -p tango_core --example crowd -- 15.4 2
 cargo run --release -p tango_core --example angling -- 7 18
@@ -36,6 +37,8 @@ several places. Run it before and after adding anything to the simulation.
 `lapse HOURS` runs the island on with the rover parked, and prints how long the island hours
 take and a fingerprint of how it all ended. A change meant only to make things faster must
 leave the fingerprint as it was.
+`reopen FILE...` opens saved islands, from any build, and prints what is left of each: the hour, the rover and its parts,
+the repairs and what people know. Keep a save from before a change to what is saved, and compare.
 `crowd FROM HOURS` prints how long people were inside one another and doing what, and how many were knocked off balance or
 down by it. A second or so in two hours is usual, with ten or fifteen stumbles and a few falls at most. Run it after changing how people
 walk, play or give way.

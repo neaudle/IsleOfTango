@@ -10,7 +10,7 @@ use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tango_core::chase::Chase;
-use tango_core::game::save::{CheckError, Checkpoint, checked_body, opens, resume};
+use tango_core::game::save::{CheckError, Checkpoint, checked_body, reopen};
 
 /// The last save did not reach the disk. The menu says so.
 pub static FAILED: AtomicBool = AtomicBool::new(false);
@@ -29,6 +29,9 @@ pub struct Session {
     /// Island time, for a list of islands to show without opening them.
     #[serde(default)]
     clock: f64,
+    /// The game has changed since it was put down, and nobody is where they were.
+    #[serde(skip)]
+    pub older: bool,
 }
 
 impl Session {
@@ -44,13 +47,25 @@ impl Session {
         (play, self.rig)
     }
 
-    fn legacy(game: &Game, mode: CamMode) -> Self {
+    fn fresh(game: &Game, mode: CamMode) -> Self {
         Self {
             mode, rig: Rig::behind(&game.rover), mount: default(), chase: Chase::behind(&game.rover), glance: 0.0,
             cinema: (mode == CamMode::Cinema).then(|| tango_core::cinema::Director::new(game)),
-            folded: false, clock: game.clock,
+            folded: false, clock: game.clock, older: false,
         }
     }
+}
+
+/// As much of the view as any version of it has.
+#[derive(serde::Deserialize)]
+struct Glimpse {
+    #[serde(default = "driving")]
+    mode: CamMode,
+    clock: f64,
+}
+
+fn driving() -> CamMode {
+    CamMode::Chase
 }
 
 pub fn open(path: &Path) -> Result<Option<(Game, Session)>, String> {
@@ -66,13 +81,22 @@ pub fn open(path: &Path) -> Result<Option<(Game, Session)>, String> {
         Err(e) => return Err(e.to_string()),
     };
     let (header, data) = file.split_once('\n').ok_or("missing session header")?;
-    let game = resume(data)?;
-    let session = match header {
-        "drive" => Session::legacy(&game, CamMode::Chase),
-        "mount" => Session::legacy(&game, CamMode::Mount),
-        "cinema" => Session::legacy(&game, CamMode::Cinema),
-        _ => view(header)?,
-    };
+    // The first saves had one word here.
+    let written = if matches!(header, "drive" | "mount" | "cinema") { header } else { checked_view(header)? };
+    let (game, exactly) = reopen(data)?;
+    let mut session = ron::from_str::<Session>(written).unwrap_or_else(|_| {
+        let mode = match written {
+            "mount" => CamMode::Mount,
+            "cinema" => CamMode::Cinema,
+            _ => ron::from_str::<Glimpse>(written).map_or(CamMode::Chase, |g| g.mode),
+        };
+        Session::fresh(&game, mode)
+    });
+    if !exactly {
+        // Whoever was in the picture is somewhere else, and may have another number.
+        session.cinema = (session.mode == CamMode::Cinema).then(|| tango_core::cinema::Director::new(&game));
+        session.older = true;
+    }
     Ok(Some((game, session)))
 }
 
@@ -86,13 +110,9 @@ fn checked_view(header: &str) -> Result<&str, String> {
     Ok(view)
 }
 
-fn view(header: &str) -> Result<Session, String> {
-    ron::from_str(checked_view(header)?).map_err(|e| e.to_string())
-}
-
-/// The island time of a save, from its first two lines, if this build opens it.
-pub fn peek(header: &str, island: &str) -> Option<f64> {
-    view(header).ok().filter(|_| opens(island)).map(|v| v.clock)
+/// The island time of a save, from its first line.
+pub fn peek(header: &str) -> Option<f64> {
+    ron::from_str::<Glimpse>(checked_view(header).ok()?).ok().map(|g| g.clock)
 }
 
 #[cfg(test)]
@@ -116,6 +136,7 @@ impl Save {
             cinema: play.cinema.clone(),
             folded: play.chart.folded,
             clock: play.game.clock,
+            older: false,
         };
         Ok(Self { island: Checkpoint::capture(&play.game)?, session })
     }
@@ -143,9 +164,15 @@ pub fn previous(path: &Path) -> std::path::PathBuf {
     path.with_added_extension("previous")
 }
 
+/// An island as it was before this build took it over, in case it made a poor job of it.
+/// To go back to it, rename it over the save.
+pub fn before(path: &Path) -> std::path::PathBuf {
+    path.with_added_extension("before")
+}
+
 // Check the two envelopes without rebuilding terrain on every autosave.
-// Only definite damage qualifies. Another version or an intact snapshot
-// whose content no longer binds must be left alone.
+// Only definite damage qualifies. A file that is something else altogether
+// must be left alone.
 pub fn damaged(bytes: &[u8]) -> bool {
     let mut lines = bytes.splitn(2, |&b| b == b'\n');
     let header = lines.next().unwrap();
@@ -156,7 +183,7 @@ pub fn damaged(bytes: &[u8]) -> bool {
         return false;
     }
     match checked_body(island) {
-        Err(CheckError::OtherVersion) => false,
+        Err(CheckError::Foreign) => false,
         Err(CheckError::Incomplete | CheckError::Damaged) => true,
         Ok(_) => !std::str::from_utf8(header).is_ok_and(|line| checked_view(line).is_ok()),
     }

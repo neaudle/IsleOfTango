@@ -14,6 +14,7 @@ use crate::cargo::{ADRIFT, ItemKind};
 use crate::errand::{Errand, Errands, idle};
 use crate::fishing::{Mark, PATIENCE, Rod, biting};
 use crate::game::Game;
+use crate::game::save::since::Moves;
 use crate::homes;
 use crate::people::{Act, Doing, Put, Resident};
 use crate::world::World;
@@ -125,19 +126,9 @@ impl Supper {
         self.kitchens = kitchens.into();
     }
 
-    /// Every house that anything here goes by, for the save to keep the address of.
-    pub(crate) fn homes(&self) -> impl Iterator<Item = usize> {
-        self.out.iter().map(|o| o.house).chain(self.went.iter().map(|w| w.0)).chain(self.caught.iter().filter_map(|c| c.house))
-    }
-
-    /// Houses have other numbers than when this was saved.
-    pub(crate) fn rehouse(&mut self, house: impl Fn(usize) -> Result<usize, &'static str>) -> Result<(), String> {
-        let out = self.out.iter_mut().map(|o| &mut o.house);
-        let went = self.went.iter_mut().map(|w| &mut w.0);
-        for h in out.chain(went).chain(self.caught.iter_mut().filter_map(|c| c.house.as_mut())) {
-            *h = house(*h)?;
-        }
-        Ok(())
+    /// What lasts of how it was before the game changed.
+    pub(crate) fn follow(&mut self, was: Supper, to: &Moves) {
+        self.went = was.went.into_iter().filter_map(|(house, when)| Some((to.house(house)?, when))).collect();
     }
 
     pub(crate) fn of(&self, house: usize) -> Option<usize> {

@@ -4,6 +4,9 @@
 
 //! Island snapshots. Terrain is generated once from the seed. Only
 //! mutable terrain and simulation state travel with the player.
+//!
+//! An island opens whatever has changed in the game since. The same game goes on from the very
+//! step it was at (`unchanged`). Any other takes over what lasts (`since`).
 use super::*;
 use crate::people::{brolly::Umbrellas, kickabout::Kickabouts};
 use serde::{Deserialize, Serialize};
@@ -30,10 +33,12 @@ type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
 #[derive(Deserialize)]
 struct In(#[serde(with = "Game")] Game);
 
-/// Goes up whenever what is saved changes, and older islands stop opening.
+/// Every island begins with this. The number after it was a version once, and means nothing now.
+const FIRST: &str = "Tango island";
 const HEADER: &str = "Tango island 37\n";
 
 mod homes;
+pub(crate) mod since;
 use homes::Addresses;
 
 /// No live world handles cross into the save worker, even for tracks
@@ -45,7 +50,7 @@ pub struct Checkpoint {
 
 impl Checkpoint {
     pub fn capture(game: &Game) -> Result<Self, String> {
-        Ok(Self { addresses: Addresses::of(game)?, game: frame(game) })
+        Ok(Self { addresses: Addresses::of(&game.world), game: frame(game) })
     }
 
     pub fn encode(self) -> Result<String, String> {
@@ -99,13 +104,9 @@ fn encode_body(game: &Game<Terrain>, addresses: &Addresses) -> Result<String, St
     ron::to_string(&(addresses, Out(game))).map_err(|e| e.to_string())
 }
 
-/// Whether this build reads an island that begins with this line.
-pub fn opens(first: &str) -> bool {
-    first == HEADER.trim_end()
-}
-
 pub enum CheckError {
-    OtherVersion,
+    /// Not an island at all.
+    Foreign,
     Incomplete,
     Damaged,
 }
@@ -113,12 +114,12 @@ pub enum CheckError {
 /// Check raw bytes so a broken UTF-8 sequence cannot hide checksum failure.
 /// Backup rotation uses the same check as resume without rebuilding terrain.
 pub fn checked_body(data: &[u8]) -> Result<&[u8], CheckError> {
-    let Some(rest) = data.strip_prefix(HEADER.as_bytes()) else {
-        return Err(if HEADER.as_bytes().starts_with(data) { CheckError::Incomplete } else { CheckError::OtherVersion });
-    };
-    let mut parts = rest.splitn(2, |&b| b == b'\n');
-    let check = parts.next().unwrap();
-    let body = parts.next().ok_or(CheckError::Incomplete)?;
+    if !data.starts_with(FIRST.as_bytes()) {
+        return Err(if FIRST.as_bytes().starts_with(data) { CheckError::Incomplete } else { CheckError::Foreign });
+    }
+    let mut lines = data.splitn(3, |&b| b == b'\n').skip(1);
+    let check = lines.next().ok_or(CheckError::Incomplete)?;
+    let body = lines.next().ok_or(CheckError::Incomplete)?;
     if check != format!("{:08x}", crc32fast::hash(body)).as_bytes() {
         return Err(CheckError::Damaged);
     }
@@ -126,107 +127,64 @@ pub fn checked_body(data: &[u8]) -> Result<&[u8], CheckError> {
 }
 
 pub fn resume(data: &str) -> Result<Game, String> {
+    reopen(data).map(|(game, _)| game)
+}
+
+/// The island, and whether it goes on from the very step it was at.
+pub fn reopen(data: &str) -> Result<(Game, bool), String> {
     let body = checked_body(data.as_bytes()).map_err(|e| match e {
-        CheckError::OtherVersion => "this island was saved by a different build of the game",
+        CheckError::Foreign => "not an island save",
         CheckError::Incomplete => "incomplete island save",
         CheckError::Damaged => "damaged island save",
     })?;
     let body = &data[data.len() - body.len()..];
-    let (addresses, In(mut game)) = ron::from_str::<(Addresses, In)>(body).map_err(|e| e.to_string())?;
+    match unchanged(body) {
+        Some(game) => Ok((game, true)),
+        None => since::carry_over(body).map(|game| (game, false)),
+    }
+}
+
+/// Down to the last bit, provided nothing it refers to is any different.
+fn unchanged(body: &str) -> Option<Game> {
+    let (addresses, In(mut game)) = ron::from_str::<(Addresses, In)>(body).ok()?;
     let world = &game.world;
     game.works = crate::works::all(world);
     game.simmer.flume = island::simmer::Flume::of(world);
 
-    // These names and tags are references to authored content. Reattach
-    // them from the island, then check that every identity still matches.
-    let mut people = roster(&mut game.people, island::people(world))?;
-    let items = island::stock(world);
-    game.siding.bind(world, &people);
-    game.supper.see(world, &people);
-    let umbrellas = Umbrellas::new(world, &people);
-    let matches = Kickabouts::new(world);
-    if umbrellas.all.len() != game.umbrellas.all.len()
-        || matches.all.len() != game.kickabouts.all.len()
-    {
-        return Err("island population or stock has changed".into());
+    // Names and tags belong to the island, and numbers go by its lists.
+    let people = island::people(world);
+    let stock = island::stock(world);
+    let umbrellas = Umbrellas::new(world, &people).all;
+    let matches = Kickabouts::new(world).all;
+    let same = addresses == Addresses::of(world)
+        && people.iter().map(|p| (p.name, p.house)).eq(game.people.iter().map(|p| (p.saved_name.as_ref(), p.house)))
+        && stock.iter().map(|i| (&i.tag, i.kind)).eq(game.items.iter().map(|i| (&i.tag, i.kind)))
+        && umbrellas.len() == game.umbrellas.all.len()
+        && matches.len() == game.kickabouts.all.len();
+    if !same {
+        return None;
     }
-    let additions = bind_stock(&mut game.items, items)?;
-    for (umbrella, original) in game.umbrellas.all.iter_mut().zip(umbrellas.all) {
+    for (p, original) in game.people.iter_mut().zip(&people) {
+        (p.name, p.saved_name) = (original.name, Default::default());
+    }
+    for (item, original) in game.items.iter_mut().zip(stock) {
+        // The authored static string again, so checkpoints stay cheap.
+        item.tag = original.tag;
+    }
+    for (umbrella, original) in game.umbrellas.all.iter_mut().zip(umbrellas) {
         umbrella.tag = original.tag;
     }
-    for (play, original) in game.kickabouts.all.iter_mut().zip(&matches.all) {
+    for (play, original) in game.kickabouts.all.iter_mut().zip(matches) {
         play.pitch.ball = original.pitch.ball;
     }
-    // Check the original representation before translating any indices.
-    if encode_body(&frame(&game), &addresses)? != body {
-        return Err("save no longer matches this island".into());
+    game.siding.bind(world, &people);
+    game.supper.see(world, &people);
+    if encode_body(&frame(&game), &addresses).ok()? != body {
+        return None;
     }
-    addresses.bind(&mut game, &people)?;
-    // A new neighbour starts at home. Gathering the whole island here
-    // would interrupt every walk, conversation and job in progress.
-    let newcomers = &mut people[game.people.len()..];
-    people::settle(newcomers, &game.world);
-    game.people.extend_from_slice(newcomers);
-    game.items.extend(additions);
     game.berries.see(&game.world, &people, &game.items, &game.supper.kitchens);
     // The parts are what is saved. What they come to is up to this build.
-    game.rover.spec = crate::rover::RoverSpec::with(crate::rover::parts::fitted(&game.items).map(|(_, kind)| kind));
+    game.rover.spec = RoverSpec::with(crate::rover::parts::fitted(&game.items).map(|(_, kind)| kind));
     game.see_what_is_laid();
-    Ok(game)
-}
-
-/// Put the authored roster in save order, so even references outside
-/// the simulation (like the director's subject) survive. Keep newcomers
-/// in authored order at the end.
-fn roster(saved: &mut [Resident], mut authored: Vec<Resident>) -> Result<Vec<Resident>, String> {
-    let mut slots = std::collections::BTreeMap::new();
-    for p in &authored {
-        if p.name.is_empty() || slots.insert(p.name, None).is_some() {
-            return Err(format!("missing or duplicate resident name {:?}", p.name));
-        }
-    }
-    for (i, p) in saved.iter_mut().enumerate() {
-        let name = std::mem::take(&mut p.saved_name);
-        let slot = slots.get_mut(name.as_ref()).ok_or_else(|| format!("missing resident {name:?}"))?;
-        if slot.replace(i).is_some() {
-            return Err(format!("repeated resident {name:?}"));
-        }
-    }
-    authored.sort_by_key(|p| slots[p.name].unwrap_or(usize::MAX));
-    for (person, original) in saved.iter_mut().zip(&authored) {
-        person.name = original.name;
-    }
-    Ok(authored)
-}
-
-/// Leave every saved index intact, including references in ongoing actions
-/// and the camera session. Only fresh loose cargo can join without also
-/// migrating another system (e.g. a fitted motor).
-fn bind_stock(saved: &mut [Item], stock: Vec<Item>) -> Result<Vec<Item>, String> {
-    let mut available = std::collections::BTreeMap::new();
-    for item in &stock {
-        if item.tag.is_empty() || available.insert(item.tag.as_ref(), item).is_some() {
-            return Err(format!("missing or duplicate stock tag {:?}", item.tag));
-        }
-    }
-    for item in saved.iter_mut() {
-        let original = available.remove(item.tag.as_ref())
-            .ok_or_else(|| format!("missing or repeated cargo {:?}", item.tag))?;
-        if item.kind != original.kind {
-            return Err(format!("cargo {:?} has changed kind", item.tag));
-        }
-        // Use the authored static string again so checkpoints stay cheap.
-        item.tag = original.tag.clone();
-    }
-    let mut additions = Vec::new();
-    for item in &stock {
-        if available.contains_key(item.tag.as_ref()) {
-            // Nobody owns the fish in the sea or the boards of a sound wall, and a basket hangs up in any house (`Berries::see`).
-            if (item.carried || item.fitted) && !Game::uncaught(item) && !crate::siding::is_spare(item) && item.kind != ItemKind::Basket {
-                return Err(format!("new cargo {:?} needs an owner", item.tag));
-            }
-            additions.push(item.clone());
-        }
-    }
-    Ok(additions)
+    Some(game)
 }

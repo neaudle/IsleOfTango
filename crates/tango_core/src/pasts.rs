@@ -17,6 +17,7 @@
 
 use crate::cargo::ItemKind;
 use crate::game::Game;
+use crate::game::save::since::{Moves, legible, legible_each};
 use crate::people::Doing;
 use crate::people::news::Deed;
 use glam::{Vec2, Vec3Swizzles};
@@ -88,6 +89,7 @@ struct Lift {
 #[derive(Clone, Debug, Default)]
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Life {
+    #[serde(deserialize_with = "legible")]
     log: Vec<Past>,
     /// The last of their own news that is in it.
     upto: f64,
@@ -98,6 +100,7 @@ struct Life {
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Pasts {
     people: Vec<Life>,
+    #[serde(deserialize_with = "legible_each")]
     houses: BTreeMap<usize, Vec<Past>>,
 }
 
@@ -125,19 +128,25 @@ impl Pasts {
         self.houses.get(&house).map_or(&[], |log| log)
     }
 
-    /// Every house there is anything about, for the save to keep the address of.
-    pub(crate) fn homes(&self) -> impl Iterator<Item = usize> {
-        self.houses.keys().copied()
-    }
-
-    /// Houses have other numbers than when this was saved.
-    pub(crate) fn rehouse(&mut self, house: impl Fn(usize) -> Result<usize, &'static str>) -> Result<(), String> {
-        let mut moved = BTreeMap::new();
-        for (h, log) in std::mem::take(&mut self.houses) {
-            moved.insert(house(h)?, log);
+    /// To the people and houses there are since the game changed. What was done by
+    /// somebody who is no longer here goes with them.
+    pub(crate) fn follow(&mut self, to: &Moves, people: usize) {
+        let kept = |log: Vec<Past>| -> Vec<Past> {
+            let by = |hand| match hand {
+                Hand::Person(who) => to.person(who).map(Hand::Person),
+                other => Some(other),
+            };
+            log.into_iter().filter_map(|p| Some(Past { by: by(p.by)?, ..p })).collect()
+        };
+        let was = std::mem::take(&mut self.people);
+        self.people.resize_with(people, Default::default);
+        for (who, life) in was.into_iter().enumerate() {
+            if let Some(now) = to.person(who) {
+                self.people[now] = Life { log: kept(life.log), upto: life.upto, lift: None };
+            }
         }
-        self.houses = moved;
-        Ok(())
+        let was = std::mem::take(&mut self.houses);
+        self.houses = was.into_iter().filter_map(|(house, log)| Some((to.house(house)?, kept(log)))).collect();
     }
 }
 

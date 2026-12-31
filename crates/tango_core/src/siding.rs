@@ -234,6 +234,16 @@ impl Siding {
         });
     }
 
+    /// To the boards there are since the game changed. Whoever was seeing to one starts again.
+    pub(crate) fn follow(&mut self, to: &crate::game::save::since::Moves) {
+        for g in &mut self.gaps {
+            g.board = g.board.and_then(|b| to.item(b));
+        }
+        self.coats = std::mem::take(&mut self.coats).into_iter().filter_map(|(b, paint)| Some((to.item(b)?, paint))).collect();
+        self.wronged = self.wronged.iter().filter_map(|&b| to.item(b)).collect();
+        self.errands = Errands::default();
+    }
+
     /// Whether this is up on a house.
     pub fn has(&self, item: usize) -> bool {
         self.gaps.iter().any(|g| g.board == Some(item))

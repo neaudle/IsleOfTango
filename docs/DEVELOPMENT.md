@@ -115,22 +115,23 @@ from the island. After changing these, run
 `cargo test -p tango_game resume_the_picture` to compare each paused view
 and the next few frames against uninterrupted play.
 
-Include new mutable state in the snapshot. Rebuild derived caches and bind
-static names from island content on load. Loose cargo can be added or
-reordered without bumping the save header. Keep each existing tag unique
-and attached to the same kind. Saved items retain their indices, so a
-resident holding a board keeps that exact board. New loose items follow
-them in stock order at their authored positions. Choose locations that
-are unlikely to be occupied on an existing island.
+Include new mutable state in the snapshot. Rebuild derived caches on load.
 
-Residents can join an existing household or move into an empty house.
-Keep each name unique and each returning resident at the same address.
-Loading preserves saved indices and appends newcomers at home in authored
-order. The game rebuilds delivery locations from the occupied houses on load.
+Change, add or remove whatever you like, saved or not: there is no version to raise and no migration to write.
+[`reopen`](../crates/tango_core/src/game/save.rs) goes on from the very step if this build would write the island
+down exactly as it stands. Otherwise [`since.rs`](../crates/tango_core/src/game/save/since.rs) puts what lasts of it on
+a new island of the same seed: things by tag, people by name, houses by their front door. Everybody is at
+home, or wherever `Game::gather` has them at that hour. Each piece is read by itself, and one that cannot be read is new again. So:
 
-Removing or renaming residents or stock, adding items that start carried
-or fitted, and changing greens, umbrella count or other indexed
-rosters need explicit migration or a header bump. Every bump strands older islands as `OTHER VERSION`.
+- State that should outlast a change to the game needs a line in `since.rs`, and a `follow` beside it if it has numbers of
+  people, items or houses in it. Everything else needs nothing there.
+- `#[serde(default)]` on a new field of something listed there keeps the rest of that piece. A list whose entries stand by
+  themselves can be `legible`, and then only the entries nobody can read are lost.
+- Keep names and tags unique. Renaming somebody or something makes a new one, and the old one is forgotten.
+- If a field comes to mean something else, rename it.
+
+See what comes of an older island with the `reopen` example, and check with `cargo test -p tango_core save::`.
+Still to do: the houses' umbrellas and the footballers start again, and a machine is not moved out of a house built where it stood.
 
 [`shelf.rs`](../crates/tango_game/src/shelf.rs) is that folder, and `slots.rs` a file named on the
 command line. The menu is [`parts/menu/`](../crates/tango_game/src/parts/menu): `mod.rs` has its pages

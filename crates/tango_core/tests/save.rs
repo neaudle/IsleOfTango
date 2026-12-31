@@ -2,9 +2,10 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use tango_core::game::save::{Checkpoint, resume, snapshot};
+use tango_core::game::save::{Checkpoint, reopen, resume, snapshot};
 use tango_core::glam::Vec2;
-use tango_core::rover::Controls;
+use tango_core::island::tagged;
+use tango_core::rover::{Controls, RoverSpec};
 
 #[test]
 fn a_delayed_checkpoint_keeps_even_overwritten_tracks() {
@@ -35,7 +36,8 @@ fn leaving_mid_turn_keeps_the_whole_island_in_step() {
         uninterrupted.tick(&drive, 0.016);
     }
     let saved = snapshot(&uninterrupted).unwrap();
-    let mut resumed = resume(&saved).unwrap();
+    let (mut resumed, exactly) = reopen(&saved).unwrap();
+    assert!(exactly);
     for _ in 0..90 {
         uninterrupted.tick(&drive, 0.016);
         resumed.tick(&drive, 0.016);
@@ -48,21 +50,6 @@ fn leaving_mid_turn_keeps_the_whole_island_in_step() {
     }
 }
 
-/// The parts are saved and the numbers they come to are not trusted: an island
-/// from before the differential still opens, and has one.
-#[test]
-fn an_older_rover_drives_like_a_new_one() {
-    let game = super::new_game();
-    let saved = snapshot(&game).unwrap();
-    let (header, rest) = saved.split_once('\n').unwrap();
-    let body = rest.split_once('\n').unwrap().1;
-    let written = format!("vectors:{:?},", game.rover.spec.vectors);
-    assert_eq!(body.matches(&written).count(), 1, "how is it written now?");
-    let old = body.replace(&written, "");
-    let old = format!("{header}\n{:08x}\n{old}", crc32fast::hash(old.as_bytes()));
-    assert_eq!(resume(&old).unwrap().rover.spec.vectors, game.rover.spec.vectors);
-}
-
 #[test]
 fn damaged_save_is_rejected_before_loading() {
     let mut data = snapshot(&super::new_game()).unwrap();
@@ -70,108 +57,110 @@ fn damaged_save_is_rejected_before_loading() {
     assert_eq!(resume(&data).err().as_deref(), Some("damaged island save"));
 }
 
-#[test]
-fn households_survive_a_different_scenery_order() {
-    let mut game = super::new_game();
-    // Nothing has happened at any house yet, not even the last gale.
-    game.pasts = Default::default();
-    let home = game.supper.kitchens[0].house;
-    game.lit.insert(home);
-    game.supper.went.push((home, 0.0));
-    game.umbrellas.all[0].house = home;
-    let expected = snapshot(&game).unwrap();
+/// This body under a header of its own, as some other build would have left it.
+fn sealed(body: &str) -> String {
+    format!("Tango island 12\n{:08x}\n{body}", crc32fast::hash(body.as_bytes()))
+}
 
-    // Model the same island authored in reverse order in the previous build.
-    // No simulation runs against the temporary obstacle list.
+fn body(saved: &str) -> &str {
+    saved.splitn(3, '\n').nth(2).unwrap()
+}
+
+/// The game before this one, more or less: the scenery, the people and the things in
+/// another order, somebody it did not have, something it did, and words this one does not know.
+#[test]
+fn what_was_done_to_an_island_outlasts_a_change_to_the_game() {
+    let mut game = super::new_game();
+    let at = |tag| tagged(&game.items, tag).unwrap();
+    let (tyres, motor, hat, board, duck) = (at("bush-tyres"), at("rally-motor"), at("hard-hat"), at("board-a"), at("duck"));
+    game.place_rover(Vec2::new(2700.0, 2420.0), 1.0);
+    game.fit(tyres);
+    game.items[hat].pos.x += 10.0;
+    // A board is up on the bridge, and somebody has the motor in their arms.
+    let up = game.works[0].places[0];
+    game.items[board].stand(up.at, up.lie);
+    game.items[board].carried = true;
+    game.items[motor].carried = true;
+    game.clock += 30_000.0;
+    let (from, to) = (Vec2::new(2585.0, 2275.0), Vec2::new(2585.0, 2276.0));
+    game.world.marks.stroke(from, to, 0.12, 0.3, 1.0);
+    let home = game.supper.kitchens[0].house;
+    game.supper.went.push((home, 7.0));
+    let (rover, hat_at) = (game.rover.pos, game.items[hat].pos);
+    let holes: Vec<usize> = game.siding.gaps.iter().map(|g| g.bay).collect();
+    assert!(!holes.is_empty());
+
+    // From here on it is only a list to be written down.
+    let (first, last) = (game.people[0].name, game.people.last().unwrap().name);
+    game.people.reverse();
+    let newcomer = game.people.remove(1).name;
+    game.items[duck].tag = "swan".into();
+    game.items.reverse();
     let world = std::sync::Arc::make_mut(&mut game.world);
     world.obstacles.reverse();
-    let reverse = |i: usize| world.obstacles.len() - 1 - i;
-    for p in &mut game.people {
-        p.house = p.house.map(reverse);
-    }
-    for u in &mut game.umbrellas.all {
-        u.house = reverse(u.house);
-    }
-    game.lit = game.lit.iter().copied().map(reverse).collect();
-    for b in &mut game.berries.baskets {
-        b.house = reverse(b.house);
-    }
-    game.supper.went[0].0 = reverse(home);
+    game.supper.went[0].0 = world.obstacles.len() - 1 - home;
 
-    let restored = resume(&snapshot(&game).unwrap()).unwrap();
-    assert_eq!(restored.supper.went, [(home, 0.0)]);
-    assert!(snapshot(&restored).unwrap() == expected);
+    // Nobody can dance any more, and nobody was called by these numbers before.
+    let saved = snapshot(&game).unwrap();
+    let told = "news:(all:[(who:0,deed:Danced,at:(1.0,2.0,3.0),when:1.0),(who:0,deed:Helped,at:(1.0,2.0,3.0),when:2.0)";
+    assert!(body(&saved).contains("news:(all:[],"), "how is it written now?");
+    let old = body(&saved)
+        .replacen("news:(all:[", told, 1)
+        .replace("doing:Indoors", "doing:Dancing(0.5)")
+        .replace(",works_timer:", ",dances:[1,2],works_timer:");
+    let (mut open, exactly) = reopen(&sealed(&old)).unwrap();
+    assert!(!exactly);
+
+    assert_eq!((open.clock, open.rover.pos), (game.clock, rover));
+    assert!(open.rover.spec.loose > 1.2 * RoverSpec::runabout().loose, "the bush tyres are still on");
+    let thing = |tag| &open.items[tagged(&open.items, tag).unwrap()];
+    assert_eq!(thing("hard-hat").pos, hat_at);
+    assert_eq!(open.works[0].up(&open.items), 1);
+    assert!(!thing("rally-motor").carried, "whoever had it has put it down");
+    assert!(tagged(&open.items, "swan").is_none() && !thing("duck").carried);
+    assert_eq!(open.supper.went, [(home, 7.0)]);
+    assert_eq!(open.siding.gaps.iter().map(|g| g.bay).collect::<Vec<_>>(), holes);
+    assert!(open.world.marks.at(2585.0, 2275.5) > 0.0, "the tracks are still there");
+
+    // Everybody is there under their own name, and knows what they can still know.
+    assert!(open.people.iter().any(|p| p.name == newcomer));
+    assert_eq!((open.people[0].name, open.people.last().unwrap().name), (first, last));
+    let knows: Vec<_> = open.people.last().unwrap().news.iter().map(|n| (open.people[n.who].name, format!("{:?}", n.deed))).collect();
+    assert_eq!(knows, [(last, "Helped".to_string())]);
+
+    // And it goes on as an island like any other.
+    for _ in 0..120 {
+        open.tick(&Controls::default(), 0.1);
+    }
+    assert!(open.rover.pos.distance(rover) < 0.5 && !open.rover.tipped());
+    let saved = snapshot(&open).unwrap();
+    let (again, exactly) = reopen(&saved).unwrap();
+    assert!(exactly && snapshot(&again).unwrap() == saved);
 }
 
+/// With most of it past reading it is still that island, at that hour.
 #[test]
-fn a_new_household_joins_without_replacing_the_neighbours() {
-    let mut game = super::new_game();
-    // Model a previous build in which this house stood empty and
-    // everybody else was listed in reverse order.
-    let house = game.supper.kitchens[0].house;
-    let newcomers: Vec<_> = game.people.iter().filter(|p| p.house == Some(house)).map(|p| p.name).collect();
-    game.people.retain(|p| p.house != Some(house));
-    game.people.reverse();
-    game.umbrellas.all[0].who = Some(0);
-    game.people[0].stride = 123.0;
-
-    let mut loaded = resume(&snapshot(&game).unwrap()).unwrap();
-    let who = loaded.umbrellas.all[0].who.unwrap();
-    assert_eq!(loaded.people[who].name, game.people[0].name);
-    assert_eq!(loaded.people[who].stride, 123.0);
-    let arrived = &loaded.people[game.people.len()..];
-    assert_eq!(arrived.iter().map(|p| p.name).collect::<Vec<_>>(), newcomers);
-    assert!(arrived.iter().all(|p| p.house == Some(house) && !p.outdoors()));
-    assert!(loaded.supper.kitchens.iter().any(|k| k.house == house));
-
-    loaded.tick(&Controls::default(), 0.1);
-    let saved = snapshot(&loaded).unwrap();
-    assert!(snapshot(&resume(&saved).unwrap()).unwrap() == saved);
+fn an_island_with_hardly_anything_left_of_it_opens() {
+    let game = super::new_game();
+    let old = r#"((doors:{}),((world:(42,0.0,0.0,Nothing),clock:777600.0,rover:Gone(3),items:[(tag:"hard-hat",kind:Bonnet),"?"],people:[(name:"Nobody")])))"#;
+    let (open, exactly) = reopen(&sealed(old)).unwrap();
+    assert!(!exactly);
+    assert_eq!((open.day(), open.people.len(), open.items.len()), (9, game.people.len(), game.items.len()));
+    assert!(reopen(&sealed("((doors:{}),((clock:1.0)))")).is_err(), "nobody can tell which island");
 }
 
+/// Where the ground has been raised, what stood on it comes up too.
 #[test]
-fn a_missing_or_repeated_name_cannot_take_over_another_life() {
-    let mut game = super::new_game();
-    game.people[0].name = game.people[1].name;
-    assert!(resume(&snapshot(&game).unwrap()).err().unwrap().contains("repeated resident"));
-    game.people[0].name = "No such neighbour";
-    assert!(resume(&snapshot(&game).unwrap()).err().unwrap().contains("missing resident"));
-}
-
-#[test]
-fn new_loose_stock_joins_once_without_displacing_anything() {
-    use tango_core::island::tagged;
-    let mut game = super::new_game();
-    // An older island without the duck. Something else has its place in the list.
-    let slot = tagged(&game.items, "duck").unwrap();
-    let last = game.items.last().unwrap().tag.clone();
-    let duck = game.items.swap_remove(slot);
-    let hat = tagged(&game.items, "hard-hat").unwrap();
-    game.items[hat].pos.x += 10.0;
-
-    let mut loaded = resume(&snapshot(&game).unwrap()).unwrap();
-    assert_eq!(loaded.items[hat].pos, game.items[hat].pos);
-    assert_eq!(tagged(&loaded.items, &last), Some(slot));
-    let new = tagged(&loaded.items, "duck").unwrap();
-    assert_eq!(new, game.items.len());
-    assert_eq!(loaded.items[new].pos, duck.pos);
-    loaded.items[new].pos.z += 2.0;
-    let saved = snapshot(&loaded).unwrap();
-    let mut again = resume(&saved).unwrap();
-    let drive = Controls { throttle: 0.7, ..Default::default() };
-    for _ in 0..60 {
-        loaded.tick(&drive, 0.016);
-        again.tick(&drive, 0.016);
-    }
-    assert!(snapshot(&loaded).unwrap() == snapshot(&again).unwrap());
-}
-
-#[test]
-fn ambiguous_cargo_cannot_silently_replace_a_saved_item() {
-    use tango_core::island::tagged;
+fn nothing_is_left_under_the_ground() {
     let mut game = super::new_game();
     let board = tagged(&game.items, "board-a").unwrap();
-    game.items[board].tag = "board-b".into();
+    let (rover, lay) = (game.rover.pos.y, game.items[board].pos.y);
+    game.rover.pos.y -= 5.0;
+    game.items[board].pos.y -= 5.0;
     let saved = snapshot(&game).unwrap();
-    assert!(resume(&saved).err().unwrap().contains("repeated cargo"));
+    let old = body(&saved).replace(",works_timer:", ",dances:0,works_timer:");
+    let open = resume(&sealed(&old)).unwrap();
+    assert!((open.rover.pos.y - rover).abs() < 0.2);
+    let lies = open.items[tagged(&open.items, "board-a").unwrap()].pos.y;
+    assert!((lies - lay).abs() < 0.3, "{lies} not {lay}");
 }

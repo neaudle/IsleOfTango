@@ -18,6 +18,7 @@
 use crate::cargo::{self, Item, ItemKind};
 use crate::chompy::Task;
 use crate::errand::{Errand, Errands, idle};
+use crate::game::save::since::Moves;
 use crate::game::{DAY, Game, TIME_RATE};
 use crate::people::{Act, Doing, Put, Resident, Spot, heading_to};
 use crate::rover::{GRAVITY, STEP};
@@ -223,20 +224,21 @@ impl Berries {
         self.baskets = baskets.into_iter().zip(keepers).map(basket).collect();
     }
 
-    /// Every house that anything here goes by, for the save to keep the address of.
-    pub(crate) fn homes(&self) -> impl Iterator<Item = usize> {
-        self.baskets.iter().map(|b| b.house).chain(self.trips.iter().map(|t| t.house)).chain(self.went.iter().map(|w| w.0)).chain(self.bare.iter().map(|b| b.0))
-    }
-
-    /// Houses have other numbers than when this was saved.
-    pub(crate) fn rehouse(&mut self, house: impl Fn(usize) -> Result<usize, &'static str>) -> Result<(), String> {
-        let baskets = self.baskets.iter_mut().map(|b| &mut b.house);
-        let trips = self.trips.iter_mut().map(|t| &mut t.house);
-        let rest = self.went.iter_mut().map(|w| &mut w.0).chain(self.bare.iter_mut().map(|b| &mut b.0));
-        for h in baskets.chain(trips).chain(rest) {
-            *h = house(*h)?;
+    /// What lasts of how it was before the game changed.
+    pub(crate) fn follow(&mut self, was: Berries, to: &Moves) {
+        self.went = was.went.into_iter().filter_map(|(house, when)| Some((to.house(house)?, when))).collect();
+        self.spilt = was.spilt;
+        // Thickets have nothing to tell them by, only how many there are.
+        if was.ripe.len() == self.ripe.len() {
+            self.ripe = was.ripe;
+            self.bare = was.bare.into_iter().filter_map(|(house, thicket, when)| Some((to.house(house)?, thicket, when))).collect();
         }
-        Ok(())
+        for b in was.baskets {
+            let now = to.item(b.item).and_then(|item| self.baskets.iter_mut().find(|n| n.item == item));
+            if let (Some(now), Some(house)) = (now, to.house(b.house)) {
+                (now.house, now.filled, now.left) = (house, b.filled, b.left);
+            }
+        }
     }
 
     pub fn busy(&self, who: usize) -> bool {
