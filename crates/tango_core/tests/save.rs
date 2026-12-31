@@ -85,7 +85,7 @@ fn what_was_done_to_an_island_outlasts_a_change_to_the_game() {
     let (from, to) = (Vec2::new(2585.0, 2275.0), Vec2::new(2585.0, 2276.0));
     game.world.marks.stroke(from, to, 0.12, 0.3, 1.0);
     let home = game.supper.kitchens[0].house;
-    game.supper.went.push((home, 7.0));
+    game.berries.went.push((home, 7.0));
     let (rover, hat_at) = (game.rover.pos, game.items[hat].pos);
     let holes: Vec<usize> = game.siding.gaps.iter().map(|g| g.bay).collect();
     assert!(!holes.is_empty());
@@ -102,7 +102,7 @@ fn what_was_done_to_an_island_outlasts_a_change_to_the_game() {
     game.items.reverse();
     let world = std::sync::Arc::make_mut(&mut game.world);
     world.obstacles.reverse();
-    game.supper.went[0].0 = world.obstacles.len() - 1 - home;
+    game.berries.went[0].0 = world.obstacles.len() - 1 - home;
 
     // Nobody can dance any more, and nobody was called by these numbers before.
     let saved = snapshot(&game).unwrap();
@@ -122,7 +122,7 @@ fn what_was_done_to_an_island_outlasts_a_change_to_the_game() {
     assert_eq!(open.works[0].up(&open.items), 1);
     assert!(!thing("rally-motor").carried, "whoever had it has put it down");
     assert!(tagged(&open.items, "swan").is_none() && !thing("duck").carried);
-    assert_eq!(open.supper.went, [(home, 7.0)]);
+    assert_eq!(open.berries.went, [(home, 7.0)]);
     assert_eq!(open.siding.gaps.iter().map(|g| g.bay).collect::<Vec<_>>(), holes);
     assert!(open.world.marks.at(2585.0, 2275.5) > 0.0, "the tracks are still there");
 

@@ -78,7 +78,7 @@ pub struct Game<W = Arc<World>> {
     /// The boards that are off the houses, and who is putting them back.
     #[serde(default)]
     pub siding: crate::siding::Siding,
-    /// Who is out fishing, and what is landed and not home yet.
+    /// Fish on their way in at a door.
     #[serde(default)]
     pub supper: crate::supper::Supper,
     /// What is ripe on the hills, and who is out with a basket.

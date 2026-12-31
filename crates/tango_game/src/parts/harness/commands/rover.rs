@@ -143,9 +143,8 @@ fn weather(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok(("The weather is changed.".into(), 1.0))
 }
 
-/// `fish NAME` has somebody already stood at the nearest water to their door with a rod,
-/// `fish NAME bite` has something take the bait, and `fish here KG` puts a fish of that size on the ground by the rover's nose.
-/// The rover is left where it is, so `at` can put it wherever they are.
+/// `fish NAME` has something take the bait of somebody out in a boat (`boat go` sends one), and
+/// `fish here KG` puts a fish of that size on the ground by the rover's nose.
 fn fish(play: &mut Play, cmd: &Cmd) -> Reply {
     use tango_core::cargo::{Item, ItemKind};
     let name = cmd.word(1).ok_or("fish NAME, or fish here KG")?;
@@ -161,19 +160,8 @@ fn fish(play: &mut Play, cmd: &Cmd) -> Reply {
         return Ok((format!("A fish of {kg:.1} kg by its nose."), 1.0));
     }
     let who = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
-    if cmd.word(2) == Some("bite") {
-        let out = game.people[who].rod.as_mut().is_some_and(|r| r.hurry());
-        return if out { Ok((format!("Something takes {name}'s bait."), 2.0)) } else { Err("their float is not in the water".into()) };
-    }
-    let door = game.people[who].door;
-    let near = |m: &&tango_core::fishing::Mark| m.at.distance(door);
-    let mark = *game.supper.marks.iter().filter(|m| !game.people.iter().any(|p| p.at().distance(m.at) < 1.0)).min_by(|a, b| near(a).total_cmp(&near(b))).ok_or("there is no water")?;
-    game.supper.out.retain(|o| o.who != who);
-    game.go_fishing(who, &mark);
-    let p = &mut game.people[who];
-    p.stand_at(&game.world, mark.at);
-    p.heading = tango_core::people::heading_to(mark.out - mark.at);
-    Ok((format!("{name} is at {:.0},{:.0}, casting to {:.0},{:.0}. Their door is at {:.0},{:.0}.", mark.at.x, mark.at.y, mark.out.x, mark.out.y, door.x, door.y), 0.5))
+    let out = game.people[who].rod.as_mut().is_some_and(|r| r.hurry());
+    if out { Ok((format!("Something takes {name}'s bait."), 2.0)) } else { Err("their float is not in the water".into()) }
 }
 
 /// `berries NAME` has somebody, and a child of theirs who is in, already at the

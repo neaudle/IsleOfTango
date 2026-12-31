@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Fishing rods (`tango_core::fishing`): the rod as far over as it is pulled,
-//! the line, and the float or the swirl where something has it. There are a
-//! few of them made, for whoever is nearest to the camera.
+//! the line, and the float or the swirl where something has it. There are
+//! two of them made, for whoever is nearest to the camera.
 
 use crate::rest::Settle;
 use crate::scene::{paint, srgb};
@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use tango_core::fishing::{BENDS, Stage};
 
 /// How many there are to go round, and how far off one is worth drawing, m.
-const RODS: usize = 14;
+const RODS: usize = 2;
 const FAR: f32 = 260.0;
 const THREAD: usize = 10;
 /// At the hand and at the tip, m.

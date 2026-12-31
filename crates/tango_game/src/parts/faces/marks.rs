@@ -61,7 +61,7 @@ pub fn mark(p: &Resident) -> Option<(Mark, f32)> {
         Doing::Rising(t) if !p.young && p.body.as_ref().is_some_and(|b| b.blames()) => for_a_bit(Mark::Vein, t, GRUDGE),
         Doing::Thanking(t) | Doing::Cheering(t) => for_a_bit(Mark::Sparkle, t, JOY),
         Doing::Sunk(t) => for_a_bit(Mark::Gloom, t - SORRY.0, SORRY.1 - SORRY.0),
-        Doing::Hooked if p.shrug <= 0.0 => {
+        Doing::Boating if p.shrug <= 0.0 => {
             use tango_core::fishing::Stage;
             let rod = p.rod?;
             match rod.stage {

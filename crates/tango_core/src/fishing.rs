@@ -2,10 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A rod and line. Whoever stands at a [`Mark`] with one casts, waits for a
-//! bite, plays what takes it and swings it on to the bank, where it is a
-//! loose thing like any other. Who goes, and what becomes of the fish, is
-//! `supper.rs`.
+//! A rod and line, for somebody out in a boat (`boats.rs`): they cast, wait for a
+//! bite, play what takes it and swing it in over the side. Nobody fishes from the
+//! shore, and nobody is sent to.
 //!
 //! What is on the hook runs and rests. Running, it takes line, goes off to
 //! one side and pulls the rod right over. Resting, it is brought in. A big
@@ -16,105 +15,39 @@
 
 use crate::cargo::{ADRIFT, Item, ItemKind};
 use crate::game::{DAY, Game, TIME_RATE, sun_height};
-use crate::people::{Act, Bearing, Doing, Resident, Spot, heading_to};
+use crate::people::{Bearing, Doing, Resident};
 use crate::rover::{Rover, STEP};
 use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
 /// Seconds under water before one is away.
 const TAKEN: f32 = 8.0;
-/// How far apart two people fish: elbow room, and near enough for a word, m.
-const APART: f32 = 2.9;
-/// How far out anybody casts, m. The nearest that is deep enough will do.
-const CASTS: [f32; 4] = [8.0, 11.0, 14.0, 17.0];
-/// Water at the float with the tide right out, m.
-const DEEP: f32 = 0.8;
-/// How high above the water anybody fishes from, m.
-const HIGH: f32 = 3.0;
 /// Seconds of getting the line out, and how far into it the float leaves.
 pub const CAST: f32 = 1.7;
 pub const FLICK: f32 = 0.7;
 /// Seconds before a bite, at the least and at the most, when they are biting middling well.
 const WAIT: (f32, f32) = (14.0, 95.0);
-/// Seconds of swinging it in to the bank, and of looking at the end of a slack line.
+/// Seconds of swinging it in to the boat, and of looking at the end of a slack line.
 pub const SWING: f32 = 1.5;
 const SLACK: f32 = 2.4;
-/// How far from the bank the end of it is, m.
+/// How far from them the end of it is, m.
 const IN: f32 = 2.2;
 /// The smallest and the largest there are, kg.
 const SPRAT: f32 = 1.4;
 const WHOPPER: f32 = 8.0;
 
-/// Somewhere to fish from.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Mark {
-    pub at: Vec2,
-    /// Where the float goes.
-    pub out: Vec2,
-}
-
-impl Mark {
-    /// Dry, level, close to water and a cast from where that is deep.
-    fn look(world: &World, someone: &Resident, at: Vec2) -> Option<Mark> {
-        // The cheap questions first: nearly everywhere is not by the water.
-        let high = world.height(at.x, at.y);
-        let fresh = world.fresh(at.x, at.y);
-        if high < 0.05 || high - fresh.unwrap_or(0.0) > HIGH || world.slope_at(at.x, at.y) > 0.5 || !someone.can_stand(world, at) {
-            return None;
-        }
-        // At its lowest, whichever water it is.
-        let level = |p: Vec2| world.fresh(p.x, p.y).unwrap_or(-crate::tide::RANGE);
-        let depth = |p: Vec2| level(p) - world.height(p.x, p.y);
-        let ways = (0..16).map(|k| Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0));
-        let reach = |way: Vec2| {
-            // The edge of it is right there in front of them at high water.
-            let edge = at + way * 4.5;
-            let wet = world.height(edge.x, edge.y) < world.fresh(edge.x, edge.y).unwrap_or(0.0);
-            // And there is room for a fish to run about in all round.
-            let room = |p: &Vec2| [Vec2::ZERO, way * 2.5, way.perp() * 2.5, -way.perp() * 2.5].iter().all(|by| depth(*p + *by) > DEEP);
-            CASTS.iter().map(|far| at + way * *far).filter(|_| wet).find(room)
-        };
-        ways.filter_map(reach).min_by(|a, b| (a.distance(at) - 0.3 * depth(*a).min(4.0)).total_cmp(&(b.distance(at) - 0.3 * depth(*b).min(4.0)))).map(|out| Mark { at, out })
-    }
-
-    /// Everywhere to fish from within `far` of any of these doors.
-    pub fn all(world: &World, people: &[Resident], doors: &[Vec2], far: f32) -> Vec<Mark> {
-        const GRID: f32 = 3.0;
-        // Anybody will fit where the broadest does.
-        let Some(broad) = people.iter().max_by(|a, b| a.build.bulk.total_cmp(&b.build.bulk)) else { return Vec::new() };
-        let n = (far / GRID) as i32;
-        let near = |d: &Vec2| {
-            let c = (*d / GRID).round().as_ivec2();
-            (-n..=n).flat_map(move |x| (-n..=n).map(move |z| (x, z))).filter(move |(x, z)| x * x + z * z <= n * n).map(move |(x, z)| (c.x + x, c.y + z))
-        };
-        let squares: std::collections::BTreeSet<(i32, i32)> = doors.iter().flat_map(near).collect();
-        let mut all: Vec<Mark> = Vec::new();
-        for (x, z) in squares {
-            let at = Vec2::new(x as f32, z as f32) * GRID;
-            if let Some(mark) = Mark::look(world, broad, at).filter(|m| all.iter().all(|o| o.at.distance(m.at) >= APART)) {
-                all.push(mark);
-            }
-        }
-        all
-    }
-
-    pub fn spot(&self) -> Spot {
-        Spot { at: self.at, face: heading_to(self.out - self.at), act: Act::Fish }
-    }
-}
-
 /// How far they have got with it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum Stage {
-    /// On their back, there or home again.
+    /// On their back, between one cast and the next.
     Slung,
     Casting,
     /// The float is out.
     Waiting,
     /// Something has it.
     Playing,
-    /// Out of the water and in over the bank.
+    /// Out of the water and in over the side.
     Landing,
     /// It got off.
     Lost,
@@ -150,8 +83,8 @@ pub struct Rod {
 }
 
 impl Rod {
-    pub fn to(mark: &Mark) -> Rod {
-        Rod { stage: Stage::Slung, t: 0.0, end: Vec3::ZERO, bend: 0.0, kg: 0.0, out: mark.out, aim: mark.out, vel: Vec2::ZERO, tired: 0.0, until: 0.0, casts: 0, seed: 0, item: None }
+    pub fn to(out: Vec2) -> Rod {
+        Rod { stage: Stage::Slung, t: 0.0, end: Vec3::ZERO, bend: 0.0, kg: 0.0, out, aim: out, vel: Vec2::ZERO, tired: 0.0, until: 0.0, casts: 0, seed: 0, item: None }
     }
 
     fn turn(&mut self, stage: Stage) {
@@ -187,21 +120,19 @@ pub struct Hold {
 impl Resident {
     /// Where every part of their rod is, if they are stood where `now` says.
     pub fn holds_rod(&self, now: &Bearing) -> Option<Hold> {
-        let rod = self.rod.filter(|_| self.outdoors())?;
+        let rod = self.rod?;
+        let body = self.body.filter(|_| self.doing == Doing::Boating)?;
         let h = self.build.height;
         let long = 1.45 * h;
         let ahead = Vec3::new(now.heading.sin(), 0.0, -now.heading.cos());
         let right = Vec3::new(-ahead.z, 0.0, ahead.x);
-        // Sat in a boat they have it as high over the seat as they would stood behind it.
-        let sat = self.body.filter(|_| self.doing == Doing::Boating);
-        let foot = sat.map_or(now.pos, |b| b.pelvis() - Vec3::Y * 0.3 * h);
-        if rod.stage == Stage::Slung || self.body.is_some() && sat.is_none() {
+        // They have it as high over the seat as they would stood behind it.
+        let foot = body.pelvis() - Vec3::Y * 0.3 * h;
+        if rod.stage == Stage::Slung {
             // Down beside the left hip and up past the right ear.
-            let (back, up) = match &self.body {
-                Some(b) => (-b.front, (b.chest() - b.pelvis()).normalize_or(Vec3::Y)),
-                None => (-ahead, (Vec3::Y + ahead * 0.5 * now.crouch).normalize()),
-            };
-            let mid = self.body.as_ref().map_or(now.pos + Vec3::Y * h * (0.6 - 0.25 * now.crouch), |b| b.chest());
+            let back = -body.front;
+            let up = (body.chest() - body.pelvis()).normalize_or(Vec3::Y);
+            let mid = body.chest();
             let side = up.cross(back).normalize_or(right);
             let way = (up + side * 0.32 + back * 0.12).normalize();
             let butt = mid + back * 0.17 * h * self.build.bulk - way * 0.4 * h;
@@ -316,36 +247,18 @@ impl Game {
     /// Every step, for everybody with a line out.
     pub(crate) fn step_rods(&mut self) {
         for who in 0..self.people.len() {
-            let Some(mut rod) = self.people[who].rod else { continue };
-            let p = &mut self.people[who];
-            if !p.outdoors() {
-                // In the corner with it, unless they are just off out.
-                p.rod = p.rod.filter(|_| p.drawn.is_some_and(|d| d.act == Act::Fish));
-                continue;
+            let Some(mut rod) = self.people[who].rod.take() else { continue };
+            if self.people[who].doing == Doing::Boating {
+                self.step_rod(who, &mut rod);
+                self.people[who].rod = Some(rod);
+            } else if let Some(i) = rod.item {
+                self.eaten(i);
             }
-            self.step_rod(who, &mut rod);
-            self.people[who].rod = Some(rod);
         }
     }
 
     fn step_rod(&mut self, who: usize, rod: &mut Rod) {
         let p = &self.people[who];
-        let boating = p.doing == Doing::Boating;
-        let fishing = matches!(p.doing, Doing::At(Act::Fish) | Doing::Hooked) && p.body.is_none();
-        // In a boat they stay sat where they are, whatever is on the line.
-        let turn_to = |p: &mut Resident, to: Doing| p.doing = if boating { Doing::Boating } else { to };
-        if !fishing && !boating {
-            // Knocked down or called away: whatever was on it is gone. A fish
-            // already in the air comes down where it is.
-            if let Some(i) = rod.item.take() {
-                self.items[i].carried = false;
-                self.items[i].wake();
-                self.supper.landed(who, i);
-            }
-            rod.bend = 0.0;
-            rod.turn(Stage::Slung);
-            return;
-        }
         rod.t += STEP;
         let water = |world: &World, at: Vec2| world.water_level(at.x, at.y);
         match rod.stage {
@@ -390,7 +303,6 @@ impl Game {
                     rod.tired = 0.0;
                     rod.vel = Vec2::ZERO;
                     rod.turn(Stage::Playing);
-                    turn_to(&mut self.people[who], Doing::Hooked);
                 }
             }
             Stage::Playing => self.play(who, rod),
@@ -400,35 +312,23 @@ impl Game {
                     return;
                 };
                 let k = (rod.t / SWING).min(1.0);
-                let half = self.items[i].half;
-                // Down beside them, clear of their feet.
-                let right = p.forward().cross(Vec3::Y);
-                let bank = p.pos + right * 0.75 - p.forward() * 0.1;
-                let lies = Item::on_ground(ItemKind::Fish, &self.world, bank.x, bank.z, p.heading + 0.3);
-                let to = if boating { p.pos + p.forward() * 0.5 } else { lies.pos + lies.rot * Vec3::Y * (half.y - lies.half.y) };
+                // Down in the boat, the way it will lie there (`Game::pin`).
+                let to = p.pos + p.forward() * 0.5;
+                let lies = Quat::from_rotation_y(-p.heading - 0.2);
                 let slap = (rod.t * 17.0).sin() * (1.0 - k);
                 // Hung by the lip on the way, and flat at the end of it.
                 let hung = Quat::from_rotation_y(-p.heading) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_y(slap * 0.6);
                 let ease = k * k * (3.0 - 2.0 * k);
                 let it = &mut self.items[i];
                 it.pos = rod.end.lerp(to, ease) + Vec3::Y * 1.3 * 4.0 * k * (1.0 - k);
-                it.rot = hung.slerp(lies.rot, (k * 2.0 - 1.0).max(0.0));
+                it.rot = hung.slerp(lies, (k * 2.0 - 1.0).max(0.0));
                 rod.bend = 0.45 * (1.0 - k);
-                if k >= 1.0 && boating {
+                if k >= 1.0 {
                     (rod.item, rod.bend) = (None, 0.0);
                     rod.turn(Stage::Slung);
                     if !self.boat_takes(who, i) {
                         self.eaten(i);
                     }
-                    return;
-                }
-                if k >= 1.0 {
-                    it.stand(to, lies.rot);
-                    it.carried = false;
-                    rod.item = None;
-                    rod.turn(Stage::Slung);
-                    self.supper.landed(who, i);
-                    turn_to(&mut self.people[who], Doing::At(Act::Fish));
                 }
             }
             Stage::Lost => {
@@ -436,7 +336,6 @@ impl Game {
                 rod.end.y = water(&self.world, rod.end.xz());
                 if rod.t > SLACK {
                     rod.turn(Stage::Slung);
-                    turn_to(&mut self.people[who], Doing::At(Act::Fish));
                 }
             }
         }
@@ -494,5 +393,5 @@ impl Game {
     }
 }
 
-/// Island seconds of standing there before anybody has had enough.
+/// Island seconds of sitting there before anybody has had enough.
 pub(crate) const PATIENCE: f64 = 300.0 * TIME_RATE;

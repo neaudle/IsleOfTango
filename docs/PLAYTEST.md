@@ -15,7 +15,6 @@ cargo run --release -p tango_core --example lapse -- 8
 cargo run -p tango_core --example reopen -- old-island.save
 cargo run --release -p tango_core --example boards -- 1
 cargo run --release -p tango_core --example crowd -- 15.4 2
-cargo run --release -p tango_core --example angling -- 7 18
 cargo run --release -p tango_core --example boatlog -- 620 12 go
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example gust -- 9
@@ -44,9 +43,6 @@ the repairs and what people know. Keep a save from before a change to what is sa
 `crowd FROM HOURS` prints how long people were inside one another and doing what, and how many were knocked off balance or
 down by it. A second or so in two hours is usual, with ten or fifteen stumbles and a few falls at most. Run it after changing how people
 walk, play or give way.
-`angling HOURS FROM` prints who goes fishing, what they land or lose and when they are home, with the tide and the
-bites every hour. Nobody should set out while they bite less than 1, no more than eight be out at once, and everybody
-be home soon after midnight. Run it after changing when people go or how they bite.
 `berries HOURS FROM` prints who goes picking where and what they bring home. In dry weather up to four households are out
 at once, for two to four hours. In rain they shelter and may come home with nothing. `berries drive` takes a full basket down four roads
 at different speeds: at a crawl nearly all of it should get there, and flat out a good part should not.
@@ -213,10 +209,9 @@ commands below are shown in individual code spans.
   straight after it is the whole of one. Each person's `yawning` report is how many seconds in they are.
 - `goal NAME` rolls the ball in for the side NAME is on, in the middle of a game. `strip NAME 20 4 90` straight after it is the
   whole of their celebration, or their misery. Hares, canines, fish, bears and dragons each have their own.
-- `fish NAME` stands somebody at the nearest water with a rod. Once the float is out,
-  `fish NAME bite` has something take it. `watch NAME 7 150` first shows the fight from behind.
-  `fish here KG` lays a fish of that size by the rover's nose. By a door, whoever lives there comes out for it.
-  The `supper` report has how well they are biting and everybody with a rod.
+- `fish here KG` lays a fish of that size by the rover's nose. By a door, whoever lives there comes out for it.
+  `fish Eskil` has something take his bait, once he is out in the boat with the float in the water (`boat go`).
+  The `supper` report has how well they are biting and how he is getting on with the rod.
 - `berries NAME [KG]` has somebody, and a child of theirs who is in, at the thicket nearest their door with a basket that has
   that much in it (3.6 is heaped). It refuses anybody who has something else on. Park within 12 m before it is full and they put it on the rack.
   `berries here KG` puts a basket on the rack. After that, `keys W 1.8 W D 0.7` leaves a trail of them, and `at` somebody's gate has it taken in

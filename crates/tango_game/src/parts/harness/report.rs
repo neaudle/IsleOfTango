@@ -191,7 +191,7 @@ fn trailer(play: &Play) -> Value {
     })
 }
 
-/// How well they are biting, and how everybody with a rod is getting on.
+/// How well they are biting, and how whoever has a rod out is getting on.
 fn supper(play: &Play) -> Value {
     let game = &play.game;
     let rods = game.people.iter().filter_map(|p| Some((p, p.rod?)));

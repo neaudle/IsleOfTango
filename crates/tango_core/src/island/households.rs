@@ -8,8 +8,8 @@
 //! A file's `household` gives its people through [`Home::person`]: a name
 //! nobody else has ever had, how they look and where they live. Nobody here is
 //! given an hour to be anywhere. Everybody is at home until something out there
-//! draws them (`Resident::drawn`): a ball on the green, fish that are
-//! biting, berries on the hill.
+//! draws them (`Resident::drawn`): a ball on the green, berries on
+//! the hill.
 //!
 //! What a file says of somebody has to be so in the game. No trade, habit or
 //! history goes in here that nobody could come across by playing.

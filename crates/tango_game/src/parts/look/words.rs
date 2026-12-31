@@ -173,7 +173,6 @@ pub fn about(game: &Game, who: usize) -> String {
         Doing::Puffing(_) => return "Getting their breath back.".into(),
         Doing::Wrestling(_) => return "Arguing with an umbrella.".into(),
         Doing::Football | Doing::Kicking(_) => return "Playing football.".into(),
-        Doing::Hooked => return "There is something on the line!".into(),
         Doing::Cheering(_) => return "Cheering.".into(),
         Doing::Sunk(_) => return "Having let one in.".into(),
         Doing::Boating => return boating(game, who).into(),
@@ -209,7 +208,6 @@ pub fn about(game: &Game, who: usize) -> String {
     }
     let act = p.act().or(p.bound_for().and_then(|(_, act)| act));
     match act {
-        Some(Act::Fish) => if p.act().is_some() { "Fishing." } else { "Going fishing." }.into(),
         Some(Act::Pick) => format!("{} salmonberries.", if p.act().is_some() { "Picking" } else { "Off to pick" }),
         Some(Act::Paint) => if p.act().is_some() { "Painting the bottom of the boat." } else { "Going down to see to the boat." }.into(),
         Some(Act::Crew) => "Taking the boat out.".into(),

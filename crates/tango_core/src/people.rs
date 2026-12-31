@@ -64,8 +64,6 @@ pub enum Act {
     Football,
     /// In among the salmonberries (see `berries`).
     Pick,
-    /// By the water with a rod (see `fishing`).
-    Fish,
     /// To one side of where the rover flies, in case it does (see `leaps`).
     Watch,
     /// Where it left the ground, about to pace it out to where it came down.
@@ -145,8 +143,6 @@ pub enum Doing {
     Boarding,
     /// Sat on it.
     Riding,
-    /// Something is on the end of their line, or was until just now (see `fishing`).
-    Hooked,
     /// In a boat, or with their hands on one that is going somewhere (see `row`).
     Boating,
     /// Something of theirs is on the rover: seconds of showing it where that goes.
@@ -220,7 +216,7 @@ pub struct Resident {
     called_out: bool,
     /// Something is going on out there that they would sooner be at than at
     /// home, and where they mean to be for it. Whatever draws them sets it and
-    /// clears it: `supper`, `kickabout`. With nothing, home it is.
+    /// clears it: `berries`, `kickabout`. With nothing, home it is.
     pub drawn: Option<Spot>,
     /// Seconds before they try again to reach a rover they could not get round.
     put_off: f32,
@@ -250,7 +246,7 @@ pub struct Resident {
     pub brolly: Option<brolly::Brolly>,
     pub(crate) keeps_brolly: bool,
     pub(crate) rain: f32,
-    /// The rod they have with them (see `fishing`).
+    /// The rod they have out in a boat (see `fishing`).
     #[serde(default)]
     pub rod: Option<crate::fishing::Rod>,
     /// Their place on the trailer, from when they go over to it, and until when
@@ -481,7 +477,7 @@ pub fn settle(people: &mut [Resident], world: &World) {
         p.talk = None;
         p.plea = None;
         p.crouch = 0.0;
-        p.rod = p.rod.filter(|_| doing == Doing::At(Act::Fish));
+        p.rod = None;
     }
 }
 
@@ -643,18 +639,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             }
             Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) | Doing::Puffing(_) => chase::step(p, &mut a, dt),
             Doing::Wrestling(_) => brolly::step(p, &mut a, dt),
-            // The rest of it is between them and the fish.
-            Doing::Hooked => {
-                p.speed = 0.0;
-                match p.rod {
-                    Some(rod) => {
-                        p.gaze = Some(rod.item.and_then(|i| a.items.get(i)).map_or(rod.end, |it| it.pos));
-                        p.turn(heading_to(rod.end.xz() - p.at()), dt * 0.4);
-                    }
-                    None => p.doing = Doing::Walking,
-                }
-                0.0
-            }
             // Whoever has a place on something had their turn above.
             Doing::Boarding | Doing::Riding => {
                 p.doing = Doing::Walking;
@@ -681,10 +665,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 } else {
                     let passing = (watching && coming).then_some(face);
                     work(p, a.rover, p.wanted(), other, passing, dt);
-                    // With nobody to look at, there is the float.
-                    if p.doing == Doing::At(Act::Fish) && p.talk.is_none() {
-                        p.gaze = p.gaze.or(p.rod.filter(|r| r.stage != crate::fishing::Stage::Slung).map(|r| r.end));
-                    }
                     if p.act() == Some(Act::Paint) && p.plea.is_none() && p.talk.is_none_or(|t| t.passing()) {
                         row::paint(p, a.clock)
                     } else {

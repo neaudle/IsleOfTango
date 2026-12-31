@@ -206,7 +206,7 @@ impl Game {
             }
         }
         self.fetch_ball(BEAT);
-        self.step_supper(minute, BEAT);
+        self.step_supper(BEAT);
         self.step_berries(minute, BEAT);
         self.step_simmer(minute, BEAT);
         self.step_calls(minute, BEAT);

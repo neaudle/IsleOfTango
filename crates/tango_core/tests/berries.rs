@@ -19,8 +19,7 @@ fn content() -> Game {
     game.place_rover(Vec2::new(2300.0, 2300.0), 0.0);
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = (3.0 * 24.0 + 10.0) * 3600.0;
-    let lately: Vec<_> = game.supper.kitchens.iter().map(|k| (k.house, game.clock)).collect();
-    (game.supper.went, game.berries.went) = (lately.clone(), lately);
+    game.berries.went = game.supper.kitchens.iter().map(|k| (k.house, game.clock)).collect();
     game.gather();
     game.look_up();
     game

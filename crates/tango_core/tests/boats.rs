@@ -112,6 +112,14 @@ fn a_sound_one_is_turned_over_shoved_out_fished_from_and_brought_home() {
     back.tick(&Controls::default(), 0.05);
     assert!(!ashore(&back));
     until(&mut game, 240.0, "fishing", |g| g.people[who].rod.is_some_and(|r| r.stage == Stage::Waiting));
+    until(&mut game, 400.0, "on", |g| g.people[who].rod.is_some_and(|r| r.fights()));
+    // A fight goes on from where it was saved as well.
+    let mut again = resume(&snapshot(&game).unwrap()).unwrap();
+    for _ in 0..100 {
+        game.tick(&Controls::default(), 0.05);
+        again.tick(&Controls::default(), 0.05);
+    }
+    assert!(snapshot(&game).unwrap() == snapshot(&again).unwrap());
     until(&mut game, 700.0, "in with one", |g| boat(g).catch.is_some());
     let fish = boat(&game).catch.unwrap();
     until(&mut game, 900.0, "on the way home", |g| matches!(leg(g), Some(Leg::Back(_))));

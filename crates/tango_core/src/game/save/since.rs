@@ -99,7 +99,6 @@ struct Saved<'a> {
     items: Vec<Piece<'a>>,
     people: Vec<Piece<'a>>,
     siding: Piece<'a>,
-    supper: Piece<'a>,
     berries: Piece<'a>,
     simmer: Piece<'a>,
     boats: Piece<'a>,
@@ -253,9 +252,6 @@ pub(super) fn carry_over(body: &str) -> Result<Game, String> {
         (trailer.body, trailer.hitched, trailer.bar) = (body, hitched, bar);
     }
 
-    if let Some(supper) = saved.supper.read() {
-        game.supper.follow(supper, &moves);
-    }
     if let Some(berries) = saved.berries.read() {
         game.berries.follow(berries, &moves);
     }

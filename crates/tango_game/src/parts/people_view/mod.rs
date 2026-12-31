@@ -568,7 +568,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     let under = ph - duty * PI;
     // Nobody stands square for long: the weight goes over onto one leg, stays
     // there, and goes back to the other. Walking, it does so every step.
-    let braced = hop != 0.0 || act_out.is_some() || boot.is_some() || matches!(p.doing, Doing::Pushing(_) | Doing::Puffing(_) | Doing::Hooked);
+    let braced = hop != 0.0 || act_out.is_some() || boot.is_some() || matches!(p.doing, Doing::Pushing(_) | Doing::Puffing(_));
     let at_ease = if braced { 0.0 } else { (1.0 - walk) * (1.0 - c) * (1.0 - shuffle) };
     let slouch = (4.0 * (t * 0.42).sin()).tanh() * at_ease;
     let onto = slouch - under.cos() * 0.45 * own.sway * walk * (1.0 - 0.5 * run);
@@ -597,9 +597,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     );
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.03 + own.stoop * (1.0 - run) + heave + 0.9 * heft.back + 0.1 * heft.gather - heft.away + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + if act == Some(Act::Pick) { 0.4 } else { 0.0 } + laugh.lean - 0.24 * drawn + 0.2 * yawn.slump * big_yawn + 0.012 * yawn.shiver - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0)) + act_out.map_or(0.0, |g| g.lean + 0.012 * g.shake * (t * 58.0).sin())
-        // Their weight against the fish's.
-        - p.rod.filter(|_| p.doing == Doing::Hooked).map_or(0.0, |r| 0.34 * r.bend);
+    let lean = 0.03 + own.stoop * (1.0 - run) + heave + 0.9 * heft.back + 0.1 * heft.gather - heft.away + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + if act == Some(Act::Pick) { 0.4 } else { 0.0 } + laugh.lean - 0.24 * drawn + 0.2 * yawn.slump * big_yawn + 0.012 * yawn.shiver - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0)) + act_out.map_or(0.0, |g| g.lean + 0.012 * g.shake * (t * 58.0).sin());
     // Shoulders against the hips, and round first into a turn.
     let twist = (0.1 * own.arms + (0.22 - 0.1 * own.arms) * run) * walk * ph.cos() + boot.map_or(0.0, |b| 0.3 * b.out) - (0.07 * gait.turning).clamp(-0.3, 0.3) + act_out.map_or(0.0, |g| g.twist);
     // A shrug: shoulders up, palms out, head on one side. It rises and settles.
@@ -631,7 +629,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
         // Heels up behind at a run.
         let heel = (v * 1.6 * PI).sin().max(0.0) * run * walk;
         // Braced to push: one foot planted well back, until the thing moves and they step after it.
-        let brace = if matches!(p.doing, Doing::Pushing(_) | Doing::Hooked | Doing::Boating) { sf * 0.11 * h * (1.0 - walk) } else { 0.0 };
+        let brace = if matches!(p.doing, Doing::Pushing(_) | Doing::Boating) { sf * 0.11 * h * (1.0 - walk) } else { 0.0 };
         // The leg with nothing on it goes out a little in front, picked up on the way.
         let idle = (-sf * slouch).clamp(0.0, 1.0);
         let narrow = 1.0 - 0.45 * run;

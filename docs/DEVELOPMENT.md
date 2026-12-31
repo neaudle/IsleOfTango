@@ -190,7 +190,7 @@ before editing generated registrations.
   somebody already here first. Their houses still stand, empty. Some places live off whoever is near: with nobody at the
   east end of Loft Row, nobody sees the Simmer steam. Nobody has a timetable. Everybody is at
   home until something draws them out: `Resident::drawn` is a `Spot` they would sooner be at, and
-  it is the only reason to be outside besides a chore. The ball on the green, fish that are biting
+  it is the only reason to be outside besides a chore. The ball on the green, berries on the hill
   and hot water at the Simmer each set it, and clear it when the reason has gone. The first lines of
   each file say what that person cares about. Still to do, and most of the island is waiting for
   it: wants for grown-ups. Walks along the tideline, the bench at the
@@ -274,29 +274,24 @@ before editing generated registrations.
   from the road that the road's bank does not level it. Check with `cargo test -p tango_core leaps::` and the `leap` example.
   Still to do: only the rover flies, never the ball or a trailer by itself; the stakes stay for good if nobody beats
   them; nobody boasts of having been aboard.
-- [`supper.rs`](../crates/tango_core/src/supper.rs) is who goes fishing and where fish go. When they are biting
-  (`fishing::biting`: a low sun or a tide on its way in) somebody from a house that has not been lately takes a rod to a
-  `Mark` by the water (`send_fishing`), sooner near somebody already fishing, and stays until they have one, are bored or
-  it is late. Whoever landed it carries it home as an ordinary `Errand`, and nobody else goes out for it.
-  A fish within 8 m of a door is taken in there whoever
+- [`supper.rs`](../crates/tango_core/src/supper.rs) is fish going in at a door. One within 8 m of a door is taken in there whoever
   brought it, and the rover is thanked. A `Kitchen` is only where a house takes things in.
-  They used to land three, and somebody else from the house walked out for each of them: fetching and carrying fish was 29% of all
-  the time anybody spent out of doors. Do not bring back a pile for others to clear. `AFIELD` is short for the same reason.
-  There were larders here: every house ate through a number of kg, and nearly every grown-up who was out was out to fill it up.
-  With them went slates by the doors that all asked for the same fish, a sticker from each house for bringing it, and
-  evenings at a neighbour's that only the hungry got. Do not bring back a number that runs down to get people out, or a
-  board of requests. Still to do: evenings with neighbours, for the company (`calls.rs` gets as far as the doorstep); surplus given away face to face; thanks that
-  are somebody's own and leave a mark on the rover, for something only that person wanted.
-  [`fishing.rs`](../crates/tango_core/src/fishing.rs) is the rod: one `Rod` on a `Resident`, its `Stage`, and where the
-  fish at the end of it is. Its bend and the line are worked out from the pull, and `holds_rod` is where the hands go.
-  They bite best at dawn, at dusk and on a rising tide (`biting`), and not with a rover driving about
+  Nobody fishes from the shore. A rota used to send somebody from every house to the nearest bank once a day, for a fish that made no
+  difference to anybody and went straight back in the sea. It was 41% of all the time anybody spent out of doors, and two thirds of that
+  was the walk. It was taken out, and with it the places to stand (`Mark`), `Act::Fish` and `Doing::Hooked`. The larders that every house
+  had to keep filled went before it. Do not bring back a turn for each house, a number that runs down to get people out, or a
+  board of requests. The only fish that come ashore now are Eskil's, once his boat is mended (`boats.rs`).
+  Still to do: grown-ups have little to come out for by day, and after the berries nothing until dark. Whatever does it ought to be theirs, chosen
+  by them, and leave something different behind. Somebody who fishes from the shore would do, if it is one person who loves it, with a place of
+  their own and company they like. Evenings with neighbours, for the company (`calls.rs` gets as far as the doorstep); surplus given
+  away face to face; thanks that are somebody's own and leave a mark on the rover, for something only that person wanted.
+  Check with `cargo test -p tango_core supper::`.
+- [`fishing.rs`](../crates/tango_core/src/fishing.rs) is the rod, for whoever is out in a boat: one `Rod` on a `Resident`, its `Stage`, and
+  where the fish at the end of it is. Its bend and the line are worked out from the pull, and `holds_rod` is where the hands go.
+  They bite best at dawn, at dusk and on a rising tide (`biting`), and not with a rover paddling about
   within hearing of the float. A fish in the sea is an `Item` that is `carried` at `ADRIFT` (`Game::uncaught`).
-  There are 24 to go round, they are all sizes (use `half` and `mass`, not the kind's), and an eaten one goes back.
-  Check with `cargo test -p tango_core supper::` and the `angling` example.
-  Still to do: the rota is still there under it (`AGAIN`, `OUT`), so everybody fishes and nobody is known for it; an angler ought to
-  fish on while a rover takes the catch home for them; nobody cooks or eats where they can be seen; children do not
-  fish, and somebody's first ought to be news; nobody notices a fish lying about that is not theirs; the rover has no line of
-  its own.
+  They are all sizes (use `half` and `mass`, not the kind's), and an eaten one goes back.
+  Check with `cargo test -p tango_core boats::` and the `boatlog` example.
 - [`berries.rs`](../crates/tango_core/src/berries.rs) is salmonberries. `island/brambles.rs` plants the thickets, `Berries::ripe`
   is the kg on each, and a bare one takes three days to come again. A household with a basket
   that has not been for a day makes a `Trip`, with a child who is in. They only find out that a thicket is bare by standing in
@@ -436,7 +431,7 @@ before editing generated registrations.
   should matter to people. Football does. Check with `cargo test -p tango_core lamps::`.
   There were power cells here, to be found by wrecks and put in lamps or spent on a surge. They went
   because the village sat dark until a visitor lit it, and because the surge filled itself for nothing.
-  Still to do: people out by lamplight, as after dark there are only the children at football and a few with rods. A lamp that fails should
+  Still to do: people out by lamplight, as after dark there are only the children at football. A lamp that fails should
   be rare, with a cause somebody can find and an islander who mends it. If the rover is to run on
   something, it should cost something and be filled up at a real place. A burst from a good battery could
   come back on those terms.
@@ -476,8 +471,7 @@ before editing generated registrations.
   and Chompy putting one straight up to a hole.
 - There was an evening fire by the depot: a timer filled its seven seats with whoever lived nearest from
   half past four until bedtime, two more were sent for its wood, and a roof could be built over them. It was taken out.
-  Still to do: a few grown-ups are out with rods until about eleven (`supper.rs`), but they seldom stand
-  near enough to talk. Once the Simmer is mended a few sit there of an evening and news gets about; until then hardly any does. Do not bring back seats to fill. What gets somebody out of an evening
+  Still to do: hardly any grown-ups are out of an evening. Once the Simmer is mended a few sit there of an evening and news gets about; until then hardly any does. Do not bring back seats to fill. What gets somebody out of an evening
   should be something they want, from somebody or something that is there, and different for each of them.
   Nobody sits on the benches at the viewpoints either; the pose went with the fire.
 - Cargo and trailers that go in the sea stay in it, and the tide brings nothing in. Only a fish swims off (`lose_the_sunk` in `fishing.rs`).

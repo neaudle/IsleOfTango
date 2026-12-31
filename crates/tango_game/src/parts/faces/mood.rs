@@ -9,6 +9,7 @@
 
 use super::sculpt::ease;
 use bevy::prelude::*;
+use tango_core::fishing::Stage;
 use tango_core::people::news::Deed;
 use tango_core::people::{Act, Build, Doing, Resident, Talk};
 
@@ -83,8 +84,7 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Puffing(_) => return Mood::Glum,
         Doing::Kicking(_) => return Mood::Straining,
         Doing::Football if p.shrug <= 0.0 => return if p.speed > 1.5 { Mood::Intent } else { Mood::Warm },
-        Doing::Hooked => {
-            use tango_core::fishing::Stage;
+        Doing::Boating if p.rod.is_some_and(|r| !matches!(r.stage, Stage::Slung | Stage::Casting | Stage::Waiting)) => {
             return match p.rod.map(|r| (r.stage, r.t, r.bend)) {
                 // Something is there.
                 Some((Stage::Playing, t, _)) if t < 0.6 => Mood::Shocked,

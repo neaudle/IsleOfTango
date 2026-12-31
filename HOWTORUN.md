@@ -148,8 +148,8 @@ where it goes, and where they last saw one. Bring it or don't.
 By the Jetty a boat lies upside down with three boards gone from its bottom. It is Eskil's. Put boards down
 beside it, or park there with some on the rack, and see what comes of it.
 
-Whoever lands a fish takes it straight home. Chompy can pick up one that is lying about. Left by any door, it is
-taken in there. Drive about near a float and nothing will bite there.
+Nobody has fish until that boat goes out. Eskil takes home what he catches, unless Chompy gets to it first. Left by any
+door, it is taken in there. Paddle about near his float and nothing will bite.
 
 ## Test
 

@@ -17,7 +17,7 @@
 
 use crate::cargo::{Item, ItemKind};
 use crate::errand::{Errand, Errands, idle};
-use crate::fishing::{Mark, PATIENCE, Rod, Stage, biting};
+use crate::fishing::{PATIENCE, Rod, Stage, biting};
 use crate::game::Game;
 use crate::island::slip::{self, BERTHS, Berth};
 use crate::pasts::{Event, Hand};
@@ -410,11 +410,6 @@ impl Boats {
         self.all.iter().any(|b| b.boards.contains(&Some(item)) || b.catch == Some(item))
     }
 
-    /// Whether they have a boat to fish from.
-    pub fn sound(&self, house: usize) -> bool {
-        self.all.iter().any(|b| b.house == Some(house) && b.sound())
-    }
-
     /// The one they are in, or have hold of.
     pub fn of(&self, who: usize) -> Option<&Boat> {
         self.all.iter().find(|b| b.crew.is_some_and(|c| c.who == who))
@@ -606,7 +601,7 @@ impl Game {
                 b.bob(&world, t);
                 p.sits(&b.thwart(), None, t);
                 if p.rod.is_none() && b.oars <= 0.0 && b.pace.abs() < 0.12 {
-                    p.rod = Some(Rod::to(&Mark { at: p.at(), out: p.at() - b.ahead() * 10.0 }));
+                    p.rod = Some(Rod::to(p.at() - b.ahead() * 10.0));
                 }
                 let busy = p.rod.is_some_and(|r| matches!(r.stage, Stage::Playing | Stage::Landing | Stage::Casting));
                 p.gaze = p.rod.filter(|r| r.stage != Stage::Slung).map(|r| r.end);
