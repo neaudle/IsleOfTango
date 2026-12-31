@@ -17,6 +17,17 @@ pub fn fold(p: Vec3) -> Vec3 {
     Vec3::new(p.x.abs(), p.y, p.z)
 }
 
+/// Across a dragon's tail, one wide: a rounded ridge along the back, broad
+/// low corners, and nearly flat beneath with a shallow crease up the middle.
+fn slab(x: f32, y: f32) -> f32 {
+    let y = y - 0.15 * (-(x / 0.3).powi(2)).exp() * ease(0.0, 0.5, -y);
+    let (at, top, low) = (Vec2::new(x, y), Vec2::new(0.0, 0.58), Vec2::new(0.6, -0.4));
+    let near = |a: Vec2, b: Vec2| (at - a - (b - a) * ((at - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0)).length();
+    let edge = near(top, low).min(near(Vec2::new(0.0, low.y), low));
+    let inside = y > low.y && (low - top).perp_dot(at - top) < 0.0;
+    (if inside { -edge } else { edge }) - 0.42
+}
+
 pub struct Form<'a> {
     pub b: &'a Build,
     pub young: bool,
@@ -153,14 +164,12 @@ impl<'a> Form<'a> {
             let thin = 1.0 + 0.6 * f;
             return ((off * Vec3::new(thin, 1.0, 1.0)).length() - r) * 0.8 / thin;
         }
-        let mut d = off.length() - r;
         if self.b.kind == Kind::Dragon {
-            // Keeled along the back and nearly flat beneath.
-            let up = self.ridge();
-            d = -join(-d, off.dot(up) + r * 0.6, r * 0.5 + 0.02);
-            d = join(d, (off - up * r * 0.5).length() - r * 0.62, r * 0.4 + 0.02);
+            // Rounded off at both ends, or it would run on out through their front.
+            let across = (slab(off.x.abs() / r, off.dot(self.ridge()) / r) + 1.0) * r;
+            return (across.hypot(off.dot(self.r.along_tail)) - r) * 0.7;
         }
-        d * 0.8
+        (off.length() - r) * 0.8
     }
 
     /// All the fur there is, clothes or no clothes, but for the paws.
@@ -190,7 +199,7 @@ impl<'a> Form<'a> {
         let on_tail = (1.0 - ease(-0.1, 0.2, self.tail(p))) * ease(0.02, 0.1, self.down_tail(p));
         // Pale down the throat and the belly, and along under the tail.
         let front = ease(0.25, 0.6, -n.z) * (1.0 - ease(0.42, 0.62, q.x)) * ease(4.4, 4.9, p.y);
-        let mut colour = fur.lerp(pale, front.max(on_tail * ease(0.25, 0.55, -n.y)));
+        let mut colour = fur.lerp(pale, front.max(on_tail * if b.kind == Kind::Dragon { ease(0.0, 0.3, -n.y) } else { ease(0.25, 0.55, -n.y) }));
         // Down the arm, 1 at the elbow and 2 at the wrist; and down the leg.
         let along = (q - r.shoulder).dot(r.arm) / 1.7;
         let down = if q.x > r.shoulder.x && q.y > 4.0 {

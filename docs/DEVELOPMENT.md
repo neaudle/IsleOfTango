@@ -585,6 +585,8 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
 - Everybody walks their own way, worked out from their body and face in
   `people_view/gait.rs`. Hip height and stride share one leg's reach: raise
   one and the other has to shorten, or the back foot leaves the ground early.
+- Tails go by the same `mood` as the face. How each kind says it is one table
+  in `people_view/tail.rs`. Check it from behind with `strip NAME 4 4 180`.
 - Hair, scarf ends and long hems are not posed. They hang from the finished
   pose and the air goes past them, from the game's own wind and from the
   wearer moving (`people_view/loose.rs`). `strip NAME FRAMES DISTANCE DEGREES` shows it in motion:

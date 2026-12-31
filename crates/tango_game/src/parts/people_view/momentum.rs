@@ -14,6 +14,7 @@
 use super::fur::Fur;
 use super::gait::Gait;
 use super::loose::Loose;
+use super::tail::Says;
 use super::{Bone, TAIL, turned};
 use bevy::prelude::*;
 use std::f32::consts::TAU;
@@ -108,6 +109,8 @@ pub struct Momentum {
     pub hips: Slide,
     /// How far the back is bent and the head is on one side.
     pub bend: Slide,
+    /// What their tail is doing about how they feel.
+    pub says: Says,
     tail: Option<[Trailing; TAIL + 1]>,
     ear: Option<Trailing>,
     /// How far the ears are blown back and over to the right.
@@ -190,8 +193,8 @@ impl Momentum {
 
     /// Let the tail of a finished pose swing after the hips it is on.
     /// `along` is the way it was sculpted, `seg` how long each part of it
-    /// is, and `thick` how far each joint has to stay off the ground.
-    pub fn trail(&mut self, bones: &mut [Transform; TAIL], turn: Quat, along: Vec3, seg: f32, thick: impl Fn(usize) -> f32, dt: f32) {
+    /// is, `heavy` how slow it is for its length, and `thick` how far each joint has to stay off the ground.
+    pub fn trail(&mut self, bones: &mut [Transform; TAIL], turn: Quat, along: Vec3, seg: f32, heavy: f32, thick: impl Fn(usize) -> f32, dt: f32) {
         let mut meant = [Vec3::ZERO; TAIL + 1];
         for (m, bone) in meant.iter_mut().zip(bones.iter()) {
             *m = turn * bone.translation;
@@ -202,7 +205,7 @@ impl Momentum {
         let slope = self.slope;
         if dt > 0.0 && !new {
             // A long tail swings slowly.
-            let weight = (0.6 / (seg * TAIL as f32).max(0.05)).sqrt().clamp(0.75, 1.7);
+            let weight = (0.6 / (seg * TAIL as f32).max(0.05)).sqrt().clamp(0.75, 1.7) / heavy;
             let steps = (dt / STEP).ceil();
             let h = dt / steps;
             let was = tail.map(|t| t.meant);
@@ -327,13 +330,13 @@ mod tests {
     fn a_tail_swings_after_a_turn_keeps_its_length_and_comes_to_rest_at_any_frame_rate() {
         for dt in [1.0 / 144.0, 1.0 / 60.0, 0.1] {
             let mut m = Momentum::default();
-            m.trail(&mut straight(), Quat::IDENTITY, Vec3::Z, 0.1, |_| 0.02, dt);
+            m.trail(&mut straight(), Quat::IDENTITY, Vec3::Z, 0.1, 1.0, |_| 0.02, dt);
             let turn = Quat::from_rotation_y(1.0);
             let mut late = 0.0f32;
             let mut bones = straight();
             for _ in 0..(4.0 / dt) as usize {
                 bones = straight();
-                m.trail(&mut bones, turn, Vec3::Z, 0.1, |_| 0.02, dt);
+                m.trail(&mut bones, turn, Vec3::Z, 0.1, 1.0, |_| 0.02, dt);
                 late = late.max(bones[TAIL - 1].translation.distance(straight()[TAIL - 1].translation));
                 for pair in bones.windows(2) {
                     assert!((pair[0].translation.distance(pair[1].translation) - 0.1).abs() < 0.002);

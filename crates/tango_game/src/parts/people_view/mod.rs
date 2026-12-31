@@ -17,6 +17,7 @@ mod glee;
 mod load;
 mod loose;
 mod momentum;
+mod tail;
 
 use crate::rest::{Settle, in_detail, unseen};
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
@@ -27,6 +28,7 @@ use gait::{Gait, vault};
 use load::{Heft, Load};
 pub use loose::Bob;
 use momentum::{FLOURISH, GRASP, Momentum};
+use tail::Says;
 use std::f32::consts::{PI, TAU};
 use tango_core::cargo::ItemKind;
 use tango_core::people::ask::Beat;
@@ -281,7 +283,7 @@ fn head_frame(p: &Resident, body: &Body) -> Quat {
 /// The pose of somebody who is not in charge of themselves: `body` says
 /// where hips, chest, hands and feet have been thrown, and the rest of
 /// them is hung on that.
-fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Transform)>) {
+fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, says: &Says, out: &mut Vec<(Bone, Transform)>) {
     let b = &p.build;
     let (h, k) = (b.height, b.bulk);
     let rest = Rest::new(b);
@@ -344,6 +346,8 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Tr
         } else {
             away
         };
+        // Sat down, there is still room to say something with the end of it.
+        let away = if upright { away } else { away + hips * Vec3::X * (0.7 * f * says.yaw(f)) + Vec3::Y * says.thump(f) };
         let mut next = at + away.normalize_or(Vec3::Z) * (b.tail * h / TAIL as f32);
         next.y = next.y.max(tail_clear(b, (i + 1) as f32 / TAIL as f32));
         out.push((Bone::Tail(i), Transform::from_translation(at).with_rotation(turned(rest.along_tail, next - at))));
@@ -525,9 +529,10 @@ pub(crate) fn yawn(p: &Resident) -> Option<Yawn> {
 /// Where every bone is, in the figure's own space: feet at the origin,
 /// facing -z.
 fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentum, dt: f32, out: &mut Vec<(Bone, Transform)>) {
+    gait.says.follow(p, dt);
     if let Some(body) = p.body.or_else(|| p.sat(t)) {
         gait.let_go();
-        return thrown(p, &body, t, head, out);
+        return thrown(p, &body, t, head, &gait.says, out);
     }
     let b = &p.build;
     let (h, k) = (b.height, b.bulk);
@@ -595,7 +600,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     let bend = gait.bend.to(Vec3::new(lean, cock, 0.0), 0.12, (15.0, 0.55), dt);
     let (lean, cock) = (bend.x, bend.y);
     let torso = Quat::from_rotation_y(twist) * Quat::from_rotation_z(-1.2 * tilt.x - 0.07 * onto + heft.aside) * Quat::from_rotation_x(-lean);
-    let hips = Quat::from_rotation_z(0.11 * onto - 0.7 * tilt.x) * Quat::from_rotation_y(-0.6 * twist * run) * Quat::from_rotation_x(-lean * 0.35);
+    let hips = Quat::from_rotation_z(0.11 * onto - 0.7 * tilt.x) * Quat::from_rotation_y(-0.6 * twist * run + gait.says.hips(b) * (1.0 - walk)) * Quat::from_rotation_x(-lean * 0.35);
     // Drawn out on the way up and squashed on the way down.
     let stretch = 1.0 + 0.07 * hop + 0.045 * drawn - 0.03 * yawn.slump * big_yawn;
     let spine = pelvis + Vec3::Y * 0.03 * h;
@@ -647,12 +652,19 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     // The tail hangs off the hips, swings against the stride, and comes up
     // to balance the body when it leans right over. A fish carries theirs
     // high and sculls with it.
-    let (root, curl, scull) = if b.kind == Kind::Fish { (-0.55, 1.5, 0.4) } else { (-0.8, 1.15, 0.24) };
+    let (root, curl, scull) = match b.kind {
+        Kind::Fish => (-0.55, 1.5, 0.4),
+        // Too heavy to hold up: it sinks, and the end is carried clear.
+        Kind::Dragon => (-0.72, 1.3, 0.24),
+        _ => (-0.8, 1.15, 0.24),
+    };
+    // On the move, or in the middle of something, it has a job to do.
+    let free = (1.0 - 0.5 * walk) * (1.0 - 0.6 * c) * if act_out.is_some() { 0.0 } else { 1.0 };
     let mut at = pelvis + Vec3::new(0.0, -0.01 * h, 0.062 * h * k);
     for i in 0..TAIL {
         let f = i as f32 / TAIL as f32;
-        let pitch = root + curl * f + 0.55 * c + drawn * (0.35 + 0.5 * f + 0.05 * yawn.shiver) + 0.1 * walk + 0.04 * (t * 0.6 + f).sin() + act_out.map_or(0.0, |g| g.tail);
-        let yaw = (ph - i as f32 * 0.7).sin() * scull * (own.tail + (1.0 - own.tail) * run) * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist - 0.12 * onto;
+        let pitch = root + curl * f + 0.55 * c + drawn * (0.35 + 0.5 * f + 0.05 * yawn.shiver) + 0.1 * walk + 0.04 * (t * 0.6 + f).sin() + act_out.map_or(0.0, |g| g.tail) + gait.says.pitch(f) * free;
+        let yaw = (ph - i as f32 * 0.7).sin() * scull * (own.tail + (1.0 - own.tail) * run) * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist - 0.12 * onto + gait.says.yaw(f) * free;
         let along = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
         let mut next = at + along * (b.tail * h / TAIL as f32);
         next.y = next.y.max(tail_clear(b, (i + 1) as f32 / TAIL as f32));
@@ -885,7 +897,8 @@ fn settle_ends(p: &Resident, gait: &mut Momentum, turn: Quat, dt: f32, out: &mut
         }
     }
     let thick = |i: usize| tail_clear(b, i as f32 / TAIL as f32);
-    gait.trail(&mut tail, turn, Rest::new(b).along_tail, b.tail * b.height / TAIL as f32, thick, dt);
+    let heavy = if matches!(b.kind, Kind::Dragon | Kind::Fish) { 1.18 } else { 1.0 };
+    gait.trail(&mut tail, turn, Rest::new(b).along_tail, b.tail * b.height / TAIL as f32, heavy, thick, dt);
     gait.fur.bristle(crate::faces::bristling(p), dt);
     for (bone, at) in out.iter_mut() {
         if let Bone::Tail(i) = bone {

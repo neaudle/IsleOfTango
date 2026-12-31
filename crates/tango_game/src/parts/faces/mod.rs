@@ -25,7 +25,8 @@ use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
-use mood::{Look, Mood, blink, glance, take};
+use mood::{Look, blink, glance, take};
+pub(crate) use mood::{Mood, mood};
 use sculpt::{LOCK, Leaf, Rgb, Skin, ball, carve, ease, fin, hex, join, leaf, lock, meet, scoop, taper};
 use tango_core::people::{Build, Extra, Hair, Kind, Marking};
 
@@ -100,7 +101,7 @@ pub fn bristling(p: &tango_core::people::Resident) -> f32 {
 
 /// How long somebody who has been knocked down goes on looking like it once
 /// they are up, s.
-const SORE: f32 = 4.0;
+pub(crate) const SORE: f32 = 4.0;
 
 /// The numbers a head is sculpted from.
 struct Cast {

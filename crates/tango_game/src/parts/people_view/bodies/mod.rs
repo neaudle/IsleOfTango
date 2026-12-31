@@ -106,8 +106,9 @@ impl Rest {
 pub fn tail_radius(b: &Build, f: f32) -> f32 {
     let k = b.bulk;
     match b.kind {
-        // Heavy where it leaves the hips and drawn out to a point.
-        Kind::Dragon => k * (0.8 * (1.0 - f).max(0.0).powf(0.85) + 0.07),
+        // As heavy as a thigh, still so halfway down, and then drawn out to a
+        // point. Where it leaves the clothes it is no thicker than their cut.
+        Kind::Dragon => k * (0.86 * (1.0 - f.max(0.0).powf(1.6)).max(0.0).powf(1.15) + 0.06) * (0.88 + 0.12 * crate::faces::sculpt::ease(0.04, 0.24, f)),
         // Narrow, then a great brush, then a point.
         Kind::Canine => k * (0.3 + 0.5 * (std::f32::consts::PI * f.powf(0.85)).sin().max(0.0) - 0.2 * f * f),
         Kind::Bear => k * 0.42,
