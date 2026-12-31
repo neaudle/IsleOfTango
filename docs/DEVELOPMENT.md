@@ -236,10 +236,10 @@ before editing generated registrations.
   Check with `cargo test -p tango_core outings::`.
   They go alone, never two friends; the benches in the village are not views (`sitting.rs` has those); a rover parked right on the
   place in front of the bench keeps them from sitting down, and they give up after `ASTRAY`.
-- `pasts.rs` is what has happened to each person and at each house, for the player to find out by looking closer.
-  Only people and houses have a past. Nothing follows a thing about. Their own news, lifts and visits
-  get in by themselves (`step_pasts`). `Game::at_house` records an `Event` at a house. Nobody on the island reads any of it: what they go by is `news`.
-  Places other than houses have no past. Check with `cargo test -p tango_core pasts::`.
+- `pasts.rs` supplies inspection histories. `step_pasts` records residents' news, lifts and cargo journeys.
+  `Game::at_house` records an event at a house. Residents act on `news` independently of these histories.
+  `Pasts::of_item` includes the current trip. When a slot becomes a new object, `Pasts::origin` starts
+  a fresh history, as in `fishing.rs` and `wrack.rs`. Check with `cargo test -p tango_core -- pasts:: wrack::`.
 - Loose boards and lost umbrellas are known by magic. All the rover can tell anybody is what Chompy is holding (`showing.rs`).
 - `cinema.rs` picks what Cinema Tango shows by each story's `pull`. Homes are
   private: when a resident the viewer follows goes in, it waits outside, and `channels` has only who is out. Dances, stirring an empty pan and pub stories came round on a timer and were taken out.

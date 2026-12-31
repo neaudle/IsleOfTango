@@ -3,9 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What the glass says about whatever is being looked at. All of it is read off
-//! the island as it stands and, for people and houses, off what has been written
-//! down as it happened (`tango_core::pasts`). A thing has only its use and the state
-//! it is in. Nothing here may be made up, or say what the island does not know.
+//! the island as it stands and off what has been written
+//! down as it happened (`tango_core::pasts`). Nothing here may be made up, or say what the island does not know.
 //!
 //! A new `Doing` or `Act` reads as being out and about until it has an arm in
 //! `about`, and a new kind of thing is only called by its name until it has one
@@ -103,7 +102,8 @@ fn thing(game: &Game, i: usize) -> Card {
     // The weight first, where it cannot be cut in two at the end of a line.
     let kg = if it.mass < 10.0 { format!("{:.1} kg.", it.mass) } else { format!("{:.0} kg.", it.mass) };
     let under = [&kg, use_of(it.kind)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    Card { title: it.kind.name().into(), under, now, ..Card::default() }
+    let lines = game.pasts.of_item(i).rev().take(TOLD).map(|p| line(game, p, "it")).collect();
+    Card { title: it.kind.name().into(), under, now, lines, ..Card::default() }
 }
 
 fn home(game: &Game, house: usize) -> Card {
@@ -353,6 +353,12 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
     // Of somebody by name it wants saying who did it, and of them it does not.
     let they = if whom == "them" { String::new() } else { format!("{whom} ") };
     let (sign, text) = match p.event {
+        Event::WashedUp => (Some(Sign::Wind), format!("Washed ashore {}", there())),
+        Event::Caught => (None, format!("{} caught it {}", by("Somebody"), there())),
+        Event::Carried { from, metres } => {
+            let distance = far(metres);
+            (None, format!("{} carried it {distance} {}", by("Somebody"), from_there(game, from)))
+        }
         Event::Mended => (Some(Sign::Mend), format!("{} nailed a board up", by("Somebody"))),
         Event::Planked => (Some(Sign::Mend), format!("{} nailed a board on the boat", by("Somebody"))),
         Event::Engine => (Some(Sign::Mend), format!("{} hung an engine on the boat", by("Somebody"))),

@@ -288,6 +288,8 @@ impl Game {
         for (k, (i, at)) in left.into_iter().zip(spots).enumerate() {
             let lies = Item::on_ground(self.items[i].kind, &self.world, at.x, at.y, k as f32 * 1.9);
             self.items[i].stand(lies.pos, lies.rot);
+            use crate::pasts::{Event, Hand, Past};
+            self.pasts.origin(i, Past { by: Hand::Wind, event: Event::WashedUp, at, when: self.clock });
             self.items[i].carried = false;
         }
     }

@@ -10,6 +10,7 @@ use tango_core::cargo::{ADRIFT, Item, ItemKind};
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::homes;
+use tango_core::pasts::{Event, Hand};
 use tango_core::island::START;
 use tango_core::rover::Controls;
 use tango_core::weather::{Gale, Sky};
@@ -93,7 +94,7 @@ fn nobody_stays_out_in_one() {
 }
 
 #[test]
-fn it_leaves_floats_on_the_shore_and_somebody_goes_down_for_one() {
+fn it_leaves_floats_on_the_shore() {
     let mut game = new_game();
     let gale = first(&game);
     at(&mut game, gale.to + 1.0);
@@ -104,20 +105,77 @@ fn it_leaves_floats_on_the_shore_and_somebody_goes_down_for_one() {
     assert!(lie.iter().filter(near).count() >= 3);
     for &i in &lie {
         let at = game.items[i].pos;
-        println!("{at}");
+        let first = game.pasts.of_item(i).next().unwrap();
+        assert_eq!(first.event, Event::WashedUp);
+        assert!(first.at.distance(at.xz()) < 1.0);
         assert!((0.1..1.2).contains(&(at.y - 0.13)) && game.world.dry(at.x, at.z), "one at {at}");
     }
+}
+
+#[test]
+fn somebody_goes_down_for_one() {
+    let mut game = new_game();
+    let mut gale = first(&game);
+    // The fifth leaves a float within walking distance. In the first a float
+    // simply drifts back out to sea, which used to count as somebody fetching it.
+    for _ in 1..5 {
+        gale = game.weather.gale_next(gale.to).unwrap();
+    }
+    at(&mut game, gale.to + 1.0);
+    run(&mut game, 0.5);
+    let lie = ashore(&game);
     // The first dry light after it.
     let mut morning = gale.to;
     while !(400.0..700.0).contains(&((morning / 60.0) % 1440.0)) || game.weather.at(morning, START, 5.0).rain > 0.0 {
         morning += 600.0;
     }
-    let were: Vec<_> = lie.iter().map(|&i| game.items[i].pos).collect();
     at(&mut game, morning);
     run(&mut game, 240.0);
-    let gone = lie.iter().zip(were).filter(|(i, was)| game.items[**i].pos.distance(*was) > 3.0).count();
-    println!("{gone} fetched, {} hung", game.wrack.hung().len());
-    assert!((1..=2).contains(&gone), "{gone} fetched by people out looking");
+    let mut fetched = 0;
+    for i in lie {
+        let mut history = game.pasts.of_item(i);
+        let shore = history.next().unwrap();
+        assert_eq!(shore.event, Event::WashedUp);
+        if game.wrack.has(i) {
+            let trip = history.next().unwrap();
+            assert!(matches!(trip.by, Hand::Person(_)));
+            assert!(matches!(trip.event, Event::Carried { from, metres }
+                if from.distance(shore.at) < 2.0 && metres > 50.0));
+            assert!(trip.at.distance(game.items[i].pos.xz()) < 1.0);
+            fetched += 1;
+        }
+        assert!(history.next().is_none(), "tidal drift is not a delivery");
+    }
+    assert!((1..=2).contains(&fetched));
+}
+
+#[test]
+fn the_beach_belongs_to_the_float_even_when_stock_is_reordered() {
+    use crate::save::reopen;
+    use tango_core::game::save::snapshot;
+    let mut game = new_game();
+    game.wash_up(1, Vec2::X);
+    let floats = ashore(&game);
+    let (i, j) = (floats[0], floats[1]);
+    let first = *game.pasts.of_item(i).next().unwrap();
+    let saved = snapshot(&game).unwrap();
+    let (same, exact) = reopen(&saved).unwrap();
+    assert!(exact);
+    assert_eq!(same.pasts.of_item(i).next(), Some(&first));
+
+    // Exchange the tags in the old stock list, leaving its indices intact.
+    let mut old = same;
+    (old.items[i].tag, old.items[j].tag) = (old.items[j].tag.clone(), old.items[i].tag.clone());
+    let (moved, exact) = reopen(&snapshot(&old).unwrap()).unwrap();
+    assert!(!exact);
+    assert_eq!(moved.pasts.of_item(j).next(), Some(&first));
+    assert_ne!(moved.pasts.of_item(i).next(), Some(&first));
+
+    game.clock += 86400.0;
+    game.wash_up(2, Vec2::Y);
+    let mut next = game.pasts.of_item(i);
+    assert_eq!(next.next().unwrap().when, game.clock);
+    assert!(next.next().is_none());
 }
 
 #[test]

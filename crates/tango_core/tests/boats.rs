@@ -125,6 +125,9 @@ fn a_sound_one_is_turned_over_shoved_out_fished_from_and_brought_home() {
     assert!(snapshot(&game).unwrap() == snapshot(&again).unwrap());
     until(&mut game, 700.0, "in with one", |g| boat(g).catch.is_some());
     let fish = boat(&game).catch.unwrap();
+    let catch = game.pasts.of_item(fish).next().unwrap();
+    assert_eq!(catch.by, tango_core::pasts::Hand::Person(who));
+    assert_eq!(catch.event, tango_core::pasts::Event::Caught);
     until(&mut game, 900.0, "on the way home", |g| matches!(leg(g), Some(Leg::Back(_))));
     until(&mut game, 300.0, "ashore again", |g| leg(g).is_none());
     assert!(ashore(&game) && boat(&game).pos.xz().distance(pad) < 0.1 && boat(&game).trips == 1);

@@ -2,12 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What has happened to everybody and at every house, for whoever looks closely
+//! What has happened to people, houses and cargo, for whoever looks closely
 //! at one. It is written down as it happens. Nothing on the island reads it back:
 //! what people know of one another is `people::news`.
 //!
-//! Only people and houses have a past. A thing is what it is now, and nothing
-//! follows it about.
+//! Cargo keeps its origins and changes of hands. A reused slot starts fresh.
 //!
 //! This log omits events before the island was opened and unobserved events.
 //!
@@ -58,6 +57,9 @@ pub enum Event {
     TakenIn { kind: ItemKind },
     /// Something somebody did, or had done to them.
     Did(Deed),
+    WashedUp,
+    Caught,
+    Carried { from: Vec2, metres: f32 },
     /// Went on the rover's trailer.
     Rode { from: Vec2, metres: f32 },
 }
@@ -106,6 +108,10 @@ pub struct Pasts {
     people: Vec<Life>,
     #[serde(deserialize_with = "legible_each")]
     houses: BTreeMap<usize, Vec<Past>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty", deserialize_with = "legible_each")]
+    cargo: BTreeMap<usize, Vec<Past>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    underway: BTreeMap<usize, Past>,
 }
 
 /// Write it down, or add it to the last line if it is more of the same.
@@ -132,6 +138,23 @@ impl Pasts {
         self.houses.get(&house).map_or(&[], |log| log)
     }
 
+    /// Oldest first, including the trip in progress once it has gone somewhere.
+    pub fn of_item(&self, item: usize) -> impl DoubleEndedIterator<Item = &Past> {
+        self.cargo.get(&item).into_iter().flatten()
+            .chain(self.underway.get(&item).filter(|p| travelled(p)))
+    }
+
+    pub(crate) fn origin(&mut self, item: usize, past: Past) {
+        self.underway.remove(&item);
+        self.cargo.insert(item, vec![past]);
+    }
+
+    fn finish_trip(&mut self, item: usize, trip: Past) {
+        if travelled(&trip) {
+            note(self.cargo.entry(item).or_default(), trip);
+        }
+    }
+
     /// To the people and houses there are since the game changed. What was done by
     /// somebody who is no longer here goes with them.
     pub(crate) fn follow(&mut self, to: &Moves, people: usize) {
@@ -149,12 +172,62 @@ impl Pasts {
                 self.people[now] = Life { log: kept(life.log), upto: life.upto, lift: None };
             }
         }
+        // On migration people put things down. Keep the distance already covered.
+        for (i, trip) in std::mem::take(&mut self.underway) {
+            self.finish_trip(i, trip);
+        }
+        self.cargo = std::mem::take(&mut self.cargo).into_iter()
+            .filter_map(|(i, log)| Some((to.item(i)?, kept(log)))).collect();
         let was = std::mem::take(&mut self.houses);
         self.houses = was.into_iter().filter_map(|(house, log)| Some((to.house(house)?, kept(log)))).collect();
     }
 }
 
+fn travelled(p: &Past) -> bool {
+    matches!(p.event, Event::Carried { metres, .. } if metres >= SHIFTED)
+}
+
 impl Game {
+    fn cargo_trips(&mut self) {
+        let mut trips = std::mem::take(&mut self.pasts.underway);
+        // Close the previous leg first, even for a direct handoff from the rack.
+        trips.retain(|&i, trip| {
+            let still = match trip.by {
+                Hand::Rover => self.aboard(i),
+                Hand::Person(who) => self.people.get(who).is_some_and(|p| {
+                    p.carrying == Some(i) || p.brolly.is_some_and(|b| b.item == i)
+                }),
+                _ => false,
+            };
+            if !still {
+                self.pasts.finish_trip(i, *trip);
+            }
+            still
+        });
+        let mut carry = |i: usize, by: Hand| {
+            let at = self.items[i].pos.xz();
+            let trip = trips.entry(i).or_insert(Past {
+                by, at, when: self.clock, event: Event::Carried { from: at, metres: 0.0 },
+            });
+            // Follow bends and trips back home without counting every rattle of the rack.
+            let step = at.distance(trip.at);
+            if step >= 0.5 && let Event::Carried { metres, .. } = &mut trip.event {
+                *metres += step;
+                trip.at = at;
+            }
+            trip.when = self.clock;
+        };
+        for (i, _) in self.items.iter().enumerate().filter(|(i, _)| self.aboard(*i)) {
+            carry(i, Hand::Rover);
+        }
+        for (who, person) in self.people.iter().enumerate() {
+            for i in person.carrying.into_iter().chain(person.brolly.map(|b| b.item)) {
+                carry(i, Hand::Person(who));
+            }
+        }
+        self.pasts.underway = trips;
+    }
+
     /// Something has happened at this house.
     pub fn at_house(&mut self, house: usize, by: Hand, event: Event) {
         let past = Past { by, event, at: self.world.obstacles[house].centre.xz(), when: self.clock };
@@ -170,6 +243,7 @@ impl Game {
 
     /// Ten times a second, after everybody has done what they do: what has become of them since.
     pub(crate) fn step_pasts(&mut self) {
+        self.cargo_trips();
         let mut lives = std::mem::take(&mut self.pasts.people);
         lives.resize_with(self.people.len(), Default::default);
         let mut thanked = Vec::new();
