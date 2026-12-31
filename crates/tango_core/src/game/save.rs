@@ -9,21 +9,8 @@
 //! step it was at (`unchanged`). Any other takes over what lasts (`since`).
 use super::*;
 use crate::people::{brolly::Umbrellas, kickabout::Kickabouts};
+use crate::marks::{Imprint, Marks};
 use serde::{Deserialize, Serialize};
-
-pub(super) mod terrain {
-    use super::*;
-    use crate::marks::{Imprint, Marks};
-
-    pub fn deserialize<'de, D: serde::Deserializer<'de>, W: From<Arc<World>>>(input: D) -> Result<W, D::Error> {
-        let (seed, tide, risen, marks) = <(u32, f32, f32, Imprint)>::deserialize(input)?;
-        let mut world = World::new(seed);
-        world.set_tide(tide);
-        world.set_risen(risen);
-        world.marks = Arc::new(Marks::restore(marks).ok_or_else(|| serde::de::Error::custom("invalid tracks"))?);
-        Ok(Arc::new(world).into())
-    }
-}
 
 // Keep deserialization private until references have been rebound.
 #[derive(Serialize)]
@@ -31,7 +18,19 @@ struct Out<'a>(#[serde(serialize_with = "Game::serialize")] &'a Game<Terrain>);
 
 type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
 #[derive(Deserialize)]
-struct In(#[serde(with = "Game")] Game);
+struct In(#[serde(with = "Game")] Game<Ground>);
+
+#[derive(Deserialize)]
+#[serde(try_from = "(u32, f32, f32, Imprint)")]
+struct Ground(u32, f32, f32, Marks);
+
+impl TryFrom<(u32, f32, f32, Imprint)> for Ground {
+    type Error = &'static str;
+
+    fn try_from((seed, tide, risen, marks): (u32, f32, f32, Imprint)) -> Result<Self, Self::Error> {
+        Ok(Self(seed, tide, risen, Marks::restore(marks).ok_or("invalid tracks")?))
+    }
+}
 
 /// Every island begins with this. The number after it was a version once, and means nothing now.
 const FIRST: &str = "Tango island";
@@ -71,44 +70,42 @@ impl Checkpoint {
     }
 }
 
-fn frame(g: &Game) -> Game<Terrain> {
-    let w = &g.world;
-    Game {
-        world: (w.seed, w.tide(), w.risen(), w.marks.freeze()),
-        kickabouts: g.kickabouts.clone(),
-        otters: g.otters.clone(),
-        leaps: g.leaps.clone(),
-        tracks: g.tracks.clone(),
-        umbrellas: g.umbrellas.clone(),
-        canopy: g.canopy.clone(),
-        lit: g.lit.clone(),
-        rover: g.rover.clone(),
-        arm: g.arm.clone(),
-        trailer: g.trailer.clone(),
-        items: g.items.clone(),
-        people: g.people.clone(),
-        clock: g.clock,
-        atlas: g.atlas.clone(),
-        body: g.body,
-        chores: g.chores.clone(),
-        works: Vec::new(),
-        works_timer: g.works_timer,
-        lamplight: g.lamplight.clone(),
-        siding: g.siding.clone(),
-        supper: g.supper.clone(),
-        berries: g.berries.clone(),
-        simmer: g.simmer.clone(),
-        calls: g.calls.clone(),
-        asking: g.asking.clone(),
-        boats: g.boats.clone(),
-        pasts: g.pasts.clone(),
-        weather: g.weather,
-        sky: g.sky,
-        carry: g.carry,
-        survey_timer: g.survey_timer,
-        over: g.over,
-        bogged: g.bogged,
-    }
+// Transfer the same fields both ways. Capture clones them for the worker,
+// opening moves them into play. Works are derived from the current terrain.
+macro_rules! checkpoint_fields {
+    ($($field:ident),* $(,)?) => {
+        fn frame(g: &Game) -> Game<Terrain> {
+            let w = &g.world;
+            Game {
+                world: (w.seed, w.tide(), w.risen(), w.marks.freeze()),
+                works: Vec::new(),
+                $($field: g.$field.clone(),)*
+            }
+        }
+
+        impl In {
+            fn restore(self, build: fn(u32) -> World) -> Game {
+                let g = self.0;
+                let Ground(seed, tide, risen, marks) = g.world;
+                let mut world = build(seed);
+                world.set_tide(tide);
+                world.set_risen(risen);
+                world.marks = Arc::new(marks);
+                Game {
+                    works: crate::works::all(&world),
+                    world: Arc::new(world),
+                    $($field: g.$field,)*
+                }
+            }
+        }
+    };
+}
+
+checkpoint_fields! {
+    kickabouts, otters, leaps, tracks, umbrellas, canopy, lit, rover, arm, trailer,
+    items, people, clock, atlas, body, chores, works_timer, lamplight, siding,
+    supper, berries, simmer, calls, asking, boats, pasts, weather, sky, carry,
+    survey_timer, over, bogged,
 }
 
 pub fn snapshot(game: &Game) -> Result<String, String> {
@@ -170,23 +167,35 @@ pub fn resume(data: &str) -> Result<Game, String> {
 
 /// The island, and whether it goes on from the very step it was at.
 pub fn reopen(data: &str) -> Result<(Game, bool), String> {
+    reopen_with(data, World::new)
+}
+
+/// Supply fresh terrain for the saved seed, for instance a shared island's
+/// `World::apart`. Even a migration needs the terrain at most once.
+pub fn reopen_with(data: &str, build: fn(u32) -> World) -> Result<(Game, bool), String> {
     let body = checked_body(data.as_bytes()).map_err(|e| match e {
         CheckError::Foreign => "not an island save",
         CheckError::Incomplete => "incomplete island save",
         CheckError::Damaged => "damaged island save",
     })?;
     let body = &data[data.len() - body.len()..];
-    match unchanged(body) {
-        Some(game) => Ok((game, true)),
-        None => since::carry_over(body).map(|game| (game, false)),
-    }
+    let terrain = if let Ok((addresses, saved)) = ron::from_str::<(Addresses, In)>(body) {
+        let mut game = saved.restore(build);
+        if unchanged(body, addresses, &mut game).is_some() {
+            return Ok((game, true));
+        }
+        // Game::in_world gives the migration fresh water, tracks and live state.
+        Some(game.world)
+    } else {
+        None
+    };
+    let game = since::carry_over(body, |seed| terrain.unwrap_or_else(|| Arc::new(build(seed))))?;
+    Ok((game, false))
 }
 
 /// Down to the last bit, provided nothing it refers to is any different.
-fn unchanged(body: &str) -> Option<Game> {
-    let (addresses, In(mut game)) = ron::from_str::<(Addresses, In)>(body).ok()?;
+fn unchanged(body: &str, addresses: Addresses, game: &mut Game) -> Option<()> {
     let world = &game.world;
-    game.works = crate::works::all(world);
     game.simmer.flume = island::simmer::Flume::of(world);
 
     // Names and tags belong to the island, and numbers go by its lists.
@@ -219,7 +228,7 @@ fn unchanged(body: &str) -> Option<Game> {
     game.boats.bind(world);
     game.supper.see(world, &people);
     let mut remaining = Remaining(body);
-    write_body(&mut remaining, &frame(&game), &addresses).ok()?;
+    write_body(&mut remaining, &frame(game), &addresses).ok()?;
     if !remaining.0.is_empty() {
         return None;
     }
@@ -228,5 +237,5 @@ fn unchanged(body: &str) -> Option<Game> {
     game.rover.spec = RoverSpec::with(crate::rover::parts::fitted(&game.items).map(|(_, kind)| kind));
     game.see_what_is_laid();
     game.see_what_is_afloat();
-    Some(game)
+    Some(())
 }

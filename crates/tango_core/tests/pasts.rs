@@ -5,9 +5,10 @@
 //! What there is to find out about somebody or a house (`pasts.rs`).
 
 use crate::new_game;
+use super::save::resume;
 use tango_core::cargo::ItemKind;
 use tango_core::game::Game;
-use tango_core::game::save::{resume, snapshot};
+use tango_core::game::save::snapshot;
 use tango_core::glam::{Quat, Vec3, Vec3Swizzles};
 use tango_core::pasts::{Event, Hand, Whereabouts};
 use tango_core::people::news::Deed;

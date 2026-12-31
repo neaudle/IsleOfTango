@@ -6,9 +6,10 @@
 //! (`simmer.rs`, `island/simmer.rs`).
 
 use crate::new_game;
+use super::save::resume;
 use tango_core::cargo::ItemKind;
 use tango_core::game::Game;
-use tango_core::game::save::{resume, snapshot};
+use tango_core::game::save::snapshot;
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::simmer::{BATH, SEATS, seat};
 use tango_core::people::Act;

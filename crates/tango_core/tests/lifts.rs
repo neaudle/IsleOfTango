@@ -6,8 +6,9 @@
 //! weigh, where they get down and what throws them off.
 
 use crate::shared_island;
+use super::save::resume;
 use tango_core::cargo::{Item, ItemKind};
-use tango_core::game::save::{resume, snapshot};
+use tango_core::game::save::snapshot;
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::island;

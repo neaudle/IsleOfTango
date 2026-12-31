@@ -6,9 +6,10 @@
 //! what it costs, and what becomes of what is in it.
 
 use std::sync::Arc;
+use super::save::resume;
 use tango_core::cargo::{Item, ItemKind, rack_centre};
 use tango_core::chompy::{self, Task};
-use tango_core::game::save::{resume, snapshot};
+use tango_core::game::save::snapshot;
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::rover::Controls;

@@ -179,14 +179,14 @@ fn stood(world: &World, was: &Stood, spec: RoverSpec) -> Option<(Rover, f32)> {
     Some((now, risen))
 }
 
-pub(super) fn carry_over(body: &str) -> Result<Game, String> {
+pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) -> Result<Game, String> {
     // Written as `Out`, which puts brackets of its own round it.
     #[derive(Deserialize)]
     struct Whole<'a>(#[serde(borrow)] Saved<'a>);
     let (addresses, Whole(saved)) = ron::from_str::<(Addresses, Whole)>(body).map_err(|e| e.to_string())?;
     // Without the seed there is no saying which island it was.
     let (seed, _, _, marks) = saved.world.read::<(u32, f32, f32, Piece)>().ok_or("no island in this save")?;
-    let mut game = Game::new(seed);
+    let mut game = Game::in_world(terrain(seed), island::START, island::START_HEADING);
     let moves = Moves {
         people: remap(game.people.iter().map(|p| p.name), saved.people.iter().map(|p| p.read::<Name>().map(|n| n.name))),
         items: remap(game.items.iter().map(|i| i.tag.as_ref()), saved.items.iter().map(|i| i.read::<Tag>().map(|t| t.tag))),
