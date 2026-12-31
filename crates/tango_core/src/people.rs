@@ -35,10 +35,12 @@ pub mod news;
 mod notice;
 mod pace;
 mod room;
+mod soak;
 pub(crate) mod thanks;
 pub(crate) mod trailer;
 mod way;
 pub mod yawn;
+use balance::Body;
 use way::path;
 pub(crate) use balance::undercarriage;
 pub use build::{Build, Cut, Extra, Features, Hair, Kind, Marking};
@@ -71,6 +73,8 @@ pub enum Act {
     Chalk,
     /// Down beside the rover, putting a sticker on it.
     Stick,
+    /// Sat round the hot bath with their feet in (see `soak`).
+    Soak,
 }
 
 /// A place to stand, which way to face there and what to do.
@@ -574,6 +578,11 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             }
             continue;
         }
+        if balance::loose(p) && (p.ride.is_some() || p.berth.is_some()) {
+            // Run into on the way over to it. It goes without them.
+            p.ride = None;
+            drays::let_go(p, a.drays, a.clock);
+        }
         if p.ride.is_some() {
             lift::step(p, &mut a, dt);
             continue;
@@ -669,7 +678,9 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 0.0
             }
             Doing::Walking | Doing::At(_) => {
-                if p.chase.is_some() {
+                if p.act() == Some(Act::Soak) {
+                    soak::step(p, dt)
+                } else if p.chase.is_some() {
                     chase::resume(p);
                     0.0
                 } else if let Some(job) = carry::in_reach(p, i, &a) {
@@ -748,7 +759,8 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             it.pos = it.pos.lerp(hands, 1.0 - (-10.0 * dt).exp());
             it.rot = it.rot.slerp(carry::held(p.heading, it), 1.0 - (-10.0 * dt).exp());
         }
-        if help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) {
+        // Inside a ring of stones there is nothing to get out of the way of.
+        if help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) || p.act() == Some(Act::Soak) && p.crouch > 0.5 {
             continue;
         }
         if level && near < reach + p.speed && !balance::strike(p, a.world, a.rover, balance::Culprit::Player) {

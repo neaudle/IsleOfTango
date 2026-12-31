@@ -28,6 +28,8 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "outside" => outside(play, cmd),
         "board" => board(play, cmd),
         "berries" => berries(play, cmd),
+        "simmer" => simmer(play, cmd),
+        "soak" => soak(play, cmd),
         _ => return None,
     })
 }
@@ -176,6 +178,29 @@ fn berries(play: &mut Play, cmd: &Cmd) -> Reply {
     }
     game.items[basket].mass = EMPTY + kg;
     Ok((format!("{name} is at the thicket at {:.0},{:.0}. Their door is at {:.0},{:.0}.", there.at.x, there.at.y, door.x, door.y), 0.5))
+}
+
+/// `simmer [BOARDS]` has that many of the missing boards back in the flume. All
+/// of them, and the bath is full already.
+fn simmer(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::island::simmer::BATH;
+    play.game.mend_the_simmer(cmd.number(1).map_or(usize::MAX, |n| n.max(0.0) as usize));
+    Ok((format!("The bath is at {:.0},{:.0}.", BATH.x, BATH.y), 1.0))
+}
+
+/// `soak NAME` has somebody at the Simmer, about to get their feet in.
+fn soak(play: &mut Play, cmd: &Cmd) -> Reply {
+    let name = cmd.word(1).ok_or("soak NAME")?;
+    let game = &mut play.game;
+    let who = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
+    if game.engaged(who) || !game.go_bathing(who) {
+        return Err(format!("{name} has something else on, or there is no room"));
+    }
+    let at = game.people[who].drawn.ok_or("they would not go")?.at;
+    let p = &mut game.people[who];
+    p.stand_at(&game.world, at + (at - tango_core::island::simmer::BATH).normalize() * 0.5);
+    game.simmer.weary[who] = 1.0;
+    Ok((format!("{name} is by the bath."), 4.0))
 }
 
 /// `outside NAME` parks the rover in front of the house somebody lives in.

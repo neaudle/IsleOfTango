@@ -122,6 +122,9 @@ to go, pick each other up, and leave them wherever they got to. They stop for yo
 
 With a board in his mouth by a broken bridge, click and he lays it in the gap.
 
+Above Loft Row, steam comes off a wooden trough with boards missing from its floor. He can lay those too, and the hot
+water runs on to the next hole. See where it gets to, and who turns up.
+
 Drive into a wooden house hard enough and a board comes off it. Whoever lives there nails one back up when it is
 light and dry. Put any board down near the hole, or park right by it with one on the rack, and they will use yours.
 

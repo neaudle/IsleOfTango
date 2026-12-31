@@ -10,7 +10,7 @@
 use super::sculpt::ease;
 use bevy::prelude::*;
 use tango_core::people::news::Deed;
-use tango_core::people::{Build, Doing, Resident, Talk};
+use tango_core::people::{Act, Build, Doing, Resident, Talk};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mood {
@@ -44,6 +44,8 @@ pub enum Mood {
     Unimpressed,
     /// See `people_view::yawn`: this is only how it ends.
     Yawning,
+    /// Feet in hot water. Nothing else matters much.
+    Blissful,
 }
 
 pub fn mood(p: &Resident) -> Mood {
@@ -122,6 +124,7 @@ pub fn mood(p: &Resident) -> Mood {
         return Mood::Warm;
     }
     match p.doing {
+        Doing::At(Act::Soak) if p.crouch > 0.85 => Mood::Blissful,
         Doing::Lifting(_) | Doing::Setting(_) => Mood::Intent,
         _ if p.sheltering => Mood::Glum,
         _ if p.gaze.is_some() && p.wary() => Mood::Doubtful,
@@ -180,6 +183,7 @@ impl Look {
             // Not a muscle more than it takes.
             Mood::Unimpressed => Look { open: 0.36, squint: 0.1, slant: 0.0, brow: -0.2, wry: 0.0, pupil: 0.7, jaw: 0.0, curl: -0.15, ears: -0.3, ..own },
             Mood::Yawning => Look { open: 0.4 * own.open, squint: 0.3, slant: -0.25, brow: 0.35, curl: 0.1, ears: -0.2, ..own },
+            Mood::Blissful => Look { open: 0.0, squint: 0.35, slant: -0.3, joy: 0.75, brow: 0.45, wry: own.wry * 0.5, jaw: 0.0, curl: 0.7, ears: -0.35, ..own },
             Mood::Glum => Look { open: own.open * 0.7, squint: 0.3, slant: -0.4, brow: 0.0, curl: -0.4, ears: -0.75, ..own },
         }
     }

@@ -214,6 +214,8 @@ pub fn about(game: &Game, who: usize) -> String {
         }
         Some(Act::Football) => "Down at the green for a game.".into(),
         Some(Act::Watch) => "Waiting to see you fly.".into(),
+        Some(Act::Soak) if p.act().is_some() => "Warming their feet.".into(),
+        Some(Act::Soak) => "Off to put their feet in hot water.".into(),
         Some(Act::Pace) => "Pacing out how far you flew.".into(),
         Some(Act::Plant) => "Marking where you came down.".into(),
         Some(Act::Chalk) => match p.house.and_then(|h| game.slates.asks.get(&h)) {
@@ -232,7 +234,7 @@ pub fn about(game: &Game, who: usize) -> String {
 fn use_of(kind: ItemKind) -> &'static str {
     match kind {
         ItemKind::Fish => "Supper, by any door.",
-        ItemKind::Plank => "Mends a bridge, or a wall.",
+        ItemKind::Plank => "Mends a bridge, a flume or a wall.",
         ItemKind::Basket => "For berries. Go gently.",
         ItemKind::Umbrella => "Belongs to whoever is holding it.",
         ItemKind::Ball => "Wanted on the green.",
@@ -294,6 +296,7 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
                 Deed::Helped => (Sign::Good, format!("You did {whom} a good turn")),
                 Deed::Flew => (Sign::Good, format!("{they}saw you fly")),
                 Deed::Flopped => (Sign::Fall, format!("{they}saw you come down badly")),
+                Deed::Soaked => (Sign::Good, format!("{they}had a soak")),
                 _ => (Sign::Person, format!("{they}was busy")),
             };
             // Of a house, there is no need to say where.

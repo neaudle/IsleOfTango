@@ -5,7 +5,7 @@
 //! The river (`tango_core/src/world/river.rs`): a ribbon of water down the
 //! channel it has cut, at the height a wheel meets it. `river.wgsl` makes it
 //! run, as fast as it carries things, and breaks it where it falls. Mist hangs
-//! at the foot of the falls, and steam over the hot spring.
+//! at the foot of the falls, and steam over the hot springs.
 
 use crate::grain::{Air, Grain};
 use crate::rest::Settle;
@@ -17,6 +17,8 @@ use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
+use tango_core::game::Game;
+use tango_core::island::simmer;
 use tango_core::island::spill::{FOOT, WARM};
 use tango_core::world::World;
 use tango_core::world::river::SPILLS;
@@ -67,10 +69,16 @@ struct Vent {
     thick: f32,
 }
 
-const VENTS: [Vent; 2] = [
+const VENTS: [Vent; 5] = [
     Vent { at: FOOT, over: 0.4, wide: 3.4, size: 3.6, lasts: 4.5, rises: 0.8, thick: 0.26 },
     Vent { at: WARM, over: 0.0, wide: 4.2, size: 2.3, lasts: 7.0, rises: 0.42, thick: 0.17 },
+    // Where the water of the Simmer comes out, the bath, and wherever it falls.
+    Vent { at: simmer::EYE, over: 0.35, wide: 0.3, size: 0.9, lasts: 4.0, rises: 0.5, thick: 0.2 },
+    Vent { at: simmer::BATH, over: 0.4, wide: 1.1, size: 1.25, lasts: 6.0, rises: 0.42, thick: 0.17 },
+    Vent { at: simmer::BATH, over: 0.1, wide: 0.25, size: 0.6, lasts: 2.5, rises: 0.45, thick: 0.16 },
 ];
+/// The last three of them, which are not on the river.
+const BATHS: usize = 2;
 const PUFFS: usize = 18;
 const SHADES: usize = 8;
 /// Further off than this nobody can make it out, m.
@@ -175,6 +183,22 @@ fn sync(play: Res<crate::Play>, paint: Res<Paint>, air: Res<Air>, river: Option<
     }
 }
 
+/// Where one of them comes from now, and how much of it there is.
+fn source(game: &Game, k: usize) -> (Vec3, f32) {
+    let (v, world) = (&VENTS[k], &game.world);
+    let on = |at: Vec2, y: f32| Vec3::new(at.x, y + v.over, at.y);
+    let bath = &game.simmer;
+    match k.checked_sub(BATHS) {
+        None => (on(v.at, world.water_level(v.at.x, v.at.y)), 1.0),
+        Some(0) => (on(v.at, world.height(v.at.x, v.at.y)), if bath.flume.is_some() { 1.0 } else { 0.0 }),
+        Some(1) => (on(v.at, world.height(v.at.x, v.at.y)), bath.fill),
+        Some(_) => match bath.flume.and_then(|f| crate::simmer_view::lands(world, &f, bath.run, bath.fill)) {
+            Some(at) => (at + Vec3::Y * v.over, 1.0),
+            None => (on(v.at, 0.0), 0.0),
+        },
+    }
+}
+
 fn breathe(
     play: Res<crate::Play>,
     time: Res<Time>,
@@ -186,16 +210,13 @@ fn breathe(
         breaths.clock += play.fixed_dt.unwrap_or(time.delta_secs()).min(0.1);
     }
     let game = &play.game;
-    let from: Vec<Option<(Vec3, Vec2)>> = VENTS
-        .iter()
-        .map(|v| {
-            let at = Vec3::new(v.at.x, game.world.water_level(v.at.x, v.at.y) + v.over, v.at.y);
-            (at.distance(eye.translation) < FAR).then(|| (at, game.sky_at(v.at).wind))
-        })
-        .collect();
+    let from: [Option<(Vec3, Vec2, f32)>; VENTS.len()] = std::array::from_fn(|k| {
+        let (at, much) = source(game, k);
+        (much > 0.0 && at.distance(eye.translation) < FAR).then(|| (at, game.sky_at(VENTS[k].at).wind, much))
+    });
     for (Breath(v, n), mut at, mut seen, mut paint) in &mut puffs {
         let vent = &VENTS[*v];
-        let Some((foot, wind)) = from[*v] else {
+        let Some((foot, wind, much)) = from[*v] else {
             seen.set_if_neq(Visibility::Hidden);
             continue;
         };
@@ -206,7 +227,9 @@ fn breathe(
         let blown = wind * 0.22 * vent.lasts * age * age;
         let start = Vec2::from_angle(pick(0) * std::f32::consts::TAU) * vent.wide * pick(1).sqrt();
         let to = foot + Vec3::new(start.x + blown.x, vent.rises * vent.lasts * age, start.y + blown.y);
-        let thick = vent.thick / VENTS[0].thick * (age * 5.0).min(1.0) * (1.0 - age).powf(1.2) * (0.6 + 0.4 * pick(2));
+        let thick = vent.thick / VENTS[0].thick * (age * 5.0).min(1.0) * (1.0 - age).powf(1.2) * (0.6 + 0.4 * pick(2)) * much;
+        // From inside one it would be a sheet over everything.
+        let thick = thick * ((to.distance(eye.translation) / vent.size - 0.6) / 1.2).clamp(0.0, 1.0);
         let shade = (thick * SHADES as f32).round() as usize;
         seen.set_if_neq(if shade > 0 { Visibility::Visible } else { Visibility::Hidden });
         if shade > 0 {

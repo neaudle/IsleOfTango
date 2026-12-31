@@ -89,6 +89,9 @@ pub struct Game<W = Arc<World>> {
     /// What is chalked up by the doors, and the stickers the rover has had for bringing it.
     #[serde(default)]
     pub slates: crate::slates::Slates,
+    /// How far the hot water gets, and who has their feet in it.
+    #[serde(default)]
+    pub simmer: crate::simmer::Simmer,
     /// What has happened to everybody and at every house.
     #[serde(default)]
     pub pasts: crate::pasts::Pasts,
@@ -138,6 +141,7 @@ impl Game {
             supper: crate::supper::Supper::new(&world, &people),
             berries: Default::default(),
             slates: Default::default(),
+            simmer: crate::simmer::Simmer::new(&world),
             pasts: Default::default(),
             people,
             over: 0.0,

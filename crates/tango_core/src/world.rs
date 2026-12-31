@@ -326,6 +326,10 @@ pub enum Look {
     Bollard,
     /// A timber pile at the water's edge.
     Pile,
+    /// A stone of the ring round a hot bath, and a piece of the wooden channel
+    /// on legs that fills it (`island::simmer`).
+    Kerb,
+    Flume,
     /// One post of a goal on a village green, `tint` being which end's.
     GoalPost,
     /// A length of wall of a building that can be driven into (`halls`).

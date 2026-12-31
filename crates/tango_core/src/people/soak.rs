@@ -1,0 +1,115 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Sat on the rim of a hot bath with both feet in it (`simmer.rs` says who, and
+//! for how long). Getting in is one leg after the other over the stones, and
+//! `crouch` is how far they have got with that: 0 stood outside, 1 sat there.
+
+use super::balance::{Culprit, NECK, SPINE};
+use super::*;
+use crate::island::simmer::{RIM, SEATS, seat};
+
+/// Seconds to get in, and to get out again.
+const IN: f32 = 1.5;
+const UP: f32 = 1.1;
+
+fn ease(k: f32) -> f32 {
+    k * k * (3.0 - 2.0 * k)
+}
+
+/// One step of sitting there. How far down they mean to be next.
+pub(super) fn step(p: &mut Resident, dt: f32) -> f32 {
+    p.speed = 0.0;
+    let was = match p.target {
+        Some(Target::Spot(s)) => s,
+        _ => {
+            p.doing = Doing::Walking;
+            return 0.0;
+        }
+    };
+    let stays = p.wanted() == Target::Spot(was);
+    if !stays && p.crouch < 0.03 {
+        p.target = None;
+        p.doing = Doing::Walking;
+        return 0.0;
+    }
+    p.turn(was.face, dt);
+    let rim = (0..SEATS).map(seat).find(|s| s.0.distance(was.at) < 0.1).map_or(was.at, |s| s.1);
+    let at = was.at.lerp(rim, ease(p.crouch));
+    (p.pos.x, p.pos.z) = (at.x, at.y);
+    (p.crouch + if stays { dt / IN } else { -dt / UP }).clamp(0.0, 1.0)
+}
+
+impl Resident {
+    /// Where all of them is while they sit there or are getting in or out.
+    /// `t` is any clock, for what their feet and hands are up to.
+    pub fn sat(&self, t: f32) -> Option<Body> {
+        if self.doing != Doing::At(Act::Soak) || self.crouch <= 0.0 {
+            return None;
+        }
+        let (h, k) = (self.build.height, self.build.bulk);
+        let (on, ahead) = (ease(self.crouch), self.forward());
+        let right = Vec3::new(-ahead.z, 0.0, ahead.x);
+        let up = Vec3::Y;
+        // No two of them sit alike. Half lean back on their hands.
+        let own = (self.door.x * 0.37 + self.door.y * 0.71 + h * 13.0).fract();
+        let back = own > 0.5 && self.carrying.is_none();
+        let t = t + own * 9.0;
+        let laugh = self.talk.and_then(|t| t.laugh()).map_or(0.0, |u| (u * 26.0).sin() * 0.05 * (1.0 - u));
+
+        let hips = self.pos + up * (RIM + 0.085 * h);
+        let sway = 0.02 * (t * 0.5).sin();
+        let spine = (up + ahead * (if back { -0.2 } else { 0.17 } + sway + laugh)).normalize();
+        let chest = hips + spine * SPINE * h;
+        let head = chest + (spine + up).normalize() * NECK * h;
+        let telling = self.talk.is_some_and(|t| t.speaking()) && !self.miffed();
+        let hand = |side: f32| {
+            if self.wave > 0.0 && side > 0.0 {
+                let swing = (t * 10.0).sin() * 0.07;
+                chest + (right * (0.2 + swing) + up * 0.24 + ahead * 0.1) * h
+            } else if telling {
+                let beat = t * 2.6 + side;
+                chest + (right * side * (0.14 + 0.04 * beat.sin()) + up * (0.05 * (beat * 1.3).sin() - 0.1) + ahead * 0.2) * h
+            } else if back {
+                hips.with_y(self.pos.y + RIM + 0.02) + (right * side * 0.17 * k - ahead * 0.05) * h
+            } else {
+                // Paws on their knees.
+                hips + (right * side * 0.09 * k + ahead * 0.17 + up * 0.05) * h
+            }
+        };
+        // Children never keep theirs still. Anybody else has a stir now and then.
+        let foot = |side: f32| {
+            let kick = if self.young { 0.07 * (t * 5.0 + side * 1.6).sin().max(0.0) } else { 0.03 * (t * 0.9 + side * 1.6).sin().max(0.0) };
+            let low = (hips.y - 0.4 * h).max(self.pos.y + 0.04);
+            hips.with_y(low + kick) + right * side * 0.058 * h * k + ahead * (0.25 * h + kick)
+
+        };
+        let sat = [hips, chest, head, hand(-1.0), hand(1.0), foot(-1.0), foot(1.0)];
+
+        let stood = {
+            let hips = self.pos + up * 0.5 * h;
+            let chest = hips + up * SPINE * h;
+            let hand = |side: f32| chest + right * side * 0.15 * h * k - up * 0.3 * h;
+            let foot = |side: f32| self.pos + right * side * 0.085 * h * k;
+            [hips, chest, chest + up * NECK * h, hand(-1.0), hand(1.0), foot(-1.0), foot(1.0)]
+        };
+        // One foot goes over the rim, and then the other.
+        let over = |n: usize| match n {
+            5 => ease((self.crouch / 0.65).min(1.0)),
+            6 => ease(((self.crouch - 0.35) / 0.65).max(0.0)),
+            _ => on,
+        };
+        let at = std::array::from_fn(|n| {
+            let k = over(n);
+            let hop = if n >= 5 { (k * std::f32::consts::PI).sin().max(0.0) * (RIM + 0.08) } else { 0.0 };
+            stood[n].lerp(sat[n], k) + up * hop
+        });
+        Some(Body::posed(at, Vec3::ZERO, (ahead - up * spine.dot(ahead)).normalize(), Culprit::Nobody))
+    }
+
+    /// The rover had something to do with this.
+    pub(crate) fn grateful(&mut self) {
+        thanks::say(self);
+    }
+}

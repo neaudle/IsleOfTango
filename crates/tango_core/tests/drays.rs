@@ -77,6 +77,18 @@ fn somebody_with_a_long_way_home_drives_there() {
 }
 
 #[test]
+fn somebody_knocked_over_on_the_way_to_it_gets_up_and_goes_home() {
+    let (mut game, who, _) = a_long_way_from_home();
+    assert!(until(&mut game, 12.0, |g| g.people[who].doing == Doing::Boarding));
+    game.people[who].doing = Doing::Reeling(0.0);
+    run(&mut game, 1.0);
+    let p = &game.people[who];
+    assert!(p.berth().is_none() && game.drays[0].trip.is_none(), "{:?}", p.doing);
+    let from = p.at();
+    assert!(until(&mut game, 20.0, |g| g.people[who].at().distance(from) > 8.0), "{:?}", game.people[who].doing);
+}
+
+#[test]
 fn a_child_does_not_drive_and_nobody_drives_next_door() {
     let (mut game, who, way) = a_long_way_from_home();
     game.people[who].young = true;
