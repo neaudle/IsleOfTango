@@ -51,18 +51,18 @@ pub struct Chase {
 const LEVEL: f32 = -0.25;
 /// How far down it looks with the road level, radians.
 const PITCH: f32 = 0.3;
-/// How keenly it comes round, 1/s, and the most it will try to make up at
-/// once, radians. Half of one times the other is the fastest it ever turns.
-const KEEN: f32 = 4.5;
-const BEHIND: f32 = 0.5;
+/// Follow gently within this angle (rad) so minor steering corrections
+/// don't swing the view from side to side.
+const CORRECTION: f32 = 0.07;
+/// Even coming out of a spin, limit the pan to this many rad/s.
+const MAX_PAN: f32 = 1.125;
 /// Of the angle between the nose and where it is going, how much it looks into.
 const INTO: f32 = 0.3;
 /// It goes by the nose below the first of these speeds and by the way the
 /// rover is going above the second, m/s.
 const COURSE: (f32, f32) = (1.0, 3.5);
-/// Going backwards, slower than the first and it is done spinning; faster than
-/// the second and it is not, rad/s.
-const SPINS: (f32, f32) = (1.0, 2.5);
+/// As the nose sweeps this fast (rad/s), stop trusting it in either direction.
+const SPINS: (f32, f32) = (1.5, 3.5);
 /// Further round than the first, radians, and it is spinning and not taking a
 /// bend. By the second the view has stopped going round with it.
 const WOUND: (f32, f32) = (3.4, 4.6);
@@ -177,16 +177,18 @@ impl Chase {
         // Backing up, it still looks over the bonnet.
         let mut course = bearing(vel);
         let fast = smooth(COURSE, vel.xz().length());
-        let mut sure = level;
+        let sure = level * (1.0 - smooth(SPINS, round.abs()));
         if wrap(nose - course).abs() > PI / 2.0 {
             course += PI;
-            // Tail first in a spin, it may well be nose first again in a moment.
-            sure *= 1.0 - smooth(SPINS, round.abs()) * fast;
         }
         let sliding = wrap(course - nose);
         let want = nose + sliding * (1.0 - INTO) * fast;
-        let behind = wrap(want - self.yaw).clamp(-BEHIND, BEHIND) * self.landed() * sure;
-        self.turning += (KEEN * KEEN * behind - 2.0 * KEEN * self.turning) * dt;
+        // Limit the requested pan before easing into it. A quick reversal
+        // should brake the view as soon as the road comes back into frame.
+        let error = wrap(want - self.yaw);
+        let bend = error - error.clamp(-CORRECTION, CORRECTION);
+        let pan = (2.0 * error + 3.0 * fast * bend).clamp(-MAX_PAN, MAX_PAN);
+        self.turning += (pan * self.landed() * sure - self.turning) * (1.0 - (-11.0 * dt).exp());
         self.yaw = wrap(self.yaw + self.turning * dt);
     }
 
@@ -395,7 +397,7 @@ mod tests {
             c.trail(FROM + vel * t, facing(5.0 * t), vel, DT);
             widest = widest.max(c.yaw.abs());
         }
-        assert!(widest < 0.5, "swung {widest} rad");
+        assert!(widest < 0.05, "swung {widest} rad");
     }
 
     /// Round and round on the spot with its foot down. It is taken for a bend
@@ -414,6 +416,19 @@ mod tests {
     }
 
     #[test]
+    fn quick_steering_corrections_barely_move_the_view() {
+        let mut c = settled();
+        let mut at = FROM;
+        for n in 0..120 {
+            let angle = 0.06 * (TAU * n as f32 * DT / 0.8).sin();
+            let vel = facing(angle) * Vec3::NEG_Z * 8.0;
+            at += vel * DT;
+            c.trail(at, facing(angle), vel, DT);
+            assert!(c.yaw.abs() < 0.03, "swung {} rad", c.yaw);
+        }
+    }
+
+    #[test]
     fn it_looks_where_a_bend_and_a_reverse_are_going() {
         let mut c = settled();
         let mut at = FROM;
@@ -422,7 +437,7 @@ mod tests {
             let vel = facing(a) * Vec3::NEG_Z * 7.0;
             at += vel * DT;
             c.trail(at, facing(a), vel, DT);
-            assert!(wrap(a - c.yaw).abs() < 0.5, "the road has left the picture");
+            assert!(wrap(a - c.yaw).abs() < 0.27, "trailing the bend by {} radians", wrap(a - c.yaw));
         }
         let (yaw, back) = (c.yaw, facing(1.5) * Vec3::Z * 4.0);
         for _ in 0..180 {
