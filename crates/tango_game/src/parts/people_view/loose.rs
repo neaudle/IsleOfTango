@@ -30,6 +30,9 @@ pub const PANELS: [Vec3; 4] = [Vec3::NEG_Z, Vec3::Z, Vec3::NEG_X, Vec3::X];
 /// Longest step any of it is worked out in, s.
 pub const STEP: f32 = 1.0 / 120.0;
 
+/// How quickly the ends of somebody's hair catch up with the rest of it, rad/s.
+const WHIP: f32 = 12.0;
+
 /// The bones and the share of each that a point goes with.
 type Follows = ([u16; 4], [f32; 4]);
 
@@ -183,6 +186,11 @@ pub struct Loose {
     /// How far the hair over the face, on the left and on the right has
     /// swung: away from the head, and over to the right. Radians.
     pub hair: [Vec2; 3],
+    /// How much further, or less far, the ends of it have. They are the last
+    /// to hear of anything, and go on past where the rest stops.
+    pub tips: [Vec2; 3],
+    /// Which way the ends lie, and how fast that is changing.
+    trail: [(Vec2, Vec2); 3],
 }
 
 /// Push a point of a scarf out of the clothes under it, and out of the upper
@@ -365,6 +373,20 @@ impl Loose {
                 let back = within(back, if back > 0.0 { 0.95 } else { 0.1 });
                 Vec2::new(back, within(side, if s * side > 0.0 { 0.7 } else { 0.16 }))
             };
+            let root = self.hair[n];
+            let (lies, going) = &mut self.trail[n];
+            if fresh {
+                *lies = root;
+            }
+            let steps = (dt / STEP).ceil();
+            let h = dt / steps.max(1.0);
+            for _ in 0..steps as u32 {
+                *going += ((root - *lies) * WHIP * WHIP - *going * 0.6 * WHIP) * h;
+                *lies += *going * h;
+            }
+            let past = 1.5 * (*lies - root);
+            // The forehead and the neck are in the way of these as well.
+            self.tips[n] = Vec2::new(within(past.x, if past.x > 0.0 { 0.7 } else { 0.22 }), within(past.y, 0.5));
         }
     }
 }
@@ -409,6 +431,23 @@ mod tests {
             assert!(blown.z > hung.z + 1.2 && blown.y > hung.y + 0.8, "{wind} {pace}: {blown} from {hung}");
             assert!(loose.hair[1].x > still.hair[1].x + 0.3, "hair {}", loose.hair[1]);
         }
+    }
+
+    #[test]
+    fn the_ends_of_hair_come_after_the_rest_and_go_on_past_it() {
+        let (b, _, mut loose) = stood(Vec3::ZERO, Vec3::ZERO, Quat::IDENTITY);
+        assert!(loose.tips[1].length() < 0.05, "{}", loose.tips[1]);
+        // Off at a run, and then pulled up short.
+        let (mut least, mut most) = (0.0f32, 0.0f32);
+        for n in 0..180 {
+            let mut out = vec![(Bone::Head, Transform::from_xyz(0.0, 0.96 * b.height, 0.0))];
+            loose.left_behind(if n < 60 { Vec3::NEG_Z * 6.0 * DT } else { Vec3::ZERO });
+            loose.hang(&b, Quat::IDENTITY, Vec3::ZERO, |_| 0.0, DT, &mut out);
+            least = least.min(loose.tips[1].x);
+            most = most.max(loose.tips[1].x);
+        }
+        assert!(least < -0.05 && most > 0.05, "{least} to {most}");
+        assert!(loose.tips[1].length() < 0.05, "still going: {}", loose.tips[1]);
     }
 
     #[test]
