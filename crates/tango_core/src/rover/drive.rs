@@ -142,9 +142,15 @@ impl Rover {
     /// The angle that is, just now, with the wheel hard over, radians.
     pub(crate) fn full_lock(&self) -> f32 {
         let speed = (self.rot.inverse() * self.vel).xz().length();
-        let grip = self.spec.holds(self.wheels[0].surface).max(0.4) * GRAVITY;
+        // At a road edge the more heavily loaded front tyre has more say.
+        // With both in the air, split the difference until one touches down.
+        let [left, right, ..] = &self.wheels;
+        let load = left.load + right.load;
+        let share = if load > 0.0 { right.load / load } else { 0.5 };
+        let blend = |a: f32, b: f32| a + (b - a) * share;
+        let grip = blend(self.spec.holds(left.surface), self.spec.holds(right.surface)).max(0.4) * GRAVITY;
         let round = (grip * self.spec.wheelbase() / (speed * speed).max(0.01)).atan();
-        self.spec.lock.min(round + bites(self.wheels[0].surface))
+        self.spec.lock.min(round + blend(bites(left.surface), bites(right.surface)))
     }
 
     /// What is under a wheel, if its strut reaches that far.

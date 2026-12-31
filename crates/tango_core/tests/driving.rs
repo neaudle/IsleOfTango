@@ -163,6 +163,33 @@ fn hard_round_at_full_speed_it_keeps_its_wheels_down() {
     }
 }
 
+#[test]
+fn steering_off_the_edge_of_a_span_is_the_same_on_either_side() {
+    use tango_core::world::{Look, Obstacle};
+
+    let turn = |side: f32| {
+        let mut world = World::bench(Surface::Grass, 0.0, 0.0);
+        // One track on the boards, the other just off them.
+        world.add_obstacle(Obstacle {
+            look: Look::Span,
+            centre: Vec3::new(1000.0 + 0.9 * side, 49.91, 995.0),
+            half: Vec3::new(1.0, 0.1, 10.0),
+            yaw: 0.0,
+            tint: 0,
+        });
+        let mut game = Game::in_world(Arc::new(world), Vec2::splat(1000.0), 0.0);
+        run(&mut game, IDLE, 1.0);
+        run(&mut game, Controls { throttle: 0.4, ..IDLE }, 1.8);
+        run(&mut game, Controls { steer: -side, ..GO }, 0.1);
+        let r = &game.rover;
+        assert_eq!(r.wheels[0].surface == Surface::Deck, side < 0.0);
+        assert_eq!(r.wheels[1].surface == Surface::Deck, side > 0.0);
+        r.steer
+    };
+    let (left, right) = (turn(-1.0), turn(1.0));
+    assert!((left + right).abs() < 0.002, "{left} vs {right}");
+}
+
 /// Turned hard, the nose comes round at once and goes on coming round: it does
 /// not plough on wide with the front wheels scrubbing.
 #[test]
