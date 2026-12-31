@@ -199,6 +199,8 @@ commands below are shown in individual code spans.
   `at 2937 2263 308`, `trailer empty` and `stroll Maro 1`, wait five seconds and Maro is sat on the trailer.
   Each person's `lift` report has where they are going, how far it is, whether they are pointing and
   their `strain`: at 1 they come off. `watch Maro 4 70` shows the seat from the side.
+- `yawn NAME` has somebody yawn, and whoever is within 9 m and facing them may catch it, Chompy as well. `strip NAME 24 3 30`
+  straight after it is the whole of one. Each person's `yawning` report is how many seconds in they are.
 - The `drays` report has where each of the islanders' trucks is, who is on it and who drives, and for a
   journey where it is going, how much road there is and what is holding it up. Whoever is on one has it
   under `doing` as `Riding`. Left alone, somebody takes one within a few island hours of most mornings.

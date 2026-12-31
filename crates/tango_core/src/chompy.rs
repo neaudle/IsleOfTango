@@ -75,6 +75,13 @@ pub struct Chompy {
     /// time go by.
     #[serde(skip)]
     pub nap: bool,
+    /// Seconds into a yawn (see `people/yawn.rs`).
+    #[serde(default)]
+    pub yawn: Option<f32>,
+    /// How long it has held out against one it saw or, below nothing, how
+    /// long until it could catch another, s.
+    #[serde(default)]
+    pub(crate) sleepy: f32,
 }
 
 impl Chompy {
@@ -409,6 +416,19 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             arm.want_len = arm.spec.min_len + 0.05;
             arm.want_wrist = arm.wrist - wrap(arm.wrist);
             arm.want_bow = [0.0; 2];
+            if let Some(t) = arm.chompy.yawn {
+                // Up on its neck with everything open, a shiver, and it all drops shut.
+                let rise = |a: f32, b: f32| ((t - a) / (b - a)).clamp(0.0, 1.0);
+                let shut = rise(1.75, 1.85);
+                let (up, down) = (rise(0.1, 0.9) * (1.0 - shut), shut * (1.0 - rise(2.3, 2.9)));
+                arm.aim(lean, 0.62 + 0.4 * up - 0.3 * down);
+                arm.want_len += 0.1 * up;
+                if (1.0..1.7).contains(&t) {
+                    arm.want_wrist += 0.05 * (t * 45.0).sin();
+                }
+                let smack = (2.1..2.6).contains(&t) && ((t - 2.1) * 4.0).fract() < 0.5;
+                arm.mouth = if smack { 0.07 } else { 0.035 * (1.0 - down) + (arm.spec.jaw - 0.035) * up };
+            }
         }
         Task::Fetch(i) => {
             let Some(it) = items.get(i).filter(|it| !it.carried) else {

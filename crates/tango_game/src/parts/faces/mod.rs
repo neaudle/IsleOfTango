@@ -593,7 +593,7 @@ fn mouth_sheet(c: &Cast, scale: f32) -> Mesh {
         let p = meet(&shape, from, -out);
         let n = sculpt::slope(&shape, p);
         let m = Vec3::new(side, 1.0, 1.0);
-        ((p + n * 0.014) * m, n * m, Vec2::new(s, t * 0.26 / 0.3))
+        ((p + n * 0.014) * m, n * m, Vec2::new(s * side, t * 0.26 / 0.3))
     })
 }
 
@@ -717,6 +717,9 @@ fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &
         {
             want = want.talking(talk);
         }
+        if let Some(yawn) = crate::people_view::yawn(p) {
+            want = want.gaping(yawn.gape, yawn.smack);
+        }
         if mood == Mood::Delighted && let Some(laugh) = crate::people_view::laugh(p) {
             want.jaw = laugh.jaw;
         }
@@ -739,7 +742,9 @@ fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &
                 }
             }
             if let Some(ink) = inks.get_mut(&head.mouth) {
+                // Up on the side of the higher brow: half a smile, or half a doubt.
                 ink.extension.lids.x = now.curl;
+                ink.extension.lids.z = (0.75 * now.wry).min(0.7);
             }
             head.sent = Some(sent);
         }

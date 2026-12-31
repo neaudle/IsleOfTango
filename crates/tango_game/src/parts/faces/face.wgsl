@@ -5,7 +5,7 @@
 // Eyes and the line of a mouth, drawn as ink on a patch that lies on the
 // head. `uv` is in eye widths from the middle of the eye: +x towards the
 // outer corner, +y up. For a mouth it is how far round from the nose to the
-// cheek (0 to 1), and height.
+// cheek (0 to 1, and to -1 on the left), and height.
 
 #import bevy_pbr::{
     forward_io::{VertexOutput, FragmentOutput},
@@ -14,7 +14,8 @@
 }
 
 struct Ink {
-    // open, squint, slant, joy
+    // open, squint, slant, joy; for a mouth curl, weight, how much more it
+    // curls on the right than on the left
     lids: vec4<f32>,
     // where the iris sits x y, pupil size, brow lift
     gaze: vec4<f32>,
@@ -137,8 +138,8 @@ fn eye(e: vec2<f32>, px: f32) -> vec4<f32> {
 fn mouth(e: vec2<f32>, px: f32) -> vec4<f32> {
     // From under the nose, a small peak each side of the middle, then along
     // the lip, then up or down into the cheek.
-    let s = e.x;
-    let curl = ink.lids.x;
+    let s = abs(e.x);
+    let curl = clamp(ink.lids.x + ink.lids.z * sign(e.x), -1.0, 1.0);
     let cat = 0.10 * exp(-pow(s / 0.035, 2.0)) - 0.07 * exp(-pow((s - 0.15) / 0.09, 2.0));
     let end = 0.80 + 0.12 * abs(curl);
     let t = smoothstep(0.52, 1.0, s);
@@ -148,7 +149,7 @@ fn mouth(e: vec2<f32>, px: f32) -> vec4<f32> {
     var a = cover(min((w - abs(e.y - y)) / sqrt(1.0 + slope * slope * 0.2), (end - s) * 1.5), px);
     // The tuck at the corner.
     let ey = curl * 0.62 * pow(smoothstep(0.52, 1.0, end), 2.0);
-    let tuck = 1.0 - length((e - vec2<f32>(end, ey)) / vec2<f32>(0.028, 0.10 + 0.05 * abs(curl)));
+    let tuck = 1.0 - length((vec2<f32>(s, e.y) - vec2<f32>(end, ey)) / vec2<f32>(0.028, 0.10 + 0.05 * abs(curl)));
     a = max(a, cover(tuck * 0.05, px));
     return vec4<f32>(ink.line.rgb, a);
 }

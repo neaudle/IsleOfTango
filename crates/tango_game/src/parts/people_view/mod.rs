@@ -462,6 +462,36 @@ pub(crate) fn laugh(p: &Resident) -> Option<Laugh> {
     })
 }
 
+/// How far into each part of a yawn somebody is, 0 to 1.
+#[derive(Default)]
+pub(crate) struct Yawn {
+    pub gape: f32,
+    pub smack: f32,
+    /// Arms, back and tail drawn out.
+    reach: f32,
+    /// Everything let go of again.
+    slump: f32,
+    shiver: f32,
+}
+
+/// Slowly up into it, held there shaking, and dropped all at once. Then the
+/// mouth has to be tried to see that it still works.
+pub(crate) fn yawn(p: &Resident) -> Option<Yawn> {
+    let t = p.yawning()?;
+    let rise = |a: f32, b: f32| {
+        let x = ((t - a) / (b - a)).clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    let smack = |a: f32| rise(a, a + 0.07) - rise(a + 0.09, a + 0.17);
+    Some(Yawn {
+        gape: rise(0.1, 0.85) - rise(1.72, 1.86),
+        smack: smack(2.12) + 0.8 * smack(2.38),
+        reach: rise(0.2, 0.95) - rise(1.78, 2.0),
+        slump: rise(1.78, 1.98) - rise(2.3, 2.95),
+        shiver: (rise(1.0, 1.2) - rise(1.6, 1.75)) * (t * 52.0).sin(),
+    })
+}
+
 /// Where the last one went.
 enum Picked {
     Kept,
@@ -518,8 +548,15 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let onto = slouch - under.cos() * 0.45 * own.sway * walk * (1.0 - 0.5 * run);
     // Having a word with somebody, on their feet or off them.
     let chat = p.talk.filter(|t| !t.passing());
-    let telling = chat.is_some_and(|t| t.speaking());
+    // Yawned at, their hands drop.
+    let telling = chat.is_some_and(|t| t.speaking()) && !p.miffed();
     let laugh = laugh(p).unwrap_or_default();
+    // By themselves all of them goes into it. In company, or with their hands
+    // full, it is only the head, and a paw over it if there is one.
+    let yawn = yawn(p).unwrap_or_default();
+    let polite = chat.is_some() || p.carrying.is_some() || p.brolly.is_some() || p.rod.is_some() || act == Some(Act::Pick);
+    let big_yawn = if polite { 0.25 } else { 1.0 };
+    let drawn = yawn.reach * big_yawn;
 
     // Vaulting over a stiff leg at a walk; at a run, down into it and off again.
     let bob = walk * ((vault(under) - 1.0) * 0.014 * own.bounce * (1.0 - run) - (2.0 * under).cos() * 0.038 * run) - 0.02 * run - 0.012 * slouch.abs();
@@ -534,7 +571,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     );
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.03 + own.stoop * (1.0 - run) + heave + 0.9 * c + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + if act == Some(Act::Pick) { 0.4 } else { 0.0 } + laugh.lean - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0))
+    let lean = 0.03 + own.stoop * (1.0 - run) + heave + 0.9 * c + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + if act == Some(Act::Pick) { 0.4 } else { 0.0 } + laugh.lean - 0.24 * drawn + 0.2 * yawn.slump * big_yawn + 0.012 * yawn.shiver - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0))
         // Their weight against the fish's.
         - p.rod.filter(|_| p.doing == Doing::Hooked).map_or(0.0, |r| 0.34 * r.bend);
     // Shoulders against the hips, and round first into a turn.
@@ -548,7 +585,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let torso = Quat::from_rotation_y(twist) * Quat::from_rotation_z(-1.2 * tilt.x - 0.07 * onto) * Quat::from_rotation_x(-lean);
     let hips = Quat::from_rotation_z(0.11 * onto - 0.7 * tilt.x) * Quat::from_rotation_y(-0.6 * twist * run) * Quat::from_rotation_x(-lean * 0.35);
     // Drawn out on the way up and squashed on the way down.
-    let stretch = 1.0 + 0.07 * hop;
+    let stretch = 1.0 + 0.07 * hop + 0.045 * drawn - 0.03 * yawn.slump * big_yawn;
     let spine = pelvis + Vec3::Y * 0.03 * h;
     let chest = spine + torso * Vec3::Y * 0.29 * h * stretch;
     out.push((Bone::Pelvis, Transform::from_translation(pelvis).with_rotation(hips)));
@@ -596,7 +633,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let mut at = pelvis + Vec3::new(0.0, -0.01 * h, 0.062 * h * k);
     for i in 0..TAIL {
         let f = i as f32 / TAIL as f32;
-        let pitch = root + curl * f + 0.55 * c + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
+        let pitch = root + curl * f + 0.55 * c + drawn * (0.35 + 0.5 * f + 0.05 * yawn.shiver) + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
         let yaw = (ph - i as f32 * 0.7).sin() * scull * (own.tail + (1.0 - own.tail) * run) * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist - 0.12 * onto;
         let along = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
         let mut next = at + along * (b.tail * h / TAIL as f32);
@@ -614,7 +651,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     out.push((Bone::Nape, Transform::from_translation(neck).with_rotation(Quat::from_rotation_y(-head.x * 0.5) * Quat::from_rotation_x(pitch * 0.4))));
     let big = head_scale(p.young);
     let face = Transform::from_translation(skull + Vec3::Y * 0.012 * h * shrug)
-        .with_rotation(Quat::from_rotation_y(-head.x) * Quat::from_rotation_x(pitch + laugh.pitch) * Quat::from_rotation_z(cock - 0.5 * tilt.x))
+        .with_rotation(Quat::from_rotation_y(-head.x) * Quat::from_rotation_x(pitch + laugh.pitch + (0.2 + 0.2 * big_yawn) * yawn.reach - 0.26 * yawn.slump + 0.015 * yawn.shiver) * Quat::from_rotation_z(cock - 0.5 * tilt.x))
         .with_scale(Vec3::splat(big));
     out.push((Bone::Head, face));
 
@@ -711,6 +748,22 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             pole = Vec3::new(0.6, -0.9, 0.3);
             grip = Grip::new(Vec3::NEG_Y, 0.15);
             shoulder + (way * 0.27 + Vec3::Y * 0.03) * h
+        } else if yawn.reach > 0.0 && !polite {
+            // One paw goes all the way up and the other is lost behind the
+            // head, both by way of the outside.
+            let k = yawn.reach;
+            let high = if s > 0 { Vec3::new(0.1, 0.31, -0.01) } else { Vec3::new(-0.13, 0.17, 0.07) };
+            pole = pole.lerp(Vec3::new(sf, if s > 0 { 0.1 } else { 0.6 }, 0.2), k);
+            grip = Grip::new(inwards.lerp(Vec3::NEG_Z, k), 0.85 - 0.95 * k);
+            let shake = Vec3::new(0.004, 0.006, 0.0) * yawn.shiver;
+            hang.lerp(shoulder + (high + shake) * h, k) + Vec3::new(sf * 0.15, 0.0, -0.03) * h * (4.0 * k * (1.0 - k))
+        } else if yawn.gape > 0.0 && s > 0 && act != Some(Act::Pick) {
+            // A paw over it, as if that hid anything.
+            let k = yawn.gape;
+            pole = pole.lerp(Vec3::new(0.7, -0.9, 0.1), k);
+            grip = Grip::new(inwards.lerp(Vec3::Z, k), 0.85 - 0.6 * k);
+            // The wrist stays under the chin: it is the fingers that do the hiding.
+            hang.lerp(skull + face.rotation * Vec3::new(0.045, -0.115, -0.13) * big * h, k) + Vec3::new(0.06, 0.0, -0.08) * h * (4.0 * k * (1.0 - k))
         } else if act == Some(Act::Pick) && laugh.clutch == 0.0 {
             // One paw holds the leaf aside and the other goes in after them.
             pole = Vec3::new(sf * 0.9, -0.7, 0.3);
