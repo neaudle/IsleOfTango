@@ -7,7 +7,7 @@
 use crate::binds::Binds;
 use crate::slots::{Island, Slot};
 use crate::{arg_after, save};
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::SystemTime;
@@ -112,7 +112,15 @@ impl Shelf {
     /// Everything on the shelf, the last played first.
     pub fn kept(&self) -> Vec<Kept> {
         let Ok(files) = std::fs::read_dir(&self.0) else { return Vec::new() };
-        let mut all: Vec<Kept> = files.flatten().filter_map(|f| kept(&f.path())).collect();
+        // Both checkpoints belong to the same island and share its lock.
+        let paths: std::collections::BTreeSet<_> = files.flatten().filter_map(|entry| {
+            let mut path = entry.path();
+            if path.extension()? == "previous" {
+                path.set_extension("");
+            }
+            (path.extension()? == "save").then_some(path)
+        }).collect();
+        let mut all: Vec<Kept> = paths.iter().filter_map(|path| kept(path)).collect();
         all.sort_by(|a, b| b.when.cmp(&a.when).then_with(|| a.name.cmp(&b.name)));
         all
     }
@@ -125,15 +133,19 @@ impl Shelf {
 
     /// A new island under a name nobody is using.
     fn fresh(&self) -> Result<Slot, String> {
-        let mut why = String::new();
+        let mut why = String::from("No island names available");
         for round in 1..100 {
             for name in NAMES {
                 let name = if round == 1 { name.to_owned() } else { format!("{name} {round}") };
-                if self.path(&name).exists() || save::previous(&self.path(&name)).exists() {
+                let path = self.path(&name);
+                let vacant = || missing(&path) && missing(&save::previous(&path));
+                if !vacant() {
                     continue;
                 }
                 match self.claim(&name) {
-                    Ok(slot) => return Ok(slot),
+                    // Another writer may have finished between the check and the lock.
+                    Ok(slot) if vacant() => return Ok(slot),
+                    Ok(_) => continue,
                     Err(e) => why = e,
                 }
             }
@@ -150,8 +162,8 @@ impl Shelf {
             for name in wanted.map(str::to_owned).into_iter().chain(good) {
                 let read = self.claim(&name).and_then(|slot| {
                     let path = self.path(&name);
-                    let island = match save::open(&path) {
-                        Ok(value) => value.ok_or("it is gone")?,
+                    let island = match save::open(&path).and_then(|value| value.ok_or_else(|| "it is gone".into())) {
+                        Ok(island) => island,
                         Err(why) => {
                             let Some(copy) = fallback(&path).and_then(|p| save::open(&p).ok().flatten()) else {
                                 return Err(why);
@@ -178,17 +190,28 @@ impl Shelf {
 
 /// Called under the island lock, including when discarding the current one.
 pub fn remove(path: &Path) -> std::io::Result<()> {
-    if let Err(e) = std::fs::remove_file(save::previous(path))
-        && e.kind() != std::io::ErrorKind::NotFound
-    {
-        return Err(e);
+    // Remove the backup first so an interrupted deletion cannot bring it back.
+    for file in [&save::previous(path), path] {
+        if let Err(e) = std::fs::remove_file(file)
+            && e.kind() != ErrorKind::NotFound
+        {
+            return Err(e);
+        }
     }
-    std::fs::remove_file(path)
+    Ok(())
+}
+
+// A dangling link or an unreadable file still occupies the name.
+fn missing(path: &Path) -> bool {
+    path.symlink_metadata().is_err_and(|e| e.kind() == ErrorKind::NotFound)
 }
 
 fn fallback(path: &Path) -> Option<PathBuf> {
     let copy = save::previous(path);
-    (copy.is_file() && !copy.is_symlink() && save::damaged(&std::fs::read(path).ok()?)).then_some(copy)
+    if !copy.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
+    (missing(path) || save::damaged(&std::fs::read(path).ok()?)).then_some(copy)
 }
 
 fn clock(file: std::fs::File) -> Option<f64> {
@@ -197,14 +220,18 @@ fn clock(file: std::fs::File) -> Option<f64> {
 }
 
 fn kept(path: &Path) -> Option<Kept> {
-    if path.extension()? != "save" {
-        return None;
-    }
     let name = path.file_stem()?.to_str()?.to_owned();
-    let file = std::fs::File::open(path).ok()?;
+    let backup = || std::fs::File::open(fallback(path)?).ok();
+    // Sort by the latest play even if its header needs recovery.
+    let primary = std::fs::File::open(path).ok();
+    let has_primary = primary.is_some();
+    let file = primary.or_else(backup)?;
     let when = file.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
-    let clock = clock(file).or_else(|| clock(std::fs::File::open(fallback(path)?).ok()?));
-    Some(Kept { name, clock, when })
+    let mut time = clock(file);
+    if has_primary && time.is_none() {
+        time = backup().and_then(clock);
+    }
+    Some(Kept { name, clock: time, when })
 }
 
 /// Where this system keeps what programs save.
@@ -289,6 +316,38 @@ mod tests {
 
         shelf.delete(NAMES[0]).unwrap();
         assert!(shelf.open(None, false).unwrap().island.is_none());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn resume_when_only_the_previous_checkpoint_survives() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/previous-{}", std::process::id()));
+        let shelf = Shelf::at(folder.clone()).unwrap();
+        let primary = shelf.path(NAMES[0]);
+        let previous = save::previous(&primary);
+        let slot = shelf.fresh().unwrap();
+        store(&slot, 540_000.0);
+        drop(slot);
+        std::fs::rename(&primary, &previous).unwrap();
+
+        assert_ne!(Path::new(&shelf.fresh().unwrap().path), primary);
+        let opened = shelf.open(None, false).unwrap();
+        let (game, session) = opened.island.unwrap();
+        assert_eq!(game.clock, 540_000.0);
+        assert!(opened.trouble.is_some());
+        assert_eq!(Path::new(&opened.slot.path), primary);
+        assert!(!primary.exists(), "browsing should leave the files alone");
+        let (mut play, rig) = session.load(game, true);
+        play.game.clock += 30.0;
+        save::now(&play, &rig, &opened.slot.path).unwrap();
+        drop(opened.slot);
+        assert!(previous.exists());
+        let kept = shelf.kept();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].clock, Some(540_030.0));
+        std::fs::remove_file(primary).unwrap();
+        shelf.delete(NAMES[0]).unwrap();
+        assert!(!previous.exists());
         std::fs::remove_dir_all(folder).unwrap();
     }
 

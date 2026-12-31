@@ -37,7 +37,7 @@ Islands are in `~/.local/share/isle-of-tango/islands` (or under `XDG_DATA_HOME`)
 Starting with a seed, `--at` or `--minute` and no `--save` gives a passing visit that is not kept.
 Those three are for new islands only.
 Menu islands keep the last distinct checkpoint beside the current one as
-`NAME.save.previous`. If the current save is empty or fails a checksum,
+`NAME.save.previous`. If the current save is missing, empty or fails a checksum,
 the game tries that checkpoint and tells you when it opens an earlier save.
 Progress since that checkpoint is lost. Deleting an island removes both files.
 Explicit `--save` paths still keep just one checkpoint.

@@ -434,7 +434,10 @@ mod tests {
         crate::save::now(&play, &rig, &opened.slot.path).unwrap();
         let other = shelf.open(None, true).unwrap();
         crate::save::now(&play, &rig, &other.slot.path).unwrap();
-        let name = std::path::Path::new(&other.slot.path).file_stem().unwrap().to_str().unwrap().to_owned();
+        // Only the previous checkpoint survives for the other island.
+        let path = std::path::Path::new(&other.slot.path);
+        std::fs::rename(path, crate::save::previous(path)).unwrap();
+        let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
         play.paused = true;
         play.menu.unfold();
         assert!(play.menu.centre_ring);
