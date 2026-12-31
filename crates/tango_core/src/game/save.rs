@@ -31,10 +31,9 @@ type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
 struct In(#[serde(with = "Game")] Game);
 
 /// Goes up whenever what is saved changes, and older islands stop opening.
-const HEADER: &str = "Tango island 25\n";
-/// The one before, from when nobody sent anybody anything. It opens with
-/// nothing on the way. Drop this when what is saved next changes.
-const BEFORE: &str = "Tango island 24\n";
+const HEADER: &str = "Tango island 26\n";
+/// The ones before that still open. Whatever they knew nothing of starts afresh.
+const BEFORE: [&str; 2] = ["Tango island 25\n", "Tango island 24\n"];
 
 mod homes;
 use homes::Addresses;
@@ -83,6 +82,7 @@ fn frame(g: &Game) -> Game<Terrain> {
         gleaning: g.gleaning.clone(),
         supper: g.supper.clone(),
         gifts: g.gifts.clone(),
+        berries: g.berries.clone(),
         weather: g.weather,
         sky: g.sky,
         carry: g.carry,
@@ -104,12 +104,13 @@ fn encode(game: &Game<Terrain>, addresses: &Addresses) -> Result<String, String>
 
 /// Whether this build reads an island that begins with this line.
 pub fn opens(first: &str) -> bool {
-    [HEADER, BEFORE].iter().any(|h| first == h.trim_end())
+    BEFORE.iter().chain([&HEADER]).any(|h| first == h.trim_end())
 }
 
 pub fn resume(data: &str) -> Result<Game, String> {
-    let older = data.starts_with(BEFORE);
-    let body = data.strip_prefix(if older { BEFORE } else { HEADER }).ok_or("this island was saved by a different build of the game")?;
+    let before = BEFORE.into_iter().find(|h| data.starts_with(h));
+    let older = before.is_some();
+    let body = data.strip_prefix(before.unwrap_or(HEADER)).ok_or("this island was saved by a different build of the game")?;
     let (check, body) = body.split_once('\n').ok_or("incomplete island save")?;
     if check != format!("{:08x}", crc32fast::hash(body.as_bytes())) {
         return Err("damaged island save".into());
@@ -155,6 +156,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
     }
     addresses.bind(&mut game, &people)?;
     game.items.extend(additions);
+    game.berries.see(&game.world, &people, &game.items, &game.supper.kitchens);
     // The parts are what is saved. What they come to is up to this build.
     game.rover.spec = crate::rover::RoverSpec::with(crate::rover::parts::fitted(&game.items).map(|(_, kind)| kind));
     game.see_what_is_laid();
@@ -183,8 +185,8 @@ fn bind_stock(saved: &mut [Item], stock: Vec<Item>) -> Result<Vec<Item>, String>
     let mut additions = Vec::new();
     for item in &stock {
         if available.contains_key(item.tag.as_ref()) {
-            // Nobody owns the fish in the sea.
-            if (item.carried || item.fitted) && !Game::uncaught(item) {
+            // Nobody owns the fish in the sea, and a basket hangs up in any house (`Berries::see`).
+            if (item.carried || item.fitted) && !Game::uncaught(item) && item.kind != ItemKind::Basket {
                 return Err(format!("new cargo {:?} needs an owner", item.tag));
             }
             additions.push(item.clone());

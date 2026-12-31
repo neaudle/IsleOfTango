@@ -22,6 +22,8 @@ fn content() -> Game {
     game.clock = (3.0 * 24.0 + 14.0) * 3600.0;
     game.woodpiles.piles.iter_mut().for_each(|p| p.wood = 2.0);
     game.supper.larders = game.supper.kitchens.iter().map(|k| k.eats).collect();
+    // Nobody is out for berries when something comes for them.
+    game.berries.baskets.clear();
     game.gather();
     game.look_up();
     game

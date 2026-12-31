@@ -15,6 +15,7 @@
 
 use crate::{CamMode, Play};
 use serde_json::{Value, json};
+use tango_core::glam::Vec3Swizzles;
 
 /// How far off somebody or something is still worth every detail, m.
 const CLOSE: f32 = 60.0;
@@ -33,6 +34,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("gleaning", gleaning),
     ("supper", supper),
     ("gifts", gifts),
+    ("berries", berries),
     ("sky", sky),
     ("cinema", cinema),
     ("map", map),
@@ -249,6 +251,21 @@ fn sky(play: &Play) -> Value {
         "cover": game.sky.cover, "rain": game.sky.rain, "fog": game.sky.fog, "wet": game.sky.wet,
         "wind_ms": game.sky.wind.length(), "visibility_m": game.sky.visibility(), "word": game.sky.word(),
         "forced": game.weather.forced.is_some(),
+    })
+}
+
+/// Who is out for salmonberries and how far they have got, and what is in every basket that is not at home.
+fn berries(play: &Play) -> Value {
+    let game = &play.game;
+    let near = game.berries.thickets.iter().enumerate().min_by(|a, b| a.1.at.distance(game.rover.pos.xz()).total_cmp(&b.1.at.distance(game.rover.pos.xz())));
+    json!({
+        "nearest": near.map(|(k, t)| json!({"at": [t.at.x, t.at.y], "ripe": game.berries.ripe[k], "holds": t.holds()})),
+        "trips": game.berries.trips.iter().map(|t| json!({"who": game.people[t.who].name, "with": t.with.map(|w| &game.people[w].name), "leg": format!("{:?}", t.leg), "thicket": game.berries.thickets[t.thicket].at.to_array(), "basket": t.basket})).collect::<Vec<_>>(),
+        "baskets": game.berries.baskets.iter().filter(|b| game.items[b.item].pos != tango_core::berries::STOWED).map(|b| {
+            let it = &game.items[b.item];
+            json!({"item": b.item, "of": game.house_name(b.house), "kg": tango_core::berries::inside(it), "at": it.pos.to_array(), "carried": it.carried, "aboard": game.aboard(b.item)})
+        }).collect::<Vec<_>>(),
+        "spilt": game.berries.spilt.iter().map(|s| s.kg).sum::<f32>(),
     })
 }
 

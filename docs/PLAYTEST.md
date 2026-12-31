@@ -43,6 +43,9 @@ the wind every three island hours. One or two off at a time is usual, and a nigh
 `angling HOURS FROM` prints who goes fishing, what they land or lose and when they are home, with the tide, the bites and
 the larders every hour. Evenings should bring in about three times what mornings do, a handful of the 51 larders
 be bare at once, and everybody be home soon after midnight. Run it after changing what is eaten or how they bite.
+`berries HOURS FROM` prints who goes picking where and what they bring home. In dry weather up to four households are out
+at once, for two to four hours. In rain they shelter and may come home with nothing. `berries drive` takes a full basket down four roads
+at different speeds: at a crawl nearly all of it should get there, and flat out a good part should not.
 `gifts DAYS` prints what each household sends another, how, and when it gets there. Five to ten a day is usual, and the few
 left by a gate go nowhere without a rover. Many more, or no bare larders at all, and nobody needs anything.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
@@ -194,6 +197,10 @@ commands below are shown in individual code spans.
   `fish NAME bite` has something take it. `watch NAME 7 150` first shows the fight from behind.
   `fish here KG` lays a fish of that size by the rover's nose. By a door, whoever lives there comes out for it.
   The `supper` report lists the bare larders, how well they are biting and everybody with a rod.
+- `berries NAME [KG]` has somebody, and a child of theirs who is in, at the thicket nearest their door with a basket that has
+  that much in it (3.6 is heaped). It refuses anybody who has something else on. Park within 12 m before it is full and they put it on the rack.
+  `berries here KG` puts a basket on the rack. After that, `keys W 1.8 W D 0.7` leaves a trail of them, and `at` somebody's gate has it taken in
+  if the basket is put on again there. The `berries` report lists the trips, the baskets, the nearest thicket and how much has been spilt.
 - `gift NAME` parks the rover outside somebody's house, with any gift it was given still on the rack. `gift NAME NAME [wood]` then
   has the first household send the second a fish, or wood. So `cam chase`, `gift Toma`, `gift Toma Sorrel`, a few
   seconds, and `gift Sorrel` is a whole delivery. The `gifts` report lists what is on its way and who owes whom.

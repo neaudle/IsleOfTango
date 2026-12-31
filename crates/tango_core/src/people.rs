@@ -57,6 +57,8 @@ pub enum Act {
     Visit,
     /// Down on the shore, looking for what the sea has left (see `gleaning`).
     Look,
+    /// In among the salmonberries (see `berries`).
+    Pick,
     /// By the water with a rod (see `fishing`).
     Fish,
 }

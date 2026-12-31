@@ -115,6 +115,9 @@ fn households_survive_a_different_scenery_and_rack_order() {
         u.house = reverse(u.house);
     }
     game.lit = game.lit.iter().copied().map(reverse).collect();
+    for b in &mut game.berries.baskets {
+        b.house = reverse(b.house);
+    }
     let kitchens = std::sync::Arc::make_mut(&mut game.supper.kitchens);
     kitchens.iter_mut().for_each(|k| k.house = reverse(k.house));
     kitchens.reverse();

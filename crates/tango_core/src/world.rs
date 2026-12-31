@@ -288,6 +288,8 @@ pub enum Look {
     Rock,
     /// A wind-shaped willow thicket, too dense to push through.
     Willow,
+    /// A bush of a salmonberry thicket (`berries`). `tint` is which thicket's.
+    Salmonberry,
     /// The trunk of a Sitka spruce or of an alder. Its boughs are overhead.
     Spruce,
     Alder,
@@ -558,6 +560,9 @@ impl World {
         }
         // Paths are worn round whatever is in the way by now.
         world.plots = Arc::new(plots::Plots::tread(&world));
+        for o in crate::island::brambles(&world) {
+            world.add_obstacle(o);
+        }
         // Last, what nobody put there: it grows and lies around whatever
         // has been built.
         for o in crate::island::spill::boulders(&world).into_iter().chain(crate::island::wild(&world)) {

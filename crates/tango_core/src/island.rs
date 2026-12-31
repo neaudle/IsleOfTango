@@ -14,6 +14,7 @@
 //! the sea comes in at the Hush (`hush`), on the long way round to the far shore.
 //! Round the back of the volcano is the broken road across the lava (`lee`).
 
+mod brambles;
 mod growth;
 mod hush;
 mod households;
@@ -27,6 +28,7 @@ pub mod spill;
 mod stock;
 mod west;
 mod whaleback;
+pub(crate) use brambles::brambles;
 pub use growth::{cover_in, wild};
 pub use hush::{HUSH, STILE, THUMB};
 pub use residents::*;

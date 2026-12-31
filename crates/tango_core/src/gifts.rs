@@ -119,6 +119,13 @@ impl Gifts {
         self.all.iter().find(|g| g.item == item)
     }
 
+    /// This house has something of that one's to be thankful for.
+    pub(crate) fn owe(&mut self, by: usize, to: usize, now: f64) {
+        if !self.owed.iter().any(|d| d.by == by && d.to == to) {
+            self.owed.push(Debt { by, to, since: now });
+        }
+    }
+
     /// Whether this house may take this in. A thing with no name on it is anybody's.
     pub(crate) fn meant_for(&self, item: usize, house: usize) -> bool {
         self.of(item).is_none_or(|g| g.to == house)
@@ -248,7 +255,7 @@ impl Game {
     }
 
     /// Nothing is on the rack but this, and Chompy is not busy over it.
-    fn rack_free(&self, but: Option<usize>) -> bool {
+    pub(crate) fn rack_free(&self, but: Option<usize>) -> bool {
         self.arm.held.is_none() && self.arm.chompy.task == Task::Rest && (0..self.items.len()).all(|i| Some(i) == but || self.items[i].carried || !self.on_rover(i))
     }
 
@@ -359,7 +366,7 @@ impl Game {
     }
 
     /// On to the middle of the rack, from whichever side they come to first.
-    fn over_the_rack(&self, who: usize, item: usize) -> Option<Put> {
+    pub(crate) fn over_the_rack(&self, who: usize, item: usize) -> Option<Put> {
         let (r, p, half) = (&self.rover, &self.people[who], self.items[item].half);
         let side = (r.rot * Vec3::X).xz().normalize_or(Vec2::X);
         let middle = cargo::rack_centre(r).xz();
@@ -460,8 +467,8 @@ impl Game {
     pub(crate) fn gift_reached(&mut self, item: usize) {
         let Some(n) = self.gifts.all.iter().position(|g| g.item == item) else { return };
         let g = self.gifts.all.remove(n);
-        if !g.back && !self.gifts.owed.iter().any(|d| d.by == g.to && d.to == g.from) {
-            self.gifts.owed.push(Debt { by: g.to, to: g.from, since: self.clock });
+        if !g.back {
+            self.gifts.owe(g.to, g.from, self.clock);
         }
     }
 

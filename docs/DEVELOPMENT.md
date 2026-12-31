@@ -223,10 +223,21 @@ before editing generated registrations.
   within hearing of the float. A fish in the sea is an `Item` that is `carried` at `ADRIFT` (`Game::uncaught`).
   There are 24 to go round, they are all sizes (use `half` and `mass`, not the kind's), and an eaten one goes back.
   Check with `cargo test -p tango_core supper::` and the `angling` example.
-  Still to do: only one way to get food, so grow or gather something else; nobody cooks, eats where they can be seen or
-  minds what it is; children do not
+  Still to do: nobody cooks, eats where they can be seen or minds what it is, and a kilo of berries counts for as
+  much as a kilo of fish; children do not
   fish, and somebody's first ought to be news; nobody notices a fish lying about that is not theirs; the rover has no line of
   its own. A cabbage patch with a daily quota and a list of who was sent was taken out before this: do not bring back a ration.
+- [`berries.rs`](../crates/tango_core/src/berries.rs) is salmonberries. `island/brambles.rs` plants the thickets, `Berries::ripe`
+  is the kg on each, and a bare one takes three days to come again. A household with a basket and
+  little in the larder makes a `Trip` by day, with a child who is in. They only find out that a thicket is bare by standing in
+  front of it, and then remember. A basket is an open `Item`: what it weighs over `EMPTY` is what is in it, and
+  `jolt_baskets` pours some out when the pull it feels itself is too far off square, whoever or whatever
+  is carrying it. So never move berries by a rule about the rover's speed. Pickers put a full one on an empty rack stood close by if home is
+  far, and point the way. Any basket within 8 m of a door is taken in there, and stays with that house.
+  `parts/berry_view.rs` draws the fruit, what is falling and what lies about.
+  Check with `cargo test -p tango_core berries::` and the `berries` example.
+  Still to do: nobody waves a rover over to a full basket, or tells a neighbour where they are ripe; nobody asks for a lift to a
+  far thicket; gulls do not come down to what is spilt, it only goes; Chompy cannot pick.
 - `people/lift.rs` is getting a lift. Anybody walking `WORTH` metres or more, for whatever reason,
   looks out for a hitched trailer with nothing on it, waves to it, and climbs on if it stops near
   them: one grown-up, or two children. They point the way now and then, and get down where it stops

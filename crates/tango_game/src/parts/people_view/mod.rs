@@ -444,6 +444,22 @@ pub(crate) fn laugh(p: &Resident) -> Option<Laugh> {
     })
 }
 
+/// Where the last one went.
+enum Picked {
+    Kept,
+    Eaten,
+}
+
+/// How far into the bush the picking hand is, 0 to 1, and where it goes with what it finds.
+fn picking(p: &Resident, t: f32) -> (f32, Picked) {
+    let beat = (t + p.pos.x * 1.7) / if p.young { 1.5 } else { 1.9 };
+    let u = beat.fract();
+    let into = if u < 0.55 { (u / 0.12).min(1.0) } else { 1.0 - ((u - 0.55) / 0.12).min(1.0) };
+    // Grown-ups try one now and then. For a child it is one for the basket, one for them.
+    let every = if p.young { 2 } else { 7 };
+    (into * into * (3.0 - 2.0 * into), if beat as i64 % every == 0 { Picked::Eaten } else { Picked::Kept })
+}
+
 /// Where every bone is, in the figure's own space: feet at the origin,
 /// facing -z.
 fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &mut Momentum, dt: f32, out: &mut Vec<(Bone, Transform)>) {
@@ -496,7 +512,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     );
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.05 + heave + 0.9 * c + 0.07 * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + if act == Some(Act::Look) { 0.12 } else { 0.0 } + laugh.lean - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0))
+    let lean = 0.05 + heave + 0.9 * c + 0.07 * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + match act { Some(Act::Look) => 0.12, Some(Act::Pick) => 0.4, _ => 0.0 } + laugh.lean - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0))
         // Their weight against the fish's.
         - p.rod.filter(|_| p.doing == Doing::Hooked).map_or(0.0, |r| 0.34 * r.bend);
     // Shoulders against the hips, and round first into a turn.
@@ -569,7 +585,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
 
     let neck = chest + torso * Vec3::new(0.0, 0.05 * h, -0.008 * h);
     // Running, or looking down, the chin goes out over the chest and not into it.
-    let pitch = head.y + nod(p).pitch;
+    let pitch = head.y + nod(p).pitch - if act == Some(Act::Pick) { 0.3 } else { 0.0 };
     let crane = 0.1 * (-pitch).clamp(0.0, 1.0) * (1.0 - 0.6 * c) + 0.025 * run;
     let skull = neck + Vec3::new(0.0, 0.085 + 0.2 * crane, -0.02 - 0.03 * c) * h + Quat::from_rotation_y(-head.x) * Vec3::NEG_Z * crane * h;
     // The neck goes some of the way round with the head.
@@ -666,6 +682,24 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             grip = Grip::flat(Vec3::new(0.0, -0.95, 0.3), Vec3::new(-0.85, 0.15, -0.5));
             let brow = face.rotation * Vec3::new(0.07, 0.078, -0.135) * big;
             skull + brow * h
+        } else if act == Some(Act::Pick) && laugh.clutch == 0.0 {
+            // One paw holds the leaf aside and the other goes in after them.
+            pole = Vec3::new(sf * 0.9, -0.7, 0.3);
+            manner = GRASP;
+            let (into, home) = picking(p, t);
+            let high = 0.05 * (t * 0.31 + p.pos.x * 3.0).sin();
+            if s < 0 {
+                grip = Grip::new(Vec3::new(0.6, 0.1, -0.6), 0.3);
+                shoulder + Vec3::new(-0.05, -0.16 + high, -0.23 - 0.02 * into) * h
+            } else {
+                grip = Grip::new(inwards.lerp(Vec3::NEG_Y, 0.5), 0.35 + 0.8 * (1.0 - into));
+                let bush = shoulder + Vec3::new(-0.02, -0.2 - high, -0.32) * h;
+                let back = match home {
+                    Picked::Eaten => skull + face.rotation * Vec3::new(0.012, -0.035, -0.15) * big * h,
+                    Picked::Kept => shoulder + Vec3::new(0.06, -0.27, -0.13) * h,
+                };
+                back.lerp(bush, into)
+            }
         } else if laugh.clutch > 0.0 && s > 0 {
             // Bring a free paw across the belly as the shoulders come over.
             let reach = laugh.clutch;

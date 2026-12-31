@@ -86,6 +86,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Stand => 0.12,
                 Act::Football | Act::Visit => 0.3,
                 Act::Look => 0.55,
+                Act::Pick => 0.72,
                 // Waiting is best watched as the sun goes down.
                 Act::Fish => {
                     let low = 1.0 - (sun_height(game.minute_of_day()) - 0.05).abs() / 0.25;

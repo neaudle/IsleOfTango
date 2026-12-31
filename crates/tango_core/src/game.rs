@@ -86,6 +86,9 @@ pub struct Game<W = Arc<World>> {
     /// What one household has sent another.
     #[serde(default)]
     pub gifts: crate::gifts::Gifts,
+    /// What is ripe on the hills, and who is out with a basket.
+    #[serde(default)]
+    pub berries: crate::berries::Berries,
     /// The weather over the whole map, and the sky over the rover as of
     /// the last second.
     pub weather: Weather,
@@ -136,6 +139,7 @@ impl Game {
             gleaning: Default::default(),
             supper: crate::supper::Supper::new(&world, &people),
             gifts: Default::default(),
+            berries: Default::default(),
             people,
             over: 0.0,
             bogged: 0.0,
@@ -154,6 +158,7 @@ impl Game {
         if !lived_in {
             game.weather.forced = Some(Sky::FAIR);
         }
+        game.berries = crate::berries::Berries::new(&game.world, &game.people, &game.items, &game.supper.kitchens);
         game.look_up();
         game.gather();
         game.atlas.look(&game.world, &game.rover);
@@ -302,6 +307,7 @@ impl Game {
         self.step_works();
         self.meet_fences();
         self.move_rover_and_cargo(input);
+        self.jolt_baskets();
 
         // Residents see the result of the move.
         self.clock += STEP as f64 * TIME_RATE;

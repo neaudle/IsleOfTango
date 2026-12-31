@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The trees and the willow thickets. Of a tree the world's own obstacle is
+//! The trees, the willow thickets and the salmonberry bushes. Of a tree the world's own obstacle is
 //! only the trunk, as tall as the tree: a rover can drive in under the
 //! boughs, and what stops it is what it can see. A thicket is solid through.
 //!
@@ -287,6 +287,8 @@ fn alder(p: &Plant) -> Colour {
 fn thicket(p: &Plant) -> [Clump; 7] {
     let ob = p.ob;
     let foot = ob.centre.y - ob.half.y * 0.8;
+    // Only the canes stop anybody: whoever picks from one is in among the leaf.
+    let broad = if ob.look == Look::Salmonberry { 1.62 } else { 1.0 };
     std::array::from_fn(|l| {
         let l = l as i32;
         let size = if l == 0 { 0.72 } else { 0.36 + 0.24 * p.r(l, 220) };
@@ -297,7 +299,7 @@ fn thicket(p: &Plant) -> [Clump; 7] {
         // As high as it would stand on the level, and full to the ground.
         let high = (middle.y - p.world.height(ob.centre.x, ob.centre.z) + 0.9 * ob.half.y * size).max(0.2);
         middle.y = ground + high * 0.42;
-        Clump { middle, half: Vec3::new(ob.half.x * size, high * 0.58, ob.half.z * size) }
+        Clump { middle, half: Vec3::new(ob.half.x * size * broad, high * 0.58, ob.half.z * size * broad) }
     })
 }
 
@@ -305,12 +307,32 @@ fn willow(p: &Plant) -> Colour {
     blend(hex(0x4a5e33), hex(0x71834a), p.tint())
 }
 
+/// Salmonberry: a fresher green than anything round it.
+fn bramble(p: &Plant) -> Colour {
+    blend(hex(0x3d5c2a), hex(0x587a35), p.r(0, 290))
+}
+
+/// Where the fruit hangs on this bush, up to so many, and how big each is, 0 to 1.
+pub fn fruiting(world: &World, id: usize, most: usize) -> Vec<(Vec3, f32)> {
+    let p = Plant { world, id: id as i32, ob: &world.obstacles[id] };
+    let all = thicket(&p);
+    let hung = |k: i32| {
+        let clump = &all[k as usize % all.len()];
+        let way = p.any(k, 540);
+        // Out past the leaf, where a hand can find it.
+        let at = clump.at(way * (1.10 + 0.14 * p.r(k, 542)));
+        let hidden = all.iter().any(|c| c.middle != clump.middle && ((at - c.middle) / c.half).length() < 1.0);
+        (way.y > -0.35 && !hidden && at.y > world.height(at.x, at.z) + 0.1).then(|| (at, p.r(k, 543)))
+    };
+    (0..most as i32 * 8).filter_map(hung).take(most).collect()
+}
+
 /// The leaf on whatever stands in one square, measured from its corner.
 pub fn leaves(world: &World, at: (i32, i32)) -> Option<Mesh> {
     let min = Vec2::new(at.0 as f32, at.1 as f32) * PATCH;
     let mut batch = Batch::default();
     for (id, ob) in world.obstacles.iter().enumerate() {
-        if !matches!(ob.look, Look::Spruce | Look::Alder | Look::Willow) || ob.centre.x < min.x || ob.centre.z < min.y || ob.centre.x >= min.x + PATCH || ob.centre.z >= min.y + PATCH {
+        if !matches!(ob.look, Look::Spruce | Look::Alder | Look::Willow | Look::Salmonberry) || ob.centre.x < min.x || ob.centre.z < min.y || ob.centre.x >= min.x + PATCH || ob.centre.z >= min.y + PATCH {
             continue;
         }
         let p = Plant { world, id: id as i32, ob };
@@ -322,6 +344,15 @@ pub fn leaves(world: &World, at: (i32, i32)) -> Option<Mesh> {
                 let all = crown(&p).1;
                 for (n, clump) in all.iter().enumerate() {
                     clump.sprays(&mut batch, &p, n as i32 * EACH, &spray, &all, f32::MIN);
+                }
+            }
+            Look::Salmonberry => {
+                let leaf = bramble(&p);
+                // Broad leaves in threes, and not so many that the fruit is lost in them.
+                let spray = Spray { count: 900.0, leaves: 3, long: 0.19, size: 0.13, wide: 0.38, leaf, new: blend(leaf, hex(0x9fb452), 0.6), silver: 0.0 };
+                let all = thicket(&p);
+                for (n, clump) in all.iter().enumerate() {
+                    clump.sprays(&mut batch, &p, n as i32 * EACH, &spray, &all, clump.ground(world));
                 }
             }
             _ => {
@@ -341,7 +372,7 @@ fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<A
     let world = &world.0;
     let (plain, fine) = (ball(false), ball(true));
     let mut squares: HashMap<(i32, i32), Batch> = HashMap::new();
-    for (id, ob) in world.obstacles.iter().enumerate().filter(|(_, ob)| matches!(ob.look, Look::Spruce | Look::Alder | Look::Willow)) {
+    for (id, ob) in world.obstacles.iter().enumerate().filter(|(_, ob)| matches!(ob.look, Look::Spruce | Look::Alder | Look::Willow | Look::Salmonberry)) {
         let batch = squares.entry(((ob.centre.x / CHUNK) as i32, (ob.centre.z / CHUNK) as i32)).or_default();
         let p = Plant { world, id: id as i32, ob };
         match ob.look {
@@ -358,7 +389,7 @@ fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<A
             }
             _ => {
                 for (n, clump) in thicket(&p).iter().enumerate() {
-                    clump.lump(batch, &p, n as i32 * 200, if n == 0 { &fine } else { &plain }, willow(&p), f32::MIN);
+                    clump.lump(batch, &p, n as i32 * 200, if n == 0 { &fine } else { &plain }, if ob.look == Look::Salmonberry { bramble(&p) } else { willow(&p) }, f32::MIN);
                 }
             }
         }
@@ -387,12 +418,12 @@ mod tests {
     #[test]
     fn leaf_hangs_on_the_tree_and_not_in_the_air() {
         let world = World::new(42);
-        for look in [Look::Spruce, Look::Alder, Look::Willow] {
+        for look in [Look::Spruce, Look::Alder, Look::Willow, Look::Salmonberry] {
             let ob = world.obstacles.iter().find(|ob| ob.look == look).unwrap();
             let at = ((ob.centre.x / PATCH) as i32, (ob.centre.z / PATCH) as i32);
             let mesh = leaves(&world, at).unwrap();
             let Some(bevy::mesh::VertexAttributeValues::Float32x3(points)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else { panic!() };
-            let trees: Vec<_> = world.obstacles.iter().filter(|o| matches!(o.look, Look::Spruce | Look::Alder | Look::Willow)).collect();
+            let trees: Vec<_> = world.obstacles.iter().filter(|o| matches!(o.look, Look::Spruce | Look::Alder | Look::Willow | Look::Salmonberry)).collect();
             for p in points.iter().step_by(211) {
                 let p = Vec3::new(p[0] + at.0 as f32 * PATCH, p[1], p[2] + at.1 as f32 * PATCH);
                 assert!(trees.iter().any(|t| t.centre.distance(p) < t.half.y * 1.6 + 1.6), "{look:?}: a leaf at {p} belongs to nothing");

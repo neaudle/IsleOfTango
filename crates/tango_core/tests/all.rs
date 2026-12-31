@@ -12,6 +12,7 @@ use tango_core::world::World;
 
 mod atlas;
 mod balance;
+mod berries;
 mod bump;
 mod cargo;
 mod chompy;
