@@ -172,9 +172,7 @@ fn chassis(spec: &RoverSpec) -> Casting {
     c.case(DEEP, [eye.x, eye.y, eye.z + 24.0], [44.0, 38.0, 34.0], 8.0);
     c.boss(DARK, [eye.x, eye.y, eye.z + 5.0], Vec3::Z, 15.0, 6.0);
 
-    // The tail: board, and what is left of a sticker.
-    c.case(DEEP, [0.0, 2.0, l + 1.0], [w * 1.1, 66.0, 6.0], 3.0);
-    c.case(WORN, [-46.0, 12.0, l + 5.0], [54.0, 18.0, 2.0], 1.0);
+    // Rear lamp housings and bump stops.
     for s in [-1.0, 1.0] {
         c.case(IRON, [s * 148.0, 6.0, l + 2.0], [52.0, 60.0, 10.0], 3.0);
         c.boss(RUBBER, [s * 150.0, -h * 0.72, l + 4.0], Vec3::Z, 13.0, 14.0);
@@ -259,7 +257,11 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
     let tyres = *kinds.iter().find(|k| k.slot() == Some(Slot::Tyres)).unwrap_or(&ItemKind::RoadTyres);
     let gear = running_gear(spec, fittings::coils(kinds), |side| fittings::wheel(tyres, spec.wheel_radius * 1000.0, spec.tyre_half * 1000.0, side));
     for (casting, piece) in std::iter::once((whole, Piece::Body)).chain(gear) {
-        commands.spawn((Mesh3d(meshes.add(casting.mesh())), MeshMaterial3d(paint.clone()), Transform::IDENTITY, piece, ChildOf(root)));
+        let chassis = matches!(piece, Piece::Body);
+        let part = commands.spawn((Mesh3d(meshes.add(casting.mesh())), MeshMaterial3d(paint.clone()), Transform::IDENTITY, piece, ChildOf(root))).id();
+        if chassis {
+            commands.spawn((crate::models::model!("gull.glb"), Transform::from_xyz(0.0, 0.002, spec.body_half.z), ChildOf(part)));
+        }
     }
 
     let mut lamp = |colour: u32, kind: Lamp, mesh: Mesh, at: Vec3| _ = lamp(commands, meshes, materials, root, colour, kind, mesh, at);

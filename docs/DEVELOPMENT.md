@@ -434,6 +434,8 @@ their lists, which changes as content comes and goes.
 
 ## Window, controls and rendering
 
+[Import and preview Blender models](MODELS.md) alongside procedural geometry.
+
 The [game build script](../crates/tango_game/build.rs) discovers files and
 folders with a `mod.rs` in [parts/](../crates/tango_game/src/parts).
 A part's `plugin` registers its systems in the [frame order](../crates/tango_game/src/main.rs)
