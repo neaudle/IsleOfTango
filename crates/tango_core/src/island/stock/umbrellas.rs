@@ -16,5 +16,6 @@ pub(super) fn things(world: &World) -> Vec<Item> {
         it.carried = true;
         it.tagged(tag)
     };
-    TAGS.iter().map(umbrella).collect()
+    // And one that is the rover's (`canopy.rs`).
+    TAGS.iter().map(umbrella).chain([crate::canopy::lying(world)]).collect()
 }

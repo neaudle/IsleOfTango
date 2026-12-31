@@ -63,6 +63,7 @@ fn frame(g: &Game) -> Game<Terrain> {
         leaps: g.leaps.clone(),
         tracks: g.tracks.clone(),
         umbrellas: g.umbrellas.clone(),
+        canopy: g.canopy.clone(),
         lit: g.lit.clone(),
         rover: g.rover.clone(),
         arm: g.arm.clone(),

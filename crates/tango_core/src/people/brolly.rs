@@ -214,6 +214,8 @@ fn by_the_door(world: &World, house: usize, along: f32) -> Option<(Vec3, Quat)> 
 /// Somewhere it stays until somebody moves it.
 fn set(it: &mut Item, (at, rot): (Vec3, Quat)) {
     (it.pos, it.rot, it.vel, it.ang, it.carried) = (at, rot, Vec3::ZERO, Vec3::ZERO, true);
+    // Chompy may have shut it.
+    it.half = it.kind.build().0;
 }
 
 fn toward(from: f32, to: f32, by: f32) -> f32 {
@@ -248,9 +250,8 @@ impl Umbrella {
                 self.in_hand(k, &mut people[i], friend, it, air);
             }
             Keeping::Loose => {
-                self.up = 1.0;
                 self.astray(k, world, people, it, rover, had, air);
-                if self.at == Keeping::Loose && !it.carried {
+                if self.at == Keeping::Loose && !it.carried && self.up > 0.0 {
                     // Along the ground there is less of it, except in a gust.
                     // The one that took it goes some of the way with it.
                     let took = ((7.0 - self.astray) / 3.0).clamp(0.0, 1.0);
@@ -274,7 +275,7 @@ impl Umbrella {
             // It has gone out of their hands, or the clock has been put on.
             if !it.carried {
                 self.at = Keeping::Loose;
-                self.astray = 0.0;
+                (self.up, self.astray) = (1.0, 0.0);
             } else if !p.outdoors() {
                 self.stand_by(p);
             } else if p.free() {
@@ -369,7 +370,7 @@ impl Umbrella {
 
 /// The wind has one that nobody is holding: along the ground, with a hop in
 /// the gusts, and round to lie on its rim and its handle when it is let.
-fn bowl(it: &mut Item, world: &World, blow: Vec2, dt: f32) {
+pub(crate) fn bowl(it: &mut Item, world: &World, blow: Vec2, dt: f32) {
     let rel = blow - it.vel.xz();
     let push = (rel * rel.length() * 0.3).clamp_length_max(6.5);
     let hard = push.dot(blow.normalize_or_zero()).max(0.0);

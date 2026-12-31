@@ -8,6 +8,7 @@
 pub mod arm;
 pub mod atlas;
 pub mod berries;
+pub mod canopy;
 pub mod cargo;
 pub mod chase;
 pub mod chompy;

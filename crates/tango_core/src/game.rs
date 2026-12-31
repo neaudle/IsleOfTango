@@ -48,6 +48,9 @@ pub struct Game<W = Arc<World>> {
     pub leaps: crate::leaps::Leaps,
     pub tracks: tracks::Tracks,
     pub umbrellas: crate::people::brolly::Umbrellas,
+    /// The umbrella in Chompy's mouth, and the rover's own (`canopy.rs`).
+    #[serde(default, skip_serializing_if = "crate::canopy::Canopy::untouched")]
+    pub canopy: crate::canopy::Canopy,
     /// Houses with a fire in (`fires.rs`).
     pub lit: std::collections::BTreeSet<usize>,
     #[serde(deserialize_with = "save::terrain::deserialize", bound(deserialize = "W: From<Arc<World>>"))]
@@ -127,6 +130,7 @@ impl Game {
             leaps: Default::default(),
             tracks: tracks::Tracks::new(),
             umbrellas: crate::people::brolly::Umbrellas::new(&world, &people),
+            canopy: Default::default(),
             lit: Default::default(),
             weather: Weather::new(world.seed),
             sky: Sky::FAIR,
@@ -305,6 +309,7 @@ impl Game {
         self.drive_arm();
         self.step_works();
         self.meet_walls();
+        self.step_canopy();
         self.move_rover_and_cargo(input);
         self.jolt_baskets();
 

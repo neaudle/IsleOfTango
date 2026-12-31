@@ -155,7 +155,7 @@ impl Item {
 
     /// How big a ball it is, if it is one.
     pub fn round(&self) -> Option<f32> {
-        self.kind.is_round().then_some(self.half.y)
+        (self.kind.is_round() && !crate::canopy::furled(self)).then_some(self.half.y)
     }
 
     pub fn corner(&self, i: usize) -> Vec3 {

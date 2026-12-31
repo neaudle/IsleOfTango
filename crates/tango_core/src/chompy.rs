@@ -475,8 +475,9 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             {
                 clear_the_nose(arm, rover, it, wrist);
             }
-            if task == Task::Carry && arm.chompy.eager {
-                // Two quick bobs and a wait: this goes on, and it goes on here.
+            let shut = load.is_some_and(crate::canopy::furled) && since < 4.0;
+            if task == Task::Carry && (arm.chompy.eager || shut) {
+                // Two quick bobs and a wait: this goes on, and it goes on here. Or up it goes.
                 let beat = since.rem_euclid(1.5);
                 if beat < 0.5 {
                     arm.want_elev += 0.28 * (beat * TAU * 2.0).sin().max(0.0);

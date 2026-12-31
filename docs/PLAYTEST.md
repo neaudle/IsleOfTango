@@ -17,6 +17,7 @@ cargo run --release -p tango_core --example boards -- 1
 cargo run --release -p tango_core --example crowd -- 15.4 2
 cargo run --release -p tango_core --example angling -- 7 18
 cargo run --release -p tango_core --example feel
+cargo run --release -p tango_core --example gust -- 9
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example tow
 cargo run --release -p tango_core --example tow -- straightens

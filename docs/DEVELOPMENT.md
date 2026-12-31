@@ -301,6 +301,10 @@ before editing generated registrations.
   into. `Weather::gust` turns them inside out or carries them off, and `chase` has
   the running after. A neighbour being talked to gets half of one. After a minute anyone free
   nearby can pick up a stray. Check with `cargo test -p tango_core umbrellas::`.
+- `canopy.rs` is the rover's own umbrella, in the depot yard. Open in Chompy's mouth it pushes on the rover
+  through `Rover::shove`, by the wind and by how the rover is going: a brake, a sail on floats, a softer fall.
+  Too much turns it inside out, and slowing down rights it. Let go of, it blows away, and far off it is put back in the yard.
+  Check with `cargo test -p tango_core canopy::`, and after changing the numbers run the `gust` example.
 - Never list who does a thing by name. Say what they need to have, be near or be free of, and let
   whoever fits do it. Nobody is called out of a house or across the village because a job exists:
   that made everybody spare hands for the nearest chore, and was taken out. Somebody comes for what they want

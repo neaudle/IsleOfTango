@@ -234,7 +234,7 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::Fish => "Supper, by any door.",
         ItemKind::Plank => "Mends a bridge, or a wall.",
         ItemKind::Basket => "For berries. Go gently.",
-        ItemKind::Umbrella => "Belongs to whoever is holding it.",
+        ItemKind::Umbrella => "Catches the wind, and takes whoever holds it along.",
         ItemKind::Ball => "Wanted on the green.",
         ItemKind::BushTyres => "Bite in mud, turf and scree. They squirm on paving.",
         ItemKind::RoadTyres => "Sure on paving, lost in mud.",

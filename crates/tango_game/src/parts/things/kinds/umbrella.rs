@@ -11,6 +11,7 @@ use super::*;
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use std::f32::consts::{PI, TAU};
+use tango_core::canopy;
 use tango_core::people::brolly::{CROWN, HANDLE, Keeping, RIM, SPAN};
 
 pub struct View;
@@ -27,6 +28,17 @@ struct Canopy {
     turned: bool,
 }
 
+/// What its cloth is made of, and how much of it there is to see.
+#[derive(Component)]
+struct Sheer {
+    item: usize,
+    cloth: [Handle<StandardMaterial>; 3],
+    shows: f32,
+}
+
+/// How much is left of cloth that hangs between the driver and the way ahead.
+const SHEER: f32 = 0.22;
+
 /// Each one's two colours, and that of its patch.
 fn cloth(tag: &str) -> [u32; 3] {
     const CLOTHS: [[u32; 3]; 8] = [
@@ -39,6 +51,10 @@ fn cloth(tag: &str) -> [u32; 3] {
         [0xc05a72, 0xe9b9a8, 0x587a5a],
         [0xc9562e, 0xd98a45, 0x5b7550],
     ];
+    // The rover's own is in the depot's colours.
+    if tag == canopy::TAG {
+        return [0xf08a24, 0xf4ead2, 0x2f6f8f];
+    }
     // The same cloth comes round again with a different patch.
     let k = tag.bytes().last().map_or(0, |b| (b - b'a') as usize);
     let [a, b, _] = CLOTHS[k % CLOTHS.len()];
@@ -143,6 +159,7 @@ impl Drawn for View {
         part(commands, meshes, root, Mesh::from(Cone { radius: 0.012, height: 0.05 }), brass.clone(), Transform::from_xyz(0.0, CROWN + 0.07, 0.0));
 
         let colours = cloth(thing.tag).map(|hex| materials.add(StandardMaterial { base_color: srgb(hex), perceptual_roughness: 0.72, double_sided: true, cull_mode: None, ..default() }));
+        commands.entity(root).insert(Sheer { item: thing.index, cloth: colours.clone(), shows: 1.0 });
         // Nobody's patch is on the same panel as everybody else's.
         let sewn = thing.tag.bytes().map(usize::from).sum::<usize>() % RIBS;
         for turned in [false, true] {
@@ -157,7 +174,32 @@ impl Drawn for View {
     }
 
     fn plugin(app: &mut App) {
-        app.add_systems(Update, open.in_set(crate::Stage::Show).after(super::follow));
+        app.add_systems(Update, (open.after(super::follow), see_through).in_set(crate::Stage::Show));
+    }
+}
+
+/// The one in Chompy's mouth streams back between the driver and the road, so they
+/// can see through it from there while going along. Nobody else can.
+fn see_through(play: Res<crate::Play>, time: Res<Time>, mut all: Query<&mut Sheer>, mut materials: ResMut<Assets<StandardMaterial>>) {
+    let game = &play.game;
+    let hides = game.has_umbrella().filter(|&i| game.cloth(i).0 > 0.3).filter(|&i| {
+        let (eye, forward) = play.view;
+        let to = game.items[i].pos + game.items[i].rot * Vec3::Y * RIM - eye;
+        play.at_the_wheel() && play.shot.is_none() && game.rover.speed().abs() > 1.0 && to.length() < 6.0 && to.angle_between(forward) < 0.6
+    });
+    for mut s in &mut all {
+        let want = if hides == Some(s.item) { SHEER } else { 1.0 };
+        if s.shows == want {
+            continue;
+        }
+        let by = 2.5 * time.delta_secs();
+        s.shows += (want - s.shows).clamp(-by, by);
+        for cloth in &s.cloth {
+            if let Some(m) = materials.get_mut(cloth) {
+                m.base_color.set_alpha(s.shows);
+                m.alpha_mode = if s.shows < 1.0 { AlphaMode::Blend } else { AlphaMode::Opaque };
+            }
+        }
     }
 }
 
@@ -166,15 +208,22 @@ impl Drawn for View {
 fn open(play: Res<crate::Play>, mut roots: Query<(&ItemView, &mut Transform), Without<Canopy>>, mut canopies: Query<(&Canopy, &mut Transform, &mut Visibility)>) {
     let game = &play.game;
     for (c, mut t, mut seen) in &mut canopies {
-        let Some(u) = game.umbrellas.of(c.item) else { continue };
-        let up = u.up * u.up * (3.0 - 2.0 * u.up);
+        let (up, flip) = game.cloth(c.item);
+        let up = up * up * (3.0 - 2.0 * up);
         // Flat halfway through, one way or the other.
-        let over = 1.0 - 2.0 * u.flip;
+        let over = 1.0 - 2.0 * flip;
         let bulge = if c.turned { -over } else { over }.max(0.06);
         let width = 0.11 + 0.89 * up;
         let deep = (3.0 - 2.0 * up) * bulge;
         t.settle(Transform::from_xyz(0.0, CROWN, 0.0).with_scale(Vec3::new(width, deep, width)));
-        seen.set_if_neq(if c.turned == (u.flip > 0.5) { Visibility::Inherited } else { Visibility::Hidden });
+        seen.set_if_neq(if c.turned == (flip > 0.5) { Visibility::Inherited } else { Visibility::Hidden });
+    }
+    // Shut, its length lies along another of the thing's own axes.
+    for (view, mut t) in &mut roots {
+        if game.items.get(view.0).is_some_and(canopy::furled) {
+            let (rot, scale) = (t.rotation, t.scale);
+            t.settle(Transform { translation: t.translation + rot * canopy::SLID, rotation: rot * canopy::laid(), scale });
+        }
     }
     for u in game.umbrellas.all.iter().filter(|u| u.at == Keeping::Hand) {
         let (Some(k), Some(p)) = (u.item, u.who.and_then(|i| game.people.get(i))) else { continue };

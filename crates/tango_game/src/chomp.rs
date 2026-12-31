@@ -12,6 +12,8 @@
 //!   place, so that the rover goes out over the last one to lay the next;
 //! - loaded with a part for the rover, where it can be fitted, a tap puts it on
 //!   and leaves the old one in its mouth, to be set down like anything else;
+//! - with an umbrella, a tap puts it up and another takes it down. Shut, it is set down
+//!   like anything else (`tango_core/src/canopy.rs`);
 //! - loaded, holding it swings the load the way the view faces, and letting
 //!   go of the button lets go of the load;
 //! - with nothing loose in reach, it stretches out that way and snaps at the air;
@@ -95,7 +97,7 @@ pub fn look(play: &mut Play) {
     let looking = play.chomping() && play.at_the_wheel();
     let view = driver(play);
     play.chomp.item = if looking && play.game.arm.held.is_none() { meant(&play.game, view) } else { None };
-    play.chomp.spot = if looking && play.game.arm.chompy.task == Task::Carry { place(&play.game, view) } else { None };
+    play.chomp.spot = if looking && play.game.arm.chompy.task == Task::Carry && !play.game.canopy.open { place(&play.game, view) } else { None };
     let game = &play.game;
     // It has an eye on whatever is in its reach, and on anybody close by.
     let shoulder = game.rover.pos + Vec3::Y * 0.3;
@@ -171,7 +173,9 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
     match (task, play.chomp.spot) {
         (Task::Swing(_), _) => _ = play.game.claw_open(),
         (Task::Carry, _) if play.game.arm.chompy.eager => play.game.arm.chompy.start(Task::Fit),
+        (Task::Carry, _) if play.game.canopy.open => play.game.canopy.open = false,
         (_, Some(spot)) => play.game.arm.chompy.start(Task::Lay(spot)),
+        (Task::Carry, None) if play.game.has_umbrella().is_some() => play.game.canopy.open = true,
         _ => {}
     }
 }
