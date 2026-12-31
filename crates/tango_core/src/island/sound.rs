@@ -12,7 +12,8 @@
 //! the Brink and down again, and nothing on it is hard. Up the western glen
 //! the Slap Track goes through a gap in the cliffs and down to the sand on the
 //! ocean side. Round the foot of the cliffs there is only the beach, and
-//! across the glens only the shelves in the rock.
+//! across the glens only the shelves in the rock. The eastern glen leads
+//! to Crook Tarn, with a steep way up the side gully to the high road.
 //!
 //! It is a long paddle: on floats from the slip on the Nab, by way of two skerries.
 
@@ -27,6 +28,9 @@ pub const OCEAN_SIDE: &str = "Ocean Side";
 pub const GANNET_END: &str = "Gannet End";
 pub const RISE_ROAD: &str = "Rise Road";
 pub const LAGOON_ROAD: &str = "Lagoon Road";
+pub const CROOK: &str = "Crook Tarn";
+pub const TARN_TRACK: &str = "Tarn Track";
+pub const CROOK_BANK: &str = "Crook Bank";
 pub const SLAP_TRACK: &str = "Slap Track";
 
 /// Everything south of this is over the sound, m.
@@ -38,6 +42,7 @@ pub const SKERRIES: [Vec2; 2] = [Vec2::new(3052.0, 3318.0), Vec2::new(3000.0, 34
 /// The foot of the slip at the landing.
 pub const PUT_IN: Vec2 = Vec2::new(2948.0, 3572.0);
 
+const SHORE_BEND: (f32, f32) = (2984.0, 4464.0);
 const LAND: (f32, f32) = (2944.0, 3604.0);
 const TOP: (f32, f32) = (3474.0, 4568.0);
 const GAP: (f32, f32) = (2272.0, 4640.0);
@@ -71,6 +76,12 @@ fn slab() -> Slab {
             vec![
                 (3030.0, 4490.0, 112.0, 52.0), (2960.0, 4330.0, 90.0, 40.0), (2900.0, 4180.0, 60.0, 40.0), (2820.0, 4040.0, 35.0, 45.0),
                 (2720.0, 3900.0, 15.0, 55.0), (2640.0, 3770.0, 3.5, 70.0),
+            ],
+            // A hanging tributary. Leave a prow between its head and the back
+            // wall of the tarn, with room to turn below the last shelf.
+            vec![
+                (2868.0, 4630.0, 162.0, 15.0), (2852.0, 4554.0, 137.0, 24.0),
+                (2910.0, 4518.0, 124.0, 18.0), (2980.0, 4460.0, 111.0, 24.0),
             ],
         ],
     }
@@ -127,6 +138,19 @@ fn roads() -> Vec<RoadPlan> {
             (2230.0, 3884.0), (2222.0, 3980.0), (2246.0, 4100.0), (2234.0, 4220.0), (2258.0, 4340.0), (2242.0, 4460.0), (2264.0, 4560.0), GAP,
             (2296.0, 4690.0), (2276.0, 4740.0), (2312.0, 4784.0), (2306.0, 4836.0), SAND,
         ]),
+        super::moor::lane(),
+        // Follow the foot of the scarps, crossing the floor where it widens.
+        road(TARN_TRACK, Surface::Dirt, 1.45, 0.21, vec![
+            (2650.0, 3790.0), (2658.0, 3832.0), (2700.0, 3860.0), (2744.0, 3912.0),
+            (2750.0, 3962.0), (2782.0, 4000.0), (2844.0, 4052.0), (2852.0, 4096.0),
+            (2844.0, 4136.0), (2864.0, 4172.0), (2920.0, 4212.0), (2944.0, 4254.0),
+            (2934.0, 4328.0), (2952.0, 4374.0), (2986.0, 4416.0), SHORE_BEND,
+        ]),
+        road(CROOK_BANK, Surface::Dirt, 1.05, 0.38, vec![
+            SHORE_BEND, (2958.0, 4486.0), (2916.0, 4500.0), (2890.0, 4532.0),
+            (2848.0, 4540.0), (2836.0, 4558.0), (2874.0, 4604.0), (2874.0, 4640.0),
+            (2860.0, 4696.0),
+        ]),
     ]
 }
 
@@ -135,7 +159,6 @@ pub(super) fn connect(layout: &mut Layout) {
     layout.lakes.push(TARN);
     layout.flows.extend(flows());
     layout.roads.extend(roads());
-    layout.roads.push(super::moor::lane());
     let place = |name, at: (f32, f32), radius| Place { name, pos: at.into(), radius };
     layout.places.extend([
         place(LANDING, LAND, 16.0),
@@ -144,12 +167,14 @@ pub(super) fn connect(layout: &mut Layout) {
         place(SLAP, GAP, 14.0),
         place(OCEAN_SIDE, SAND, 20.0),
         place(GANNET_END, WEST, 16.0),
+        place(CROOK, SHORE_BEND, 18.0),
     ]);
 }
 
-/// Benches, and what each looks at: home over the sound, out from the Brink, and the stacks.
-pub(super) const SEATS: [(Vec2, Vec2); 3] = [
+/// Benches, and what each looks at: home over the sound, out from the Brink, the stacks and the tarn.
+pub(super) const SEATS: [(Vec2, Vec2); 4] = [
     (Vec2::new(2930.0, 3597.5), Vec2::new(2620.0, 2400.0)),
     (Vec2::new(3489.0, 4571.0), Vec2::new(3786.0, 4650.0)),
     (Vec2::new(1630.0, 4222.0), Vec2::new(1500.0, 4200.0)),
+    (Vec2::new(2995.0, 4450.0), TARN.centre),
 ];
