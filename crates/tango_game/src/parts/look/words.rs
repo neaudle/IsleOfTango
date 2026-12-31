@@ -322,6 +322,7 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::BushTyres => "Bite in mud, turf and scree. They squirm on paving.",
         ItemKind::RoadTyres => "Sure on paving, lost in mud.",
         ItemKind::RallyMotor => "Pulls like mad, and mostly at the back.",
+        ItemKind::Clockwork => "Rolling backwards winds it up. The pedal lets it go.",
         ItemKind::StockMotor => "Mild, and easy to live with.",
         ItemKind::LongSprings => "Clear what would catch the belly, and lean on bends.",
         ItemKind::StockSprings => "Low and steady.",

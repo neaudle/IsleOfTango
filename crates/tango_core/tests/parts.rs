@@ -39,7 +39,7 @@ fn hand_it(game: &mut Game, i: usize) {
 fn every_find_can_be_picked_up_and_goes_on_and_the_old_part_comes_back() {
     let mut game = new_game();
     wait(&mut game, 0.5);
-    for (tag, slot) in [("bush-tyres", Slot::Tyres), ("long-springs", Slot::Springs), ("rally-motor", Slot::Motor), ("floats", Slot::Sides)] {
+    for (tag, slot) in [("bush-tyres", Slot::Tyres), ("long-springs", Slot::Springs), ("rally-motor", Slot::Motor), ("wind-up-motor", Slot::Motor), ("floats", Slot::Sides)] {
         let (new, old) = (tagged(&game.items, tag).unwrap(), in_slot(&game.items, slot).unwrap());
         for (on, off) in [(new, old), (old, new), (new, old)] {
             hand_it(&mut game, on);
@@ -133,7 +133,7 @@ fn the_tyres_by_the_road_are_what_the_slope_above_it_wants() {
 #[test]
 fn every_find_can_be_had_where_it_lies_and_no_pennant_stands_in_a_road() {
     let mut game = new_game();
-    for tag in ["hard-hat", "bush-tyres", "long-springs", "rally-motor", "sombrero", "captains-cap"] {
+    for tag in ["hard-hat", "bush-tyres", "long-springs", "rally-motor", "wind-up-motor", "sombrero", "captains-cap"] {
         let i = tagged(&game.items, tag).unwrap();
         let at = game.items[i].pos.xz();
         let lay = (game.items[i].pos, game.items[i].rot);
@@ -155,7 +155,7 @@ fn every_find_can_be_had_where_it_lies_and_no_pennant_stands_in_a_road() {
         assert!(tries.iter().filter(|t| t.0).count() >= 9, "{tag} {tries:?}");
     }
     let poles: Vec<_> = game.world.obstacles.iter().filter(|o| o.look == Look::Pennant).collect();
-    assert_eq!(poles.len(), 6);
+    assert_eq!(poles.len(), 7);
     for pole in poles {
         let ground = game.world.ground(pole.centre.x, pole.centre.z).surface;
         assert!(!matches!(ground, Surface::Asphalt | Surface::Gravel | Surface::Dirt), "{ground:?} at {}", pole.centre);

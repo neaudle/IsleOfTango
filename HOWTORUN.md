@@ -125,6 +125,9 @@ Orange pennants stand by some of the parts for the rover. Stop anywhere and pick
 bobs with it, click to fit it. What comes off is in Chompy's mouth, to keep or put back.
 To pack one for later instead, look down at the rack or the trailer and click.
 
+One of them, by the run up to the heap of earth near the Jetty, has a big key in it. With that on, back up and watch
+the key. It stays wound for as long as you like, and the lever holds it while you get your foot down.
+
 An empty trailer stands in the depot yard. Back up to its bar and it is on, and
 H (B) lets it go or takes hold of it again. Its four wheels are driven off the rover's pedal and
 braked by its handbrake, so with it on you get away quicker and climb what you could not alone.

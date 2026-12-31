@@ -12,7 +12,9 @@ use glam::{Vec3, Vec3Swizzles};
 /// How far off the motor and the tyres can be heard, m.
 pub fn rolls(rover: &Rover) -> f32 {
     let pace = rover.vel.length();
-    if pace < 0.3 && rover.throttle.abs() < 0.1 { 0.0 } else { 0.2 + 0.7 * pace + 2.0 * rover.throttle.abs() }
+    // A big spring clicks as it is wound and whirrs as it runs down.
+    let spring = if rover.whirrs() { 6.0 } else { 0.0 };
+    if pace < 0.3 && rover.throttle.abs() < 0.1 { 0.0 } else { 0.2 + 0.7 * pace + 2.0 * rover.throttle.abs() + spring }
 }
 
 /// Something solid, or the ground itself, between an eye or an ear and a rover.

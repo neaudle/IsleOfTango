@@ -32,7 +32,7 @@ impl ItemKind {
     pub fn slot(self) -> Option<Slot> {
         Some(match self {
             ItemKind::RoadTyres | ItemKind::BushTyres => Slot::Tyres,
-            ItemKind::StockMotor | ItemKind::RallyMotor => Slot::Motor,
+            ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => Slot::Motor,
             ItemKind::StockSprings | ItemKind::LongSprings => Slot::Springs,
             ItemKind::StepBoards | ItemKind::Floats => Slot::Sides,
             ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => Slot::Hat,
@@ -69,6 +69,15 @@ impl ItemKind {
                 spec.brakes *= 1.2;
                 spec.mass += 2.6;
                 spec.balance.z += 0.015;
+            }
+            // Not much of a motor. It is the spring that does it (`clockwork`).
+            ItemKind::Clockwork => {
+                spec.winds = 2000.0;
+                spec.power *= 0.95;
+                spec.top -= 0.5;
+                spec.front_share = 0.4;
+                spec.mass += 2.0;
+                spec.balance.z += 0.01;
             }
             // Clears what would have caught the belly, and leans on a bend.
             ItemKind::LongSprings => {

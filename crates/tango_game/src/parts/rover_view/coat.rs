@@ -79,7 +79,7 @@ fn wear(play: Res<crate::Play>, pieces: Query<(&Piece, &Takes, &MeshMaterial3d<C
                 }
                 on.many.y = body.spec.wheel_radius * 0.86;
             }
-            Piece::Link(_) | Piece::Coil(_) => continue,
+            Piece::Link(_) | Piece::Coil(_) | Piece::Key => continue,
         }
         if coats.get(&handle.0).is_some_and(|c| c.extension.on != on)
             && let Some(coat) = coats.get_mut(&handle.0)

@@ -12,6 +12,7 @@
 //! box between them meeting the ground, the water and whatever stands about.
 
 mod body;
+mod clockwork;
 mod drive;
 pub mod parts;
 mod rest;
@@ -74,6 +75,10 @@ pub struct RoverSpec {
     /// islands from before there was one do not have it.
     #[serde(default, skip_serializing_if = "is_none")]
     pub vectors: f32,
+    /// How much a wind-up motor's spring holds when it is tight, J: 0 for any
+    /// other motor.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub winds: f32,
     /// All four brakes together, N.
     pub brakes: f32,
     /// What its tyres hold next to ordinary ones, on paving and on anything
@@ -93,8 +98,8 @@ pub struct RoverSpec {
     pub rails: f32,
 }
 
-fn is_none(vectors: &f32) -> bool {
-    *vectors == 0.0
+fn is_none(it: &f32) -> bool {
+    *it == 0.0
 }
 
 impl RoverSpec {
@@ -122,6 +127,7 @@ impl RoverSpec {
             top_reverse: 5.0,
             front_share: 0.45,
             vectors: 8.0,
+            winds: 0.0,
             brakes: 260.0,
             grip: 1.0,
             loose: 1.0,
@@ -286,6 +292,9 @@ pub struct Rover {
     /// A trailer being drawn in by its bar this step: its wheels roll free.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) hauled: bool,
+    /// What there is in the spring of a wind-up motor, J.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub(crate) wound: f32,
     /// What cargo and the arm are doing to the chassis this step: a force
     /// through the chassis origin, N, and a torque about it, N m.
     pub push: Vec3,
@@ -317,6 +326,7 @@ impl Rover {
             knock: 0.0,
             scraping: false,
             hauled: false,
+            wound: 0.0,
             push: Vec3::ZERO,
             twist: Vec3::ZERO,
             rest: Default::default(),

@@ -96,11 +96,13 @@ impl Find {
 /// The tyres lie by the road. The motor is on top of the island, at the end
 /// of snow that wants those tyres: `feel way` with points along the rim says
 /// which parts arrive (see `kettle`). The sombrero is just a long way off.
-const FINDS: [Find; 7] = [
+const FINDS: [Find; 8] = [
     Find { kind: ItemKind::HardHat, tag: "hard-hat", at: Vec2::new(2592.6, 2369.6), yaw: 0.6, pennant: false },
     Find { kind: ItemKind::BushTyres, tag: "bush-tyres", at: Vec2::new(2941.6, 2276.8), yaw: 0.4, pennant: true },
     Find { kind: ItemKind::LongSprings, tag: "long-springs", at: Vec2::new(2904.5, 2556.0), yaw: 1.2, pennant: true },
     Find { kind: ItemKind::RallyMotor, tag: "rally-motor", at: LID_AT, yaw: 0.9, pennant: true },
+    // By the run up to the heap, for whoever wonders how to get further off it.
+    Find { kind: ItemKind::Clockwork, tag: "wind-up-motor", at: Vec2::new(2690.0, 2506.0), yaw: 0.5, pennant: true },
     Find { kind: ItemKind::Sombrero, tag: "sombrero", at: Vec2::new(2998.0, 911.0), yaw: 0.0, pennant: true },
     // Over the Gut, and what they are for: the rock that shows from there.
     Find { kind: ItemKind::Floats, tag: "floats", at: nab::FLOATS_AT, yaw: 0.5, pennant: false },

@@ -71,6 +71,11 @@ A part for it is an item like any other (`cargo/kinds/`), found, carried and dro
 `game/fitting.rs` swaps it, wherever the rover stands still. What is on the rover stays in
 `Game::items` with `fitted` set, so the spec follows from the items.
 Part registration is in `rover/parts.rs`, their shapes in `parts/rover_view/fittings.rs`, and their locations in `FINDS` in `island.rs`.
+The wind-up motor's spring is in `rover/clockwork.rs`: `winds` in the spec is what it holds and `Rover::wound` what is in it.
+Wheels going backwards wind it and the pedal lets it go, through a clutch that slips when they spin. Bolted straight to them, all of
+it went into wheelspin and it was slower than the stock motor. The key (`fittings::turned`) is the only gauge. Going backwards
+in the air or in water winds nothing, it always comes off slack, and nobody has anything to say about it.
+Check with `cargo test -p tango_core clockwork::`, and after changing the numbers run the `windup` example.
 Floats (`Slot::Sides`) are the part for water: `buoyant`, `paddles` and `outrigger` in the spec.
 Check with `cargo test -p tango_core --test all parts::`.
 

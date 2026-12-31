@@ -90,6 +90,65 @@ fn motor(kind: ItemKind) -> Casting {
     c
 }
 
+/// How far the drum of a wind-up motor is across, and how much of it stands
+/// off the tail: little enough for a trailer to draw up to.
+const DRUM: f32 = 94.0;
+const PROUD: f32 = 32.0;
+/// How far out its key is with nothing close behind.
+const STEM: f32 = 58.0;
+/// How often the key goes round between slack and tight.
+const TURNS: f32 = 4.0;
+
+/// The drum, its face at +Z and the edge of its face at 0. The end of the
+/// spring shows, coiled on it.
+fn drum(deep: f32) -> Casting {
+    let mut c = Casting::default();
+    c.boss(CREAM, [0.0, 0.0, -deep * 0.5], Vec3::Z, DRUM - 4.0, deep);
+    c.boss(AMBER, [0.0, 0.0, -7.0], Vec3::Z, DRUM, 14.0);
+    c.boss(DARK, [0.0, 0.0, -1.0], Vec3::Z, DRUM - 12.0, 6.0);
+    const LINKS: usize = 40;
+    let at = |k: usize| {
+        let share = k as f32 / LINKS as f32;
+        Vec2::from_angle(share * TAU * 2.5) * (26.0 + share * (DRUM - 46.0))
+    };
+    for k in 0..LINKS {
+        let (a, b) = (at(k), at(k + 1));
+        let middle = (a + b) * 0.5;
+        let long = a.distance(b) * 0.5 + 1.5;
+        c.prism(STEEL, [middle.x, middle.y, 3.0], Quat::from_rotation_z((b - a).to_angle()), 6.0, &[[-long, -2.6], [long, -2.6], [long, 2.6], [-long, 2.6]]);
+    }
+    for k in 0..4 {
+        let out = Vec2::from_angle(TAU * (k as f32 + 0.5) / 4.0) * (DRUM - 7.0);
+        c.boss(BRASS, [out.x, out.y, 1.0], Vec3::Z, 5.0, 5.0);
+    }
+    // It has been about a bit.
+    c.case(RUST, [DRUM * 0.62, -DRUM * 0.66, -9.0], [26.0, 20.0, 13.0], 4.0);
+    c
+}
+
+/// The key to it: a pair of loops on a stem, given a twist like a propeller so
+/// that they show from above as well as from behind.
+pub(super) fn key() -> Casting {
+    let mut c = Casting::default();
+    c.boss(STEEL, [0.0, 0.0, -34.0], Vec3::Z, 11.0, 76.0);
+    c.boss(BRASS, [0.0, 0.0, 0.0], Vec3::Z, 19.0, 20.0);
+    for s in [-1.0, 1.0] {
+        let bow = Casting::round(BRASS, &[(20.0, -6.0), (39.0, -6.0), (42.0, 0.0), (39.0, 6.0), (20.0, 6.0), (17.0, 0.0), (20.0, -6.0)]);
+        c.set(bow, Quat::from_rotation_x(FRAC_PI_2 + s * 0.45), Vec3::new(s * 54.0, 0.0, 0.0));
+    }
+    c
+}
+
+/// Where the key is on the back of a rover, for how tight the spring is and
+/// how much room there is behind, 0..1. It goes in as a trailer draws up.
+pub(super) fn turned(half: Vec3, tight: f32, room: f32) -> Transform {
+    let out = PROUD + 14.0 + (STEM - 14.0) * room.clamp(0.0, 1.0);
+    Transform::from_xyz(0.0, HIGH * 0.001, half.z + out * 0.001).with_rotation(Quat::from_rotation_z(-tight * TURNS * TAU))
+}
+
+/// How high the middle of the drum is on the tail, clear of the ball below it.
+const HIGH: f32 = 2.0;
+
 /// One float, along Z: orange, with a white band, and blunt at both ends.
 fn float(long: f32) -> Casting {
     let mut c = Casting::default();
@@ -130,6 +189,13 @@ pub(super) fn sides(kinds: &[ItemKind], spec: &RoverSpec) -> Casting {
 pub(super) fn tail(kinds: &[ItemKind], half: Vec3) -> Casting {
     let mut c = Casting::default();
     let (h, l) = (half.y * 1000.0, half.z * 1000.0);
+    if kinds.contains(&ItemKind::Clockwork) {
+        c.set(drum(PROUD + 16.0), Quat::IDENTITY, Vec3::new(0.0, HIGH, l + PROUD));
+        for s in [-1.0, 1.0] {
+            c.case(IRON, [s * 78.0, -h * 0.72, l + 9.0], [16.0, 34.0, 18.0], 3.0);
+        }
+        return c;
+    }
     if !kinds.contains(&ItemKind::RallyMotor) {
         c.boss(IRON, [0.0, -h * 0.55, l + 2.0], Vec3::Z, 34.0, 14.0);
         c.boss(TEAL, [0.0, -h * 0.55, l + 10.0], Vec3::Z, 26.0, 8.0);
@@ -268,6 +334,11 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
             }
         }
         ItemKind::StockMotor | ItemKind::RallyMotor => c = motor(kind),
+        ItemKind::Clockwork => {
+            c.set(drum(150.0), Quat::IDENTITY, Vec3::Z * 30.0);
+            c.set(key(), Quat::from_rotation_z(0.5), Vec3::Z * 98.0);
+            c.case(IRON, [0.0, -DRUM + 2.0, -60.0], [110.0, 12.0, 60.0], 3.0);
+        }
         ItemKind::StockSprings | ItemKind::LongSprings => {
             let paint = coils(&[kind]);
             for z in [-1.0, 1.0] {
