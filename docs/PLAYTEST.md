@@ -35,18 +35,16 @@ cargo run --release -p tango_core --example view -- trace
 a resident's day, and what Cinema Tango chooses to
 show every other hour over the requested number of minutes. `cost`
 times making the island, asking about the ground and a minute of play in
-several places. Run it before and after adding anything to the simulation.
+several places, for before-and-after comparisons.
 `lapse HOURS` runs the island on with the rover parked, and prints how long the island hours
-take and a fingerprint of how it all ended. A change meant only to make things faster must
-leave the fingerprint as it was.
+take and a fingerprint of how it all ended. Comparing fingerprints across runs reveals changes in simulation outcomes.
 `reopen FILE...` opens saved islands, from any build, and prints what is left of each: the hour, the rover and its parts,
-the repairs and what people know. Keep a save from before a change to what is saved, and compare.
+the repairs and what people know. It can compare older saves with the current build.
 `crowd FROM HOURS` prints how long people were inside one another and doing what, and how many were knocked off balance or
-down by it. A second or so in two hours is usual, with ten or fifteen stumbles and a few falls at most. Run it after changing how people
-walk, play or give way.
+down by it. A second or so in two hours is usual, with ten or fifteen stumbles and a few falls at most.
 `berries HOURS FROM` prints who goes picking where and what they bring home. In dry weather up to four households are out
 at once, for two to four hours. In rain they shelter and may come home with nothing. `berries drive` takes a full basket down four roads
-at different speeds: at a crawl nearly all of it should get there, and flat out a good part should not.
+at different speeds.
 `boatlog SECONDS HOUR` prints what goes on round Eskil's boat, a line whenever it changes. With `go` after that the boat is
 mended to begin with, and a whole trip takes about nine minutes of play.
 `crossing DAYS HOUR` has the engine on it already, and prints each time somebody goes over the sound, stays or comes home, and at the end
@@ -54,23 +52,19 @@ who knows of something on the other island. The weather is fair unless `weather`
 `makings [HOUR] [PIECES] [HOURS]` prints how the long table gets on from that hour with so many pieces on already, who comes to sit
 at it, and at the end how many hours a day it had 0 to 4 people. A few hours a day with somebody there is usual, and none in rain.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
-surface, and finds the steepest slope it climbs there. Run it before and after touching
-the rover. `feel bends` is how soon the nose comes round, how wide it runs, how fast it swaps
+surface, and finds the steepest slope it climbs there. `feel bends` is how soon the nose comes round, how wide it runs, how fast it swaps
 locks and what letting the pedal up does. `feel road NAME [CRUISE]` drives one road both ways and says how fast it
-went, how often it went over and where it stuck. `feel road all` drives every road:
-run it after changing the rover or a road's line.
+went, how often it went over and where it stuck. `feel road all` drives every road.
 `feel way X,Z X,Z` plans a way across country for each lot of parts and drives it, to see
 which arrive. `feel line X,Z X,Z ...` drives through the points as given instead, in one go.
 `feel pedal X,Z HEADING` holds the pedal down there with nobody steering.
 Put `with BushTyres,RallyMotor` first to do the others on those parts.
 `view` measures how much the outside driving view swings, jerks, bobs and tilts over real roads, among the
-houses and through slides and spins, and explains its columns at the top of the file. Run it before and
-after touching the view, the springs or the steering. `view "Saddle Road" 11` is one road, and `view trace`
+houses and through slides and spins, and explains its columns at the top of the file. `view "Saddle Road" 11` is one road, and `view trace`
 prints the nose, the way it is going and the view through each stunt.
 `ledges` lists every place by a road where the ground drops with no width at all.
-Run it after changing any rule that digs or banks the land.
 `leap` drives flat out off the heap by the Jetty from further and further back and prints how far it flies: about 3.5 m from
-8 m back and 8 m from 50. Run it after changing the heap, the springs or the motor.
+8 m back and 8 m from 50.
 `trace X0 Z0 X1 Z1` prints height, speed and wheels down along any stretch driven flat out, and `hands-off` lets go of the wheel.
 `paddle [X,Z X,Z ...]` goes over the sound on floats and prints where it is every ten seconds. From the Nab to the
 landing is a little under three minutes. `feel way` does not swim, and says there is no way.

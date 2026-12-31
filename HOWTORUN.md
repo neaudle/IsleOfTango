@@ -175,6 +175,3 @@ while iterating. Check player-facing changes in play.
 - [Captures, mailbox request format and playtest commands](docs/PLAYTEST.md)
 - [Code layout and extension points](docs/DEVELOPMENT.md)
 
-Update these guides when a run, control, test or automation interface changes,
-or when architectural guidance changes how someone should work. Keep gameplay
-descriptions and progress reports out of the run guide.

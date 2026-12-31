@@ -14,7 +14,7 @@ Open `target/harbor.png`. For a drive, omit everything after `tango_game`, then 
 
 ## Ship a model
 
-Keep the GLB self-contained, with textures packed inside and no cameras or lights. Use simple Principled BSDF materials. Bake procedural textures. Use a distinct file for each piece the game moves independently. The file's world origin becomes its pivot in Tango. Blender +X, +Y and +Z map to game +X, −Z and +Y.
+The example uses a self-contained GLB with packed textures, no cameras or lights, simple Principled BSDF materials and baked procedural textures. Independently moving pieces can be separate files. The file's world origin becomes its pivot in Tango. Blender +X, +Y and +Z map to game +X, −Z and +Y.
 
 Put the file under [assets/models](../crates/tango_game/assets/models), record its origin and license in [asset credits](../crates/tango_game/assets/LICENSES.md) and attach it to the entity that controls its motion and visibility. For example, with a parent entity named `chassis` and a local offset in metres,
 
@@ -26,4 +26,4 @@ commands.spawn((
 ));
 ```
 
-The [loader](../crates/tango_game/src/parts/models.rs) embeds referenced files in the executable and instances scene zero below each attachment. The [rover](../crates/tango_game/src/parts/rover_view/body.rs) combines the panel with generated geometry this way. Keep collision, attachment points and behaviour in the simulation. Check the fit again when replacing art. Rebuild to include the final file and verify with the preview override off.
+The [loader](../crates/tango_game/src/parts/models.rs) embeds referenced files in the executable and instances scene zero below each attachment. The [rover](../crates/tango_game/src/parts/rover_view/body.rs) combines the panel with generated geometry this way. Collision, attachment points and behaviour are simulation data; the GLB provides the visual model. The preview can be used to check the fit. Rebuild to include the final file and verify with the preview override off.
