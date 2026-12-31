@@ -460,6 +460,19 @@ mod tests {
         assert!(!crate::save::damaged(&bytes));
         // Lose the mounted view, including its copy of the time. The
         // previous drive is older than the intact simulation on disk.
+        // Losing the line break or introducing one in the middle of the
+        // camera record used to hide the entire drive from the shelf.
+        for (index, bad) in [(view_end, 0xff), (view_end / 2, b'\n')] {
+            let mut broken = bytes.clone();
+            broken[index] = bad;
+            std::fs::write(&path, &broken).unwrap();
+            assert_eq!(shelf.kept()[0].clock, Some(later.clock));
+            let opened = shelf.open(None, false).unwrap();
+            let (game, recovered_view) = opened.island.unwrap();
+            assert_eq!(recovered_view.mode, CamMode::Chase);
+            assert_eq!((game.clock, game.rover.pos), (later.clock, later.rover.pos));
+            assert!(crate::save::damaged(&broken), "keep the previous drive during repair");
+        }
         bytes[view_end - 1] = 0xff;
         std::fs::write(&path, &bytes).unwrap();
         assert_eq!(shelf.kept()[0].clock, Some(later.clock));

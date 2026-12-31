@@ -93,9 +93,7 @@ pub fn read(path: &Path) -> Result<Option<Loaded>, String> {
         }
         Err(e) => return Err(e.to_string()),
     };
-    let mut lines = file.splitn(2, |&b| b == b'\n');
-    let header = lines.next().unwrap();
-    let data = lines.next().ok_or("missing session header")?;
+    let (header, data) = records(&file).ok_or("missing session header")?;
     let written = session_view(header).ok_or("unrecognized session")?;
     let (game, exactly) = reopen(std::str::from_utf8(data).map_err(|_| "damaged island save")?)?;
     let mut session = ron::from_str::<Session>(written).unwrap_or_else(|_| {
@@ -130,6 +128,25 @@ fn session_view(header: &[u8]) -> Option<&str> {
     }
 }
 
+// A stray newline in the view, or a lost separator, can put the first
+// line break on either side of the true boundary. Only resynchronise a
+// known, broken view, and only against an independently verified island.
+fn records(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+    let mut lines = bytes.splitn(2, |&b| b == b'\n');
+    let header = lines.next()?;
+    let island = lines.next()?;
+    const START: &[u8] = b"Tango island ";
+    if header.starts_with(VIEW.as_bytes())
+        && !island.starts_with(START)
+        && checked_view(header).is_none()
+        && let Some(at) = bytes.windows(START.len()).position(|part| part == START)
+        && checked_body(&bytes[at..]).is_ok()
+    {
+        return Some((header, &bytes[at..]));
+    }
+    Some((header, island))
+}
+
 /// Normally only read the first line. If that copy of the clock is lost,
 /// consult the independently checksummed simulation in the same file.
 pub fn peek(mut file: impl std::io::BufRead) -> Option<f64> {
@@ -141,9 +158,9 @@ pub fn peek(mut file: impl std::io::BufRead) -> Option<f64> {
     {
         return Some(glimpse.clock);
     }
-    bytes.clear();
     file.read_to_end(&mut bytes).ok()?;
-    tango_core::game::save::island_clock(&bytes)
+    let (_, island) = records(&bytes)?;
+    tango_core::game::save::island_clock(island)
 }
 
 #[cfg(test)]
@@ -205,10 +222,8 @@ pub fn before(path: &Path) -> std::path::PathBuf {
 // Only definite damage qualifies. A file that is something else altogether
 // must be left alone.
 pub fn damaged(bytes: &[u8]) -> bool {
-    let mut lines = bytes.splitn(2, |&b| b == b'\n');
-    let header = lines.next().unwrap();
-    let Some(island) = lines.next() else {
-        return VIEW.as_bytes().starts_with(header) || header.starts_with(VIEW.as_bytes());
+    let Some((header, island)) = records(bytes) else {
+        return VIEW.as_bytes().starts_with(bytes) || bytes.starts_with(VIEW.as_bytes());
     };
     if !header.starts_with(VIEW.as_bytes()) {
         return false;
