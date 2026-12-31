@@ -10,7 +10,7 @@ use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tango_core::chase::Chase;
-use tango_core::game::save::{Checkpoint, opens, resume};
+use tango_core::game::save::{CheckError, Checkpoint, checked_body, opens, resume};
 
 /// The last save did not reach the disk. The menu says so.
 pub static FAILED: AtomicBool = AtomicBool::new(false);
@@ -76,8 +76,10 @@ pub fn open(path: &Path) -> Result<Option<(Game, Session)>, String> {
     Ok(Some((game, session)))
 }
 
+const VIEW: &str = "View 1 ";
+
 fn checked_view(header: &str) -> Result<&str, String> {
-    let (check, view) = header.strip_prefix("View 1 ").and_then(|v| v.split_once(' ')).ok_or("unrecognized session")?;
+    let (check, view) = header.strip_prefix(VIEW).and_then(|v| v.split_once(' ')).ok_or("unrecognized session")?;
     if check != format!("{:08x}", crc32fast::hash(view.as_bytes())) {
         return Err("damaged session view".into());
     }
@@ -120,7 +122,7 @@ impl Save {
 
     fn write(self, path: &str, managed: bool) -> Result<(), String> {
         let view = ron::to_string(&self.session).map_err(|e| e.to_string())?;
-        let data = format!("View 1 {:08x} {view}\n{}", crc32fast::hash(view.as_bytes()), self.island.encode()?);
+        let data = format!("{VIEW}{:08x} {view}\n{}", crc32fast::hash(view.as_bytes()), self.island.encode()?);
         let path = Path::new(path);
         if managed {
             // Never rotate a damaged primary over the copy we just resumed.
@@ -145,23 +147,18 @@ pub fn previous(path: &Path) -> std::path::PathBuf {
 // Only definite damage qualifies. Another version or an intact snapshot
 // whose content no longer binds must be left alone.
 pub fn damaged(bytes: &[u8]) -> bool {
-    if bytes.is_empty() {
-        return true;
-    }
-    let mut lines = bytes.splitn(4, |&b| b == b'\n');
+    let mut lines = bytes.splitn(2, |&b| b == b'\n');
     let header = lines.next().unwrap();
-    let Some(version) = lines.next() else {
-        return header.starts_with(b"View 1 ");
+    let Some(island) = lines.next() else {
+        return VIEW.as_bytes().starts_with(header) || header.starts_with(VIEW.as_bytes());
     };
-    if !std::str::from_utf8(version).is_ok_and(opens) || !header.starts_with(b"View 1 ") {
+    if !header.starts_with(VIEW.as_bytes()) {
         return false;
     }
-    if !std::str::from_utf8(header).is_ok_and(|line| checked_view(line).is_ok()) {
-        return true;
-    }
-    match (lines.next(), lines.next()) {
-        (Some(check), Some(body)) => check != format!("{:08x}", crc32fast::hash(body)).as_bytes(),
-        _ => true,
+    match checked_body(island) {
+        Err(CheckError::OtherVersion) => false,
+        Err(CheckError::Incomplete | CheckError::Damaged) => true,
+        Ok(_) => !std::str::from_utf8(header).is_ok_and(|line| checked_view(line).is_ok()),
     }
 }
 

@@ -414,9 +414,23 @@ mod tests {
         assert!(later.rover.vel.length() < 0.2);
         drop((app, slot));
 
-        // Damage the island body while leaving the menu preview intact.
+        // Interrupt the checkpoint just after the camera session.
         let mut bytes = std::fs::read(&path).unwrap();
+        // Every cut through either header must protect the previous drive,
+        // even between the two lines or inside a multibyte character.
+        let view_end = bytes.iter().position(|&b| b == b'\n').unwrap();
+        let body = bytes.splitn(4, |&b| b == b'\n').nth(3).unwrap();
+        for cut in 0..=bytes.len() - body.len() {
+            assert!(crate::save::damaged(&bytes[..cut]), "cut at byte {cut}");
+        }
+        let mut foreign = bytes[..=view_end].to_vec();
+        foreign.extend_from_slice(b"Tango island 999\n");
+        assert!(!crate::save::damaged(&foreign));
+        assert!(!crate::save::damaged(b"View 2 future"));
+        assert!(!crate::save::damaged(&bytes));
         bytes.pop();
+        assert!(crate::save::damaged(&bytes));
+        bytes.truncate(view_end + 1);
         std::fs::write(&path, bytes).unwrap();
         let restored = shelf.open(None, false).unwrap();
         assert!(restored.trouble.is_some());

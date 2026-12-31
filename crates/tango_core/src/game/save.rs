@@ -49,7 +49,8 @@ impl Checkpoint {
     }
 
     pub fn encode(self) -> Result<String, String> {
-        encode(&self.game, &self.addresses)
+        let body = encode_body(&self.game, &self.addresses)?;
+        Ok(format!("{HEADER}{:08x}\n{body}", crc32fast::hash(body.as_bytes())))
     }
 }
 
@@ -94,10 +95,8 @@ pub fn snapshot(game: &Game) -> Result<String, String> {
     Checkpoint::capture(game)?.encode()
 }
 
-fn encode(game: &Game<Terrain>, addresses: &Addresses) -> Result<String, String> {
-    let body = ron::to_string(&(addresses, Out(game)));
-    let body = body.map_err(|e| e.to_string())?;
-    Ok(format!("{HEADER}{:08x}\n{body}", crc32fast::hash(body.as_bytes())))
+fn encode_body(game: &Game<Terrain>, addresses: &Addresses) -> Result<String, String> {
+    ron::to_string(&(addresses, Out(game))).map_err(|e| e.to_string())
 }
 
 /// Whether this build reads an island that begins with this line.
@@ -105,12 +104,34 @@ pub fn opens(first: &str) -> bool {
     first == HEADER.trim_end()
 }
 
-pub fn resume(data: &str) -> Result<Game, String> {
-    let body = data.strip_prefix(HEADER).ok_or("this island was saved by a different build of the game")?;
-    let (check, body) = body.split_once('\n').ok_or("incomplete island save")?;
-    if check != format!("{:08x}", crc32fast::hash(body.as_bytes())) {
-        return Err("damaged island save".into());
+pub enum CheckError {
+    OtherVersion,
+    Incomplete,
+    Damaged,
+}
+
+/// Check raw bytes so a broken UTF-8 sequence cannot hide checksum failure.
+/// Backup rotation uses the same check as resume without rebuilding terrain.
+pub fn checked_body(data: &[u8]) -> Result<&[u8], CheckError> {
+    let Some(rest) = data.strip_prefix(HEADER.as_bytes()) else {
+        return Err(if HEADER.as_bytes().starts_with(data) { CheckError::Incomplete } else { CheckError::OtherVersion });
+    };
+    let mut parts = rest.splitn(2, |&b| b == b'\n');
+    let check = parts.next().unwrap();
+    let body = parts.next().ok_or(CheckError::Incomplete)?;
+    if check != format!("{:08x}", crc32fast::hash(body)).as_bytes() {
+        return Err(CheckError::Damaged);
     }
+    Ok(body)
+}
+
+pub fn resume(data: &str) -> Result<Game, String> {
+    let body = checked_body(data.as_bytes()).map_err(|e| match e {
+        CheckError::OtherVersion => "this island was saved by a different build of the game",
+        CheckError::Incomplete => "incomplete island save",
+        CheckError::Damaged => "damaged island save",
+    })?;
+    let body = &data[data.len() - body.len()..];
     let (addresses, In(mut game)) = ron::from_str::<(Addresses, In)>(body).map_err(|e| e.to_string())?;
     let world = &game.world;
     game.works = crate::works::all(world);
@@ -141,7 +162,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
         play.pitch.ball = original.pitch.ball;
     }
     // Check the original representation before translating any indices.
-    if encode(&frame(&game), &addresses)? != data {
+    if encode_body(&frame(&game), &addresses)? != body {
         return Err("save no longer matches this island".into());
     }
     addresses.bind(&mut game, &people)?;
