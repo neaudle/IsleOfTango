@@ -118,6 +118,9 @@ resident holding a board keeps that exact board. New loose items follow
 them in stock order at their authored positions. Choose locations that
 are unlikely to be occupied on an existing island.
 
+New people, greens and drays also go at the end of their lists. An older island is given the
+ones it lacks when it opens (`BEFORE` in `game/save.rs`).
+
 Removing or renaming stock, adding items that start carried or fitted,
 and changing other indexed rosters still need explicit migration or a
 header bump. Every bump strands older islands as `OTHER VERSION`.
@@ -296,7 +299,7 @@ before editing generated registrations.
   up without being picked up. A new use for things needs no wave of its own.
 - `island/lots.rs` chooses where houses stand. [World plots](../crates/tango_core/src/world/plots.rs)
   set each floor height, dig the hill out round it and lay the landing, steps
-  and worn path. `homes.rs` picks a roof, walls and footing for each house.
+  and worn path. `Plots::wear` wears any other line, for a wheel and to look at. `homes.rs` picks a roof, walls and footing for each house.
   `tango_game/src/parts/village/houses.rs` builds what those describe. Nothing is
   simulated or drawn indoors: a resident who is `Doing::Indoors` is out of sight. The windows
   light up in the dark while somebody is in (`village::windows`, `homes::LAMPS`), and
@@ -463,9 +466,18 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   coast, a way it rises (`up`) and `glens` cut into it, and `stair` makes the shelves. Much thinner layers
   than `LAYER` come out as streaks, because the land is a grid of 8 m. Nothing but floats gets there. No
   road joins the two, so `World::route` between them is only the far end: check for that before sending
-  anybody. Check with `cargo test -p tango_core sound::` and the `paddle` example.
-  Still to do: nobody lives there. The low ground along the Lagoon Road has room for houses and the
-  shore by the landing for a boat.
+  anybody (`moor::same_shore`). Check with `cargo test -p tango_core sound::` and the `paddle` example.
+  Still to do: the shore by the landing has room for a boat.
+- `island/moor.rs` is Hagg End, the hamlet along the Lagoon Road there: its lots, lane, green, peat bank, people and what
+  they own. Houses there are `Walls::Stone` under a `Roof::Turf`. Children keep to the green on their own
+  shore, visits and errands stop at the water, and a gift crosses only on a rover with floats that is
+  parked at the door. Check with `cargo test -p tango_core moor::`.
+- [`peat.rs`](../crates/tango_core/src/peat.rs) is what they burn. Whoever runs low cuts a load at the bank, stands
+  it out to dry and takes the driest one home. The water in a load is its mass (`wet`, `weighs`) and nothing
+  else, so a sodden one is too heavy for Chompy at arm's length and will not burn. `woodpiles.rs` takes peat and
+  driftwood alike, on either island. `parts/peat_view.rs` draws the bank, the spades and the digging, and
+  `hearth_view.rs` the stacks. Check with `cargo test -p tango_core peat`.
+  Still to do: nobody minds a wet week until the pile is gone, and nobody cuts for a neighbour.
 - `world/river.rs` is the one river, the Spill, and `island/spill.rs` is where
   it runs, with its tracks, boulders and pools. Each `Bend` has a level, a
   half width and a depth. Speed comes from the fall, and `World::current`

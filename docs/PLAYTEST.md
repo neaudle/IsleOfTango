@@ -167,8 +167,8 @@ commands below are shown in individual code spans.
   `glance DX DY [WHEEL]` adjusts the view in pixels with optional
   scroll steps. `glance off` releases the view.
 - `keys` presses the player's own keys, which tests the controls themselves. Name
-  what is held, then for how many seconds, as often as you like up to 20 s:
-  `keys W 2 W D 1.5 SPACE 1`. Letters, `UP`, `DOWN`, `LEFT`, `RIGHT`, `SPACE`, `SHIFT`,
+  what is held, then for how many seconds, as often as you like up to 20 s
+  in all and 12 s for any one hold: `keys W 2 W D 1.5 SPACE 1`. Letters, `UP`, `DOWN`, `LEFT`, `RIGHT`, `SPACE`, `SHIFT`,
   `ENTER` and `ESC` are keys. `CLICK` is the left button, `LOOK300x-40` the mouse moving
   that many pixels a second. A `watch` shot stays up while driving.
   `keys T 8` lets nearly seven island hours go by, unless something wakes the driver first.
@@ -207,6 +207,8 @@ commands below are shown in individual code spans.
   and says where it and the door are. The `cold` report lists who has none, and whose fire they
   are sat at instead. `wood none` has the sea take all there is on the shore until the next high water.
   The `gleaning` report lists who is out looking for some, where, and whether they know of any there.
+  Over the sound it is peat: `wood Haldis 0` has her out cutting by day, and the `peats` report lists every load, how wet
+  it is and who is at the bank. `bring peat-a` is a dry one for Chompy and `bring peat-i` a wet one.
 - `fish NAME` empties somebody's larder and stands them at the nearest water with a rod. Once the float is out,
   `fish NAME bite` has something take it. `watch NAME 7 150` first shows the fight from behind.
   `fish here KG` lays a fish of that size by the rover's nose. By a door, whoever lives there comes out for it.
@@ -217,7 +219,8 @@ commands below are shown in individual code spans.
   if the basket is put on again there. The `berries` report lists the trips, the baskets, the nearest thicket and how much has been spilt.
 - `gift NAME` parks the rover outside somebody's house, with any gift it was given still on the rack. `gift NAME NAME [wood]` then
   has the first household send the second a fish, or wood. So `cam chase`, `gift Toma`, `gift Toma Sorrel`, a few
-  seconds, and `gift Sorrel` is a whole delivery. The `gifts` report lists what is on its way and who owes whom.
+  seconds, and `gift Sorrel` is a whole delivery. From Hagg End `wood` is peat: `fit floats`, `gift Tormod`,
+  `gift Tormod Orla wood`, `gift Orla`. The `gifts` report lists what is on its way and who owes whom.
 - `leap [METRES]` lines the rover up that far (9 to 55) back from the lip of the heap by the Jetty. `leap 13`,
   `stroll Eskil -9` and then `keys W 3.5` is one that somebody sees and measures. Further back needs steering to stay on it. The
   `leaps` report has the last one, the stakes, who is measuring and who has come to watch.

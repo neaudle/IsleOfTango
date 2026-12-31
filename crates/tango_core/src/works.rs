@@ -25,7 +25,7 @@ const NEARBY: f32 = 30.0;
 const SLIDES_IN: Vec3 = Vec3::new(1.9, 0.55, 0.6);
 const SLIDES: f32 = 2.4;
 /// How often the island looks to what there is to do, s.
-const BEAT: f32 = 0.1;
+pub(crate) const BEAT: f32 = 0.1;
 
 pub struct Work {
     pub centre: Vec2,
@@ -144,6 +144,7 @@ impl Game {
         // First, so that whatever is sent off is in hand before the rest look.
         self.step_gifts(minute, BEAT);
         self.step_gleaning(minute, BEAT);
+        self.step_peats(minute, BEAT);
         self.step_woodpiles(minute, BEAT);
         self.step_supper(minute, BEAT);
         self.step_berries(minute, BEAT);

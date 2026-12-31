@@ -8,6 +8,9 @@
 //! driftwood: a length that turns up in the yard, on the rack of a rover or
 //! straight out of a claw, goes on the pile like any other.
 //!
+//! On the other island there is no driftwood, and the pile is peat out of the moss
+//! (`peat.rs`). A stove does not mind which it gets.
+//!
 //! With none left there is no fire and no smoke, and nobody sits in a cold
 //! house all evening, or one with nothing to eat (`supper.rs`), if a neighbour has
 //! a fire in and a pot on it. They go round there, and come home to bed, or as
@@ -22,6 +25,7 @@ use crate::game::Game;
 use crate::game::drays::DRIVEN;
 use crate::homes;
 use crate::pasts::Hand;
+use crate::peat;
 use crate::people::{Act, Doing, Put, Resident, Spot};
 use crate::world::{Look, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -57,6 +61,8 @@ pub struct Yard {
     /// On to the top of it.
     pub onto: Put,
     door: Vec2,
+    /// It is over the sound, and burns peat.
+    pub peat: bool,
     /// With less than this left, somebody goes for more.
     low: f32,
     /// Some are down there before breakfast is cleared, and some get round to it
@@ -92,6 +98,7 @@ impl Yard {
                     fix: 0.0,
                 },
                 door: homes::doorstep(&world.obstacles[house]),
+                peat: ob.centre.z > crate::island::sound::SHORE,
                 low: (world.scatter(ob.centre.x as i32, ob.centre.z as i32, 1402) * 1.5 - 0.5).max(0.01) * CAREFUL,
                 ready: DAYTIME.start + 390.0 * world.scatter(ob.centre.x as i32, ob.centre.z as i32, 1403),
             });
@@ -201,7 +208,7 @@ impl Game {
     fn pile_up(&mut self, yards: &[Yard]) {
         for i in 0..self.items.len() {
             let it = &self.items[i];
-            if it.kind != ItemKind::Driftwood || self.flotsam.has(i) || self.people.iter().any(|p| p.carrying == Some(i)) {
+            if !peat::burns(it) || peat::uncut(it) || self.flotsam.has(i) || self.people.iter().any(|p| p.carrying == Some(i)) {
                 continue;
             }
             let put = |y: &Yard| if it.carried { it.pos.distance(y.onto.at) < 0.05 } else { it.vel.length() < 0.3 && y.topped(&self.world, it) };
@@ -233,7 +240,7 @@ impl Game {
         if AWAKE.contains(&minute) {
             for i in 0..self.items.len() {
                 let it = &self.items[i];
-                if it.kind != ItemKind::Driftwood || it.carried || errands.spoken(i) || self.put_by(i) || !(still || !self.aboard(i)) {
+                if !peat::burns(it) || it.carried || errands.spoken(i) || self.put_by(i) || !(still || !self.aboard(i)) {
                     continue;
                 }
                 let at = it.pos.xz();
@@ -282,11 +289,11 @@ impl Game {
         if !DAYTIME.contains(&minute) || self.sky.rain > 0.1 {
             return;
         }
-        let mut low: Vec<usize> = (0..yards.len()).filter(|&k| self.woodpiles.short(k) && (minute > yards[k].ready || self.woodpiles.piles[k].wood <= 0.0) && !self.gleaning.has(k) && !self.woodpiles.errands.all.iter().any(|e| e.to == yards[k].onto)).collect();
+        let mut low: Vec<usize> = (0..yards.len()).filter(|&k| self.woodpiles.short(k) && (minute > yards[k].ready || self.woodpiles.piles[k].wood <= 0.0) && !self.gleaning.has(k) && !self.peats.out.iter().any(|o| o.yard == k) && !self.woodpiles.errands.all.iter().any(|e| e.to == yards[k].onto)).collect();
         low.sort_by(|&a, &b| self.woodpiles.piles[a].wood.total_cmp(&self.woodpiles.piles[b].wood));
         for k in low {
             if let Some(who) = self.spare_hands(&self.woodpiles.errands, yards[k].house, false, |p| !p.outdoors() && idle(p))
-                && self.go_gleaning(who, k, AFIELD)
+                && if yards[k].peat { self.go_cutting(who, k) } else { self.go_gleaning(who, k, AFIELD) }
             {
                 return;
             }
@@ -324,7 +331,7 @@ impl Game {
             let wheels = self.dray_to_hand(p.door);
             // Not where the tide would keep them for the night.
             let home = |at: Vec2| self.world.drive(p.door, at).iter().all(|q| self.world.height(q.x, q.y) > 0.2);
-            let near = |at: Vec2| p.door.distance(at) < ROUND || wheels && p.door.distance(at) < DRIVEN && home(at);
+            let near = |at: Vec2| crate::island::moor::same_shore(p.door, at) && (p.door.distance(at) < ROUND || wheels && p.door.distance(at) < DRIVEN && home(at));
             warm.iter().filter(|(h, at)| room(*h, *at) && near(*at)).min_by(|a, b| far(a.1).total_cmp(&far(b.1))).map(|&(h, at)| (i, h, at))
         });
         if let Some((i, h, at)) = found {

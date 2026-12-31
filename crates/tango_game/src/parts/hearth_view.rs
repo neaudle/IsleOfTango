@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Fires (`tango_core::fires`) and the firewood racked by the houses
-//! (`tango_core::woodpiles`), as much of it as there is.
+//! (`tango_core::woodpiles`), or the peat stacked there, as much of it as there is.
 //! Every house with a fire in has smoke at its chimney.
 
 use crate::scene::{paint, srgb};
@@ -84,9 +84,35 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let game = &play.game;
     let world = &game.world;
     let [bark, split, grey] = [BARK, SPLIT, 0x8f8676].map(|hex| paint(&mut materials, hex, 0.95));
+    let sods = [0x4b382b, 0x5b4535, 0x3d2e25].map(|hex| paint(&mut materials, hex, 1.0));
     for (place, ob) in world.obstacles.iter().enumerate().filter(|(_, o)| o.look == Look::Woodpile) {
         let (h, floor) = (ob.half, world.height(ob.centre.x, ob.centre.z) - ob.centre.y);
         let root = commands.spawn((Transform::from_translation(ob.centre).with_rotation(Quat::from_rotation_y(ob.yaw)), Visibility::Visible)).id();
+        if let Some(pile) = game.woodpiles.yards.iter().position(|y| y.rack == place && y.peat) {
+            // Bricks laid on the slant, each course the other way to the last.
+            const BRICK: Vec3 = Vec3::new(0.29, 0.085, 0.125);
+            let rows = ((h.y - floor) / (BRICK.y + 0.012)).floor().max(1.0) as usize;
+            let per = (h.z * 2.0 / (BRICK.z + 0.02)).floor() as usize;
+            for row in 0..rows {
+                let mut halves = [Bag::default(), Bag::default()];
+                // It is narrower towards the top.
+                let inset = row as f32 / rows as f32 * 0.05;
+                for n in 0..per * 2 {
+                    let (k, side) = (n / 2, if n % 2 == 0 { -1.0 } else { 1.0 });
+                    let draw = |salt: u32| world.scatter(ob.centre.x as i32 * 7 + n as i32, ob.centre.z as i32 * 5 + row as i32, 970 + salt);
+                    let z = (k as f32 - (per - 1) as f32 * 0.5) * (BRICK.z + 0.02) * (1.0 - inset);
+                    let slant = if row % 2 == 0 { 0.2 } else { -0.2 };
+                    let at = Transform::from_xyz(side * (h.x * 0.5 - inset), floor + 0.05 + row as f32 * (BRICK.y + 0.012), z).with_rotation(Quat::from_rotation_y(slant + 0.12 * (draw(0) - 0.5)) * Quat::from_rotation_x(0.1 * (draw(1) - 0.5)));
+                    halves[(k * 2 >= per) as usize].turned(&sods[(draw(2) * 3.0) as usize % 3], BRICK * (0.92 + 0.12 * draw(3)), at);
+                }
+                for (k, half) in halves.into_iter().enumerate() {
+                    let needs = (row as f32 + 0.5 * k as f32) / rows as f32 * FULL;
+                    let there = commands.spawn((Splits(pile, needs), Transform::IDENTITY, Visibility::Hidden, ChildOf(root))).id();
+                    half.spawn(&mut commands, &mut meshes, there);
+                }
+            }
+            continue;
+        }
         // Two bearers and a pair of stakes at either end.
         let mut rack = Bag::default();
         for x in [-0.6, 0.6] {

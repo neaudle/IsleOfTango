@@ -88,6 +88,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         }
         Look::House | Look::Porch | Look::Depot | Look::Leanto | Look::Tank | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Wall | Look::Vault | Look::Workbench => {}
         Look::Woodpile => {} // hearth_view
+        Look::PeatBank => {} // peat_view
         Look::Lighthouse | Look::Withy => {} // lighthouse
         Look::Span | Look::Trestle => {} // nab_view
         Look::Paling | Look::Rail => {} // fence_view

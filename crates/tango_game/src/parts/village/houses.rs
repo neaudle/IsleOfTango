@@ -10,6 +10,7 @@ use super::shape::{Bag, Shape, Wall, casement, edging, pierced, roof, shell, win
 use super::{BARE, Lived, CONCRETE, IRON, Kit, NightLight, Skin, TIMBER};
 use crate::roadside::{board_image, board_width, face};
 use crate::scene::part;
+use crate::wild::{Batch, blend, hex};
 use bevy::prelude::*;
 use tango_core::homes::{self, EAVES, Home, Roof, Skirt, TALL, Walls};
 use tango_core::people::Resident;
@@ -62,6 +63,7 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
     let (clad, tile) = match home.walls {
         Walls::Boards => (shop.skin(Skin::Boards, paint, wear), LAID),
         Walls::Upright => (shop.skin(Skin::Planks, paint, wear), UPRIGHT),
+        Walls::Stone => (shop.skin(Skin::Stone, paint, wear), STONES),
     };
     let sheet = shop.skin(Skin::Tin, home.tin, wear);
     let trim = shop.flat(if derelict { 0xa9a394 } else { home.trim });
@@ -86,7 +88,8 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
         bag.add(&sheet, pierced(ob, &sides, h.x, h.z, base, top, floor, UPRIGHT), Transform::IDENTITY);
     } else {
         bag.add(&clad, pierced(ob, &sides, h.x, h.z, base, top, floor, tile), Transform::IDENTITY);
-        for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+        let corners: &[(f32, f32)] = if home.walls == Walls::Stone { &[] } else { &[(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] };
+        for &(sx, sz) in corners {
             bag.block(&trim, v(0.13, TALL + 0.1, 0.13), v(sx * h.x, (top + floor) * 0.5 - 0.05, sz * h.z));
         }
     }
@@ -106,6 +109,9 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
     }
     let up = Loft { clad: &clad, sheet: &sheet, trim: &trim, glass: &glass, boards, tile };
     up.cover(&mut bag, &home, h);
+    if home.roof == Roof::Turf {
+        turf(shop, &mut bag, root, &home, h, world.scatter(ob.centre.x as i32, ob.centre.z as i32, 520));
+    }
     skirt(shop, &mut bag, world, ob, &home, &trim);
 
     // The door in its frame, with some shelter over it where the eaves give none.
@@ -137,7 +143,7 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
         bag.round(&pipe, 0.085, 1.5, Transform::from_translation(flue + Vec3::Y * 0.4));
         bag.round(&pipe, 0.16, 0.05, Transform::from_translation(flue + Vec3::Y * 1.18));
     } else {
-        let (brick, cap) = (shop.flat(0x6a4a40), shop.flat(CONCRETE));
+        let (brick, cap) = (if home.walls == Walls::Stone { shop.skin(Skin::Stone, 0x7c7a72, 1) } else { shop.flat(0x6a4a40) }, shop.flat(CONCRETE));
         bag.block(&brick, v(0.46, 1.6, 0.46), flue + Vec3::Y * 0.3);
         bag.block(&cap, v(0.56, 0.08, 0.56), flue + Vec3::Y * 1.12);
     }
@@ -196,6 +202,7 @@ impl Loft<'_> {
             }
             Roof::Long | Roof::Saltbox => self.long(bag, home, h),
             Roof::Round => self.round(bag, home, h),
+            Roof::Turf => {}
         }
     }
 
@@ -277,6 +284,116 @@ impl Loft<'_> {
             strut(bag, self.trim, v(a * sx, low - 0.03, f), v(0.0, ridge - 0.03, f), 0.04, 0.1);
         }
         self.window(bag, Wall::Front(z), 0.0, sill + tall * 0.52, Vec2::new(0.66, tall * 0.66));
+    }
+}
+
+/// Sods laid thick over the boards and grown together, with what has seeded
+/// itself up there, and ropes over the lot with a stone on each end.
+fn turf(shop: &mut Shop, bag: &mut Bag, root: Entity, home: &Home, h: Vec3, seed: f32) {
+    const ACROSS: usize = 26;
+    const DEEP: usize = 18;
+    const THICK: f32 = 0.24;
+    let half = Vec2::new(h.x, h.z);
+    let out = half + Vec2::new(0.24, 0.34);
+    let draw = |k: usize, salt: f32| ((k as f32 * 12.9898 + salt * 78.233 + seed * 437.1).sin() * 43758.547).rem_euclid(1.0);
+    let lump = |p: Vec2| 0.05 * ((p.x * 1.9 + seed * 9.0).sin() * (p.y * 2.3 + seed * 5.0).cos()) + 0.025 * (p.x * 5.1 - p.y * 4.3).sin();
+    // Out past the walls it only sags a little.
+    let under = |p: Vec2| {
+        let on = p.clamp(-half * 0.985, half * 0.985);
+        h.y + home.over(half, on).max(0.0) - 0.45 * (p - on).length()
+    };
+    let top = |p: Vec2| Vec3::new(p.x, under(p) + THICK + lump(p), p.y);
+    let slope = |p: Vec2| {
+        let e = 0.12;
+        let d = |a: Vec2| top(p + a).y - top(p - a).y;
+        Vec3::new(-d(Vec2::X * e), 2.0 * e, -d(Vec2::Y * e)).normalize()
+    };
+    let (grass, straw, moss, soil, root_dark) = (hex(0x5f7836), hex(0x8f8549), hex(0x46602c), hex(0x4a382a), hex(0x33271e));
+    let tone = |p: Vec2| {
+        let a = 0.5 + 0.5 * (p.x * 1.3 + seed * 17.0).sin() * (p.y * 1.7 - seed * 11.0).cos();
+        let b = 0.5 + 0.5 * (p.x * 3.7 + p.y * 2.9 + seed * 6.0).sin();
+        blend(blend(moss, grass, a), straw, 0.45 * b * a)
+    };
+    let at = |i: usize, j: usize| Vec2::new(i as f32 / ACROSS as f32 * 2.0 - 1.0, j as f32 / DEEP as f32 * 2.0 - 1.0) * out;
+    let mut green = Batch::default();
+    for i in 0..ACROSS {
+        for j in 0..DEEP {
+            let q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)];
+            for k in [0, 1, 2, 0, 2, 3] {
+                green.put(top(q[k]), slope(q[k]), tone(q[k]));
+            }
+        }
+    }
+    // The cut edge all round, and boards under it.
+    let (nx, nz) = (ACROSS, DEEP);
+    let rim: Vec<Vec2> = (0..nx).map(|i| at(i, nz)).chain((0..nz).map(|j| at(nx, nz - j))).chain((0..nx).map(|i| at(nx - i, 0))).chain((0..nz).map(|j| at(0, j))).collect();
+    for k in 0..rim.len() {
+        let (a, b) = (rim[k], rim[(k + 1) % rim.len()]);
+        let side = (b - a).perp().normalize_or_zero() * -1.0;
+        let n = Vec3::new(side.x, 0.1, side.y);
+        let rows = [(1.0, tone(a)), (0.72, blend(tone(a), soil, 0.7)), (0.0, root_dark)];
+        for w in rows.windows(2) {
+            let p = |q: Vec2, f: f32| top(q).with_y(under(q) - 0.05 + (THICK + lump(q) + 0.05) * f);
+            for (q, r) in [(a, w[0]), (b, w[1]), (a, w[1]), (a, w[0]), (b, w[0]), (b, w[1])] {
+                green.put(p(q, r.0), n, r.1);
+            }
+        }
+        let inner = |q: Vec2| Vec3::new(q.x * 0.8, under(q) + 0.06, q.y * 0.8);
+        let low = |q: Vec2| top(q).with_y(under(q) - 0.05);
+        for q in [low(a), low(b), inner(b), low(a), inner(b), inner(a)] {
+            green.put(q, Vec3::NEG_Y, root_dark);
+        }
+    }
+    // What grows on it: longest along the ridge and hanging over the edge.
+    for k in 0..620 {
+        let edge = k % 4 == 0;
+        let mut p = Vec2::new(draw(k, 1.0) * 2.0 - 1.0, draw(k, 2.0) * 2.0 - 1.0) * out * 0.97;
+        if edge {
+            let along = rim[(draw(k, 3.0) * rim.len() as f32) as usize % rim.len()];
+            p = along + (rim[(k * 7 + 1) % rim.len()] - along).normalize_or_zero() * 0.05;
+        }
+        let foot = top(p) - Vec3::Y * 0.02;
+        let turn = draw(k, 4.0) * 6.283;
+        let away = if edge { p.normalize_or_zero() * 0.14 } else { Vec2::from_angle(turn) * 0.09 };
+        let tall = (0.13 + 0.17 * draw(k, 5.0)) * if edge { 0.6 } else { 1.0 };
+        let wide = Vec3::new(turn.cos(), 0.0, turn.sin()) * 0.022;
+        let base = tone(p);
+        for (s, lean) in [(1.0, 1.0), (0.75, -0.6), (0.85, 0.3)] {
+            let off = wide.cross(Vec3::Y) * lean * 2.0;
+            green.leaf(foot + off * 0.5, foot + off * 3.0 + Vec3::new(away.x, tall, away.y) * s, wide, Vec3::Y, base.map(|c| c * 0.8), blend(base, straw, 0.5));
+        }
+        // Tormentil and daisies.
+        if k % 9 == 1 {
+            let head = foot + Vec3::Y * (tall * 0.8);
+            let petal = if draw(k, 6.0) < 0.6 { hex(0xf0c93c) } else { hex(0xf4f0e2) };
+            for n in 0..5 {
+                let way = Vec2::from_angle(n as f32 * 1.2566 + turn);
+                green.leaf(head, head + Vec3::new(way.x, 0.25, way.y) * 0.05, Vec3::new(-way.y, 0.0, way.x) * 0.018, Vec3::Y, petal, petal);
+            }
+        }
+    }
+    let material = shop.materials.add(StandardMaterial { base_color: Color::WHITE, perceptual_roughness: 0.96, cull_mode: None, reflectance: 0.12, ..default() });
+    part(shop.commands, shop.meshes, root, green.mesh(), material, Transform::IDENTITY);
+    let (rope, stone) = (shop.flat(0xc2ab7a), shop.flat(0x8b887e));
+    let ropes = ((h.x * 2.0) / 1.15).round() as usize;
+    for n in 0..ropes {
+        let x = (n as f32 + 0.5) / ropes as f32 * 2.0 * h.x - h.x;
+        let on = |j: usize| top(Vec2::new(x, (j as f32 / 16.0 * 2.0 - 1.0) * (out.y + 0.01))) + Vec3::Y * 0.015;
+        for j in 0..16 {
+            strut(bag, &rope, on(j), on(j + 1), 0.035, 0.035);
+        }
+        for (j, s) in [(0, -1.0), (16, 1.0)] {
+            let eave = on(j) + Vec3::Z * s * 0.03;
+            // Not over the door, where the name is and heads go by.
+            if s > 0.0 && x.abs() < 0.8 {
+                continue;
+            }
+            let drop = 0.24 + 0.12 * draw(n, 8.0);
+            bag.block(&rope, Vec3::new(0.03, drop, 0.03), eave - Vec3::Y * drop * 0.5);
+            let rock = Mesh::from(Sphere::new(0.12).mesh().ico(1).expect("a small ball"));
+            let sits = Transform::from_translation(eave - Vec3::Y * (drop + 0.05)).with_rotation(Quat::from_rotation_y(draw(n, 9.0) * 6.0)).with_scale(Vec3::new(1.15, 0.8, 0.95));
+            bag.add(&stone, rock, sits);
+        }
     }
 }
 

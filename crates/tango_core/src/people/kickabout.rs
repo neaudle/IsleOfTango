@@ -186,12 +186,12 @@ impl Kickabouts {
             let had = aboard(items, b);
             m.follow(b, world, people, items, rover, had, clock, dt);
         }
-        self.call(world, people, lamps, clock);
+        self.call(people, lamps, clock);
     }
 
     /// Draw the children out to a ball they could be playing with, and let
     /// them go when there is no more of that to be had.
-    pub fn call(&mut self, world: &World, people: &mut [Resident], lamps: &[Vec2], clock: f64) {
+    pub fn call(&mut self, people: &mut [Resident], lamps: &[Vec2], clock: f64) {
         let day = clock.rem_euclid(86_400.0);
         let sun = crate::game::sun_height((day / 60.0) as f32) > crate::game::DUSK;
         for m in &self.all {
@@ -207,12 +207,12 @@ impl Kickabouts {
             if m.lost() || people.iter().filter(|p| theirs(p)).count() >= PLACES {
                 continue;
             }
-            for spot in (0..PLACES).filter_map(|k| crate::island::kick_off(world, k)) {
+            for spot in (0..PLACES).map(|k| crate::island::kick_off(&m.pitch, k)) {
                 if people.iter().any(|p| p.drawn == Some(spot)) {
                     continue;
                 }
                 let near = |p: &&mut Resident| p.door.distance(spot.at);
-                let free = people.iter_mut().filter(|p| p.young && p.drawn.is_none() && !p.sheltering && p.body.is_none());
+                let free = people.iter_mut().filter(|p| p.young && p.drawn.is_none() && !p.sheltering && p.body.is_none() && crate::island::moor::same_shore(p.door, spot.at));
                 if let Some(p) = free.min_by(|a, b| near(a).total_cmp(&near(b))) {
                     p.drawn = Some(spot);
                 }
@@ -463,7 +463,7 @@ impl crate::game::Game {
             let it = &self.items[b];
             let at = Vec3::new(spot.x, self.world.height(spot.x, spot.y) + it.half.y, spot.y);
             let to = Put { at, stand: spot - m.pitch.along * 0.5, lie: it.rot, fix: 0.0 };
-            let fit = |p: &Resident| p.young && !p.sheltering && p.body.is_none() && p.carrying.is_none() && p.chase.is_none() && (p.free() || !p.outdoors() && p.guest.is_none());
+            let fit = |p: &Resident| p.young && crate::island::moor::same_shore(p.door, spot) && !p.sheltering && p.body.is_none() && p.carrying.is_none() && p.chase.is_none() && (p.free() || !p.outdoors() && p.guest.is_none());
             let near = |i: &usize| self.people[*i].pos.distance(it.pos);
             if let Some(who) = (0..self.people.len()).filter(|&i| fit(&self.people[i]) && !errands.busy(i) && !self.engaged(i)).min_by(|a, b| near(a).total_cmp(&near(b))) {
                 errands.all.push(crate::errand::Errand::new(who, b, to, true));

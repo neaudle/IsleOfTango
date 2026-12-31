@@ -6,7 +6,7 @@
 //! view builds it from this, and the cameras keep out of the same roof.
 //!
 //! Saltgrass has steep painted board houses and the round tin huts the
-//! garrison left behind.
+//! garrison left behind. On the other island they are stone, with turf on top.
 
 use crate::noise::mix;
 use crate::world::{Look, Obstacle, World};
@@ -22,6 +22,8 @@ pub enum Roof {
     Saltbox,
     /// A half-round of corrugated sheet.
     Round,
+    /// A thick mound of living turf, the ends of it hipped, roped down.
+    Turf,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -30,6 +32,8 @@ pub enum Walls {
     Boards,
     /// Boards stood on end.
     Upright,
+    /// Field stone, laid dry.
+    Stone,
 }
 
 /// What a house is walled in with between its floor and the ground.
@@ -57,6 +61,7 @@ pub struct Home {
 const HARBOUR: [u32; 9] = [0xa63b30, 0x2f6fa8, 0x3b8a5a, 0xdba628, 0x1f807c, 0xd26a2c, 0x7b2d35, 0x6c8799, 0xd8cfb6];
 const HARBOUR_TIN: [u32; 5] = [0x2c2e31, 0x8c3a2d, 0x3e5d4c, 0x8f989b, 0x33414f];
 const PALE: u32 = 0xe9e4d6;
+const STONE: u32 = 0x8d8a80;
 
 /// How far the eaves come out past the walls, across the front and front to back.
 pub const EAVES: Vec2 = Vec2::new(0.38, 0.42);
@@ -72,21 +77,27 @@ impl Home {
             _ => Roof::Round,
         };
         let (hx, hz) = (ob.half.x, ob.half.z);
+        let stone = ob.centre.z > crate::island::sound::SHORE;
+        let roof = if stone { Roof::Turf } else { roof };
         let rise = match roof {
+            Roof::Turf => hz * mix(0.62, 0.72, r(6)),
             Roof::Gable => hx * mix(0.78, 1.05, r(6)),
             Roof::Long => hz * mix(0.7, 0.95, r(6)),
             Roof::Saltbox => hz * mix(0.8, 1.0, r(6)),
             Roof::Round => hx * mix(0.62, 0.74, r(6)),
         };
-        let walls = if r(111) < 0.4 { Walls::Upright } else { Walls::Boards };
+        let walls = if stone { Walls::Stone } else if r(111) < 0.4 { Walls::Upright } else { Walls::Boards };
         let paint = HARBOUR[(ob.tint as usize * 4 + (r(1) * 2.0) as usize) % HARBOUR.len()];
-        let skirt = if r(113) < 0.3 { Skirt::Stone } else { Skirt::Boarded };
+        let skirt = if stone || r(113) < 0.3 { Skirt::Stone } else { Skirt::Boarded };
         let skirting = [PALE, 0x4a4f50, 0x8f897c, 0x4d7f94][(r(114) * 4.0) as usize % 4];
         let tin = match roof {
+            Roof::Turf => 0x7d9150,
             Roof::Round => [0x8f989b, 0x7f8a80, 0x6f7f86][(r(3) * 3.0) as usize % 3],
             _ => pick(3, &HARBOUR_TIN),
         };
-        Home { roof, rise, walls, paint, skirt, skirting, tin, trim: PALE }
+        // Next to no paint gets over the sound. What does goes round the windows.
+        let trim = if stone { paint } else { PALE };
+        Home { roof, rise, walls, paint: if stone { STONE } else { paint }, skirt, skirting, tin, trim }
     }
 
     /// Where the ridge of a saltbox is, front to back. The rest have theirs in the middle.
@@ -101,6 +112,10 @@ impl Home {
         match self.roof {
             Roof::Gable => self.rise * across,
             Roof::Round => self.rise * (1.0 - (p.x / half.x).powi(2)).max(0.0).sqrt(),
+            Roof::Turf => {
+                let q = (p / half).abs();
+                self.rise * (1.0 - q.x.powi(5)).min(1.0 - q.y.powf(1.7))
+            }
             Roof::Long | Roof::Saltbox => {
                 let ridge = self.ridge(half);
                 let run = if p.y > ridge { half.y - ridge } else { half.y + ridge };
@@ -112,6 +127,7 @@ impl Home {
     /// What a passer-by would call it.
     pub fn called(&self) -> &'static str {
         match (self.roof, self.walls) {
+            (Roof::Turf, _) => "A stone house with a field for a roof",
             (Roof::Round, _) => "A garrison hut, made over into a house",
             (Roof::Saltbox, _) => "A board house with its back to the weather",
             (_, Walls::Upright) => "A house of upright boards under a tin roof",

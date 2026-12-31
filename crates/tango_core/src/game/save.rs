@@ -31,9 +31,9 @@ type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
 struct In(#[serde(with = "Game")] Game);
 
 /// Goes up whenever what is saved changes, and older islands stop opening.
-const HEADER: &str = "Tango island 29\n";
+const HEADER: &str = "Tango island 30\n";
 /// The ones before that still open. Whatever they knew nothing of starts afresh.
-const BEFORE: [&str; 5] = ["Tango island 28\n", "Tango island 27\n", "Tango island 26\n", "Tango island 25\n", "Tango island 24\n"];
+const BEFORE: [&str; 6] = ["Tango island 29\n", "Tango island 28\n", "Tango island 27\n", "Tango island 26\n", "Tango island 25\n", "Tango island 24\n"];
 
 mod homes;
 use homes::Addresses;
@@ -82,6 +82,7 @@ fn frame(g: &Game) -> Game<Terrain> {
         fences: g.fences.clone(),
         woodpiles: g.woodpiles.clone(),
         gleaning: g.gleaning.clone(),
+        peats: g.peats.clone(),
         supper: g.supper.clone(),
         gifts: g.gifts.clone(),
         berries: g.berries.clone(),
@@ -134,11 +135,13 @@ pub fn resume(data: &str) -> Result<Game, String> {
     game.supper.see(world, &people);
     let umbrellas = Umbrellas::new(world, &people);
     let matches = Kickabouts::new(world);
-    if people.len() != game.people.len()
-        || game.woodpiles.yards.len() != game.woodpiles.piles.len()
-        || game.supper.kitchens.len() != game.supper.larders.len()
+    // Whoever has moved in since stands at the end of the list, and so do new greens.
+    let fits = |now: usize, saved: usize| now == saved || older && now > saved;
+    if !fits(people.len(), game.people.len())
+        || !fits(game.woodpiles.yards.len(), game.woodpiles.piles.len())
+        || !fits(game.supper.kitchens.len(), game.supper.larders.len())
         || umbrellas.all.len() != game.umbrellas.all.len()
-        || matches.all.len() != game.kickabouts.all.len()
+        || !fits(matches.all.len(), game.kickabouts.all.len())
     {
         return Err("island population or stock has changed".into());
     }
@@ -149,23 +152,27 @@ pub fn resume(data: &str) -> Result<Game, String> {
     for (umbrella, original) in game.umbrellas.all.iter_mut().zip(umbrellas.all) {
         umbrella.tag = original.tag;
     }
-    for (play, original) in game.kickabouts.all.iter_mut().zip(matches.all) {
+    for (play, original) in game.kickabouts.all.iter_mut().zip(&matches.all) {
         play.pitch.ball = original.pitch.ball;
     }
+    let greens = game.kickabouts.all.len();
+    game.kickabouts.all.extend(matches.all.into_iter().skip(greens));
     // Check the original representation before translating any indices.
     // An older one has less in it, and reads differently for that alone.
     if !older && encode(&frame(&game), &addresses)? != data {
         return Err("save no longer matches this island".into());
     }
     addresses.bind(&mut game, &people)?;
+    let known = game.people.len();
+    game.people.extend(people.iter().skip(known).cloned());
     game.items.extend(additions);
     game.berries.see(&game.world, &people, &game.items, &game.supper.kitchens);
     // The parts are what is saved. What they come to is up to this build.
     game.rover.spec = crate::rover::RoverSpec::with(crate::rover::parts::fitted(&game.items).map(|(_, kind)| kind));
     game.see_what_is_laid();
-    if game.drays.len() != island::STANDS.len() {
-        game.drays = Dray::all(&game.world);
-    }
+    // The ones there were stay where they were left, with whoever is on them.
+    let drays = game.drays.len();
+    game.drays.extend(Dray::all(&game.world).into_iter().skip(drays));
     Ok(game)
 }
 
@@ -191,8 +198,8 @@ fn bind_stock(saved: &mut [Item], stock: Vec<Item>) -> Result<Vec<Item>, String>
     let mut additions = Vec::new();
     for item in &stock {
         if available.contains_key(item.tag.as_ref()) {
-            // Nobody owns the fish in the sea, and a basket hangs up in any house (`Berries::see`).
-            if (item.carried || item.fitted) && !Game::uncaught(item) && item.kind != ItemKind::Basket {
+            // Nobody owns the fish in the sea or the peat in the moss, and a basket hangs up in any house (`Berries::see`).
+            if (item.carried || item.fitted) && !Game::uncaught(item) && !crate::peat::uncut(item) && item.kind != ItemKind::Basket {
                 return Err(format!("new cargo {:?} needs an owner", item.tag));
             }
             additions.push(item.clone());

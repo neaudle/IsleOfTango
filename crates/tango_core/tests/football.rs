@@ -30,11 +30,16 @@ fn run(game: &mut Game, seconds: f32) {
     }
 }
 
+/// Everybody on this side of the sound: there is another game over there.
+fn here(game: &Game) -> impl Iterator<Item = &people::Resident> {
+    game.people.iter().filter(|p| p.door.y < island::sound::SHORE)
+}
+
 #[test]
 fn the_pitch_is_open_dry_ground_with_a_ball_on_it() {
     let game = crate::new_game();
     let pitches = island::pitches(&game.world);
-    assert_eq!(pitches.len(), 1);
+    assert_eq!(pitches.len(), 2, "one on either side of the sound");
     for pitch in pitches {
         let ball = island::tagged(&game.items, pitch.ball).unwrap();
         assert_eq!(game.items[ball].kind, ItemKind::Ball);
@@ -120,7 +125,7 @@ fn the_children_play_and_somebody_scores() {
     assert!((2..=25).contains(&goals), "{goals} goals in two and a half minutes");
     assert_eq!(game.kickabouts.all[0].rover_goals, 0);
     // Any of them may have stopped to look at something just now.
-    let playing = |game: &Game| game.people.iter().filter(|p| p.game.is_some()).count();
+    let playing = |game: &Game| here(game).filter(|p| p.game.is_some()).count();
     for _ in 0..6 {
         if playing(&game) == 6 {
             break;
@@ -226,7 +231,7 @@ fn one_left_out_of_sight_stays_where_it_was_left() {
 fn no_ball_no_game_until_it_comes_back() {
     let (mut game, ball) = green(15.4);
     run(&mut game, 5.0);
-    assert!(game.people.iter().any(|p| p.doing == Doing::Football));
+    assert!(here(&game).any(|p| p.doing == Doing::Football));
     // Onto the rack, and away.
     let spot = game.kickabouts.all[0].pitch.centre;
     let home = Vec3::new(spot.x, game.world.height(spot.x, spot.y) + 0.12, spot.y);
@@ -235,7 +240,7 @@ fn no_ball_no_game_until_it_comes_back() {
     game.items[ball].vel = Vec3::ZERO;
     run(&mut game, 15.0);
     assert!(game.kickabouts.all[0].lost());
-    assert!(!game.people.iter().any(|p| p.doing == Doing::Football), "playing without a ball");
+    assert!(!here(&game).any(|p| p.doing == Doing::Football), "playing without a ball");
     let at = game.kickabouts.all[0].pitch.centre;
     assert!(game.people.iter().any(|p| p.doing == Doing::At(people::Act::Football) && p.at().distance(at) < 12.0), "somebody waits for it");
     game.place_rover(home.xz() + Vec2::new(3.0, 0.0), 0.0);
@@ -245,7 +250,7 @@ fn no_ball_no_game_until_it_comes_back() {
     // The rover that brought it may be worth a look first.
     let back = (0..25).find(|_| {
         run(&mut game, 1.0);
-        game.people.iter().any(|p| p.doing == Doing::Football)
+        here(&game).any(|p| p.doing == Doing::Football)
     });
     let there: Vec<_> = game.people.iter().filter(|p| p.at().distance(at) < 25.0).map(|p| (p.name, p.doing)).collect();
     println!("playing again {back:?} s on");

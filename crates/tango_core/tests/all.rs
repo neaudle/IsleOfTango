@@ -35,6 +35,7 @@ mod latch;
 mod leaps;
 mod lee;
 mod sound;
+mod moor;
 mod nab;
 mod neighbours;
 mod news;

@@ -218,7 +218,7 @@ fn house(card: &mut Card, ob: &Obstacle, foot: f32, walls: f32, rise: f32, roof:
     let p = |x: f32, y: f32, z: f32| at + ob.dir_to_world(Vec3::new(x, y, z));
     let middle = p(0.0, walls * 0.5, 0.0);
     // Across the ridge and along it, whichever way it runs.
-    let along_x = matches!(roof, Roof::Long | Roof::Saltbox);
+    let along_x = matches!(roof, Roof::Long | Roof::Saltbox | Roof::Turf);
     let (across, along) = if along_x { (h.z, h.x) } else { (h.x, h.z) };
     let q = |a: f32, y: f32, l: f32| if along_x { p(l, y, a) } else { p(a, y, l) };
     // The end of the house, from one eave over the ridge to the other.

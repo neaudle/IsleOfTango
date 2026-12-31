@@ -111,6 +111,12 @@ fn thing(game: &Game, i: usize) -> Card {
     let full = match it.kind {
         ItemKind::Basket if berries < 0.05 => " Empty.".into(),
         ItemKind::Basket => format!(" {berries:.1} kg of berries in it."),
+        ItemKind::Peat => match tango_core::peat::wet(it) {
+            _ if tango_core::peat::burns(it) => " Dry.",
+            w if w < 0.6 => " Drying. It would only smoke.",
+            _ => " Sodden, and heavy with it.",
+        }
+        .into(),
         _ => String::new(),
     };
     Card { title: it.kind.name().into(), under, now: now + &full, ..Card::default() }
@@ -121,9 +127,9 @@ fn home(game: &Game, house: usize) -> Card {
     let under = if family.is_empty() { "Nobody lives here.".into() } else { list(&family) };
     let mut now = Vec::new();
     match game.woodpiles.left(house) {
-        Some(wood) if wood <= 0.0 => now.push("No firewood left.".to_owned()),
-        Some(wood) if wood < 1.5 => now.push("Firewood is getting low.".to_owned()),
-        Some(_) => now.push("Firewood by the wall.".to_owned()),
+        Some(wood) if wood <= 0.0 => now.push(format!("No {} left.", fuel(game, house))),
+        Some(wood) if wood < 1.5 => now.push(format!("{} is getting low.", capital(fuel(game, house)))),
+        Some(_) => now.push(format!("{} by the wall.", capital(fuel(game, house)))),
         None => {}
     }
     let off = game.fences.bays.iter().zip(&game.fences.rails).filter(|(b, r)| b.house == house && r.board.is_none()).count();
@@ -199,13 +205,16 @@ pub fn about(game: &Game, who: usize) -> String {
     if let Some(i) = p.carrying.or(p.after()) {
         let (kind, got) = (game.items[i].kind, p.carrying.is_some());
         if let Some(g) = game.gifts.of(i) {
-            return format!("Seeing to a {} for {}.", kind.name().to_lowercase(), house(g.to));
+            return format!("Seeing to {} for {}.", if kind == ItemKind::Peat { "some peat".into() } else { format!("a {}", kind.name().to_lowercase()) }, house(g.to));
         }
         return match (kind, got) {
             (ItemKind::Fish, true) => "Taking a fish home.".into(),
             (ItemKind::Fish, false) => "Going to fetch a fish in.".into(),
             (ItemKind::Driftwood, true) => "Taking firewood home.".into(),
             (ItemKind::Driftwood, false) => "Going for some firewood they have seen.".into(),
+            (ItemKind::Peat, _) if game.peats.busy(who) => "Putting what they cut out to dry.".into(),
+            (ItemKind::Peat, true) => "Taking a dry load of peat home.".into(),
+            (ItemKind::Peat, false) => "Going for a load of dry peat.".into(),
             (ItemKind::Plank, _) => "Mending the fence.".into(),
             (ItemKind::Ball, _) => "Seeing to the ball.".into(),
             (kind, true) => format!("Carrying a {}.", kind.name().to_lowercase()),
@@ -216,6 +225,7 @@ pub fn about(game: &Game, who: usize) -> String {
     match act {
         Some(Act::Fish) => format!("{}{}", if p.act().is_some() { "Fishing." } else { "Going fishing." }, if hungry { " There is nothing in at home." } else { "" }),
         Some(Act::Look) => format!("Looking for firewood.{}", if mine { " There is none left at home." } else { "" }),
+        Some(Act::Cut) => format!("{} peat.{}", if p.act().is_some() { "Cutting" } else { "Off to cut some" }, if mine { " There is none left at home." } else { "" }),
         Some(Act::Pick) => format!("{} salmonberries.", if p.act().is_some() { "Picking" } else { "Off to pick" }),
         Some(Act::Visit) => {
             let to = p.bound_for().map(|(at, _)| at).or(p.drawn.map(|s| s.at));
@@ -233,10 +243,16 @@ pub fn about(game: &Game, who: usize) -> String {
     }
 }
 
+/// What a house keeps its stove in with.
+fn fuel(game: &Game, house: usize) -> &'static str {
+    if game.woodpiles.yards.iter().any(|y| y.house == house && y.peat) { "peat" } else { "firewood" }
+}
+
 /// What a thing does, for whoever has never had one.
 fn use_of(kind: ItemKind) -> &'static str {
     match kind {
         ItemKind::Driftwood => "Burns in any stove.",
+        ItemKind::Peat => "Burns in any stove, once it is dry.",
         ItemKind::Fish => "Supper, by any door.",
         ItemKind::Plank => "Mends a fence or a bridge.",
         ItemKind::Basket => "For berries. Go gently.",
@@ -275,7 +291,11 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
     };
     let house = |h: usize| or(game.house_name(h), "a house");
     let there = || at_there(game, p.at);
-    let one = |kind: ItemKind| if matches!(kind, ItemKind::Driftwood) { "firewood".into() } else { format!("a {}", kind.name().to_lowercase()) };
+    let one = |kind: ItemKind| match kind {
+        ItemKind::Driftwood => "firewood".into(),
+        ItemKind::Peat => "a load of peat".into(),
+        _ => format!("a {}", kind.name().to_lowercase()),
+    };
     // Of somebody by name it wants saying who did it, and of them it does not.
     let they = if whom == "them" { String::new() } else { format!("{whom} ") };
     let (sign, text) = match p.event {

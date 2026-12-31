@@ -14,7 +14,7 @@
 //! the sea comes in at the Hush (`hush`), on the long way round to the far shore.
 //! Round the back of the volcano is the broken road across the lava (`lee`), and
 //! between that and the Spill a mountain that ice made, with a pass over it (`latch`).
-//! Over the sound to the south is the other island (`sound`).
+//! Over the sound to the south is the other island (`sound`), and the few houses on it (`moor`).
 
 mod brambles;
 mod growth;
@@ -24,6 +24,7 @@ pub mod lamp;
 pub mod latch;
 pub mod lee;
 mod lots;
+pub mod moor;
 pub mod nab;
 mod residents;
 mod saltgrass;
@@ -55,9 +56,9 @@ pub const START_HEADING: f32 = 2.6;
 /// the rover's nose, turned so that it only has to be driven by and backed up to.
 pub const TRAILER: (Vec2, f32) = (Vec2::new(2600.4, 2375.2), 2.75);
 /// Where there is a dray by the side of the road, when nobody has it out
-/// (`dray.rs`): by the depot, along the Loft and the quay, and at the two houses
-/// that are a long way from any other.
-pub const STANDS: [Vec2; 5] = [Vec2::new(2606.0, 2400.0), Vec2::new(2560.0, 2316.0), Vec2::new(2624.0, 2484.0), Vec2::new(2131.0, 3236.0), Vec2::new(2952.0, 940.0)];
+/// (`dray.rs`): by the depot, along the Loft and the quay, at the two houses
+/// that are a long way from any other, and at Hagg End.
+pub const STANDS: [Vec2; 6] = [Vec2::new(2606.0, 2400.0), Vec2::new(2560.0, 2316.0), Vec2::new(2624.0, 2484.0), Vec2::new(2131.0, 3236.0), Vec2::new(2952.0, 940.0), Vec2::new(2972.0, 3622.0)];
 pub const JETTY: &str = "Saltgrass Jetty";
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
 /// Where the one house on the far shore is, about.
@@ -154,7 +155,7 @@ pub fn layout() -> Layout {
         roads: roads().into_iter().chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).chain(whaleback::roads()).chain(hush::roads()).collect(),
         places: places().into_iter().chain(lamp::places()).chain(spill::places()).chain(nab::places()).chain(whaleback::places()).chain(hush::places()).collect(),
         heaps: vec![saltgrass::HEAP],
-        kept: vec![(VILLAGE, 190.0), (FAR_HOUSE, 30.0), lamp::KEPT],
+        kept: vec![(VILLAGE, 190.0), (FAR_HOUSE, 30.0), lamp::KEPT, moor::KEPT],
     };
     west::connect(&mut layout);
     lee::connect(&mut layout);
@@ -451,7 +452,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
                 && world.slope_at(spot.x, spot.y) < 0.35
                 && plots.iter().all(|(c, r)| *c == centre || c.distance(spot) > r + reach + 0.4)
         };
-        let keeps = names.iter().find(|n| n.0 == centre).map_or(&[][..], |n| saltgrass::keeps(n.1));
+        let keeps = names.iter().find(|n| n.0 == centre).map_or(&[][..], |n| if moor::keeps(n.1).is_empty() { saltgrass::keeps(n.1) } else { moor::keeps(n.1) });
         let side = if pick(1) < 0.5 { -1.0 } else { 1.0 };
         let (hx, hz) = (half.x, half.y);
         // Look, spot in the house's own frame, half size, chance.
@@ -521,7 +522,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     for find in FINDS.iter().filter(|f| f.pennant) {
         stand(Look::Pennant, find.at.x, find.at.y, Vec3::new(0.02, 1.7, 0.02), find.yaw, 0);
     }
-    for (look, at, half, yaw, tint) in lamp::things(world).into_iter().chain(nab::things()) {
+    for (look, at, half, yaw, tint) in lamp::things(world).into_iter().chain(nab::things()).chain(moor::things(world)) {
         stand(look, at.x, at.y, half, yaw, tint);
     }
     // A bench wherever a road was worth driving for what there is to see: over
@@ -571,17 +572,19 @@ pub fn village() -> (&'static str, Vec2) {
 }
 
 /// Where football is played: on the green below the houses, beside the
-/// jetty road.
+/// jetty road, and between the houses at Hagg End.
 pub fn pitches(world: &World) -> Vec<Pitch> {
-    world.place_named(JETTY).map(|_| Pitch { ball: "saltgrass-ball", centre: saltgrass::GREEN, along: Vec2::X }).into_iter().collect()
+    if world.place_named(JETTY).is_none() {
+        return Vec::new();
+    }
+    vec![Pitch { ball: "saltgrass-ball", centre: saltgrass::GREEN, along: Vec2::X }, moor::pitch()]
 }
 
 /// One of up to six places round the middle of a pitch, to stand until there
 /// are enough for a game (`people::kickabout`).
-pub(crate) fn kick_off(world: &World, place: usize) -> Option<Spot> {
-    let pitch = pitches(world).into_iter().next()?;
+pub(crate) fn kick_off(pitch: &Pitch, place: usize) -> Spot {
     let at = pitch.at(Vec2::from_angle((place as f32 + 0.5) * PI / 3.0) * 2.4);
-    Some(Spot { at, face: heading_to(pitch.centre - at), act: Act::Football })
+    Spot { at, face: heading_to(pitch.centre - at), act: Act::Football }
 }
 
 /// Whether a spot is clear of everything already standing, by `room` metres.
@@ -721,6 +724,7 @@ fn build(kind: Kind, height: f32, bulk: f32, tail: f32, lids: f32, colours: [u32
 pub fn people(world: &World) -> Vec<Resident> {
     let mut all = residents::residents(world);
     all.extend(households::everybody(world));
+    all.extend(moor::people(world));
     for p in &mut all {
         p.house = crate::homes::house_at(world, p.door);
     }

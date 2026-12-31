@@ -88,6 +88,9 @@ pub struct Game<W = Arc<World>> {
     /// Who is down on the shore looking for more.
     #[serde(default)]
     pub gleaning: crate::gleaning::Gleaning,
+    /// Who is out on the moss, cutting peat.
+    #[serde(default)]
+    pub peats: crate::peat::Peats,
     /// What there is to eat, and who is out fishing for more.
     #[serde(default)]
     pub supper: crate::supper::Supper,
@@ -149,6 +152,7 @@ impl Game {
             lamplight: Vec::new(),
             woodpiles: crate::woodpiles::Woodpiles::new(&world, &people),
             gleaning: Default::default(),
+            peats: Default::default(),
             supper: crate::supper::Supper::new(&world, &people),
             gifts: Default::default(),
             berries: Default::default(),
@@ -183,7 +187,7 @@ impl Game {
     /// just opened or the clock put to some other time.
     pub fn gather(&mut self) {
         self.see_lamps();
-        self.kickabouts.call(&self.world, &mut self.people, &self.lamplight, self.clock);
+        self.kickabouts.call(&mut self.people, &self.lamplight, self.clock);
         people::settle(&mut self.people, &self.world);
         self.garage();
     }

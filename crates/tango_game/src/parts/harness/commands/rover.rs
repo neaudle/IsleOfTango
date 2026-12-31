@@ -214,14 +214,20 @@ fn gift(play: &mut Play, cmd: &Cmd) -> Reply {
     };
     let to = house(name)?;
     let wood = cmd.word(3) == Some("wood");
+    let mut kind = ItemKind::Fish;
     if wood {
-        let yard = game.woodpiles.yards.iter().position(|y| y.house == from).ok_or("they burn no wood")?;
+        let pile = |house: usize| game.woodpiles.yards.iter().position(|y| y.house == house);
+        let (yard, theirs) = pile(from).zip(pile(to)).ok_or("one of them has no woodpile")?;
         game.woodpiles.piles[yard].wood = 4.0;
+        // A full pile takes no more.
+        let left = &mut game.woodpiles.piles[theirs].wood;
+        *left = left.min(3.0);
+        kind = if game.woodpiles.yards[yard].peat { ItemKind::Peat } else { ItemKind::Driftwood };
     } else {
         let kitchen = game.supper.kitchens.iter().position(|k| k.house == from).ok_or("nobody eats there")?;
         game.supper.larders[kitchen] = 9.0;
     }
-    if !game.send_gift(from, to, if wood { ItemKind::Driftwood } else { ItemKind::Fish }) {
+    if !game.send_gift(from, to, kind) {
         return Err("nobody is in to see to it".into());
     }
     Ok((format!("{} sends something to {}.", game.house_name(from), game.house_name(to)), 0.5))
