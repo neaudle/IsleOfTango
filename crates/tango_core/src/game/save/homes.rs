@@ -28,7 +28,6 @@ impl Addresses {
             .chain(game.lit.iter().copied())
             .chain(addresses.piles.iter().copied())
             .chain(game.supper.homes())
-            .chain(game.gifts.homes())
             .chain(game.berries.homes())
             .chain(game.pasts.homes());
         for h in houses {
@@ -73,7 +72,6 @@ impl Addresses {
         let fresh: Vec<f32> = game.supper.kitchens.iter().zip(larders).map(|(k, kg)| if moved_in(k.house) { kg } else { 0.0 }).collect();
         let old = self.kitchens.into_iter().map(house).collect::<Result<Vec<_>, _>>()?;
         game.supper.rehouse(&old, fresh, house)?;
-        game.gifts.rehouse(house)?;
         game.berries.rehouse(house)?;
         game.pasts.rehouse(house)
     }

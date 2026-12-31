@@ -101,11 +101,6 @@ impl Flotsam {
     pub fn has(&self, item: usize) -> bool {
         self.all.iter().any(|a| a.0 == item)
     }
-
-    /// Somebody has a use for this one before the tide does.
-    pub(crate) fn back_from_sea(&mut self, item: usize) {
-        self.all.retain(|a| a.0 != item);
-    }
 }
 
 impl Game {

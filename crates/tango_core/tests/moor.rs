@@ -115,38 +115,6 @@ fn a_stove_takes_either() {
     }
 }
 
-/// A rover at the door that could swim over reminds them of who lives there.
-#[test]
-fn floats_make_neighbours_of_both_islands() {
-    let send = |floats: bool| {
-        let mut game = at_hour(11.0);
-        if floats {
-            let it = tagged(&game.items, "floats").unwrap();
-            game.fit(it);
-        }
-        // Only one house anywhere has nothing in, and it is over the sound.
-        let bare = game.people.iter().find(|p| p.name == "Stellan").unwrap().house.unwrap();
-        let k = game.supper.kitchens.iter().position(|q| q.house == bare).unwrap();
-        // None of the neighbours there has any to spare.
-        for (q, kitchen) in game.supper.kitchens.clone().iter().enumerate().filter(|(_, q)| q.door.y > sound::SHORE) {
-            game.supper.larders[q] = kitchen.eats;
-        }
-        game.supper.larders[k] = 0.0;
-        game.gifts.bare.push((bare, ItemKind::Fish, game.clock - 9.0 * 3600.0));
-        let from = game.people.iter().find(|p| p.name == "Toma").unwrap().house.unwrap();
-        let step = game.world.obstacles[from];
-        let plot = *game.world.plot_of(&step).unwrap();
-        let out = (plot.gate() - plot.centre).normalize();
-        game.place_rover(plot.gate() + out * 1.8, tango_core::people::heading_to(out.perp()));
-        let q = game.supper.kitchens.iter().position(|q| q.house == from).unwrap();
-        game.supper.larders[q] = 9.0;
-        run(&mut game, 40.0);
-        game.gifts.all.iter().any(|g| g.to == bare && game.world.obstacles[g.from].centre.z < sound::SHORE)
-    };
-    assert!(send(true), "nobody thought of them");
-    assert!(!send(false), "sent over the sea with nothing to take it");
-}
-
 /// Two days on their own, with weather: they keep warm, and nobody tries to walk to Tango.
 #[test]
 fn they_keep_themselves_and_keep_to_themselves() {

@@ -91,6 +91,24 @@ fn an_islander_stops_a_rover_and_is_none_the_worse() {
 }
 
 #[test]
+fn a_rover_parked_across_the_path_is_walked_round() {
+    let mut game = game_at(island::START, 0.0);
+    let maro = who(&game, "Maro");
+    // On his way home, with it stood square across the way.
+    let from = game.people[maro].at();
+    game.people[maro].drawn = None;
+    let way = (game.people[maro].door - from).normalize();
+    game.place_rover(from + way * 3.0, people::heading_to(way.perp()));
+    run(&mut game, Controls::default(), 0.5);
+    let was = game.rover.pos;
+    run(&mut game, Controls::default(), 45.0);
+    let p = &game.people[maro];
+    assert!(!p.outdoors() || (p.at() - from).dot(way) > 6.0, "he got no further than {}", p.at());
+    let moved = game.rover.pos.distance(was);
+    assert!(moved < 0.15, "he pushed it {moved} m along in front of him");
+}
+
+#[test]
 fn a_neighbour_tips_a_fallen_rover_back_onto_its_wheels() {
     let mut game = game_at(island::START, 0.0);
     // Nothing for him to be getting on with but the yard.

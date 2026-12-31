@@ -6,10 +6,9 @@
 
 use crate::new_game;
 use tango_core::cargo::ItemKind;
-use tango_core::flotsam::ADRIFT;
 use tango_core::game::Game;
 use tango_core::game::save::{resume, snapshot};
-use tango_core::glam::{Vec2, Vec3Swizzles};
+use tango_core::glam::{Quat, Vec3, Vec3Swizzles};
 use tango_core::pasts::{Event, Hand, Whereabouts};
 use tango_core::people::news::Deed;
 use tango_core::rover::Controls;
@@ -33,62 +32,6 @@ fn morning() -> Game {
 }
 
 #[test]
-fn a_house_remembers_who_broke_its_fence_and_who_mended_it() {
-    let mut game = morning();
-    let lived_in = |h: usize| game.people.iter().any(|p| p.house == Some(h) && !p.young && !p.outdoors());
-    let bay = game.fences.bays.iter().find(|b| lived_in(b.house) && game.world.obstacles[b.ob].tint == 0).unwrap().clone();
-    assert!(game.pasts.of_house(bay.house).is_empty(), "made up");
-    let way = (bay.put.at.xz() - bay.put.stand).normalize();
-    game.place_rover(bay.put.stand - way * 0.3, tango_core::people::heading_to(way));
-    wait(&mut game, 0.3);
-    game.rover.vel = game.rover.forward() * 7.0;
-    wait(&mut game, 1.0);
-    let broken = |g: &Game| g.pasts.of_house(bay.house).iter().any(|p| p.by == Hand::Rover && p.event == Event::Broken);
-    assert!(broken(&game), "{:?}", game.pasts.of_house(bay.house));
-    let told = |(k, p): (usize, &tango_core::people::Resident)| p.house == Some(bay.house) && game.pasts.of_person(k).iter().any(|p| p.event == Event::Did(Deed::Broken));
-    assert!(game.people.iter().enumerate().any(told));
-    game.place_rover(Vec2::new(2300.0, 2300.0), 0.0);
-    for _ in 0..240 {
-        wait(&mut game, 1.0);
-        if game.fences.gaps() == 0 {
-            break;
-        }
-    }
-    wait(&mut game, 0.5);
-
-    // And it is all still there on another day.
-    let again = resume(&snapshot(&game).unwrap()).unwrap();
-    assert!(broken(&again));
-    let log = again.pasts.of_house(bay.house);
-    let Some(Hand::Person(who)) = log.iter().find(|p| p.event == Event::Mended).map(|p| p.by) else { panic!("{log:?}") };
-    assert_eq!(again.people[who].house, Some(bay.house));
-}
-
-#[test]
-fn both_houses_remember_a_fish_sent_from_one_to_the_other() {
-    let mut game = morning();
-    let doors: Vec<_> = game.supper.kitchens.iter().map(|k| (k.house, k.door)).collect();
-    let pairs = doors.iter().flat_map(|a| doors.iter().map(move |b| (*a, *b))).filter(|(a, b)| a.0 != b.0 && a.1.distance(b.1) > 25.0);
-    let (from, to) = pairs.min_by(|x, y| x.0.1.distance(x.1.1).total_cmp(&y.0.1.distance(y.1.1))).map(|(a, b)| (a.0, b.0)).unwrap();
-    let k = game.supper.kitchens.iter().position(|k| k.house == from).unwrap();
-    game.supper.larders[k] = 9.0;
-    wait(&mut game, 0.3);
-    assert!(game.send_gift(from, to, ItemKind::Fish));
-    let (item, who) = (game.gifts.all[0].item, game.gifts.all[0].who);
-    let sent = Event::Sent { kind: ItemKind::Fish, to };
-    assert!(game.pasts.of_house(from).iter().any(|p| p.event == sent && p.by == Hand::Person(who)));
-    assert!(game.pasts.of_person(who).iter().any(|p| p.event == sent));
-    for _ in 0..240 {
-        wait(&mut game, 1.0);
-        if game.items[item].pos == ADRIFT {
-            break;
-        }
-    }
-    let got = Event::TakenIn { kind: ItemKind::Fish, sender: Some(from) };
-    assert!(game.pasts.of_house(to).iter().any(|p| p.event == got && p.by == Hand::Person(who)), "{:?}", game.pasts.of_house(to));
-}
-
-#[test]
 fn nobody_is_told_the_name_of_a_place_they_have_not_found() {
     let mut game = morning();
     let here = game.rover.pos.xz();
@@ -101,4 +44,34 @@ fn nobody_is_told_the_name_of_a_place_they_have_not_found() {
     let (world, rover) = (game.world.clone(), game.rover.clone());
     game.atlas.look(&world, &rover);
     assert!(named(game.whereabouts(at)) || matches!(game.whereabouts(at), Whereabouts::House(_)));
+}
+
+#[test]
+fn a_house_remembers_the_fish_the_rover_brought_it() {
+    let mut game = morning();
+    let kitchen = game.supper.kitchens[0].clone();
+    let plot = *game.world.plots.all.iter().find(|p| p.centre.distance(game.world.obstacles[kitchen.house].centre.xz()) < 0.5).unwrap();
+    // Nobody thanks a rover they cannot see.
+    game.place_rover(plot.gate() + (plot.gate() - plot.centre).normalize() * 2.5, 0.0);
+    let at = kitchen.door + (plot.gate() - kitchen.door).normalize() * 2.0;
+    let high = game.world.height(at.x, at.y);
+    let i = game.items.iter().position(|it| it.kind == ItemKind::Fish).unwrap();
+    let it = &mut game.items[i];
+    (it.half, it.mass, it.carried, it.favour) = (tango_core::fishing::sized(2.0), 2.0, false, f32::MAX);
+    it.stand(Vec3::new(at.x, high + it.half.y, at.y), Quat::IDENTITY);
+
+    let theirs = |g: &Game, by: Hand| matches!(by, Hand::Person(who) if g.people[who].house == Some(kitchen.house));
+    let taken = |g: &Game| g.pasts.of_house(kitchen.house).iter().any(|p| p.event == Event::TakenIn { kind: ItemKind::Fish } && theirs(g, p.by));
+    let helped = |g: &Game| g.pasts.of_house(kitchen.house).iter().any(|p| p.event == Event::Did(Deed::Helped));
+    for _ in 0..120 {
+        wait(&mut game, 1.0);
+        if taken(&game) && helped(&game) {
+            break;
+        }
+    }
+    assert!(taken(&game) && helped(&game), "{:?}", game.pasts.of_house(kitchen.house));
+
+    // And it is all still there on another day.
+    let again = resume(&snapshot(&game).unwrap()).unwrap();
+    assert!(taken(&again) && helped(&again));
 }

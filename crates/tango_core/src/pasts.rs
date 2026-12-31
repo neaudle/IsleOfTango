@@ -49,10 +49,10 @@ pub enum Event {
     /// A board off the fence, and one put up.
     Broken,
     Mended,
-    /// Sent to another house.
+    /// Sent to another house. Nobody does that now, but older islands remember it.
     Sent { kind: ItemKind, to: usize },
-    /// Taken in, and which other house had sent it.
-    TakenIn { kind: ItemKind, sender: Option<usize> },
+    /// Taken in.
+    TakenIn { kind: ItemKind },
     /// Something somebody did, or had done to them.
     Did(Deed),
     /// Went on the rover's trailer.
@@ -83,7 +83,6 @@ impl Past {
     fn other(&mut self) -> Option<&mut usize> {
         match &mut self.event {
             Event::Visited { house } | Event::Sent { to: house, .. } => Some(house),
-            Event::TakenIn { sender, .. } => sender.as_mut(),
             _ => None,
         }
     }
@@ -175,18 +174,9 @@ impl Game {
         note(self.pasts.houses.entry(house).or_default(), past);
     }
 
-    /// Somebody in this house has sent another something.
-    pub(crate) fn sent_off(&mut self, who: usize, from: usize, to: usize, kind: ItemKind) {
-        let event = Event::Sent { kind, to };
-        self.at_house(from, Hand::Person(who), event);
-        if let Some(life) = self.pasts.people.get_mut(who) {
-            note(&mut life.log, Past { by: Hand::Person(who), event, at: self.people[who].at(), when: self.clock });
-        }
-    }
-
-    /// This has been brought in at a house. Call it before who sent it is forgotten.
+    /// This has been brought in at a house.
     pub(crate) fn taken_in(&mut self, item: usize, house: usize, by: Hand) {
-        let event = Event::TakenIn { kind: self.items[item].kind, sender: self.gifts.of(item).map(|g| g.from) };
+        let event = Event::TakenIn { kind: self.items[item].kind };
         self.at_house(house, by, event);
     }
 
@@ -227,6 +217,12 @@ impl Game {
         for (house, who) in thanked {
             self.at_house(house, who, Event::Did(Deed::Helped));
         }
+    }
+
+    /// What a house is called.
+    pub fn house_name(&self, house: usize) -> &'static str {
+        let at = self.world.obstacles[house].centre.xz();
+        self.world.plots.all.iter().find(|p| p.centre.distance(at) < 0.5).map_or("", |p| p.name)
     }
 
     /// What this spot is called, by the names there are on the driver's own map.

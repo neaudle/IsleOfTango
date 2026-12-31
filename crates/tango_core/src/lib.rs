@@ -19,7 +19,6 @@ pub mod fishing;
 pub mod flotsam;
 pub mod game;
 pub mod gesture;
-pub mod gifts;
 pub mod gleaning;
 pub mod hearing;
 pub mod hold;

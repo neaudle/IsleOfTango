@@ -14,10 +14,10 @@
 //! them goes gently ([`Game::jolt_baskets`]). That is worked out from what the
 //! basket itself feels, so a corner, a kerb, a slope and a clumsy claw all count.
 //!
-//! A basket that turns up at a door is taken in there, whoever picked them, and
-//! that house then owes the pickers something (`gifts.rs`).
+//! A basket that turns up at a door is taken in there, whoever picked them.
 
-use crate::cargo::{Item, ItemKind};
+use crate::cargo::{self, Item, ItemKind};
+use crate::chompy::Task;
 use crate::errand::{Errand, Errands};
 use crate::game::drays::DRIVEN;
 use crate::game::{DAY, Game, TIME_RATE};
@@ -361,8 +361,7 @@ impl Game {
         let hungry = |b: &Basket| {
             let k = kitchens.iter().position(|k| k.house == b.house)?;
             let days = self.supper.larders[k] / kitchens[k].eats;
-            // With something on its way to them they stay in for it.
-            let could = days < WANTS && self.items[b.item].pos == STOWED && !self.berries.went.iter().any(|w| w.0 == b.house) && !self.gifts.all.iter().any(|g| g.to == b.house);
+            let could = days < WANTS && self.items[b.item].pos == STOWED && !self.berries.went.iter().any(|w| w.0 == b.house);
             could.then_some((days, k, b.item))
         };
         let mut all: Vec<_> = self.berries.baskets.iter().filter_map(hungry).collect();
@@ -548,7 +547,22 @@ impl Game {
         if let Some(b) = self.berries.baskets.iter_mut().find(|b| b.item == t.basket) {
             b.filled = kg;
         }
-        self.atlas.mark(door);
+    }
+
+    /// Nothing is on the rack but this, and Chompy is not busy over it.
+    fn rack_free(&self, but: Option<usize>) -> bool {
+        self.arm.held.is_none() && self.arm.chompy.task == Task::Rest && (0..self.items.len()).all(|i| Some(i) == but || self.items[i].carried || !self.on_rover(i))
+    }
+
+    /// On to the middle of the rack, from whichever side they come to first.
+    fn over_the_rack(&self, who: usize, item: usize) -> Option<Put> {
+        let (r, p, half) = (&self.rover, &self.people[who], self.items[item].half);
+        let side = (r.rot * Vec3::X).xz().normalize_or(Vec2::X);
+        let middle = cargo::rack_centre(r).xz();
+        let stands = [side, -side].map(|s| middle + s * (r.spec.body_half.x + 0.55));
+        let gap = |s: &Vec2| s.distance(p.at());
+        let stand = stands.into_iter().filter(|s| p.can_stand(&self.world, *s)).min_by(|a, b| gap(a).total_cmp(&gap(b)))?;
+        Some(Put { at: cargo::on_rack(r, half), stand, lie: r.rot, fix: 0.0 })
     }
 
     /// At the bush, berry by berry.
@@ -647,11 +661,8 @@ impl Game {
         self.taken_in(item, to, crate::pasts::Hand::Person(who));
         self.hang_up(item);
         let Some(b) = self.berries.baskets.iter_mut().find(|b| b.item == item) else { return };
-        // The basket stays where it ended up. Its pickers have one coming to them.
-        let from = std::mem::replace(&mut b.house, to);
-        if from != to && kg > 0.8 {
-            self.gifts.owe(to, from, self.clock);
-        }
+        // The basket stays where it ended up.
+        b.house = to;
     }
 
     /// Emptied, and back on its nail.

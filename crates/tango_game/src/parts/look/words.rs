@@ -86,23 +86,22 @@ fn person(game: &Game, who: usize) -> Card {
 fn thing(game: &Game, i: usize) -> Card {
     let it = &game.items[i];
     let holder = game.people.iter().position(|p| p.carrying == Some(i) || p.brolly.is_some_and(|b| b.item == i));
-    let gift = game.gifts.of(i).map(|g| format!("It is for {}. ", game.house_name(g.to))).unwrap_or_default();
     let fence = game.fences.rails.iter().position(|r| r.board == Some(i)).map(|k| (game.fences.bays[k].house, game.fences.rails[k].nails));
     let now = if it.fitted {
         "On the rover, and in use.".into()
     } else if let Some(who) = holder {
-        format!("{gift}{} has it.", game.people[who].name)
+        format!("{} has it.", game.people[who].name)
     } else if let Some((house, nails)) = fence {
         let holds = if nails > 0.6 { "The nails are sound." } else if nails > 0.25 { "The nails are working loose." } else { "It is hanging by a nail." };
         format!("Nailed up at {}. {holds}", or(game.house_name(house), "somebody's garden"))
     } else if game.aboard(i) {
-        format!("{gift}You have it.")
+        "You have it.".into()
     } else if it.carried {
         "In its place.".into()
     } else {
         let mended = game.fences.bays.iter().zip(&game.fences.rails).find(|(b, r)| r.board.is_none() && it.kind == ItemKind::Plank && b.put.at.distance(it.pos) < 12.0);
         let wanted = mended.map(|(b, _)| format!("There is a gap for it in the fence at {}.", game.house_name(b.house)));
-        format!("{gift}{}", wanted.unwrap_or_else(|| format!("Lying {}.", at_there(game, it.pos.xz()))))
+        wanted.unwrap_or_else(|| format!("Lying {}.", at_there(game, it.pos.xz())))
     };
     // The weight first, where it cannot be cut in two at the end of a line.
     let kg = if it.mass < 10.0 { format!("{:.1} kg.", it.mass) } else { format!("{:.0} kg.", it.mass) };
@@ -177,7 +176,6 @@ fn trailer(game: &Game) -> Card {
 /// What somebody is at, and what for.
 pub fn about(game: &Game, who: usize) -> String {
     let p = &game.people[who];
-    let house = |h: usize| or(game.house_name(h), "a neighbour's");
     let mine = p.house.is_some_and(|h| game.woodpiles.cold(h));
     let hungry = p.house.is_some_and(|h| game.supper.bare(h));
     match p.doing {
@@ -204,9 +202,6 @@ pub fn about(game: &Game, who: usize) -> String {
     }
     if let Some(i) = p.carrying.or(p.after()) {
         let (kind, got) = (game.items[i].kind, p.carrying.is_some());
-        if let Some(g) = game.gifts.of(i) {
-            return format!("Seeing to {} for {}.", if kind == ItemKind::Peat { "some peat".into() } else { format!("a {}", kind.name().to_lowercase()) }, house(g.to));
-        }
         return match (kind, got) {
             (ItemKind::Fish, true) => "Taking a fish home.".into(),
             (ItemKind::Fish, false) => "Going to fetch a fish in.".into(),
@@ -302,11 +297,10 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
         Event::Mended => (Some(Sign::Mend), format!("{} mended the fence", by("Somebody"))),
         Event::Broken => (Some(Sign::Break), format!("{} had a board off the fence", by("Something"))),
         Event::Sent { kind, to } => (Some(Sign::House), format!("{}sent {} to {}", if at_home { by("Somebody").to_owned() + " " } else { they }, one(kind), house(to))),
-        Event::TakenIn { kind, sender } => {
-            let from = sender.map_or(String::new(), |h| format!(" from {}", house(h)));
+        Event::TakenIn { kind } => {
             // Whoever lives there only fetched it in off the step, or off the rack.
             let how = if p.rover() { "brought" } else { "took in" };
-            (None, format!("{} {how} {}{from}", by("Somebody"), one(kind)))
+            (None, format!("{} {how} {}", by("Somebody"), one(kind)))
         }
         Event::Rode { from, metres } => (Some(Sign::Rover), format!("{they}rode {} with you, {}", far(metres), from_there(game, from))),
         Event::Visited { house: h } => (Some(Sign::House), format!("{they}called at {}", house(h))),

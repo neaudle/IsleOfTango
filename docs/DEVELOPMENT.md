@@ -282,8 +282,7 @@ before editing generated registrations.
   and look for anybody `Sprawled`, or who leant more than 0.1 or left it a long way from the door.
   A third number has it tell how each is going every so many seconds.
   Still to do: nobody puts one that is lying over back on its wheels, it is only taken home when nobody is by; Chompy cannot load
-  one, and a driver brings home no more than an armful; gifts too far to walk with are still left for
-  the rover on purpose; there is no motor to be heard; anybody fishing keeps to the marks in
+  one, and a driver brings home no more than an armful; there is no motor to be heard; anybody fishing keeps to the marks in
   walking distance. A bus, a ferry or somebody's own car would be another spec and another reason to go.
 - `people/brolly.rs` is umbrellas. There are fewer than there are houses (`TAGS`). One stands by a
   door, whoever comes out of there into the rain takes it, and it stays at whichever house they go
@@ -352,15 +351,11 @@ before editing generated registrations.
   `cargo test -p tango_core woodpiles::` and the `wood` example.
   Still to do: something for a guest to bring, and houses with no woodpile, whose fires cost nothing yet.
   The `shore` example lists beaches near a road where wood could wash in.
-- [`gifts.rs`](../crates/tango_core/src/gifts.rs) is what one household sends another. A house without fish or
-  wood for `HEARD` hours, having first seen to itself, is sent some by one with plenty. Somebody walks it round,
-  loads it on a rover parked outside and points the way (`Doing::Showing`, a stop on the map), or stands it by the
-  gate for whoever has wheels. While `Gifts::of(item)` is `Some`, only the house it names takes it in
-  (`Gifts::meant_for`). That house then owes one back. `gift_view.rs` draws the name on a wire. Name boards over the doors
-  are in `village/houses.rs`. To send another kind of thing, add it to `GOODS` and give it a `spare`, `lacks`, `welcomes`
-  and `take_out`, and a store that calls `gift_reached`. Check with `cargo test -p tango_core gifts::` and the `gifts` example.
-  Still to do: who is short is known by magic, not through `news`; nobody asks for anything, or turns it down;
-  only the rack is loaded, never the trailer; who likes whom makes no difference.
+- Nothing is sent from one house to another. A scheduler used to know every bare larder, load the rover
+  of whoever parked outside and mark its map, and keep count of who owed whom. It was taken out. What is
+  left at a door is still taken in there, whoever brought it (`supper.rs`, `woodpiles.rs`, `berries.rs`), and that is
+  how the rover helps. Still to do: somebody who is short, or has too much, telling the people they meet and a rover
+  they trust, face to face, as `news`. The driver can take it up or drive on, and puts in their own stops.
 - People walk round a rover or trailer that is standing in their way (`Resident::skirt` in `people/feet.rs`).
   `notice::parked` is what counts as standing. Whoever is unloading, pushing or boarding it is let through.
 - [`trailer.rs`](../crates/tango_core/src/trailer.rs) is a second chassis for the rover to put on
@@ -472,8 +467,7 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   Still to do: the shore by the landing has room for a boat.
 - `island/moor.rs` is Hagg End, the hamlet along the Lagoon Road there: its lots, lane, green, peat bank, people and what
   they own. Houses there are `Walls::Stone` under a `Roof::Turf`. Children keep to the green on their own
-  shore, visits and errands stop at the water, and a gift crosses only on a rover with floats that is
-  parked at the door. Check with `cargo test -p tango_core moor::`.
+  shore, and visits and errands stop at the water. Check with `cargo test -p tango_core moor::`.
 - [`peat.rs`](../crates/tango_core/src/peat.rs) is what they burn. Whoever runs low cuts a load at the bank, stands
   it out to dry and takes the driest one home. The water in a load is its mass (`wet`, `weighs`) and nothing
   else, so a sodden one is too heavy for Chompy at arm's length and will not burn. `woodpiles.rs` takes peat and

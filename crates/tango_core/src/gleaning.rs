@@ -82,8 +82,6 @@ impl Game {
             && it.pos.y > self.world.tide()
             && !self.on_trailer(i)
             && !self.on_rover(i)
-            // Somebody's name is on it.
-            && self.gifts.of(i).is_none()
     }
 
     /// Where this person would go for wood from `from`: to what they know

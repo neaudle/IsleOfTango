@@ -23,7 +23,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "wood" => wood(play, cmd),
         "fence" => fence(play, cmd),
         "fish" => fish(play, cmd),
-        "gift" => gift(play, cmd),
+        "outside" => outside(play, cmd),
         "berries" => berries(play, cmd),
         _ => return None,
     })
@@ -188,49 +188,17 @@ fn berries(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((format!("{name} is at the thicket at {:.0},{:.0}. Their door is at {:.0},{:.0}.", there.at.x, there.at.y, door.x, door.y), 0.5))
 }
 
-/// `gift NAME NAME [wood]` has the first of them send the other a fish, or a
-/// length of wood: on the rover if that is outside. `gift NAME` only parks the
-/// rover there, with whatever has been given it to take somewhere.
-fn gift(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::cargo::ItemKind;
-    let usage = "gift NAME NAME [wood], or gift NAME";
+/// `outside NAME` parks the rover in front of the house somebody lives in.
+fn outside(play: &mut Play, cmd: &Cmd) -> Reply {
     let game = &mut play.game;
-    let house = |name: &str| game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).and_then(|p| p.house).ok_or("nobody is called that");
-    let from = house(cmd.word(1).ok_or(usage)?)?;
-    let Some(name) = cmd.word(2) else {
-        let at = game.world.obstacles[from].centre.xz();
-        let plot = *game.world.plots.all.iter().find(|p| p.centre.distance(at) < 0.5).ok_or("that is no house")?;
-        let out = (plot.gate() - plot.centre).normalize_or_zero();
-        let spot = plot.gate() + out * 1.8;
-        let load = game.gifts.all.iter().map(|g| g.item).find(|&item| game.on_rover(item));
-        game.place_rover(spot, tango_core::people::heading_to(out.perp()));
-        if let Some(item) = load {
-            let (at, rot) = (tango_core::cargo::on_rack(&game.rover, game.items[item].half), game.rover.rot);
-            game.items[item].stand(at, rot);
-            // As if it had been driven here.
-            game.items[item].favour = f32::MAX;
-        }
-        return Ok((format!("Outside {}, {:.0},{:.0}.", plot.name, spot.x, spot.y), 1.0));
-    };
-    let to = house(name)?;
-    let wood = cmd.word(3) == Some("wood");
-    let mut kind = ItemKind::Fish;
-    if wood {
-        let pile = |house: usize| game.woodpiles.yards.iter().position(|y| y.house == house);
-        let (yard, theirs) = pile(from).zip(pile(to)).ok_or("one of them has no woodpile")?;
-        game.woodpiles.piles[yard].wood = 4.0;
-        // A full pile takes no more.
-        let left = &mut game.woodpiles.piles[theirs].wood;
-        *left = left.min(3.0);
-        kind = if game.woodpiles.yards[yard].peat { ItemKind::Peat } else { ItemKind::Driftwood };
-    } else {
-        let kitchen = game.supper.kitchens.iter().position(|k| k.house == from).ok_or("nobody eats there")?;
-        game.supper.larders[kitchen] = 9.0;
-    }
-    if !game.send_gift(from, to, kind) {
-        return Err("nobody is in to see to it".into());
-    }
-    Ok((format!("{} sends something to {}.", game.house_name(from), game.house_name(to)), 0.5))
+    let name = cmd.word(1).ok_or("outside NAME")?;
+    let house = game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).and_then(|p| p.house).ok_or("nobody is called that")?;
+    let at = game.world.obstacles[house].centre.xz();
+    let plot = *game.world.plots.all.iter().find(|p| p.centre.distance(at) < 0.5).ok_or("that is no house")?;
+    let out = (plot.gate() - plot.centre).normalize_or_zero();
+    let spot = plot.gate() + out * 1.8;
+    game.place_rover(spot, tango_core::people::heading_to(out.perp()));
+    Ok((format!("Outside {}, {:.0},{:.0}.", plot.name, spot.x, spot.y), 1.0))
 }
 
 /// `topple [DEGREES]` rolls the rover over to the right, onto its side unless told.

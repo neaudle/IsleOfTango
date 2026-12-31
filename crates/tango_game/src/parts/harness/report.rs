@@ -36,7 +36,6 @@ const SECTIONS: &[(&str, Section)] = &[
     ("gleaning", gleaning),
     ("peats", peats),
     ("supper", supper),
-    ("gifts", gifts),
     ("berries", berries),
     ("sky", sky),
     ("cinema", cinema),
@@ -322,21 +321,6 @@ fn berries(play: &Play) -> Value {
             json!({"item": b.item, "of": game.house_name(b.house), "kg": tango_core::berries::inside(it), "at": it.pos.to_array(), "carried": it.carried, "aboard": game.aboard(b.item)})
         }).collect::<Vec<_>>(),
         "spilt": game.berries.spilt.iter().map(|s| s.kg).sum::<f32>(),
-    })
-}
-
-fn gifts(play: &Play) -> Value {
-    let game = &play.game;
-    let sent = game.gifts.all.iter().map(|g| {
-        let it = &game.items[g.item];
-        json!({
-            "kind": it.kind.name(), "kg": it.mass, "from": game.house_name(g.from), "to": game.house_name(g.to), "by": game.people[g.who].name,
-            "leg": format!("{:?}", g.leg), "doing": format!("{:?}", game.people[g.who].doing), "at": it.pos.to_array(), "aboard": game.aboard(g.item),
-        })
-    });
-    json!({
-        "sent": sent.collect::<Vec<_>>(),
-        "owed": game.gifts.owed.iter().map(|d| json!([game.house_name(d.by), game.house_name(d.to)])).collect::<Vec<_>>(),
     })
 }
 

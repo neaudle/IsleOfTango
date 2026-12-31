@@ -240,7 +240,6 @@ impl Game {
         self.supper.errands.all.retain(|e| e.item != item);
         self.people[who].hand_over();
         self.taken_in(item, kitchens[k].house, crate::pasts::Hand::Person(who));
-        self.gift_reached(item);
         self.eaten(item);
     }
 
@@ -315,7 +314,7 @@ impl Game {
                 continue;
             }
             // Whoever's door it is at, before whoever caught it.
-            let nearest = (0..kitchens.len()).filter(|&k| self.gifts.meant_for(i, kitchens[k].house) && self.supper.larders[k] < kitchens[k].eats * ROOM).min_by(|&a, &b| kitchens[a].door.distance(at).total_cmp(&kitchens[b].door.distance(at)));
+            let nearest = (0..kitchens.len()).filter(|&k| self.supper.larders[k] < kitchens[k].eats * ROOM).min_by(|&a, &b| kitchens[a].door.distance(at).total_cmp(&kitchens[b].door.distance(at)));
             let brought = nearest.filter(|&k| kitchens[k].door.distance(at) < HERE);
             let theirs = landed.and_then(|c| c.house).and_then(|h| self.supper.of(h)).filter(|_| !aboard);
             let Some(k) = brought.or(theirs) else { continue };

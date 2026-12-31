@@ -94,9 +94,6 @@ pub struct Game<W = Arc<World>> {
     /// What there is to eat, and who is out fishing for more.
     #[serde(default)]
     pub supper: crate::supper::Supper,
-    /// What one household has sent another.
-    #[serde(default)]
-    pub gifts: crate::gifts::Gifts,
     /// What is ripe on the hills, and who is out with a basket.
     #[serde(default)]
     pub berries: crate::berries::Berries,
@@ -154,7 +151,6 @@ impl Game {
             gleaning: Default::default(),
             peats: Default::default(),
             supper: crate::supper::Supper::new(&world, &people),
-            gifts: Default::default(),
             berries: Default::default(),
             pasts: Default::default(),
             people,

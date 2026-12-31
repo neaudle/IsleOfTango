@@ -117,7 +117,7 @@ fn a_bare_thicket_sends_them_on_to_another() {
 }
 
 #[test]
-fn berries_brought_to_a_door_are_taken_in_and_owed_for() {
+fn berries_brought_to_a_door_are_taken_in() {
     let mut game = content();
     let b = game.berries.baskets[0];
     let without = |h: usize| game.berries.baskets.iter().all(|o| o.house != h);
@@ -131,7 +131,6 @@ fn berries_brought_to_a_door_are_taken_in_and_owed_for() {
     it.stand(Vec3::new(at.x, high + it.half.y, at.y), Quat::IDENTITY);
     until(&mut game, 120.0, "taken in", |g| g.items[b.item].pos == STOWED);
     assert!(larder(&game, other) > had + 2.0);
-    assert!(game.gifts.owed.iter().any(|d| d.by == other && d.to == b.house), "nobody owes anybody");
 }
 
 /// Six seconds of driving with a heaped basket on the rack: what is left in it, and what is on the ground.

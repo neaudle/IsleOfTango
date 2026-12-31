@@ -213,7 +213,7 @@ impl Game {
             }
             let put = |y: &Yard| if it.carried { it.pos.distance(y.onto.at) < 0.05 } else { it.vel.length() < 0.3 && y.topped(&self.world, it) };
             let Some(k) = yards.iter().position(put) else { continue };
-            if self.woodpiles.piles[k].wood > FULL - 0.5 || self.aboard(i) || !self.gifts.meant_for(i, yards[k].house) {
+            if self.woodpiles.piles[k].wood > FULL - 0.5 || self.aboard(i) {
                 continue;
             }
             let by = match self.woodpiles.errands.all.iter().find(|e| e.item == i) {
@@ -223,7 +223,6 @@ impl Game {
             };
             self.good_turn(i);
             self.taken_in(i, yards[k].house, by);
-            self.gift_reached(i);
             self.woodpiles.piles[k].wood = (self.woodpiles.piles[k].wood + 1.0).min(FULL);
             self.woodpiles.errands.all.retain(|e| e.item != i);
             self.cast_adrift(i);
@@ -245,7 +244,7 @@ impl Game {
                 }
                 let at = it.pos.xz();
                 let near = |y: &Yard| y.off(at);
-                let Some((k, yard)) = yards.iter().enumerate().filter(|(_, y)| self.gifts.meant_for(i, y.house)).min_by(|a, b| near(a.1).total_cmp(&near(b.1))) else { continue };
+                let Some((k, yard)) = yards.iter().enumerate().min_by(|a, b| near(a.1).total_cmp(&near(b.1))) else { continue };
                 let coming = errands.all.iter().filter(|e| e.to == yard.onto).count() as f32;
                 if near(yard) > HERE || self.woodpiles.piles[k].wood + coming > FULL - 0.5 {
                     continue;

@@ -48,8 +48,6 @@ be bare at once, and everybody be home soon after midnight. Run it after changin
 `berries HOURS FROM` prints who goes picking where and what they bring home. In dry weather up to four households are out
 at once, for two to four hours. In rain they shelter and may come home with nothing. `berries drive` takes a full basket down four roads
 at different speeds: at a crawl nearly all of it should get there, and flat out a good part should not.
-`gifts DAYS` prints what each household sends another, how, and when it gets there. Five to ten a day is usual, and the few
-left by a gate go nowhere without a rover. Many more, or no bare larders at all, and nobody needs anything.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
 surface, and finds the steepest slope it climbs there. Run it before and after touching
 the rover. `feel bends` is how soon the nose comes round, how wide it runs, how fast it swaps
@@ -222,10 +220,7 @@ commands below are shown in individual code spans.
   that much in it (3.6 is heaped). It refuses anybody who has something else on. Park within 12 m before it is full and they put it on the rack.
   `berries here KG` puts a basket on the rack. After that, `keys W 1.8 W D 0.7` leaves a trail of them, and `at` somebody's gate has it taken in
   if the basket is put on again there. The `berries` report lists the trips, the baskets, the nearest thicket and how much has been spilt.
-- `gift NAME` parks the rover outside somebody's house, with any gift it was given still on the rack. `gift NAME NAME [wood]` then
-  has the first household send the second a fish, or wood. So `cam chase`, `gift Toma`, `gift Toma Sorrel`, a few
-  seconds, and `gift Sorrel` is a whole delivery. From Hagg End `wood` is peat: `fit floats`, `gift Tormod`,
-  `gift Tormod Orla wood`, `gift Orla`. The `gifts` report lists what is on its way and who owes whom.
+- `outside NAME` parks the rover in front of the house somebody lives in. `fish here 2` after it is a delivery.
 - `leap [METRES]` lines the rover up that far (9 to 55) back from the lip of the heap by the Jetty. `leap 13`,
   `stroll Eskil -9` and then `keys W 3.5` is one that somebody sees and measures. Further back needs steering to stay on it. The
   `leaps` report has the last one, the stakes, who is measuring and who has come to watch.
