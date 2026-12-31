@@ -349,7 +349,7 @@ pub(super) fn carry_along(p: &Resident, items: &mut [Item], dt: f32) {
     };
     let ease = 1.0 - (-18.0 * dt).exp();
     it.pos = (it.pos + vel * dt).lerp(to, ease);
-    it.rot = it.rot.slerp(carry::held(p.heading, it), ease);
+    it.rot = it.rot.slerp(load::hugged(p.heading, it), ease);
 }
 
 /// How fast somebody's seat is going, what they feel of its changes, and how

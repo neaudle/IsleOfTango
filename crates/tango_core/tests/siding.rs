@@ -127,6 +127,38 @@ fn whoever_lives_there_hears_it_and_puts_it_back() {
 }
 
 #[test]
+fn a_board_goes_from_the_grass_to_the_wall_without_a_jump() {
+    const DT: f32 = 1.0 / 60.0;
+    let mut game = morning();
+    let k = targets(&game)[0];
+    let i = game.board_off(k, Vec3::ZERO).unwrap();
+    game.place_rover(tango_core::island::START, 0.0);
+    let (mut carried, mut nailed) = (0, 0);
+    for _ in 0..(300.0 / DT) as usize {
+        let (was, turned) = (game.items[i].pos, game.items[i].rot);
+        game.tick(&Controls::default(), DT);
+        let Some(p) = game.people.iter().find(|p| p.carrying == Some(i)) else {
+            if nailed > 0 {
+                break;
+            }
+            continue;
+        };
+        let it = &game.items[i];
+        let (went, spun) = (it.pos.distance(was), it.rot.angle_between(turned));
+        assert!(went < 0.12 && spun < 0.35, "{:?}: {went} m and {spun} rad in a frame", p.doing);
+        carried += 1;
+        if p.nailing().is_some() {
+            nailed += 1;
+            let nail = p.reach.unwrap();
+            assert!(nail.distance(it.pos) < it.half.length(), "a nail {} m from the middle of it", nail.distance(it.pos));
+        }
+    }
+    assert!(nailed > 100 && carried > nailed, "{carried} frames with it, {nailed} of them nailing");
+    wait(&mut game, 1.0);
+    assert_eq!(off(&game), 0);
+}
+
+#[test]
 fn a_board_brought_on_the_rover_goes_up_and_makes_up_for_it() {
     let mut game = morning();
     let k = targets(&game)[0];

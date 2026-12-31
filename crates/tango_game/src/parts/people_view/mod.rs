@@ -14,6 +14,7 @@ mod figures;
 mod fur;
 mod gait;
 mod glee;
+mod load;
 mod loose;
 mod momentum;
 
@@ -23,6 +24,7 @@ use bevy::prelude::*;
 use bodies::{PALM, Rest, tail_clear};
 use figures::{Figure, ROUGH, Sitter};
 use gait::{Gait, vault};
+use load::{Heft, Load};
 pub use loose::Bob;
 use momentum::{FLOURISH, GRASP, Momentum};
 use std::f32::consts::{PI, TAU};
@@ -76,6 +78,8 @@ pub enum Bone {
     Hem(usize),
     /// The same of the long fur round the neck.
     Ruff(usize),
+    /// In the right hand while there is something to nail up (see `load`).
+    Hammer,
 }
 
 /// How big the head is drawn for the body: a child's is most of them.
@@ -87,7 +91,7 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<Made>()
         .add_systems(Startup, arrive)
         .add_systems(Update, (arrive, sync).chain().in_set(crate::Stage::Show))
-        .add_systems(Update, figures::tend.in_set(crate::Stage::Surroundings));
+        .add_systems(Update, (figures::tend, load::hammers).in_set(crate::Stage::Surroundings));
 }
 
 /// How many people there are figures of, and what those have in common.
@@ -527,7 +531,7 @@ fn picking(p: &Resident, t: f32) -> (f32, Picked) {
 
 /// Where every bone is, in the figure's own space: feet at the origin,
 /// facing -z.
-fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &mut Momentum, dt: f32, out: &mut Vec<(Bone, Transform)>) {
+fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentum, dt: f32, out: &mut Vec<(Bone, Transform)>) {
     if let Some(body) = p.body.or_else(|| p.sat(t)) {
         gait.let_go();
         return thrown(p, &body, t, head, out);
@@ -545,7 +549,8 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let act_out = glee.as_ref().map(|g| g.stance);
     let hop = if let (Doing::Cheering(at), None) = (p.doing, &glee) { hop((at - p.slow_to_believe()).max(0.0), h) * (1.0 - walk) } else { 0.0 };
     let up = hop.max(0.0) * 0.17 * h;
-    let c = now.crouch;
+    let heft = Heft::new(p, load.as_ref(), now.crouch);
+    let c = heft.legs;
     // Stopped for a word, the work waits.
     let busy = p.talk.is_none_or(|t| t.passing());
     let act = p.act().filter(|_| busy);
@@ -584,13 +589,13 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let tall = if braced { 0.0 } else { (1.0 - c) * (0.036 + (0.008 - 0.006 * own.sway) * walk) * (1.0 - run) };
     let pelvis = Vec3::new(
         (0.032 * onto + 0.2 * tilt.x) * h,
-        h * (0.5 + tall - 0.21 * c + bob - 0.1 * tilt.length() - 0.1 * gait.slope(0.0).length()) + up + 0.085 * h * hop.min(0.0) - act_out.map_or(0.0, |g| g.drop * h),
+        h * (0.5 + tall - 0.21 * c + bob - 0.1 * tilt.length() - 0.1 * gait.slope(0.0).length() - 0.035 * heft.gather) + up + 0.085 * h * hop.min(0.0) - act_out.map_or(0.0, |g| g.drop * h),
         // Pulling up, their feet get there before the rest of them.
         (0.05 * c - 0.2 * tilt.y.min(0.0)) * h,
     );
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.03 + own.stoop * (1.0 - run) + heave + 0.9 * c + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + if act == Some(Act::Pick) { 0.4 } else { 0.0 } + laugh.lean - 0.24 * drawn + 0.2 * yawn.slump * big_yawn + 0.012 * yawn.shiver - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0)) + act_out.map_or(0.0, |g| g.lean + 0.012 * g.shake * (t * 58.0).sin())
+    let lean = 0.03 + own.stoop * (1.0 - run) + heave + 0.9 * heft.back + 0.1 * heft.gather - heft.away + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + if act == Some(Act::Pick) { 0.4 } else { 0.0 } + laugh.lean - 0.24 * drawn + 0.2 * yawn.slump * big_yawn + 0.012 * yawn.shiver - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0)) + act_out.map_or(0.0, |g| g.lean + 0.012 * g.shake * (t * 58.0).sin())
         // Their weight against the fish's.
         - p.rod.filter(|_| p.doing == Doing::Hooked).map_or(0.0, |r| 0.34 * r.bend);
     // Shoulders against the hips, and round first into a turn.
@@ -601,7 +606,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let pelvis = gait.hips.to(pelvis, 0.035 * h, FLOURISH, dt);
     let bend = gait.bend.to(Vec3::new(lean, cock, 0.0), 0.12, (15.0, 0.55), dt);
     let (lean, cock) = (bend.x, bend.y);
-    let torso = Quat::from_rotation_y(twist) * Quat::from_rotation_z(-1.2 * tilt.x - 0.07 * onto) * Quat::from_rotation_x(-lean);
+    let torso = Quat::from_rotation_y(twist) * Quat::from_rotation_z(-1.2 * tilt.x - 0.07 * onto + heft.aside) * Quat::from_rotation_x(-lean);
     let hips = Quat::from_rotation_z(0.11 * onto - 0.7 * tilt.x) * Quat::from_rotation_y(-0.6 * twist * run) * Quat::from_rotation_x(-lean * 0.35);
     // Drawn out on the way up and squashed on the way down.
     let stretch = 1.0 + 0.07 * hop + 0.045 * drawn - 0.03 * yawn.slump * big_yawn;
@@ -689,6 +694,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let wrestling = matches!(p.doing, Doing::Wrestling(_));
     // The right one has the rod, and the left helps when it is free.
     let rod = p.holds_rod(&now).filter(|hold| !hold.slung);
+    // Pointing and waving are for whichever has nothing in it.
+    let one_handed = load.is_some_and(|load| load.one_handed(h));
+    let pointing = if p.points().is_none() { 0 } else if one_handed { -1 } else { 1 };
 
     for (n, s) in [-1i8, 1].into_iter().enumerate() {
         let sf = s as f32;
@@ -711,6 +719,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
         let inwards = Vec3::X * -sf;
         let mut grip = Grip::new(inwards, if arms_back(p) { 0.5 - 0.5 * run } else { 0.85 + 0.35 * run });
         let mut manner = FLOURISH;
+        let mut tool = None;
         let want = if let (Some(held), true) = (brolly, s < 0 || wrestling) {
             pole = Vec3::new(sf * 0.7, -0.9, 0.2);
             grip = Grip::new(Vec3::new(inwards.x, 0.0, -0.4), 1.25);
@@ -744,10 +753,18 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             pole = Vec3::new(sf, -0.2, 0.4);
             grip = Grip::flat(Vec3::NEG_Y, Vec3::new(-sf * 0.25, -0.25, -1.0));
             Vec3::new(sf * 0.1 * h * k, 0.27 * h, -0.13 * h)
-        } else if let (Some((at, half)), false) = (carried, s > 0 && p.points().is_some()) {
-            grip.curl = 0.6;
+        } else if let (Some(load), Some(so_far), Some(nail)) = (load, p.nailing(), p.reach) {
+            pole = Vec3::new(sf, -0.4, 0.4);
             manner = GRASP;
-            at + Vec3::new(sf * (half + 0.02), 0.0, 0.0)
+            let (at, how, hammer) = load.nailing(s, h, shoulder, local(nail), so_far);
+            grip = how;
+            tool = hammer.map(|t| Transform { translation: t.translation - at, scale: Vec3::splat(h), ..t });
+            at
+        } else if let Some((at, how)) = load.filter(|_| s != pointing).and_then(|load| load.hand(sf, h)) {
+            pole = Vec3::new(sf * 0.9, -0.5, 0.6);
+            grip = how;
+            manner = GRASP;
+            at
         } else if let (Some(at), Some(Act::Paint), true) = (p.reach, p.act(), s > 0) {
             grip.curl = 1.1;
             manner = GRASP;
@@ -756,7 +773,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             grip.curl = 0.35;
             manner = GRASP;
             local(at) + Vec3::new(sf * 0.1, 0.02, 0.0)
-        } else if p.wave > 0.0 && (s > 0) != rod.is_some() {
+        } else if p.wave > 0.0 && (s > 0) != (rod.is_some() || one_handed) {
             // With whichever is free.
             let (sweep, open) = wave(p.wave, p.young);
             let side = Vec3::new(sf, 1.0, 1.0);
@@ -786,11 +803,11 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             grip = Grip::new(Vec3::new(-0.35, 0.0, 1.0), 1.5);
             manner = GRASP;
             shoulder + Vec3::new(-0.03, 0.0, -0.2 - 0.06 * rap) * h
-        } else if let (Some(at), true) = (p.points(), s > 0) {
+        } else if let (Some(at), true) = (p.points(), s == pointing) {
             // Over there, it was.
             let mut way = (to_local * (at - now.pos)).with_y(0.0).normalize_or(Vec3::NEG_Z);
             way.z = way.z.min(0.25);
-            pole = Vec3::new(0.6, -0.9, 0.3);
+            pole = Vec3::new(sf * 0.6, -0.9, 0.3);
             grip = Grip::new(Vec3::NEG_Y, 0.15);
             shoulder + (way * 0.27 + Vec3::Y * 0.03) * h
         } else if yawn.reach > 0.0 && !polite {
@@ -849,6 +866,10 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
         };
         // From wherever it was before this came up.
         let want = shoulder + gait.hands[n].to(want - shoulder, 0.045 * h, manner, dt);
+        if s > 0 && p.nailing().is_some() {
+            let gone = Transform::from_scale(Vec3::ZERO);
+            out.push((Bone::Hammer, tool.map_or(gone, |t: Transform| t.with_translation(want + t.translation))));
+        }
         arm(&rest, h, torso, shoulder, want, pole, grip, s, out);
     }
 
@@ -950,7 +971,9 @@ pub fn sync(
         let ease = if frozen { 1.0 } else { 1.0 - (-9.0 * dt).exp() };
         puppet.want = want;
         puppet.head = puppet.head.lerp(want, ease);
-        let carried = p.carrying.and_then(|i| play.game.items.get(i)).map(|it| (to_local * (it.pos - now.pos), it.half.x));
+        // What they have, or are down there taking hold of.
+        let after = p.carrying.or_else(|| p.after().filter(|_| matches!(p.doing, Doing::Lifting(_))));
+        let load = after.and_then(|i| play.game.items.get(i)).map(|it| Load::new(it, now.pos, to_local, p.carrying.is_some()));
         scratch.clear();
         let puppet = &mut *puppet;
         // Out of doors the ground they stand on is rarely level.
@@ -970,7 +993,7 @@ pub fn sync(
         let (weather, clock) = (&play.game.weather, play.game.clock);
         let blows = weather.wind(clock) * (0.5 + 0.8 * weather.gust(clock, now.pos.xz()));
         gait.wind = Vec3::new(blows.x, 0.0, blows.y);
-        pose(p, puppet.clock,puppet.head, carried, gait, lived, &mut scratch);
+        pose(p, puppet.clock, puppet.head, load, gait, lived, &mut scratch);
         settle_ends(p, gait, Quat::from_rotation_y(-now.heading), lived, &mut scratch);
         let loose = p.body.is_some() || p.sat(0.0).is_some();
         if puppet.loose != loose {

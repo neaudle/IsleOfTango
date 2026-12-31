@@ -193,7 +193,8 @@ before editing generated registrations.
   `tango_game/src/parts/people_view/mod.rs`. `cargo test -p tango_core neighbours::` follows an evening.
 - `people.rs` holds who residents are and `step`, which only decides what
   gets a turn with somebody. Each thing they can be doing has a file in
-  `people/`: `carry.rs` chores, `help.rs` hands on the rover,
+  `people/`: `carry.rs` chores, `load.rs` how what they carry goes along
+  (a new `ItemKind` needs a `Hold`, and `people_view/load.rs` finds the hands a grip on it), `help.rs` hands on the rover,
   `answers.rs` gestures, `notice.rs` what they know about and get
   out of the way of, `balance.rs` staying upright, `feet.rs`
   and `way.rs` walking. For a new activity add `Doing` variants, a file with a `step`

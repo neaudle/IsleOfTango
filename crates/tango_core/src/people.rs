@@ -30,6 +30,7 @@ pub mod glee;
 mod help;
 pub mod kickabout;
 pub mod lift;
+mod load;
 pub mod news;
 mod notice;
 mod pace;
@@ -45,6 +46,7 @@ use way::path;
 pub(crate) use balance::undercarriage;
 pub use build::{Build, Cut, Extra, Features, Hair, Kind, Marking};
 pub use carry::{Chore, Put};
+pub use load::{BLOWS, GROUP, HOOP, Hold, READY};
 pub use company::Talk;
 pub use help::{BOGGED, PUSH, PUSH_RANGE};
 pub use pace::Bearing;
@@ -431,7 +433,7 @@ impl Resident {
         company::face(self)
     }
 
-    /// Where a thing rides when they carry it: in both hands, at the chest.
+    /// Where a thing is that they have in both arms, at the chest.
     pub fn hands(&self) -> Vec3 {
         self.pos + Vec3::Y * (self.build.height * 0.55) + self.forward() * (0.17 * self.build.height)
     }
@@ -728,11 +730,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         }
         p.crouch += (crouch - p.crouch).clamp(-1.6 * dt, 1.6 * dt);
         if let (Doing::Carrying, Some(item)) = (p.doing, p.carrying) {
-            let it = &mut a.items[item];
-            // Led by as much as the easing leaves it behind, or walking they are inside it.
-            let hands = p.hands() + p.forward() * p.speed / 10.0;
-            it.pos = it.pos.lerp(hands, 1.0 - (-10.0 * dt).exp());
-            it.rot = it.rot.slerp(carry::held(p.heading, it), 1.0 - (-10.0 * dt).exp());
+            load::along(p, &mut a.items[item], dt);
         }
         // Inside a ring of stones there is nothing to get out of the way of.
         if help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) || p.act() == Some(Act::Soak) && p.crouch > 0.5 {

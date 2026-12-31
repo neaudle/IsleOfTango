@@ -6,7 +6,6 @@
 //! rack, off a shelf or out of a claw, and putting it where it goes.
 
 use super::*;
-use crate::cargo::ItemKind;
 
 /// Where a chore puts a thing: set down on a shelf, standing at `stand` to
 /// do it, and left lying like `lie`.
@@ -32,16 +31,6 @@ pub struct Chore {
 /// How far off they have eyes for what they are after, m.
 const SIGHT: f32 = 20.0;
 
-/// How a thing lies in somebody's arms: a long one across them.
-pub(super) fn held(heading: f32, it: &Item) -> Quat {
-    if it.kind == ItemKind::Fish {
-        // Back up against their chest, and its side to whoever comes the other way.
-        return Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2 - heading) * Quat::from_rotation_z(1.05);
-    }
-    let across = if it.half.z > crate::cargo::LONG { std::f32::consts::FRAC_PI_2 } else { 0.0 };
-    Quat::from_rotation_y(across - heading)
-}
-
 /// On the rover, or in its claw.
 fn riding(item: usize, a: &Around) -> bool {
     let it = &a.items[item];
@@ -65,6 +54,14 @@ pub(super) fn in_reach(me: usize, a: &Around) -> Option<Chore> {
 }
 
 impl Resident {
+    /// How long they have been nailing something up, and how long they have to go, s.
+    pub fn nailing(&self) -> Option<(f32, f32)> {
+        match (self.doing, self.job) {
+            (Doing::Setting(t), Some(job)) if job.to.fix > 0.0 && t > DOWN && self.reach.is_some() => Some((t - DOWN, DOWN + STEADY + job.to.fix - t)),
+            _ => None,
+        }
+    }
+
     /// What they had in their hands is indoors, and so nearly are they.
     pub(crate) fn hand_over(&mut self) {
         (self.carrying, self.job) = (None, None);
@@ -191,6 +188,11 @@ fn lift(p: &mut Resident, a: &mut Around, t: f32, dt: f32) -> f32 {
 }
 
 fn take(p: &mut Resident, a: &Around, dt: f32) {
+    // Up with it first, and then off.
+    if p.crouch > 0.25 {
+        p.speed = 0.0;
+        return;
+    }
     // Where to stand, and what to face, to set it down.
     let Some(Chore { to: Put { at, stand, .. }, .. }) = p.job else {
         p.doing = Doing::Walking;
@@ -209,6 +211,11 @@ fn take(p: &mut Resident, a: &Around, dt: f32) {
     }
 }
 
+/// How long a thing takes from their hands to where it goes, s. The nails come after.
+const DOWN: f32 = 0.8;
+/// They keep a hand on it this much longer, s.
+const STEADY: f32 = 0.2;
+
 fn set_down(p: &mut Resident, a: &mut Around, t: f32, dt: f32) -> f32 {
     let Some(item) = p.carrying else {
         p.doing = Doing::Walking;
@@ -223,25 +230,20 @@ fn set_down(p: &mut Resident, a: &mut Around, t: f32, dt: f32) -> f32 {
     let crouch = p.stoop(bench.y);
     p.doing = Doing::Setting(t + dt);
     let it = &mut a.items[item];
-    let k = (t / 0.8).clamp(0.0, 1.0);
-    it.pos = p.hands().lerp(bench, k);
-    it.rot = held(p.heading, it).slerp(lie, k);
-    if fix > 0.0 {
-        // Hands to the near end of it, and going at the nails.
-        let long = it.rot * Vec3::Z * it.half.z;
-        let end = it.pos + if long.dot(p.pos - it.pos) > 0.0 { long } else { -long };
-        let knock = if t > 0.9 { 0.05 * (t * 15.0).sin() } else { 0.0 };
-        p.gaze = Some(end);
-        // From underneath, or from the front of one that stands on its edge.
-        let face = it.rot * Vec3::Y;
-        let near = if face.y.abs() > 0.5 {
-            -Vec3::Y * (0.05 + knock)
-        } else {
-            face * face.dot(p.pos - it.pos).signum() * (0.17 + knock)
-        };
-        p.reach = Some(end + near);
+    // From wherever they have it, off slowly and down gently.
+    let gone = |t: f32| {
+        let k = (t / DOWN).clamp(0.0, 1.0);
+        k * k * (3.0 - 2.0 * k)
+    };
+    let k = if t + dt >= DOWN { 1.0 } else { (gone(t + dt) - gone(t)) / (1.0 - gone(t)) };
+    it.pos = it.pos.lerp(bench, k);
+    it.rot = it.rot.slerp(load::nearest(it, lie), k);
+    (it.vel, it.ang) = (Vec3::ZERO, Vec3::ZERO);
+    if fix > 0.0 && t > DOWN {
+        let at = load::nail(p, it, t - DOWN);
+        (p.gaze, p.reach) = (Some(at), Some(at));
     }
-    if t > 1.0 + fix {
+    if t > DOWN + STEADY + fix {
         it.pos = bench;
         it.rot = lie;
         p.carrying = None;

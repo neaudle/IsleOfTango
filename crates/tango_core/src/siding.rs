@@ -42,7 +42,7 @@ const ALONG: f32 = 1.34;
 const UPRIGHT: f32 = 0.34;
 /// How far off the wall somebody stands to nail one up, m. Bent double, their
 /// shoulders are half a metre ahead of their feet.
-const STAND: f32 = 1.05;
+const STAND: f32 = 0.95;
 /// How far the ground they stand on may be from the floor, below and above, m.
 const FOOTING: Range<f32> = -0.85..0.25;
 

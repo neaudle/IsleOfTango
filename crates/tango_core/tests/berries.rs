@@ -106,6 +106,28 @@ fn a_basket_goes_out_empty_and_comes_home_full() {
 }
 
 #[test]
+fn a_basket_swings_from_the_hand_as_they_walk() {
+    const DT: f32 = 1.0 / 60.0;
+    let mut game = content();
+    let (who, basket, k) = picker(&game);
+    game.go_picking(who, basket, k);
+    let (mut most, mut frames) = (0.0f32, 0);
+    for _ in 0..(20.0 / DT) as usize {
+        game.tick(&Controls::default(), DT);
+        let (p, it) = (&game.people[who], &game.items[basket]);
+        if p.carrying == Some(basket) && p.speed > 0.8 {
+            let up = it.rot * Vec3::Y;
+            let off = (it.pos + up * tango_core::people::HOOP).xz().distance(p.at());
+            assert!(off < 0.4 * p.build.height, "the hoop is {off} m from them");
+            most = most.max(up.angle_between(Vec3::Y));
+            frames += 1;
+        }
+    }
+    assert!(frames > 300, "only {frames} frames of walking");
+    assert!(most > 0.05 && most < 0.5, "it swung {most} at the most");
+}
+
+#[test]
 fn a_bare_thicket_sends_them_on_to_another() {
     let mut game = content();
     // One with another a short way off.
