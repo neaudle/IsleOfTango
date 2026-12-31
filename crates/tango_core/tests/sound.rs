@@ -75,6 +75,7 @@ fn it_is_a_long_slope_with_a_cliff_at_the_top() {
     let high = |p: Vec2| world.height(p.x, p.y);
     let [low, top, gap, sand] = [sound::LANDING, sound::BRINK, sound::SLAP, sound::OCEAN_SIDE].map(|name| high(place(name)));
     assert!(low < 20.0 && top > 150.0 && gap < top * 0.6 && sand < 12.0, "{low} {top} {gap} {sand}");
-    let (edge, foot) = (high(Vec2::new(3100.0, 4715.0)), high(Vec2::new(3100.0, 4960.0)));
+    // Under the Brink, where none of it has come down (`tumble`).
+    let (edge, foot) = (high(Vec2::new(3500.0, 4580.0)), high(Vec2::new(3660.0, 4620.0)));
     assert!(edge > 140.0 && foot < 6.0, "{edge} {foot}");
 }

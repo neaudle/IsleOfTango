@@ -27,6 +27,7 @@ pub mod paving;
 pub mod plots;
 pub mod river;
 mod slab;
+pub mod slump;
 mod tint;
 
 pub use landform::{Bump, Cleft, Crater, Hillside, Lake, Vale};
@@ -430,6 +431,7 @@ pub struct Layout {
     pub slabs: Vec<Slab>,
     pub vales: Vec<Vale>,
     pub clefts: Vec<Cleft>,
+    pub slumps: Vec<slump::Slump>,
     pub lakes: Vec<Lake>,
     /// What came down over all that since.
     pub flows: Vec<Flow>,

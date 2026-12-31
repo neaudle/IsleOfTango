@@ -46,7 +46,7 @@ const SHORE_BEND: (f32, f32) = (2984.0, 4464.0);
 const LAND: (f32, f32) = (2944.0, 3604.0);
 const TOP: (f32, f32) = (3474.0, 4568.0);
 const GAP: (f32, f32) = (2272.0, 4640.0);
-const SAND: (f32, f32) = (2300.0, 4880.0);
+pub(super) const SAND: (f32, f32) = (2300.0, 4880.0);
 const WEST: (f32, f32) = (1642.0, 4220.0);
 /// Where the Rise Road comes back down to the lagoon.
 const FOOT: (f32, f32) = (2560.0, 3806.0);

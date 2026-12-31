@@ -17,6 +17,7 @@
 //! Above Loft Row there is a hot spring, and a bath for it to run to (`simmer`).
 //! On the beach by the Jetty somebody keeps a boat (`slip`).
 //! Over the sound to the south is the other island (`sound`), and the few houses on it (`moor`).
+//! Part of the cliffs on the ocean side of that has come down (`tumble`).
 
 mod brambles;
 mod gannet;
@@ -36,6 +37,7 @@ pub mod slip;
 pub mod sound;
 pub mod spill;
 mod stock;
+pub mod tumble;
 mod west;
 mod whaleback;
 pub(crate) use brambles::brambles;
@@ -149,6 +151,7 @@ pub fn layout() -> Layout {
         .chain(hush::lakes())
         .collect(),
         clefts: Vec::new(),
+        slumps: Vec::new(),
         flows: Vec::new(),
         cinders: Vec::new(),
         river: spill::river(),
@@ -163,6 +166,7 @@ pub fn layout() -> Layout {
     latch::connect(&mut layout);
     sound::connect(&mut layout);
     gannet::connect(&mut layout);
+    tumble::connect(&mut layout);
     layout
 }
 
@@ -541,6 +545,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(lee::SEATS)
     .chain(latch::SEATS)
     .chain(sound::SEATS)
+    .chain(tumble::SEATS)
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -643,6 +648,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2556.0, 3812.0, &[sound::BRINK, sound::SLAP, sound::LANDING]),
         (2236.0, 3890.0, &[sound::SLAP, sound::OCEAN_SIDE, sound::GANNET_END, sound::LANDING]),
         (1648.0, 4220.0, &[gannet::ROOST, sound::LANDING]),
+        // Where the Slap Track comes out on the sand.
+        (2308.0, 4870.0, &[tumble::LAP, sound::SLAP]),
     ];
     let mut signs = Vec::new();
     let mut posts = Vec::new();

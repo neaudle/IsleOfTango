@@ -267,6 +267,7 @@ pub(super) fn raise(layout: &Layout, seed: u32) -> Vec<f32> {
                     *h = layout.vales.iter().fold(*h, |h, v| v.shape(p, h, seed));
                     *h = layout.clefts.iter().fold(*h, |h, c| c.shape(p, h, seed));
                     *h = layout.slabs.iter().fold(*h, |h, s| s.shape(p, h, seed));
+                    *h = layout.slumps.iter().fold(*h, |h, s| s.shape(p, h, seed));
                     *h = layout.lakes.iter().fold(*h, |h, l| l.shape(p, h, seed));
                 }
             });
@@ -356,6 +357,9 @@ fn soft(layout: &Layout) -> Vec<f32> {
         for p in super::course(&line, 24.0) {
             keep(p, 40.0, 110.0);
         }
+    }
+    for p in layout.slumps.iter().flat_map(|s| s.young()) {
+        keep(p.into(), 70.0, 130.0);
     }
     // Nor may it cut a way out for the water in a lake.
     for lake in &layout.lakes {

@@ -507,6 +507,10 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   road joins the two, so `World::route` between them is only the far end: check for that before sending
   anybody (`moor::same_shore`). Check with `cargo test -p tango_core sound::` and the `paddle` example.
   Still to do: the shore by the landing has room for a boat.
+- `island/tumble.rs` is the landslip on that island's ocean side, and `world/slump.rs` the shape of one: a wall, a
+  `shore`, `blocks` that slid down and lean back at the cliff, and a `ledge` left up the wall. What stands on it (the
+  towers) are lava `Flow`s. The rain would wash a ledge away, so `Slump::young` keeps it off. A few metres of height on
+  one point of `CLIMB` decide whether road tyres get up the Gangway: check with `cargo test -p tango_core tumble::`.
 - `island/moor.rs` is Hagg End, the hamlet along the Lagoon Road there: its lots, lane, green, people and what
   they own. Houses there are `Walls::Stone` under a `Roof::Turf`. Children keep to the green on their own
   shore, and visits and errands stop at the water. Check with `cargo test -p tango_core moor::`.

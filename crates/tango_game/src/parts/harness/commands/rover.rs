@@ -8,6 +8,7 @@ use super::{Cmd, Reply};
 use crate::Play;
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::weather::Sky;
+use tango_core::world::{WORLD_D, WORLD_W};
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
@@ -54,7 +55,7 @@ fn call(play: &mut Play, cmd: &Cmd) -> Reply {
 /// `at X Z [HEADING]` stands the rover there.
 fn at(play: &mut Play, cmd: &Cmd) -> Reply {
     let spot = Vec2::new(cmd.number(1).ok_or("at X Z [HEADING]")?, cmd.number(2).ok_or("at X Z [HEADING]")?);
-    if !(spot.is_finite() && spot.min_element() > 0.0 && spot.max_element() < 5000.0) {
+    if !(spot.is_finite() && spot.min_element() > 0.0 && spot.x < WORLD_W && spot.y < WORLD_D) {
         return Err("that is off the map".into());
     }
     let heading = cmd.number(3).map_or(play.game.rover.heading(), f32::to_radians);
