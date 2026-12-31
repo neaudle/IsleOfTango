@@ -7,7 +7,7 @@
 use crate::binds::Binds;
 use crate::slots::{Island, Slot};
 use crate::{arg_after, save};
-use std::io::{BufReader, ErrorKind};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::SystemTime;
@@ -24,13 +24,12 @@ const PASSING: [&str; 4] = ["--save", "--from", "--at", "--minute"];
 #[derive(Clone, Debug)]
 pub struct Shelf(PathBuf);
 
-/// An island on the shelf, by what its first lines say.
+/// An island on the shelf and the time it can resume.
 #[derive(Clone, Debug)]
 pub struct Kept {
     pub name: String,
     /// Island time when it was put down. None if this build cannot open it.
     pub clock: Option<f64>,
-    when: SystemTime,
 }
 
 /// What to do once this island has been put away.
@@ -112,7 +111,7 @@ impl Shelf {
     }
 
     /// Everything on the shelf, the last played first.
-    pub fn kept(&self) -> Vec<Kept> {
+    fn inventory(&self) -> Vec<(String, SystemTime)> {
         let Ok(files) = std::fs::read_dir(&self.0) else { return Vec::new() };
         // Both checkpoints belong to the same island and share its lock.
         let paths: std::collections::BTreeSet<_> = files.flatten().filter_map(|entry| {
@@ -122,9 +121,24 @@ impl Shelf {
             }
             (path.extension()? == "save").then_some(path)
         }).collect();
-        let mut all: Vec<Kept> = paths.iter().filter_map(|path| kept(path)).collect();
-        all.sort_by(|a, b| b.when.cmp(&a.when).then_with(|| a.name.cmp(&b.name)));
+        let mut all: Vec<_> = paths.iter().filter_map(|path| {
+            let name = path.file_stem()?.to_str()?.to_owned();
+            let file = path.metadata().or_else(|_| save::previous(path).metadata()).ok()?;
+            Some((name, file.modified().unwrap_or(SystemTime::UNIX_EPOCH)))
+        }).collect();
+        all.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         all
+    }
+
+    pub fn has_islands(&self) -> bool {
+        !self.inventory().is_empty()
+    }
+
+    pub fn kept(&self) -> Vec<Kept> {
+        self.inventory().into_iter().map(|(name, _)| {
+            let clock = save::clock(&self.path(&name));
+            Kept { name, clock }
+        }).collect()
     }
 
     pub fn delete(&self, name: &str) -> Result<(), String> {
@@ -160,22 +174,16 @@ impl Shelf {
     pub fn open(&self, wanted: Option<&str>, new: bool) -> Result<Opened, String> {
         let mut trouble = None;
         if !new {
-            let good = self.kept().into_iter().filter(|k| k.clock.is_some() && Some(k.name.as_str()) != wanted).map(|k| k.name);
-            for name in wanted.map(str::to_owned).into_iter().chain(good) {
+            let others = self.inventory().into_iter().map(|(name, _)| name)
+                .filter(|name| Some(name.as_str()) != wanted);
+            for name in wanted.map(str::to_owned).into_iter().chain(others) {
                 let read = self.claim(&name).and_then(|slot| {
                     let path = self.path(&name);
-                    let loaded = match save::read(&path).and_then(|value| value.ok_or_else(|| "it is gone".into())) {
-                        Ok(island) => island,
-                        Err(why) => {
-                            let Some(copy) = fallback(&path).and_then(|p| save::read(&p).ok().flatten()) else {
-                                return Err(why);
-                            };
-                            eprintln!("{name}: {why}. Opened previous save.");
-                            trouble = Some("Previous save restored".into());
-                            copy
-                        }
-                    };
-                    if loaded.preserve(&slot)?.is_some() {
+                    let (loaded, previous) = save::resume(&path)?;
+                    let migrated = loaded.preserve(&slot)?.is_some();
+                    if previous {
+                        trouble = Some("Previous save restored".into());
+                    } else if migrated {
                         trouble.get_or_insert_with(|| OLDER.into());
                     }
                     Ok((loaded.island, slot))
@@ -184,7 +192,9 @@ impl Shelf {
                     Ok((island, slot)) => return Ok(Opened { slot, island: Some(island), trouble }),
                     Err(why) => {
                         eprintln!("Cannot open island {name}: {why}");
-                        trouble.get_or_insert(format!("{name} would not open"));
+                        if wanted == Some(name.as_str()) || save::clock(&self.path(&name)).is_some() {
+                            trouble.get_or_insert(format!("{name} would not open"));
+                        }
                     }
                 }
             }
@@ -209,33 +219,6 @@ pub fn remove(path: &Path) -> std::io::Result<()> {
 // A dangling link or an unreadable file still occupies the name.
 fn missing(path: &Path) -> bool {
     path.symlink_metadata().is_err_and(|e| e.kind() == ErrorKind::NotFound)
-}
-
-fn fallback(path: &Path) -> Option<PathBuf> {
-    let copy = save::previous(path);
-    if !copy.symlink_metadata().ok()?.is_file() {
-        return None;
-    }
-    (missing(path) || save::damaged(&std::fs::read(path).ok()?)).then_some(copy)
-}
-
-fn clock(file: std::fs::File) -> Option<f64> {
-    save::peek(BufReader::new(file))
-}
-
-fn kept(path: &Path) -> Option<Kept> {
-    let name = path.file_stem()?.to_str()?.to_owned();
-    let backup = || std::fs::File::open(fallback(path)?).ok();
-    // Sort by the latest play even if its header needs recovery.
-    let primary = std::fs::File::open(path).ok();
-    let has_primary = primary.is_some();
-    let file = primary.or_else(backup)?;
-    let when = file.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
-    let mut time = clock(file);
-    if has_primary && time.is_none() {
-        time = backup().and_then(clock);
-    }
-    Some(Kept { name, clock: time, when })
 }
 
 /// Where this system keeps what programs save.
