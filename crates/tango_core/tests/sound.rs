@@ -56,7 +56,7 @@ fn nobody_has_any_business_on_the_other_island() {
 #[test]
 fn the_roads_over_there_take_a_rover_as_it_comes() {
     let world = shared_island();
-    let runs: Vec<_> = [sound::RISE_ROAD, sound::SLAP_TRACK, sound::LAGOON_ROAD, sound::TARN_TRACK, sound::CROOK_BANK]
+    let runs: Vec<_> = [sound::RISE_ROAD, sound::SLAP_TRACK, sound::LAGOON_ROAD, sound::TARN_TRACK, sound::CROOK_BANK, "Bill Track"]
         .into_iter()
         .map(|name| {
             let way: Vec<Vec2> = world.roads.iter().find(|r| r.name == name).unwrap().pts.iter().map(|p| p.xz()).collect();

@@ -159,6 +159,7 @@ pub(super) fn connect(layout: &mut Layout) {
     layout.lakes.push(TARN);
     layout.flows.extend(flows());
     layout.roads.extend(roads());
+    bill(layout);
     let place = |name, at: (f32, f32), radius| Place { name, pos: at.into(), radius };
     layout.places.extend([
         place(LANDING, LAND, 16.0),
@@ -171,10 +172,62 @@ pub(super) fn connect(layout: &mut Layout) {
     ]);
 }
 
-/// Benches, and what each looks at: home over the sound, out from the Brink, the stacks and the tarn.
-pub(super) const SEATS: [(Vec2, Vec2); 4] = [
+/// A broken spur on the sound side. The track ends on the broad part
+/// of the saddle. From there the turf curls round behind the bare face.
+fn bill(layout: &mut Layout) {
+    let spur = |line, side, ragged, heaps, bare| Flow { line, side, ragged, heaps, bare };
+    layout.flows.extend([
+        // A low apron inside the bay, exposed below the neck.
+        spur(vec![
+            (3172.0, 3872.0, 36.0, 6.0), (3240.0, 3852.0, 25.0, 3.0),
+            (3304.0, 3804.0, 19.0, 4.0), (3328.0, 3744.0, 8.0, 2.0),
+        ], 28.0, 14.0, 0.8, 0.1),
+        spur(vec![
+            (3168.0, 3944.0, 46.0, 68.0), (3248.0, 3904.0, 22.0, 60.0),
+            (3312.0, 3856.0, 17.0, 52.0), (3384.0, 3840.0, 39.0, 55.0),
+        ], 42.0, 15.0, 1.2, 0.05),
+        // A shallow gully drains between the two shoulders to the saddle.
+        spur(vec![
+            (3432.0, 3824.0, 26.0, 58.0), (3480.0, 3776.0, 37.0, 70.0),
+            (3536.0, 3704.0, 31.0, 98.0),
+        ], 27.0, 7.0, 1.2, 0.18),
+        // The long way up, along the eastern rim.
+        spur(vec![
+            (3384.0, 3840.0, 34.0, 54.0), (3504.0, 3824.0, 29.0, 74.0),
+            (3552.0, 3752.0, 33.0, 94.0), (3528.0, 3680.0, 32.0, 109.0),
+            (3512.0, 3632.0, 15.0, 114.0),
+        ], 38.0, 12.0, 1.0, 0.12),
+        // A shorter, steeper line straight up the breast.
+        spur(vec![
+            (3400.0, 3824.0, 26.0, 55.0), (3448.0, 3752.0, 22.0, 99.0),
+            (3496.0, 3696.0, 28.0, 105.0),
+        ], 31.0, 12.0, 1.6, 0.32),
+        spur(vec![(3424.0, 3736.0, 9.0, 95.0), (3432.0, 3704.0, 6.0, 137.0)], 23.0, 8.0, 2.4, 0.96),
+        spur(vec![(3464.0, 3616.0, 8.0, 74.0), (3456.0, 3584.0, 5.0, 46.0)], 17.0, 7.0, 2.0, 0.92),
+    ]);
+    let saddle = Vec2::new(3376.0, 3832.0);
+    layout.roads.push(RoadPlan {
+        name: "Bill Track",
+        kind: Surface::Dirt,
+        half_width: 1.5,
+        max_grade: 0.14,
+        through: vec![
+            (3130.0, 3950.0), (3176.0, 3944.0), (3212.0, 3920.0),
+            (3256.0, 3904.0), (3288.0, 3872.0), (3320.0, 3856.0),
+            (3352.0, 3852.0), saddle.into(),
+        ],
+    });
+    layout.places.extend([
+        Place { name: "Bill Saddle", pos: saddle, radius: 17.0 },
+        Place { name: "The Bill", pos: Vec2::new(3512.0, 3632.0), radius: 19.0 },
+    ]);
+}
+
+/// Benches, and what each looks at: home over the sound, out from the Brink, the stacks, the tarn and the bay below the Bill.
+pub(super) const SEATS: [(Vec2, Vec2); 5] = [
     (Vec2::new(2930.0, 3597.5), Vec2::new(2620.0, 2400.0)),
     (Vec2::new(3489.0, 4571.0), Vec2::new(3786.0, 4650.0)),
     (Vec2::new(1630.0, 4222.0), Vec2::new(1500.0, 4200.0)),
     (Vec2::new(2995.0, 4450.0), TARN.centre),
+    (Vec2::new(3366.0, 3825.0), Vec2::new(3160.0, 3680.0)),
 ];
