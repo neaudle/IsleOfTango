@@ -1069,7 +1069,7 @@ impl Game {
             return;
         }
         // The first time, nobody waits for the fish.
-        let calm = self.sky.wind.length() < BLOWS && (b.trips == 0 || biting(self.clock) > WORTH);
+        let calm = self.sky.wind.length() < BLOWS && !self.weather.threatens(self.clock, 4.0) && (b.trips == 0 || biting(self.clock) > WORTH);
         let goes = b.sound() && calm && SAILS.contains(&minute);
         let paints = !b.sound() && b.paint < 1.0 && DAYTIME.contains(&minute);
         let crosses = self.would_cross(k, minute);

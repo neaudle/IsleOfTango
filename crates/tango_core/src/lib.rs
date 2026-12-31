@@ -48,5 +48,6 @@ pub mod cinema;
 pub mod weather;
 pub mod works;
 pub mod world;
+pub mod wrack;
 
 pub use glam;

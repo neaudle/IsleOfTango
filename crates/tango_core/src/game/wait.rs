@@ -21,6 +21,8 @@ pub struct Ahead {
     pub tide: f32,
     /// How hard it will be raining, 0..1.
     pub rain: f32,
+    /// How much of a gale there will be, 0..1.
+    pub gale: f32,
     /// Whether the sands of the Strand will be out of the water.
     pub strand: bool,
 }
@@ -42,6 +44,7 @@ impl Game {
             sun: sun_height((clock.rem_euclid(DAY) / 60.0) as f32),
             tide,
             rain: self.weather.rain(clock, self.rover.pos.xz()),
+            gale: self.weather.gale(clock),
             strand: tide < crate::world::STRAND,
         }
     }

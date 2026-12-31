@@ -93,6 +93,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         Look::Hull => {} // boats_view
         Look::Swing => {} // swing_view
         Look::Making => {} // makings_view
+        Look::Mast => {} // storm_mast
     }
 }
 

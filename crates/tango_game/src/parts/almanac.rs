@@ -5,7 +5,8 @@
 //! The almanac: a strip of the day that runs past a needle while time is
 //! being let by, or for a moment when somebody wants to know the time. The
 //! sun goes over the top of it, the sea comes and goes along the bottom, and
-//! rain that is on its way hangs in between. Where the sea is drawn in the
+//! rain that is on its way hangs in between. A gale is a bar of orange along the
+//! top, the rain driven slantwise under it and the sea stood up in points. Where the sea is drawn in the
 //! colour of sand, the Strand is dry.
 
 use crate::{Play, Stage, harness, roadside::glyph};
@@ -33,6 +34,8 @@ const SUN: [f32; 3] = [255.0, 196.0, 90.0];
 const SEA: [f32; 3] = [62.0, 138.0, 146.0];
 const SAND: [f32; 3] = [206.0, 178.0, 128.0];
 const RAIN: [f32; 3] = [150.0, 190.0, 205.0];
+/// The storm lantern's.
+const GALE: [f32; 3] = [240.0, 122.0, 36.0];
 const INK: [f32; 3] = [255.0, 243.0, 214.0];
 const RIM: [f32; 3] = [92.0, 106.0, 104.0];
 
@@ -117,12 +120,16 @@ fn draw(game: &Game) -> Vec<u8> {
         let ahead = game.ahead(at(x));
         let day = mix(GLASS, DAYLIGHT, ahead.sun * 2.5 + 0.35);
         let sun = 40.0 - ahead.sun * 40.0;
-        let sea = FLOOR as f32 - 5.0 - (ahead.tide / tango_core::tide::RANGE + 1.0) * 24.0;
+        let chop = ((x as i64).rem_euclid(10) - 5).abs() as f32 - 2.5;
+        let sea = FLOOR as f32 - 5.0 - (ahead.tide / tango_core::tide::RANGE + 1.0) * 24.0 + chop * 1.7 * ahead.gale;
         // Streaks stay with their hour as the strip goes by.
         let streak = (at(x) / 3600.0 * HOUR as f64).floor() as i64;
         for y in 0..FLOOR {
             let v = y as f32 + 0.5;
             let mut c = day;
+            // Blown along, the harder it blows.
+            let slant = ((v - 30.0) * 0.55 * ahead.gale) as i64;
+            let streak = if ahead.gale > 0.05 { x as i64 + slant } else { streak };
             if ahead.rain > 0.04 && streak.rem_euclid(3) == 0 && (y as i64 + streak * 5).rem_euclid(9) < 1 + (ahead.rain * 6.0) as i64 {
                 c = mix(c, RAIN, 0.7);
             }
@@ -131,6 +138,9 @@ fn draw(game: &Game) -> Vec<u8> {
             let water = if ahead.strand { SAND } else { SEA };
             c = mix(c, mix(water, GLASS, 0.35), v - sea + 0.5);
             c = mix(c, water, 1.6 - (v - sea).abs());
+            if y >= 2 && (y as f32) < 2.0 + 7.0 * ahead.gale {
+                c = GALE;
+            }
             // What has been is only there to show which way it is all going.
             dots[y * WIDE + x] = if x < NOW { mix(c, GLASS, 0.6) } else { c };
         }

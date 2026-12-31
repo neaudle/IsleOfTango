@@ -149,7 +149,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let gust = textureSampleLevel(cloud, cloud_s, (p - air.wind.xy * t * 0.6) / 620.0, 2.0).r;
     let slick = textureSampleLevel(cloud, cloud_s, vec2<f32>(dot(p, down) / 900.0, dot(p, vec2<f32>(-down.y, down.x)) / 210.0), 1.0).r;
     let stir = (0.35 + 0.9 * gust) * mix(0.45, 1.0, smoothstep(0.12, 0.4, slick));
-    let sea = clamp(blow / 7.0, mix(0.22, 0.05, lake), 1.7);
+    let sea = clamp(blow / 7.0, mix(0.22, 0.05, lake), 2.5);
 
     // The trains of waves, bent a little so that no crest runs straight for
     // ever. What is too fine for a pixel becomes roughness instead.
@@ -193,8 +193,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     tip += passed.xy;
     var white = passed.z;
     // Caps where a tall crest meets a hard gust.
-    let cap = smoothstep(0.55, 1.15, high * 1.6 + gust * 0.6) * smoothstep(5.5, 11.0, blow * (0.6 + 0.8 * gust));
-    white = max(white, cap * 0.75 * (1.0 - smoothstep(0.5, 6.0, span)));
+    let cap = smoothstep(0.55, 1.15, high * 1.6 / max(sea / 1.55, 1.0) + gust * 0.6) * smoothstep(5.5, 11.0, blow * (0.6 + 0.8 * gust));
+    white = max(white, cap * 0.6 * (1.0 - smoothstep(0.5, 6.0, span)));
     // Rollers turn over the bars and run in, a few at a time.
     let ragged = billow(p, 47.0) * 1.3 + billow(p, 13.0) * 0.5;
     let roll = fract(deep * 0.62 + t * 0.085 + ragged);

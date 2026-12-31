@@ -71,6 +71,8 @@ pub const START_HEADING: f32 = 2.6;
 /// Where the trailer stands when nobody has it, and which way its bar points: past
 /// the rover's nose, turned so that it only has to be driven by and backed up to.
 pub const TRAILER: (Vec2, f32) = (Vec2::new(2600.4, 2375.2), 2.75);
+/// Where the mast is that a lantern goes up before a gale (`weather::Weather::signal`).
+pub const MAST: Vec2 = Vec2::new(2607.6, 2382.4);
 pub const JETTY: &str = "Saltgrass Jetty";
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
 /// Where the one house on the far shore is, about.
@@ -536,6 +538,9 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         }
         let lamp = end + along * 1.2 - across * 3.4;
         stand(Look::StreetLamp, lamp.x, lamp.y, Vec3::new(0.08, 2.3, 0.08), across.x.atan2(across.y), 0);
+    }
+    if !world.places.is_empty() {
+        stand(Look::Mast, MAST.x, MAST.y, Vec3::new(0.1, 3.6, 0.1), -2.45, 0);
     }
     for find in FINDS.iter().filter(|f| f.pennant) {
         stand(Look::Pennant, find.at.x, find.at.y, Vec3::new(0.02, 1.7, 0.02), find.yaw, 0);

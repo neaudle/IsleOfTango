@@ -19,6 +19,7 @@ cargo run --release -p tango_core --example crowd -- 15.4 2
 cargo run --release -p tango_core --example boatlog -- 620 12 go
 cargo run --release -p tango_core --example crossing -- 3 6 weather
 cargo run --release -p tango_core --example feel
+cargo run --release -p tango_core --example gales -- 1 12
 cargo run --release -p tango_core --example gust -- 9
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example tow
@@ -51,6 +52,8 @@ at different speeds.
 mended to begin with, and a whole trip takes about nine minutes of play.
 `crossing DAYS HOUR` has the engine on it already, and prints each time somebody goes over the sound, stays or comes home, and at the end
 who knows of something on the other island. The weather is fair unless `weather` comes after that.
+`gales [N] [HOURS] [SEED]` parks the rover through the Nth gale and prints who is out at the height of it (nobody should be, or not for long),
+what comes off the houses, and which floats come ashore and are hung up in the hours after.
 `sitting [HOUR] [HOURS] [PIECES]` prints who sits down where from that hour, how tired they were and when they get up: at the bath, on the
 benches, and at the long table with so many pieces on already (5 finishes it). At the end it has how long each had somebody there, and company.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
@@ -264,7 +267,7 @@ commands below are shown in individual code spans.
   `stroll Eskil -9` and then `keys W 3.5` is one that somebody sees and measures. Further back needs steering to stay on it. The
   `leaps` report has the last one, the stakes, who is measuring and who has come to watch.
 - `weather rain`, `weather fair` and `weather auto` hold the sky or let it go again.
-  The river is up at once in held rain.
+  The river is up at once in held rain. `weather gale` goes on to the height of the next gale, and `weather wrack` to the first light after it.
 - `topple [DEGREES]` rolls the rover to its right, onto its side unless told how far. Then
   `keys CLICK` has Chompy push it up. The drive keys do not.
 - `map` opens the map and `map off` puts it away. `map at X Z SPAN` looks at a place, SPAN metres

@@ -76,7 +76,7 @@ impl ItemKind {
 
     /// Whether it is a ball: everything else is a box.
     fn is_round(self) -> bool {
-        matches!(self, ItemKind::Ball | ItemKind::Umbrella)
+        matches!(self, ItemKind::Ball | ItemKind::GlassFloat | ItemKind::Umbrella)
     }
 }
 

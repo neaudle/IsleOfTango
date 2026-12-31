@@ -119,6 +119,7 @@ struct Saved<'a> {
     pasts: Piece<'a>,
     outings: Piece<'a>,
     paint: Piece<'a>,
+    wrack: Piece<'a>,
     asking: Piece<'a>,
 }
 
@@ -319,6 +320,9 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     if let Some(paint) = saved.paint.read() {
         game.paint.follow(paint, &moves);
     }
+    if let Some(wrack) = saved.wrack.read() {
+        game.wrack.follow(wrack);
+    }
     if let Some(memories) = saved.asking.read() {
         game.asking.follow(memories, &moves, game.clock);
     }
@@ -358,7 +362,7 @@ impl Game {
         }
         let mut it = Item::at(was.kind, was.pos, was.rot);
         (it.tag, it.half, it.mass, it.favour) = (fresh.tag.clone(), was.half, was.mass, was.favour);
-        let up = self.siding.has(i) || self.boats.has(i) || self.makings.has(i) || self.works.iter().any(|w| w.wants == was.kind && w.takes(was.pos));
+        let up = self.siding.has(i) || self.boats.has(i) || self.makings.has(i) || self.hooks_up(was.kind, was.pos) || self.works.iter().any(|w| w.wants == was.kind && w.takes(was.pos));
         if was.fitted {
             (it.fitted, it.carried) = (true, true);
         } else if was.carried && (was.pos == ADRIFT || up) {

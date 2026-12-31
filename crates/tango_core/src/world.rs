@@ -336,6 +336,8 @@ pub enum Look {
     Culvert,
     /// A timber pile at the water's edge.
     Pile,
+    /// The mast that the storm lantern goes up (`island::MAST`).
+    Mast,
     /// A stone of the ring round a hot bath, and a piece of the wooden channel
     /// on legs that fills it (`island::simmer`).
     Kerb,

@@ -177,8 +177,24 @@ fn goal(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((format!("One for {}'s side.", p.name), 0.1))
 }
 
-/// `weather rain`, `weather fair` everywhere from now on, or `weather auto`.
+/// `weather rain`, `weather fair` everywhere from now on, or `weather auto`. `weather gale` goes on to
+/// the height of the next gale, and `weather wrack` to the first light after it.
 fn weather(play: &mut Play, cmd: &Cmd) -> Reply {
+    let game = &mut play.game;
+    if let Some(what @ ("gale" | "wrack")) = cmd.word(1) {
+        game.force_sky(None);
+        let gale = game.weather.gale_next(game.clock).ok_or("there is no gale coming")?;
+        game.clock = (gale.from + gale.to) * 0.5;
+        if what == "wrack" {
+            game.clock = gale.to + 60.0;
+            while tango_core::game::sun_height((game.clock / 60.0).rem_euclid(1440.0) as f32) < 0.1 {
+                game.clock += 600.0;
+            }
+        }
+        game.look_up();
+        game.gather();
+        return Ok((format!("It is {what}."), 1.0));
+    }
     let sky = match cmd.word(1).unwrap_or_default() {
         "rain" => Some(Sky { cover: 1.0, rain: 0.8, fog: 0.2, wet: 1.0, ..Sky::FAIR }),
         "fair" => Some(Sky::FAIR),

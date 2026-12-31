@@ -105,6 +105,9 @@ pub struct Game<W = Arc<World>> {
     /// Who is off to look at something, and the stones that have been left there.
     #[serde(default)]
     pub outings: crate::outings::Outings,
+    /// What a gale does to the rover, and what the sea has left behind it.
+    #[serde(default)]
+    pub wrack: crate::wrack::Wrack,
     /// Wet paint, and everybody and everything that has some on.
     #[serde(default)]
     pub paint: crate::paint::Paint,
@@ -161,6 +164,7 @@ impl Game {
             makings: crate::makings::Makings::new(&world),
             pasts: Default::default(),
             outings: Default::default(),
+            wrack: Default::default(),
             paint: Default::default(),
             people,
             over: 0.0,
@@ -273,6 +277,7 @@ impl Game {
     pub fn look_up(&mut self) {
         self.sky = self.sky_at(self.rover.pos.xz());
         self.follow_tide();
+        let gale = self.weather.gale(self.clock);
         self.world.set_risen(crate::world::river::spate(&self.weather, self.clock, island::spill::HILL));
         for i in 0..self.people.len() {
             let p = &self.people[i];
@@ -285,7 +290,8 @@ impl Game {
             let covered = p.brolly.is_some() || p.keeps_brolly && !p.outdoors();
             let (most, ease) = if covered { (people::brolly::DOWNPOUR, 0.85) } else { (weather::SHELTER, 0.4) };
             p.rain = rain;
-            p.sheltering = rain > if p.sheltering { most * ease } else { most };
+            let blows = gale > if p.sheltering { weather::BATTENS * 0.5 } else { weather::BATTENS };
+            p.sheltering = blows || rain > if p.sheltering { most * ease } else { most };
         }
         self.see_fires();
     }
@@ -327,6 +333,7 @@ impl Game {
         self.step_works();
         self.meet_walls();
         self.step_canopy();
+        self.lean_on_it();
         self.move_rover_and_cargo(input);
         self.jolt_baskets();
 

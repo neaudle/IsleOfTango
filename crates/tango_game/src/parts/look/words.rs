@@ -203,6 +203,8 @@ pub fn about(game: &Game, who: usize) -> String {
             (ItemKind::Fish, false) => "Going to fetch a fish in.".into(),
             (ItemKind::Ball, _) => "Seeing to the ball.".into(),
             (ItemKind::Engine, _) => "Seeing to an engine for the boat.".into(),
+            (ItemKind::GlassFloat, true) => "Has just the place for that.".into(),
+            (ItemKind::GlassFloat, false) => "Going to see what the gale left.".into(),
             (ItemKind::Plank, _) if game.boats.busy(who) => "Seeing to a board for the boat.".into(),
             (ItemKind::Plank, true) => "Putting a board up where there is one off.".into(),
             (ItemKind::Plank, false) => "Going for a board, to mend the wall.".into(),
@@ -247,6 +249,7 @@ pub fn about(game: &Game, who: usize) -> String {
             }
         }
         _ if !p.outdoors() => "Indoors.".into(),
+        _ if p.sheltering && game.weather.gale(game.clock) > 0.0 => "Getting in out of the gale.".into(),
         _ if p.sheltering => "Getting in out of the rain.".into(),
         _ if p.bound_for().is_some_and(|(_, act)| act.is_none()) => "On the way home.".into(),
         _ => "Out and about.".into(),
@@ -270,6 +273,7 @@ fn asking(game: &Game, who: usize) -> String {
             (_, ItemKind::Ball) => "Knows which green that came off.",
             (_, ItemKind::Timber) => "Knows somebody who is making a table.",
             (_, ItemKind::Engine) => "Knows the boat that belongs to.",
+            (_, ItemKind::GlassFloat) => "Knows a door that could do with that.",
             (_, ItemKind::Plank) if boat => "Knows a boat that could do with that.",
             (_, ItemKind::Plank) if bridge() => "Knows a bridge that could do with that.",
             (_, ItemKind::Plank) => "Knows a wall that could do with that.",
@@ -318,6 +322,7 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::PaintPot => "The lid is long gone. Mind how you go.",
         ItemKind::Umbrella => "Catches the wind, and takes whoever holds it along.",
         ItemKind::Ball => "Wanted on the green.",
+        ItemKind::GlassFloat => "Came in with a gale. Looks well by a door.",
         ItemKind::Engine => "Goes on the back of a boat, and takes it further.",
         ItemKind::BushTyres => "Bite in mud, turf and scree. They squirm on paving.",
         ItemKind::RoadTyres => "Sure on paving, lost in mud.",

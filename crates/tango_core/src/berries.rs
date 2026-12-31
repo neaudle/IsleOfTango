@@ -350,7 +350,7 @@ impl Game {
 
     /// Whoever has a basket at home, has not been lately and can think of a thicket.
     fn send_picking(&mut self, kitchens: &[Kitchen], thickets: &[Thicket], minute: f32) {
-        if !DAYTIME.contains(&minute) || self.sky.rain > 0.1 || self.berries.trips.len() >= OUT {
+        if !DAYTIME.contains(&minute) || self.sky.rain > 0.1 || self.weather.threatens(self.clock, 3.0) || self.berries.trips.len() >= OUT {
             return;
         }
         let could = |b: &&Basket| self.items[b.item].pos == STOWED && !self.berries.went.iter().any(|w| w.0 == b.house);
@@ -440,7 +440,7 @@ impl Game {
             return false;
         }
         let spoken = self.berries.errands.all.iter().any(|e| e.item == t.basket);
-        let enough = minute > LATE || self.people[t.who].sheltering || t.t > ASTRAY;
+        let enough = minute > LATE || self.weather.threatens(self.clock, 1.5) || self.people[t.who].sheltering || t.t > ASTRAY;
         match t.leg {
             Leg::Picking => return self.pick(t, &kitchens[k], thickets, enough, dt),
             Leg::Out | Leg::Home if !has && !self.items[t.basket].carried => {

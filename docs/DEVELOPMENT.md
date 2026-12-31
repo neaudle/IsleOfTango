@@ -301,6 +301,16 @@ before editing generated registrations.
   to somebody's house and comes back, or stays the night. `offer_seat` finds one more to go along: `longing` is why anybody would.
   Where it lands and the turns on the way are a `Landfall` in `island/slip.rs`.
   `sea.wgsl` draws the wake of any boat that is moving.
+- [`weather.rs`](../crates/tango_core/src/weather.rs) has a gale in every day and a half (`gale_next`), a function of the seed and the
+  clock like the rest of the sky, with the first on the first evening. `signal` is the storm lantern on the mast by the depot
+  (`island::MAST`, `parts/storm_mast.rs`), five hours ahead, and the almanac has it too. The sky is swept clear for half a day after one.
+  Nobody starts on a trip, by boat or for berries, that a gale would catch them on (`threatens`).
+  [`wrack.rs`](../crates/tango_core/src/wrack.rs) is what one does: `lean_on_it` pushes on the side of the rover and a hitched
+  trailer, less in the lee of something, and `wash_up` leaves glass floats and boards along shores that lay open to it. The floats and
+  boards there are, are a fixed number: what is not ashore is `ADRIFT`, and what nobody has moved goes out with the next one.
+  A float left within 8 m of a door is hung on a hook beside it, one to a house, and lit after dark.
+  Check with `cargo test -p tango_core wrack::` and the `gales` example.
+  A gale has no sound; it moves no loose cargo; nobody talks of one, or runs for home.
 - [`people/guest.rs`](../crates/tango_core/src/people/guest.rs) is staying with somebody. A guest's `door` and `house` are their host's
   until they go back, so every rule about neighbours, shelter and nights holds for them as it stands. Ask
   `Resident::lives_at` for the house that is their own: whose boat it is, or who somebody's family are.

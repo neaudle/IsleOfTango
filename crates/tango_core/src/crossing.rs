@@ -50,7 +50,7 @@ impl Boat {
 
 /// Weather and light to be out on the sound in a small boat.
 fn fit(game: &Game, at: Vec2, minute: f32, hours: Range<f32>) -> bool {
-    hours.contains(&minute) && game.sky.wind.length() < BLOWS && game.sky_at(at).rain <= DRY
+    hours.contains(&minute) && game.sky.wind.length() < BLOWS && !game.weather.threatens(game.clock, 4.0) && game.sky_at(at).rain <= DRY
 }
 
 impl Game {
