@@ -56,6 +56,13 @@ impl Atlas {
         self.stops.retain(|s| s.distance(here) >= ARRIVED);
     }
 
+    /// Somebody has put a stop on it for the driver.
+    pub(crate) fn mark(&mut self, at: Vec2) {
+        if self.stops.len() < STOPS && !self.stops.iter().any(|s| s.distance(at) < ARRIVED) {
+            self.stops.push(at);
+        }
+    }
+
     fn learn(&mut self, name: &str) {
         if !self.known.contains(name) {
             self.known.insert(name.to_owned());

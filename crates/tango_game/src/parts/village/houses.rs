@@ -8,6 +8,8 @@
 
 use super::shape::{Bag, Shape, Wall, casement, edging, pierced, roof, shell, window};
 use super::{BARE, Lived, CONCRETE, IRON, Kit, NightLight, Skin, TIMBER};
+use crate::roadside::{board_image, board_width, face};
+use crate::scene::part;
 use bevy::prelude::*;
 use tango_core::homes::{self, EAVES, Home, Roof, Skirt, TALL, Walls};
 use tango_core::people::Resident;
@@ -120,6 +122,9 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
             bag.turned(&timber, v(0.05, 0.05, 0.9), Transform::from_xyz(sx, floor + 2.12, h.z + 0.36).with_rotation(Quat::from_rotation_x(-0.6)));
         }
     }
+    if let Some(plot) = world.plot_of(ob).filter(|p| lived && !p.name.is_empty()) {
+        name_board(shop, root, plot.name, v(0.0, floor + 2.2, h.z + 0.06));
+    }
     if let Some(plot) = world.plot_of(ob) {
         porch(shop, &mut bag, plot, &home, h.z, floor);
     }
@@ -143,6 +148,18 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
         shop.commands.spawn((NightLight(55_000.0), PointLight { color: Color::srgb(1.0, 0.78, 0.5), intensity: 0.0, range: 9.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.78, floor + 1.95, h.z + 0.5), ChildOf(root)));
     }
     bag.spawn(shop.commands, shop.meshes, root);
+}
+
+/// What the house is called, over the door: the name that is on its parcels.
+fn name_board(shop: &mut Shop, root: Entity, name: &str, at: Vec3) {
+    const DOT: f32 = 0.0155;
+    let text = name.to_uppercase();
+    let (wide, tall) = (board_width(&text) as f32 * DOT, 13.0 * DOT);
+    let look = StandardMaterial { base_color_texture: Some(shop.images.add(board_image(&text, 0xeee8d5, 0x23262b))), perceptual_roughness: 0.9, ..default() };
+    let look = shop.materials.add(look);
+    part(shop.commands, shop.meshes, root, face(-wide * 0.5, wide * 0.5, tall, 0.013, false), look, Transform::from_translation(at));
+    let wood = shop.flat(TIMBER);
+    part(shop.commands, shop.meshes, root, Mesh::from(Cuboid::new(wide, tall, 0.024)), wood, Transform::from_translation(at));
 }
 
 /// A length of timber from one point to another, `deep` standing up from it.

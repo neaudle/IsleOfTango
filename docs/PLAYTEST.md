@@ -41,6 +41,8 @@ the wind every three island hours. One or two off at a time is usual, and a nigh
 `angling HOURS FROM` prints who goes fishing, what they land or lose and when they are home, with the tide, the bites and
 the larders every hour. Evenings should bring in about three times what mornings do, a handful of the 51 larders
 be bare at once, and everybody be home soon after midnight. Run it after changing what is eaten or how they bite.
+`gifts DAYS` prints what each household sends another, how, and when it gets there. Five to ten a day is usual, and the few
+left by a gate go nowhere without a rover. Many more, or no bare larders at all, and nobody needs anything.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
 surface, and finds the steepest slope it climbs there. Run it before and after touching
 the rover. `feel bends` is how soon the nose comes round, how wide it runs, how fast it swaps
@@ -186,6 +188,9 @@ commands below are shown in individual code spans.
   `fish NAME bite` has something take it. `watch NAME 7 150` first shows the fight from behind.
   `fish here KG` lays a fish of that size by the rover's nose. By a door, whoever lives there comes out for it.
   The `supper` report lists the bare larders, how well they are biting and everybody with a rod.
+- `gift NAME` parks the rover outside somebody's house, with any gift it was given still on the rack. `gift NAME NAME [wood]` then
+  has the first household send the second a fish, or wood. So `cam chase`, `gift Toma`, `gift Toma Sorrel`, a few
+  seconds, and `gift Sorrel` is a whole delivery. The `gifts` report lists what is on its way and who owes whom.
 - `fence NAME [METRES]` puts the rover square on to the garden fence of the house somebody lives in.
   Then `cinema off` and `keys W 1.5` goes through it. Drive off again, or they cannot get at the
   board. The `fences` report counts the boards and lists each gap and whose it is. Boards that are up

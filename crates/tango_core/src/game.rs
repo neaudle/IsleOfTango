@@ -83,6 +83,9 @@ pub struct Game<W = Arc<World>> {
     /// What there is to eat, and who is out fishing for more.
     #[serde(default)]
     pub supper: crate::supper::Supper,
+    /// What one household has sent another.
+    #[serde(default)]
+    pub gifts: crate::gifts::Gifts,
     /// The weather over the whole map, and the sky over the rover as of
     /// the last second.
     pub weather: Weather,
@@ -132,6 +135,7 @@ impl Game {
             woodpiles: crate::woodpiles::Woodpiles::new(&world, &people),
             gleaning: Default::default(),
             supper: crate::supper::Supper::new(&world, &people),
+            gifts: Default::default(),
             people,
             over: 0.0,
             bogged: 0.0,

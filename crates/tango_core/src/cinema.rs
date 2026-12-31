@@ -119,7 +119,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             with = item_at;
             0.85
         }
-        Doing::Thanking(_) => {
+        Doing::Thanking(_) | Doing::Showing(_) => {
             scene = Scene::Pair;
             with = machine;
             0.7

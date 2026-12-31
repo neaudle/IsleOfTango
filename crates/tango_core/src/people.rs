@@ -123,6 +123,8 @@ pub enum Doing {
     Riding,
     /// Something is on the end of their line, or was until just now (see `fishing`).
     Hooked,
+    /// Something of theirs is on the rover: seconds of showing it where that goes.
+    Showing(f32),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -196,6 +198,10 @@ pub struct Resident {
     hurry: f32,
     /// Close behind somebody going the same way: the pace that lets them get ahead, m/s.
     behind: Option<f32>,
+    /// What is standing about to be walked round: the middle, and how far out it
+    /// reaches, m. Looked up afresh every step.
+    #[serde(skip)]
+    parked: [Option<(Vec2, f32)>; 2],
     /// Their part in a game of football, while they are in one.
     pub game: Option<kickabout::Go>,
     /// The umbrella they are running after.
@@ -216,6 +222,9 @@ pub struct Resident {
     walks_until: f64,
     /// Where all of them has got to, while they are not in charge of it.
     pub body: Option<balance::Body>,
+    /// Where that is.
+    #[serde(default)]
+    show: Option<Vec3>,
     /// What they go on with if they keep their feet.
     after: Option<Doing>,
     /// Who they are having a word with, if anybody (see `company`).
@@ -280,6 +289,7 @@ impl Resident {
             young: false,
             hurry: 1.0,
             behind: None,
+            parked: [None; 2],
             game: None,
             chase: None,
             brolly: None,
@@ -289,6 +299,7 @@ impl Resident {
             ride: None,
             walks_until: 0.0,
             body: None,
+            show: None,
             after: None,
             talk: None,
             spoke: Vec::new(),
@@ -335,6 +346,27 @@ impl Resident {
         self.pos = Vec3::new(step.x, world.height(step.x, step.y), step.y);
         self.doing = Doing::Walking;
         self.target = None;
+    }
+
+    /// Out at the door with this in their hands. Where to is up to their errand.
+    pub(crate) fn bring_out(&mut self, world: &World, item: usize) {
+        self.come_out(world);
+        self.path.clear();
+        self.carrying = Some(item);
+        self.doing = Doing::Carrying;
+    }
+
+    /// What they have in their hands goes there.
+    pub(crate) fn see_to(&mut self, chore: Chore) {
+        self.job = Some(chore);
+        self.path.clear();
+    }
+
+    /// Stop and point it out to the rover.
+    pub(crate) fn show_way(&mut self, to: Vec3) {
+        self.path.clear();
+        (self.target, self.job, self.show) = (None, None, Some(to));
+        self.doing = Doing::Showing(0.0);
     }
 
     /// Out on their feet here, with all the way home still to walk (tools and tests, not play).
@@ -459,6 +491,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     let reach = notice::reach(a.rover);
     let mut came_in = Vec::new();
     let mut seats = lift::taken(people);
+    let parked = notice::parked(&a);
     let flying = a.items.iter().any(|it| !it.carried && !it.asleep);
     for i in 0..people.len() {
         let dt = people[i].turn.lives;
@@ -474,6 +507,13 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         p.shrug = (p.shrug - dt).max(0.0);
         let near = a.rover.pos.xz().distance(p.at());
         let level = p.level_with(a.rover);
+        // Nobody keeps clear of what they are getting on, or unloading, or shoving.
+        let at_it = p.ride.is_some() || matches!(p.doing, Doing::Fetching | Doing::Lifting(_)) && p.after().is_some_and(|item| {
+            let on = a.items[item].pos.xz();
+            parked.iter().flatten().any(|(middle, far)| on.distance(*middle) < *far)
+        });
+        let at_it = at_it || help::hands_on(p) || matches!(p.doing, Doing::ToRover | Doing::ToPush);
+        p.parked = if near < 24.0 && level && !at_it { parked } else { [None; 2] };
         // Something of theirs is coming down the road on the rover.
         let coming = near < 24.0 && level && carry::aboard(i, &a);
         // That, or a job that will not wait, is worth getting wet for.
@@ -505,6 +545,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             continue;
         }
         notice::listen(p, &a, dt);
+        p.skip_covered(a.world);
         // A look, and then back to their own affairs, unless it has something for them.
         let watching = near < 12.0 && level && (notice::fresh(p) || coming && p.noticed());
         let face = a.rover.pos + Vec3::Y * 0.15;
@@ -617,6 +658,23 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 p.target = None;
                 0.0
             }
+            Doing::Showing(t) => {
+                // To it, over there, and back to see whether it has got that.
+                p.speed = 0.0;
+                let there = p.show.filter(|_| (SHOWS.0 - 0.3..SHOWS.1).contains(&t));
+                p.gaze = Some(there.unwrap_or(face));
+                p.turn(heading_to(there.unwrap_or(face).xz() - p.at()), dt * 0.7);
+                if t < SHOWS.1 && t + dt >= SHOWS.1 {
+                    p.nod = 1.4;
+                }
+                if t > SHOWS.1 + 1.6 {
+                    p.wave = 1.6;
+                    (p.doing, p.show, p.target) = (Doing::Walking, None, None);
+                } else {
+                    p.doing = Doing::Showing(t + dt);
+                }
+                0.0
+            }
             Doing::Pause(t) => {
                 p.speed = 0.0;
                 p.gaze = Some(face);
@@ -659,6 +717,9 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     news::spread(people, a.world, a.clock);
     pace::note(people);
 }
+
+/// When somebody showing the way has an arm out, seconds from the start.
+const SHOWS: (f32, f32) = (0.9, 3.6);
 
 /// How near their place on a pitch somebody has to be to be there, m.
 const ON_THE_GREEN: f32 = 2.5;

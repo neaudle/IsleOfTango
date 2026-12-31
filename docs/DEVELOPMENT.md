@@ -212,7 +212,7 @@ before editing generated registrations.
   There are 24 to go round, they are all sizes (use `half` and `mass`, not the kind's), and an eaten one goes back.
   Check with `cargo test -p tango_core supper::` and the `angling` example.
   Still to do: only one way to get food, so grow or gather something else; nobody cooks, eats where they can be seen or
-  minds what it is; whoever has more than enough keeps it, when they could take one next door; children do not
+  minds what it is; children do not
   fish, and somebody's first ought to be news; nobody notices a fish lying about that is not theirs; the rover has no line of
   its own. A cabbage patch with a daily quota and a list of who was sent was taken out before this: do not bring back a ration.
 - `people/lift.rs` is getting a lift. Anybody walking `WORTH` metres or more, for whatever reason,
@@ -296,6 +296,17 @@ before editing generated registrations.
   `cargo test -p tango_core woodpiles::` and the `wood` example.
   Still to do: something for a guest to bring, and houses with no woodpile, whose fires cost nothing yet.
   The `shore` example lists beaches near a road where wood could wash in.
+- [`gifts.rs`](../crates/tango_core/src/gifts.rs) is what one household sends another. A house without fish or
+  wood for `HEARD` hours, having first seen to itself, is sent some by one with plenty. Somebody walks it round,
+  loads it on a rover parked outside and points the way (`Doing::Showing`, a stop on the map), or stands it by the
+  gate for whoever has wheels. While `Gifts::of(item)` is `Some`, only the house it names takes it in
+  (`Gifts::meant_for`). That house then owes one back. `gift_view.rs` draws the name on a wire. Name boards over the doors
+  are in `village/houses.rs`. To send another kind of thing, add it to `GOODS` and give it a `spare`, `lacks`, `welcomes`
+  and `take_out`, and a store that calls `gift_reached`. Check with `cargo test -p tango_core gifts::` and the `gifts` example.
+  Still to do: who is short is known by magic, not through `news`; nobody asks for anything, or turns it down;
+  only the rack is loaded, never the trailer; who likes whom makes no difference.
+- People walk round a rover or trailer that is standing in their way (`Resident::skirt` in `people/feet.rs`).
+  `notice::parked` is what counts as standing. Whoever is unloading, pushing or boarding it is let through.
 - [`trailer.rs`](../crates/tango_core/src/trailer.rs) is a second chassis for the rover to put on
   behind. `Trailer::body` is a `Rover` with a spec of its own (`trailer::spec`), so tyres, motor,
   brakes, bed, tracks and rest are the rover's code and not a copy. Only the coupling and what

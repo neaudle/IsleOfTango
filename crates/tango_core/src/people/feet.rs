@@ -10,6 +10,8 @@ use super::*;
 
 /// How near a corner of their way they come before making for the next, m.
 pub(super) const CORNER: f32 = 0.22;
+/// How far ahead they start round something parked in the way, m.
+const AHEAD: f32 = 5.0;
 
 impl Resident {
     /// How far down they have to be to get both hands to something `up` there.
@@ -51,6 +53,9 @@ impl Resident {
             self.speed = (self.speed - 6.0 * dt).max(0.0);
             return true;
         }
+        // The next step is round whatever is parked in the way, not into it.
+        let to = self.skirt(world, to);
+        let gap = to - self.at();
         let off = self.turn(heading_to(gap), dt);
         // Slow for a sharp turn and for the last step.
         let want = self.pace() * (1.0 - 0.85 * (off.abs() / 1.1).min(1.0)) * (d / 0.6 + 0.2).min(1.0);
@@ -59,11 +64,11 @@ impl Resident {
         let against = self.shift(world, dir(self.heading) * self.speed * dt);
         // Something solid is in the way: work round it by the nearer end, and
         // if that is no good by the other.
-        let made = d - (to - self.at()).length();
+        let made = gap.length() - (to - self.at()).length();
         if off.abs() < 0.5 && made < 0.3 * self.speed * dt {
             self.stuck += dt;
             let side = if (self.stuck / 4.0) as u32 % 2 == 0 { 1.0 } else { -1.0 };
-            let across = Vec2::new(-gap.y, gap.x) / d;
+            let across = Vec2::new(-gap.y, gap.x).normalize_or_zero();
             let nearer = against.map_or(1.0, |ob| if (self.at() - ob).dot(across) < 0.0 { -1.0 } else { 1.0 });
             let across = across * side * nearer;
             self.shift(world, across * self.pace() * 0.8 * dt);
@@ -71,6 +76,48 @@ impl Resident {
             self.stuck = (self.stuck - dt).max(0.0);
         }
         false
+    }
+
+    /// Where to head for to get to `to`: past the side of anything parked
+    /// across the way that they are already more on, or the other side of it
+    /// if that one is against a wall.
+    fn skirt(&self, world: &World, to: Vec2) -> Vec2 {
+        let at = self.at();
+        let way = (to - at).normalize_or_zero();
+        for (middle, far) in self.parked.into_iter().flatten() {
+            let (rel, clear) = (middle - at, far + self.radius());
+            let (along, off) = (rel.dot(way), rel.dot(way.perp()));
+            // Behind them, past where they are going, or what they are going to.
+            if along <= 0.0 || along >= to.distance(at) || along > AHEAD || off.abs() >= clear || to.distance(middle) < clear {
+                continue;
+            }
+            let near = if off > 0.0 { -1.0 } else { 1.0 };
+            let past = |side: f32| middle + way.perp() * side * (clear + 0.05);
+            let open = |side: &f32| self.can_stand(world, past(*side)) && !over_rail(world, at, past(*side));
+            let Some(side) = [near, -near].into_iter().find(open) else { continue };
+            // Along the edge of the room it takes up, or out to that edge.
+            let gone = rel.length();
+            let edge = if gone > clear {
+                let (sin, cos) = (clear / gone, (1.0 - (clear / gone).powi(2)).sqrt());
+                (rel * cos + rel.perp() * side * sin) / gone
+            } else {
+                (rel.perp() * side - rel * 0.5).normalize_or_zero()
+            };
+            return at + edge * gone.max(1.0);
+        }
+        to
+    }
+
+    /// With something parked on the next corner of their way, that is corner enough.
+    pub(super) fn skip_covered(&mut self, world: &World) {
+        let [Some(&next), Some(&then)] = [self.path.first(), self.path.get(1)] else { return };
+        let on_it = |&(middle, far): &(Vec2, f32)| {
+            let clear = far + self.radius();
+            next.distance(middle) < clear && self.at().distance(middle) < clear + 0.6
+        };
+        if self.parked.iter().flatten().any(on_it) && !over_rail(world, self.at(), then) {
+            self.path.remove(0);
+        }
     }
 
     /// Move across the ground, kept out of walls. The middle of whatever

@@ -31,10 +31,10 @@ type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
 struct In(#[serde(with = "Game")] Game);
 
 /// Goes up whenever what is saved changes, and older islands stop opening.
-const HEADER: &str = "Tango island 24\n";
-/// The one before, from when nobody ate anything. It opens with the larders
-/// as a new island has them. Drop this when what is saved next changes.
-const HUNGRY: &str = "Tango island 23\n";
+const HEADER: &str = "Tango island 25\n";
+/// The one before, from when nobody sent anybody anything. It opens with
+/// nothing on the way. Drop this when what is saved next changes.
+const BEFORE: &str = "Tango island 24\n";
 
 mod homes;
 use homes::Addresses;
@@ -82,6 +82,7 @@ fn frame(g: &Game) -> Game<Terrain> {
         woodpiles: g.woodpiles.clone(),
         gleaning: g.gleaning.clone(),
         supper: g.supper.clone(),
+        gifts: g.gifts.clone(),
         weather: g.weather,
         sky: g.sky,
         carry: g.carry,
@@ -103,12 +104,12 @@ fn encode(game: &Game<Terrain>, addresses: &Addresses) -> Result<String, String>
 
 /// Whether this build reads an island that begins with this line.
 pub fn opens(first: &str) -> bool {
-    [HEADER, HUNGRY].iter().any(|h| first == h.trim_end())
+    [HEADER, BEFORE].iter().any(|h| first == h.trim_end())
 }
 
 pub fn resume(data: &str) -> Result<Game, String> {
-    let hungry = data.starts_with(HUNGRY);
-    let body = data.strip_prefix(if hungry { HUNGRY } else { HEADER }).ok_or("this island was saved by a different build of the game")?;
+    let older = data.starts_with(BEFORE);
+    let body = data.strip_prefix(if older { BEFORE } else { HEADER }).ok_or("this island was saved by a different build of the game")?;
     let (check, body) = body.split_once('\n').ok_or("incomplete island save")?;
     if check != format!("{:08x}", crc32fast::hash(body.as_bytes())) {
         return Err("damaged island save".into());
@@ -126,11 +127,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
     items.extend(crate::fences::boards(&bays));
     game.fences.bind(world, bays)?;
     game.woodpiles.yards = crate::woodpiles::Yard::all(world, &people).into();
-    if hungry {
-        game.supper = crate::supper::Supper::new(world, &people);
-    } else {
-        game.supper.see(world, &people);
-    }
+    game.supper.see(world, &people);
     let umbrellas = Umbrellas::new(world, &people);
     let matches = Kickabouts::new(world);
     if people.len() != game.people.len()
@@ -153,7 +150,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
     }
     // Check the original representation before translating any indices.
     // An older one has less in it, and reads differently for that alone.
-    if !hungry && encode(&frame(&game), &addresses)? != data {
+    if !older && encode(&frame(&game), &addresses)? != data {
         return Err("save no longer matches this island".into());
     }
     addresses.bind(&mut game, &people)?;

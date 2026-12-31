@@ -13,7 +13,6 @@ use std::collections::BTreeMap;
 pub(super) struct Addresses {
     doors: BTreeMap<usize, Vec2>,
     piles: Vec<usize>,
-    #[serde(default)]
     kitchens: Vec<usize>,
 }
 
@@ -28,7 +27,8 @@ impl Addresses {
             .chain(game.umbrellas.all.iter().map(|u| u.house))
             .chain(game.lit.iter().copied())
             .chain(addresses.piles.iter().copied())
-            .chain(game.supper.homes());
+            .chain(game.supper.homes())
+            .chain(game.gifts.homes());
         for h in houses {
             let ob = game.world.obstacles.get(h).filter(|o| o.look == Look::House)
                 .ok_or("invalid house in island save")?;
@@ -63,11 +63,8 @@ impl Addresses {
         for yard in game.woodpiles.yards.iter() {
             game.woodpiles.piles.push(stores.remove(&yard.house).ok_or("woodpile has changed households")?);
         }
-        // An island from before there were larders has nothing of theirs to move.
-        if !self.kitchens.is_empty() {
-            let old = self.kitchens.into_iter().map(house).collect::<Result<Vec<_>, _>>()?;
-            game.supper.rehouse(&old, house)?;
-        }
-        Ok(())
+        let old = self.kitchens.into_iter().map(house).collect::<Result<Vec<_>, _>>()?;
+        game.supper.rehouse(&old, house)?;
+        game.gifts.rehouse(house)
     }
 }

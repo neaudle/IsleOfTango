@@ -120,6 +120,26 @@ pub(super) fn reach(rover: &Rover) -> f32 {
     4.0 + 1.5 * rover.vel.length()
 }
 
+/// Slower than this it is something to walk round, and not out of the way of, m/s.
+const STANDING: f32 = 0.8;
+
+/// The rover and the trailer, if they are standing: the middle of each and how
+/// far out it reaches. Hitched up they are one thing, with no way between.
+pub(super) fn parked(a: &Around) -> [Option<(Vec2, f32)>; 2] {
+    let size = |r: &Rover| {
+        let (middle, _, _, half) = balance::footprint(r);
+        (middle, half.length())
+    };
+    let still = |r: &Rover| r.vel.length() < STANDING;
+    let rover = still(a.rover).then(|| size(a.rover));
+    let Some(t) = a.trailer.as_deref() else { return [rover, None] };
+    let trailer = still(&t.body).then(|| size(&t.body));
+    match (rover, trailer) {
+        (Some((r, far)), Some((t_at, t_far))) if t.hitched => [Some((r.midpoint(t_at), 0.5 * r.distance(t_at) + far.max(t_far))), None],
+        both => [both.0, both.1],
+    }
+}
+
 /// Get out of the way of a rover coming straight at them, if they know it is
 /// (`ready`), and lean on one that creeps up against them. Anything quicker
 /// is for `balance`.
@@ -130,7 +150,7 @@ pub(super) fn mind(p: &mut Resident, world: &World, rover: &mut Rover, ready: bo
     // As it looks to them: one keeping pace behind is not coming at them.
     let v = rover.vel.xz() - dir(p.heading) * p.speed;
     // Nor does anybody give ground who is after it.
-    if on_foot && ready && rover.vel.length() > 0.8 && v.length() > 0.8 {
+    if on_foot && ready && rover.vel.length() > STANDING && v.length() > 0.8 {
         let t = rel.dot(v) / v.length_squared();
         let miss = rel - v * t;
         let short = ROOM + if p.wary() { WARY } else { 0.0 } + p.radius() - miss.length();

@@ -141,6 +141,8 @@ impl Game {
         self.step_flotsam();
         self.fetch_ball(BEAT);
         let minute = self.minute_of_day();
+        // First, so that whatever is sent off is in hand before the rest look.
+        self.step_gifts(minute, BEAT);
         self.step_gleaning(minute, BEAT);
         self.step_woodpiles(minute, BEAT);
         self.step_supper(minute, BEAT);

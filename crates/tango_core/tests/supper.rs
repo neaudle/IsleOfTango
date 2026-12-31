@@ -178,30 +178,6 @@ fn a_fish_dropped_in_the_sea_is_another_to_catch() {
     assert!(!game.flotsam.has(i), "it would wash up on the beach");
 }
 
-/// Islands from the build before this had no larders, rods or fish.
-#[test]
-fn an_island_from_before_supper_still_opens() {
-    let game = at_hour(12.0);
-    let saved = snapshot(&game).unwrap();
-    let (_, body) = saved.split_once('\n').unwrap().1.split_once('\n').unwrap();
-    // What that build would have written: none of the new names in it.
-    let cut = |text: &str, from: &str, to: &str| {
-        let a = text.find(from).unwrap();
-        let b = a + text[a..].find(to).unwrap();
-        format!("{}{}", &text[..a], &text[b..])
-    };
-    let body = cut(body, ",kitchens:[", "),(").replace("rod:None,", "");
-    let body = cut(&body, "supper:(", "weather:");
-    assert!(!body.contains("larders") && !body.contains("kitchens") && !body.contains("rod:"));
-    let old = format!("Tango island 23\n{:08x}\n{body}", crc32fast::hash(body.as_bytes()));
-    assert!(tango_core::game::save::opens("Tango island 23"));
-    let opened = resume(&old).unwrap();
-    assert_eq!(opened.supper.larders.len(), game.supper.kitchens.len());
-    assert_eq!(opened.clock, game.clock);
-    // And from then on it is an island like any other.
-    assert!(resume(&snapshot(&opened).unwrap()).is_ok());
-}
-
 /// The size of one follows from its weight, and Chompy can manage a middling one.
 #[test]
 fn a_middling_fish_is_no_trouble_to_a_claw() {

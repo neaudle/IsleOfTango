@@ -32,6 +32,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("fences", fences),
     ("gleaning", gleaning),
     ("supper", supper),
+    ("gifts", gifts),
     ("sky", sky),
     ("cinema", cinema),
     ("map", map),
@@ -248,6 +249,21 @@ fn sky(play: &Play) -> Value {
         "cover": game.sky.cover, "rain": game.sky.rain, "fog": game.sky.fog, "wet": game.sky.wet,
         "wind_ms": game.sky.wind.length(), "visibility_m": game.sky.visibility(), "word": game.sky.word(),
         "forced": game.weather.forced.is_some(),
+    })
+}
+
+fn gifts(play: &Play) -> Value {
+    let game = &play.game;
+    let sent = game.gifts.all.iter().map(|g| {
+        let it = &game.items[g.item];
+        json!({
+            "kind": it.kind.name(), "kg": it.mass, "from": game.house_name(g.from), "to": game.house_name(g.to), "by": game.people[g.who].name,
+            "leg": format!("{:?}", g.leg), "doing": format!("{:?}", game.people[g.who].doing), "at": it.pos.to_array(), "aboard": game.aboard(g.item),
+        })
+    });
+    json!({
+        "sent": sent.collect::<Vec<_>>(),
+        "owed": game.gifts.owed.iter().map(|d| json!([game.house_name(d.by), game.house_name(d.to)])).collect::<Vec<_>>(),
     })
 }
 

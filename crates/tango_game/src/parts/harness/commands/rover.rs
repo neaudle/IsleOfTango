@@ -22,6 +22,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "wood" => wood(play, cmd),
         "fence" => fence(play, cmd),
         "fish" => fish(play, cmd),
+        "gift" => gift(play, cmd),
         _ => return None,
     })
 }
@@ -133,6 +134,45 @@ fn fish(play: &mut Play, cmd: &Cmd) -> Reply {
     p.stand_at(&game.world, mark.at);
     p.heading = tango_core::people::heading_to(mark.out - mark.at);
     Ok((format!("{name} is at {:.0},{:.0}, casting to {:.0},{:.0}. Their door is at {:.0},{:.0}.", mark.at.x, mark.at.y, mark.out.x, mark.out.y, door.x, door.y), 0.5))
+}
+
+/// `gift NAME NAME [wood]` has the first of them send the other a fish, or a
+/// length of wood: on the rover if that is outside. `gift NAME` only parks the
+/// rover there, with whatever has been given it to take somewhere.
+fn gift(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::cargo::ItemKind;
+    let usage = "gift NAME NAME [wood], or gift NAME";
+    let game = &mut play.game;
+    let house = |name: &str| game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).and_then(|p| p.house).ok_or("nobody is called that");
+    let from = house(cmd.word(1).ok_or(usage)?)?;
+    let Some(name) = cmd.word(2) else {
+        let at = game.world.obstacles[from].centre.xz();
+        let plot = *game.world.plots.all.iter().find(|p| p.centre.distance(at) < 0.5).ok_or("that is no house")?;
+        let out = (plot.gate() - plot.centre).normalize_or_zero();
+        let spot = plot.gate() + out * 1.8;
+        let load = game.gifts.all.iter().map(|g| g.item).find(|&item| game.on_rover(item));
+        game.place_rover(spot, tango_core::people::heading_to(out.perp()));
+        if let Some(item) = load {
+            let (at, rot) = (tango_core::cargo::on_rack(&game.rover, game.items[item].half), game.rover.rot);
+            game.items[item].stand(at, rot);
+            // As if it had been driven here.
+            game.items[item].favour = f32::MAX;
+        }
+        return Ok((format!("Outside {}, {:.0},{:.0}.", plot.name, spot.x, spot.y), 1.0));
+    };
+    let to = house(name)?;
+    let wood = cmd.word(3) == Some("wood");
+    if wood {
+        let yard = game.woodpiles.yards.iter().position(|y| y.house == from).ok_or("they burn no wood")?;
+        game.woodpiles.piles[yard].wood = 4.0;
+    } else {
+        let kitchen = game.supper.kitchens.iter().position(|k| k.house == from).ok_or("nobody eats there")?;
+        game.supper.larders[kitchen] = 9.0;
+    }
+    if !game.send_gift(from, to, if wood { ItemKind::Driftwood } else { ItemKind::Fish }) {
+        return Err("nobody is in to see to it".into());
+    }
+    Ok((format!("{} sends something to {}.", game.house_name(from), game.house_name(to)), 0.5))
 }
 
 /// `topple [DEGREES]` rolls the rover over to the right, onto its side unless told.

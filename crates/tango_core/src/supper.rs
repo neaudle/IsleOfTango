@@ -240,6 +240,7 @@ impl Game {
         self.supper.larders[k] += self.items[item].mass;
         self.supper.errands.all.retain(|e| e.item != item);
         self.people[who].hand_over();
+        self.gift_reached(item);
         self.eaten(item);
     }
 
@@ -252,7 +253,7 @@ impl Game {
     }
 
     /// What a household has, with what it has caught and not got home.
-    fn in_hand(&self, kitchen: usize, house: usize) -> f32 {
+    pub(crate) fn in_hand(&self, kitchen: usize, house: usize) -> f32 {
         let lying = self.supper.caught.iter().filter(|c| c.house == Some(house)).map(|c| self.items[c.item].mass);
         self.supper.larders[kitchen] + lying.sum::<f32>()
     }
@@ -314,7 +315,7 @@ impl Game {
                 continue;
             }
             // Whoever's door it is at, before whoever caught it.
-            let nearest = (0..kitchens.len()).filter(|&k| self.supper.larders[k] < kitchens[k].eats * ROOM).min_by(|&a, &b| kitchens[a].door.distance(at).total_cmp(&kitchens[b].door.distance(at)));
+            let nearest = (0..kitchens.len()).filter(|&k| self.gifts.meant_for(i, kitchens[k].house) && self.supper.larders[k] < kitchens[k].eats * ROOM).min_by(|&a, &b| kitchens[a].door.distance(at).total_cmp(&kitchens[b].door.distance(at)));
             let brought = nearest.filter(|&k| kitchens[k].door.distance(at) < HERE);
             let theirs = landed.and_then(|c| c.house).and_then(|h| self.supper.of(h)).filter(|_| !aboard);
             let Some(k) = brought.or(theirs) else { continue };

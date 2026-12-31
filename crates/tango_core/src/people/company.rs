@@ -112,6 +112,9 @@ impl Talk {
 impl Resident {
     /// Where they are pointing, to show somebody where it was.
     pub fn points(&self) -> Option<Vec3> {
+        if let Doing::Showing(t) = self.doing {
+            return self.show.filter(|_| (SHOWS.0..SHOWS.1).contains(&t));
+        }
         let at = self.talk.filter(|t| t.mine)?.over_there()?;
         (self.gaze == Some(at)).then_some(at)
     }
