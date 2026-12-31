@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The runabout under Chompy: a little flatbed in work-van teal and cream,
-//! on four fat tyres that stand clear of it on arms of their own.
+//! The rover under Chompy: a ladder frame in work-van teal with a nose on it, a cream bed
+//! laid over it, and fat wheels that stand clear of it on arms of their own.
 //!
 //! Every size comes from the `RoverSpec`, or is measured off something that
 //! does, so the machine on the screen is the one the physics has. A thing on
@@ -16,9 +16,9 @@ use crate::scene::srgb;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI};
-use tango_core::cargo::{LOOP, RAIL_H, RAIL_T};
+use tango_core::cargo::{LOOP, RACK_FRONT};
 use tango_core::rover::parts::LINK;
-use tango_core::rover::{Rover, RoverSpec, WheelSpec};
+use tango_core::rover::{Rover, RoverSpec};
 use tango_core::trailer::{IN, OUT};
 
 pub(super) const TEAL: u32 = 0x1f7f7c;
@@ -73,58 +73,44 @@ pub(super) fn slab(c: &mut Casting, rgb: u32, x: f32, wide: f32, side: &[[f32; 2
 fn chassis(spec: &RoverSpec) -> Casting {
     let mut c = Casting::default();
     let (w, h, l) = (spec.body_half * 1000.0).with_z(spec.tail_of(0) * 1000.0).into();
-    let (front, back) = (spec.rack().0 * 1000.0, l);
+    let (front, back) = ((RACK_FRONT - spec.tail_of(0)) * 1000.0, l);
     for k in 1..=spec.links {
         c.set(fittings::frame(k == spec.links), Quat::IDENTITY, Vec3::Z * (spec.tail_of(k) - LINK * 0.5) * 1000.0);
     }
     let tuck = l * 0.7;
 
-    // An iron keel, the painted tub over it and a cream band round the top.
+    // An iron tray, and over it two deep rails with bearers across them. The bed hides all of
+    // that, and the motor in among it.
     slab(&mut c, IRON, 0.0, w * 1.5, &[[-tuck, -h], [tuck, -h], [l * 0.93, -h * 0.35], [-l * 0.93, -h * 0.35]]);
-    slab(&mut c, TEAL, 0.0, w * 2.0 - 10.0, &[[-tuck - 22.0, -h * 0.62], [tuck + 22.0, -h * 0.62], [l - 4.0, -h * 0.05], [l, h * 0.52], [-l, h * 0.52], [-l + 4.0, -h * 0.05]]);
-    slab(&mut c, CREAM, 0.0, w * 2.0, &[[-l, h * 0.5], [l, h * 0.5], [l - 10.0, h - 7.0], [-l, h - 7.0]]);
-    slab(&mut c, WORN, 0.0, w * 2.0 + 3.0, &[[-l - 1.0, h * 0.46], [l + 1.0, h * 0.46], [l + 1.0, h * 0.52], [-l - 1.0, h * 0.52]]);
+    for s in [-1.0, 1.0] {
+        slab(&mut c, TEAL, s * (w - 21.0), 32.0, &[[-tuck - 22.0, -h * 0.62], [tuck + 22.0, -h * 0.62], [l - 4.0, -h * 0.05], [l, h * 0.68], [-l, h * 0.68], [-l + 4.0, -h * 0.05]]);
+        c.case(WORN, [s * w, h * 0.49, 0.0], [3.0, h * 0.06, l * 2.0 + 2.0], 0.5);
+        c.case(DARK, [s * (w - 38.0), h * 0.2, (front + back) * 0.5], [4.0, 34.0, back - front - 60.0], 1.0);
+    }
+    for k in 0..4 {
+        c.case(IRON, [0.0, h * 0.68, front + 30.0 + (back - front - 60.0) * k as f32 / 3.0], [w * 2.0 - 24.0, h * 0.46, 26.0], 3.0);
+    }
+    c.case(TEAL, [0.0, h * 0.3, l - 11.0], [w * 2.0 - 60.0, h * 0.76, 20.0], 2.0);
 
-    // The nose, where Chompy stands, is plate. The bed behind it is boards.
+    // The nose, where Chompy stands, is boxed in under a plate.
+    c.case(TEAL, [0.0, h * 0.2, (front - l) * 0.5], [w * 2.0 - 60.0, h * 0.9, l + front - 6.0], 3.0);
+    c.case(CREAM, [0.0, h * 0.72, (front - l) * 0.5], [w * 2.0, h * 0.42, l + front], 1.0);
     c.case(DEEP, [0.0, h - 4.5, (front - l) * 0.5], [w * 2.0 - 16.0, 9.0, l + front - 10.0], 3.0);
     for x in [-1.0, 1.0] {
         for z in [-l + 24.0, front - 16.0] {
             c.boss(BRASS, [x * (w - 24.0), h, z], Vec3::Y, 6.0, 3.0);
         }
     }
-    let boards = 6;
-    let each = (w * 2.0 - RAIL_T * 2000.0) / boards as f32;
-    for k in 0..boards {
-        let x = (k as f32 + 0.5) * each - each * boards as f32 * 0.5;
-        c.case(if k % 2 == 0 { OAK } else { PINE }, [x, h - 5.0, (front + back) * 0.5], [each - 3.0, 10.0, back - front - 8.0], 1.5);
-        for z in [front + 34.0, back - 34.0] {
-            c.boss(DARK, [x, h, z], Vec3::Y, 3.0, 1.4);
-        }
-    }
-
-    // Rails round the bed: a tube on short posts, worn bright at the corners.
-    let (t, high) = (RAIL_T * 1000.0, RAIL_H * 1000.0);
-    let top = h + high - t * 0.5;
-    let run = back - front;
-    for s in [-1.0, 1.0] {
-        let x = s * (w - t * 0.5);
-        c.case(STEEL, [x, top, (front + back) * 0.5], [t, t, run], 4.0);
-        c.case(TEAL, [x, h + high * 0.36, (front + back) * 0.5], [t * 0.5, high * 0.42, run - 12.0], 1.0);
-        for k in 0..4 {
-            c.case(IRON, [x, h + high * 0.4, front + t * 0.5 + (run - t) * k as f32 / 3.0], [t + 2.0, high * 0.86, t + 2.0], 3.0);
-        }
-    }
-    // Nothing goes across where another frame takes the bed on.
-    let ends = if spec.links == 0 { 2 } else { 1 };
-    for z in [front + t * 0.5, back - t * 0.5].into_iter().take(ends) {
-        c.case(STEEL, [0.0, top, z], [w * 2.0, t, t], 4.0);
-        c.case(TEAL, [0.0, h + high * 0.36, z], [w * 2.0 - 30.0, high * 0.42, t * 0.5], 1.0);
+    if spec.has_bed() {
+        let (at, turn) = spec.place(Slot::Bed, ItemKind::Flatbed);
+        // Nothing goes across where another frame takes the bed on.
+        c.set(fittings::flatbed(spec.links == 0), turn, at * 1000.0);
     }
 
     // Dark wells behind the wheels, with a lip, so that they have somewhere to go.
-    let well = spec.wheel_radius * 1000.0 + 20.0;
     for (ws, hub) in spec.wheels.iter().zip([0, 1, 2, 3]) {
         let s = ws.attach.x.signum();
+        let well = ws.tyre.map_or(0.14, |t| t.radius) * 1000.0 + 20.0;
         let y = -(spec.strut - spec.mass * 9.81 / spec.wheels.len() as f32 / spec.spring) * 1000.0;
         let arch = |r: f32| std::array::from_fn::<[f32; 2], 11, _>(|k| {
             let a = PI * k as f32 / 10.0;
@@ -220,7 +206,7 @@ impl Piece {
             at.y = at.y.min(spec.wheels[i].attach.y);
             at
         };
-        let inside = |i: usize| hub(i) - Vec3::X * spec.wheels[i].attach.x.signum() * (spec.tyre_half + 0.006);
+        let inside = |i: usize| hub(i) - Vec3::X * spec.wheels[i].attach.x.signum() * (spec.wheels[i].half() + 0.006);
         match *self {
             Piece::Body => Transform::IDENTITY,
             Piece::Wheel(i) => {
@@ -238,8 +224,8 @@ impl Piece {
 }
 
 /// Its wheels, with the arm each is on and the spring over that.
-pub(super) fn running_gear(spec: &RoverSpec, wheel: impl Fn(f32) -> Casting) -> Vec<(Casting, Piece)> {
-    let one = |(i, ws): (usize, &WheelSpec)| {
+pub(super) fn running_gear(spec: &RoverSpec, wheel: impl Fn(usize) -> Casting) -> Vec<(Casting, Piece)> {
+    let one = |i: usize| {
         // Both of these are a metre long, to be drawn as long as they are.
         let mut link = Casting::default();
         link.case(IRON, [0.0, 0.0, -500.0], [20.0, 26.0, 1000.0], 5.0);
@@ -248,9 +234,9 @@ pub(super) fn running_gear(spec: &RoverSpec, wheel: impl Fn(f32) -> Casting) -> 
         for k in 0..7 {
             coil.boss(AMBER, [0.0, 0.0, -150.0 - 110.0 * k as f32], Vec3::Z, 15.0, 48.0);
         }
-        [(wheel(ws.attach.x.signum()), Piece::Wheel(i)), (link, Piece::Link(i)), (coil, Piece::Coil(i))]
+        [(wheel(i), Piece::Wheel(i)), (link, Piece::Link(i)), (coil, Piece::Coil(i))]
     };
-    spec.wheels.iter().enumerate().flat_map(one).collect()
+    (0..spec.wheels.len()).flat_map(one).collect()
 }
 
 /// A glass with a light behind it.
@@ -260,15 +246,19 @@ pub(super) fn lamp(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials
     commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(glass), Transform::from_translation(at), lamp, NotShadowCaster, ChildOf(root))).id()
 }
 
-pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, coats: &mut Assets<coat::Coated>, root: Entity, spec: &RoverSpec, kinds: &[ItemKind]) {
+pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, coats: &mut Assets<coat::Coated>, root: Entity, spec: &RoverSpec, on: &[(Slot, ItemKind)]) {
+    let there = |slot: Slot| on.iter().find(|(s, _)| *s == slot).map(|(_, kind)| *kind);
+    let motor = there(Slot::Motor);
     let mut whole = chassis(spec);
     let half = spec.body_half.with_z(spec.tail());
-    whole.set(fittings::tail(kinds, spec), Quat::IDENTITY, Vec3::ZERO);
+    whole.set(fittings::tail(motor, spec), Quat::IDENTITY, Vec3::ZERO);
     whole.set(super::trailer::ball(half), Quat::IDENTITY, Vec3::ZERO);
     whole.set(fittings::bolted(spec), Quat::IDENTITY, Vec3::ZERO);
-    let tyres = *kinds.iter().find(|k| k.slots() == [Slot::Tyres]).unwrap_or(&ItemKind::RoadTyres);
-    let gear = running_gear(spec, |side| fittings::wheel(tyres, spec.wheel_radius * 1000.0, spec.tyre_half * 1000.0, side));
-    let key = kinds.contains(&ItemKind::Clockwork).then(|| (fittings::key(), Piece::Key));
+    let gear = running_gear(spec, |i| {
+        let (fit, side) = (&spec.wheels[i], spec.wheels[i].attach.x.signum());
+        there(Slot::Wheel(i as u8)).map_or_else(|| fittings::hub(side), |kind| fittings::wheel(kind, fit.radius() * 1000.0, fit.half() * 1000.0, side))
+    });
+    let key = (motor == Some(ItemKind::Clockwork)).then(|| (fittings::key(), Piece::Key));
     for (casting, piece) in std::iter::once((whole, Piece::Body)).chain(gear).chain(key) {
         let chassis = matches!(piece, Piece::Body);
         let part = commands.spawn((Mesh3d(meshes.add(casting.mesh())), coat::finish(coats, 0.62, 0.05), coat::Takes(0), Transform::IDENTITY, piece, ChildOf(root))).id();
@@ -351,6 +341,10 @@ mod tests {
         let mut game = tango_core::game::Game::in_world(island.into(), Vec2::splat(1000.0), 0.0);
         game.items.push(tango_core::cargo::Item::on_ground(ItemKind::LadderFrame, &game.world, 990.0, 990.0, 0.0));
         game.fit(game.items.len() - 1);
+        for _ in 0..2 {
+            game.items.push(tango_core::cargo::Item::on_ground(ItemKind::BushWheel, &game.world, 990.0, 990.0, 0.0));
+            assert_eq!(game.fit(game.items.len() - 1), None);
+        }
         for _ in 0..90 {
             game.tick(&Default::default(), 1.0 / 60.0);
         }
@@ -359,23 +353,23 @@ mod tests {
         for i in 0..6 {
             let hub = r.pos + r.rot * Piece::Wheel(i).pose(r, 1.0).translation;
             let road = game.world.height(hub.x, hub.z);
-            assert!((hub.y - road - r.spec.wheel_radius).abs() < 0.01, "wheel {i} is {} off", hub.y - road);
+            assert!((hub.y - road - r.spec.wheels[i].radius()).abs() < 0.01, "wheel {i} is {} off", hub.y - road);
             let link = Piece::Link(i).pose(r, 1.0);
             let end = link.transform_point(Vec3::NEG_Z);
-            assert!(end.distance(Piece::Wheel(i).pose(r, 1.0).translation) < r.spec.tyre_half + 0.02);
+            assert!(end.distance(Piece::Wheel(i).pose(r, 1.0).translation) < r.spec.wheels[i].half() + 0.02);
         }
     }
 
     #[test]
     fn nothing_of_the_body_hangs_below_what_the_physics_knows() {
-        for spec in [RoverSpec::runabout(), RoverSpec::with([ItemKind::LadderFrame])] {
+        for spec in [RoverSpec::runabout(), RoverSpec::fitted([]), RoverSpec::with([ItemKind::LadderFrame])] {
             let mesh = chassis(&spec).mesh();
             let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
             let low = points.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
             let most = |axis: usize| points.iter().map(|p| p[axis]).fold(f32::MIN, f32::max);
             let (high, back) = (most(1), most(2));
             assert!(low > -spec.body_half.y - LOOP - 0.03, "down to {low}");
-            assert!((high - spec.body_half.y - RAIL_H).abs() < 0.005, "the rails come up to {high}");
+            assert!((high - spec.body_half.y - spec.rails).abs() < 0.005, "the rails come up to {high}");
             assert!((0.0..0.06).contains(&(back - spec.tail())), "the back is at {back}");
         }
     }

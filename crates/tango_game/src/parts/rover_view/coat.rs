@@ -77,7 +77,7 @@ fn wear(play: Res<crate::Play>, pieces: Query<(&Piece, &Takes, &MeshMaterial3d<C
                     // Steps nobody can see, so as not to send it again every frame.
                     on.tread = linear(hue).truncate().extend((much * 24.0).ceil() / 24.0);
                 }
-                on.many.y = body.spec.wheel_radius * 0.86;
+                on.many.y = body.spec.wheels[i].radius() * 0.86;
             }
             Piece::Link(_) | Piece::Coil(_) | Piece::Key => continue,
         }

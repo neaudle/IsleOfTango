@@ -8,7 +8,7 @@ use crate::lee::arrives;
 use tango_core::cargo::ItemKind;
 use tango_core::island::latch::{CRACK, CURL, LATCH_TRACK, SAUCER_ROAD};
 
-const BUSH: &[ItemKind] = &[ItemKind::BushTyres];
+const BUSH: &[ItemKind] = &[ItemKind::BushWheel];
 
 #[test]
 fn any_rover_goes_up_to_the_water_and_over_the_saddle_both_ways() {

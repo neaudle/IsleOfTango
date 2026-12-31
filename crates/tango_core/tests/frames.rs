@@ -31,10 +31,7 @@ fn wait(game: &mut Game, seconds: f32) {
 /// One surface for ever, on a rover with these on.
 fn bench(surface: Surface, grade: f32, parts: &[ItemKind]) -> Game {
     let mut game = Game::in_world(Arc::new(World::bench(surface, 0.0, -grade)), Vec2::splat(1000.0), 0.0);
-    for (k, kind) in parts.iter().enumerate() {
-        game.items.push(Item::on_ground(*kind, &game.world, 900.0 + k as f32, 900.0, 0.0));
-        game.fit(game.items.len() - 1);
-    }
+    game.outfit(parts);
     wait(&mut game, 1.0);
     game
 }
@@ -60,7 +57,8 @@ fn chompy_links_one_on_behind_and_takes_it_off_again() {
     wait(&mut game, 4.0);
     assert_eq!(in_slot(&game.items, Slot::Frame), Some(frame));
     let r = &game.rover;
-    assert_eq!((r.grounded_wheels(), r.wheels.len()), (6, 6));
+    // It comes with a hub each side and nothing on them.
+    assert_eq!((r.grounded_wheels(), r.wheels.len()), (4, 6));
     assert!(r.pos.distance(nose) < 0.05 && r.up().y > 0.97 && game.parked(), "it moved {} m", r.pos.distance(nose));
     assert!((r.spec.tail() - RoverSpec::runabout().tail() - LINK).abs() < 1e-4);
     wait(&mut game, 4.0);
@@ -133,7 +131,7 @@ fn six_wheels_turn_wider_and_carry_more() {
 #[test]
 fn a_link_moves_the_weight_on_the_tail() {
     use ItemKind::*;
-    let parts = [(Slot::Tail, PulseJet), (Slot::Motor, RallyMotor), (Slot::Tyres, BushTyres)];
+    let parts = [(Slot::Tail, PulseJet), (Slot::Motor, RallyMotor), (Slot::Wheel(0), BushWheel)];
     let short = RoverSpec::fitted(parts);
     let build = parts.into_iter().chain([(Slot::Frame, LadderFrame)]);
     let long = RoverSpec::fitted(build.clone());
@@ -150,7 +148,7 @@ fn a_link_moves_the_weight_on_the_tail() {
 #[test]
 fn it_goes_with_every_other_part() {
     use ItemKind::*;
-    for parts in [&[LadderFrame][..], &[LadderFrame, BushTyres], &[LadderFrame, RallyMotor], &[LadderFrame, Clockwork, Float, Float], &[PulseJet, PulseJet, PulseJet, LadderFrame]] {
+    for parts in [&[LadderFrame][..], &[LadderFrame, BushWheel], &[LadderFrame, RallyMotor], &[LadderFrame, Clockwork, Float, Float], &[PulseJet, PulseJet, PulseJet, LadderFrame]] {
         let mut game = bench(Surface::Grass, 0.0, parts);
         assert_eq!(game.rover.grounded_wheels(), 6, "{parts:?}");
         run(&mut game, GO, 4.0);
@@ -189,7 +187,8 @@ fn it_is_kept() {
     let mut game = new_game();
     let frame = tagged(&game.items, "ladder-frame").unwrap();
     wait(&mut game, 0.5);
-    game.fit(frame);
+    game.outfit(&[ItemKind::LadderFrame]);
+    assert_eq!(in_slot(&game.items, Slot::Frame), Some(frame));
     run(&mut game, GO, 0.7);
     let mut again = crate::save::resume(&tango_core::game::save::snapshot(&game).unwrap()).unwrap();
     for game in [&mut game, &mut again] {

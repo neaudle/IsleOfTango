@@ -180,7 +180,7 @@ impl Rover {
         let ground = world.ground(p.x, p.z);
         // A wheel's hub rides above the ground on its tyre. Only when the
         // rover is over on its side does the wheel itself land.
-        let foot = p.y - wheel.map_or(0.0, |_| self.spec.wheel_radius * 0.75);
+        let foot = p.y - wheel.map_or(0.0, |i| self.spec.wheels[i].radius() * 0.75);
         let depth = ground.height - foot;
         if depth > 0.0 {
             bump.scraping = true;
@@ -196,7 +196,7 @@ impl Rover {
             } else {
                 // Ploughing through the soft top layer. Wheels following in
                 // a track are spared it: one that rolls presses it down.
-                let thick = if wheel.is_some() { 5.0 } else { 70.0 };
+                let thick = if wheel.is_some_and(|i| self.spec.wheels[i].tyre.is_some()) { 5.0 } else { 70.0 };
                 sum.push(r, -v * thick * (depth / ground.surface.sink().max(0.01)).min(1.0));
             }
         }
@@ -216,9 +216,9 @@ impl Rover {
                     met.push((local, -gap, n));
                 }
             }
-            for (i, w) in self.wheels.iter().enumerate() {
+            for i in 0..self.wheels.len() {
                 let local = self.hub_local(i);
-                let (gap, n) = self.tread(w.steer).gap(ob, self.pos + self.rot * local);
+                let (gap, n) = self.tread(i).gap(ob, self.pos + self.rot * local);
                 // A wheel its spring has lifted over something only just
                 // touches it: that is dealt with, and not to be paid twice.
                 if gap + 0.004 < 0.0 {

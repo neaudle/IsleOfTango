@@ -11,7 +11,7 @@
 //! plans a way across country for each lot of parts and drives it.
 //! `feel bends` is how eagerly it turns in, swaps locks and lets its tail out.
 //! `feel pedal X,Z HEADING` holds the pedal down there with nobody steering.
-//! Put `with BushTyres,RallyMotor` first to do the others on those (`rover/parts.rs`).
+//! Put `with BushWheel,RallyMotor` first to do the others on those (`rover/parts.rs`).
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -330,8 +330,8 @@ fn plan(world: &World, from: Vec2, to: Vec2, spec: &RoverSpec) -> Option<Vec<Vec
 }
 
 const KITS: [&[ItemKind]; 4] = {
-    use ItemKind::{BushTyres, RallyMotor};
-    [&[], &[RallyMotor], &[BushTyres], &[BushTyres, RallyMotor]]
+    use ItemKind::{BushWheel, RallyMotor};
+    [&[], &[RallyMotor], &[BushWheel], &[BushWheel, RallyMotor]]
 };
 
 /// Foot down and hands off: how far round the ground takes it, on each lot of parts.

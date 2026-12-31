@@ -29,7 +29,7 @@ fn any_rover_takes_the_peat_road_both_ways() {
 fn bush_tyres_get_up_through_the_eye_and_nobody_over_the_wall_beside_it() {
     let mut way = THROUGH.to_vec();
     assert!(!arrives(&way, &[]), "road tyres got up it");
-    assert!(arrives(&way, &[ItemKind::BushTyres]), "bush tyres did not");
+    assert!(arrives(&way, &[ItemKind::BushWheel]), "bush tyres did not");
     way.reverse();
     assert!(arrives(&way, &[]), "there is no way down it");
     for x in [1790.0, 1950.0, 2100.0, 2520.0, 3020.0, 3330.0] {

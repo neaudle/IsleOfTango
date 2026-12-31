@@ -35,19 +35,24 @@ fn hand_it(game: &mut Game, i: usize) {
     assert!(game.arm.held.is_some_and(|h| h.item == i), "{:?} {:?}", game.items[i].kind, game.arm.chompy);
 }
 
+/// Have Chompy do this, and wait until he is done.
+fn has(game: &mut Game, task: Task) {
+    game.arm.chompy.start(task);
+    wait(game, 2.0);
+}
+
 #[test]
 fn every_find_can_be_picked_up_and_goes_on_and_the_old_part_comes_back() {
     let mut game = new_game();
     wait(&mut game, 0.5);
-    for (tag, slot) in [("bush-tyres", Slot::Tyres), ("rally-motor", Slot::Motor), ("wind-up-motor", Slot::Motor)] {
+    for (tag, slot) in [("bush-wheel-a", Slot::Wheel(0)), ("bush-wheel-b", Slot::Wheel(3)), ("rally-motor", Slot::Motor), ("wind-up-motor", Slot::Motor)] {
         let (new, old) = (tagged(&game.items, tag).unwrap(), in_slot(&game.items, slot).unwrap());
         for (on, off) in [(new, old), (old, new), (new, old)] {
             hand_it(&mut game, on);
             // The heaviest of them set it rocking as they come round.
             wait(&mut game, 0.4);
             assert!(game.arm.chompy.eager, "{tag}");
-            game.arm.chompy.start(Task::Fit(slot));
-            wait(&mut game, 2.0);
+            has(&mut game, Task::Fit(slot));
             assert_eq!(in_slot(&game.items, slot), Some(on), "{tag}");
             // What came off is in its mouth, and it is not for putting straight back.
             assert!(game.arm.held.is_some_and(|h| h.item == off) && !game.arm.chompy.eager, "{tag} {:?}", game.arm.chompy);
@@ -57,13 +62,133 @@ fn every_find_can_be_picked_up_and_goes_on_and_the_old_part_comes_back() {
             assert!(game.rover.up().y > 0.97 && game.parked(), "{tag} upset it");
         }
     }
-    assert_eq!(fitted(&game.items).count(), 2);
+    assert_eq!(fitted(&game.items).count(), 6);
     // All of it back to how it was is the runabout again.
-    for tag in ["road-tyres", "stock-motor"] {
+    for (tag, slot) in [("road-wheel-a", Slot::Wheel(0)), ("road-wheel-d", Slot::Wheel(3)), ("stock-motor", Slot::Motor)] {
         let i = tagged(&game.items, tag).unwrap();
-        game.fit(i);
+        game.fit_at(i, slot);
     }
-    assert_eq!(format!("{:?}", game.rover.spec), format!("{:?}", tango_core::rover::RoverSpec::runabout()));
+    let (built, new) = (&game.rover.spec, tango_core::rover::RoverSpec::runabout());
+    assert_eq!(format!("{:?}", built.wheels), format!("{:?}", new.wheels));
+    assert!((built.mass - new.mass).abs() < 1e-3 && built.balance.distance(new.balance) < 1e-4);
+}
+
+/// Everything off it but Chompy and the frame, and all of it back on again, by Chompy alone with
+/// the driver doing nothing but say what goes where. In between it goes as far as he can drag it.
+#[test]
+fn chompy_takes_the_whole_rover_apart_and_builds_it_again() {
+    let mut game = Game::in_world(std::sync::Arc::new(World::bench(Surface::Grass, 0.0, 0.0)), Vec2::splat(1000.0), 0.0);
+    wait(&mut game, 1.0);
+    let new = format!("{:?}", game.rover.spec.wheels);
+    let on: Vec<_> = fitted(&game.items).map(|(i, slot, _)| (i, slot)).collect();
+    let gone = |game: &mut Game| {
+        let from = game.rover.pos;
+        run(game, Controls { throttle: 1.0, ..Default::default() }, 1.5);
+        let went = game.rover.pos.distance(from);
+        wait(game, 3.0);
+        went
+    };
+    for (n, &(i, slot)) in on.iter().enumerate() {
+        assert!(game.could_strip().any(|(k, _)| k == i), "{slot:?} will not come off");
+        has(&mut game, Task::Strip(i));
+        assert!(game.arm.held.is_some_and(|h| h.item == i) && game.items[i].fitted.is_none(), "{slot:?} {:?}", game.arm.chompy);
+        // Out of the way, on the side.
+        game.claw_open();
+        let at = Vec2::new(1001.5, 999.0 + n as f32 * 0.5);
+        let laid = Item::on_ground(game.items[i].kind, &game.world, at.x, at.y, 0.0);
+        game.items[i].stand(laid.pos, laid.rot);
+        wait(&mut game, 1.5);
+        println!("without {slot:?}: up {:.3}", game.rover.up().y);
+        assert!(!game.rover.tipped() && game.rover.vel.length() < 0.05, "{slot:?}");
+    }
+    assert_eq!((fitted(&game.items).count(), game.rover.spec.pull), (0, 0.0));
+    assert!(gone(&mut game) < 0.05, "it goes by itself");
+    let from = game.rover.pos;
+    game.haul(Vec3::NEG_Z, true);
+    wait(&mut game, 4.0);
+    game.haul(Vec3::NEG_Z, false);
+    wait(&mut game, 2.0);
+    println!("dragged {:.2} m", game.rover.pos.distance(from));
+    assert!(game.rover.pos.distance(from) > 0.3, "he cannot drag it");
+
+    for &(i, slot) in on.iter().rev() {
+        hand_it(&mut game, i);
+        wait(&mut game, 0.4);
+        assert!(game.arm.chompy.eager, "{slot:?} {:?}", game.arm.chompy);
+        has(&mut game, Task::Fit(slot));
+        assert!(game.items[i].fitted == Some(slot) && game.arm.held.is_none(), "{slot:?} {:?}", game.arm.chompy);
+        assert!(!game.rover.tipped() && game.rover.vel.length() < 0.1, "{slot:?} threw it at {}", game.rover.vel);
+    }
+    assert_eq!(format!("{:?}", game.rover.spec.wheels), new);
+    assert_eq!(game.rover.grounded_wheels(), 4);
+    assert!(game.rover.up().y > 0.99 && gone(&mut game) > 4.0);
+}
+
+/// Left in pieces a long way off, it is fetched home with all of them, and what was changed stays changed.
+#[test]
+fn towed_home_it_wants_for_nothing() {
+    let mut game = Game::in_world(std::sync::Arc::new(World::new(42)), Vec2::new(2951.0, 2268.0), 0.0);
+    wait(&mut game, 1.0);
+    let bush = tagged(&game.items, "bush-wheel-a").unwrap();
+    game.fit_at(bush, Slot::Wheel(0));
+    for slot in [Slot::Wheel(1), Slot::Wheel(3), Slot::Motor, Slot::Bed] {
+        let i = in_slot(&game.items, slot).unwrap();
+        assert!(game.remove(i));
+    }
+    let things = game.items.len();
+    game.recover();
+    wait(&mut game, 1.0);
+    assert_eq!(game.items.len(), things, "there are more of them than there were");
+    assert_eq!(in_slot(&game.items, Slot::Wheel(0)), Some(bush));
+    assert_eq!(fitted(&game.items).count(), 6);
+    let from = game.rover.pos;
+    run(&mut game, Controls { throttle: 1.0, ..Default::default() }, 1.5);
+    assert!(game.rover.grounded_wheels() >= 3 && game.rover.pos.distance(from) > 3.0);
+}
+
+/// Three wheels will still get it home, down on one corner.
+#[test]
+fn it_limps_on_three_wheels() {
+    for off in 0..4 {
+        let mut game = Game::in_world(std::sync::Arc::new(World::bench(Surface::Gravel, 0.0, 0.0)), Vec2::splat(1000.0), 0.0);
+        wait(&mut game, 1.0);
+        let whole = game.rover.up().y;
+        let wheel = in_slot(&game.items, Slot::Wheel(off)).unwrap();
+        has(&mut game, Task::Strip(wheel));
+        wait(&mut game, 1.5);
+        let from = game.rover.pos;
+        let leans = game.rover.up().y;
+        run(&mut game, Controls { throttle: 1.0, ..Default::default() }, 3.0);
+        let went = game.rover.pos.distance(from);
+        println!("without {off} it leans {:.1} degrees and gets {went:.1} m", leans.acos().to_degrees());
+        assert!(leans < whole && !game.rover.tipped() && (2.0..30.0).contains(&went), "{off}: {went} m");
+        // He has the wheel in his mouth still, and somewhere to put it.
+        wait(&mut game, 6.0);
+        assert!(game.arm.chompy.eager, "{:?}", game.arm.chompy);
+    }
+}
+
+/// With no bed there is nothing to keep a load on it, and with a load on it there is no lifting it.
+#[test]
+fn the_bed_is_what_holds_the_load() {
+    let keeps = |bed: bool| {
+        // Nose up a bank.
+        let mut game = Game::in_world(std::sync::Arc::new(World::bench(Surface::Asphalt, 0.0, -0.62)), Vec2::splat(1000.0), 0.0);
+        if !bed {
+            let flat = in_slot(&game.items, Slot::Bed).unwrap();
+            (game.items[flat].fitted, game.items[flat].pos) = (None, Vec3::new(900.0, 0.0, 900.0));
+            let motor = in_slot(&game.items, Slot::Motor).unwrap();
+            game.fit(motor);
+        }
+        let (at, rot) = (game.rover.pos + game.rover.rot * Vec3::new(0.0, 0.2, 0.05), game.rover.rot);
+        let bag = game.items.len();
+        game.items.push(Item::at(ItemKind::Sandbag, at, rot));
+        wait(&mut game, 1.0);
+        assert!(!bed || !game.could_strip().any(|(i, _)| game.items[i].kind == ItemKind::Flatbed), "out from under a load");
+        run(&mut game, Controls { throttle: 1.0, ..Default::default() }, 1.5);
+        game.on_rover(bag)
+    };
+    assert_eq!([true, false].map(keeps), [true, false]);
 }
 
 #[test]
@@ -71,12 +196,11 @@ fn parts_go_on_far_from_home_and_a_hat_stays_until_it_falls_off() {
     let mut game = new_game();
     game.place_rover(Vec2::new(2951.0, 2268.0), 0.0);
     wait(&mut game, 0.5);
-    let tyres = tagged(&game.items, "bush-tyres").unwrap();
-    hand_it(&mut game, tyres);
-    game.arm.chompy.start(Task::Fit(Slot::Tyres));
-    wait(&mut game, 2.0);
+    let wheel = tagged(&game.items, "bush-wheel-a").unwrap();
+    hand_it(&mut game, wheel);
+    has(&mut game, Task::Fit(Slot::Wheel(1)));
     // What came off comes along in its mouth.
-    assert!(game.items[tyres].fitted.is_some() && game.arm.held.is_some_and(|h| h.item != tyres));
+    assert!(game.items[wheel].fitted.is_some() && game.arm.held.is_some_and(|h| h.item != wheel));
     game.claw_open();
     wait(&mut game, 1.0);
 
@@ -191,17 +315,17 @@ fn floats_and_a_jet_together_are_a_speedboat() {
 
 /// Where the road tyres give out is where the others are wanted.
 #[test]
-fn tyres_go_on_half_way_up_a_steep_hill() {
+fn a_wheel_goes_on_half_way_up_a_steep_hill() {
     let mut game = new_game();
     game.place_rover(Vec2::new(2960.0, 2235.0), 60f32.to_radians());
-    let tyres = tagged(&game.items, "bush-tyres").unwrap();
+    let tyres = tagged(&game.items, "bush-wheel-a").unwrap();
     let (at, lie) = (tango_core::cargo::on_rack(&game.rover, game.items[tyres].half), game.rover.rot);
     game.items[tyres].stand(at, lie);
     wait(&mut game, 1.0);
     game.arm.chompy.start(Task::Fetch(tyres));
     wait(&mut game, 4.0);
     assert!(game.arm.chompy.eager && game.rover.up().y < 0.9, "{:?} at {}", game.arm.chompy, game.rover.up().y);
-    game.arm.chompy.start(Task::Fit(Slot::Tyres));
+    game.arm.chompy.start(Task::Fit(Slot::Wheel(2)));
     wait(&mut game, 2.0);
     assert!(game.items[tyres].fitted.is_some());
 }
@@ -209,18 +333,15 @@ fn tyres_go_on_half_way_up_a_steep_hill() {
 /// The reason to want them: the hill behind the Shoulder.
 #[test]
 fn the_tyres_by_the_road_are_what_the_slope_above_it_wants() {
-    let climbs = |parts: &[&str]| {
+    let climbs = |parts: &[ItemKind]| {
         let mut game = Game::in_world(std::sync::Arc::new(World::bench(Surface::Grass, 0.0, -0.52)), Vec2::splat(1000.0), 0.0);
-        for (k, kind) in ItemKind::ALL.iter().enumerate().filter(|(_, k)| parts.contains(&k.name())) {
-            game.items.push(Item::on_ground(*kind, &game.world, 900.0 + k as f32, 900.0, 0.0));
-            game.fit(game.items.len() - 1);
-        }
+        game.outfit(parts);
         wait(&mut game, 1.0);
         let from = game.rover.pos.y;
         run(&mut game, Controls { throttle: 1.0, ..Default::default() }, 4.0);
         game.rover.pos.y - from
     };
-    let (own, power, tyres) = (climbs(&[]), climbs(&["RALLY MOTOR"]), climbs(&["BUSH TYRES"]));
+    let (own, power, tyres) = (climbs(&[]), climbs(&[ItemKind::RallyMotor]), climbs(&[ItemKind::BushWheel]));
     assert!(tyres > 2.0 && own < 0.2 && power < 0.2, "own {own}, more power {power}, bush tyres {tyres}");
 }
 
@@ -228,7 +349,7 @@ fn the_tyres_by_the_road_are_what_the_slope_above_it_wants() {
 #[test]
 fn every_find_can_be_had_where_it_lies_and_no_pennant_stands_in_a_road() {
     let mut game = new_game();
-    for tag in ["hard-hat", "bush-tyres", "rally-motor", "wind-up-motor", "sombrero", "captains-cap", "jet-a", "jet-b", "ladder-frame"] {
+    for tag in ["hard-hat", "bush-wheel-a", "bush-wheel-d", "frame-wheel-a", "rally-motor", "wind-up-motor", "sombrero", "captains-cap", "jet-a", "jet-b", "ladder-frame"] {
         let i = tagged(&game.items, tag).unwrap();
         let at = game.items[i].pos.xz();
         let lay = (game.items[i].pos, game.items[i].rot);

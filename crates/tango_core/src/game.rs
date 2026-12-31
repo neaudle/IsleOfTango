@@ -138,7 +138,7 @@ impl Game {
         world.set_tide(crate::tide::level(clock));
         let people = if world.places.is_empty() { Vec::new() } else { island::people(&world) };
         let lived_in = !world.places.is_empty();
-        let items = if lived_in { island::stock(&world) } else { Vec::new() };
+        let items = if lived_in { island::stock(&world) } else { crate::rover::parts::own(rover.pos).collect() };
         let mut game = Game {
             kickabouts: crate::people::kickabout::Kickabouts::new(&world),
             otters: crate::otters::Otters::new(&world),
@@ -365,7 +365,7 @@ impl Game {
         }
     }
 
-    /// Somebody fetches the rover back to the depot. It
+    /// Somebody fetches the rover back to the depot, and whatever it is short of. It
     /// costs half an hour of island time.
     pub fn recover(&mut self) {
         self.clock += 30.0 * 60.0;
@@ -374,6 +374,7 @@ impl Game {
         self.sky = self.sky_at(at);
         self.arm.open();
         self.arm.go_limp();
+        self.make_whole();
         self.set_rover(at, heading);
         // The trailer comes too if it was on. What was in that does not.
         if self.trailer.as_ref().is_some_and(|t| t.hitched) {

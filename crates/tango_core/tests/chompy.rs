@@ -196,7 +196,7 @@ fn it_brings_a_long_board_round_whichever_way_it_lay_with_a_trailer_on() {
                     game.trailer = trailer.then(|| tango_core::trailer::Trailer::behind(&game.world, &game.rover));
                     run(&mut game, 0.0, 1.0);
                     let at = game.rover.pos + Vec3::new(right, 0.0, -ahead);
-                    game.items.push(Item::on_ground(kind, &game.world, at.x, at.z, yaw));
+                    game.items.insert(0, Item::on_ground(kind, &game.world, at.x, at.z, yaw));
                     run(&mut game, 0.0, 0.3);
                     let (it, body) = (&game.items[0], game.rover.spec.body_half);
                     let under = (-20..=20).any(|k| {

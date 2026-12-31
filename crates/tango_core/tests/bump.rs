@@ -53,7 +53,7 @@ fn run(fixed: Option<Obstacle>, loose: Option<(ItemKind, f32, f32)>, speed: f32)
     let (level, lay) = (game.rover.pos.y, game.items.first().map(|it| it.pos.y));
     game.rover.vel = Vec3::NEG_Z * speed;
     for w in &mut game.rover.wheels {
-        w.spin = speed / game.rover.spec.wheel_radius;
+        w.spin = speed / game.rover.spec.wheel_radius();
     }
     let mut out = Run::default();
     for _ in 0..90 {

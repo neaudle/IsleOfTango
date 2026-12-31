@@ -8,7 +8,7 @@
 //! flies off the heap by the jetty.
 
 use std::sync::Arc;
-use tango_core::cargo::ItemKind::{self, BushTyres, Clockwork, RallyMotor, StockMotor};
+use tango_core::cargo::ItemKind::{self, BushWheel, Clockwork, RallyMotor, StockMotor};
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::people::heading_to;
@@ -103,12 +103,12 @@ fn main() {
         use Surface::{Asphalt, Grass};
         let mut rows = Vec::new();
         for surface in [Asphalt, Grass] {
-            for (parts, to) in [(&[StockMotor][..], 0.0), (&[RallyMotor], 0.0), (&[Clockwork], 0.0), (&[Clockwork], 0.3), (&[Clockwork], 1.0), (&[Clockwork, BushTyres], 1.0)] {
+            for (parts, to) in [(&[StockMotor][..], 0.0), (&[RallyMotor], 0.0), (&[Clockwork], 0.0), (&[Clockwork], 0.3), (&[Clockwork], 1.0), (&[Clockwork, BushWheel], 1.0)] {
                 rows.push(s.spawn(move || launch(surface, parts, to)));
             }
         }
         for grade in [0.4, 0.5, 0.6] {
-            for parts in [&[BushTyres][..], &[Clockwork, BushTyres]] {
+            for parts in [&[BushWheel][..], &[Clockwork, BushWheel]] {
                 rows.push(s.spawn(move || climb(Grass, grade, parts)));
             }
         }

@@ -79,7 +79,7 @@ fn refit(
         commands.entity(entity).despawn();
     }
     let root = commands.spawn((Bodywork, Transform::IDENTITY, Visibility::Inherited, ChildOf(*whole))).id();
-    body::build(&mut commands, &mut meshes, &mut materials, &mut coats, root, &play.game.rover.spec, &kinds);
+    body::build(&mut commands, &mut meshes, &mut materials, &mut coats, root, &play.game.rover.spec, &fitted);
     let brow = joints.iter().find(|(_, joint)| matches!(joint, crane::Joint::Jaw(side) if *side > 0.0));
     if let (Some(hat), Some((brow, _))) = (kinds.iter().find(|k| k.is_hat()), brow) {
         let paint = materials.add(StandardMaterial { perceptual_roughness: 0.7, ..default() });
@@ -100,12 +100,17 @@ fn offer(
     whole: Single<Entity, With<Whole>>,
     mut old: Query<(Entity, &Offered, &mut Transform)>,
 ) {
-    let held = play.game.arm.held.map(|h| play.game.items[h.item].kind).filter(|kind| kind.bolts_on());
+    let held = play.game.arm.held.map(|h| play.game.items[h.item].kind).filter(|kind| kind.comes_off());
     let goes = held.zip(play.chomp.slot);
     let mut there = false;
+    // A wheel is the size of the thing in his mouth, and its place goes by how wide that is.
+    let place = |slot: Slot, kind: ItemKind| {
+        let (at, turn) = play.game.rover.spec.place(slot, kind);
+        (if kind.is_wheel() { at.with_x(at.x.signum() * (0.215 + kind.facts().half.y)) } else { at }, turn)
+    };
     for (entity, shown, mut at) in &mut old {
         if let Some((kind, slot)) = goes.filter(|(kind, _)| *kind == shown.0) {
-            let (to, turn) = play.game.rover.spec.place(slot, kind);
+            let (to, turn) = place(slot, kind);
             at.set_if_neq(Transform::from_translation(to).with_rotation(turn));
             there = true;
         } else {
@@ -114,7 +119,7 @@ fn offer(
     }
     let Some((kind, slot)) = goes.filter(|_| !there) else { return };
     let Some(mesh) = fittings::lying(kind, kind.build().0) else { return };
-    let (at, turn) = play.game.rover.spec.place(slot, kind);
+    let (at, turn) = place(slot, kind);
     let faint = materials.add(StandardMaterial { base_color: Color::srgba(1.0, 0.95, 0.8, 0.45), alpha_mode: AlphaMode::Blend, perceptual_roughness: 0.8, ..default() });
     commands.spawn((Offered(kind), Mesh3d(meshes.add(mesh)), MeshMaterial3d(faint), bevy::light::NotShadowCaster, Transform::from_translation(at).with_rotation(turn), ChildOf(*whole)));
 }

@@ -2,13 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Fat soft tyres with paddles on, four on a strap (`rover/parts.rs`).
+//! The bed of the rover: boards with a rail round them (`rover/parts.rs`).
+//! Without it whatever is on the rover slides off.
 
 use super::Kind;
 use glam::Vec3;
 
 pub(super) const KIND: Kind = Kind {
-    name: "BUSH TYRES",
-    half: Vec3::new(0.145, 0.145, 0.23),
-    kg: 4.2,
+    name: "FLATBED",
+    half: Vec3::new(0.2, 0.045, 0.295),
+    kg: 3.6,
 };

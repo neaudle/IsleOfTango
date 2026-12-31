@@ -161,7 +161,7 @@ fn the_bank_below_high_roost_is_a_shortcut_to_slap_track() {
     use tango_core::cargo::ItemKind;
 
     let mut way = [(2242.0, 4460.0), (2200.0, 4470.0), (2184.0, 4510.0), (2158.0, 4590.0), (2086.0, 4694.0)];
-    assert!(arrives(&way, &[ItemKind::BushTyres]), "lost the climb from the glen");
+    assert!(arrives(&way, &[ItemKind::BushWheel]), "lost the climb from the glen");
     way.reverse();
     assert!(arrives(&way, &[]), "lost the descent on road tyres");
 }
@@ -172,7 +172,7 @@ fn bridle_lake_has_a_short_way_back_to_the_back_road() {
     use tango_core::cargo::ItemKind;
 
     let mut way = [(2395.0, 714.0), (2395.0, 890.0)];
-    assert!(arrives(&way, &[ItemKind::BushTyres]), "lost the climb between the crags");
+    assert!(arrives(&way, &[ItemKind::BushWheel]), "lost the climb between the crags");
     way.reverse();
     assert!(arrives(&way, &[]), "lost the descent on road tyres");
 }

@@ -30,15 +30,21 @@ const FITS: f32 = 0.62;
 /// How long he may be about getting a whole frame over the bed, s.
 const HEAVES: f32 = 4.0;
 
-/// Which way he leans to see to something there: round to its side, and for what
-/// goes on behind whichever way he already faces, over the bed.
-fn towards(slot: Slot, swing: f32) -> f32 {
-    match slot {
-        Slot::Left => -0.9,
-        Slot::Right => 0.9,
-        Slot::Tail => swing,
-        _ => 0.0,
-    }
+/// Which way he leans to see to something there, and how far out: round to its side, and for
+/// what goes over the tail whichever way he already faces.
+fn towards(arm: &Arm, rover: &Rover, slot: Slot) -> (f32, f32) {
+    let at = match slot {
+        Slot::Wheel(_) => rover.spec.place(slot, cargo::ItemKind::RoadWheel).0,
+        Slot::Bed => rover.spec.place(slot, cargo::ItemKind::Flatbed).0,
+        Slot::Left => return (-0.9, 0.32),
+        Slot::Right => return (0.9, 0.32),
+        Slot::Tail => return (arm.swing, 0.32),
+        _ => return (0.0, 0.32),
+    };
+    let to = at - arm.spec.base;
+    // Dead astern he goes round whichever way is shorter.
+    let swing = if to.x.abs() < 0.01 { PI.copysign(arm.swing) } else { to.x.atan2(-to.z) };
+    (swing, to.xz().length().clamp(arm.spec.min_len, 0.62))
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -617,8 +623,9 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
         }
         Task::Fit(slot) => {
             let down = since > FITS * 0.7;
-            arm.aim(towards(slot, arm.swing), if down { 0.05 } else { 1.0 });
-            (arm.want_len, arm.want_bow) = (if down { 0.32 } else { 0.42 }, [0.0; 2]);
+            let (swing, out) = towards(arm, rover, slot);
+            arm.aim(swing, if down { 0.05 } else { 1.0 });
+            (arm.want_len, arm.want_bow) = (if down { out } else { 0.42 }, [0.0; 2]);
             arm.want_wrist = arm.wrist - wrap(arm.wrist) + if down { 0.0 } else { 0.35 * (since * 26.0).sin() };
             if since > FITS {
                 does = Does::Fit(slot);
@@ -629,11 +636,15 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
                 arm.chompy.start(Task::Rest);
                 return Does::Nothing;
             };
-            arm.aim(towards(slot, arm.swing), 0.05);
-            (arm.want_len, arm.want_bow) = (0.32, [0.0; 2]);
+            let (swing, out) = towards(arm, rover, slot);
+            // Over the rails and down to it, a waggle, and up with it far enough to clear them.
+            let (loose, takes) = if matches!(slot, Slot::Wheel(_) | Slot::Bed) { (FITS * 1.1, FITS * 1.4) } else { (FITS, FITS) };
+            let up = since > loose || wrap(swing - arm.swing).abs() > 0.3;
+            arm.aim(swing, if up { 0.45 } else { 0.05 });
+            (arm.want_len, arm.want_bow) = (out, [0.0; 2]);
             arm.want_wrist = arm.wrist - wrap(arm.wrist) + if since > FITS * 0.5 { 0.35 * (since * 26.0).sin() } else { 0.0 };
             arm.mouth = arm.spec.jaw;
-            if since > FITS {
+            if since > takes {
                 does = Does::Strip(i);
             }
         }

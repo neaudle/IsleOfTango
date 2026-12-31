@@ -24,8 +24,8 @@ impl Game {
         // Throttle on, wheels going round, and the machine going nowhere. It
         // lingers a while after the driver lets up, and is over once it rolls.
         let r = &self.rover;
-        let (pace, radius) = (r.speed(), r.spec.wheel_radius);
-        let spinning = r.wheels.iter().any(|w| (w.spin * radius - pace).abs() > 0.6);
+        let pace = r.speed();
+        let spinning = r.wheels.iter().zip(&r.spec.wheels).any(|(w, ws)| ws.tyre.is_some_and(|t| (w.spin * t.radius - pace).abs() > 0.6));
         // Up against something solid it is not stuck, it is being stopped:
         // nobody helps a machine through a wall or a neighbour.
         let way = r.throttle.signum();

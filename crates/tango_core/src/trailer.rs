@@ -19,7 +19,7 @@
 //! when they stand still in line, until the bed is in Chompy's reach.
 
 use crate::cargo::Item;
-use crate::rover::{Controls, Rover, RoverSpec, WheelSpec};
+use crate::rover::{Controls, Rover, RoverSpec, WheelSpec, Tyre};
 use crate::world::World;
 use glam::{Mat3, Quat, Vec2, Vec3, Vec3Swizzles};
 
@@ -95,17 +95,17 @@ pub struct Trailer {
     still: f32,
 }
 
+const TYRE: Tyre = Tyre { radius: 0.15, half: 0.07, grip: 1.0, loose: 1.5 };
+
 /// Four fat driven tyres close together under a deep bed. The front pair steers.
 pub fn spec() -> RoverSpec {
-    let wheel = |x: f32, z: f32| WheelSpec { attach: Vec3::new(x, 0.0, z), steers: z < 0.0 };
+    let wheel = |x: f32, z: f32| WheelSpec { attach: Vec3::new(x, 0.0, z), steers: z < 0.0, tyre: Some(TYRE) };
     RoverSpec {
         mass: 22.0,
         balance: Vec3::new(0.0, -0.06, 0.0),
         body_half: Vec3::new(0.225, 0.085, 0.36),
         // Far enough apart for a full load not to sit it down on its tail.
         wheels: vec![wheel(-0.3, -0.2), wheel(0.3, -0.2), wheel(-0.3, 0.24), wheel(0.3, 0.24)],
-        wheel_radius: 0.15,
-        tyre_half: 0.07,
         spring: 2700.0,
         bump: 98.0,
         rebound: 155.0,
@@ -116,7 +116,6 @@ pub fn spec() -> RoverSpec {
         top_reverse: 5.0,
         front_share: 0.5,
         vectors: 0.0,
-        loose: 1.5,
         lock: 0.5,
         bed_front: 0.0,
         rails: 0.15,

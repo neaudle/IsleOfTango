@@ -36,7 +36,7 @@ fn meet_on(world: World, name: &str, act: Act, off: Vec2, pace: f32) -> Game {
     game.people.push(p);
     game.rover.vel = game.rover.forward() * pace;
     for w in &mut game.rover.wheels {
-        w.spin = pace / game.rover.spec.wheel_radius;
+        w.spin = pace / game.rover.spec.wheel_radius();
     }
     game
 }

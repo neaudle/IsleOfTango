@@ -194,13 +194,9 @@ impl Item {
         if self.kind == ItemKind::Umbrella {
             return 0.04;
         }
-        // By the rail down the middle of it.
-        if self.kind == ItemKind::LadderFrame {
+        // By a rail, a rung or a spoke.
+        if self.kind.is_wheel() || matches!(self.kind, ItemKind::LadderFrame | ItemKind::Flatbed) {
             return 0.04;
-        }
-        // Round about the axle, and rubber gives.
-        if matches!(self.kind, ItemKind::RoadTyres | ItemKind::BushTyres) {
-            return 2.0 * (across.truncate().length() * self.half.x + across.z.abs() * self.half.z) - 0.03;
         }
         if self.spans_rack() {
             // The fingers go across it somewhere, and never as far as its ends.
@@ -363,8 +359,11 @@ pub(crate) fn rover_points(rover: &Rover) -> Vec<(Point, Vec3)> {
     for end in [-1.0, 1.0] {
         out.push((Point::Body, o + Vec3::new(0.0, -h.y - LOOP, h.z * end)));
     }
-    for (i, (fit, wheel)) in rover.spec.wheels.iter().zip(&rover.wheels).enumerate() {
-        out.push((Point::Wheel(i), fit.attach - Vec3::Y * (rover.spec.strut - wheel.compression)));
+    for i in 0..rover.wheels.len() {
+        out.push((Point::Wheel(i), rover.hub_local(i)));
+    }
+    if rover.spec.rails <= 0.0 {
+        return out;
     }
     // The top edge of the rack's rails: what a box leans on when it slides.
     let top = o.y + h.y + rover.spec.rails;
@@ -412,16 +411,16 @@ pub(crate) fn rover_contact(rover: &Rover, at: Point, local: Vec3, solid: &Solid
         let front = local.z < 0.0 && local.y < 0.0 && n.y.abs() < 0.3;
         return Some((if front { low(hub) } else { hub }, n, depth));
     };
-    let wheel = rover.wheels.get(wheel)?;
-    let radius = rover.spec.wheel_radius;
+    let tyre = rover.tread(rover.wheels.get(wheel).map(|_| wheel)?);
+    let radius = tyre.radius;
     let q = solid.rot.inverse() * (hub - solid.centre);
     let nearest = q.clamp(-solid.half, solid.half);
     let delta = q - nearest;
     if delta.length_squared() >= radius * radius {
         return None;
     }
-    let axle = solid.rot.inverse() * (rover.rot * (Quat::from_rotation_y(-wheel.steer) * Vec3::X));
-    let tyre = crate::touch::Tread { radius, half: rover.spec.tyre_half, axle };
+    let axle = solid.rot.inverse() * tyre.axle;
+    let tyre = crate::touch::Tread { axle, ..tyre };
     let mut depth = f32::INFINITY;
     let mut normal = Vec3::ZERO;
     for axis in Vec3::AXES {

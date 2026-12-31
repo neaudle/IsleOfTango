@@ -136,7 +136,7 @@ fn chompy_loads_them_and_they_ride() {
     run(&mut game, 0.0, 0.0, 4.0);
     for k in 0..3 {
         let by = game.rover.pos + game.rover.rot * Vec3::new(0.0, 0.0, -0.85);
-        game.items.push(Item::on_ground(ItemKind::Timber, &game.world, by.x, by.z, game.rover.heading() + std::f32::consts::FRAC_PI_2));
+        game.items.insert(k, Item::on_ground(ItemKind::Timber, &game.world, by.x, by.z, game.rover.heading() + std::f32::consts::FRAC_PI_2));
         run(&mut game, 0.0, 0.0, 0.5);
         game.arm.chompy.start(Task::Fetch(k));
         run(&mut game, 0.0, 0.0, 7.0);

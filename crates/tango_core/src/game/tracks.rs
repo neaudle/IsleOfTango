@@ -72,22 +72,21 @@ fn heading(d: Vec2) -> f32 {
 }
 
 fn wheels(marks: &Marks, rover: &Rover, last: &mut [Option<Vec2>], digging: &mut [f32], wet: f32, pass: Pass, dt: f32) {
-    let up = rover.up();
     for (i, (last, digging)) in last.iter_mut().zip(digging).enumerate() {
-        let Some(w) = rover.wheels.get(i) else {
+        let (Some(w), Some(tyre)) = (rover.wheels.get(i), rover.spec.wheels.get(i).and_then(|w| w.tyre)) else {
             *last = None;
             continue;
         };
-        let at = (rover.hub(i) - up * rover.spec.wheel_radius).xz();
+        let at = rover.foot(i).xz();
         let Some((gain, most)) = rolled(w.surface, wet).filter(|_| w.grounded) else {
             *last = None;
             continue;
         };
-        let half = rover.spec.tyre_half;
+        let half = tyre.half;
         // A loose layer packs under pressure. On firmer paths the
         // wheel scuffs the surface in proportion to the load alone.
         let pressure = if w.surface.packs() {
-            rover.spec.pressure(w.load)
+            tyre.pressure(w.load)
         } else {
             (w.load / RoverSpec::STOCK_LOAD).clamp(0.3, 2.5)
         };
@@ -103,7 +102,7 @@ fn wheels(marks: &Marks, rover: &Rover, last: &mut [Option<Vec2>], digging: &mut
         // the soft top itself; only what follows in its track is spared that.
         // Standing still it leaves nothing, whichever way it last trembled.
         let way = rover.point_vel(rover.hub(i)).xz();
-        if way.length() < STANDS && (w.spin * rover.spec.wheel_radius).abs() < STANDS {
+        if way.length() < STANDS && (w.spin * tyre.radius).abs() < STANDS {
             continue;
         }
         rut(marks, last, at - way.normalize_or_zero() * BEHIND, half, (gain * pressure).min(0.8), most, pass);

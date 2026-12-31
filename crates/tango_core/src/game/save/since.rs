@@ -183,41 +183,56 @@ fn somewhere<'de, D: serde::Deserializer<'de>>(input: D) -> Result<On, D::Error>
     })
 }
 
-/// Floats and pulsejets, when a pair of them was one thing.
+/// Floats and pulsejets when a pair of them was one thing, and wheels when four were.
 #[derive(Deserialize)]
-struct Pair {
-    kind: Paired,
+struct Set {
+    kind: Together,
     pos: Vec3,
     rot: Quat,
-    #[serde(default)]
+    /// Written as whether it was, and later as where.
+    #[serde(default, deserialize_with = "at_all")]
     fitted: bool,
 }
 
-#[derive(Deserialize)]
-enum Paired {
+#[derive(Clone, Copy, PartialEq, Deserialize)]
+enum Together {
     Floats,
     PulseJets,
+    RoadTyres,
+    BushTyres,
 }
 
-impl Pair {
-    /// The two there are now for it.
-    fn parted(&self) -> [Thing<'static>; 2] {
-        let (kind, tags) = match self.kind {
-            Paired::Floats => (ItemKind::Float, ["float-a", "float-b"]),
-            Paired::PulseJets => (ItemKind::PulseJet, ["jet-a", "jet-b"]),
+fn at_all<'de, D: serde::Deserializer<'de>>(input: D) -> Result<bool, D::Error> {
+    <&RawValue>::deserialize(input).map(|raw| !matches!(raw.get_ron().trim(), "false" | "None"))
+}
+
+impl Set {
+    /// What there is now for it. It lies side by side where the one did.
+    fn parted(&self) -> Vec<Thing<'static>> {
+        let hubs = [0, 1, 2, 3].map(Slot::Wheel);
+        let (kind, tags, slots): (_, &[&str], &[Slot]) = match self.kind {
+            Together::Floats => (ItemKind::Float, &["float-a", "float-b"], &parts::BOLTS[..2]),
+            Together::PulseJets => (ItemKind::PulseJet, &["jet-a", "jet-b"], &parts::BOLTS[..2]),
+            Together::RoadTyres => (ItemKind::RoadWheel, &["road-wheel-a", "road-wheel-b", "road-wheel-c", "road-wheel-d"], &hubs),
+            Together::BushTyres => (ItemKind::BushWheel, &["bush-wheel-a", "bush-wheel-b", "bush-wheel-c", "bush-wheel-d"], &hubs),
         };
         let (half, mass) = kind.build();
-        [(tags[0], -1.0, Slot::Left), (tags[1], 1.0, Slot::Right)].map(|(tag, side, slot)| Thing {
+        let middle = (tags.len() - 1) as f32 * 0.5;
+        tags.iter().zip(slots).enumerate().map(|(k, (&tag, &slot))| Thing {
             tag: tag.into(),
             kind,
             half,
             mass,
-            pos: self.pos + self.rot * Vec3::X * side * (half.x + 0.01),
+            pos: self.pos + self.rot * Vec3::X * (k as f32 - middle) * 2.0 * (half.x + 0.01),
             rot: self.rot,
             carried: false,
             fitted: if self.fitted { On::There(slot) } else { On::Off },
             favour: 0.0,
-        })
+        }).collect()
+    }
+
+    fn of_wheels(&self) -> bool {
+        matches!(self.kind, Together::RoadTyres | Together::BushTyres)
     }
 }
 
@@ -257,7 +272,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     let mut game = Game::in_world(terrain(seed), island::START, island::START_HEADING);
     // Keep every old index, even for illegible records. Resolve cargo once,
     // before a repair, a sighting or the arm can claim a replacement by tag.
-    let pairs: Vec<Pair> = saved.items.iter().filter_map(|p| p.read()).filter(|p: &Pair| p.pos.is_finite() && p.rot.is_finite()).collect();
+    let sets: Vec<Set> = saved.items.iter().filter_map(|p| p.read()).filter(|p: &Set| p.pos.is_finite() && p.rot.is_finite()).collect();
     let things: Vec<_> = saved.items.into_iter().map(|p| p.read::<Thing>()).collect();
     let moves = {
         let names = index(game.people.iter().map(|p| p.name));
@@ -305,7 +320,12 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         let first = rover.as_ref().and_then(|(from, (_, by))| on(*from, *by));
         first.or_else(|| trailer.as_ref().and_then(|(from, (_, by), ..)| on(*from, *by))).unwrap_or(0.0)
     };
-    let own: Vec<usize> = parts::fitted(&game.items).map(|(i, ..)| i).collect();
+    // From before a wheel was a thing of its own, or a bed. A frame had a pair of wheels in it then.
+    let whole = sets.iter().any(Set::of_wheels);
+    let frame = things.iter().flatten().find(|t| whole && t.kind == ItemKind::LadderFrame).map(|t| (t.pos, t.rot, !matches!(t.fitted, On::Off)));
+    // Nothing but what somebody took off is off it, unless it cannot be made out where that went.
+    let clear = things.iter().all(Option::is_some);
+    let own: Vec<(usize, Slot)> = parts::fitted(&game.items).map(|(i, slot, _)| (i, slot)).filter(|(i, _)| !clear || !moves.items.contains(&Some(*i))).collect();
     let pose = saved.arm.read::<crate::arm::Grip>();
     let held = pose.as_ref().and_then(|p| p.held);
     let mut load = None;
@@ -321,9 +341,24 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         }
         game.put_back(i, &thing, lift);
     }
-    for thing in pairs.iter().flat_map(Pair::parted) {
+    let mut parted: Vec<_> = sets.iter().flat_map(Set::parted).collect();
+    if let Some((at, lie, on)) = frame {
+        let (half, mass) = ItemKind::RoadWheel.build();
+        parted.extend([("frame-wheel-a", -1.0, 4), ("frame-wheel-b", 1.0, 5)].map(|(tag, side, hub)| Thing {
+            tag: tag.into(),
+            kind: ItemKind::RoadWheel,
+            half,
+            mass,
+            pos: at + lie * Vec3::X * side * 0.4,
+            rot: lie,
+            carried: false,
+            fitted: if on { On::There(Slot::Wheel(hub)) } else { On::Off },
+            favour: 0.0,
+        }));
+    }
+    for thing in &parted {
         if let Some(i) = island::tagged(&game.items, &thing.tag) {
-            game.put_back(i, &thing, risen(thing.pos));
+            game.put_back(i, thing, risen(thing.pos));
         }
     }
     if let Some(matches) = saved.kickabouts.read() {
@@ -439,9 +474,8 @@ impl Game {
 
     /// One part in each place on the rover. `own` is what it comes with now, which may not be
     /// what it came with then.
-    fn one_in_each_slot(&mut self, own: &[usize]) {
-        for &i in own {
-            let slot = self.items[i].kind.slots()[0];
+    fn one_in_each_slot(&mut self, own: &[(usize, Slot)]) {
+        for &(i, slot) in own {
             let other = parts::fitted(&self.items).any(|(k, on, _)| k != i && on == slot);
             if !other {
                 // What was there is no longer to be had.

@@ -102,15 +102,22 @@ impl Find {
     }
 }
 
-/// The tyres lie by the road. The motor is on top of the island, at the end
-/// of snow that wants those tyres: `feel way` with points along the rim says
+const WHEELS_AT: Vec2 = Vec2::new(2941.6, 2276.8);
+
+/// The bush wheels lie by the road, all four together. The motor is on top of the island, at the end
+/// of snow that wants those wheels: `feel way` with points along the rim says
 /// which parts arrive (see `kettle`). The sombrero is just a long way off.
 const FINDS: &[Find] = &[
     Find { kind: ItemKind::HardHat, tag: "hard-hat", at: Vec2::new(2592.6, 2369.6), yaw: 0.6, pennant: false },
-    Find { kind: ItemKind::BushTyres, tag: "bush-tyres", at: Vec2::new(2941.6, 2276.8), yaw: 0.4, pennant: true },
+    Find { kind: ItemKind::BushWheel, tag: "bush-wheel-a", at: WHEELS_AT, yaw: 0.4, pennant: true },
+    Find { kind: ItemKind::BushWheel, tag: "bush-wheel-b", at: Vec2::new(WHEELS_AT.x + 0.85, WHEELS_AT.y + 0.2), yaw: 1.3, pennant: false },
+    Find { kind: ItemKind::BushWheel, tag: "bush-wheel-c", at: Vec2::new(WHEELS_AT.x + 0.3, WHEELS_AT.y + 0.75), yaw: 2.2, pennant: false },
+    Find { kind: ItemKind::BushWheel, tag: "bush-wheel-d", at: Vec2::new(WHEELS_AT.x + 0.75, WHEELS_AT.y + 0.6), yaw: 0.1, pennant: false },
     Find { kind: ItemKind::RallyMotor, tag: "rally-motor", at: LID_AT, yaw: 0.9, pennant: true },
     // On the shelf over the village, by the bench, as far up as any rover can haul a load.
     Find { kind: ItemKind::LadderFrame, tag: "ladder-frame", at: mantel::FRAME_AT, yaw: 0.5, pennant: true },
+    Find { kind: ItemKind::RoadWheel, tag: "frame-wheel-a", at: Vec2::new(mantel::FRAME_AT.x + 0.95, mantel::FRAME_AT.y + 0.25), yaw: 0.2, pennant: false },
+    Find { kind: ItemKind::RoadWheel, tag: "frame-wheel-b", at: Vec2::new(mantel::FRAME_AT.x + 0.9, mantel::FRAME_AT.y + 0.6), yaw: 1.1, pennant: false },
     // By the run up to the heap, for whoever wonders how to get further off it.
     Find { kind: ItemKind::Clockwork, tag: "wind-up-motor", at: Vec2::new(2690.0, 2506.0), yaw: 0.5, pennant: true },
     Find { kind: ItemKind::Sombrero, tag: "sombrero", at: Vec2::new(2998.0, 911.0), yaw: 0.0, pennant: true },
@@ -792,7 +799,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
 /// The loose things the island starts with, each where somebody left it
 /// (`island/stock/`). Each has a tag of its own (`tagged`).
 pub fn stock(world: &World) -> Vec<Item> {
-    stock::things(world)
+    let start = Vec3::new(START.x, world.height(START.x, START.y), START.y);
+    stock::things(world).into_iter().chain(crate::rover::parts::own(start)).collect()
 }
 
 /// A thing of this kind lying on the ground at `(x, z)`, turned `yaw`.

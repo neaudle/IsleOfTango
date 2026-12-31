@@ -12,6 +12,7 @@
 //! box between them meeting the ground, the water and whatever stands about.
 
 mod assembly;
+pub use assembly::STOCK;
 mod body;
 mod clockwork;
 mod drive;
@@ -35,6 +36,48 @@ pub struct WheelSpec {
     /// Top of the suspension strut, relative to the chassis origin.
     pub attach: Vec3,
     pub steers: bool,
+    /// What it runs on. With no wheel on it there is only the hub.
+    pub tyre: Option<Tyre>,
+}
+
+/// Radius and half the length of a bare hub, m.
+pub(crate) const HUB: f32 = 0.04;
+
+impl WheelSpec {
+    pub fn radius(&self) -> f32 {
+        self.tyre.map_or(HUB, |t| t.radius)
+    }
+    /// Half the width of it.
+    pub fn half(&self) -> f32 {
+        self.tyre.map_or(HUB, |t| t.half)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Tyre {
+    pub radius: f32,
+    /// Half its width.
+    pub half: f32,
+    /// What it holds next to an ordinary one, on paving and on anything
+    /// looser than that.
+    pub grip: f32,
+    pub loose: f32,
+}
+
+impl Tyre {
+    /// How well it holds on this when it is dry, as a share of its load.
+    pub fn holds(&self, on: Surface) -> f32 {
+        on.grip() * if matches!(on, Surface::Asphalt | Surface::Deck) { self.grip } else { self.loose }
+    }
+
+    /// Ground pressure relative to one stock tyre on an empty runabout.
+    /// For similar tyre deflection as a fraction of radius, the length of
+    /// the contact patch scales with radius. Impacts can only pack so far.
+    pub(crate) fn pressure(&self, load: f32) -> f32 {
+        const STOCK: f32 = RoverSpec::STOCK_LOAD / (0.065 * 0.14);
+        (load / (self.half * self.radius * STOCK)).clamp(0.0, 2.5)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -52,9 +95,6 @@ pub struct RoverSpec {
     /// How many lengths of frame are linked on behind its own (`parts::Slot::Frame`).
     #[serde(default, skip_serializing_if = "unlinked")]
     pub links: u8,
-    pub wheel_radius: f32,
-    /// Half the width of a tyre.
-    pub tyre_half: f32,
     /// From the top of the strut to the hub with the wheel hanging, and how
     /// far up from there it can go, m.
     pub strut: f32,
@@ -86,10 +126,6 @@ pub struct RoverSpec {
     pub winds: f32,
     /// All four brakes together, N.
     pub brakes: f32,
-    /// What its tyres hold next to ordinary ones, on paving and on anything
-    /// looser than that.
-    pub grip: f32,
-    pub loose: f32,
     /// Full lock, radians.
     pub lock: f32,
     /// What is bolted to it, in the order of `parts::BOLTS`.
@@ -138,6 +174,11 @@ impl RoverSpec {
         (self.body_offset.z - self.body_half.z + self.bed_front, self.tail())
     }
 
+    /// Whether the first frame has a bed on it.
+    pub fn has_bed(&self) -> bool {
+        self.rack().0 < self.tail_of(0) - 0.01
+    }
+
     /// How far behind the chassis origin the body ends, m.
     pub fn tail(&self) -> f32 {
         self.body_offset.z + self.body_half.z
@@ -163,17 +204,20 @@ impl RoverSpec {
     /// Normal load per wheel of an empty runabout, N.
     pub(crate) const STOCK_LOAD: f32 = 64.0;
 
-    /// Ground pressure relative to one stock tyre on an empty runabout.
-    /// For similar tyre deflection as a fraction of radius, the length of
-    /// the contact patch scales with radius. Impacts can only pack so far.
-    pub(crate) fn pressure(&self, load: f32) -> f32 {
-        const STOCK: f32 = RoverSpec::STOCK_LOAD / (0.065 * 0.14);
-        (load / (self.tyre_half * self.wheel_radius * STOCK)).clamp(0.0, 2.5)
+    /// The wheels there are.
+    pub fn tyres(&self) -> impl Iterator<Item = &Tyre> + '_ {
+        self.wheels.iter().filter_map(|w| w.tyre.as_ref())
     }
 
-    /// How well its tyres hold on this when it is dry, as a share of their load.
+    /// What its wheels come to on average, or its hubs if it has none, m.
+    pub fn wheel_radius(&self) -> f32 {
+        let n = self.tyres().count();
+        if n == 0 { HUB } else { self.tyres().map(|t| t.radius).sum::<f32>() / n as f32 }
+    }
+
+    /// How well all its tyres between them hold on this when it is dry, as a share of their load.
     pub fn holds(&self, on: Surface) -> f32 {
-        on.grip() * if matches!(on, Surface::Asphalt | Surface::Deck) { self.grip } else { self.loose }
+        self.tyres().map(|t| t.holds(on)).sum::<f32>() / self.tyres().count().max(1) as f32
     }
 
     /// From the pair that steers to the middle of those that do not, which is
@@ -196,8 +240,11 @@ impl RoverSpec {
 
     /// Height of the chassis origin above flat ground when parked.
     pub fn ride_height(&self) -> f32 {
-        let sag = self.mass * GRAVITY / self.wheels.len() as f32 / self.spring;
-        -self.wheels[0].attach.y + self.strut + self.wheel_radius - sag
+        match self.tyres().count() {
+            // Down on its hubs.
+            0 => self.strut + HUB,
+            n => self.strut + self.wheel_radius() - self.mass * GRAVITY / n as f32 / self.spring,
+        }
     }
 }
 
@@ -223,6 +270,10 @@ pub struct Skid {
     pub velocity: Vec3,
 }
 
+/// How far up a strut is drawn to put a wheel on it: as far as from the ground, with the
+/// belly on it, to where the wheel hangs. m.
+const TUCKS: f32 = 0.15;
+
 #[derive(Clone, Copy, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Wheel {
@@ -231,6 +282,9 @@ pub struct Wheel {
     /// Accumulated rotation, for drawing.
     pub angle: f32,
     pub compression: f32,
+    /// How far its strut is still drawn up from being put on, m.
+    #[serde(default, skip_serializing_if = "is_none")]
+    tucked: f32,
     pub steer: f32,
     /// Normal load, N.
     pub load: f32,
@@ -251,6 +305,7 @@ impl Default for Wheel {
             spin: 0.0,
             angle: 0.0,
             compression: 0.0,
+            tucked: 0.0,
             steer: 0.0,
             load: 0.0,
             slip: 0.0,
@@ -334,8 +389,14 @@ impl Rover {
         }
     }
 
-    /// Made to another plan where it stands. Wheels it had already go on turning.
+    /// Made to another plan where it stands. Wheels it had already go on turning. One put on
+    /// a bare hub goes on with its strut drawn up, and lifts that corner as it is let down.
     pub(crate) fn rebuild(&mut self, spec: RoverSpec) {
+        for ((w, was), now) in self.wheels.iter_mut().zip(&self.spec.wheels).zip(&spec.wheels) {
+            if was.tyre.is_some() != now.tyre.is_some() {
+                *w = Wheel { tucked: if now.tyre.is_some() { TUCKS } else { 0.0 }, ..Wheel::default() };
+            }
+        }
         self.wheels.resize(spec.wheels.len(), Wheel::default());
         self.spec = spec;
         self.stir();
@@ -396,17 +457,26 @@ impl Rover {
         // Floats dip going in off a beach, and come straight up again.
         self.afloat > 0.35 + 0.1 * self.spec.floats()
     }
+    /// How far down a wheel hangs with nothing under it, m.
+    fn hangs(&self, i: usize) -> f32 {
+        self.spec.strut - self.wheels[i].tucked
+    }
     /// A wheel hub, in the rover's own frame.
     pub fn hub_local(&self, i: usize) -> Vec3 {
-        self.spec.wheels[i].attach - Vec3::Y * (self.spec.strut - self.wheels[i].compression)
+        self.spec.wheels[i].attach - Vec3::Y * (self.hangs(i) - self.wheels[i].compression)
     }
     /// The same in the world.
     pub fn hub(&self, i: usize) -> Vec3 {
         self.pos + self.rot * self.hub_local(i)
     }
+    /// Where a tyre meets the ground under it, or would, in the world.
+    pub fn foot(&self, i: usize) -> Vec3 {
+        self.hub(i) - self.up() * self.spec.wheels[i].radius()
+    }
     /// The shape of a tyre, turned as its wheel is.
-    fn tread(&self, steer: f32) -> Tread {
-        Tread { radius: self.spec.wheel_radius, half: self.spec.tyre_half, axle: self.rot * (Quat::from_rotation_y(-steer) * Vec3::X) }
+    pub(crate) fn tread(&self, i: usize) -> Tread {
+        let fit = &self.spec.wheels[i];
+        Tread { radius: fit.radius(), half: fit.half(), axle: self.rot * (Quat::from_rotation_y(-self.wheels[i].steer) * Vec3::X) }
     }
 
     /// The dusk relay says it is dark.

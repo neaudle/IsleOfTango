@@ -58,6 +58,8 @@ const TREAD_KG: f32 = 3.0;
 /// The steepest edge a wheel will be lifted over: how much of the way it
 /// pushes has to be up along the strut.
 const CLIMBABLE: f32 = 0.15;
+/// How fast a strut lets itself down with a new wheel on it, m/s.
+const LETS_DOWN: f32 = 0.18;
 /// The stop a strut comes up against, N/m and N s/m.
 const STOP: f32 = 60_000.0;
 const STOP_D: f32 = 300.0;
@@ -151,7 +153,8 @@ impl Rover {
         let load = left.load + right.load;
         let share = if load > 0.0 { right.load / load } else { 0.5 };
         let blend = |a: f32, b: f32| a + (b - a) * share;
-        let grip = blend(self.spec.holds(left.surface), self.spec.holds(right.surface)).max(0.4) * GRAVITY;
+        let holds = |i: usize| self.spec.wheels[i].tyre.map_or(0.0, |t| t.holds(self.wheels[i].surface));
+        let grip = blend(holds(0), holds(1)).max(0.4) * GRAVITY;
         let round = (grip * self.spec.wheelbase() / (speed * speed).max(0.01)).atan();
         self.spec.lock.min(round + blend(bites(left.surface), bites(right.surface)))
     }
@@ -160,7 +163,8 @@ impl Rover {
     fn footing(&self, i: usize, world: &World, near: &[&Obstacle], wet: f32) -> Option<Footing> {
         let spec = &self.spec;
         let up = self.up();
-        let reach = spec.strut + spec.wheel_radius;
+        let radius = spec.wheels[i].tyre?.radius;
+        let reach = self.hangs(i) + radius;
         let top = self.pos + self.rot * spec.wheels[i].attach;
         // Find where the strut's line meets firm ground.
         let gap = |t: f32| {
@@ -183,8 +187,8 @@ impl Rover {
         };
         // Or on something standing there, if the spring lets the wheel up
         // over it. What it cannot get over is met by `body`.
-        let round = self.tread(self.wheels[i].steer);
-        let hub = |t: f32| top - up * (t - spec.wheel_radius);
+        let round = self.tread(i);
+        let hub = |t: f32| top - up * (t - radius);
         let mut hit = ground.map(|t| (t, None));
         for ob in near {
             let (high, low) = (reach - spec.travel, hit.map_or(reach, |h| h.0));
@@ -245,7 +249,8 @@ impl Rover {
         if spec.vectors == 0.0 || self.hauled || self.grounded_wheels() < 4 {
             return 0.0;
         }
-        let grip = self.wheels.iter().map(|w| spec.holds(w.surface)).sum::<f32>() / self.wheels.len() as f32 * GRAVITY;
+        let holds = self.wheels.iter().zip(&spec.wheels).filter_map(|(w, ws)| Some(ws.tyre?.holds(w.surface)));
+        let grip = holds.sum::<f32>() / spec.tyres().count() as f32 * GRAVITY;
         let fast = speed.abs().max(0.1);
         // As tight as the lock allows, and no tighter than the ground does.
         let most = if input.handbrake { SWINGS } else { grip / fast };
@@ -270,10 +275,13 @@ impl Rover {
         let parked = !rolls && speed.abs() < PARKS && (input.handbrake || (coasting && input.throttle == 0.0));
         for (w, ws) in self.wheels.iter_mut().zip(&spec.wheels) {
             w.steer = if ws.steers { self.steer } else { 0.0 };
+            w.tucked = (w.tucked - LETS_DOWN * dt).max(0.0);
         }
         let feet: Vec<Option<Footing>> = (0..spec.wheels.len()).map(|i| self.footing(i, world, near, wet)).collect();
-        // The pairs that steer divide what falls to them, and so do the pairs that do not.
-        let pairs = |steers: bool| spec.wheels.iter().filter(|w| w.steers == steers).count() as f32 * 0.5;
+        let shod = spec.tyres().count().max(1) as f32;
+        // The wheels that steer divide what falls to them, and so do those that do not. Where
+        // one is missing its shaft is held, and the other has the lot.
+        let pairs = |steers: bool| (spec.wheels.iter().filter(|w| w.steers == steers && w.tyre.is_some()).count() as f32 * 0.5).max(0.5);
         let (leading, trailing) = (pairs(true), pairs(false));
         let pushed = |i: usize| feet[i].map_or(0.0, |f| f.comp);
         let shift = self.shift(input);
@@ -293,9 +301,10 @@ impl Rover {
                     (true, true) => 0.62,
                     (false, true) => 0.38,
                 };
-            let Some(foot) = feet[i] else {
+            let (Some(foot), Some(tyre)) = (feet[i], ws.tyre) else {
                 // Off the ground it runs up to whatever the pedal says.
-                let free = self.throttle * if self.throttle > 0.0 { spec.top } else { spec.top_reverse } / spec.wheel_radius;
+                let driven = if spec.pull > 0.0 && ws.tyre.is_some() { self.throttle } else { 0.0 };
+                let free = driven * if self.throttle > 0.0 { spec.top } else { spec.top_reverse } / ws.radius();
                 w.spin = if input.handbrake && !ws.steers { 0.0 } else { towards(w.spin, free, 120.0 * dt) };
                 w.compression = (w.compression - 1.5 * dt).max(0.0);
                 (w.load, w.slip, w.over, w.grounded, w.bend) = (0.0, 0.0, 0.0, false, Vec2::ZERO);
@@ -325,7 +334,7 @@ impl Rover {
             let across = along.cross(n);
             let (v_along, v_across) = (v.dot(along), v.dot(across));
             let (slick, heavy) = foot.surface.wet();
-            let hold = spec.holds(foot.surface) * (1.0 - slick * wet) * foot.trod.0;
+            let hold = tyre.holds(foot.surface) * (1.0 - slick * wet) * foot.trod.0;
             let limit = load * hold * (1.0 - lets_go(foot.surface) * (1.0 - (-w.slip / 1.2).exp()));
 
             // The lever locks the back wheels, and only those.
@@ -342,7 +351,7 @@ impl Rover {
             let bites = bites(foot.surface);
             w.bend = w.bend.clamp_length_max(1.25 * RELAX * bites);
             let stiff = limit / (RELAX * bites);
-            let damp = 1.1 * (stiff * spec.mass / spec.wheels.len() as f32).sqrt() / (1.0 + v_along.abs() / 0.8);
+            let damp = 1.1 * (stiff * spec.mass / shod).sqrt() / (1.0 + v_along.abs() / 0.8);
             let mut f = -w.bend * stiff - Vec2::new(drags, v_across) * damp;
             if !parked {
                 f.y = f.y.clamp(-limit, limit);
@@ -400,12 +409,12 @@ impl Rover {
             // Allow for the patch spreading under load, and limit the extra
             // drag to leave some pull for getting out of mud.
             let loose = (foot.loose / 0.05).clamp(0.0, 1.0);
-            let packing = 1.0 + loose * (spec.pressure(load).sqrt().clamp(0.6, 1.3) - 1.0);
+            let packing = 1.0 + loose * (tyre.pressure(load).sqrt().clamp(0.6, 1.3) - 1.0);
             let roll = load * foot.surface.rolling() * (1.0 + heavy * wet) * foot.trod.1 * 0.8;
             f.x -= roll * packing * (v_along / 0.25).clamp(-1.0, 1.0);
             sum.push(r, n * load + along * f.x + across * f.y);
             (tread, down) = (tread + turning * share, down + share);
-            w.spin = turning / spec.wheel_radius;
+            w.spin = turning / tyre.radius;
             w.angle = (w.angle + w.spin * dt) % std::f32::consts::TAU;
             (w.compression, w.load, w.grounded, w.surface) = (foot.comp, load, true, foot.surface);
             self.wheels[i] = w;

@@ -62,8 +62,7 @@ fn wheels_leave_two_lines_and_nothing_on_a_hard_road() {
 fn shod(surface: Surface, bush: bool) -> Game {
     let mut game = bench(surface, 0.0);
     if bush {
-        game.items.push(Item::on_ground(ItemKind::BushTyres, &game.world, 990.0, 990.0, 0.0));
-        game.fit(game.items.len() - 1);
+        game.outfit(&[ItemKind::BushWheel]);
         drive(&mut game, 0.0, 1.0);
     }
     game

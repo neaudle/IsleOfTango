@@ -12,8 +12,8 @@
 //!   place, so that the rover goes out over the last one to lay the next;
 //! - loaded with a part for the rover, standing still, a tap puts it on
 //!   and leaves the old one in its mouth. Looking at somewhere to set it down stows it instead.
-//!   What can be bolted on in more than one place goes on the side the view is turned to, and with the view ahead in the next that is free;
-//! - empty, looking right at something bolted on, a tap takes it off;
+//!   What there is more than one place for goes on the side the view is turned to, and with the view ahead in the next that is free;
+//! - empty, looking right at a part that is on, a tap takes it off, down to the bare frame;
 //! - with an umbrella, a tap puts it up and another takes it down. Shut, it is set down
 //!   like anything else (`tango_core/src/canopy.rs`);
 //! - loaded, holding it swings the load the way the view faces, and letting
@@ -32,6 +32,7 @@ use crate::Play;
 use crate::sight::sight;
 use bevy::prelude::*;
 use std::f32::consts::FRAC_PI_4;
+use tango_core::cargo::ItemKind;
 use tango_core::chompy::{self, Balk, Task};
 use tango_core::game::Game;
 use tango_core::rover::parts::Slot;
@@ -40,6 +41,8 @@ use tango_core::rover::parts::Slot;
 const CONE: f32 = 0.5;
 /// Nearer the middle of the view than this, a place on the rover itself is meant, radians.
 const AIM: f32 = 0.1;
+/// The same for a piece of the rover itself, which is nearly always somewhere in sight.
+const PIECE: f32 = 0.06;
 /// How far off a thing is still worth marking, out of reach, m.
 const NOTICE: f32 = 1.7;
 /// Held this long, the button swings the load instead of setting it down, s.
@@ -91,12 +94,17 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
         (off < CONE).then_some(off + aboard + away)
     };
     let loose = (0..game.items.len()).filter_map(|i| score(i).map(|s| (i, s)));
-    let bolted = game.could_strip().map(|(i, at)| (i, (at - eye).angle_between(forward))).filter(|(_, off)| *off < AIM);
+    let bolted = game.could_strip().map(|(i, at)| (i, (at - eye).angle_between(forward))).filter(|(i, off)| *off < if own(game, *i) { PIECE } else { AIM });
     let i = loose.chain(bolted).min_by(|a, b| a.1.total_cmp(&b.1))?.0;
     if game.items[i].fitted.is_some() {
         return Some((i, None));
     }
     Some((i, chompy::would_balk(&game.arm, &game.world, &game.rover, &game.items, i)))
+}
+
+/// It is a wheel, the motor or the bed, and not something extra.
+fn own(game: &Game, i: usize) -> bool {
+    matches!(game.items[i].fitted, Some(Slot::Wheel(_) | Slot::Motor | Slot::Bed))
 }
 
 /// Where a thing is, on the rover or off it.
@@ -109,11 +117,13 @@ fn lies(game: &Game, i: usize) -> Vec3 {
 fn aimed(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<Slot> {
     let held = game.arm.held?.item;
     let kind = game.items[held].kind;
-    if !kind.bolts_on() || !game.arm.chompy.eager {
+    if !kind.has_a_choice() && kind != ItemKind::LadderFrame || !game.arm.chompy.eager {
         return None;
     }
     let off = |slot: Slot| (game.bolted_at(slot, kind).0 - eye).angle_between(forward);
-    game.slots_for(held).map(|slot| (slot, off(slot))).filter(|(_, off)| *off < AIM).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(slot, _)| slot)
+    // The hubs are close on either side of the rack, and that has to be left to look at.
+    let near = if kind.is_wheel() { PIECE } else { AIM };
+    game.slots_for(held).map(|slot| (slot, off(slot))).filter(|(_, off)| *off < near).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(slot, _)| slot)
 }
 
 /// The side of the rover the view is turned towards, for the part in the claw. The outside view
@@ -122,6 +132,11 @@ fn aimed(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<Slot> {
 fn turned(game: &Game, forward: Vec3) -> Option<Slot> {
     let held = game.arm.held?.item;
     let to = game.rover.rot.inverse() * forward;
+    if game.items[held].kind.is_wheel() && to.x.atan2(-to.z).abs() > FRAC_PI_4 {
+        // Whichever hub is most nearly that way from the middle of it.
+        let off = |slot: &Slot| game.rover.spec.place(*slot, ItemKind::RoadWheel).0.xz().angle_to(to.xz()).abs();
+        return game.slots_for(held).min_by(|a, b| off(a).total_cmp(&off(b)));
+    }
     let side = match to.x.atan2(-to.z) {
         a if a.abs() < FRAC_PI_4 => return None,
         a if a.abs() > 3.0 * FRAC_PI_4 => Slot::Tail,
@@ -349,7 +364,6 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tango_core::cargo::ItemKind;
     use std::sync::Arc;
     use tango_core::cargo::Item;
     use tango_core::{island::tagged, rover::Controls, world::World};
@@ -503,9 +517,9 @@ mod tests {
             let mut play = Play::new(Game::in_world(Arc::new(World::new(42)), Vec2::new(2951.0, 2268.0), 0.0), true);
             play.game.people.clear();
             wait(&mut play.game, 0.5, 0.0);
-            let i = tagged(&play.game.items, "bush-tyres").unwrap();
+            let i = tagged(&play.game.items, "bush-wheel-a").unwrap();
             let at = play.game.rover.pos.xz() + play.game.rover.forward().xz() * 0.85;
-            let laid = Item::on_ground(ItemKind::BushTyres, &play.game.world, at.x, at.y, 0.0);
+            let laid = Item::on_ground(ItemKind::BushWheel, &play.game.world, at.x, at.y, 0.0);
             play.game.items[i].stand(laid.pos, laid.rot);
             wait(&mut play.game, 0.3, 0.0);
             play.game.arm.chompy.start(Task::Fetch(i));
@@ -594,7 +608,7 @@ mod tests {
         let start = play.game.rover.pos;
         wait(&mut play.game, 1.5, 0.6);
         let distance = play.game.rover.pos.distance(start);
-        assert!(distance > 2.0 && play.game.rover.grounded_wheels() == 6, "drove {distance} m");
+        assert!(distance > 2.0 && play.game.rover.wheels.len() == 6, "drove {distance} m");
         wait(&mut play.game, 6.0, 0.0);
         tap(&mut play, true);
         assert!(play.game.items[i].fitted.is_none() && play.game.arm.held.is_some_and(|h| h.item == i), "{:?}", play.game.arm.chompy);
@@ -651,6 +665,58 @@ mod tests {
             wait(&mut play.game, 3.0, 0.0);
             assert_eq!(play.game.arm.chompy.task, Task::Carry);
         }
+    }
+
+    /// The wheels, the motor and the bed are always somewhere in the picture: each has to be there
+    /// for the asking, and none of them asked for by somebody only driving about.
+    #[test]
+    fn the_rover_comes_to_pieces_only_when_a_piece_is_looked_at() {
+        let mut play = Play::new(Game::in_world(Arc::new(World::new(42)), Vec2::new(2951.0, 2268.0), 0.0), true);
+        play.game.people.clear();
+        play.game.items.retain(|it| it.fitted.is_some());
+        wait(&mut play.game, 0.5, 0.0);
+        let see = |play: &mut Play, turn: usize, tilt: usize| {
+            let mut chase = tango_core::chase::Chase::behind(&play.game.rover);
+            chase.adjust(true, Vec2::new(turn as f32 / 48.0 * std::f32::consts::TAU / 0.005, tilt as f32 * 30.0), 0.0);
+            let (mut eye, mut to) = (Vec3::ZERO, Vec3::ZERO);
+            for _ in 0..30 {
+                chase.follow(&play.game, 1.0 / 60.0);
+                (eye, to) = chase.view(&play.game, 1.0 / 60.0);
+            }
+            play.view = (eye, (to - eye).normalize());
+            look(play);
+        };
+        let asks = |play: &Play| play.chomp.item.and_then(|(i, _)| play.game.items[i].fitted);
+        // As the view is when nobody has touched it, and turned about on the level.
+        for turn in 0..48 {
+            see(&mut play, turn, 0);
+            assert_eq!(asks(&play), None, "asked for by looking about, {turn}");
+        }
+        let mut found = std::collections::BTreeMap::<&str, Vec<(usize, usize)>>::new();
+        for (turn, tilt) in (0..48).flat_map(|turn| (0..10).map(move |tilt| (turn, tilt))) {
+            see(&mut play, turn, tilt);
+            if let Some(slot) = asks(&play) {
+                found.entry(slot.name()).or_default().push((turn, tilt));
+            }
+        }
+        for slot in [Slot::Wheel(0), Slot::Wheel(1), Slot::Wheel(2), Slot::Wheel(3), Slot::Bed, Slot::Motor] {
+            let ways = found.get(slot.name()).cloned().unwrap_or_default();
+            assert!(ways.len() >= 3, "the {} is hard to ask for: {ways:?}", slot.name());
+            // Off it comes with a tap, and with another back on where it was.
+            let (turn, tilt) = ways[ways.len() / 2];
+            see(&mut play, turn, tilt);
+            let i = play.chomp.item.unwrap().0;
+            for on in [false, true] {
+                hands(&mut play, true, true, 1.0 / 60.0);
+                hands(&mut play, false, false, 1.0 / 60.0);
+                wait(&mut play.game, 4.5, 0.0);
+                assert_eq!(play.game.items[i].fitted, on.then_some(slot), "{:?}", play.game.arm.chompy);
+                see(&mut play, 0, 0);
+            }
+        }
+        let start = play.game.rover.pos;
+        wait(&mut play.game, 1.5, 0.6);
+        assert!(play.game.rover.pos.distance(start) > 2.0, "it does not go any more");
     }
 
     /// From the outside driving view, tilted down with the mouse and nothing else.

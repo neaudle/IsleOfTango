@@ -70,6 +70,11 @@ impl Rover {
         (self.rest.quiet, other.rest.quiet) = (quiet, quiet);
     }
 
+    /// Something is holding it up: four wheels, or with fewer than that whatever it is down on.
+    fn borne(&self) -> bool {
+        self.grounded_wheels() >= 4 || self.spec.tyres().count() < 4 && (self.scraping || self.rest.asleep)
+    }
+
     /// The firm ground under each wheel.
     fn underfoot(&self, world: &World) -> Vec<f32> {
         (0..self.wheels.len()).map(|i| self.hub(i)).map(|p| world.footing(p.x, p.z).0).collect()
@@ -84,7 +89,7 @@ impl Rover {
     pub(super) fn rests(&mut self, world: &World, input: &Controls, dt: f32) -> bool {
         let handled = input.throttle != 0.0 || self.throttle.abs() > 1e-3 || (input.steer - self.steer / self.spec.lock).abs() > 0.01 || self.hauled || self.alight() > 0.0;
         let moving = self.vel.length_squared().max(self.ang.length_squared()) > STILL * STILL;
-        if handled || moving || self.grounded_wheels() < 4 {
+        if handled || moving || !self.borne() {
             self.stir();
             return false;
         }

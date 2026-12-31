@@ -4,16 +4,18 @@
 
 //! What can be put on the rover and taken off it again. A part is a loose
 //! thing like any other (`cargo`) until it is fitted: then it rides along
-//! `carried`, and `fitted` says where. The `RoverSpec` is worked out again from the
-//! assemblies in `assembly`. What comes off is a loose thing again, in
+//! `carried`, and `fitted` says where. The `RoverSpec` is worked out again from
+//! them in `assembly`. What comes off is a loose thing again, in
 //! Chompy's mouth, so nothing is ever used up and anything can be put back.
 //!
-//! Tyres and motor are swapped for others. A float or a pulsejet is
+//! There is a place for each wheel, one for the motor and one for the bed, and any of
+//! them may be empty. A float or a pulsejet is
 //! bolted on, in any of the places in `BOLTS`, and does there what it would
 //! anywhere: lifts its corner out of the water, or pushes from where it is. What a
-//! rover with one on the left and nothing on the right does is nobody's rule.
+//! rover with one on the left and nothing on the right does is nobody's rule, and nor is
+//! what it does on wheels that do not match.
 //!
-//! A ladder frame links on behind and brings an axle and a length of bed.
+//! A ladder frame links on behind and brings two more hubs and a length of bed.
 //! Everything that asks about the rover's shape goes by its
 //! list of wheels and the size of its hull, so nothing else knows there are such things.
 //!
@@ -22,7 +24,7 @@
 //! `tango_game/src/parts/rover_view/fittings.rs`.
 
 use super::RoverSpec;
-use crate::cargo::{Item, ItemKind};
+use crate::cargo::{Item, ItemKind, RACK_FRONT};
 use glam::{Quat, Vec3};
 use std::f32::consts::FRAC_PI_2;
 
@@ -30,8 +32,11 @@ use std::f32::consts::FRAC_PI_2;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum Slot {
-    Tyres,
+    /// On a hub, by its number in `RoverSpec::wheels`: the front pair, left and right, and so on back.
+    Wheel(u8),
     Motor,
+    /// On top of the frame, behind Chompy.
+    Bed,
     /// Along the flanks, outside the wheels.
     Left,
     Right,
@@ -46,6 +51,9 @@ pub enum Slot {
 /// Where things are bolted on, in the order they are filled unless the driver
 /// looks at another.
 pub const BOLTS: [Slot; 3] = [Slot::Left, Slot::Right, Slot::Tail];
+
+/// Every hub there can be, on however many frames.
+const HUBS: [Slot; 6] = [Slot::Wheel(0), Slot::Wheel(1), Slot::Wheel(2), Slot::Wheel(3), Slot::Wheel(4), Slot::Wheel(5)];
 
 /// How far out along the flanks things are, m.
 const OUT: f32 = 0.425;
@@ -62,7 +70,13 @@ impl Slot {
     /// For whoever reads it.
     pub fn name(self) -> &'static str {
         match self {
-            Slot::Tyres => "tyres",
+            Slot::Wheel(0) => "front-left",
+            Slot::Wheel(1) => "front-right",
+            Slot::Wheel(2) => "rear-left",
+            Slot::Wheel(3) => "rear-right",
+            Slot::Wheel(4) => "last-left",
+            Slot::Wheel(_) => "last-right",
+            Slot::Bed => "bed",
             Slot::Motor => "motor",
             Slot::Left => "left",
             Slot::Right => "right",
@@ -77,7 +91,8 @@ impl ItemKind {
     /// Where this may go on a rover: nowhere, if it is no part of one.
     pub fn slots(self) -> &'static [Slot] {
         match self {
-            ItemKind::RoadTyres | ItemKind::BushTyres => &[Slot::Tyres],
+            ItemKind::RoadWheel | ItemKind::BushWheel => &HUBS,
+            ItemKind::Flatbed => &[Slot::Bed],
             ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => &[Slot::Motor],
             ItemKind::Float | ItemKind::PulseJet => &BOLTS,
             ItemKind::LadderFrame => &[Slot::Frame],
@@ -94,21 +109,47 @@ impl ItemKind {
         self.slots() == [Slot::Hat]
     }
 
-    /// It can go in more than one place, or come off and leave the rover whole.
-    pub fn bolts_on(self) -> bool {
-        self.slots().len() > 1 || self.slots() == [Slot::Frame]
+    pub fn is_wheel(self) -> bool {
+        self.slots() == HUBS
+    }
+
+    /// Chompy can take it off the rover again. A hat he only ever loses.
+    pub fn comes_off(self) -> bool {
+        self.is_part() && !self.is_hat()
+    }
+
+    /// There is more than one place it can go.
+    pub fn has_a_choice(self) -> bool {
+        self.slots().len() > 1
     }
 }
 
-impl RoverSpec {
-    /// The runabout with these on it, each in the first place there is room.
-    pub fn with(parts: impl IntoIterator<Item = ItemKind>) -> RoverSpec {
-        let mut full = Vec::new();
-        RoverSpec::fitted(parts.into_iter().filter_map(|kind| {
-            let slot = *kind.slots().iter().find(|slot| !full.contains(*slot))?;
+/// What is on the runabout made over with these: a wheel goes on every hub, and anything else
+/// in the first place with nothing of theirs in it.
+pub(crate) fn made_over(kinds: impl IntoIterator<Item = ItemKind>) -> Vec<(Slot, ItemKind)> {
+    let mut kinds: Vec<_> = kinds.into_iter().collect();
+    // The hubs first, and then what goes on them.
+    kinds.sort_by_key(|kind| *kind != ItemKind::LadderFrame);
+    let mut on = super::STOCK.to_vec();
+    let mut full = Vec::new();
+    for kind in kinds {
+        if kind == ItemKind::LadderFrame {
+            on.extend([(Slot::Frame, kind), (Slot::Wheel(4), ItemKind::RoadWheel), (Slot::Wheel(5), ItemKind::RoadWheel)]);
+        } else if kind.is_wheel() {
+            on.iter_mut().filter(|(slot, _)| matches!(slot, Slot::Wheel(_))).for_each(|(_, was)| *was = kind);
+        } else if let Some(&slot) = kind.slots().iter().find(|slot| !full.contains(*slot)) {
             full.push(slot);
-            Some((slot, kind))
-        }))
+            on.retain(|(was, _)| *was != slot);
+            on.push((slot, kind));
+        }
+    }
+    on
+}
+
+impl RoverSpec {
+    /// The runabout made over with these.
+    pub fn with(parts: impl IntoIterator<Item = ItemKind>) -> RoverSpec {
+        RoverSpec::fitted(made_over(parts))
     }
 
     /// What is bolted on, and where.
@@ -127,10 +168,16 @@ impl RoverSpec {
         let end = self.tail();
         let side = if slot == Slot::Left { -1.0 } else { 1.0 };
         match (slot, kind) {
+            // About where its hub is with the rover standing on it, face outwards.
+            (Slot::Wheel(i), _) => {
+                let at = self.wheels.get(i as usize).map_or(Vec3::ZERO, |w| w.attach);
+                (at - Vec3::Y * 0.06, Quat::from_rotation_z(-FRAC_PI_2 * at.x.signum()))
+            }
+            (Slot::Bed, _) => (Vec3::new(0.0, self.body_half.y + 0.015, RACK_FRONT * 0.5), Quat::IDENTITY),
             (Slot::Motor, ItemKind::RallyMotor) => (self.motor_centre(kind), Quat::from_rotation_y(FRAC_PI_2)),
             (Slot::Motor, _) => (self.motor_centre(kind), Quat::IDENTITY),
             // The one that is there, or else where it would go.
-            (Slot::Frame, _) => (Vec3::new(0.0, -0.015, end + LINK * if self.links > 0 { -0.5 } else { 0.5 }), Quat::IDENTITY),
+            (Slot::Frame, _) => (Vec3::new(0.0, 0.03, end + LINK * if self.links > 0 { -0.5 } else { 0.5 }), Quat::IDENTITY),
             // Over the motor, and the key of a wind-up one.
             (Slot::Tail, ItemKind::PulseJet) => (Vec3::new(0.0, 0.27, end + 0.38), Quat::from_rotation_x(-COCKED)),
             (Slot::Tail, _) => (Vec3::new(0.0, 0.17, end + 0.1), Quat::from_rotation_y(FRAC_PI_2)),
@@ -145,12 +192,22 @@ pub fn fitted(items: &[Item]) -> impl Iterator<Item = (usize, Slot, ItemKind)> {
     items.iter().enumerate().filter_map(|(i, it)| Some((i, it.fitted?, it.kind)))
 }
 
+/// The parts a new rover has on it.
+pub(crate) fn own(at: Vec3) -> impl Iterator<Item = Item> {
+    let tags = ["road-wheel-a", "road-wheel-b", "road-wheel-c", "road-wheel-d", "stock-motor", "flatbed"];
+    super::STOCK.into_iter().zip(tags).map(move |((slot, kind), tag)| {
+        let mut it = Item::at(kind, at, Quat::IDENTITY).tagged(tag);
+        (it.fitted, it.carried, it.asleep) = (Some(slot), true, true);
+        it
+    })
+}
+
 /// Which thing is in a slot.
 pub fn in_slot(items: &[Item], slot: Slot) -> Option<usize> {
     fitted(items).find(|(_, on, _)| *on == slot).map(|(i, ..)| i)
 }
 
-/// The runabout with whatever of these is on it.
+/// The rover with whatever of these is on it.
 pub fn made_of(items: &[Item]) -> RoverSpec {
     RoverSpec::fitted(fitted(items).map(|(_, slot, kind)| (slot, kind)))
 }

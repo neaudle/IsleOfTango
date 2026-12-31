@@ -5,7 +5,7 @@
 //! The rover's parts (`tango_core/src/rover/parts.rs`), lying about and fitted.
 //! The same castings do for both, so what Chompy picks up is what goes on.
 
-use super::body::{AMBER, BRASS, CREAM, DARK, IRON, OAK, RUBBER, RUST, STEEL, TEAL, TREAD, slab};
+use super::body::{AMBER, BRASS, CREAM, DARK, IRON, OAK, PINE, RUBBER, RUST, STEEL, TEAL, TREAD, slab};
 use super::crane::Casting;
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -32,7 +32,7 @@ const AXLE: f32 = 110.0;
 /// A tyre on its rim, axle along X and its outside to `side`. Millimetres.
 pub(super) fn wheel(kind: ItemKind, r: f32, half: f32, side: f32) -> Casting {
     let mut c = Casting::default();
-    let bush = kind == ItemKind::BushTyres;
+    let bush = kind == ItemKind::BushWheel;
     // Round shoulders on a fat tyre.
     c.boss(RUBBER, [0.0; 3], Vec3::X, r - 7.0, half * 1.5);
     c.boss(RUBBER, [0.0; 3], Vec3::X, r - 22.0, half * 2.0);
@@ -63,6 +63,55 @@ pub(super) fn wheel(kind: ItemKind, r: f32, half: f32, side: f32) -> Casting {
     }
     c.boss(cap, out(half + 3.0), Vec3::X, r * 0.17, 16.0);
     c.boss(IRON, out(-half + 4.0), Vec3::X, r * 0.5, 14.0);
+    c
+}
+
+/// Where a wheel goes, with none on it.
+pub(super) fn hub(side: f32) -> Casting {
+    let mut c = Casting::default();
+    c.boss(IRON, [0.0; 3], Vec3::X, 40.0, 60.0);
+    c.boss(STEEL, [side * 31.0, 0.0, 0.0], Vec3::X, 33.0, 8.0);
+    c.boss(BRASS, [side * 38.0, 0.0, 0.0], Vec3::X, 11.0, 12.0);
+    for k in 0..5 {
+        let at = Quat::from_rotation_x(TAU * k as f32 / 5.0) * Vec3::new(side * 41.0, 24.0, 0.0);
+        c.boss(STEEL, at.to_array(), Vec3::X, 4.0, 16.0);
+    }
+    c
+}
+
+/// The bed about its own middle: boards, a cream band round them and rails over that. Another
+/// one goes on from it where it has no `end`.
+pub(super) fn flatbed(end: bool) -> Casting {
+    let mut c = Casting::default();
+    let (w, l) = (200.0, 295.0);
+    let (t, high) = (RAIL_T * 1000.0, RAIL_H * 1000.0);
+    // The top of the boards.
+    let h = 45.0 - high;
+    let boards = 6;
+    let each = (w * 2.0 - t * 2.0) / boards as f32;
+    for k in 0..boards {
+        let x = (k as f32 + 0.5) * each - each * boards as f32 * 0.5;
+        c.case(if k % 2 == 0 { OAK } else { PINE }, [x, h - 5.0, 0.0], [each - 3.0, 10.0, l * 2.0 - 8.0], 1.5);
+        for z in [34.0 - l, l - 34.0] {
+            c.boss(DARK, [x, h, z], Vec3::Y, 3.0, 1.4);
+        }
+    }
+    let top = 45.0 - t * 0.5;
+    for s in [-1.0, 1.0] {
+        c.case(CREAM, [s * (w - 6.0), h - 20.0, 0.0], [12.0, 26.0, l * 2.0], 1.0);
+        c.case(CREAM, [0.0, h - 20.0, s * (l - 6.0)], [w * 2.0 - 20.0, 26.0, 12.0], 1.0);
+        // A tube on short posts, worn bright at the corners.
+        let x = s * (w - t * 0.5);
+        c.case(STEEL, [x, top, 0.0], [t, t, l * 2.0], 4.0);
+        c.case(TEAL, [x, h + high * 0.36, 0.0], [t * 0.5, high * 0.42, l * 2.0 - 12.0], 1.0);
+        for k in 0..4 {
+            c.case(IRON, [x, h + high * 0.4, t * 0.5 - l + (l * 2.0 - t) * k as f32 / 3.0], [t + 2.0, high * 0.86, t + 2.0], 3.0);
+        }
+    }
+    for z in [t * 0.5 - l, l - t * 0.5].into_iter().take(if end { 2 } else { 1 }) {
+        c.case(STEEL, [0.0, top, z], [w * 2.0, t, t], 4.0);
+        c.case(TEAL, [0.0, h + high * 0.36, z], [w * 2.0 - 30.0, high * 0.42, t * 0.5], 1.0);
+    }
     c
 }
 
@@ -221,16 +270,14 @@ pub(super) fn frame(last: bool) -> Casting {
     c
 }
 
-/// One by itself, with its wheels pushed in between the rails.
+/// One by itself, on its keel, with a stub each side for a wheel.
 fn unlinked() -> Casting {
     let mut c = Casting::default();
-    let down = Vec3::Y * 15.0;
+    let down = Vec3::Y * -30.0;
     c.set(frame(true), Quat::IDENTITY, down);
-    let stock = RoverSpec::runabout();
     for s in [-1.0, 1.0] {
-        let hub = down + Vec3::new(s * 100.0, -60.0, 0.0);
-        c.set(wheel(ItemKind::RoadTyres, stock.wheel_radius * 1000.0, stock.tyre_half * 1000.0, s), Quat::from_rotation_x(0.4), hub);
-        c.boss(IRON, [s * 176.0, hub.y, hub.z], Vec3::X, 14.0, 40.0);
+        c.boss(IRON, [s * 186.0, -70.0, AXLE], Vec3::X, 22.0, 46.0);
+        c.boss(STEEL, [s * 208.0, -70.0, AXLE], Vec3::X, 16.0, 8.0);
     }
     c
 }
@@ -272,20 +319,28 @@ pub(super) fn bolted(spec: &RoverSpec) -> Casting {
 }
 
 /// The motor where it hangs on the tail, under the lamps. The little one is
-/// inside, and only its cap shows.
-pub(super) fn tail(kinds: &[ItemKind], spec: &RoverSpec) -> Casting {
+/// inside, and with the bed over it only its cap shows.
+pub(super) fn tail(kind: Option<ItemKind>, spec: &RoverSpec) -> Casting {
     let mut c = Casting::default();
     let (h, l) = (spec.body_half.y * 1000.0, spec.tail() * 1000.0);
-    if kinds.contains(&ItemKind::Clockwork) {
+    if kind == Some(ItemKind::Clockwork) {
         c.set(drum(PROUD + 16.0), Quat::IDENTITY, spec.motor_centre(ItemKind::Clockwork) * 1000.0);
         for s in [-1.0, 1.0] {
             c.case(IRON, [s * 78.0, -h * 0.72, l + 9.0], [16.0, 34.0, 18.0], 3.0);
         }
         return c;
     }
-    if !kinds.contains(&ItemKind::RallyMotor) {
+    if kind != Some(ItemKind::RallyMotor) {
         c.boss(IRON, [0.0, -h * 0.55, l + 2.0], Vec3::Z, 34.0, 14.0);
+        if kind.is_none() {
+            // Daylight, very nearly.
+            c.boss(DARK, [0.0, -h * 0.55, l + 8.0], Vec3::Z, 27.0, 4.0);
+            return c;
+        }
         c.boss(TEAL, [0.0, -h * 0.55, l + 10.0], Vec3::Z, 26.0, 8.0);
+        if !spec.has_bed() {
+            c.set(motor(ItemKind::StockMotor), Quat::IDENTITY, spec.motor_centre(ItemKind::StockMotor) * 1000.0 + Vec3::Y * 58.0);
+        }
         return c;
     }
     let (at, turn) = spec.place(Slot::Motor, ItemKind::RallyMotor);
@@ -405,22 +460,9 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
     let mut c = Casting::default();
     let half = half * 1000.0;
     match kind {
-        ItemKind::RoadTyres | ItemKind::BushTyres => {
-            // Four in a row on one strap, each turned a little from the last.
-            let each = half.z / 4.0;
-            for k in 0..4 {
-                let at = Vec3::new(0.0, 0.0, -half.z + each * (2.0 * k as f32 + 1.0));
-                let side = if k < 2 { 1.0 } else { -1.0 };
-                c.set(wheel(kind, half.y, each * 0.92, side), Quat::from_rotation_y(FRAC_PI_2) * Quat::from_rotation_x(k as f32 * 0.17), at);
-            }
-            for x in [-1.0, 1.0] {
-                c.case(OAK, [x * half.x * 0.62, -half.y + 9.0, 0.0], [20.0, 18.0, half.z * 2.0], 2.0);
-            }
-            c.case(AMBER, [0.0, half.y + 1.0, 0.0], [30.0, 4.0, half.z * 2.0 + 10.0], 1.0);
-            for z in [-1.0, 1.0] {
-                c.case(AMBER, [0.0, 0.0, z * (half.z + 6.0)], [30.0, half.y * 2.0, 4.0], 1.0);
-            }
-        }
+        // On its back, with its face up.
+        ItemKind::RoadWheel | ItemKind::BushWheel => c.set(wheel(kind, half.x, half.y, 1.0), Quat::from_rotation_z(FRAC_PI_2), Vec3::ZERO),
+        ItemKind::Flatbed => c = flatbed(true),
         ItemKind::StockMotor | ItemKind::RallyMotor => c = motor(kind),
         ItemKind::Clockwork => {
             c.set(drum(150.0), Quat::IDENTITY, Vec3::Z * 30.0);

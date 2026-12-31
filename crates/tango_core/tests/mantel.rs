@@ -45,7 +45,7 @@ fn anybody_can_come_down_the_banister_and_bush_tyres_go_up() {
     let down: Vec<_> = CREST.iter().map(|c| (c.0, c.1)).chain(foot).collect();
     assert!(arrives(&down, &[]), "stock parts do not get down the Banister");
     let up: Vec<_> = down.iter().rev().copied().collect();
-    assert!(arrives(&up, &[ItemKind::BushTyres]), "bush tyres do not get up it");
+    assert!(arrives(&up, &[ItemKind::BushWheel]), "bush tyres do not get up it");
     // There is a good way to fall over the village side of it.
     let world = crate::shared_island();
     for w in CREST[1..7].windows(2) {

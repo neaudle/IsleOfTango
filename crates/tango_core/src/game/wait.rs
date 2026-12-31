@@ -53,7 +53,7 @@ impl Game {
     pub fn call(&self) -> Option<Call> {
         let r = &self.rover;
         let axle = (0..4).map(|i| r.hub(i).y).fold(f32::MAX, f32::min);
-        if self.world.water_level(r.pos.x, r.pos.z) > axle - 0.5 * r.spec.wheel_radius {
+        if self.world.water_level(r.pos.x, r.pos.z) > axle - 0.5 * r.spec.wheel_radius() {
             return Some(Call::Water);
         }
         let here = |p: &crate::people::Resident| matches!(p.doing, Doing::ToRover | Doing::Righting(_) | Doing::ToPush | Doing::Pushing(_));

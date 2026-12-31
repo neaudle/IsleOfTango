@@ -216,7 +216,7 @@ fn a_parcel_set_down_across_another_stays_where_it_was_put() {
         let under = Item::on_ground(ItemKind::StockMotor, &game.world, spot.x, spot.z, 0.0);
         let lift = Vec3::new(0.04, half.y * 2.0 + 0.02, -0.04);
         let top = Item::at(ItemKind::StockMotor, under.pos + lift, under.rot * tango_core::glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
-        game.items.extend(if top_first { [top, under] } else { [under, top] });
+        game.items.splice(0..0, if top_first { [top, under] } else { [under, top] });
         let (t, u) = if top_first { (0, 1) } else { (1, 0) };
         run(&mut game, idle(), 5.0);
         let off = game.items[t].pos - game.items[u].pos;

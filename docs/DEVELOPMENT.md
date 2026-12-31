@@ -77,14 +77,20 @@ Wheels going backwards wind it and the pedal lets it go, through a clutch that s
 it went into wheelspin and it was slower than the stock motor. The key (`fittings::turned`) is the only gauge. Going backwards
 in the air or in water winds nothing, it always comes off slack, and nobody has anything to say about it.
 Check with `cargo test -p tango_core clockwork::`, and after changing the numbers run the `windup` example.
-Tyres and motor each have one place and swap. Other parts are single pieces that bolt on at the
+All that is always there is one ladder frame with its hubs, the nose and Chompy. Each wheel (`Slot::Wheel`, by hub, `HUBS`), the motor and the bed is
+an item in a slot, `STOCK` is what a new rover has, and any of them may be missing: a bare hub stands on `HUB`, no motor has no pull and no bed no rails.
+Tyres differ from wheel to wheel, so ask `Rover::tread(i)` and `foot(i)` and not the spec for one tyre. A wheel put on a bare hub starts tucked up and
+lets the corner up gently (`TUCKS`). `Game::recover` puts back whatever is missing (`make_whole`): the yard is paved, and Chompy cannot drag it off that.
+These are nearly always in the picture, so they have to be looked at more closely to be asked for (`PIECE` in `chomp.rs`). Check with
+`cargo test -p tango_core --test all parts::`.
+Other parts are single pieces that bolt on at the
 left, the right or the tail (`BOLTS`), and what a piece does comes from where it is, not from a number for having it.
 `place` in `rover/parts.rs` says where that is, for the physics, the drawing and the ghost of the piece alike.
-Its weight moves the balance point and it knocks against hard ground. To add one, write its kind, let `bolts_on` accept it and give it
+Its weight moves the balance point and it knocks against hard ground. To add one, write its kind, let `slots` accept it and give it
 a shape in `fittings.rs` (all of them touch as one size, `ENDS` and `BOLTED` in `rover/body.rs`), then have it push, lift or drag from its `place`.
 The tail holds a piece or the trailer's bar, never both (`slots_for`, `hitch`).
 The rover is a line of ladder frames, and `RoverSpec::wheels` a list, two for each axle: never count on four. A LADDER FRAME links on
-behind (`Slot::Frame`, `RoverSpec::link`) with its own axle and bed, `LINK` long. The rover's origin, front wheels and Chompy's foot stay
+behind (`Slot::Frame`, `RoverSpec::link`) with its own bed and two bare hubs, `LINK` long. The rover's origin, front wheels and Chompy's foot stay
 where they were, so the body reaches further back than forward: the back end is `spec.tail()`, not `body_half.z`, and the bed is `spec.rack()`.
 Whatever changes the spec goes through `Rover::rebuild`, which makes the wheels to match. The motor and brakes are shared out among
 the axles, so a longer rover has more grip and no more power. It turns in 1.5 m where the short one takes 0.9. Chompy handles a whole frame

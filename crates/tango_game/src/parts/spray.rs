@@ -155,7 +155,7 @@ impl Spray {
         for i in 0..rover.wheels.len() {
             let hub = rover.hub(i);
             let level = world.water_level(hub.x, hub.z);
-            let radius = rover.spec.wheel_radius;
+            let radius = rover.spec.wheels[i].radius();
             // The foot of the wheel is in it, and the top of it is not.
             if hub.y - radius > level - 0.02 || hub.y + radius < level {
                 continue;

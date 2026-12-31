@@ -29,10 +29,7 @@ fn drive(way: &[(f32, f32)], parts: &[ItemKind], low_water: bool) -> bool {
         game.clock = tango_core::tide::high(0) - tango_core::tide::TURN / 2.0;
         game.look_up();
     }
-    for kind in parts {
-        let i = game.items.iter().position(|it| it.kind == *kind).unwrap();
-        game.fit(i);
-    }
+    game.outfit(parts);
     let mut driver = Driver::along(way, 7.0);
     for _ in 0..60 * 90 {
         let input = driver.controls(&game.rover);
@@ -49,7 +46,7 @@ fn bush_tyres_go_over_the_slip_and_road_tyres_do_not() {
     let back: Vec<_> = SLIP.into_iter().rev().collect();
     for way in [&SLIP[..], &back] {
         assert!(!arrives(way, &[]), "road tyres got over it from {:?}", way[0]);
-        assert!(arrives(way, &[ItemKind::BushTyres]), "bush tyres did not from {:?}", way[0]);
+        assert!(arrives(way, &[ItemKind::BushWheel]), "bush tyres did not from {:?}", way[0]);
     }
 }
 
@@ -69,7 +66,7 @@ fn the_clinker_is_climbed_by_its_track_or_on_bush_tyres() {
     let world = crate::shared_island();
     let up = [(1545.0, 1112.0), (1545.0, 1160.0), (1545.0, 1206.0)];
     assert_eq!(world.ground(1545.0, 1160.0).surface, Surface::Gravel, "no cinders");
-    assert!(!arrives(&up, &[]) && arrives(&up, &[ItemKind::BushTyres]));
+    assert!(!arrives(&up, &[]) && arrives(&up, &[ItemKind::BushWheel]));
     let track = world.roads.iter().find(|r| r.name == tango_core::island::lee::CLINKER_TRACK).unwrap();
     let track: Vec<_> = track.pts.iter().map(|p| (p.x, p.z)).collect();
     assert!(arrives(&track, &[]), "road tyres cannot get up the track");

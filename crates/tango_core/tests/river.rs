@@ -53,10 +53,7 @@ fn up(road: &str, from: Vec2, sky: Sky, parts: &[ItemKind]) -> (bool, Game) {
     let to = way[1] - way[0];
     let mut game = Game::in_world(world, way[0], to.x.atan2(-to.y));
     game.force_sky(Some(sky));
-    for kind in parts {
-        let i = game.item_of(*kind).unwrap();
-        game.fit(i);
-    }
+    game.outfit(parts);
     let end = way[way.len() - 1];
     let mut driver = Driver::along(way, 4.0);
     for _ in 0..60 * 75 {
@@ -69,7 +66,7 @@ fn up(road: &str, from: Vec2, sky: Sky, parts: &[ItemKind]) -> (bool, Game) {
     (game.rover.pos.xz().distance(end) < 3.0, game)
 }
 
-const TALL: [ItemKind; 1] = [ItemKind::BushTyres];
+const TALL: [ItemKind; 1] = [ItemKind::BushWheel];
 
 #[test]
 fn the_starter_reaches_the_pool_in_dry_weather_and_gets_washed_down_after_rain() {
@@ -124,10 +121,7 @@ fn out(way: &[(f32, f32)], sky: Sky, parts: &[ItemKind]) -> (bool, Game) {
     let (to, end) = (way[1] - way[0], way[way.len() - 1]);
     let mut game = Game::in_world(crate::shared_island(), way[0], to.x.atan2(-to.y));
     game.force_sky(Some(sky));
-    for kind in parts {
-        let i = game.item_of(*kind).unwrap();
-        game.fit(i);
-    }
+    game.outfit(parts);
     let mut driver = Driver::along(way, 4.0);
     for _ in 0..60 * 75 {
         let input = driver.controls(&game.rover);

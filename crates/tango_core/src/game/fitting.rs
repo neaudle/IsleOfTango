@@ -5,7 +5,7 @@
 //! Parts going on the rover and coming off it (`rover/parts.rs`).
 
 use super::Game;
-use crate::cargo::ItemKind;
+use crate::cargo::{Item, ItemKind};
 use crate::chompy::Task;
 use crate::rover::parts::{self, Slot};
 use glam::{Quat, Vec3};
@@ -14,13 +14,24 @@ impl Game {
     /// Whether this part could go on the rover here and now: anywhere it
     /// stands still on its wheels, however steep.
     pub fn could_fit(&self, item: usize) -> bool {
-        self.stands_for_it() && self.next_slot(item).is_some()
+        self.stands_for_it() && self.next_slot(item).is_some_and(|slot| slot != Slot::Bed || self.clear_to_swap_bed(item))
     }
 
-    /// Standing still on its wheels.
+    /// Standing still, on its wheels or on whatever it has instead. Chompy bobbing with a bed
+    /// in his mouth rocks it on its springs at 0.33 m/s, and that is not going anywhere.
     fn stands_for_it(&self) -> bool {
         let r = &self.rover;
-        !r.tipped() && r.grounded_wheels() >= 3 && r.vel.length() < 0.3
+        let borne = if r.spec.tyres().count() < 4 { r.grounded_wheels() > 0 || r.scraping || r.at_rest() } else { r.grounded_wheels() >= 3 };
+        !r.tipped() && !r.swimming() && borne && r.vel.length() < 0.5
+    }
+
+    /// Nothing lies on the bed, or where it goes, but for this.
+    fn clear_to_swap_bed(&self, item: usize) -> bool {
+        let (middle, half) = (self.rover.spec.place(Slot::Bed, ItemKind::Flatbed).0, ItemKind::Flatbed.facts().half);
+        self.items.iter().enumerate().filter(|(i, it)| *i != item && !it.carried).all(|(_, it)| {
+            let off = (self.rover.rot.inverse() * (it.pos - self.rover.pos) - middle).abs();
+            off.x > half.x + 0.05 || off.z > half.z + 0.05 || off.y > 0.5
+        })
     }
 
     /// The places this can go as things are. With a trailer on there is no getting at the tail
@@ -29,7 +40,9 @@ impl Game {
         let trailer = self.trailer.as_ref().is_some_and(|t| t.hitched);
         let kind = self.items[item].kind;
         let backed_up = kind == ItemKind::LadderFrame && (trailer || !self.room_behind());
+        let hubs = self.rover.wheels.len();
         kind.slots().iter().copied().filter(move |slot| match slot {
+            Slot::Wheel(i) => (*i as usize) < hubs,
             Slot::Tail => !trailer,
             Slot::Frame => !backed_up,
             _ => true,
@@ -59,16 +72,24 @@ impl Game {
         empty.or_else(|| self.slots_for(item).find(|slot| there(slot) != Some(kind))).or_else(|| self.slots_for(item).next())
     }
 
-    /// There is somewhere to bolt it on that has nothing in it.
+    /// There is a place for it with nothing in it.
     pub(super) fn room_for(&self, item: usize) -> bool {
-        self.items[item].kind.bolts_on() && self.slots_for(item).any(|slot| parts::in_slot(&self.items, slot).is_none())
+        self.items[item].kind.comes_off() && self.slots_for(item).any(|slot| parts::in_slot(&self.items, slot).is_none())
     }
 
-    /// What is bolted on and could be taken off here and now, and where each is in the world.
+    /// What could be taken off here and now, and where each is in the world.
     pub fn could_strip(&self) -> impl Iterator<Item = (usize, Vec3)> {
         let stands = self.stands_for_it() && self.arm.held.is_none();
         let trailer = self.trailer.as_ref().is_some_and(|t| t.hitched);
-        parts::fitted(&self.items).filter(move |(_, slot, kind)| stands && kind.bolts_on() && !(trailer && *slot == Slot::Frame)).map(|(i, slot, kind)| (i, self.bolted_at(slot, kind).0))
+        let off = move |&(i, slot, kind): &(usize, Slot, ItemKind)| {
+            let free = match slot {
+                Slot::Frame => !trailer,
+                Slot::Bed => self.clear_to_swap_bed(i),
+                _ => true,
+            };
+            stands && kind.comes_off() && free
+        };
+        parts::fitted(&self.items).filter(off).map(|(i, slot, kind)| (i, self.bolted_at(slot, kind).0))
     }
 
     /// Where this would be in the world, bolted on there, and how it would lie.
@@ -108,6 +129,14 @@ impl Game {
     }
 
     fn take_off(&mut self, item: usize) {
+        if self.items[item].fitted == Some(Slot::Frame) {
+            // Whatever is on its hubs drops off them.
+            for (i, slot, kind) in parts::fitted(&self.items).filter(|(_, slot, _)| matches!(slot, Slot::Wheel(4..))).collect::<Vec<_>>() {
+                let (at, turn) = self.bolted_at(slot, kind);
+                (self.items[i].fitted, self.items[i].carried) = (None, false);
+                self.items[i].stand(at, turn);
+            }
+        }
         (self.items[item].fitted, self.items[item].carried) = (None, false);
     }
 
@@ -134,6 +163,61 @@ impl Game {
         (self.items[item].fitted, self.items[item].carried) = (Some(slot), true);
         self.refit();
         old
+    }
+
+    /// Take this off, wherever it is, and lay it beside the rover. False if it was not on.
+    pub fn remove(&mut self, item: usize) -> bool {
+        if self.items[item].fitted.is_none() {
+            return false;
+        }
+        self.take_off(item);
+        self.refit();
+        let at = self.rover.pos + self.rover.rot * Vec3::X * 0.9;
+        let laid = Item::on_ground(self.items[item].kind, &self.world, at.x, at.z, 0.0);
+        self.items[item].stand(laid.pos, laid.rot);
+        true
+    }
+
+    /// Every place on it with nothing in it has back what it came with, wherever that was left:
+    /// the yard is paved, and with no wheels on there Chompy could not so much as drag it off.
+    pub(super) fn make_whole(&mut self) {
+        for new in parts::own(self.rover.pos) {
+            if new.fitted.is_some_and(|slot| parts::in_slot(&self.items, slot).is_some()) {
+                continue;
+            }
+            match self.items.iter_mut().find(|it| it.kind == new.kind && it.tag == new.tag && it.fitted.is_none()) {
+                Some(left) => *left = new,
+                // Its own is on somewhere else, or was never saved: another like it.
+                None => match self.items.iter_mut().find(|it| it.kind == new.kind && !it.carried) {
+                    Some(like) => (like.fitted, like.carried, like.asleep) = (new.fitted, true, true),
+                    None => self.items.push(new.tagged("")),
+                },
+            }
+        }
+        self.refit();
+    }
+
+    /// Make the rover over with these, wherever it is, out of what there is of them on the island and
+    /// new ones if that is not enough. Wheels go on every hub. For trying a rover out.
+    pub fn outfit(&mut self, kinds: &[ItemKind]) {
+        let had: Vec<usize> = parts::fitted(&self.items).filter(|(_, _, kind)| kind.comes_off()).map(|(i, ..)| i).collect();
+        for &i in &had {
+            (self.items[i].fitted, self.items[i].carried) = (None, false);
+        }
+        for (slot, kind) in parts::made_over(kinds.iter().copied()) {
+            let spare = |it: &Item| it.kind == kind && !it.carried;
+            let i = self.items.iter().position(spare).unwrap_or_else(|| {
+                self.items.push(Item::at(kind, self.rover.pos, Quat::IDENTITY));
+                self.items.len() - 1
+            });
+            (self.items[i].fitted, self.items[i].carried) = (Some(slot), true);
+        }
+        for (k, i) in had.into_iter().filter(|&i| !self.items[i].carried).collect::<Vec<_>>().into_iter().enumerate() {
+            let at = self.rover.pos + self.rover.rot * Vec3::new(1.2, 0.0, 0.4 * k as f32);
+            let laid = Item::on_ground(self.items[i].kind, &self.world, at.x, at.z, 0.0);
+            self.items[i].stand(laid.pos, laid.rot);
+        }
+        self.rover.rebuild(parts::made_of(&self.items));
     }
 
     /// A hat stays on as long as the head it is on stays up and dry.

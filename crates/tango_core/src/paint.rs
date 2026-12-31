@@ -389,7 +389,7 @@ impl Game {
                 if !puddles && was.has.much <= 0.0 {
                     continue;
                 }
-                let at = (body.hub(i) - body.up() * body.spec.wheel_radius).xz();
+                let at = body.foot(i).xz();
                 let gone = at.distance(was.last);
                 if gone < 0.06 {
                     continue;
@@ -413,7 +413,7 @@ impl Game {
                 if self.world.ground(at.x, at.y).water.is_some() {
                     has.much = 0.0;
                 } else if gone < 0.6 {
-                    roll(&self.world, *has, was.last, at, body.spec.tyre_half);
+                    roll(&self.world, *has, was.last, at, body.spec.wheels[i].half());
                     has.much = (has.much - gone / ROLLS_OUT).max(0.0);
                 }
             }

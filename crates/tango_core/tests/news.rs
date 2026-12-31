@@ -67,7 +67,7 @@ fn run_down(game: &mut Game) {
     game.place_rover(at + back * 2.2, heading);
     game.rover.vel = game.rover.forward() * 7.0;
     for w in &mut game.rover.wheels {
-        w.spin = 7.0 / game.rover.spec.wheel_radius;
+        w.spin = 7.0 / game.rover.spec.wheel_radius();
     }
     run(game, 1.5, |_| {});
 }
@@ -132,7 +132,7 @@ fn a_good_turn_gets_about_and_earns_a_wave_from_somebody_who_only_heard_of_it() 
     let mut item = tango_core::cargo::Item::at(tango_core::cargo::ItemKind::Plank, game.people[0].hands(), Default::default());
     item.carried = true;
     item.favour = 5.0;
-    game.items.push(item);
+    game.items.insert(0, item);
     game.place_rover(HERE + Vec2::new(0.0, 8.0), 0.0);
     game.people[0].carrying = Some(0);
     run(&mut game, 0.2, |_| {});

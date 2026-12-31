@@ -48,7 +48,10 @@ fn load(game: &mut Game, blocks: usize) {
 fn towing(surface: Surface, grade: f32, lengths: usize) -> Game {
     let mut game = bench(surface, grade);
     game.trailer = Some(Trailer::behind(&game.world, &game.rover));
+    let own = game.items.len();
     load(&mut game, lengths);
+    // The load goes by the first numbers.
+    game.items.rotate_left(own);
     run(&mut game, IDLE, 0.4);
     game
 }
@@ -204,7 +207,7 @@ fn it_draws_up_close_when_they_stand_and_chompy_can_load_it() {
     let r = &game.rover;
     let by = r.pos.xz() + (r.rot * Vec3::new(0.65, 0.0, -0.2)).xz();
     let lies = block(Vec3::new(by.x, game.world.height(by.x, by.y) + 0.062, by.y), Quat::IDENTITY);
-    game.items.push(lies);
+    game.items.insert(0, lies);
     run(&mut game, IDLE, 0.5);
     game.arm.chompy.start(Task::Fetch(0));
     run(&mut game, IDLE, 3.0);

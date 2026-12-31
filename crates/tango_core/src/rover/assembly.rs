@@ -2,13 +2,34 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Resolve the mounts before building the chassis. A tail fitting rides at
-//! the end of the finished bed, even if found before the extra frame.
+//! The rover worked out from what is on it. All it has of its own is a ladder frame with a
+//! hub at each corner, a nose and Chompy. Its wheels, its motor and its bed are parts like any
+//! other, and with one of them off it is what is left: down on a hub, with nothing to
+//! push it, or with nowhere to put anything.
 
-use super::{RoverSpec, WheelSpec};
 use super::parts::{BOLTS, LINK, Slot};
+use super::{HUB, RoverSpec, Tyre, WheelSpec};
 use crate::cargo::{ItemKind, RACK_FRONT, RAIL_H};
 use glam::Vec3;
+
+/// What a new one has on it.
+pub const STOCK: [(Slot, ItemKind); 6] = [
+    (Slot::Wheel(0), ItemKind::RoadWheel),
+    (Slot::Wheel(1), ItemKind::RoadWheel),
+    (Slot::Wheel(2), ItemKind::RoadWheel),
+    (Slot::Wheel(3), ItemKind::RoadWheel),
+    (Slot::Motor, ItemKind::StockMotor),
+    (Slot::Bed, ItemKind::Flatbed),
+];
+
+/// The frame with its hubs, its nose and Chompy, kg, and the first moment of that, kg m.
+const FRAME_KG: f32 = 17.0;
+const FRAME_MOMENT: Vec3 = Vec3::new(0.0, -1.426, -0.598);
+/// Half the length of the first frame, how far from its middle either pair of its hubs is, and
+/// how far out a tyre of no width would be, m.
+const FRAME: f32 = 0.36;
+const HUBS: f32 = 0.24;
+const TRACK: f32 = 0.215;
 
 struct Drive {
     pull: f32,
@@ -22,13 +43,15 @@ struct Drive {
     mount: Vec3,
 }
 
+const MILD: Drive = Drive {
+    pull: 215.0, power: 760.0, top: 12.5, reverse: 5.0, front: 0.45,
+    brakes: 260.0, winds: 0.0, mount: Vec3::new(0.0, -0.06, -0.10),
+};
+
 impl Drive {
     fn motor(kind: ItemKind) -> Self {
         match kind {
-            ItemKind::StockMotor => Self {
-                pull: 215.0, power: 760.0, top: 12.5, reverse: 5.0, front: 0.45,
-                brakes: 260.0, winds: 0.0, mount: Vec3::new(0.0, -0.06, -0.10),
-            },
+            ItemKind::StockMotor => MILD,
             ItemKind::RallyMotor => Self {
                 pull: 344.0, power: 1900.0, top: 18.5, reverse: 7.0, front: 0.38,
                 brakes: 312.0, winds: 0.0, mount: Vec3::new(0.0, -0.079, 0.044),
@@ -42,19 +65,12 @@ impl Drive {
     }
 }
 
-struct Tyres {
-    radius: f32,
-    half: f32,
-    grip: f32,
-    loose: f32,
-}
-
-impl Tyres {
-    fn set(kind: ItemKind) -> Self {
-        match kind {
-            ItemKind::RoadTyres => Self { radius: 0.14, half: 0.065, grip: 1.0, loose: 1.0 },
-            ItemKind::BushTyres => Self { radius: 0.165, half: 0.079, grip: 0.9, loose: 1.45 },
-            _ => unreachable!("not a tyre set"),
+impl Tyre {
+    fn on(wheel: ItemKind) -> Self {
+        match wheel {
+            ItemKind::RoadWheel => Self { radius: 0.14, half: 0.065, grip: 1.0, loose: 1.0 },
+            ItemKind::BushWheel => Self { radius: 0.165, half: 0.079, grip: 0.9, loose: 1.45 },
+            _ => unreachable!("not a wheel"),
         }
     }
 }
@@ -66,51 +82,33 @@ impl RoverSpec {
     }
 
     pub fn runabout() -> Self {
-        Self::fitted([])
+        Self::fitted(STOCK)
     }
 
+    /// The bare frame with exactly these on it.
     pub fn fitted(parts: impl IntoIterator<Item = (Slot, ItemKind)>) -> Self {
-        let mut motor = ItemKind::StockMotor;
-        let mut tyres = ItemKind::RoadTyres;
-        let mut frame = None;
-        let mut bolted = [None; 3];
-        for (slot, kind) in parts {
-            if !kind.slots().contains(&slot) {
-                continue;
-            }
-            match slot {
-                Slot::Motor => motor = kind,
-                Slot::Tyres => tyres = kind,
-                Slot::Frame => frame = Some(kind),
-                Slot::Hat => {}
-                _ => bolted[BOLTS.iter().position(|&s| s == slot).unwrap()] = Some(kind),
-            }
-        }
-
-        let drive = Drive::motor(motor);
-        let tread = Tyres::set(tyres);
-        let links = u8::from(frame.is_some());
+        let on: Vec<_> = parts.into_iter().filter(|(slot, kind)| kind.slots().contains(slot)).collect();
+        let at = |slot: Slot| on.iter().find(|(s, _)| *s == slot).map(|(_, kind)| *kind);
+        // With no motor there are still the brakes.
+        let drive = at(Slot::Motor).map_or(Drive { pull: 0.0, power: 0.0, ..MILD }, Drive::motor);
+        let bed = at(Slot::Bed).is_some();
+        let links = u8::from(at(Slot::Frame).is_some());
         let offset = LINK * links as f32 * 0.5;
-        let mut wheels = Vec::with_capacity(4 + 2 * links as usize);
-        for axle in 0..2 + links {
-            let z = if axle == 0 { -0.24 } else { 0.24 + LINK * (axle - 1) as f32 };
-            let track = 0.215 + tread.half;
-            for x in [-track, track] {
-                wheels.push(WheelSpec { attach: Vec3::new(x, 0.0, z), steers: axle == 0 });
-            }
-        }
+        let hub = |i: u8| {
+            let axle = i / 2;
+            let z = if axle == 0 { -HUBS } else { HUBS + LINK * (axle - 1) as f32 };
+            let tyre = at(Slot::Wheel(i)).map(Tyre::on);
+            let out = TRACK + tyre.map_or(HUB, |t| t.half);
+            WheelSpec { attach: Vec3::new(if i % 2 == 0 { -out } else { out }, 0.0, z), steers: axle == 0, tyre }
+        };
 
-        // Front rails, bed, suspension and Chompy. The tyre set straddles
-        // the origin. A linked section brings its own pair in its quoted weight.
         let mut spec = Self {
-            mass: 20.6 + tyres.facts().kg,
+            mass: FRAME_KG,
             balance: Vec3::ZERO,
-            body_half: Vec3::new(0.20, 0.11, 0.36 + offset),
+            body_half: Vec3::new(0.20, 0.11, FRAME + offset),
             body_offset: Vec3::Z * offset,
-            wheels,
+            wheels: (0..4 + 2 * links).map(hub).collect(),
             links,
-            wheel_radius: tread.radius,
-            tyre_half: tread.half,
             strut: 0.1,
             travel: 0.1,
             spring: 1750.0,
@@ -125,18 +123,14 @@ impl RoverSpec {
             vectors: 8.0,
             winds: drive.winds,
             brakes: drive.brakes,
-            grip: tread.grip,
-            loose: tread.loose,
             lock: 0.62,
-            bolted,
-            bed_front: RACK_FRONT,
-            rails: RAIL_H,
+            bolted: BOLTS.map(at),
+            // Without its own there is still the bed on a frame behind it.
+            bed_front: if bed { RACK_FRONT } else { FRAME * 2.0 },
+            rails: if bed || links > 0 { RAIL_H } else { 0.0 },
         };
-        // First moment of the front section in kg m, then the fitted parts.
-        let mut moment = Vec3::new(0.0, -0.976, -0.364) - Vec3::Y * 0.06 * tyres.facts().kg;
-        let mounts = [(Slot::Motor, Some(motor)), (Slot::Frame, frame)];
-        let fixed = mounts.into_iter().filter_map(|(slot, kind)| Some((slot, kind?)));
-        for (slot, kind) in fixed.chain(spec.bolts()) {
+        let mut moment = FRAME_MOMENT;
+        for &(slot, kind) in on.iter().filter(|(slot, _)| *slot != Slot::Hat) {
             let kg = kind.facts().kg;
             spec.mass += kg;
             moment += spec.place(slot, kind).0 * kg;

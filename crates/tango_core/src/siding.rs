@@ -290,7 +290,7 @@ fn meets(rover: &Rover, ob: &Obstacle) -> Option<Blow> {
         let at = rover.pos + rover.rot * local;
         let (gap, out) = outside(ob, at);
         let closing = -rover.point_vel(at).dot(out);
-        let girth = if matches!(what, Point::Wheel(_)) { rover.spec.wheel_radius } else { 0.0 };
+        let girth = if let Point::Wheel(i) = what { rover.spec.wheels[i].radius() } else { 0.0 };
         (closing > SHOVE && out.y.abs() < 0.7 && gap < girth + 0.01 + closing * STEP).then(|| Blow { much: rover.heft(at) * closing, closing, at, out })
     });
     points.max_by(|a, b| a.much.total_cmp(&b.much))

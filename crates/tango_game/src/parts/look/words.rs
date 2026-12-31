@@ -126,12 +126,24 @@ fn home(game: &Game, house: usize) -> Card {
     Card { title: title.into(), under: list(&family), now: now.join(" "), lines: lines(game, game.pasts.of_house(house), HOME), foot: String::new() }
 }
 
+/// Wheels that all match are said once.
+fn wheels_together(game: &Game, parts: Vec<String>) -> Vec<String> {
+    let on: Vec<ItemKind> = tango_core::rover::parts::fitted(&game.items).map(|(_, _, kind)| kind).collect();
+    let wheels: Vec<ItemKind> = on.iter().copied().filter(|k| k.is_wheel()).collect();
+    if wheels.len() < 2 || wheels.iter().any(|k| *k != wheels[0]) {
+        return parts;
+    }
+    let others = parts.into_iter().zip(on).filter(|(_, kind)| !kind.is_wheel()).map(|(name, _)| name);
+    std::iter::once(format!("{} {}s", wheels.len(), wheels[0].name().to_lowercase())).chain(others).collect()
+}
+
 /// The rover's own is what everybody else has to tell of it.
 fn rover(game: &Game) -> Card {
     let parts: Vec<String> = tango_core::rover::parts::fitted(&game.items).map(|(_, slot, kind)| {
         let name = kind.name().to_lowercase();
-        if kind.bolts_on() { format!("{name} ({})", slot.name()) } else { name }
+        if kind.has_a_choice() { format!("{name} ({})", slot.name().replace('-', " ")) } else { name }
     }).collect();
+    let parts = wheels_together(game, parts);
     let mut all: Vec<Line> = Vec::new();
     let mut pasts: Vec<(f64, Line)> = Vec::new();
     for (who, p) in game.people.iter().enumerate() {
@@ -147,7 +159,14 @@ fn rover(game: &Game) -> Card {
     pasts.sort_by(|a, b| b.0.total_cmp(&a.0));
     all.extend(pasts.into_iter().take(TOLD).map(|p| p.1));
     let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
-    let now = if parts.is_empty() { String::new() } else { format!("Fitted with {}.", list(&parts)) };
+    let spec = &game.rover.spec;
+    let bare = spec.wheels.iter().filter(|w| w.tyre.is_none()).count();
+    let gone: Vec<&str> = [(bare == 1, "a wheel"), (bare > 1, "some wheels"), (spec.pull == 0.0, "a motor"), (!spec.has_bed(), "a bed")]
+        .into_iter().filter(|(gone, _)| *gone).map(|(_, what)| what).collect();
+    let mut now = if parts.is_empty() { "A bare frame.".into() } else { format!("Fitted with {}.", list(&parts)) };
+    if !gone.is_empty() {
+        now += &format!(" Wants {}.", list(&gone));
+    }
     Card { title: "Your rover".into(), under: format!("{} on the clock", far(game.rover.odometer as f32)), now, lines: all, foot: String::new() }
 }
 
@@ -324,13 +343,14 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::Sandbag => "A good weight for throwing. Mind the roofs.",
         ItemKind::GlassFloat => "Came in with a gale. Looks well by a door.",
         ItemKind::Engine => "Goes on the back of a boat, and takes it further.",
-        ItemKind::BushTyres => "Bite in mud, turf and scree. They squirm on paving.",
-        ItemKind::RoadTyres => "Sure on paving, lost in mud.",
+        ItemKind::BushWheel => "Bites in mud, turf and scree. Squirms on paving. There are four.",
+        ItemKind::RoadWheel => "Sure on paving, lost in mud. Any hub will take it.",
         ItemKind::RallyMotor => "Pulls like mad, and mostly at the back.",
         ItemKind::Clockwork => "Rolling backwards winds it up. The pedal lets it go.",
         ItemKind::StockMotor => "Mild, and easy to live with.",
         ItemKind::Float => "Holds up whichever end or side it is bolted to.",
-        ItemKind::LadderFrame => "Links on behind. More bed, two more wheels, and wide on bends.",
+        ItemKind::LadderFrame => "Links on behind. More bed, two more hubs, and wide on bends.",
+        ItemKind::Flatbed => "Lies over the frame, and keeps what is on it there.",
         ItemKind::PulseJet => "Pushes from wherever it is bolted. Dull red is fine. White is not.",
         kind if kind.is_hat() => "Fits Chompy.",
         _ => "",

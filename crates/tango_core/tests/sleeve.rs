@@ -11,7 +11,7 @@ use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::island::sleeve::{FALLS, HEM, PLUNGE, PLUNGE_TRACK, SEAM, SEAM_BRAE, SLEEVE_TRACK, TARN, BUTTON, YOKE_TRACK};
 use tango_core::world::Look;
 
-const BUSH: &[ItemKind] = &[ItemKind::BushTyres];
+const BUSH: &[ItemKind] = &[ItemKind::BushWheel];
 
 fn both_ways(name: &str, legs: usize) {
     let world = crate::shared_island();

@@ -64,7 +64,7 @@ went, how often it went over and where it stuck. `feel road all` drives every ro
 `feel way X,Z X,Z` plans a way across country for each lot of parts and drives it, to see
 which arrive. `feel line X,Z X,Z ...` drives through the points as given instead, in one go.
 `feel pedal X,Z HEADING` holds the pedal down there with nobody steering.
-Put `with BushTyres,RallyMotor` first to do the others on those parts.
+Put `with BushWheel,RallyMotor` first to do the others on those parts.
 `view` measures how much the outside driving view swings, jerks, bobs and tilts over real roads, among the
 houses and through slides and spins, and explains its columns at the top of the file. `view "Saddle Road" 11` is one road, and `view trace`
 prints the nose, the way it is going and the view through each stunt.
@@ -204,11 +204,12 @@ commands below are shown in individual code spans.
   Compare two builds from the same `at`, camera, hour and distance. Leaves, the rover and things passing close by
   are always bright, so look at the ground.
 - `at X Z [HEADING]` puts the rover there. `bring TAG` lays a tagged item by its nose and
-  `fit TAG` puts a part straight on, wherever it is: `bush-tyres`, `rally-motor`,
-  `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,
-  `stock-motor`, `duck`, `captains-cap`.
+  `fit TAG` puts a part straight on, wherever it is: `bush-wheel-a` to `-d`, `rally-motor`,
+  `hard-hat`, `sombrero`, `sou-wester`, `road-wheel-a` to `-d`,
+  `stock-motor`, `flatbed`, `duck`, `captains-cap`. `unfit TAG` takes it off and lays it alongside. `outfit BushWheel RallyMotor`
+  makes a new rover's parts over with those, a wheel like that on every hub, and lays the rest alongside. `outfit` alone is a new one.
   `wind-up-motor` is another: `keys S 3` winds it, and the `wound` report is how tight it is, 0 to 1.
-  `ladder-frame` links on behind and makes a six-wheeler. After `at 2757.8 2062.3 60`, `cam chase` and `bring ladder-frame`,
+  `ladder-frame` links on behind, on bare hubs until `frame-wheel-a` and `-b` are on them. After `at 2757.8 2062.3 60`, `cam chase` and `bring ladder-frame`,
   `strip rover 18 2.6 250 keys CLICK 0.2` twice over is Chompy picking it up and linking it on.
   `float-a`, `float-b`, `jet-a` and `jet-b` bolt on: `fit jet-a tail` says where (`left`, `right` or `tail`), and
   without a place each goes in the next free one. For the jets, `cam chase`, then `keys W SHIFT 3`. The `jets` report has `heat` and `fire`, 0 to 1, and `choked`.

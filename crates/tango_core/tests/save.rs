@@ -2,6 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+use tango_core::cargo::ItemKind;
+use tango_core::world::Surface;
 use tango_core::game::Game;
 use tango_core::game::save::{Checkpoint, reopen_with, snapshot};
 use tango_core::glam::Vec2;
@@ -136,9 +138,9 @@ pub(super) fn body(saved: &str) -> &str {
 fn what_was_done_to_an_island_outlasts_a_change_to_the_game() {
     let mut game = super::new_game();
     let at = |tag| tagged(&game.items, tag).unwrap();
-    let (tyres, motor, hat, board, duck) = (at("bush-tyres"), at("rally-motor"), at("hard-hat"), at("board-a"), at("duck"));
+    let (motor, hat, board, duck) = (at("rally-motor"), at("hard-hat"), at("board-a"), at("duck"));
     game.place_rover(Vec2::new(2700.0, 2420.0), 1.0);
-    game.fit(tyres);
+    game.outfit(&[ItemKind::BushWheel]);
     game.items[hat].pos.x += 10.0;
     // A board is up on the bridge, and somebody has the motor in their arms.
     let up = game.works[0].places[0];
@@ -182,7 +184,7 @@ fn what_was_done_to_an_island_outlasts_a_change_to_the_game() {
     assert!(!exactly);
 
     assert_eq!((open.clock, open.rover.pos), (game.clock, rover));
-    assert!(open.rover.spec.loose > 1.2 * RoverSpec::runabout().loose, "the bush tyres are still on");
+    assert!(open.rover.spec.holds(Surface::Grass) > 1.2 * RoverSpec::runabout().holds(Surface::Grass), "the bush tyres are still on");
     let thing = |tag| &open.items[tagged(&open.items, tag).unwrap()];
     assert_eq!(thing("hard-hat").pos, hat_at);
     assert_eq!(open.works[0].up(&open.items), 1);
@@ -236,19 +238,19 @@ fn a_reused_cargo_tag_cannot_put_a_duck_in_the_wall() {
 }
 
 #[test]
-fn unreadable_spare_does_not_displace_the_tyres_in_use() {
+fn unreadable_spare_does_not_displace_the_wheel_in_use() {
     use tango_core::rover::parts::{Slot, fitted, in_slot};
 
     let mut game = super::new_game();
-    let bush = tagged(&game.items, "bush-tyres").unwrap();
+    let bush = tagged(&game.items, "bush-wheel-a").unwrap();
     game.fit(bush);
     let saved = snapshot(&game).unwrap();
-    let old = body(&saved).replace("kind:RoadTyres", "kind:RetiredTyres");
+    let old = body(&saved).replace("kind:RoadWheel,tag:\"road-wheel-a\"", "kind:RetiredWheel,tag:\"road-wheel-a\"");
     let (mut open, exactly) = reopen(&sealed(&old)).unwrap();
     assert!(!exactly);
-    assert_eq!(in_slot(&open.items, Slot::Tyres), Some(bush));
-    assert_eq!(fitted(&open.items).filter(|(_, slot, _)| *slot == Slot::Tyres).count(), 1);
-    let spare = &open.items[tagged(&open.items, "road-tyres").unwrap()];
+    assert_eq!(in_slot(&open.items, Slot::Wheel(0)), Some(bush));
+    assert_eq!(fitted(&open.items).filter(|(_, slot, _)| *slot == Slot::Wheel(0)).count(), 1);
+    let spare = &open.items[tagged(&open.items, "road-wheel-a").unwrap()];
     assert!(!spare.carried && spare.fitted.is_none());
 
     let start = open.rover.pos;
@@ -256,13 +258,12 @@ fn unreadable_spare_does_not_displace_the_tyres_in_use() {
         open.tick(&Controls { throttle: 0.8, ..Default::default() }, 1.0 / 60.0);
     }
     assert!(open.rover.pos.distance(start) > 2.0 && !open.rover.tipped());
-    assert_eq!(in_slot(&open.items, Slot::Tyres), Some(bush));
+    assert_eq!(in_slot(&open.items, Slot::Wheel(0)), Some(bush));
 }
 
 /// Floats and pulsejets used to be one thing to a pair, with one place for either.
 #[test]
 fn a_pair_that_was_one_thing_is_two_and_still_on_both_sides() {
-    use tango_core::cargo::ItemKind;
     use tango_core::glam::{Vec3, Vec3Swizzles};
     use tango_core::rover::parts::{Slot, fitted};
 
@@ -275,7 +276,7 @@ fn a_pair_that_was_one_thing_is_two_and_still_on_both_sides() {
     // One of each is as it was written then, and there was no other.
     let saved = snapshot(&game).unwrap();
     let old = body(&saved)
-        .replace("fitted:Some(Left)", "fitted:true").replace("fitted:Some(Tyres)", "fitted:true").replace("fitted:Some(Motor)", "fitted:true")
+        .replace("fitted:Some(Left)", "fitted:true").replace("fitted:Some(Motor)", "fitted:true")
         .replace("fitted:None", "fitted:false")
         .replace("kind:Float,tag:\"float-a\"", "kind:Floats,tag:\"floats\"").replace("tag:\"float-b\"", "tag:\"gone-a\"")
         .replace("kind:PulseJet,tag:\"jet-a\"", "kind:PulseJets,tag:\"pulse-jets\"").replace("tag:\"jet-b\"", "tag:\"gone-b\"");
@@ -283,12 +284,71 @@ fn a_pair_that_was_one_thing_is_two_and_still_on_both_sides() {
     let (open, exactly) = reopen(&sealed(&old)).unwrap();
     assert!(!exactly);
     assert_eq!((open.items[a].fitted, open.items[b].fitted), (Some(Slot::Left), Some(Slot::Right)));
-    assert_eq!(fitted(&open.items).count(), 4);
+    assert_eq!(fitted(&open.items).count(), 8);
     assert_eq!(open.rover.spec.bolts().map(|(_, kind)| kind).collect::<Vec<_>>(), [ItemKind::Float; 2]);
     for tag in ["jet-a", "jet-b"] {
         let it = &open.items[tagged(&open.items, tag).unwrap()];
         assert!(it.fitted.is_none() && it.pos.xz().distance(lies.xz()) < 0.3, "{tag} at {}", it.pos);
     }
+}
+
+/// Four wheels used to be one thing, a frame had two more built in, and the bed was the rover's own.
+#[test]
+fn wheels_that_were_one_thing_are_each_on_their_own_hub() {
+    use tango_core::rover::parts::{Slot, fitted, in_slot};
+
+    let mut game = super::new_game();
+    let frame = tagged(&game.items, "ladder-frame").unwrap();
+    game.fit(frame);
+    let (road, bush) = (tagged(&game.items, "road-wheel-a").unwrap(), tagged(&game.items, "bush-wheel-a").unwrap());
+    let lies = game.items[bush].pos;
+    game.items[road].pos = lies;
+    let mut old = body(&snapshot(&game).unwrap()).to_string();
+    // The first of each is the whole of them, as it was written then, and there was nothing else.
+    for (now, then) in [("RoadWheel,tag:\"road-wheel-a", "RoadTyres,tag:\"road-tyres"), ("BushWheel,tag:\"bush-wheel-a", "BushTyres,tag:\"bush-tyres")] {
+        assert!(old.contains(now));
+        old = old.replace(now, then);
+    }
+    let (at_road, at_bush) = (old.find("kind:RoadTyres").unwrap(), old.find("kind:BushTyres").unwrap());
+    let (a, b) = (old[at_road..].find("fitted:").unwrap() + at_road, old[at_bush..].find("fitted:").unwrap() + at_bush);
+    // The bush ones were on, and the others lay about.
+    assert!(b < a && old[a..].starts_with("fitted:Some(Wheel(0))") && old[b..].starts_with("fitted:None"));
+    old.replace_range(a..a + "fitted:Some(Wheel(0))".len(), "fitted:None");
+    old.replace_range(b..b + "fitted:None".len(), "fitted:Some(Tyres)");
+    for tag in ["road-wheel-b", "road-wheel-c", "road-wheel-d", "bush-wheel-b", "bush-wheel-c", "bush-wheel-d", "frame-wheel-a", "frame-wheel-b", "flatbed"] {
+        old = old.replace(&format!("tag:\"{tag}\""), "tag:\"not yet\"");
+    }
+    let (mut open, exactly) = reopen(&sealed(&old)).unwrap();
+    assert!(!exactly);
+    let on: Vec<_> = (0..6).map(|k| open.items[in_slot(&open.items, Slot::Wheel(k)).unwrap()].kind).collect();
+    assert_eq!(on, [[ItemKind::BushWheel; 4].as_slice(), &[ItemKind::RoadWheel; 2]].concat());
+    assert!(in_slot(&open.items, Slot::Bed).is_some() && fitted(&open.items).count() == 9);
+    for tag in ["road-wheel-a", "road-wheel-d"] {
+        let it = &open.items[tagged(&open.items, tag).unwrap()];
+        assert!(it.fitted.is_none() && !it.carried && it.pos.distance(lies) < 0.8, "{tag} at {}", it.pos);
+    }
+    for _ in 0..60 {
+        open.tick(&Controls::default(), 1.0 / 60.0);
+    }
+    assert_eq!(open.rover.grounded_wheels(), 6);
+}
+
+/// What somebody took off stays off when the game changes.
+#[test]
+fn a_rover_in_pieces_opens_in_pieces() {
+    use tango_core::rover::parts::fitted;
+
+    let mut game = super::new_game();
+    for tag in ["road-wheel-b", "stock-motor", "flatbed"] {
+        let i = tagged(&game.items, tag).unwrap();
+        (game.items[i].fitted, game.items[i].carried) = (None, false);
+        game.items[i].pos.x += 3.0;
+    }
+    let old = body(&snapshot(&game).unwrap()).replace(",works_timer:", ",dances:[1,2],works_timer:");
+    let (open, exactly) = reopen(&sealed(&old)).unwrap();
+    assert!(!exactly);
+    assert_eq!(fitted(&open.items).count(), 3);
+    assert_eq!((open.rover.spec.tyres().count(), open.rover.spec.pull), (3, 0.0));
 }
 
 /// With most of it past reading it is still that island, at that hour.

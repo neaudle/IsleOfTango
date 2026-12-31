@@ -24,7 +24,9 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
 
 fn put_on(game: &mut Game, kind: ItemKind) {
     game.items.push(Item::on_ground(kind, &game.world, 900.0, 900.0, 0.0));
-    game.fit(game.items.len() - 1);
+    if let Some(old) = game.fit(game.items.len() - 1) {
+        game.items[old].pos.x -= 50.0;
+    }
 }
 
 /// On the level, or with a hill that rises this steeply ahead.

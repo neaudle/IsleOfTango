@@ -10,7 +10,7 @@ use tango_core::glam::Vec2;
 use tango_core::island::teacups::{GLEN, HOLLOW_BRAE, MARRAM, MARRAM_TRACK, TEACUPS, WRIGGLE};
 use tango_core::world::Surface;
 
-const BUSH: &[ItemKind] = &[ItemKind::BushTyres];
+const BUSH: &[ItemKind] = &[ItemKind::BushWheel];
 
 fn place(name: &str) -> Vec2 {
     let world = crate::shared_island();

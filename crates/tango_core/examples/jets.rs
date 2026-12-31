@@ -7,7 +7,7 @@
 //! heap by the jetty and which way up they land, and how long they take to cool.
 
 use std::sync::Arc;
-use tango_core::cargo::ItemKind::{self, BushTyres, PulseJet, RallyMotor, StockMotor};
+use tango_core::cargo::ItemKind::{self, BushWheel, PulseJet, RallyMotor, StockMotor};
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::people::heading_to;
@@ -95,7 +95,7 @@ fn main() {
         }
     }
     for (surface, grade) in [(Surface::Grass, 0.5), (Surface::Grass, 0.8), (Surface::Rock, 0.9), (Surface::Snow, 0.6), (Surface::Mud, 0.4)] {
-        for parts in [&[StockMotor][..], &[BushTyres], &[PulseJet, PulseJet], &[PulseJet, PulseJet, BushTyres]] {
+        for parts in [&[StockMotor][..], &[BushWheel], &[PulseJet, PulseJet], &[PulseJet, PulseJet, BushWheel]] {
             println!("{}", climb(surface, grade, parts));
         }
     }

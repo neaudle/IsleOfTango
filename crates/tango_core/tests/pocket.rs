@@ -8,7 +8,7 @@ use crate::lee::arrives;
 use tango_core::cargo::ItemKind;
 use tango_core::island::pocket::{BELT, GULLY, POCKET_TRACK, SHIRT_TAIL, SPINE};
 
-const BUSH: &[ItemKind] = &[ItemKind::BushTyres];
+const BUSH: &[ItemKind] = &[ItemKind::BushWheel];
 
 #[test]
 fn any_rover_goes_up_to_the_pocket_and_out_of_it_either_way_round() {

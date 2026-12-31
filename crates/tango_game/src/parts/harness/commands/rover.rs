@@ -25,6 +25,8 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "trailer" => trailer(play, cmd),
         "topple" => topple(play, cmd),
         "fit" => fit(play, cmd),
+        "unfit" => unfit(play, cmd),
+        "outfit" => outfit(play, cmd),
         "weather" => weather(play, cmd),
         "fish" => fish(play, cmd),
         "supper" => supper(play, cmd),
@@ -491,7 +493,28 @@ fn trailer(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok(("The trailer is there.".into(), 1.0))
 }
 
-/// `fit TAG [left|right|tail|behind]` puts a part straight on, wherever the rover is, in the next
+/// `unfit TAG` takes a part off and lays it beside the rover.
+fn unfit(play: &mut Play, cmd: &Cmd) -> Reply {
+    let item = tagged(play, cmd)?;
+    if !play.game.remove(item) {
+        return Err("that is not on the rover".into());
+    }
+    Ok((format!("Took off {}.", play.game.items[item].kind.name()), 1.0))
+}
+
+/// `outfit [KIND]...` makes the rover over with these: `outfit BushWheel RallyMotor` has four bush
+/// wheels and that motor on it, and `outfit` alone is a new one.
+fn outfit(play: &mut Play, cmd: &Cmd) -> Reply {
+    let mut kinds = Vec::new();
+    while let Some(word) = cmd.word(kinds.len() + 1) {
+        let kind = tango_core::cargo::ItemKind::ALL.iter().find(|k| k.is_part() && format!("{k:?}").eq_ignore_ascii_case(word));
+        kinds.push(*kind.ok_or_else(|| format!("no part is called {word}"))?);
+    }
+    play.game.outfit(&kinds);
+    Ok(("Made it over.".into(), 1.0))
+}
+
+/// `fit TAG [left|right|tail|behind|front-left|...]` puts a part straight on, wherever the rover is, in the next
 /// place for it unless told. What comes off is laid beside it.
 fn fit(play: &mut Play, cmd: &Cmd) -> Reply {
     let item = tagged(play, cmd)?;

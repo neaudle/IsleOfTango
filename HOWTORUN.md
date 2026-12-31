@@ -129,6 +129,11 @@ Orange pennants stand by some of the parts for the rover. Stop anywhere and pick
 bobs with it, click to fit it. If something has to come off for it, that is in Chompy's mouth, to keep or put back.
 To pack one for later instead, look down at the rack or the trailer and click.
 
+The rover itself is a bare ladder frame with things on it: a wheel on each hub, a motor between the rails and a flatbed on top. Stop,
+turn the view and tilt it down until one of them is in the middle, and click: Chompy takes it off. Click again and it goes back on, or turn
+towards another hub first to put a wheel there. The bed has to be empty to come off. Wheels go on one at a time and need not match. It will limp on three, drive
+with no bed, and with no motor go only as far as Chompy can drag it. If you leave yourself stranded, tow home: whatever it is short of is put back on.
+
 One of them, by the run up to the heap of earth near the Jetty, has a big key in it. With that on, back up and watch
 the key. It stays wound for as long as you like, and the lever holds it while you get your foot down.
 
@@ -138,8 +143,8 @@ get the piece in the middle of the view, with nothing in his mouth, and click.
 Where it goes matters: one float leaves the rover leaning, and one pulsejet on a side sends it round in circles. The trailer
 needs the tail to itself.
 
-On the Mantel, the green shelf above Saltgrass, a pennant near the bench marks a whole second frame, with a bed and two wheels of its own.
-Chompy links it on behind, if there is room there and no trailer in the way. It holds more and has six wheels to grip with, but wants wide bends.
+On the Mantel, the green shelf above Saltgrass, a pennant near the bench marks a second frame, with a bed of its own. Two wheels for it lie beside it.
+Chompy links it on behind, if there is room there and no trailer in the way. It holds more, and with a wheel on each of its hubs has six to grip with, but wants wide bends.
 To take it off, look down at the back of the bed and click.
 
 The pulsejets are a long way west, where the Hook Road gives out, two of them. Hold Shift (left stick click)
