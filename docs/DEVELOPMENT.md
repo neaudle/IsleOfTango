@@ -82,6 +82,15 @@ left, the right or the tail (`BOLTS`), and what a piece does comes from where it
 Its weight moves the balance point and it knocks against hard ground. To add one, write its kind, let `bolts_on` accept it and give it
 a shape in `fittings.rs` (all of them touch as one size, `ENDS` and `BOLTED` in `rover/body.rs`), then have it push, lift or drag from its `place`.
 The tail holds a piece or the trailer's bar, never both (`slots_for`, `hitch`).
+The rover is a line of ladder frames, and `RoverSpec::wheels` a list, two for each axle: never count on four. A LADDER FRAME links on
+behind (`Slot::Frame`, `RoverSpec::link`) with its own axle and bed, `LINK` long. The rover's origin, front wheels and Chompy's foot stay
+where they were, so the body reaches further back than forward: the back end is `spec.tail()`, not `body_half.z`, and the bed is `spec.rack()`.
+Whatever changes the spec goes through `Rover::rebuild`, which makes the wheels to match. The motor and brakes are shared out among
+the axles, so a longer rover has more grip and no more power. It turns in 1.5 m where the short one takes 0.9. Chompy handles a whole frame
+over the bed (`Task::Fit(Slot::Frame)` and `Task::Strip`), near the limit of what he can hold at full reach: at 5 kg instead of 4 it slid
+out of his mouth with the nose uphill. There is one frame and one place for it so far. `links`, `tail_of` and the drawing go by number, but
+a third would want `place` and `Slot` to say which, and more reach than he has. Nothing can be mounted on a frame of its own yet, and he
+always stands on the first. Check with `cargo test -p tango_core --test all frames::`.
 A float lifts and drags where it sits (`bob` in `rover/body.rs`), so one alone lists the rover, and each clears the wheels to paddle
 a little better (`CLEARS` in `rover/drive.rs`). Check with `cargo test -p tango_core --test all parts::`, and after changing
 the numbers run the `paddle` example, which should cross the Sound in about 217 s.

@@ -62,6 +62,11 @@ pub(crate) fn legible_one<'de, D: serde::Deserializer<'de>, T: DeserializeOwned>
     <&RawValue>::deserialize(input).map(|raw| raw.into_rust().ok().flatten())
 }
 
+/// Something that only lasts a moment: if it cannot be made out it is as it is on a new island.
+pub(crate) fn legible_or_new<'de, D: serde::Deserializer<'de>, T: DeserializeOwned + Default>(input: D) -> Result<T, D::Error> {
+    <&RawValue>::deserialize(input).map(|raw| raw.into_rust().unwrap_or_default())
+}
+
 pub(crate) fn legible_each<'de, D: serde::Deserializer<'de>, T: DeserializeOwned>(input: D) -> Result<BTreeMap<usize, Vec<T>>, D::Error> {
     let all = BTreeMap::<usize, Vec<&RawValue>>::deserialize(input)?;
     Ok(all.into_iter().map(|(k, list)| (k, readable(list))).collect())
@@ -328,7 +333,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     if let Some((_, (now, _))) = rover {
         game.rover = now;
     }
-    game.rover.spec = parts::made_of(&game.items);
+    game.rover.rebuild(parts::made_of(&game.items));
     game.arm = pose.zip(load)
         .and_then(|(pose, h)| Arm::loaded(&game.rover, pose, h, &game.items[h.item]))
         .unwrap_or_else(|| Arm::stock(&game.rover));

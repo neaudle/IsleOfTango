@@ -13,7 +13,7 @@
 //! Nobody asks for anything to be thrown and nothing counts it. Fish that come down by a door are
 //! supper, a ball that comes down on the green is a game, and a tin of paint is a mistake.
 
-use crate::cargo::{Solid, WHEELS, rover_contact, rover_points};
+use crate::cargo::{Solid, Point, rover_contact, rover_points};
 use crate::chompy::Task;
 use crate::game::Game;
 use crate::island::fling::{ARM, CHOCK, DECK, FACES, KERB, LETS_GO, Rig, TURNS};
@@ -396,9 +396,9 @@ impl Game {
             if r.pos.distance(frame.centre) > round + 1.0 {
                 continue;
             }
-            for (at, p) in rover_points(r).into_iter().enumerate() {
+            for (at, p) in rover_points(r) {
                 let Some((p, n, deep)) = rover_contact(r, at, p, frame) else { continue };
-                let hard = if WHEELS.contains(&at) { 6000.0 } else { 9000.0 };
+                let hard = if matches!(at, Point::Wheel(_)) { 6000.0 } else { 9000.0 };
                 let push = (hard * deep - 130.0 * r.point_vel(p).dot(n)).clamp(0.0, 2600.0);
                 r.stir();
                 r.shove(p, n * push);

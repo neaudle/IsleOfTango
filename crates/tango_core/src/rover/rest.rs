@@ -23,7 +23,7 @@ const TURN: f32 = 1.0;
 const FEELS: f32 = 1.0;
 const SHIFT: f32 = 0.002;
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Rest {
     /// Seconds without stirring.
@@ -33,7 +33,7 @@ pub(crate) struct Rest {
     leans: (Vec3, Vec3),
     /// Where it stood. Somebody may have picked it up since.
     stood: (Vec3, Quat),
-    ground: [f32; 4],
+    ground: Vec<f32>,
     feels: f32,
     /// How many things lie about it, once every one of them is asleep too
     /// (`cargo::forces`).
@@ -71,11 +71,8 @@ impl Rover {
     }
 
     /// The firm ground under each wheel.
-    fn underfoot(&self, world: &World) -> [f32; 4] {
-        std::array::from_fn(|i| {
-            let p = self.hub(i);
-            world.footing(p.x, p.z).0
-        })
+    fn underfoot(&self, world: &World) -> Vec<f32> {
+        (0..self.wheels.len()).map(|i| self.hub(i)).map(|p| world.footing(p.x, p.z).0).collect()
     }
 
     /// Wet to the axles, it is the water's to move.
@@ -99,7 +96,7 @@ impl Rover {
             if same && self.rest.feels <= 0.0 {
                 self.rest.feels = FEELS;
                 let now = self.underfoot(world);
-                same = self.dry(world) && now.iter().zip(self.rest.ground).all(|(a, b)| (a - b).abs() < SHIFT);
+                same = self.dry(world) && now.iter().zip(&self.rest.ground).all(|(a, b)| (a - b).abs() < SHIFT);
             }
             if same {
                 (self.push, self.twist) = (Vec3::ZERO, Vec3::ZERO);

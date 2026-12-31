@@ -103,7 +103,7 @@ pub fn spec() -> RoverSpec {
         balance: Vec3::new(0.0, -0.06, 0.0),
         body_half: Vec3::new(0.225, 0.085, 0.36),
         // Far enough apart for a full load not to sit it down on its tail.
-        wheels: [wheel(-0.3, -0.2), wheel(0.3, -0.2), wheel(-0.3, 0.24), wheel(0.3, 0.24)],
+        wheels: vec![wheel(-0.3, -0.2), wheel(0.3, -0.2), wheel(-0.3, 0.24), wheel(0.3, 0.24)],
         wheel_radius: 0.15,
         tyre_half: 0.07,
         spring: 2700.0,
@@ -299,7 +299,7 @@ impl Trailer {
             self.body.hauled = self.hitched;
             self.body.stir();
         }
-        if !self.hitched && !(self.body.at_rest() && rover.at_rest()) && self.body.pos.distance(rover.pos) < 1.2 {
+        if !self.hitched && !(self.body.at_rest() && rover.at_rest()) && self.body.pos.distance(rover.pos) < 0.8 + rover.spec.reach() {
             crate::cargo::bump(&mut self.body, rover);
         }
     }

@@ -200,7 +200,7 @@ fn first(arm: &Arm, world: &World, rover: &Rover, near: &[&Obstacle], (swing, el
     let mut len = arm.spec.min_len;
     while len < arm.spec.max_len - 0.02 {
         let q = from + out * len;
-        let own = (q - c).abs().cmplt(h + 0.03).all() || (0..4).any(|i| rover.hub_local(i).distance(q) < rover.spec.wheel_radius + 0.05);
+        let own = (q - c).abs().cmplt(h + 0.03).all() || (0..rover.wheels.len()).any(|i| rover.hub_local(i).distance(q) < rover.spec.wheel_radius + 0.05);
         if own {
             return None;
         }

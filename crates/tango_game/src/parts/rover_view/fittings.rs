@@ -5,13 +5,13 @@
 //! The rover's parts (`tango_core/src/rover/parts.rs`), lying about and fitted.
 //! The same castings do for both, so what Chompy picks up is what goes on.
 
-use super::body::{AMBER, BRASS, CREAM, DARK, IRON, OAK, RUBBER, RUST, STEEL, TEAL, TREAD};
+use super::body::{AMBER, BRASS, CREAM, DARK, IRON, OAK, RUBBER, RUST, STEEL, TEAL, TREAD, slab};
 use super::crane::Casting;
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use tango_core::rover::RoverSpec;
-use tango_core::rover::parts::Slot;
-use tango_core::cargo::ItemKind;
+use tango_core::rover::parts::{LINK, Slot};
+use tango_core::cargo::{ItemKind, RAIL_H, RAIL_T};
 
 const YELLOW: u32 = 0xf6c21c;
 const STRAW: u32 = 0xe3bd6d;
@@ -23,6 +23,12 @@ const DUCK: u32 = 0xffcf1a;
 const BEAK: u32 = 0xf07a1c;
 /// The long springs, so that they show from across a yard.
 const FLAME: u32 = 0xe2502a;
+/// What is under the paint on everything else.
+const PRIMER: u32 = 0xa4513a;
+/// Boards that have been left out.
+const DRIFT: u32 = 0xb9ab8f;
+/// How far behind the middle of a second frame its wheels are, mm.
+const AXLE: f32 = 110.0;
 
 /// A tyre on its rim, axle along X and its outside to `side`. Millimetres.
 pub(super) fn wheel(kind: ItemKind, r: f32, half: f32, side: f32) -> Casting {
@@ -142,9 +148,9 @@ pub(super) fn key() -> Casting {
 
 /// Where the key is on the back of a rover, for how tight the spring is and
 /// how much room there is behind, 0..1. It goes in as a trailer draws up.
-pub(super) fn turned(half: Vec3, tight: f32, room: f32) -> Transform {
+pub(super) fn turned(tail: f32, tight: f32, room: f32) -> Transform {
     let out = PROUD + 14.0 + (STEM - 14.0) * room.clamp(0.0, 1.0);
-    Transform::from_xyz(0.0, HIGH * 0.001, half.z + out * 0.001).with_rotation(Quat::from_rotation_z(-tight * TURNS * TAU))
+    Transform::from_xyz(0.0, HIGH * 0.001, tail + out * 0.001).with_rotation(Quat::from_rotation_z(-tight * TURNS * TAU))
 }
 
 /// How high the middle of the drum is on the tail, clear of the ball below it.
@@ -164,11 +170,82 @@ fn float(long: f32) -> Casting {
     c
 }
 
+/// A second frame, about the middle of its own length and level with the rover's origin: two
+/// rails and the rungs between them, still in primer, with a bed on top that goes on from the
+/// one in front. The `last` has the end of the bed on it.
+pub(super) fn frame(last: bool) -> Casting {
+    let mut c = Casting::default();
+    let (w, h, l) = (200.0, 110.0, LINK * 500.0);
+    let (t, high) = (RAIL_T * 1000.0, RAIL_H * 1000.0);
+    for s in [-1.0, 1.0] {
+        // The rails: deep channels, with holes for whatever anybody might want to hang there.
+        c.case(PRIMER, [s * (w - 14.0), 22.0, 0.0], [28.0, 96.0, l * 2.0], 3.0);
+        for y in [-24.0, 68.0] {
+            c.case(PRIMER, [s * (w - 6.0), y, 0.0], [16.0, 9.0, l * 2.0], 2.0);
+        }
+        for k in 0..4 {
+            c.boss(DARK, [s * w, 24.0, (k as f32 - 1.1) * 88.0], Vec3::X, 14.0, 4.0);
+        }
+        // A plate over the join, and the pins through it.
+        c.case(STEEL, [s * (w + 1.0), 22.0, 22.0 - l], [8.0, 78.0, 84.0], 2.0);
+        for (y, z) in [(-2.0, 0.0), (46.0, 0.0), (-2.0, 46.0), (46.0, 46.0)] {
+            c.boss(BRASS, [s * (w + 6.0), y, z - l], Vec3::X, 8.0, 7.0);
+        }
+        // What the arm of the wheel hangs on.
+        c.case(IRON, [s * (w - 26.0), -h * 0.5, AXLE - 90.0], [30.0, 74.0, 120.0], 4.0);
+        c.boss(STEEL, [s * (w - 4.0), -h * 0.45, AXLE - 118.0], Vec3::X, 17.0, 34.0);
+    }
+    // The rungs, and what is slung under them.
+    for k in 0..4 {
+        c.case(IRON, [0.0, 26.0, (k as f32 - 1.5) * l * 0.6], [w * 2.0 - 40.0, 40.0, 26.0], 3.0);
+    }
+    slab(&mut c, IRON, 0.0, w * 1.3, &[[-l * 0.5, -h], [l * 0.7, -h], [l * 0.95, -h * 0.35], [-l * 0.95, -h * 0.35]]);
+    // A bed off some other cart.
+    c.case(CREAM, [0.0, h - 20.0, 0.0], [w * 2.0, 26.0, l * 2.0], 2.0);
+    let each = (w * 2.0 - t * 2.0) / 5.0;
+    for k in 0..5 {
+        let x = (k as f32 - 2.0) * each;
+        c.case(if k % 2 == 0 { DRIFT } else { OAK }, [x, h - 5.0, 0.0], [each - 3.0, 10.0, l * 2.0 - 5.0], 1.5);
+        for z in [26.0 - l, l - 26.0] {
+            c.boss(DARK, [x, h, z], Vec3::Y, 3.0, 1.4);
+        }
+    }
+    let top = h + high - t * 0.5;
+    for s in [-1.0, 1.0] {
+        let x = s * (w - t * 0.5);
+        c.case(STEEL, [x, top, 0.0], [t, t, l * 2.0], 4.0);
+        c.case(PRIMER, [x, h + high * 0.36, 0.0], [t * 0.5, high * 0.42, l * 2.0 - 8.0], 1.0);
+        for z in [-l * 0.6, l * 0.1, l - t * 0.5] {
+            c.case(IRON, [x, h + high * 0.4, z], [t + 2.0, high * 0.86, t + 2.0], 3.0);
+        }
+    }
+    if last {
+        c.case(STEEL, [0.0, top, l - t * 0.5], [w * 2.0, t, t], 4.0);
+        c.case(PRIMER, [0.0, h + high * 0.36, l - t * 0.5], [w * 2.0 - 30.0, high * 0.42, t * 0.5], 1.0);
+        c.case(PRIMER, [0.0, 16.0, l - 7.0], [w * 2.0 - 16.0, 92.0, 14.0], 3.0);
+    }
+    c
+}
+
+/// One by itself, with its wheels pushed in between the rails.
+fn unlinked() -> Casting {
+    let mut c = Casting::default();
+    let down = Vec3::Y * 15.0;
+    c.set(frame(true), Quat::IDENTITY, down);
+    let stock = RoverSpec::runabout();
+    for s in [-1.0, 1.0] {
+        let hub = down + Vec3::new(s * 100.0, -60.0, 0.0);
+        c.set(wheel(ItemKind::RoadTyres, stock.wheel_radius * 1000.0, stock.tyre_half * 1000.0, s), Quat::from_rotation_x(0.4), hub);
+        c.boss(IRON, [s * 176.0, hub.y, hub.z], Vec3::X, 14.0, 40.0);
+    }
+    c
+}
+
 /// What is bolted on, and what holds it there. The pipes move and glow, so those
 /// are drawn by themselves (`jets`). Along a flank with nothing on it is a step.
 pub(super) fn bolted(spec: &RoverSpec) -> Casting {
     let mut c = Casting::default();
-    let (w, h, l) = (spec.body_half.x * 1000.0, spec.body_half.y * 1000.0, spec.body_half.z * 1000.0);
+    let (w, h, l) = (spec.body_half.x * 1000.0, spec.body_half.y * 1000.0, spec.tail() * 1000.0);
     for (s, slot) in [(-1.0, Slot::Left), (1.0, Slot::Right)] {
         if spec.bolts().any(|(on, _)| on == slot) {
             continue;
@@ -371,6 +448,7 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
             }
         }
         ItemKind::Float => c = float(half.z),
+        ItemKind::LadderFrame => c = unlinked(),
         ItemKind::PulseJet => c = super::jets::lying(),
         ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => c = hat(kind),
         _ => return None,

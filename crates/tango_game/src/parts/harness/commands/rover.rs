@@ -470,7 +470,7 @@ fn trailer(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok(("The trailer is there.".into(), 1.0))
 }
 
-/// `fit TAG [left|right|tail]` puts a part straight on, wherever the rover is, in the next
+/// `fit TAG [left|right|tail|behind]` puts a part straight on, wherever the rover is, in the next
 /// place for it unless told. What comes off is laid beside it.
 fn fit(play: &mut Play, cmd: &Cmd) -> Reply {
     let item = tagged(play, cmd)?;

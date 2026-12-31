@@ -557,6 +557,44 @@ mod tests {
         }
     }
 
+    /// A tap picks the frame up, a tap links it on, and after that it is left alone until
+    /// the driver turns round and looks at it.
+    #[test]
+    fn a_frame_links_on_from_the_driving_view_and_comes_off_only_when_looked_at() {
+        let mut play = Play::new(Game::in_world(Arc::new(World::new(42)), Vec2::new(2951.0, 2268.0), 0.0), true);
+        play.game.people.clear();
+        wait(&mut play.game, 0.5, 0.0);
+        let i = tagged(&play.game.items, "ladder-frame").unwrap();
+        let at = play.game.rover.pos.xz() + play.game.rover.forward().xz() * 0.95;
+        let laid = Item::on_ground(ItemKind::LadderFrame, &play.game.world, at.x, at.y, 0.0);
+        play.game.items[i].stand(laid.pos, laid.rot);
+        wait(&mut play.game, 0.3, 0.0);
+        let tap = |play: &mut Play, at_it: bool| {
+            let mut chase = tango_core::chase::Chase::behind(&play.game.rover);
+            let (mut eye, mut to) = (Vec3::ZERO, Vec3::ZERO);
+            for _ in 0..30 {
+                chase.follow(&play.game, 1.0 / 60.0);
+                (eye, to) = chase.view(&play.game, 1.0 / 60.0);
+            }
+            if at_it {
+                to = play.game.bolted_at(Slot::Frame, ItemKind::LadderFrame).0;
+            }
+            play.view = (eye, (to - eye).normalize());
+            look(play);
+            hands(play, true, true, 1.0 / 60.0);
+            hands(play, false, false, 1.0 / 60.0);
+            wait(&mut play.game, 4.5, 0.0);
+        };
+        tap(&mut play, false);
+        assert!(play.game.arm.held.is_some_and(|h| h.item == i), "{:?}", play.game.arm.chompy);
+        tap(&mut play, false);
+        assert_eq!(play.game.items[i].fitted, Some(Slot::Frame), "{:?}", play.game.arm.chompy);
+        tap(&mut play, false);
+        assert_eq!(play.game.items[i].fitted, Some(Slot::Frame), "looking ahead took it off");
+        tap(&mut play, true);
+        assert!(play.game.items[i].fitted.is_none() && play.game.arm.held.is_some_and(|h| h.item == i), "{:?}", play.game.arm.chompy);
+    }
+
     /// Every place has to be easy to find from the outside driving view, which turns about the
     /// rover's middle and cannot simply be pointed at its tail.
     #[test]

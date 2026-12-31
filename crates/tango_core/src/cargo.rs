@@ -194,6 +194,10 @@ impl Item {
         if self.kind == ItemKind::Umbrella {
             return 0.04;
         }
+        // By the rail down the middle of it.
+        if self.kind == ItemKind::LadderFrame {
+            return 0.04;
+        }
         // Round about the axle, and rubber gives.
         if matches!(self.kind, ItemKind::RoadTyres | ItemKind::BushTyres) {
             return 2.0 * (across.truncate().length() * self.half.x + across.z.abs() * self.half.z) - 0.03;
@@ -332,13 +336,15 @@ pub fn on_rack(rover: &Rover, half: Vec3) -> Vec3 {
     rack_centre(rover) + rover.up() * (half.y + over + 0.01)
 }
 
-/// Where the points along the two cross rails start in `rover_points`. There
-/// are seven to a rail, and between them they are as stiff as three.
-const CROSS_RAILS: usize = RAILS + 10;
-/// Where the wheels start and stop in `rover_points`.
-pub(crate) const WHEELS: std::ops::Range<usize> = 10..14;
-/// Where the tops of the rails start.
-const RAILS: usize = WHEELS.end;
+/// What part of a rover one of its points is (`rover_points`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Point {
+    Body,
+    Rail,
+    /// One of the seven along a cross rail, which between them are as stiff as three.
+    CrossRail,
+    Wheel(usize),
+}
 
 /// How far the bumper loops hang below the rails, m. The nose lifts when it
 /// pulls away, and a parcel would go under it otherwise.
@@ -347,32 +353,36 @@ pub const LOOP: f32 = 0.015;
 const HOOP: f32 = 0.04;
 /// The points of the rover that can knock into a loose thing: body corners,
 /// the middle of each bumper, the wheels, and the tops of the rails.
-pub(crate) fn rover_points(rover: &Rover) -> [Vec3; 38] {
+pub(crate) fn rover_points(rover: &Rover) -> Vec<(Point, Vec3)> {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
-    let mut out = [Vec3::ZERO; 38];
+    let mut out = Vec::with_capacity(42);
+    for i in 0..8 {
+        let s = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
+        out.push((Point::Body, o + h * Vec3::new(s(1), s(2), s(4)) - Vec3::Y * if i & 2 == 0 { LOOP } else { 0.0 }));
+    }
+    for end in [-1.0, 1.0] {
+        out.push((Point::Body, o + Vec3::new(0.0, -h.y - LOOP, h.z * end)));
+    }
+    for (i, (fit, wheel)) in rover.spec.wheels.iter().zip(&rover.wheels).enumerate() {
+        out.push((Point::Wheel(i), fit.attach - Vec3::Y * (rover.spec.strut - wheel.compression)));
+    }
     // The top edge of the rack's rails: what a box leans on when it slides.
     let top = o.y + h.y + rover.spec.rails;
     let (front, back) = rover.spec.rack();
-    for k in 0..5 {
-        let z = front + (back - front) * (k as f32 + 0.5) / 5.0;
-        out[RAILS + k] = Vec3::new(o.x - h.x + RAIL_T, top, z);
-        out[RAILS + 5 + k] = Vec3::new(o.x + h.x - RAIL_T, top, z);
+    // One more for every so much that a bed is longer than the trailer's.
+    let along = 5 + ((back - front - 0.72).max(0.0) / 0.15).ceil() as usize;
+    for side in [-1.0, 1.0] {
+        for k in 0..along {
+            let z = front + (back - front) * (k as f32 + 0.5) / along as f32;
+            out.push((Point::Rail, Vec3::new(o.x + side * (h.x - RAIL_T), top, z)));
+        }
     }
     // Close enough together that a long load laid along the rover lies flat
     // on both cross rails, not balanced on the middle of each.
-    for k in 0..7 {
-        let x = o.x + h.x * (k as f32 - 3.0) * 0.21;
-        out[CROSS_RAILS + k] = Vec3::new(x, top, front + RAIL_T);
-        out[CROSS_RAILS + 7 + k] = Vec3::new(x, top, back - RAIL_T);
-    }
-    for (i, slot) in out.iter_mut().take(8).enumerate() {
-        let s = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
-        *slot = o + h * Vec3::new(s(1), s(2), s(4)) - Vec3::Y * if i & 2 == 0 { LOOP } else { 0.0 };
-    }
-    out[8] = o + Vec3::new(0.0, -h.y - LOOP, -h.z);
-    out[9] = o + Vec3::new(0.0, -h.y - LOOP, h.z);
-    for (i, (fit, wheel)) in rover.spec.wheels.iter().zip(&rover.wheels).enumerate() {
-        out[WHEELS.start + i] = fit.attach - Vec3::Y * (rover.spec.strut - wheel.compression);
+    for z in [front + RAIL_T, back - RAIL_T] {
+        for k in 0..7 {
+            out.push((Point::CrossRail, Vec3::new(o.x + h.x * (k as f32 - 3.0) * 0.21, top, z)));
+        }
     }
     out
 }
@@ -380,9 +390,9 @@ pub(crate) fn rover_points(rover: &Rover) -> [Vec3; 38] {
 /// Apply the reaction where the tread meets the load. Test the box faces
 /// as well as the closest edge or corner, since the sidewall can clear
 /// the box even when the wheel's full radius would overlap it.
-pub(crate) fn rover_contact(rover: &Rover, at: usize, local: Vec3, solid: &Solid) -> Option<(Vec3, Vec3, f32)> {
+pub(crate) fn rover_contact(rover: &Rover, at: Point, local: Vec3, solid: &Solid) -> Option<(Vec3, Vec3, f32)> {
     let hub = rover.pos + rover.rot * local;
-    if !WHEELS.contains(&at) {
+    let Point::Wheel(wheel) = at else {
         let (n, depth) = solid.hit(hub, 0.0, rover.pos)?;
         // At speed the nose is well into a low parcel within a step or two,
         // and the short way out would be up and over it. It is a bumper: it
@@ -401,8 +411,8 @@ pub(crate) fn rover_contact(rover: &Rover, at: usize, local: Vec3, solid: &Solid
         }
         let front = local.z < 0.0 && local.y < 0.0 && n.y.abs() < 0.3;
         return Some((if front { low(hub) } else { hub }, n, depth));
-    }
-    let wheel = rover.wheels.get(at - WHEELS.start)?;
+    };
+    let wheel = rover.wheels.get(wheel)?;
     let radius = rover.spec.wheel_radius;
     let q = solid.rot.inverse() * (hub - solid.centre);
     let nearest = q.clamp(-solid.half, solid.half);
@@ -522,11 +532,11 @@ impl Bearing {
 pub(crate) fn bump(it: &mut Rover, other: &mut Rover) {
     let mut met: Vec<(Vec3, Vec3, f32)> = Vec::new();
     for solid in [rover_solids(it)[0], undercarriage(it)] {
-        let points = rover_points(other).into_iter().enumerate();
+        let points = rover_points(other).into_iter();
         met.extend(points.filter_map(|(at, p)| rover_contact(other, at, p, &solid)).map(|(p, n, depth)| (p, -n, depth)));
     }
     for solid in [rover_solids(other)[0], undercarriage(other)] {
-        let points = rover_points(it).into_iter().enumerate();
+        let points = rover_points(it).into_iter();
         met.extend(points.filter_map(|(at, p)| rover_contact(it, at, p, &solid)));
     }
     let share = 1.0 / (met.len().max(1) as f32).sqrt();
@@ -707,8 +717,8 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 }
             }
             let me = Solid { centre: it.pos, rot: it.rot, half: it.half, rail: None };
-            for (at, &point) in points.iter().enumerate() {
-                let give = if at < CROSS_RAILS { 1.0 } else { 3.0 / 7.0 };
+            for &(at, point) in points.iter() {
+                let give = if at == Point::CrossRail { 3.0 / 7.0 } else { 1.0 };
                 if let Some((p, n, depth)) = rover_contact(rover, at, point, &me) {
                     // `n` points out of the item: the rover is pushed that way.
                     let rel = rover.point_vel(p) - it.point_vel(p);

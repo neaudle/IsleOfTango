@@ -145,9 +145,13 @@ impl Rover {
                 }
             }
         }
-        for y in [-h.y, h.y] {
-            self.touch_down(world, o + Vec3::Y * y, None, sum, bump, dt);
+        // Its belly half way between one pair of wheels and the next, where a
+        // brow gets it, and the middle of the lid.
+        let mut axles = self.spec.axles().peekable();
+        while let (Some(a), Some(b)) = (axles.next(), axles.peek()) {
+            self.touch_down(world, Vec3::new(o.x, o.y - h.y, (a + b) * 0.5), None, sum, bump, dt);
         }
+        self.touch_down(world, o + Vec3::Y * h.y, None, sum, bump, dt);
         for i in 0..self.wheels.len() {
             self.touch_down(world, self.hub_local(i), Some(i), sum, bump, dt);
         }

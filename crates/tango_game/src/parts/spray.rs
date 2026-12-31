@@ -38,7 +38,7 @@ pub struct Clod {
 
 /// Whatever goes on driven wheels, and which of all the wheels its first is.
 fn on_wheels(game: &Game) -> impl Iterator<Item = (&Rover, usize)> {
-    let trailer = game.trailer.as_ref().map(|t| (&t.body, 4));
+    let trailer = game.trailer.as_ref().map(|t| (&t.body, game.rover.wheels.len()));
     std::iter::once((&game.rover, 0)).chain(trailer)
 }
 
@@ -114,7 +114,7 @@ impl Spray {
     }
 
     fn dig(&mut self, rover: &Rover, first: usize) {
-        self.room_for(first + 4);
+        self.room_for(first + rover.wheels.len());
         for (i, w) in (first..).zip(&rover.wheels) {
             let Some(skid) = w.skid else { continue };
             let density = match w.surface {
@@ -151,7 +151,7 @@ impl Spray {
     /// Water thrown up by whatever wheels are going through it. `gone` is how
     /// long they have been, s.
     fn splash(&mut self, world: &World, (rover, first): (&Rover, usize), gone: f32) {
-        self.room_for(first + 4);
+        self.room_for(first + rover.wheels.len());
         for i in 0..rover.wheels.len() {
             let hub = rover.hub(i);
             let level = world.water_level(hub.x, hub.z);

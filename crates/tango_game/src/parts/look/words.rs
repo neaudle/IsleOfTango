@@ -323,6 +323,7 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::LongSprings => "Clear what would catch the belly, and lean on bends.",
         ItemKind::StockSprings => "Low and steady.",
         ItemKind::Float => "Holds up whichever end or side it is bolted to.",
+        ItemKind::LadderFrame => "Links on behind. More bed, two more wheels, and wide on bends.",
         ItemKind::PulseJet => "Pushes from wherever it is bolted. Dull red is fine. White is not.",
         kind if kind.is_hat() => "Fits Chompy.",
         _ => "",

@@ -78,10 +78,10 @@ impl Game {
             (Task::Lay(at), Some(t)) if t.holds(at) => -t.folded(&self.rover).0,
             _ => 0.0,
         };
-        self.arm.chompy.rise = match (self.arm.held, &self.trailer) {
-            (Some(held), Some(t)) => t.boxes_in(&self.items[held.item]),
-            _ => 0.0,
-        };
+        self.arm.chompy.rise = self.arm.held.map_or(0.0, |held| {
+            let it = &self.items[held.item];
+            self.trailer.as_ref().map_or(0.0, |t| t.boxes_in(it)).max(crate::chompy::hangs_behind(&self.rover, it))
+        });
         if self.near_enough() {
             self.claw_open();
         }

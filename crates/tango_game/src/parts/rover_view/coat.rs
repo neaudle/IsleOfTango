@@ -66,7 +66,7 @@ fn wear(play: Res<crate::Play>, pieces: Query<(&Piece, &Takes, &MeshMaterial3d<C
             Piece::Body => {
                 let blots = &game.paint.blots[takes.0];
                 for (k, b) in blots.iter().take(BLOTS).enumerate() {
-                    on.at[k] = (b.at - body.spec.body_offset).extend(b.r);
+                    on.at[k] = b.at.extend(b.r);
                     on.colour[k] = linear(b.hue);
                 }
                 on.many.x = blots.len().min(BLOTS) as f32;

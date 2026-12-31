@@ -38,7 +38,7 @@ pub(super) enum Extra {
 fn along(t: &Trailer, rover: &Rover, k: f32) -> Vec3 {
     let nose = Vec3::new(PLUG.x, PLUG.y, -t.body.spec.body_half.z - 0.016);
     let other = if t.hitched {
-        let plug = Vec3::new(PLUG.x, PLUG.y, rover.spec.body_half.z + 0.03);
+        let plug = Vec3::new(PLUG.x, PLUG.y, rover.spec.tail() + 0.03);
         t.body.rot.inverse() * (rover.pos + rover.rot * plug - t.body.pos)
     } else {
         // Hung up on a hook on the bar.
@@ -273,7 +273,7 @@ mod tests {
             }
             let (t, r) = (game.trailer.as_ref().unwrap(), &game.rover);
             let world = |p: Vec3| t.body.pos + t.body.rot * p;
-            let tail = r.pos + r.rot * Vec3::new(PLUG.x, PLUG.y, r.spec.body_half.z);
+            let tail = r.pos + r.rot * Vec3::new(PLUG.x, PLUG.y, r.spec.tail());
             assert!(world(along(t, r, 1.0)).distance(tail) < 0.04);
             for k in 0..=LINKS {
                 let p = world(along(t, r, k as f32 / LINKS as f32));

@@ -138,6 +138,10 @@ get the piece in the middle of the view, with nothing in his mouth, and click.
 Where it goes matters: one float leaves the rover leaning, and one pulsejet on a side sends it round in circles. The trailer
 needs the tail to itself.
 
+On the Mantel, the green shelf above Saltgrass, a pennant near the bench marks a whole second frame, with a bed and two wheels of its own.
+Chompy links it on behind, if there is room there and no trailer in the way. It holds more and has six wheels to grip with, but wants wide bends.
+To take it off, look down at the back of the bed and click.
+
 The pulsejets are a long way west, where the Hook Road gives out, two of them. Hold Shift (left stick click)
 and they push, on the ground, up banks the tyres cannot hold and in the air. The pipes redden as they heat. When they cough, let go:
 if they get too hot they go out until they have cooled. Driving on cools them faster than standing. Mind who is behind you.

@@ -202,7 +202,7 @@ fn paint(play: &Play) -> Value {
         "tins": tins.map(|it| json!({ "tag": it.tag, "at": it.pos.to_array(), "full": tango_core::paint::inside(it) })).collect::<Vec<_>>(),
         "puddles": paint.puddles.iter().map(|p| json!({ "at": p.at.to_array(), "r": p.r, "hue": p.hue })).collect::<Vec<_>>(),
         "on_rover": paint.blots[0].len(), "on_trailer": paint.blots[1].len(), "on_walls": paint.smears.len(),
-        "wheels": (0..4).map(|i| paint.on_wheel(0, i).much).collect::<Vec<_>>(),
+        "wheels": (0..play.game.rover.wheels.len()).map(|i| paint.on_wheel(0, i).much).collect::<Vec<_>>(),
         "on_people": paint.worn.keys().filter_map(|&who| Some(game.people.get(who)?.name)).collect::<Vec<_>>(),
     })
 }

@@ -17,6 +17,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI};
 use tango_core::cargo::{LOOP, RAIL_H, RAIL_T};
+use tango_core::rover::parts::LINK;
 use tango_core::rover::{Rover, RoverSpec, WheelSpec};
 use tango_core::trailer::{IN, OUT};
 
@@ -68,11 +69,14 @@ pub(super) fn slab(c: &mut Casting, rgb: u32, x: f32, wide: f32, side: &[[f32; 2
     c.prism(rgb, [x, 0.0, 0.0], Quat::from_rotation_y(FRAC_PI_2), wide, side);
 }
 
+/// The frame it starts with, from the face to the end of the bed, and any linked on behind.
 fn chassis(spec: &RoverSpec) -> Casting {
     let mut c = Casting::default();
-    let (w, h, l) = (spec.body_half * 1000.0).into();
-    let (front, back) = spec.rack();
-    let (front, back) = (front * 1000.0, back * 1000.0);
+    let (w, h, l) = (spec.body_half * 1000.0).with_z(spec.tail_of(0) * 1000.0).into();
+    let (front, back) = (spec.rack().0 * 1000.0, l);
+    for k in 1..=spec.links {
+        c.set(fittings::frame(k == spec.links), Quat::IDENTITY, Vec3::Z * (spec.tail_of(k) - LINK * 0.5) * 1000.0);
+    }
     let tuck = l * 0.7;
 
     // An iron keel, the painted tub over it and a cream band round the top.
@@ -110,7 +114,9 @@ fn chassis(spec: &RoverSpec) -> Casting {
             c.case(IRON, [x, h + high * 0.4, front + t * 0.5 + (run - t) * k as f32 / 3.0], [t + 2.0, high * 0.86, t + 2.0], 3.0);
         }
     }
-    for z in [front + t * 0.5, back - t * 0.5] {
+    // Nothing goes across where another frame takes the bed on.
+    let ends = if spec.links == 0 { 2 } else { 1 };
+    for z in [front + t * 0.5, back - t * 0.5].into_iter().take(ends) {
         c.case(STEEL, [0.0, top, z], [w * 2.0, t, t], 4.0);
         c.case(TEAL, [0.0, h + high * 0.36, z], [w * 2.0 - 30.0, high * 0.42, t * 0.5], 1.0);
     }
@@ -119,7 +125,7 @@ fn chassis(spec: &RoverSpec) -> Casting {
     let well = spec.wheel_radius * 1000.0 + 20.0;
     for (ws, hub) in spec.wheels.iter().zip([0, 1, 2, 3]) {
         let s = ws.attach.x.signum();
-        let y = -(spec.strut - spec.mass * 9.81 / 4.0 / spec.spring) * 1000.0;
+        let y = -(spec.strut - spec.mass * 9.81 / spec.wheels.len() as f32 / spec.spring) * 1000.0;
         let arch = |r: f32| std::array::from_fn::<[f32; 2], 11, _>(|k| {
             let a = PI * k as f32 / 10.0;
             [r * a.cos(), (y + r * a.sin()).min(h * 0.44)]
@@ -176,9 +182,10 @@ fn chassis(spec: &RoverSpec) -> Casting {
     c.boss(DARK, [eye.x, eye.y, eye.z + 5.0], Vec3::Z, 15.0, 6.0);
 
     // Rear lamp housings and bump stops.
+    let tail = spec.tail() * 1000.0;
     for s in [-1.0, 1.0] {
-        c.case(IRON, [s * 148.0, 6.0, l + 2.0], [52.0, 60.0, 10.0], 3.0);
-        c.boss(RUBBER, [s * 150.0, -h * 0.72, l + 4.0], Vec3::Z, 13.0, 14.0);
+        c.case(IRON, [s * 148.0, 6.0, tail + 2.0], [52.0, 60.0, 10.0], 3.0);
+        c.boss(RUBBER, [s * 150.0, -h * 0.72, tail + 4.0], Vec3::Z, 13.0, 14.0);
     }
 
     // Where paint has met gatepost.
@@ -215,7 +222,7 @@ impl Piece {
         };
         let inside = |i: usize| hub(i) - Vec3::X * spec.wheels[i].attach.x.signum() * (spec.tyre_half + 0.006);
         match *self {
-            Piece::Body => Transform::from_translation(spec.body_offset),
+            Piece::Body => Transform::IDENTITY,
             Piece::Wheel(i) => {
                 let w = &r.wheels[i];
                 Transform::from_translation(hub(i)).with_rotation(Quat::from_rotation_y(-w.steer) * Quat::from_rotation_x(-w.angle))
@@ -225,7 +232,7 @@ impl Piece {
                 let at = spec.wheels[i].attach;
                 between(Vec3::new(at.x.signum() * (spec.body_half.x + 0.006), spec.body_half.y * 0.36, at.z), inside(i))
             }
-            Piece::Key => fittings::turned(spec.body_half, r.tightness(), room),
+            Piece::Key => fittings::turned(spec.tail(), r.tightness(), room),
         }
     }
 }
@@ -255,8 +262,9 @@ pub(super) fn lamp(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials
 
 pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, coats: &mut Assets<coat::Coated>, root: Entity, spec: &RoverSpec, kinds: &[ItemKind]) {
     let mut whole = chassis(spec);
-    whole.set(fittings::tail(kinds, spec.body_half), Quat::IDENTITY, Vec3::ZERO);
-    whole.set(super::trailer::ball(spec.body_half), Quat::IDENTITY, Vec3::ZERO);
+    let half = spec.body_half.with_z(spec.tail());
+    whole.set(fittings::tail(kinds, half), Quat::IDENTITY, Vec3::ZERO);
+    whole.set(super::trailer::ball(half), Quat::IDENTITY, Vec3::ZERO);
     whole.set(fittings::bolted(spec), Quat::IDENTITY, Vec3::ZERO);
     let tyres = *kinds.iter().find(|k| k.slots() == [Slot::Tyres]).unwrap_or(&ItemKind::RoadTyres);
     let gear = running_gear(spec, fittings::coils(kinds), |side| fittings::wheel(tyres, spec.wheel_radius * 1000.0, spec.tyre_half * 1000.0, side));
@@ -265,20 +273,20 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
         let chassis = matches!(piece, Piece::Body);
         let part = commands.spawn((Mesh3d(meshes.add(casting.mesh())), coat::finish(coats, 0.62, 0.05), coat::Takes(0), Transform::IDENTITY, piece, ChildOf(root))).id();
         if chassis {
-            commands.spawn((crate::models::model!("gull.glb"), Transform::from_xyz(0.0, 0.002, spec.body_half.z), ChildOf(part)));
+            commands.spawn((crate::models::model!("gull.glb"), Transform::from_xyz(0.0, 0.002, spec.tail()), ChildOf(part)));
         }
     }
 
     super::jets::build(commands, meshes, materials, root, spec);
 
     let mut lamp = |colour: u32, kind: Lamp, mesh: Mesh, at: Vec3| _ = lamp(commands, meshes, materials, root, colour, kind, mesh, at);
-    let l = spec.body_half.z;
+    let (l, tail) = (spec.tail_of(0), spec.tail());
     let disc = |r: f32| Mesh::from(Cylinder::new(r, 0.006)).rotated_by(Quat::from_rotation_x(FRAC_PI_2));
     let block = |x: f32, y: f32| Mesh::from(Cuboid::new(x, y, 0.006));
     for s in [-1.0, 1.0] {
         lamp(0xfff3d2, Lamp::Head, disc(0.033), Vec3::new(s * 0.122, 0.008, -l - 0.019));
-        lamp(0xb3241a, Lamp::Stop, block(0.040, 0.026), Vec3::new(s * 0.148, 0.018, l + 0.009));
-        lamp(0xe9e6da, Lamp::Back, block(0.040, 0.014), Vec3::new(s * 0.148, -0.008, l + 0.009));
+        lamp(0xb3241a, Lamp::Stop, block(0.040, 0.026), Vec3::new(s * 0.148, 0.018, tail + 0.009));
+        lamp(0xe9e6da, Lamp::Back, block(0.040, 0.014), Vec3::new(s * 0.148, -0.008, tail + 0.009));
     }
     // Toed out a little and dipped, to light the verges as well as the road.
     // One of them throws shadows of what is in the way; two would cost twice.
@@ -341,11 +349,14 @@ mod tests {
     fn the_wheels_drawn_stand_on_the_road_and_the_arms_reach_them() {
         let island = Island::bench(Surface::Asphalt, 0.0, 0.0);
         let mut game = tango_core::game::Game::in_world(island.into(), Vec2::splat(1000.0), 0.0);
+        game.items.push(tango_core::cargo::Item::on_ground(ItemKind::LadderFrame, &game.world, 990.0, 990.0, 0.0));
+        game.fit(game.items.len() - 1);
         for _ in 0..90 {
             game.tick(&Default::default(), 1.0 / 60.0);
         }
         let r = &game.rover;
-        for i in 0..4 {
+        assert_eq!(r.wheels.len(), 6);
+        for i in 0..6 {
             let hub = r.pos + r.rot * Piece::Wheel(i).pose(r, 1.0).translation;
             let road = game.world.height(hub.x, hub.z);
             assert!((hub.y - road - r.spec.wheel_radius).abs() < 0.01, "wheel {i} is {} off", hub.y - road);
@@ -357,12 +368,15 @@ mod tests {
 
     #[test]
     fn nothing_of_the_body_hangs_below_what_the_physics_knows() {
-        let spec = RoverSpec::runabout();
-        let mesh = chassis(&spec).mesh();
-        let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
-        let low = points.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
-        let high = points.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
-        assert!(low > -spec.body_half.y - LOOP - 0.03, "down to {low}");
-        assert!((high - spec.body_half.y - RAIL_H).abs() < 0.005, "the rails come up to {high}");
+        for spec in [RoverSpec::runabout(), RoverSpec::with([ItemKind::LadderFrame])] {
+            let mesh = chassis(&spec).mesh();
+            let points = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap().as_float3().unwrap();
+            let low = points.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
+            let most = |axis: usize| points.iter().map(|p| p[axis]).fold(f32::MIN, f32::max);
+            let (high, back) = (most(1), most(2));
+            assert!(low > -spec.body_half.y - LOOP - 0.03, "down to {low}");
+            assert!((high - spec.body_half.y - RAIL_H).abs() < 0.005, "the rails come up to {high}");
+            assert!((0.0..0.06).contains(&(back - spec.tail())), "the back is at {back}");
+        }
     }
 }

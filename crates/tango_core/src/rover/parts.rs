@@ -13,6 +13,10 @@
 //! anywhere: lifts its corner out of the water, or pushes from where it is. What a
 //! rover with one on the left and nothing on the right does is nobody's rule.
 //!
+//! A ladder frame links on behind and brings an axle and a length of bed
+//! (`RoverSpec::link`). Everything that asks about the rover's shape goes by its
+//! list of wheels and the size of its hull, so nothing else knows there are such things.
+//!
 //! Part data is in `cargo/kinds/`, where each lies in `island::FINDS`, where it
 //! goes in `slots` and `RoverSpec::place`, and models in
 //! `tango_game/src/parts/rover_view/fittings.rs`.
@@ -34,6 +38,8 @@ pub enum Slot {
     Right,
     /// Over the tail lamps, where a trailer would come up against it.
     Tail,
+    /// Behind its own frame, another one with wheels and a bed of its own.
+    Frame,
     /// On Chompy's head.
     Hat,
 }
@@ -49,6 +55,9 @@ const OUT: f32 = 0.425;
 /// so that off the ground the nose stays where it was pointed.
 const TILT: f32 = 0.12;
 const COCKED: f32 = 0.413;
+/// How much longer a second frame makes it, m: as far as its wheels need to
+/// stand clear of the pair in front, on any tyres.
+pub const LINK: f32 = 0.46;
 
 impl Slot {
     /// For whoever reads it.
@@ -60,6 +69,7 @@ impl Slot {
             Slot::Left => "left",
             Slot::Right => "right",
             Slot::Tail => "tail",
+            Slot::Frame => "behind",
             Slot::Hat => "hat",
         }
     }
@@ -73,6 +83,7 @@ impl ItemKind {
             ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => &[Slot::Motor],
             ItemKind::StockSprings | ItemKind::LongSprings => &[Slot::Springs],
             ItemKind::Float | ItemKind::PulseJet => &BOLTS,
+            ItemKind::LadderFrame => &[Slot::Frame],
             ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => &[Slot::Hat],
             _ => &[],
         }
@@ -88,7 +99,7 @@ impl ItemKind {
 
     /// It can go in more than one place, or come off and leave the rover whole.
     pub fn bolts_on(self) -> bool {
-        self.slots().len() > 1
+        self.slots().len() > 1 || self.slots() == [Slot::Frame]
     }
 
     /// What having it on there changes. The runabout's own parts, and hats, change
@@ -145,6 +156,7 @@ impl ItemKind {
                 spec.top -= 0.75;
                 spec.bolt(slot, self);
             }
+            ItemKind::LadderFrame => spec.link(self),
             // It pushes on the rover and not the road (`jets`).
             ItemKind::PulseJet => spec.bolt(slot, self),
             _ => {}
@@ -179,6 +191,25 @@ impl RoverSpec {
         self.balance += (self.place(slot, kind).0 - self.balance) * (kg / self.mass);
     }
 
+    /// Another length of frame behind the last, on springs and tyres like the
+    /// rest. Nothing in front of the join is any different, or anywhere else:
+    /// what the rover is like to drive with it comes from where the wheels, the
+    /// weight and the ends of it are now.
+    fn link(&mut self, kind: ItemKind) {
+        let kg = kind.facts().kg;
+        let middle = self.tail() + LINK * 0.5;
+        let mut pair = self.wheels[self.wheels.len() - 2..].to_vec();
+        for w in &mut pair {
+            w.attach.z += LINK;
+        }
+        self.wheels.extend(pair);
+        self.body_half.z += LINK * 0.5;
+        self.body_offset.z += LINK * 0.5;
+        self.mass += kg;
+        self.balance.z += (middle - self.balance.z) * (kg / self.mass);
+        self.links += 1;
+    }
+
     /// What is bolted on, and where.
     pub fn bolts(&self) -> impl Iterator<Item = (Slot, ItemKind)> + use<> {
         BOLTS.into_iter().zip(self.bolted).filter_map(|(slot, kind)| Some((slot, kind?)))
@@ -192,9 +223,11 @@ impl RoverSpec {
     /// Where the middle of this is when it is bolted on there, in the rover's own
     /// frame, and how it is turned: everything goes by this, and the eye as well.
     pub fn place(&self, slot: Slot, kind: ItemKind) -> (Vec3, Quat) {
-        let end = self.body_offset.z + self.body_half.z;
+        let end = self.tail();
         let side = if slot == Slot::Left { -1.0 } else { 1.0 };
         match (slot, kind) {
+            // The one that is there, or else where it would go.
+            (Slot::Frame, _) => (Vec3::new(0.0, -0.015, end + LINK * if self.links > 0 { -0.5 } else { 0.5 }), Quat::IDENTITY),
             // Over the motor, and the key of a wind-up one.
             (Slot::Tail, ItemKind::PulseJet) => (Vec3::new(0.0, 0.27, end + 0.38), Quat::from_rotation_x(-COCKED)),
             (Slot::Tail, _) => (Vec3::new(0.0, 0.17, end + 0.1), Quat::from_rotation_y(FRAC_PI_2)),

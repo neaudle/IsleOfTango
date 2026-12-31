@@ -147,7 +147,7 @@ impl Rover {
         let speed = (self.rot.inverse() * self.vel).xz().length();
         // At a road edge the more heavily loaded front tyre has more say.
         // With both in the air, split the difference until one touches down.
-        let [left, right, ..] = &self.wheels;
+        let (left, right) = (&self.wheels[0], &self.wheels[1]);
         let load = left.load + right.load;
         let share = if load > 0.0 { right.load / load } else { 0.5 };
         let blend = |a: f32, b: f32| a + (b - a) * share;
@@ -245,14 +245,14 @@ impl Rover {
         if spec.vectors == 0.0 || self.hauled || self.grounded_wheels() < 4 {
             return 0.0;
         }
-        let grip = self.wheels.iter().map(|w| spec.holds(w.surface)).sum::<f32>() / 4.0 * GRAVITY;
+        let grip = self.wheels.iter().map(|w| spec.holds(w.surface)).sum::<f32>() / self.wheels.len() as f32 * GRAVITY;
         let fast = speed.abs().max(0.1);
         // As tight as the lock allows, and no tighter than the ground does.
         let most = if input.handbrake { SWINGS } else { grip / fast };
         let bend = input.steer.clamp(-1.0, 1.0) * most.min(fast * spec.lock.tan() / spec.wheelbase()) * speed.signum();
         let short = bend + self.ang.dot(self.up());
         let track = spec.wheels[1].attach.x - spec.wheels[0].attach.x;
-        let digs = self.wheels[2].over.abs().max(self.wheels[3].over.abs());
+        let digs = self.wheels.iter().zip(&spec.wheels).filter(|(_, ws)| !ws.steers).fold(0.0, |most: f32, (w, _)| most.max(w.over.abs()));
         let open = 1.0 - ((digs - LOCKS.0) / (LOCKS.1 - LOCKS.0)).clamp(0.0, 1.0);
         short * open * spec.vectors * (fast / 2.0).min(1.0) * spec.inertia().y / track
     }
@@ -271,7 +271,10 @@ impl Rover {
         for (w, ws) in self.wheels.iter_mut().zip(&spec.wheels) {
             w.steer = if ws.steers { self.steer } else { 0.0 };
         }
-        let feet: [Option<Footing>; 4] = std::array::from_fn(|i| self.footing(i, world, near, wet));
+        let feet: Vec<Option<Footing>> = (0..spec.wheels.len()).map(|i| self.footing(i, world, near, wet)).collect();
+        // The pairs that steer divide what falls to them, and so do the pairs that do not.
+        let pairs = |steers: bool| spec.wheels.iter().filter(|w| w.steers == steers).count() as f32 * 0.5;
+        let (leading, trailing) = (pairs(true), pairs(false));
         let pushed = |i: usize| feet[i].map_or(0.0, |f| f.comp);
         let shift = self.shift(input);
         let sprung = self.sprung(input);
@@ -282,7 +285,8 @@ impl Rover {
         for (i, ws) in spec.wheels.iter().enumerate() {
             let mut w = self.wheels[i];
             w.skid = None;
-            let share = 0.5
+            let pairs = if ws.steers { leading } else { trailing };
+            let share = 0.5 / pairs
                 * match (ws.steers, stopping) {
                     (true, false) => spec.front_share,
                     (false, false) => 1.0 - spec.front_share,
@@ -324,7 +328,7 @@ impl Rover {
             let hold = spec.holds(foot.surface) * (1.0 - slick * wet) * foot.trod.0;
             let limit = load * hold * (1.0 - lets_go(foot.surface) * (1.0 - (-w.slip / 1.2).exp()));
 
-            // The lever locks the back pair, and only those.
+            // The lever locks the back wheels, and only those.
             let lever = input.handbrake && !parked && !ws.steers;
 
             // A parked wheel's tread is a spring in both directions and does not
@@ -338,7 +342,7 @@ impl Rover {
             let bites = bites(foot.surface);
             w.bend = w.bend.clamp_length_max(1.25 * RELAX * bites);
             let stiff = limit / (RELAX * bites);
-            let damp = 1.1 * (stiff * spec.mass / 4.0).sqrt() / (1.0 + v_along.abs() / 0.8);
+            let damp = 1.1 * (stiff * spec.mass / spec.wheels.len() as f32).sqrt() / (1.0 + v_along.abs() / 0.8);
             let mut f = -w.bend * stiff - Vec2::new(drags, v_across) * damp;
             if !parked {
                 f.y = f.y.clamp(-limit, limit);
@@ -355,9 +359,9 @@ impl Rover {
                 } else if stopping {
                     f.x = f.x.clamp(-BRAKES * limit, BRAKES * limit);
                 }
-                // The back pair does it, or the front while the lever is up.
+                // The back wheels do it, or the front pair while the lever is up.
                 if ws.steers == input.handbrake {
-                    f.x += (shift * -ws.attach.x.signum()).clamp(-SHIFTS * limit, SHIFTS * limit);
+                    f.x += (shift / pairs * -ws.attach.x.signum()).clamp(-SHIFTS * limit, SHIFTS * limit);
                 }
                 if lever {
                     // It drags against whichever way it slides, sideways as

@@ -7,7 +7,7 @@
 //! pushing. The pedal lets it go again, as gently or as hard as it is pressed.
 //! In between a catch holds it, for as long as anybody likes.
 //!
-//! It is only ever a push on the same four tyres (`drive`). A clutch slips when
+//! It is only ever a push on the same tyres (`drive`). A clutch slips when
 //! they do, and keeps in the spring what they cannot use yet. It was bolted
 //! straight to them at first: all of it went into spinning them, and the rover
 //! got away slower than without. What it gives is what was put in, tread for

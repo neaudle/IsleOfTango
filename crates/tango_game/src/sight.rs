@@ -128,9 +128,9 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Vec3> {
     let body = cargo::rover_solids(r)[0];
     if let Some(t) = hit(body.centre, body.rot, body.half) {
         best = t;
-        let local = body.rot.inverse() * (eye + dir * t - body.centre);
+        let local = body.rot.inverse() * (eye + dir * t - r.pos);
         let (front, back) = r.spec.rack();
-        if local.y >= body.half.y - 0.002 && (front..=back).contains(&local.z) {
+        if local.y >= r.spec.body_offset.y + body.half.y - 0.002 && (front..=back).contains(&local.z) {
             deck = Some(Deck::of(r));
         }
     }

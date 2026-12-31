@@ -36,6 +36,9 @@ pub const LIP: Vec2 = Vec2::new(2722.0, 2083.0);
 pub const LANDS: Vec2 = Vec2::new(2720.5, 2099.0);
 pub const POOL: Vec2 = Vec2::new(2720.0, 2105.0);
 
+/// Where somebody has left the back half of a rover, with the whole village to look at.
+pub(super) const FRAME_AT: Vec2 = Vec2::new(2759.0, 2061.0);
+
 /// The stream, in three lengths: it goes under the Saddle Road and the Bay Road.
 /// Anything nearer than 9 m to the middle of one of those cuts the edge off it.
 pub(super) fn streams() -> [Vec<Bend>; 3] {

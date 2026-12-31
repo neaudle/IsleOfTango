@@ -1,0 +1,208 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A rover with a second frame linked on behind (`rover/parts.rs`): one
+//! machine on six wheels, and what that is and is not good for.
+
+use crate::new_game;
+use std::sync::Arc;
+use tango_core::cargo::{Item, ItemKind, rack_centre};
+use tango_core::chompy::Task;
+use tango_core::game::Game;
+use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
+use tango_core::island::tagged;
+use tango_core::rover::parts::{LINK, Slot, in_slot};
+use tango_core::rover::{Controls, RoverSpec};
+use tango_core::world::{Surface, World};
+
+const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, jets: false };
+
+fn run(game: &mut Game, input: Controls, seconds: f32) {
+    for _ in 0..(seconds * 60.0) as usize {
+        game.tick(&input, 1.0 / 60.0);
+    }
+}
+
+fn wait(game: &mut Game, seconds: f32) {
+    run(game, Controls::default(), seconds);
+}
+
+/// One surface for ever, on a rover with these on.
+fn bench(surface: Surface, grade: f32, parts: &[ItemKind]) -> Game {
+    let mut game = Game::in_world(Arc::new(World::bench(surface, 0.0, -grade)), Vec2::splat(1000.0), 0.0);
+    for (k, kind) in parts.iter().enumerate() {
+        game.items.push(Item::on_ground(*kind, &game.world, 900.0 + k as f32, 900.0, 0.0));
+        game.fit(game.items.len() - 1);
+    }
+    wait(&mut game, 1.0);
+    game
+}
+
+/// Chompy lifts it, links it on and takes it off again, and the rest of the
+/// rover never moves for it.
+#[test]
+fn chompy_links_one_on_behind_and_takes_it_off_again() {
+    let mut game = new_game();
+    game.people.clear();
+    wait(&mut game, 0.5);
+    let frame = tagged(&game.items, "ladder-frame").unwrap();
+    let bare = format!("{:?}", game.rover.spec);
+    let ahead = game.rover.pos.xz() + game.rover.forward().xz() * 0.95;
+    let laid = Item::on_ground(ItemKind::LadderFrame, &game.world, ahead.x, ahead.y, game.rover.heading());
+    game.items[frame].stand(laid.pos, laid.rot);
+    wait(&mut game, 0.3);
+    game.arm.chompy.start(Task::Fetch(frame));
+    wait(&mut game, 2.5);
+    assert!(game.arm.held.is_some_and(|h| h.item == frame) && game.arm.chompy.eager, "{:?}", game.arm.chompy);
+    let nose = game.rover.pos;
+    game.arm.chompy.start(Task::Fit(Slot::Frame));
+    wait(&mut game, 4.0);
+    assert_eq!(in_slot(&game.items, Slot::Frame), Some(frame));
+    let r = &game.rover;
+    assert_eq!((r.grounded_wheels(), r.wheels.len()), (6, 6));
+    assert!(r.pos.distance(nose) < 0.05 && r.up().y > 0.97 && game.parked(), "it moved {} m", r.pos.distance(nose));
+    assert!((r.spec.tail() - RoverSpec::runabout().tail() - LINK).abs() < 1e-4);
+    wait(&mut game, 4.0);
+    assert!(game.rover.at_rest(), "it never settles");
+
+    game.arm.chompy.start(Task::Strip(frame));
+    wait(&mut game, 5.0);
+    assert!(game.arm.held.is_some_and(|h| h.item == frame), "{:?}", game.arm.chompy);
+    assert_eq!((bare, 4), (format!("{:?}", game.rover.spec), game.rover.wheels.len()));
+}
+
+/// A wall right behind leaves it nowhere to go, and so does a trailer.
+#[test]
+fn it_wants_room_behind() {
+    let mut game = new_game();
+    let frame = tagged(&game.items, "ladder-frame").unwrap();
+    wait(&mut game, 0.5);
+    assert_eq!(game.next_slot(frame), Some(Slot::Frame));
+    game.trailer = Some(tango_core::trailer::Trailer::behind(&game.world, &game.rover));
+    assert_eq!(game.next_slot(frame), None);
+    game.hitch();
+    game.trailer = None;
+    // Backed up to the front of somebody's house.
+    let house = game.world.obstacles.iter().find(|o| o.look == tango_core::world::Look::House).unwrap().clone();
+    let out = Quat::from_rotation_y(house.yaw) * Vec3::X;
+    let at = house.centre + out * (house.half.x + 0.55);
+    game.place_rover(at.xz(), out.x.atan2(-out.z));
+    assert_eq!(game.next_slot(frame), None);
+}
+
+/// It pays for the length on a tight bend and gets it back on a hill.
+#[test]
+fn six_wheels_turn_wider_and_carry_more() {
+    let round = |parts: &[ItemKind]| {
+        let mut game = bench(Surface::Asphalt, 0.0, parts);
+        run(&mut game, Controls { throttle: 0.25, steer: 1.0, ..Default::default() }, 2.0);
+        let r = &game.rover;
+        assert!(r.up().y > 0.95);
+        r.vel.length() / r.ang.y.abs()
+    };
+    let (short, long) = (round(&[]), round(&[ItemKind::LadderFrame]));
+    println!("round in {short} m, or {long}");
+    assert!(long > short * 1.15 && long < short * 3.0, "{short} and {long}");
+
+    // A load of sandbags in rows down the bed, as high as they come, along a bumpy bend.
+    let hauls = |parts: &[ItemKind]| {
+        let mut game = bench(Surface::Gravel, 0.0, parts);
+        let half = ItemKind::Sandbag.facts().half;
+        let (front, back) = game.rover.spec.rack();
+        let rows = ((back - front - 0.04) / (half.z * 2.0)) as usize;
+        for k in 0..4 {
+            let along = ((k % rows) as f32 + 0.5 - rows as f32 * 0.5) * half.z * 2.02;
+            let spot = Vec3::new(0.0, half.y * 1.02 + (k / rows) as f32 * half.y * 2.02, along);
+            let at = rack_centre(&game.rover) + game.rover.rot * spot;
+            let rot = game.rover.rot;
+            game.items.push(Item::at(ItemKind::Sandbag, at, rot));
+        }
+        wait(&mut game, 1.0);
+        run(&mut game, Controls { throttle: 0.5, ..Default::default() }, 2.0);
+        run(&mut game, Controls { throttle: 0.4, steer: 0.5, ..Default::default() }, 2.0);
+        (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Sandbag && game.on_rover(i)).count()
+    };
+    let (short, long) = (hauls(&[]), hauls(&[ItemKind::LadderFrame]));
+    println!("{short} bags still on, or {long}");
+    assert!(long > short && long == 4, "{short} and {long}");
+}
+
+/// Everything there is for the four-wheeler goes on this one too, and it drives.
+#[test]
+fn it_goes_with_every_other_part() {
+    use ItemKind::*;
+    for parts in [&[LadderFrame][..], &[LadderFrame, BushTyres, LongSprings], &[LadderFrame, RallyMotor], &[LadderFrame, Clockwork, Float, Float], &[PulseJet, PulseJet, PulseJet, LadderFrame]] {
+        let mut game = bench(Surface::Grass, 0.0, parts);
+        assert_eq!(game.rover.grounded_wheels(), 6, "{parts:?}");
+        run(&mut game, GO, 4.0);
+        let r = &game.rover;
+        println!("{parts:?} {:.1} m/s", r.speed());
+        assert!(r.speed() > 7.0 && r.up().y > 0.97, "{parts:?} {} m/s", r.speed());
+        assert!((r.pos.x - 1000.0).abs() < 0.5, "{parts:?} pulls to one side");
+        run(&mut game, Controls { throttle: -1.0, ..Default::default() }, 1.0);
+        wait(&mut game, 6.0);
+        assert!(game.rover.at_rest(), "{parts:?} never settles");
+    }
+}
+
+/// Over on its side Chompy can still get it up.
+#[test]
+fn chompy_can_right_it() {
+    for roll in [1.5, -1.5, 3.0] {
+        let mut game = bench(Surface::Grass, 0.0, &[ItemKind::LadderFrame]);
+        game.rover.rot *= Quat::from_rotation_z(roll);
+        game.rover.pos.y += 0.25;
+        wait(&mut game, 1.5);
+        assert!(game.rover.toppled());
+        for _ in 0..4 {
+            if game.rover.toppled() {
+                game.brace();
+            }
+            wait(&mut game, 3.0);
+        }
+        assert!(game.rover.up().y > 0.97, "{roll}: left at {}", game.rover.up().y);
+    }
+}
+
+/// A saved six-wheeler is the same one again.
+#[test]
+fn it_is_kept() {
+    let mut game = new_game();
+    let frame = tagged(&game.items, "ladder-frame").unwrap();
+    wait(&mut game, 0.5);
+    game.fit(frame);
+    run(&mut game, GO, 0.7);
+    let mut again = crate::save::resume(&tango_core::game::save::snapshot(&game).unwrap()).unwrap();
+    for game in [&mut game, &mut again] {
+        run(game, GO, 0.5);
+    }
+    assert_eq!(again.rover.wheels.len(), 6);
+    assert_eq!((again.rover.pos, again.rover.rot), (game.rover.pos, game.rover.rot));
+}
+
+/// He can do it wherever the rover will stand, though the heave of it rocks the rover
+/// and on a slope has it shuffle. The last of these is where the frame is found.
+#[test]
+fn it_goes_on_and_comes_off_on_a_hillside() {
+    let island = Arc::new(World::new(42));
+    for (x, z, head) in [(2570.0, 2407.0, 260.0f32), (2570.0, 2407.0, 170.0), (2570.0, 2407.0, 80.0), (2570.0, 2407.0, 350.0), (2757.0, 2063.5, 40.0)] {
+        let mut game = Game::in_world(island.clone(), Vec2::new(x, z), head.to_radians());
+        game.people.clear();
+        wait(&mut game, 0.5);
+        let frame = tagged(&game.items, "ladder-frame").unwrap();
+        let ahead = game.rover.pos.xz() + game.rover.forward().xz() * 0.95;
+        let laid = Item::on_ground(ItemKind::LadderFrame, &game.world, ahead.x, ahead.y, game.rover.heading());
+        game.items[frame].stand(laid.pos, laid.rot);
+        wait(&mut game, 0.3);
+        game.arm.chompy.start(Task::Fetch(frame));
+        wait(&mut game, 3.0);
+        assert!(game.arm.held.is_some(), "facing {head}: {:?}", game.arm.chompy);
+        game.arm.chompy.start(Task::Fit(Slot::Frame));
+        wait(&mut game, 5.0);
+        assert_eq!(in_slot(&game.items, Slot::Frame), Some(frame), "facing {head}: {:?}", game.arm.chompy);
+        game.arm.chompy.start(Task::Strip(frame));
+        wait(&mut game, 5.0);
+        assert!(game.arm.held.is_some_and(|h| h.item == frame), "facing {head}: {:?}", game.arm.chompy);
+    }
+}

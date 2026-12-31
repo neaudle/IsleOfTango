@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The player's rover: one rigid body on four sprung wheels.
+//! The player's rover: one rigid body on sprung wheels, four of them to begin with.
 //!
 //! `RoverSpec` is the whole machine as a table of plain numbers, and nothing
 //! else in the game knows any other. Change a number and it is a different
@@ -46,8 +46,11 @@ pub struct RoverSpec {
     pub body_half: Vec3,
     /// Centre of the body box relative to the chassis origin.
     pub body_offset: Vec3,
-    /// Front pair, then rear pair, the left one of each first.
-    pub wheels: [WheelSpec; 4],
+    /// In pairs from the front one back, the left one of each first.
+    pub wheels: Vec<WheelSpec>,
+    /// How many lengths of frame are linked on behind its own (`parts::Slot::Frame`).
+    #[serde(default, skip_serializing_if = "unlinked")]
+    pub links: u8,
     pub wheel_radius: f32,
     /// Half the width of a tyre.
     pub tyre_half: f32,
@@ -101,6 +104,10 @@ fn is_none(it: &f32) -> bool {
     *it == 0.0
 }
 
+fn unlinked(links: &u8) -> bool {
+    *links == 0
+}
+
 fn bare(bolted: &[Option<ItemKind>; 3]) -> bool {
     bolted.iter().all(Option::is_none)
 }
@@ -115,7 +122,8 @@ impl RoverSpec {
             balance: Vec3::new(0.0, -0.05, 0.01),
             body_half: Vec3::new(0.20, 0.11, 0.36),
             body_offset: Vec3::ZERO,
-            wheels: [wheel(-0.28, -0.24), wheel(0.28, -0.24), wheel(-0.28, 0.24), wheel(0.28, 0.24)],
+            wheels: vec![wheel(-0.28, -0.24), wheel(0.28, -0.24), wheel(-0.28, 0.24), wheel(0.28, 0.24)],
+            links: 0,
             wheel_radius: 0.14,
             tyre_half: 0.065,
             strut: 0.1,
@@ -156,13 +164,28 @@ impl RoverSpec {
     /// Nothing of it reaches further than this from the chassis origin, but
     /// for the wheels.
     pub fn reach(&self) -> f32 {
-        self.body_half.length()
+        self.body_offset.length() + self.body_half.length()
     }
 
-    /// Where the bed starts and stops along the rover, from the middle of
-    /// the body: all of it behind the arm.
+    /// Where the bed starts and stops along the rover, in its own frame: all
+    /// of it behind the arm.
     pub fn rack(&self) -> (f32, f32) {
-        (self.bed_front - self.body_half.z, self.body_half.z)
+        (self.body_offset.z - self.body_half.z + self.bed_front, self.tail())
+    }
+
+    /// How far behind the chassis origin the body ends, m.
+    pub fn tail(&self) -> f32 {
+        self.body_offset.z + self.body_half.z
+    }
+
+    /// How far behind it the first frame ends, 0, or one linked on behind that, m.
+    pub fn tail_of(&self, frame: u8) -> f32 {
+        self.tail() - parts::LINK * (self.links - frame) as f32
+    }
+
+    /// How far along the rover each pair of wheels is, from the front one back.
+    pub fn axles(&self) -> impl Iterator<Item = f32> + '_ {
+        self.wheels.iter().step_by(2).map(|w| w.attach.z)
     }
 
     /// Whether a point in the rover's own frame is on the bed or in the
@@ -188,8 +211,14 @@ impl RoverSpec {
         on.grip() * if matches!(on, Surface::Asphalt | Surface::Deck) { self.grip } else { self.loose }
     }
 
+    /// From the pair that steers to the middle of those that do not, which is
+    /// what it turns about.
     pub fn wheelbase(&self) -> f32 {
-        self.wheels[2].attach.z - self.wheels[0].attach.z
+        let mean = |steers: bool| {
+            let (sum, n) = self.wheels.iter().filter(|w| w.steers == steers).fold((0.0, 0.0), |(sum, n), w| (sum + w.attach.z, n + 1.0));
+            sum / n
+        };
+        mean(false) - mean(true)
     }
 
     pub fn inertia(&self) -> Vec3 {
@@ -278,7 +307,7 @@ pub struct Rover {
     pub rot: Quat,
     pub vel: Vec3,
     pub ang: Vec3,
-    pub wheels: [Wheel; 4],
+    pub wheels: Vec<Wheel>,
     /// Smoothed controls: what the machine is actually doing.
     pub throttle: f32,
     pub steer: f32,
@@ -317,12 +346,12 @@ impl Rover {
         let rot = Quat::from_rotation_arc(Vec3::Y, n) * Quat::from_rotation_y(-heading);
         let pos = Vec3::new(at.x, world.height(at.x, at.y), at.y) + n * (spec.ride_height() + 0.02);
         Rover {
+            wheels: vec![Wheel::default(); spec.wheels.len()],
             spec,
             pos,
             rot,
             vel: Vec3::ZERO,
             ang: Vec3::ZERO,
-            wheels: Default::default(),
             throttle: 0.0,
             steer: 0.0,
             braking: false,
@@ -338,6 +367,13 @@ impl Rover {
             twist: Vec3::ZERO,
             rest: Default::default(),
         }
+    }
+
+    /// Made to another plan where it stands. Wheels it had already go on turning.
+    pub(crate) fn rebuild(&mut self, spec: RoverSpec) {
+        self.wheels.resize(spec.wheels.len(), Wheel::default());
+        self.spec = spec;
+        self.stir();
     }
 
     /// Velocity of the point of the machine that is at `p` in the world.

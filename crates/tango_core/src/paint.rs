@@ -153,7 +153,8 @@ pub struct Paint {
     pub smears: Vec<Smear>,
     /// Who has it all over them.
     pub worn: BTreeMap<usize, Daub>,
-    wheels: [[Tread; 4]; 2],
+    #[serde(deserialize_with = "crate::game::save::since::legible_or_new")]
+    wheels: [Vec<Tread>; 2],
     soles: BTreeMap<usize, Tread>,
     /// How fast each tin was going a moment ago, by its place in `POTS`.
     was: [Option<Vec3>; POTS.len()],
@@ -166,7 +167,7 @@ pub struct Paint {
 impl Paint {
     /// What a wheel has on it. The trailer is machine 1.
     pub fn on_wheel(&self, machine: usize, wheel: usize) -> Daub {
-        self.wheels[machine][wheel].has
+        self.wheels[machine].get(wheel).map_or_else(Daub::default, |t| t.has)
     }
 
     /// The wet paint at a spot.
@@ -382,7 +383,8 @@ impl Game {
         let mut thrown = Vec::new();
         let paint = &mut self.paint;
         for (m, body) in std::iter::once(&self.rover).chain(self.trailer.as_ref().map(|t| &t.body)).enumerate() {
-            for i in 0..body.wheels.len().min(4) {
+            paint.wheels[m].resize(body.wheels.len(), Tread::default());
+            for i in 0..body.wheels.len() {
                 let was = paint.wheels[m][i];
                 if !puddles && was.has.much <= 0.0 {
                     continue;

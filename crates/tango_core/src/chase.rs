@@ -58,6 +58,8 @@ const COURSE: (f32, f32) = (1.0, 3.5);
 const SPINS: (f32, f32) = (1.5, 3.2);
 /// The length of the trailer and its bar, and the room somebody sat on it needs, m.
 const TOWING: (f32, f32) = (1.2, 1.5);
+/// How far behind its origin a rover with one frame ends: anything longer is stood back from, m.
+const STOCK_TAIL: f32 = 0.36;
 /// The furthest a bump or a drop leaves it above or below the rover, m.
 const TRAILS: f32 = 0.9;
 /// How far ahead it looks for walls, s.
@@ -189,7 +191,7 @@ impl Chase {
         // Back far enough to have what is in tow in front of it too.
         let hitched = game.trailer.as_ref().is_some_and(|t| t.hitched);
         let sat = game.people.iter().any(|p| p.doing == Doing::Riding && p.lift().is_some());
-        let tow = if hitched { TOWING.0 } else { 0.0 } + if sat { TOWING.1 } else { 0.0 };
+        let tow = (game.rover.spec.tail() - STOCK_TAIL) + if hitched { TOWING.0 } else { 0.0 } + if sat { TOWING.1 } else { 0.0 };
         self.tow += (tow - self.tow) * ease(1.6);
 
         let away = |yaw: f32| Vec3::new(-yaw.sin(), 0.0, yaw.cos());

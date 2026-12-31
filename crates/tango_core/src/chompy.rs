@@ -27,9 +27,11 @@ const PATIENCE: f32 = 1.6;
 pub const ROCK: f32 = 1.15;
 /// How long it takes over putting a part on, s.
 const FITS: f32 = 0.62;
+/// How long he may be about getting a whole frame over the bed, s.
+const HEAVES: f32 = 4.0;
 
-/// Which way he leans to see to something there: round to its side, and for the
-/// tail whichever way he already faces, over the bed.
+/// Which way he leans to see to something there: round to its side, and for what
+/// goes on behind whichever way he already faces, over the bed.
 fn towards(slot: Slot, swing: f32) -> f32 {
     match slot {
         Slot::Left => -0.9,
@@ -88,7 +90,7 @@ pub struct Chompy {
     /// the rover: its own, or that of a trailer.
     pub bed: f32,
     /// How far what it has hold of must still come up to clear the sides of a
-    /// trailer it lay on, m.
+    /// trailer it lay on, or the bed it was linked on behind, m.
     pub rise: f32,
     /// Head down until something is wanted of it: the driver is letting the
     /// time go by.
@@ -210,6 +212,20 @@ pub fn askew(item: &Item, rel: Quat, turn: f32) -> f32 {
     let step = if long.length() > short.length() * 1.3 { PI } else { PI * 0.5 };
     let across = if item.spans_rack() { PI * 0.5 } else { 0.0 };
     (along.x.atan2(-along.z) - across + step * 0.5).rem_euclid(step) - step * 0.5
+}
+
+/// The middle of the second frame, there or not, in the world.
+fn behind(rover: &Rover) -> Vec3 {
+    rover.pos + rover.rot * rover.spec.place(Slot::Frame, cargo::ItemKind::LadderFrame).0
+}
+
+/// How far a frame just off the back must still come up to pass over the bed, m.
+pub(crate) fn hangs_behind(rover: &Rover, item: &Item) -> f32 {
+    let (at, spec) = (rover.rot.inverse() * (item.pos - rover.pos), &rover.spec);
+    if item.kind != cargo::ItemKind::LadderFrame || at.z < spec.tail() || at.x.abs() > spec.body_half.x + item.half.x {
+        return 0.0;
+    }
+    (spec.body_offset.y + spec.body_half.y + RAIL_H + item.half.y - at.y).max(0.0)
 }
 
 /// Everything a boom reaching out could run into.
@@ -443,6 +459,8 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
     let mut eyes = None;
     let mut grasping = held.is_some();
     let mut does = Does::Nothing;
+    // Swinging a whole frame about rocks the rover, and on a slope it shuffles.
+    let still = rover.vel.length() < 0.25;
     match task {
         Task::Rest if arm.chompy.nap => {
             grasping = true;
@@ -515,9 +533,12 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             let wrist = arm.solve(rover, over).and_then(|(swing, ..)| square(arm, items, swing));
             let boxed = task == Task::Draw && arm.chompy.rise > 0.0;
             let there = if boxed {
-                // Straight up, or it would be dragged through the side.
-                let out = arm.len * arm.elev.cos();
-                arm.aim(arm.swing, (arm.elev + 0.25).min(ELEV_MAX));
+                // Straight up, or it would be dragged through the side. A frame off the back
+                // comes away from the tail as well.
+                let out = arm.len * arm.elev.cos() + if load.is_some_and(|it| it.kind == cargo::ItemKind::LadderFrame) { 0.03 } else { 0.0 };
+                // No faster than a heavy one will follow.
+                let lead = if load.is_some_and(|it| it.mass > 3.0) { 0.25 * (1.0 - arm.strain) } else { 0.25 };
+                arm.aim(arm.swing, (arm.elev + lead).min(ELEV_MAX));
                 (arm.want_len, arm.want_wrist) = ((out / arm.want_elev.cos()).min(arm.spec.max_len), arm.wrist);
                 false
             } else {
@@ -566,6 +587,34 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
         },
         // Seen to above.
         Task::Brace | Task::Haul(..) => {}
+        // A frame is too much to push down on. He goes right over the bed with it, sets
+        // it down behind where it is to go, and fetches it back from there.
+        Task::Fit(Slot::Frame) => {
+            let at = behind(rover) + rover.up() * 0.05;
+            let wrist = arm.solve(rover, at).and_then(|(swing, ..)| square(arm, items, swing));
+            match head_for(arm, rover, at, wrist, clear, 0.2) {
+                Some(true) if still => does = Does::Fit(Slot::Frame),
+                Some(_) if since < HEAVES => {}
+                _ => {
+                    arm.chompy.start(Task::Draw);
+                    arm.chompy.balked = true;
+                }
+            }
+        }
+        Task::Strip(i) if items.get(i).is_some_and(|it| it.fitted == Some(Slot::Frame)) => {
+            // By the top of it: the rest is still the rover.
+            let at = behind(rover) + rover.up() * 0.2;
+            grasping = arm.at(rover, at, 0.3);
+            arm.mouth = arm.spec.jaw;
+            match head_for(arm, rover, at, None, clear, 0.2) {
+                Some(true) if still => does = Does::Strip(i),
+                Some(_) if since < HEAVES => {}
+                _ => {
+                    arm.chompy.start(Task::Miss(at));
+                    arm.chompy.balked = true;
+                }
+            }
+        }
         Task::Fit(slot) => {
             let down = since > FITS * 0.7;
             arm.aim(towards(slot, arm.swing), if down { 0.05 } else { 1.0 });

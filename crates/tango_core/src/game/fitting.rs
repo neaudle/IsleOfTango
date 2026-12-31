@@ -23,10 +23,31 @@ impl Game {
         !r.tipped() && r.grounded_wheels() >= 3 && r.vel.length() < 0.3
     }
 
-    /// The places this can go as things are. With a trailer on there is no getting at the tail.
+    /// The places this can go as things are. With a trailer on there is no getting at the tail
+    /// or behind it, and a frame wants room to stand.
     pub fn slots_for(&self, item: usize) -> impl Iterator<Item = Slot> + use<> {
         let trailer = self.trailer.as_ref().is_some_and(|t| t.hitched);
-        self.items[item].kind.slots().iter().copied().filter(move |slot| *slot != Slot::Tail || !trailer)
+        let kind = self.items[item].kind;
+        let backed_up = kind == ItemKind::LadderFrame && (trailer || !self.room_behind());
+        kind.slots().iter().copied().filter(move |slot| match slot {
+            Slot::Tail => !trailer,
+            Slot::Frame => !backed_up,
+            _ => true,
+        })
+    }
+
+    /// Nothing solid stands where a second frame would go, or it has one already.
+    fn room_behind(&self) -> bool {
+        let r = &self.rover;
+        if r.spec.links > 0 {
+            return true;
+        }
+        let half = ItemKind::LadderFrame.facts().half;
+        (0..18).all(|k| {
+            let share = Vec3::new((k % 3) as f32 - 1.0, (k / 9) as f32, (k / 3 % 3) as f32 * 0.5);
+            let p = r.pos + r.rot * Vec3::new(share.x * half.x, share.y * 0.1, r.spec.tail() + 0.03 + share.z * parts::LINK);
+            self.world.height(p.x, p.z) < p.y && self.world.solids_near(p.x, p.z).all(|ob| crate::touch::outside(ob, p).0 > 0.0)
+        })
     }
 
     /// Where it goes if nobody says: the first place with nothing in it, or else the
@@ -46,7 +67,8 @@ impl Game {
     /// What is bolted on and could be taken off here and now, and where each is in the world.
     pub fn could_strip(&self) -> impl Iterator<Item = (usize, Vec3)> {
         let stands = self.stands_for_it() && self.arm.held.is_none();
-        parts::fitted(&self.items).filter(move |(.., kind)| stands && kind.bolts_on()).map(|(i, slot, kind)| (i, self.bolted_at(slot, kind).0))
+        let trailer = self.trailer.as_ref().is_some_and(|t| t.hitched);
+        parts::fitted(&self.items).filter(move |(_, slot, kind)| stands && kind.bolts_on() && !(trailer && *slot == Slot::Frame)).map(|(i, slot, kind)| (i, self.bolted_at(slot, kind).0))
     }
 
     /// Where this would be in the world, bolted on there, and how it would lie.
@@ -91,10 +113,9 @@ impl Game {
 
     /// The rover rises or settles on what it has now.
     fn refit(&mut self) {
-        self.rover.spec = parts::made_of(&self.items);
         // The spring stays as it is unless it was that which came off.
+        self.rover.rebuild(parts::made_of(&self.items));
         self.rover.wound = self.rover.wound.min(self.rover.spec.winds);
-        self.rover.stir();
     }
 
     /// Put this part on in the next place there is for it, and give back what was

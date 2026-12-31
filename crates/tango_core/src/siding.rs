@@ -16,7 +16,7 @@
 //! a place where one has. A sound wall is not kept track of at all, and the boards
 //! that are part of one wait out of the world (`is_spare`) until they are wanted.
 
-use crate::cargo::{ADRIFT, Item, ItemKind, WHEELS, rover_points};
+use crate::cargo::{ADRIFT, Item, ItemKind, Point, rover_points};
 use crate::errand::{Errand, Errands};
 use crate::game::Game;
 use crate::homes::{self, Home, Roof, Walls};
@@ -286,11 +286,11 @@ struct Blow {
 
 /// The hardest any of it is about to.
 fn meets(rover: &Rover, ob: &Obstacle) -> Option<Blow> {
-    let points = rover_points(rover).into_iter().enumerate().filter_map(|(i, local)| {
+    let points = rover_points(rover).into_iter().filter_map(|(what, local)| {
         let at = rover.pos + rover.rot * local;
         let (gap, out) = outside(ob, at);
         let closing = -rover.point_vel(at).dot(out);
-        let girth = if WHEELS.contains(&i) { rover.spec.wheel_radius } else { 0.0 };
+        let girth = if matches!(what, Point::Wheel(_)) { rover.spec.wheel_radius } else { 0.0 };
         (closing > SHOVE && out.y.abs() < 0.7 && gap < girth + 0.01 + closing * STEP).then(|| Blow { much: rover.heft(at) * closing, closing, at, out })
     });
     points.max_by(|a, b| a.much.total_cmp(&b.much))
