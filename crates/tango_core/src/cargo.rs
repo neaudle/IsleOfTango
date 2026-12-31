@@ -11,7 +11,7 @@
 
 use crate::people::undercarriage;
 use crate::rover::{GRAVITY, Rover};
-use crate::world::World;
+use crate::world::{World, river};
 use glam::{Quat, Vec3};
 
 mod grip;
@@ -599,6 +599,11 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         }
         if items[i].asleep {
             continue;
+        }
+        if items[i].half.max_element() < river::PIPE
+            && let Some((at, vel)) = world.river.through(items[i].pos)
+        {
+            (items[i].pos, items[i].vel) = (at, vel);
         }
         if let Some(radius) = items[i].round() {
             round::forces(&mut items[i], radius, world, rovers, dt);

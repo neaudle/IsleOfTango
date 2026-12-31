@@ -5,7 +5,7 @@
 //! What stands on the island that nobody built. Which plants come up where
 //! is for `World::habitat` to say. This only puts them there.
 
-use super::{clear_of_things, latch, tumble};
+use super::{clear_of_things, latch, mantel, tumble};
 use crate::noise::{fbm, mix, smoothstep};
 use crate::world::cover::Habitat;
 use crate::world::{Growth, Look, Obstacle, Surface, Tuft, WORLD_D, WORLD_W, World};
@@ -103,7 +103,7 @@ fn strew(world: &World, step: f32, salts: u32, at: impl Fn(f32, f32, &dyn Fn(u32
 /// How high the ground is and what it is, if something solid may stand
 /// there without being in anybody's way.
 fn room_for(world: &World, at: Vec2, verge: f32) -> Option<(f32, Surface)> {
-    if !world.off_road(at.x, at.y, verge) || world.settled(at) || latch::threads(at) || tumble::threads(at) || world.places.iter().any(|p| p.pos.distance(at) < p.radius + 6.0) {
+    if !world.off_road(at.x, at.y, verge) || world.settled(at) || latch::threads(at) || tumble::threads(at) || mantel::threads(at) || world.places.iter().any(|p| p.pos.distance(at) < p.radius + 6.0) {
         return None;
     }
     let g = world.ground(at.x, at.y);

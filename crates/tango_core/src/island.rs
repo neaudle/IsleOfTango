@@ -17,6 +17,7 @@
 //! between that and the Spill a mountain that ice made, with a pass over it (`latch`).
 //! Below the Bay Road there is a swing (`swing`).
 //! Above Loft Row there is a hot spring, and a bath for it to run to (`simmer`).
+//! Over all that is a shelf in the hill, with a stream that falls off it (`mantel`).
 //! On the beach by the Jetty somebody keeps a boat (`slip`).
 //! Over the sound to the south is the other island (`sound`), and the few houses on it (`moor`).
 //! Part of the cliffs on the ocean side of that has come down (`tumble`).
@@ -30,6 +31,7 @@ pub mod lamp;
 pub mod latch;
 pub mod lee;
 mod lots;
+pub mod mantel;
 pub mod moor;
 pub mod nab;
 mod residents;
@@ -160,7 +162,7 @@ pub fn layout() -> Layout {
         flows: Vec::new(),
         cinders: Vec::new(),
         dunes: Vec::new(),
-        river: spill::river(),
+        river: [spill::stream()].into_iter().chain(mantel::streams()).collect(),
         bumps: bumps.into_iter().chain(lamp::bumps()).chain(hush::bumps()).collect(),
         roads: roads().into_iter().chain(simmer::roads()).chain(slip::roads()).chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).chain(whaleback::roads()).chain(hush::roads()).collect(),
         places: places().into_iter().chain(lamp::places()).chain(simmer::places()).chain(swing::places()).chain(spill::places()).chain(nab::places()).chain(whaleback::places()).chain(hush::places()).collect(),
@@ -174,6 +176,7 @@ pub fn layout() -> Layout {
     gannet::connect(&mut layout);
     tumble::connect(&mut layout);
     teacups::connect(&mut layout);
+    mantel::connect(&mut layout);
     layout
 }
 
@@ -552,6 +555,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(teacups::SEATS)
     .chain(lee::SEATS)
     .chain(latch::SEATS)
+    .chain(mantel::SEATS)
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
     {
@@ -582,7 +586,22 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     out.extend(swing::built(world));
     out.extend(slip::built(world));
     out.extend(plans::built(world));
+    out.extend(culverts(world));
     out
+}
+
+/// The stones round both mouths of every pipe that goes under a road.
+fn culverts(world: &World) -> Vec<Obstacle> {
+    let mouth = |water: Vec3, out: Vec2| {
+        // At the very end of the channel, with its back in the bank.
+        let at = water.xz() - out * 1.3;
+        Obstacle { look: Look::Culvert, centre: Vec3::new(at.x, water.y + 0.25, at.y), half: Vec3::new(1.25, 0.85, 0.2), yaw: out.x.atan2(out.y), tint: 0 }
+    };
+    let both = |(from, to): (Vec3, Vec3)| {
+        let way = (to.xz() - from.xz()).normalize();
+        [mouth(from, -way), mouth(to, way)]
+    };
+    world.river.pipes().flat_map(both).collect()
 }
 
 /// The village: what it is called and where the middle of it is.
@@ -637,6 +656,9 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (3692.0, 2212.0, &[HUSH, STILE, "Saltgrass Depot"]),
         (3200.0, 918.0, &[HUSH, whaleback::COVE, FARSIDE]),
         (2858.0, 2484.0, &[SHOULDER, "Saltgrass Depot", WRACK_SANDS, nab::GUT]),
+        // At the foot of the Natter Track, and where the High Mantel leaves for the Kettle Track.
+        (2899.0, 2272.0, &[mantel::NATTER, mantel::MANTEL, SHOULDER, "Saltgrass Depot"]),
+        (2801.0, 2010.0, &[mantel::MANTEL, mantel::NATTER, KETTLE_LAKE]),
         // The west end of the village, where the road leaves for the headland.
         (2432.0, 2440.0, &[lamp::LAMP, lamp::STRAND_END, spill::SPILL_POOL, "Saltgrass Depot"]),
         // Where the Spill Track leaves the Bay Road.

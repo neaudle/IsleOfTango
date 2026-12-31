@@ -257,11 +257,12 @@ fn roads(world: &World) -> Ink {
             ink.line(On::Land(on_the_map(world, leg[0])), On::Land(on_the_map(world, leg[1])), 1.0, 0.7, colour(0xb08a5c), [0.0, 0.5]);
         }
     }
-    // The river gets wider than life, and the roads go over it.
-    for (k, leg) in world.river.reaches.windows(2).enumerate() {
-        let on = [0, 1].map(|k| On::Land(on_the_map(world, leg[k].at.xz())));
-        let wide = 1.0 + 2.0 * k as f32 / world.river.reaches.len() as f32;
-        ink.line(on[0], on[1], wide, leg[0].half * 2.0, colour(0x4f94a8), ALWAYS);
+    // A stream gets wider than life the further it goes, and the roads go over it.
+    for stream in world.river.streams() {
+        for (k, leg) in world.river.reaches[stream].windows(2).enumerate() {
+            let on = [0, 1].map(|k| On::Land(on_the_map(world, leg[k].at.xz())));
+            ink.line(on[0], on[1], 1.0 + 0.005 * k as f32, leg[0].half * 2.0, colour(0x4f94a8), ALWAYS);
+        }
     }
     let on = |p: &Vec3| On::Land(on_the_map(world, p.xz()));
     // The least road first, so that the best lies on top where they meet. One

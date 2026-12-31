@@ -22,7 +22,9 @@ fn a_lake_is_full_and_has_a_shore_all_round_whatever_the_tide_does() {
             assert_eq!((middle.water, middle.surface), (Some(lake.level), Surface::Water));
             for k in 0..180 {
                 let p = lake.centre + Vec2::from_angle(k as f32 * 0.035) * (lake.reach() - 0.5);
-                assert!(world.height(p.x, p.y) > lake.level + 0.2, "it runs out at {p}");
+                // Unless a stream is what runs out of it.
+                let out = world.river_at(p.x, p.y).is_some();
+                assert!(out || world.height(p.x, p.y) > lake.level + 0.2, "it runs out at {p}");
             }
         }
     }

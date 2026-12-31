@@ -506,8 +506,14 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
 - `island/moor.rs` is Hagg End, the hamlet along the Lagoon Road there: its lots, lane, green, people and what
   they own. Houses there are `Walls::Stone` under a `Roof::Turf`. Children keep to the green on their own
   shore, and visits and errands stop at the water. Check with `cargo test -p tango_core moor::`.
-- `world/river.rs` is the one river, the Spill, and `island/spill.rs` is where
-  it runs, with its tracks, boulders and pools. Each `Bend` has a level, a
+- `island/mantel.rs` is the hill behind Saltgrass: a shelf with a tarn, the falls that everybody sees from the harbour,
+  the stream down past the houses, and the Banister, a crest of rock that anything can come down and bush tyres go up.
+  The Natter Track takes a rover with somebody on the trailer, which spins its wheels on dirt much steeper than 0.13, or
+  turning off a road that climbs. Check with `cargo test -p tango_core mantel::`, and `outings::`, whose rides go there.
+- `world/river.rs` is running water: the Spill, which `island/spill.rs` lays out with its tracks, boulders and
+  pools, and the Natter. A stream that starts within `PIPED` of where the one before it stops is the same water out of a
+  pipe under a road, and small things float through. Keep the ends 9 m from the middle of the road, or the channel
+  undercuts it. Each `Bend` has a level, a
   half width and a depth. Speed comes from the fall, and `World::current`
   pushes rovers, cargo and balls alike. `River::settle` brings the hills to
   it, once before the roads are laid and once after. Rain on the mountain

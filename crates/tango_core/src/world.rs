@@ -332,6 +332,8 @@ pub enum Look {
     Withy,
     /// A mooring post on the jetty.
     Bollard,
+    /// The stones round the mouth of a pipe that takes a stream under a road (`River::pipes`).
+    Culvert,
     /// A timber pile at the water's edge.
     Pile,
     /// A stone of the ring round a hot bath, and a piece of the wooden channel
@@ -444,8 +446,8 @@ pub struct Layout {
     pub cinders: Vec<Cinders>,
     /// And what the wind has heaped up since that.
     pub dunes: Vec<dunes::Dunes>,
-    /// One river, from its spring to the sea.
-    pub river: Vec<river::Bend>,
+    /// Every stream, from its top to its bottom. One that goes under a road is two.
+    pub river: Vec<Vec<river::Bend>>,
     /// Kept and drained ground round a settlement: centre, radius.
     pub kept: Vec<(Vec2, f32)>,
     pub heaps: Vec<heap::Heap>,
@@ -982,7 +984,10 @@ impl World {
         // The river goes through whatever is in its way, a track included.
         let river = self.river.beside(Vec2::new(x, z));
         if let Some(r) = &river {
-            h = r.shape(h);
+            // It has no banks to hold it in where it leaves a lake.
+            let under = self.lake_at(x, z).map_or(0.0, |l| smoothstep(0.1, 0.6, l.level - h));
+            let cut = r.shape(h);
+            h = mix(cut, cut.min(h), under);
         }
         // The grid is too coarse to hold the shape of a small pool, and a
         // track into one digs. Its bed is where it says it is.
@@ -1087,8 +1092,8 @@ impl World {
         if lake.is_some_and(|l| h < l.level + 0.7 + n * 0.5) {
             return Surface::Sand;
         }
-        // By the river there are bars of it, on one side and then the other.
-        if core.river.is_some_and(|r| h < r.level + 0.1 + 0.25 * noise(x / 6.0, z / 6.0, self.seed ^ 36)) {
+        // By a stream there are bars of it, on one side and then the other, as wide as it is.
+        if core.river.is_some_and(|r| h < r.level + (0.1 + 0.25 * noise(x / 6.0, z / 6.0, self.seed ^ 36)) * (r.half / 2.4).min(1.0)) {
             return Surface::Sand;
         }
         // Turf has crept up the foot of what was tipped, and no further.

@@ -105,8 +105,8 @@ fn every_place_with_a_road_can_be_reached_from_the_depot_or_the_landing() {
     let world = world();
     for place in &world.places {
         // The otters lie up where no road goes, and none goes over snow,
-        // the steep turf on Whaleback, the Thumb, the Cowlick or the Gangway, a hole in a bridge, the sea or the Pales.
-        if [island::tumble::GANGWAY,tango_core::otters::COVE, island::LID, island::WHALEBACK, island::THUMB, island::latch::COWLICK, island::nab::NAB, island::nab::BUTTON, island::sound::PALES].contains(&place.name) {
+        // the steep turf on Whaleback, the Thumb, the Cowlick, the Banister or the Gangway, a hole in a bridge, the sea or the Pales.
+        if [island::mantel::BANISTER, island::tumble::GANGWAY, tango_core::otters::COVE, island::LID, island::WHALEBACK, island::THUMB, island::latch::COWLICK, island::nab::NAB, island::nab::BUTTON, island::sound::PALES].contains(&place.name) {
             continue;
         }
         // Each island has roads of its own.

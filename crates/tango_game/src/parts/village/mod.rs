@@ -201,6 +201,18 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
             bag.round(&tar, h.x * 0.95, h.y * 2.0 + 2.4, Transform::from_xyz(0.0, -1.2, 0.0).with_rotation(Quat::from_rotation_y(ob.tint as f32)));
             bag.round(&cap, h.x, 0.05, Transform::from_xyz(0.0, h.y, 0.0));
         }
+        Look::Culvert => {
+            // A face of old stone with a coping, and a rusty pipe through it with the dark inside.
+            let stone = kit.flat(materials, 0x5e5b54);
+            let coping = kit.flat(materials, 0x726e65);
+            let rust = kit.flat(materials, 0x74492f);
+            let dark = kit.flat(materials, 0x0b0d0e);
+            let lying = Quat::from_rotation_x(FRAC_PI_2);
+            bag.block(&stone, h * 2.0, Vec3::ZERO);
+            bag.block(&coping, v(h.x * 2.0 + 0.18, 0.15, h.z * 2.0 + 0.16), v(0.0, h.y + 0.03, 0.0));
+            bag.round(&rust, 0.56, 0.3, Transform::from_xyz(0.0, -0.08, h.z).with_rotation(lying));
+            bag.round(&dark, 0.5, 0.31, Transform::from_xyz(0.0, -0.08, h.z).with_rotation(lying));
+        }
         _ => return false,
     }
     bag.spawn(commands, meshes, root);

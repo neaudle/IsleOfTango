@@ -33,7 +33,7 @@ pub const LIP: Vec2 = Vec2::new(2181.0, 2136.0);
 /// The foot of the falls.
 pub const FOOT: Vec2 = Vec2::new(2152.0, 2178.0);
 
-pub(super) fn river() -> Vec<Bend> {
+pub(super) fn stream() -> Vec<Bend> {
     [
         // Out of the rock and down the front of the mountain.
         (2262.0, 1826.0, 312.0, 1.6, 0.35),
@@ -153,7 +153,7 @@ pub(crate) fn boulders(world: &World) -> Vec<Obstacle> {
             let at = r.at.xz() + way.perp() * side * (r.half * (0.82 + 0.5 * pick(k, 0)) + 0.5 * pick(k, 1));
             let near = |p: Vec2, room: f32| p.distance(at) < room;
             let heap = near(FOOT, 9.0);
-            if pick(k, 2) > if heap { 0.9 } else { 0.24 } || near(FORD, 13.0) || near(LIP, 14.0) || !world.off_road(at.x, at.y, 2.0) {
+            if pick(k, 2) > if heap { 0.9 } else { 0.24 } || near(FORD, 13.0) || near(LIP, 14.0) || !world.off_road(at.x, at.y, 2.0) || world.settled(at) {
                 continue;
             }
             let s = 0.22 + (0.5 + 0.5 * heap as u8 as f32) * pick(k, 3).powi(2);

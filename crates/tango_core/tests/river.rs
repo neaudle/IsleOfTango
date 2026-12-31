@@ -22,7 +22,8 @@ fn a_river_runs_downhill_between_banks_that_hold_it_even_in_spate() {
     for world in [crate::shared_island().apart(), World::new(7)] {
         world.set_risen(SPATE);
         let river = &world.river;
-        assert!(river.reaches.windows(2).all(|w| w[1].at.y <= w[0].at.y), "it runs uphill");
+        assert!(river.streams().all(|s| river.reaches[s].windows(2).all(|w| w[1].at.y <= w[0].at.y)), "it runs uphill");
+        assert!(river.pipes().count() > 0 && river.pipes().all(|(from, to)| to.y < from.y), "or uphill in a pipe");
         let mut bad = Vec::new();
         for (r, way) in river.reaches.iter().zip(&river.across).filter(|(r, _)| r.at.y > 1.5) {
             let middle = world.ground(r.at.x, r.at.z);
@@ -32,7 +33,8 @@ fn a_river_runs_downhill_between_banks_that_hold_it_even_in_spate() {
             for side in [-1.0, 1.0] {
                 let p = r.at.xz() + way.perp() * side * (r.half + SPILLS - 0.1);
                 let level = world.water_level(p.x, p.y);
-                if world.height(p.x, p.y) < level {
+                // Where it leaves a lake it has water on either side of it.
+                if world.height(p.x, p.y) < level && !world.lakes.iter().any(|l| l.holds(p)) {
                     bad.push(format!("over its bank by {:.2} at {p:.0}", level - world.height(p.x, p.y)));
                 }
             }

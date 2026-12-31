@@ -18,7 +18,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 use tango_core::game::Game;
-use tango_core::island::simmer;
+use tango_core::island::{mantel, simmer};
 use tango_core::island::spill::{FOOT, WARM};
 use tango_core::world::World;
 use tango_core::world::river::SPILLS;
@@ -69,16 +69,17 @@ struct Vent {
     thick: f32,
 }
 
-const VENTS: [Vent; 5] = [
+const VENTS: [Vent; 6] = [
     Vent { at: FOOT, over: 0.4, wide: 3.4, size: 3.6, lasts: 4.5, rises: 0.8, thick: 0.26 },
     Vent { at: WARM, over: 0.0, wide: 4.2, size: 2.3, lasts: 7.0, rises: 0.42, thick: 0.17 },
+    Vent { at: mantel::LANDS, over: 0.4, wide: 2.8, size: 3.2, lasts: 4.2, rises: 0.8, thick: 0.25 },
     // Where the water of the Simmer comes out, the bath, and wherever it falls.
     Vent { at: simmer::EYE, over: 0.35, wide: 0.3, size: 0.9, lasts: 4.0, rises: 0.5, thick: 0.2 },
     Vent { at: simmer::BATH, over: 0.4, wide: 1.1, size: 1.25, lasts: 6.0, rises: 0.42, thick: 0.17 },
     Vent { at: simmer::BATH, over: 0.1, wide: 0.25, size: 0.6, lasts: 2.5, rises: 0.45, thick: 0.16 },
 ];
-/// The last three of them, which are not on the river.
-const BATHS: usize = 2;
+/// The first of the last three, which are not on a stream.
+const BATHS: usize = 3;
 const PUFFS: usize = 18;
 const SHADES: usize = 8;
 /// Further off than this nobody can make it out, m.
@@ -108,6 +109,7 @@ fn ribbon(world: &World) -> Mesh {
     let river = &world.river;
     let (mut at, mut up, mut place, mut run, mut depth, mut order) = (vec![], vec![], vec![], vec![], vec![], vec![]);
     let (mut since, mut white) = (0.0f32, 1.0f32);
+    let tops: Vec<usize> = river.streams().map(|s| s.start).collect();
     for (i, r) in river.reaches.iter().enumerate() {
         // It takes a while to settle after it has been broken up.
         white = (white * 0.78).max(((r.fall - 0.14) / 0.45).clamp(0.0, 1.0));
@@ -123,7 +125,7 @@ fn ribbon(world: &World) -> Mesh {
             run.push([white, r.fall]);
             depth.push([r.deep, off.abs() / r.half, 0.0, ((r.at.y + 1.6) / 1.6).clamp(0.0, 1.0)]);
         }
-        if i > 0 {
+        if !tops.contains(&i) {
             let row = (i * ACROSS) as u32;
             for k in row..row + ACROSS as u32 - 1 {
                 let above = k - ACROSS as u32;

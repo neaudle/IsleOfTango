@@ -73,6 +73,8 @@ prints the nose, the way it is going and the view through each stunt.
 landing is a little under three minutes. `feel way` does not swim, and says there is no way.
 `lie X0 Z0 X1 Z1 STEP` prints the height of the finished land on a grid. Run it while shaping
 hills: a road more than 4 m off the land pulls the ground near it up or down, and can drain a lake.
+`relief X0 Z0 X1 Z1 STEP OUT.ppm` draws the same as a survey sheet: contours, how steep it is by color, water, roads
+and places. Look at one before choosing where something new goes.
 
 ## Captures
 
