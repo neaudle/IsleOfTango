@@ -292,11 +292,32 @@ fn simmer(play: &mut Play, cmd: &Cmd) -> Reply {
 
 /// `boat [BOARDS [PAINT]]` has that many boards back on the boat ashore and that much of its
 /// bottom painted, 0 to 1. `boat go` has all of both, and its owner there to take it out.
+/// `boat sound` has it out once already and wanting an engine, and `boat over` has that on it
+/// and sets off for the other island, with NAME along if one is given.
 fn boat(play: &mut Play, cmd: &Cmd) -> Reply {
     use tango_core::boats::HOLES;
     let game = &mut play.game;
     let at = game.boats.all.first().ok_or("there is no boat")?.pos;
     let there = format!("The boat is at {:.0},{:.0}.", at.x, at.z);
+    if let Some(how @ ("sound" | "over")) = cmd.word(1) {
+        let who = game.skipper(0).ok_or("it is nobody's")?;
+        if game.boats.all[0].crew.is_some() || game.people[who].carrying.is_some() {
+            return Err("they have something else on".into());
+        }
+        game.engine_the_boat(0, how == "over");
+        if how == "over" {
+            let mate = match cmd.word(2) {
+                Some(name) => Some(game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?),
+                None => None,
+            };
+            game.go_over(0, who, mate);
+            for i in [Some(who), mate].into_iter().flatten() {
+                let to = game.people[i].drawn.ok_or("they would not go")?.at;
+                game.people[i].stand_at(&game.world, to + Vec2::new(0.6, 0.0));
+            }
+        }
+        return Ok((there, 1.0));
+    }
     if cmd.word(1) != Some("go") {
         game.mend_the_boat(0, cmd.number(1).map_or(0, |n| n.max(0.0) as usize), cmd.number(2).unwrap_or(0.0).clamp(0.0, 1.0));
         return Ok((there, 0.5));

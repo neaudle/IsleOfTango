@@ -52,6 +52,8 @@ pub enum Deed {
     Swung,
     /// Put their boat back in the water (see `boats`).
     Launched,
+    /// Come over the sound by boat (see `crossing`).
+    Crossed,
     /// Been a long way from home to look at something (see `outings`).
     Viewed,
     /// Nailed on the last piece of something they had been making (see `makings`).
@@ -78,7 +80,7 @@ impl Deed {
 
     /// Worth going round with even if it happened to somebody else.
     pub(crate) fn big(self) -> bool {
-        self.hurts() || matches!(self, Deed::Rescued | Deed::Helped | Deed::Flew | Deed::Soaked | Deed::Swung | Deed::Viewed | Deed::Finished)
+        self.hurts() || matches!(self, Deed::Rescued | Deed::Helped | Deed::Flew | Deed::Soaked | Deed::Swung | Deed::Viewed | Deed::Finished | Deed::Crossed)
     }
 
     /// What it says of the rover, if anything: for it, or against.

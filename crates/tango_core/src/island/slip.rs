@@ -21,12 +21,36 @@ pub struct Berth {
     pub out: Vec2,
     /// Where they take it to fish, straight out over deep water all the way.
     pub ground: Vec2,
+    /// Where it goes with an engine on it, if there is anywhere.
+    pub over: Option<Landfall>,
+}
+
+/// A place to land on the other side of the sound.
+pub struct Landfall {
+    pub pad: Vec2,
+    pub out: Vec2,
+    /// The turns on the way there, clear of rocks and shoals.
+    pub by: &'static [Vec2],
 }
 
 pub const BERTHS: [Berth; 1] = [
-    // Eskil's, just along from the Jetty.
-    Berth { house: "Green Boat", pad: Vec2::new(2660.0, 2522.5), out: Vec2::Y, ground: Vec2::new(2712.0, 2612.0) },
+    // Eskil's, just along from the Jetty. Over the sound it is the beach at the foot of the
+    // Landing Slip, and west about the skerries.
+    Berth {
+        house: "Green Boat",
+        pad: Vec2::new(2660.0, 2522.5),
+        out: Vec2::Y,
+        ground: Vec2::new(2712.0, 2612.0),
+        over: Some(Landfall { pad: Vec2::new(2959.0, 3569.0), out: Vec2::NEG_Y, by: &[Vec2::new(2700.0, 2600.0), Vec2::new(2800.0, 3000.0), Vec2::new(2885.0, 3430.0), Vec2::new(2945.0, 3500.0)] }),
+    },
 ];
+/// The `tint` of the first of them where it lies on the far side.
+pub(crate) const ABROAD: u8 = 8;
+
+/// The engine that came off Eskil's boat: above the sand at the far end of the Strand, where
+/// only a machine is going to carry it back from.
+pub const ENGINE: &str = "eskils-engine";
+pub const ENGINE_AT: Vec2 = Vec2::new(2113.4, 3178.4);
 
 /// Only as much as it stands on: any wider or longer and its banks reach the heap by
 /// the Jetty (`saltgrass::HEAP`), and take that down with them.
@@ -45,9 +69,11 @@ pub(super) fn built(world: &World) -> Vec<Obstacle> {
     if world.plots.all.is_empty() {
         return Vec::new();
     }
-    let hull = |(k, b): (usize, &Berth)| {
-        let floor = world.height(b.pad.x, b.pad.y);
-        Obstacle { look: Look::Hull, centre: b.pad.extend(floor + 0.35).xzy(), half: Vec3::new(BEAM - 0.08, 0.45, LONG - 0.1), yaw: -heading_to(-b.out), tint: k as u8 }
+    let hull = |pad: Vec2, out: Vec2, tint: u8| {
+        let floor = world.height(pad.x, pad.y);
+        Obstacle { look: Look::Hull, centre: pad.extend(floor + 0.35).xzy(), half: Vec3::new(BEAM - 0.08, 0.45, LONG - 0.1), yaw: -heading_to(-out), tint }
     };
-    BERTHS.iter().enumerate().map(hull).collect()
+    let here = BERTHS.iter().zip(0..).map(|(b, k)| hull(b.pad, b.out, k));
+    let there = BERTHS.iter().zip(ABROAD..).filter_map(|(b, k)| b.over.as_ref().map(|o| hull(o.pad, o.out, k)));
+    here.chain(there).collect()
 }

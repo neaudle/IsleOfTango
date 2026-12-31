@@ -325,8 +325,20 @@ before editing generated registrations.
   Another boat is another `Berth` in `island/slip.rs`, with a `RoadPlan` to stand on. Keep that short and no more than 3 m to each
   side: a wider one counts as a yard, and its banks took half a metre off the leaping heap.
   Check with `cargo test -p tango_core boats::` and the `boatlog` example.
-  Still to do: somebody to go with them, a load or somewhere to get to (the landing over the sound has room), a boat that wears and
-  wants mending again, looking closer at the boat itself, and the sound of the oars.
+  Still to do: a boat that wears and wants mending again, looking closer at the boat itself, and the sound of the oars and the engine.
+- [`crossing.rs`](../crates/tango_core/src/crossing.rs) is that boat going over the sound, which is the only way anybody or
+  anything they know gets from one island to the other. It takes an engine (`ItemKind::Engine`), which lies over the sand at the far
+  end of the Strand until a rover brings it. Then every day or so, in light and weather that lets them, whoever has the boat goes over, calls
+  on somebody and comes back, or stays the night. `offer_seat` finds one more to go along: `longing` is why anybody would.
+  Where it lands and the turns on the way are a `Landfall` in `island/slip.rs`. Keep those over 1.5 m of water at the lowest tide.
+  `sea.wgsl` draws the wake of any boat that is moving.
+- [`people/guest.rs`](../crates/tango_core/src/people/guest.rs) is staying with somebody. A guest's `door` and `house` are their host's
+  until they go back, so every rule about neighbours, shelter and nights holds for them as it stands. Ask
+  `Resident::lives_at` for the house that is their own: whose boat it is, or who somebody's family are.
+  Check with `cargo test -p tango_core crossing::` and the `crossing` example.
+  Still to do: guests do nothing a neighbour would not, and hosts make nothing of them (a meal, a look round, the view); nobody takes
+  anything over with them; children do not go; the rover cannot get a ride; a second `Landfall` would do for the Lamp or the other
+  shore; anything found on one island and wanted on the other now has a way to be asked for.
 - `people/lift.rs` is getting a lift. Anybody walking `WORTH` metres or more, for whatever reason,
   looks out for a hitched trailer with nothing on it, waves to it, and climbs on if it stops near
   them: one grown-up, or two children. They point the way now and then, and get down where it stops
@@ -557,7 +569,7 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   than `LAYER` come out as streaks, because the land is a grid of 8 m. Nothing but floats gets there. No
   road joins the two, so `World::route` between them is only the far end: check for that before sending
   anybody (`moor::same_shore`). Check with `cargo test -p tango_core sound::` and the `paddle` example.
-  Still to do: the shore by the landing has room for a boat.
+  Eskil's boat lands on the beach below the slip (`crossing.rs`).
 - `island/tumble.rs` is the landslip on that island's ocean side, and `world/slump.rs` the shape of one: a wall, a
   `shore`, `blocks` that slid down and lean back at the cliff, and a `ledge` left up the wall. What stands on it (the
   towers) are lava `Flow`s. The rain would wash a ledge away, so `Slump::young` keeps it off. A few metres of height on

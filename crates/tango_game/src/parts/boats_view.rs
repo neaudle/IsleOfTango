@@ -322,8 +322,8 @@ fn hull(bag: &mut Bag, green: &[Handle<StandardMaterial>; 2], [band, inside, oak
             put(bag, inside, f.side(side, 0.5) - Vec3::X * side * 0.024, f.side(side, 0.97) - Vec3::X * side * 0.024, 0.035, 0.03);
         }
     }
-    // Two seats, and what the oars turn in.
-    for (z, deep) in [(-0.28, 0.24), (-1.25, 0.22)] {
+    // Three seats, and what the oars turn in.
+    for (z, deep) in [(-0.28, 0.24), (-1.25, 0.22), (1.42, 0.26)] {
         // As long as there is room for at its narrow end.
         let wide = Frame::at(z - deep * 0.5).level(SEAT - 0.035).x - 0.02;
         bag.block(oak, Vec3::new(wide * 2.0, 0.035, deep), Vec3::new(0.0, SEAT - 0.0175, z));

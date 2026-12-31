@@ -29,6 +29,7 @@ pub mod chase;
 pub(crate) mod company;
 mod feet;
 pub mod glee;
+mod guest;
 mod help;
 pub mod kickabout;
 pub mod lift;
@@ -54,7 +55,8 @@ pub use help::{BOGGED, PUSH, PUSH_RANGE};
 pub use pace::Bearing;
 pub(crate) use way::{fits as has_room, footway};
 pub use row::BRUSH;
-pub(crate) use row::Thwart;
+pub(crate) use row::{Seat, Thwart};
+pub use guest::Guest;
 
 /// What somebody does with their hands at a place.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -287,6 +289,9 @@ pub struct Resident {
     held_up: f64,
     /// The house they live in, if it is one (see `homes`).
     pub house: Option<usize>,
+    /// Whose door and house those are, if they are only staying there (see `guest`).
+    #[serde(default)]
+    pub guest: Option<Guest>,
     /// When they next get to do anything (see `pace`).
     turn: pace::Turn,
 }
@@ -360,6 +365,7 @@ impl Resident {
             spoke: Vec::new(),
             held_up: 0.0,
             house: None,
+            guest: None,
             turn: Default::default(),
         }
     }

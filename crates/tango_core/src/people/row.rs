@@ -10,6 +10,20 @@ use super::balance::{Body, Culprit, NECK, SPINE};
 use super::*;
 use crate::boats::{SEAT, SOLE, TOP, oars};
 
+/// Where in it somebody sits.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Seat {
+    /// In the middle, facing the stern, to row.
+    Oars,
+    /// The same with nothing to do.
+    Guest,
+    /// Right aft and facing forward, with one hand behind them on the tiller.
+    Helm,
+}
+
+/// The end of the tiller, in the boat's own frame.
+const TILLER: Vec3 = Vec3::new(0.02, 0.86, 1.72);
+
 /// The boat under them.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Thwart {
@@ -19,6 +33,7 @@ pub(crate) struct Thwart {
     /// How far through a stroke, 0..1, and how far the oars are out, 0..1.
     pub stroke: f32,
     pub out: f32,
+    pub seat: Seat,
 }
 
 impl Resident {
@@ -61,18 +76,28 @@ impl Resident {
         let handles = oars(b.stroke, 1.0).map(|(end, blade)| end + (blade - end).normalize_or(Vec3::Y) * 0.07);
         let swing = ((handles[0].z - 0.2) / 0.43).clamp(-1.0, 1.0);
         let lean = 0.08 + b.out * (0.32 * swing - 0.02);
-        let hips = Vec3::new(0.0, SEAT + 0.085 * h, -0.28);
-        let spine = Vec3::new(0.0, lean.cos(), lean.sin());
+        let steers = b.seat == Seat::Helm;
+        // Which way along the boat they face: 1 is the stern.
+        let aft = if steers { -1.0 } else { 1.0 };
+        let hips = if steers { Vec3::new(-0.2, SEAT + 0.085 * h, 1.36) } else { Vec3::new(0.0, SEAT + 0.085 * h, -0.28) };
+        let spine = Vec3::new(0.0, lean.cos(), lean.sin() * aft);
         let chest = hips + spine * SPINE * h;
         let head = chest + (spine + Vec3::Y).normalize() * NECK * h;
         // Facing the stern, their left hand has the oar on the boat's own right.
         let hand = |side: f32| {
-            let easy = hips + Vec3::new(-side * 0.09 * h * k, 0.05 * h, 0.17 * h);
+            let easy = hips + Vec3::new(-side * aft * 0.09 * h * k, 0.05 * h, aft * 0.17 * h);
+            if steers {
+                return if side > 0.0 { TILLER } else { easy };
+            }
             easy.lerp(handles[(side < 0.0) as usize], b.out)
         };
-        let foot = |side: f32| Vec3::new(-side * 0.075 * h * k, SOLE + 0.03, hips.z + 0.53 * h);
+        let foot = |side: f32| {
+            // As far as there is floor, with whoever is in the middle on the other half of it.
+            let reach = if steers { 0.36 } else { 0.4 + 0.13 * b.out };
+            Vec3::new(hips.x - side * aft * 0.075 * h * k, SOLE + 0.03, hips.z + aft * reach * h)
+        };
         let mut at = [hips, chest, head, hand(-1.0), hand(1.0), foot(-1.0), foot(1.0)].map(|v| b.pos + b.rot * v);
-        let front = b.rot * Vec3::Z;
+        let front = b.rot * Vec3::Z * aft;
         (self.speed, self.crouch, self.reach) = (0.0, 0.0, None);
         self.pos = (b.pos + b.rot * hips).with_y(b.pos.y + SOLE);
         self.heading = heading_to(front.xz());

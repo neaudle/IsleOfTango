@@ -292,6 +292,8 @@ fn boats(play: &Play) -> Value {
     game.boats.all.iter().map(|b| json!({
         "at": b.pos.to_array(), "heading": b.heading, "pace": b.pace, "upright": b.upright, "sound": b.sound(),
         "boards": b.boards, "paint": b.paint, "trips": b.trips, "catch": b.catch,
+        "engine": b.engine, "abroad": b.abroad, "mate": b.mate.map(|m| game.people[m.who].name),
+        "guests": game.people.iter().filter(|p| p.guest.is_some()).map(|p| p.name).collect::<Vec<_>>(),
         "crew": b.crew.map(|c| json!({"who": game.people[c.who].name, "leg": format!("{:?}", c.leg)})),
         "painter": b.shift.map(|s| game.people[s.who].name),
     })).collect()

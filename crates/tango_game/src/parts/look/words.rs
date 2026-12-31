@@ -74,7 +74,8 @@ fn person(game: &Game, who: usize) -> Card {
     let family: Vec<&str> = game.people.iter().filter(|q| q.house == p.house && q.house.is_some() && q.name != p.name).map(|q| q.name).collect();
     let house = p.house.map_or("", |h| game.house_name(h));
     let with = if family.is_empty() { String::new() } else { format!("with {}", list(&family)) };
-    let under = [house, &with].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
+    let staying = p.guest.map(|_| format!("Staying at {house}"));
+    let under = [staying.as_deref().unwrap_or(house), &with].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
     let foot = match p.news.rover() {
         Some(true) => "Thinks well of you.",
         Some(false) => "Keeps an eye on you.",
@@ -211,6 +212,7 @@ pub fn about(game: &Game, who: usize) -> String {
             (ItemKind::Fish, true) => "Taking a fish home.".into(),
             (ItemKind::Fish, false) => "Going to fetch a fish in.".into(),
             (ItemKind::Ball, _) => "Seeing to the ball.".into(),
+            (ItemKind::Engine, _) => "Seeing to an engine for the boat.".into(),
             (ItemKind::Plank, _) if game.boats.busy(who) => "Seeing to a board for the boat.".into(),
             (ItemKind::Plank, true) => "Putting a board up where there is one off.".into(),
             (ItemKind::Plank, false) => "Going for a board, to mend the wall.".into(),
@@ -227,6 +229,8 @@ pub fn about(game: &Game, who: usize) -> String {
     match act {
         Some(Act::Pick) => format!("{} salmonberries.", if p.act().is_some() { "Picking" } else { "Off to pick" }),
         Some(Act::Paint) => if p.act().is_some() { "Painting the bottom of the boat." } else { "Going down to see to the boat." }.into(),
+        Some(Act::Crew) if game.boats.of(who).is_some_and(|b| b.mate.is_some_and(|m| m.who == who)) => "Going along in the boat.".into(),
+        Some(Act::Crew) if game.boats.of(who).is_some_and(|b| b.abroad) => "Taking the boat home.".into(),
         Some(Act::Crew) => "Taking the boat out.".into(),
         Some(Act::Football) => "Down at the green for a game.".into(),
         Some(Act::Watch) => "Waiting to see you fly.".into(),
@@ -264,6 +268,7 @@ fn asking(game: &Game, who: usize) -> String {
         ItemKind::Ball => ("Wants their ball back.", "Showing you the way to the green."),
         _ if game.works.iter().any(|w| w.takes(plea.goes) && w.hangs.is_some()) => ("Wants a board to sit on, for the swing.", "Showing you where a board goes on the swing."),
         ItemKind::Timber => ("Wants a timber, for the table on the grass.", "Showing you where the table is going to be."),
+        ItemKind::Engine => ("Wants the engine for the boat.", "Showing you where the engine goes."),
         _ if boat => ("Wants a board for the boat.", "Showing you where a board goes on the boat."),
         _ => ("Wants a board for the hole in the wall.", "Showing you where a board goes on the wall."),
     };
@@ -276,7 +281,9 @@ fn asking(game: &Game, who: usize) -> String {
 
 fn boating(game: &Game, who: usize) -> &'static str {
     use tango_core::boats::Leg;
-    match game.boats.of(who).and_then(|b| b.crew).map(|c| c.leg) {
+    let boat = game.boats.of(who);
+    match boat.and_then(|b| b.crew).map(|c| c.leg) {
+        Some(Leg::Crossing(_) | Leg::Back(_)) if boat.is_some_and(|b| b.over) => "Crossing the sound.",
         Some(Leg::Turning(_)) => "Turning the boat over.",
         Some(Leg::Shoving) => "Getting the boat down to the water.",
         Some(Leg::Fishing(_)) if game.people[who].rod.is_some_and(|r| r.fights()) => "There is something on the line!",
@@ -296,6 +303,7 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::Basket => "For berries. Go gently.",
         ItemKind::Umbrella => "Catches the wind, and takes whoever holds it along.",
         ItemKind::Ball => "Wanted on the green.",
+        ItemKind::Engine => "Goes on the back of a boat, and takes it further.",
         ItemKind::BushTyres => "Bite in mud, turf and scree. They squirm on paving.",
         ItemKind::RoadTyres => "Sure on paving, lost in mud.",
         ItemKind::RallyMotor => "Pulls like mad, and mostly at the back.",
@@ -333,6 +341,7 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
     let (sign, text) = match p.event {
         Event::Mended => (Some(Sign::Mend), format!("{} nailed a board up", by("Somebody"))),
         Event::Planked => (Some(Sign::Mend), format!("{} nailed a board on the boat", by("Somebody"))),
+        Event::Engine => (Some(Sign::Mend), format!("{} hung an engine on the boat", by("Somebody"))),
         Event::Made => (Some(Sign::Mend), format!("{} nailed a timber on the table", by("Somebody"))),
         Event::Broken => (Some(Sign::Break), format!("{} had a board off", by("Something"))),
         Event::Called => (Some(Sign::Person), format!("{} called round", by("Somebody"))),
@@ -357,6 +366,7 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
                 Deed::Flew => (Sign::Good, format!("{they}saw you fly")),
                 Deed::Flopped => (Sign::Fall, format!("{they}saw you come down badly")),
                 Deed::Launched => (Sign::Good, format!("{they}put the boat back in the water")),
+                Deed::Crossed => (Sign::Good, format!("{they}came over the water")),
                 Deed::Swung => (Sign::Good, format!("{they}had a go on the swing")),
                 Deed::Soaked => (Sign::Good, format!("{they}had a soak")),
                 Deed::Finished => (Sign::Mend, format!("{they}finished the table")),

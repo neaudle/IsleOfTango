@@ -54,6 +54,8 @@ pub enum Event {
     Called,
     /// Another board on the bottom of their boat (`boats.rs`).
     Planked,
+    /// An engine on the back of the boat.
+    Engine,
     /// Another piece on something they are making (`makings.rs`).
     Made,
     /// Taken in.

@@ -22,6 +22,14 @@ struct Paint {
     glow: vec4<f32>,
 }
 
+// Where a boat has been, newest first (`sea.rs`).
+struct Wake {
+    // The middle of it all, how far it reaches from there, m, and how many there are.
+    all_: vec4<f32>,
+    // Where, how long ago, s, and how hard it was going, 0..1.
+    past: array<vec4<f32>, 20>,
+}
+
 @group(#{MATERIAL_BIND_GROUP}) @binding(99) var<uniform> paint: Paint;
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> air: Air;
 @group(#{MATERIAL_BIND_GROUP}) @binding(101) var chart: texture_2d<f32>;
@@ -30,6 +38,7 @@ struct Paint {
 @group(#{MATERIAL_BIND_GROUP}) @binding(104) var cloud_s: sampler;
 @group(#{MATERIAL_BIND_GROUP}) @binding(105) var cover: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(106) var cover_s: sampler;
+@group(#{MATERIAL_BIND_GROUP}) @binding(107) var<uniform> wake: Wake;
 
 // The map, m, and the deepest the chart can say (`sea.rs`).
 const LAND: vec2<f32> = vec2<f32>(4096.0, 5632.0);
@@ -80,6 +89,42 @@ fn lace(p: vec2<f32>, much: f32) -> f32 {
     let sheet = smoothstep(-soft, soft, patches - 0.98 + much * 0.8);
     let threads = smoothstep(0.1, 0.8, net) * smoothstep(-0.18, 0.2, patches - 0.88 + much * 0.8);
     return max(sheet, threads * 0.8);
+}
+
+// What a boat has done to the water here: how it tips it, and how white it leaves it.
+fn stirred(p: vec2<f32>) -> vec3<f32> {
+    let n = i32(wake.all_.w);
+    if n < 2 || distance(p, wake.all_.xy) > wake.all_.z {
+        return vec3<f32>(0.0);
+    }
+    var d = 1e6;
+    var side = vec2<f32>(0.0);
+    var age = 0.0;
+    var hard = 0.0;
+    for (var i = 1; i < n; i++) {
+        let a = wake.past[i - 1];
+        let b = wake.past[i];
+        let along = b.xy - a.xy;
+        let k = clamp(dot(p - a.xy, along) / max(dot(along, along), 0.001), 0.0, 1.0);
+        let off = p - a.xy - along * k;
+        let far = length(off);
+        if far < d {
+            d = far;
+            side = off / max(far, 0.001);
+            age = mix(a.z, b.z, k);
+            hard = mix(a.w, b.w, k);
+        }
+    }
+    // Two long backs of water that part from the bow, white to begin with.
+    let wide = 0.24 + 0.13 * age;
+    let off_it = (d - 0.35 - 1.35 * age) / wide;
+    let back = exp(-off_it * off_it) * min(wide / span, 1.0) * hard;
+    let tip = side * off_it * back * 0.42 * exp(-0.16 * age);
+    // And what the screw leaves in the middle.
+    let churned = 0.34 + 0.3 * sqrt(age);
+    let astern = smoothstep(3.6, 4.6, distance(p, wake.past[0].xy));
+    let middle = (1.0 - smoothstep(churned * 0.4, churned, d)) * exp(-0.2 * age) * astern * hard * hard;
+    return vec3<f32>(tip, max(middle * 0.95, back * 0.8 * exp(-0.8 * age)));
 }
 
 @fragment
@@ -144,7 +189,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     lost += ripple * ripple * 0.35 * (1.0 - 0.5 * mid - 0.4 * fine);
 
     // White water, 0..1, before it is broken up.
-    var white = 0.0;
+    let passed = stirred(p);
+    tip += passed.xy;
+    var white = passed.z;
     // Caps where a tall crest meets a hard gust.
     let cap = smoothstep(0.55, 1.15, high * 1.6 + gust * 0.6) * smoothstep(5.5, 11.0, blow * (0.6 + 0.8 * gust));
     white = max(white, cap * 0.75 * (1.0 - smoothstep(0.5, 6.0, span)));

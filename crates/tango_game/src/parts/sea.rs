@@ -16,8 +16,9 @@ use bevy::image::ImageSampler;
 use bevy::light::NotShadowCaster;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
-use bevy::render::render_resource::{AsBindGroup, Extent3d, TextureDimension, TextureFormat};
+use bevy::render::render_resource::{AsBindGroup, Extent3d, ShaderType, TextureDimension, TextureFormat};
 use bevy::shader::ShaderRef;
+use tango_core::boats::LONG;
 use tango_core::world::{WORLD_D, WORLD_W, World};
 
 const SHADER: Handle<Shader> = bevy::asset::uuid_handle!("7c1e5b90-3d42-4f8a-a6e7-08d2c49b51f3");
@@ -42,6 +43,58 @@ pub struct Swell {
     #[texture(105)]
     #[sampler(106)]
     cover: Handle<Image>,
+    #[uniform(107)]
+    wake: Wake,
+}
+
+/// Where a boat has been lately, for the shader (`stirred` in `sea.wgsl`).
+#[derive(ShaderType, Reflect, Debug, Clone, Copy, Default)]
+struct Wake {
+    /// The middle of it, how far it reaches from there and how many of the rest there are.
+    all: Vec4,
+    /// Where, how many seconds ago and how hard it was going, newest first.
+    past: [Vec4; PAST],
+}
+
+const PAST: usize = 20;
+/// Metres between them, and how long the water remembers, s.
+const APART: f32 = 4.0;
+const FADES: f64 = 14.0;
+
+/// The way a boat has come: where its bow was, when, and how hard it was going.
+#[derive(Default)]
+struct Trail(Vec<(Vec2, f64, f32)>);
+
+impl Trail {
+    fn follow(&mut self, bow: Vec2, hard: f32, now: f64) {
+        // Somebody has put the clock or the boat somewhere else.
+        if self.0.first().is_some_and(|l| now < l.1 || l.0.distance(bow) > APART * 6.0) {
+            self.0.clear();
+        }
+        // The newest goes along with it until there is room for another behind it.
+        if self.0.len() > 1 && self.0[1].0.distance(bow) < APART {
+            self.0[0] = (bow, now, hard);
+        } else {
+            self.0.insert(0, (bow, now, hard));
+        }
+        self.0.retain(|l| now - l.1 < FADES);
+        self.0.truncate(PAST);
+    }
+
+    fn wake(&self, now: f64) -> Wake {
+        let mut wake = Wake::default();
+        if self.0.iter().all(|l| l.2 < 0.02) {
+            return wake;
+        }
+        for (to, &(at, when, hard)) in wake.past.iter_mut().zip(&self.0) {
+            let age = (now - when) as f32;
+            *to = at.extend(age).extend(hard * (1.0 - age / FADES as f32));
+        }
+        let middle = self.0.iter().map(|l| l.0).sum::<Vec2>() / self.0.len() as f32;
+        let reach = self.0.iter().map(|l| l.0.distance(middle) + 3.0 + 2.0 * (now - l.1) as f32).fold(0.0, f32::max);
+        wake.all = middle.extend(reach).extend(self.0.len() as f32);
+        wake
+    }
 }
 
 impl MaterialExtension for Swell {
@@ -100,7 +153,7 @@ fn setup(mut commands: Commands, world: Res<crate::Island>, grain: Res<Grain>, m
     let mut water = || {
         waters.add(Water {
             base: StandardMaterial { perceptual_roughness: 0.2, reflectance: 0.35, alpha_mode: AlphaMode::Blend, ..default() },
-            extension: Swell { paint: default(), air: default(), chart: chart.clone(), cloud: grain.cloud.clone(), cover: grain.cover.clone() },
+            extension: Swell { paint: default(), air: default(), chart: chart.clone(), cloud: grain.cloud.clone(), cover: grain.cover.clone(), wake: default() },
         })
     };
     let still = water();
@@ -123,10 +176,16 @@ fn setup(mut commands: Commands, world: Res<crate::Island>, grain: Res<Grain>, m
     ));
 }
 
-fn sync(play: Res<crate::Play>, paint: Res<Paint>, air: Res<Air>, still: Res<Still>, mut sea: Single<(&mut Transform, &MeshMaterial3d<Water>), With<Sea>>, mut waters: ResMut<Assets<Water>>) {
+fn sync(play: Res<crate::Play>, paint: Res<Paint>, air: Res<Air>, still: Res<Still>, mut sea: Single<(&mut Transform, &MeshMaterial3d<Water>), With<Sea>>, mut waters: ResMut<Assets<Water>>, mut trail: Local<Trail>) {
     let to = Transform { translation: Vec3 { y: play.game.world.tide(), ..sea.0.translation }, ..*sea.0 };
     sea.0.settle(to);
+    let now = play.game.clock / tango_core::game::TIME_RATE;
+    match play.game.boats.all.iter().find(|b| b.pace > 0.1 && b.afloat()) {
+        Some(b) => trail.follow(play.game.shown(b.at(Vec3::NEG_Z * (LONG - 0.3)), b.vel()).xz(), (b.pace / 5.0).min(1.0), now),
+        None => trail.0.retain(|l| (0.0..FADES).contains(&(now - l.1))),
+    }
     if let Some(water) = waters.get_mut(&sea.1.0) {
+        water.extension.wake = trail.wake(now);
         water.extension.air = *air;
         water.extension.paint = *paint;
     }
@@ -141,6 +200,21 @@ fn sync(play: Res<crate::Play>, paint: Res<Paint>, air: Res<Air>, still: Res<Sti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wake_lies_where_the_boat_has_been_and_goes() {
+        let mut trail = Trail::default();
+        for k in 0..600 {
+            trail.follow(Vec2::X * k as f32 * 0.09, 1.0, k as f64 / 60.0);
+        }
+        let wake = trail.wake(599.0 / 60.0);
+        let n = wake.all.w as usize;
+        assert!((10..=PAST).contains(&n), "{n}");
+        assert!(wake.past[0].x > 53.8 && wake.past[..n].is_sorted_by(|a, b| a.x > b.x && a.z < b.z && a.w > b.w));
+        assert!(wake.past[..n].iter().all(|p| p.xy().distance(wake.all.xy()) < wake.all.z));
+        trail.follow(Vec2::ZERO, 0.0, 700.0);
+        assert_eq!(trail.wake(700.0).all.w, 0.0);
+    }
 
     #[test]
     fn the_chart_is_finest_where_the_bottom_shows_and_dry_land_is_nought() {

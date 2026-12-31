@@ -10,6 +10,7 @@
 //! comes to hand: one lying by it, or on a rover parked there. When it is sound
 //! they turn it over, shove it down the beach and row out in it. After that
 //! it goes out whenever they are biting, and comes home with what was caught.
+//! With an engine hung on the stern it goes over the sound as well (`crossing.rs`).
 //!
 //! It goes by strokes, floats on the tide there is and slides on the beach there
 //! is. A boat ashore is solid (`Look::Hull`), and one afloat shoulders a paddling
@@ -22,7 +23,7 @@ use crate::game::Game;
 use crate::island::slip::{self, BERTHS, Berth};
 use crate::pasts::{Event, Hand};
 use crate::people::news::{self, Deed};
-use crate::people::{Act, Doing, Put, Spot, Thwart, heading_to};
+use crate::people::{Act, Doing, Put, Seat, Spot, Thwart, heading_to};
 use crate::rover::STEP;
 use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -56,18 +57,25 @@ const PAINTS: f32 = 260.0;
 const BESIDE: f32 = 1.42;
 /// And to have hold of the stem, m from the middle.
 const AHEAD: f32 = LONG + 0.5;
+/// Whoever goes along walks beside the bow of it, m from the middle.
+const ALONGSIDE: Vec3 = Vec3::new(BEAM + 0.44, 0.0, -0.9);
+/// What an engine hangs by, how far along itself that is, and how far it is tipped up out of
+/// the way ashore, radians.
+pub const CLAMP: Vec3 = Vec3::new(0.0, SIDES + 0.14, LONG + 0.09);
+const GRIPS: f32 = -0.2;
+const TIPS: f32 = 1.3;
 /// How long it takes to nail one on, s.
 const NAILS: f32 = 5.0;
 /// As far as they look for a board, m, and how much further for every day without one.
 pub(crate) const HERE: f32 = 13.0;
 const FURTHER: f32 = 9.0;
 /// Minutes of the day when anybody works on it, and between which they set out in it. Then home.
-const DAYTIME: Range<f32> = 400.0..1230.0;
+pub(crate) const DAYTIME: Range<f32> = 400.0..1230.0;
 const SAILS: Range<f32> = 300.0..1140.0;
 const LATE: f32 = 1260.0;
-const DRY: f32 = 0.1;
+pub(crate) const DRY: f32 = 0.1;
 /// Wind that nobody rows out in, m/s.
-const BLOWS: f32 = 9.0;
+pub(crate) const BLOWS: f32 = 9.0;
 /// Island seconds at one go with the brush, and before the next.
 const SHIFT: f64 = 2.5 * 3600.0;
 const REST: f64 = 1.2 * 3600.0;
@@ -90,6 +98,12 @@ const PULLS: f32 = 2.5;
 const DRAGS: f32 = 0.42;
 /// The share of a stroke that the blades are in the water for.
 const DRIVE: f32 = 0.42;
+/// How fast it goes with an engine, m/s, how soon it gets there, 1/s, and how hard it turns, rad/s.
+const CRUISE: f32 = 5.4;
+const GATHERS: f32 = 0.45;
+const HELM: f32 = 0.5;
+/// Seconds they wait at the water for somebody who is coming along.
+const HOLDS_ON: f32 = 150.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -103,6 +117,10 @@ pub enum Leg {
     Out,
     /// Since when, on the island clock.
     Fishing(f64),
+    /// Over the sound, making for this one of the turns on the way (`crossing.rs`).
+    Crossing(usize),
+    /// On the far side, since when. The boat waits on the beach.
+    Visiting(f64),
     /// Whether they have lined up with the beach.
     Back(bool),
     Landing(f32),
@@ -118,6 +136,22 @@ pub struct Crew {
     walked: f32,
     /// How they stood as they began on this part of it.
     stood: [Vec3; 7],
+}
+
+/// Somebody going over in it who is not rowing.
+#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Mate {
+    pub who: usize,
+    /// Seconds the boat has been waiting for them.
+    waited: f32,
+    stood: [Vec3; 7],
+}
+
+impl Mate {
+    pub(crate) fn new(who: usize) -> Mate {
+        Mate { who, waited: 0.0, stood: [Vec3::ZERO; 7] }
+    }
 }
 
 /// Somebody at work on it with a brush.
@@ -159,8 +193,23 @@ pub struct Boat {
     pub shift: Option<Shift>,
     /// The fish in the bottom of it.
     pub catch: Option<usize>,
+    /// The engine on the back of it, and how far down in the water that is, 0..1.
+    #[serde(default)]
+    pub engine: Option<usize>,
+    #[serde(default)]
+    pub dipped: f32,
+    /// This trip is over the sound, and it is on the beach there, or was last.
+    #[serde(default)]
+    pub over: bool,
+    #[serde(default)]
+    pub abroad: bool,
+    /// When it last came back from there, and who came along.
+    #[serde(default)]
+    pub(crate) crossed: f64,
+    #[serde(default)]
+    pub mate: Option<Mate>,
     /// When anybody will next do anything about it, and when a board last went on.
-    rests: f64,
+    pub(crate) rests: f64,
     since: f64,
     errands: Errands,
     ask: f32,
@@ -215,6 +264,12 @@ impl Boat {
             crew: None,
             shift: None,
             catch: None,
+            engine: None,
+            dipped: 0.0,
+            over: false,
+            abroad: false,
+            crossed: f64::MIN,
+            mate: None,
             rests: 0.0,
             since: 0.0,
             errands: Errands::default(),
@@ -225,8 +280,14 @@ impl Boat {
         boat
     }
 
-    fn at_berth(&self) -> &'static Berth {
+    pub(crate) fn at_berth(&self) -> &'static Berth {
         &BERTHS[self.berth]
+    }
+
+    /// Where it stands on the shore it is at, and the way down to the water from there.
+    pub fn strand(&self) -> (Vec2, Vec2) {
+        let b = self.at_berth();
+        b.over.as_ref().filter(|_| self.abroad).map_or((b.pad, b.out), |o| (o.pad, o.out))
     }
 
     pub fn rot(&self) -> Quat {
@@ -253,11 +314,22 @@ impl Boat {
 
     /// Off its place on the shore.
     pub fn away(&self) -> bool {
-        self.crew.is_some_and(|c| !matches!(c.leg, Leg::Coming | Leg::Turning(_)))
+        self.abroad || self.crew.is_some_and(|c| !matches!(c.leg, Leg::Coming | Leg::Turning(_)))
+    }
+
+    /// On the water, with somebody in it.
+    pub fn afloat(&self) -> bool {
+        self.crew.is_some_and(|c| matches!(c.leg, Leg::Out | Leg::Fishing(_) | Leg::Crossing(_) | Leg::Back(_)))
+    }
+
+    /// Up on the beach on the far side.
+    pub fn beached_abroad(&self) -> bool {
+        self.abroad && self.crew.is_none_or(|c| matches!(c.leg, Leg::Coming | Leg::Visiting(_)))
     }
 
     /// On its place on the shore, whichever way up it is.
-    fn stand(&mut self, world: &World) {
+    pub(crate) fn stand(&mut self, world: &World) {
+        self.dipped = 0.0;
         (self.down, self.pace, self.yaw, self.oars, self.stroke) = (0.0, 0.0, 0.0, 0.0, 0.0);
         if self.upright {
             self.roll = 0.0;
@@ -273,23 +345,23 @@ impl Boat {
     /// Lying on the beach, or on the water wherever that is higher.
     fn slide(&mut self, world: &World) {
         const ENDS: f32 = 1.4;
-        let b = self.at_berth();
+        let (pad, out) = self.strand();
         let on = |z: f32| {
-            let p = b.pad + b.out * (self.down + z);
+            let p = pad + out * (self.down + z);
             world.height(p.x, p.y).max(world.tide() - DRAFT)
         };
         let (bow, middle, stern) = (on(-ENDS), on(0.0), on(ENDS));
-        let at = b.pad + b.out * self.down;
+        let at = pad + out * self.down;
         self.pitch = ((bow - stern) / (2.0 * ENDS)).atan();
         self.pos = at.extend(((bow + stern) * 0.5).max(middle)).xzy();
-        self.heading = heading_to(-b.out);
+        self.heading = heading_to(-out);
     }
 
     /// How far down the beach it floats, m.
     fn floats(&self, world: &World) -> f32 {
-        let b = self.at_berth();
+        let (pad, out) = self.strand();
         let wet = |d: &f32| {
-            let p = b.pad + b.out * (d - 1.3);
+            let p = pad + out * (d - 1.3);
             world.tide() - world.height(p.x, p.y) > DRAFT + 0.06
         };
         (0..160).map(|k| k as f32 * 0.25).find(wet).unwrap_or(40.0)
@@ -297,8 +369,11 @@ impl Boat {
 
     fn bob(&mut self, world: &World, t: f32) {
         self.pos.y = world.tide() - DRAFT + 0.018 * (t * 1.5).sin();
-        self.pitch = 0.012 * (t * 1.13).sin() + 0.008 * self.pace;
-        self.roll = 0.022 * (t * 0.9 + 1.0).sin();
+        // Its bow comes up with speed, and it slaps along over what waves there are.
+        let slap = self.dipped * (self.pace / CRUISE).clamp(0.0, 1.0);
+        self.pos.y += 0.03 * slap * (1.0 + (t * 5.3).sin() * (t * 1.7).sin());
+        self.pitch = 0.012 * (t * 1.13).sin() + 0.008 * self.pace + 0.05 * slap + 0.018 * slap * (t * 5.3 + 0.9).sin() * (t * 1.7).sin();
+        self.roll = 0.022 * (t * 0.9 + 1.0).sin() + 0.25 * self.yaw * slap;
     }
 
     /// One step of rowing towards there. True once it is that near.
@@ -319,6 +394,21 @@ impl Boat {
         gap.length() < near
     }
 
+    /// The same with the engine, which does not stop for breath.
+    fn motor(&mut self, to: Vec2, near: f32, dt: f32) -> bool {
+        let gap = to - self.pos.xz();
+        let round = off(heading_to(gap), self.heading);
+        self.oars = (self.oars - dt * 0.8).max(0.0);
+        self.dipped = (self.dipped + dt * 0.8).min(1.0);
+        // Round first and then away. It carries a good deal of way on it, so ease off in time.
+        let want = if self.dipped < 1.0 { 0.0 } else { (0.7 + gap.length() * 0.2).min(CRUISE) * round.cos().max(0.12) };
+        self.pace += (want - self.pace) * (1.0 - (-GATHERS * dt).exp());
+        let turns = HELM * (0.35 + self.pace.abs() / CRUISE).min(1.0);
+        self.yaw += ((round * 0.9).clamp(-turns, turns) - self.yaw) * (1.0 - (-1.8 * dt).exp());
+        self.drift(dt);
+        gap.length() < near
+    }
+
     fn drift(&mut self, dt: f32) {
         self.heading += self.yaw * dt;
         self.pos += self.vel() * dt;
@@ -332,7 +422,33 @@ impl Boat {
     }
 
     fn thwart(&self) -> Thwart {
-        Thwart { pos: self.pos, rot: self.rot(), vel: self.vel(), stroke: self.stroke, out: self.oars }
+        let seat = if self.over { Seat::Helm } else { Seat::Oars };
+        Thwart { pos: self.pos, rot: self.rot(), vel: self.vel(), stroke: self.stroke, out: self.oars, seat }
+    }
+
+    /// The same for whoever is only along for the ride.
+    fn spare_thwart(&self) -> Thwart {
+        Thwart { out: 0.0, seat: Seat::Guest, ..self.thwart() }
+    }
+
+    /// Where the engine is: hung from the stern with its screw in the water, or tipped up clear of the ground.
+    pub fn hangs(&self) -> (Vec3, Quat) {
+        let tip = Quat::from_rotation_x(-TIPS * (1.0 - ease(self.dipped)));
+        // Lying about it has its cowl to one end and its tiller up. Here that is up, and forward.
+        let rot = tip * Quat::from_rotation_y(PI) * Quat::from_rotation_x(PI * 0.5);
+        (self.at(CLAMP - rot * Vec3::Z * GRIPS), self.rot() * rot)
+    }
+
+    /// Where one goes on, for whoever is to lift it there.
+    pub(crate) fn mounting(&self) -> Put {
+        let (at, lie) = self.hangs();
+        Put { at, stand: self.at(Vec3::new(0.62, 0.0, LONG + 0.55)).xz(), lie, fix: NAILS }
+    }
+
+    /// Where to be for going along in it.
+    fn gangway(&self) -> Spot {
+        let (_, out) = self.strand();
+        Spot { at: self.at(ALONGSIDE).xz(), face: heading_to(out), act: Act::Crew }
     }
 
     /// Where a board goes on, from outside.
@@ -356,17 +472,18 @@ impl Boat {
 
     /// Where whoever is going to take it out has to get to first.
     fn helm(&self) -> Spot {
-        let b = self.at_berth();
+        let (pad, out) = self.strand();
         if self.upright {
-            return Spot { at: b.pad - b.out * AHEAD, face: heading_to(b.out), act: Act::Crew };
+            return Spot { at: pad - out * AHEAD, face: heading_to(out), act: Act::Crew };
         }
         let side = self.at(Vec3::new(BESIDE, 0.0, 0.0)).xz();
-        Spot { at: side, face: heading_to(b.pad - side), act: Act::Crew }
+        Spot { at: side, face: heading_to(pad - side), act: Act::Crew }
     }
 
     /// Where they stand to have it by the stem.
     fn foot(&self, world: &World) -> Vec3 {
-        let at = self.at_berth().pad + self.at_berth().out * (self.down - AHEAD);
+        let (pad, out) = self.strand();
+        let at = pad + out * (self.down - AHEAD);
         at.extend(world.height(at.x, at.y)).xzy()
     }
 }
@@ -375,12 +492,15 @@ impl Boat {
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Boats {
     pub all: Vec<Boat>,
+    /// Who has been over the sound, and when they last got out of a boat.
+    #[serde(default)]
+    been: Vec<(usize, f64)>,
 }
 
 impl Boats {
     pub(crate) fn new(world: &World) -> Boats {
         let kept = (0..BERTHS.len()).filter(|&k| slip::house(world, &BERTHS[k]).is_some());
-        Boats { all: kept.map(|k| Boat::new(k, world)).collect() }
+        Boats { all: kept.map(|k| Boat::new(k, world)).collect(), been: Vec::new() }
     }
 
     /// What follows from the island.
@@ -392,27 +512,47 @@ impl Boats {
 
     /// What lasts of how they were before the game changed. All of them are ashore.
     pub(crate) fn follow(&mut self, was: Boats, world: &World, to: &crate::game::save::since::Moves) {
+        self.been = was.been.into_iter().filter_map(|(who, when)| Some((to.person(who)?, when))).collect();
         for old in was.all {
             let Some(b) = self.all.iter_mut().find(|b| b.berth == old.berth) else { continue };
             b.boards = old.boards.map(|i| i.and_then(|i| to.item(i)));
             (b.helped, b.paint, b.trips, b.rests, b.since) = (old.helped, old.paint, old.trips, old.rests, old.since);
             b.upright = old.upright && b.boards.iter().all(Option::is_some);
+            (b.engine, b.crossed) = (old.engine.and_then(|i| to.item(i)), old.crossed);
             b.stand(world);
         }
     }
 
     pub fn busy(&self, who: usize) -> bool {
-        self.all.iter().any(|b| b.crew.is_some_and(|c| c.who == who) || b.shift.is_some_and(|s| s.who == who) || b.errands.busy(who))
+        // On the far side they are as free as anybody there.
+        let sails = |c: Crew| c.who == who && !matches!(c.leg, Leg::Visiting(_));
+        self.all.iter().any(|b| b.crew.is_some_and(sails) || b.mate.is_some_and(|m| m.who == who) || b.shift.is_some_and(|s| s.who == who) || b.errands.busy(who))
     }
 
     /// Whether this is part of one, or in the bottom of one.
     pub fn has(&self, item: usize) -> bool {
-        self.all.iter().any(|b| b.boards.contains(&Some(item)) || b.catch == Some(item))
+        self.all.iter().any(|b| b.boards.contains(&Some(item)) || b.catch == Some(item) || b.engine == Some(item))
     }
 
     /// The one they are in, or have hold of.
     pub fn of(&self, who: usize) -> Option<&Boat> {
-        self.all.iter().find(|b| b.crew.is_some_and(|c| c.who == who))
+        let sails = |c: Crew| c.who == who && !matches!(c.leg, Leg::Visiting(_));
+        self.all.iter().find(|b| b.crew.is_some_and(sails) || b.mate.is_some_and(|m| m.who == who))
+    }
+
+    /// Somebody is out of one on the other side from where they got in.
+    pub(crate) fn note(&mut self, who: usize, clock: f64) {
+        self.been.retain(|b| b.0 != who);
+        self.been.push((who, clock));
+    }
+
+    pub(crate) fn lately(&self, who: usize, since: f64) -> bool {
+        self.been.iter().any(|b| b.0 == who && b.1 > since)
+    }
+
+    /// How fast a thing goes that is part of one or in it.
+    pub fn takes_along(&self, item: usize) -> Option<Vec3> {
+        self.all.iter().find(|b| b.boards.contains(&Some(item)) || b.catch == Some(item) || b.engine == Some(item)).map(Boat::vel)
     }
 }
 
@@ -437,6 +577,11 @@ impl Game {
             self.items[i].stand(put.at, put.lie);
             self.items[i].carried = true;
         }
+        if let Some(i) = b.engine {
+            let (at, lie) = b.hangs();
+            self.items[i].stand(at, lie);
+            self.items[i].carried = true;
+        }
         if let Some(i) = b.catch {
             let half = self.items[i].half;
             let at = b.at(Vec3::new(0.16, SOLE + half.y.min(half.x), 1.45));
@@ -447,17 +592,22 @@ impl Game {
 
     /// Tell the ground which of them are not there to walk into.
     pub(crate) fn see_what_is_afloat(&self) {
-        self.world.set_afloat(self.boats.all.iter().filter(|b| b.away()).fold(0, |all, b| all | 1 << b.berth));
+        // Each has a bit for its place here, and one for its place on the far side.
+        let gone = |b: &Boat| (b.away() as u32) << b.berth | (!b.beached_abroad() as u32) << (slip::ABROAD as usize + b.berth);
+        self.world.set_afloat(self.boats.all.iter().fold(0, |all, b| all | gone(b)));
     }
 
     /// All of them ashore: the clock has been put to some other time, and everybody is home.
     pub(crate) fn beach_boats(&mut self) {
         for k in 0..self.boats.all.len() {
             let mut b = self.boats.all[k].clone();
-            for who in [b.crew.map(|c| c.who), b.shift.map(|s| s.who)].into_iter().flatten() {
+            for who in [b.crew.map(|c| c.who), b.shift.map(|s| s.who), b.mate.map(|m| m.who)].into_iter().flatten() {
                 self.people[who].disembark();
             }
-            (b.crew, b.shift) = (None, None);
+            if let Some(c) = b.crew.filter(|_| b.abroad) {
+                self.people[c.who].go_back();
+            }
+            (b.crew, b.shift, b.mate, b.over, b.abroad) = (None, None, None, false, false);
             if let Some(i) = b.catch.take() {
                 self.eaten(i);
             }
@@ -498,10 +648,18 @@ impl Game {
 
     fn sail(&mut self, b: &mut Boat, dt: f32) {
         let Some(mut c) = b.crew else { return };
+        if matches!(c.leg, Leg::Visiting(_)) {
+            return;
+        }
+        // They do not go without whoever is coming along.
+        if c.leg == Leg::Coming && self.people[c.who].act() == Some(Act::Crew) && !self.all_there(b, dt) {
+            return;
+        }
         let berth = b.at_berth();
+        let (pad, out) = b.strand();
         let t = (self.clock / crate::game::TIME_RATE % 7200.0) as f32;
-        let seaward = heading_to(berth.out);
-        let down_to = |b: &Boat| (b.pos.xz() - berth.pad).dot(berth.out);
+        let seaward = heading_to(out);
+        let down_to = |b: &Boat| (b.pos.xz() - pad).dot(out);
         let home = self.people[c.who].sheltering || self.minute_of_day() > LATE;
         let world = self.world.clone();
         let p = &mut self.people[c.who];
@@ -518,6 +676,13 @@ impl Game {
                         if !called {
                             p.drawn = None;
                         }
+                        self.leave_behind(b);
+                        if b.abroad {
+                            // Another day.
+                            b.crew = Some(Crew { leg: Leg::Visiting(self.clock), ..c });
+                            return;
+                        }
+                        b.over = false;
                         (b.crew, b.rests) = (None, self.clock + REST);
                         return;
                     }
@@ -573,7 +738,7 @@ impl Game {
                 p.sits(&b.thwart(), Some((c.stood, (s / HOPS).min(1.0))), t);
                 c.leg = Leg::Boarding(s + dt);
                 if s >= HOPS {
-                    c.leg = Leg::Out;
+                    c.leg = if b.over { Leg::Crossing(0) } else { Leg::Out };
                     if b.trips == 0 {
                         // After three summers.
                         if b.helped {
@@ -610,10 +775,24 @@ impl Game {
                     c.leg = Leg::Back(false);
                 }
             }
+            Leg::Crossing(turn) => {
+                let there = b.motor(b.heads_for(turn), 16.0, dt);
+                b.bob(&world, t);
+                p.sits(&b.thwart(), None, t);
+                p.gaze = None;
+                if there {
+                    c.leg = Leg::Crossing(turn + 1);
+                    if turn + 1 >= b.turns() {
+                        b.abroad = !b.abroad;
+                        c.leg = Leg::Back(false);
+                    }
+                }
+            }
+            Leg::Visiting(_) => {}
             Leg::Back(lined) => {
                 let floats = b.floats(&world);
-                let beach = berth.pad + berth.out * if lined { floats - 2.0 } else { floats + 11.0 };
-                let there = b.row(beach, 2.5, dt);
+                let beach = pad + out * if lined { floats - 2.0 } else { floats + 11.0 };
+                let there = if b.over { b.motor(beach, 2.5, dt) } else { b.row(beach, 2.5, dt) };
                 b.bob(&world, t);
                 p.sits(&b.thwart(), None, t);
                 if !lined {
@@ -630,6 +809,7 @@ impl Game {
                 let k = 1.0 - (-3.0 * dt).exp();
                 (b.pos, b.heading) = (at.lerp(b.pos, k), heading + off(b.heading, heading) * k);
                 (b.roll, b.pace, b.yaw, b.oars) = (b.roll * (1.0 - k), 0.0, 0.0, (b.oars - dt).max(0.0));
+                b.dipped = (b.dipped - dt * 0.9).max(0.0);
                 p.hauls(b.foot(&world), seaward, 0.0, None, 0.0);
                 let stood = p.stands(&world);
                 p.sits(&b.thwart(), Some((stood, 1.0 - (s / HOPS).min(1.0))), t);
@@ -639,16 +819,80 @@ impl Game {
                 }
             }
         }
+        self.take_along(b, c.leg, seaward, t, dt);
         b.crew = Some(c);
-        if matches!(c.leg, Leg::Out | Leg::Fishing(_) | Leg::Back(_)) {
+        if b.afloat() {
             self.jostle(b);
         }
+    }
+
+    /// Whether everybody who is going is by the boat, or is not coming after all.
+    fn all_there(&mut self, b: &mut Boat, dt: f32) -> bool {
+        let Some(m) = &mut b.mate else { return true };
+        let q = &mut self.people[m.who];
+        m.waited += dt;
+        let comes = q.drawn.is_some_and(|d| d.act == Act::Crew);
+        if q.act() == Some(Act::Crew) {
+            q.embark();
+            return true;
+        }
+        if comes && m.waited < HOLDS_ON {
+            return false;
+        }
+        self.leave_behind(b);
+        true
+    }
+
+    /// It goes without them, or not at all.
+    fn leave_behind(&mut self, b: &mut Boat) {
+        let Some(m) = b.mate.take() else { return };
+        let q = &mut self.people[m.who];
+        q.drawn = q.drawn.filter(|d| d.act != Act::Crew);
+    }
+
+    /// Whoever is going along: a hand on the side of it over the beach, and then the seat in the middle.
+    fn take_along(&mut self, b: &mut Boat, leg: Leg, seaward: f32, t: f32, dt: f32) {
+        let Some(mut m) = b.mate else { return };
+        let world = self.world.clone();
+        let q = &mut self.people[m.who];
+        if q.doing != Doing::Boating {
+            return;
+        }
+        let beside = {
+            let at = b.at(ALONGSIDE);
+            at.with_y(world.height(at.x, at.z))
+        };
+        let hand = b.at(Vec3::new(BEAM - 0.04, SIDES + 0.04, ALONGSIDE.z - 0.1));
+        match leg {
+            Leg::Shoving | Leg::Hauling => q.hauls(beside, seaward, -b.pace, Some(hand), dt),
+            Leg::Boarding(s) => {
+                if s == 0.0 {
+                    m.stood = q.stands(&world);
+                }
+                q.sits(&b.spare_thwart(), Some((m.stood, (s / HOPS).min(1.0))), t);
+            }
+            Leg::Landing(s) => {
+                q.hauls(beside, seaward, 0.0, None, 0.0);
+                let stood = q.stands(&world);
+                q.sits(&b.spare_thwart(), Some((stood, 1.0 - (s / HOPS).min(1.0))), t);
+            }
+            Leg::Crossing(_) | Leg::Back(_) => q.sits(&b.spare_thwart(), None, t),
+            _ => {}
+        }
+        b.mate = Some(m);
     }
 
     /// Up on its place again, and what they caught out on the ground beside it, to be taken home.
     fn home_with(&mut self, b: &mut Boat, who: usize) {
         b.stand(&self.world);
-        self.people[who].disembark();
+        if b.over {
+            self.ashore_with(b, who);
+            if b.abroad {
+                return;
+            }
+        } else {
+            self.people[who].disembark();
+        }
         (b.crew, b.rests) = (None, self.clock + AGAIN);
         b.trips += 1;
         let out = b.at_berth().out;
@@ -670,16 +914,70 @@ impl Game {
             let Some(house) = self.boats.all[k].house else { continue };
             if !self.boats.all[k].upright {
                 self.nail_boards(k, house, minute, dt);
+            } else if self.boats.all[k].engine.is_none() {
+                self.hang_engine(k, house, minute, dt);
             }
             self.see_to_shift(k, minute, dt);
             let b = &mut self.boats.all[k];
             b.ask -= dt;
             if b.ask <= 0.0 {
                 b.ask = ASK;
-                self.think_of_the_boat(k, house, minute);
+                if self.boats.all[k].abroad {
+                    self.think_of_home(k, minute);
+                } else {
+                    self.think_of_the_boat(k, house, minute);
+                }
             }
             self.chores.extend(self.boats.all[k].errands.all.iter().map(Errand::chore));
         }
+    }
+
+    /// Hang on it whatever engine has turned up, once it has been out and could do with one.
+    fn hang_engine(&mut self, k: usize, house: usize, minute: f32, dt: f32) {
+        let mut b = self.boats.all[k].clone();
+        if b.away() || b.crew.is_some() {
+            return;
+        }
+        let put = b.mounting();
+        let on = |it: &Item| it.kind == ItemKind::Engine && it.carried && it.pos.distance(put.at) < 0.01;
+        if let Some(i) = (0..self.items.len()).find(|&i| on(&self.items[i]) && !self.people.iter().any(|p| p.carrying == Some(i))) {
+            let by = b.errands.all.iter().find(|e| e.item == i).map(|e| e.who);
+            b.engine = Some(i);
+            b.errands.all.clear();
+            // Nobody sleeps on a thing like that.
+            b.rests = self.clock;
+            if std::mem::take(&mut self.items[i].brought)
+                && let Some(who) = by
+            {
+                self.people[who].grateful();
+            }
+            self.at_house(house, by.map_or(Hand::Nobody, Hand::Person), Event::Engine);
+            self.boats.all[k] = b;
+            return;
+        }
+        let still = self.rover.vel.length() < 0.35;
+        b.errands.keep(&self.people, &self.items, dt, |e| self.aboard(e.item) && !(still && self.items[e.item].pos.distance(e.to.at) < HERE));
+        let pad = b.at_berth().pad;
+        if b.errands.all.is_empty() && DAYTIME.contains(&minute) && self.sky_at(pad).rain <= DRY {
+            let gap = |i: usize| self.items[i].pos.xz().distance(pad);
+            let lies = |&i: &usize| {
+                let it = &self.items[i];
+                it.kind == ItemKind::Engine && !it.carried && it.vel.length() < 0.35 && gap(i) < HERE && (!self.aboard(i) || still) && !b.errands.spoken(i)
+            };
+            if let Some(item) = (0..self.items.len()).find(lies)
+                && let Some(who) = self.spare_hands(&b.errands, house, |p| !p.sheltering)
+            {
+                b.errands.all.push(Errand::new(who, item, put));
+            }
+        }
+        self.boats.all[k] = b;
+    }
+
+    /// Boats that have been out, with nothing on the back of them and nothing near to put there.
+    pub(crate) fn boats_want_engines(&self) -> Vec<(usize, Vec3)> {
+        let near = |at: Vec3| self.items.iter().enumerate().any(|(i, it)| it.kind == ItemKind::Engine && !it.carried && it.pos.distance(at) < HERE && !self.aboard(i));
+        let short = self.boats.all.iter().filter(|b| b.upright && b.trips > 0 && b.engine.is_none() && b.crew.is_none() && b.errands.all.is_empty() && b.at_berth().over.is_some());
+        short.filter_map(|b| Some((b.house?, b.pos))).filter(|(_, at)| !near(*at)).collect()
     }
 
     /// Boats with a hole and nothing near to put in it, and whose they are.
@@ -774,15 +1072,19 @@ impl Game {
         let calm = self.sky.wind.length() < BLOWS && (b.trips == 0 || biting(self.clock) > WORTH);
         let goes = b.sound() && calm && SAILS.contains(&minute);
         let paints = !b.sound() && b.paint < 1.0 && DAYTIME.contains(&minute);
-        if !goes && !paints {
+        let crosses = self.would_cross(k, minute);
+        if !goes && !paints && !crosses {
             return;
         }
         let free = |&i: &usize| {
             let p = &self.people[i];
-            p.house == Some(house) && !p.young && idle(p) && p.rain <= DRY && matches!(p.doing, Doing::Indoors | Doing::Walking) && !self.engaged(i)
+            // It is not for a guest to take out.
+            p.house == Some(house) && p.guest.is_none() && !p.young && idle(p) && p.rain <= DRY && matches!(p.doing, Doing::Indoors | Doing::Walking) && !self.engaged(i)
         };
         let Some(who) = (0..self.people.len()).find(free) else { return };
-        if goes {
+        if crosses {
+            self.go_over(k, who, None);
+        } else if goes {
             self.take_boat(k, who);
         } else {
             let b = &mut self.boats.all[k];
@@ -798,10 +1100,17 @@ impl Game {
         b.crew = Some(Crew { who, leg: Leg::Coming, walked: 0.0, stood: [Vec3::ZERO; 7] });
     }
 
+    /// And somebody along with them.
+    pub(crate) fn take_mate(&mut self, k: usize, who: usize) {
+        let b = &mut self.boats.all[k];
+        self.people[who].drawn = Some(b.gangway());
+        b.mate = Some(Mate::new(who));
+    }
+
     /// Whoever's boat this is.
     pub fn skipper(&self, k: usize) -> Option<usize> {
         let house = self.boats.all.get(k)?.house?;
-        self.people.iter().position(|p| p.house == Some(house) && !p.young)
+        self.people.iter().position(|p| p.lives_at() == Some(house) && !p.young)
     }
 
     /// So many boards on it and this much paint (tools and tests, not play).
@@ -815,6 +1124,23 @@ impl Game {
             }
         }
         b.paint = b.paint.max(paint);
+        self.boats.all[k] = b;
+    }
+
+    /// Sound, with the first trip behind it and maybe its engine on (tools and tests, not play).
+    pub fn engine_the_boat(&mut self, k: usize, on: bool) {
+        self.mend_the_boat(k, HOLES.len(), 1.0);
+        let world = self.world.clone();
+        let engine = self.items.iter().position(|it| it.kind == ItemKind::Engine).filter(|_| on);
+        let Some(mut b) = self.boats.all.get(k).cloned().filter(|b| b.crew.is_none()) else { return };
+        (b.upright, b.trips, b.rests, b.engine) = (true, b.trips.max(1), 0.0, engine);
+        // Nobody is still bringing a board for it, or painting it.
+        b.errands.all.clear();
+        if let Some(s) = b.shift.take() {
+            self.people[s.who].drawn = None;
+        }
+        b.stand(&world);
+        self.pin(&b);
         self.boats.all[k] = b;
     }
 

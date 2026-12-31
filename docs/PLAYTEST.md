@@ -16,6 +16,7 @@ cargo run -p tango_core --example reopen -- old-island.save
 cargo run --release -p tango_core --example boards -- 1
 cargo run --release -p tango_core --example crowd -- 15.4 2
 cargo run --release -p tango_core --example boatlog -- 620 12 go
+cargo run --release -p tango_core --example crossing -- 3 6 weather
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example gust -- 9
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
@@ -48,6 +49,8 @@ at once, for two to four hours. In rain they shelter and may come home with noth
 at different speeds: at a crawl nearly all of it should get there, and flat out a good part should not.
 `boatlog SECONDS HOUR` prints what goes on round Eskil's boat, a line whenever it changes. With `go` after that the boat is
 mended to begin with, and a whole trip takes about nine minutes of play.
+`crossing DAYS HOUR` has the engine on it already, and prints each time somebody goes over the sound, stays or comes home, and at the end
+who knows of something on the other island. The weather is fair unless `weather` comes after that.
 `makings [HOUR] [PIECES] [HOURS]` prints how the long table gets on from that hour with so many pieces on already, who comes to sit
 at it, and at the end how many hours a day it had 0 to 4 people. A few hours a day with somebody there is usual, and none in rain.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
@@ -232,6 +235,10 @@ commands below are shown in individual code spans.
   The `makings` report has which pieces are on, who is sitting, who has been and who knows of it.
 - `boat [BOARDS [PAINT]]` puts that many boards (0 to 3) and that much paint (0 to 1) on Eskil's boat. `boat go` mends it and
   sends Eskil out in it. After `weather fair` and `boat go`, observe for about 13 s at `MAX` and then `strip Eskil 18 4 50` is the rowing.
+  `boat sound` has it mended and out once already, and wanting its engine. After that `outside Eskil` has
+  him ask within a few seconds; let him finish (about 9 s), then `at 2655 2522 0` and `load eskils-engine` brings him down to hang it on,
+  in under a minute at `1x`. Load it last: `at` leaves whatever is on the rack behind. `boat over [NAME]` has the engine on and sets off for the other island,
+  with NAME along: `cinema Eskil` goes with them, and at `MAX` they are ashore in about 65 s.
   The `boats` report has where it is, what is on it, who has it and how far they have got. The boards are taken
   from anywhere on the island, so do not trust board counts elsewhere afterwards.
 - `outside NAME` parks the rover in front of the house somebody lives in. `fish here 2` after it is a delivery.

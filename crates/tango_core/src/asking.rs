@@ -142,6 +142,7 @@ impl Game {
         let boards = self.wants_boards().into_iter().chain(self.boats_want_boards());
         let dry = boards.filter(|(_, at)| self.sky_at(at.xz()).rain <= DRY);
         let mut all: Vec<Lack> = dry.map(|(house, goes)| Lack { what: ItemKind::Plank, item: None, goes, by: By::House(house) }).collect();
+        all.extend(self.boats_want_engines().into_iter().map(|(house, goes)| Lack { what: ItemKind::Engine, item: None, goes, by: By::House(house) }));
         let made = self.makings_want().into_iter().filter(|(_, _, at)| self.sky_at(at.xz()).rain <= DRY);
         all.extend(made.map(|(house, what, goes)| Lack { what, item: None, goes, by: By::House(house) }));
         if self.light() > DUSK {
@@ -346,7 +347,7 @@ impl Game {
     /// Everybody out of doors takes in what there is lying about, and what is not where it was.
     fn see_what_lies_about(&mut self) {
         let mut sights = std::mem::take(&mut self.asking.sights);
-        let sort = |i: &usize| matches!(self.items[*i].kind, ItemKind::Plank | ItemKind::Ball | ItemKind::Timber);
+        let sort = |i: &usize| matches!(self.items[*i].kind, ItemKind::Plank | ItemKind::Ball | ItemKind::Timber | ItemKind::Engine);
         let lies: Vec<usize> = (0..self.items.len()).filter(sort).filter(|&i| !self.items[i].carried && !self.aboard(i)).collect();
         let first = !std::mem::replace(&mut self.asking.begun, true);
         for (who, p) in self.people.iter().enumerate() {
@@ -359,8 +360,10 @@ impl Game {
             for &item in &lies {
                 let at = self.items[item].pos;
                 // Whoever has something on the go knows where there is more of what it wants.
-                let far = if first && self.makes_of(who, self.items[item].kind) { f32::MAX } else { far };
-                if at.xz().distance_squared(from) > far * far || sights.iter().any(|s| s.who == who && s.item == item && s.at.distance(at) < 1.0) {
+                let kind = self.items[item].kind;
+                let theirs = first && (self.makes_of(who, kind)
+                    || kind == ItemKind::Engine && self.boats.all.iter().any(|b| b.house.is_some() && b.house == p.lives_at()));
+                if !theirs && at.xz().distance_squared(from) > far * far || sights.iter().any(|s| s.who == who && s.item == item && s.at.distance(at) < 1.0) {
                     continue;
                 }
                 if !first && hearing::hidden(&self.world, p.face_at(), at + Vec3::Y * 0.3) {
@@ -369,7 +372,7 @@ impl Game {
                 sights.retain(|s| s.who != who || s.item != item);
                 sights.push(Sight { who, item, at });
                 if sights.iter().filter(|s| s.who == who).count() > MINDS
-                    && let Some(oldest) = sights.iter().position(|s| s.who == who)
+                    && let Some(oldest) = sights.iter().position(|s| s.who == who && self.items[s.item].kind != ItemKind::Engine)
                 {
                     sights.remove(oldest);
                 }

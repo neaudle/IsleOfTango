@@ -157,6 +157,9 @@ beside it, or park there with some on the rack, and see what comes of it.
 Nobody has fish until that boat goes out. Eskil takes home what he catches, unless Chompy gets to it first. Left by any
 door, it is taken in there. Paddle about near his float and nothing will bite.
 
+There was an engine on that boat once. Whoever has the boat back in the water will miss it, and can show you where it was left.
+With it on, there are people on two islands who might like to meet.
+
 ## Test
 
 ```sh

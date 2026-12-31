@@ -12,6 +12,7 @@ pub mod atlas;
 pub mod berries;
 pub mod calls;
 pub mod canopy;
+pub mod crossing;
 pub mod cargo;
 pub mod chase;
 pub mod chompy;

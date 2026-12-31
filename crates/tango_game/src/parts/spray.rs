@@ -18,6 +18,8 @@ pub struct Spray {
     wet: Vec<f32>,
     /// And whatever is on the end of a line.
     fish: f32,
+    /// And whatever goes by engine.
+    wash: f32,
     /// Chompy has his teeth in something.
     bitten: bool,
     seed: u32,
@@ -153,6 +155,32 @@ impl Spray {
         }
     }
 
+    /// Water off the bow of a boat that is getting along, and up from its screw.
+    fn wash(&mut self, b: &tango_core::boats::Boat, level: f32, gone: f32) {
+        let pace = b.pace.abs();
+        if b.dipped < 1.0 || pace < 1.2 {
+            return;
+        }
+        self.wash += gone * (pace * 42.0).min(230.0);
+        while self.wash >= 1.0 {
+            self.wash -= 1.0;
+            let side = if self.random() < 0.5 { -1.0 } else { 1.0 };
+            let (from, way) = if self.random() < 0.6 {
+                let back = self.random();
+                (Vec3::new(side * (0.3 + 0.4 * back), 0.0, -1.5 + 1.3 * back), Vec3::new(side * (0.5 + 0.5 * self.random()), 0.0, -0.45))
+            } else {
+                (Vec3::new((self.random() - 0.5) * 0.4, 0.0, 2.35), Vec3::new((self.random() - 0.5) * 0.7, 0.0, 0.1))
+            };
+            let clod = Clod {
+                pos: b.at(from).with_y(level),
+                velocity: b.rot() * way * pace * 0.55 + Vec3::Y * pace * (0.16 + 0.26 * self.random()),
+                size: 0.012 + 0.024 * self.random(),
+                age: 0.0,
+            };
+            self.launches.push((Surface::Water, clod));
+        }
+    }
+
     /// Water thrown up by a fish that would rather not, for `gone` seconds.
     fn thrash(&mut self, rod: &tango_core::fishing::Rod, gone: f32) {
         self.fish += gone * 150.0 * (rod.bend - 0.3).max(0.0) * (1.0 + rod.vel.length());
@@ -209,6 +237,9 @@ pub fn draw(
     }
     for rod in play.game.people.iter().filter_map(|p| p.rod.as_ref()).filter(|r| r.fights()) {
         spray.thrash(rod, dt.min(0.1));
+    }
+    for b in &play.game.boats.all {
+        spray.wash(b, play.game.world.tide(), dt.min(0.1));
     }
     let pose = |clod: &mut Clod| {
         clod.age += dt;
