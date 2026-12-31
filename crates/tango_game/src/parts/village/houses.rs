@@ -7,13 +7,12 @@
 //! out of the roof, and the landing and steps up to the door.
 
 use super::shape::{Bag, Shape, Wall, casement, edging, pierced, roof, shell, window};
-use super::{BARE, Lived, CONCRETE, IRON, Kit, NightLight, Skin, TIMBER};
+use super::{Lived,CONCRETE, IRON, Kit, NightLight, Skin, TIMBER};
 use crate::roadside::{board_image, board_width, face};
 use crate::scene::part;
 use crate::wild::{Batch, blend, hex};
 use bevy::prelude::*;
 use tango_core::homes::{self, EAVES, Home, Roof, Skirt, TALL, Walls};
-use tango_core::people::Resident;
 use tango_core::world::plots::{LANDING, Plot, STEPS};
 use tango_core::world::{Obstacle, World};
 
@@ -44,40 +43,25 @@ impl Shop<'_, '_, '_> {
     }
 }
 
-pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: Entity, ob: &Obstacle) {
+pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle) {
     let h = ob.half;
     let v = Vec3::new;
     let r = |salt: u32| world.scatter(ob.centre.x as i32, ob.centre.z as i32, 500 + salt);
     let (top, floor) = (h.y, h.y - TALL);
     // Whoever's door this is.
     let step = ob.centre.xz() + ob.dir_to_world(Vec3::Z).xz() * (h.z + 0.9);
-    let lived = people.iter().any(|p| p.door.distance(step) < 0.6);
-    let derelict = !lived && r(2) < 0.22;
     let home = Home::of(world, ob);
-    let wear = match (lived, derelict) {
-        (true, _) => 1,
-        (_, true) => 3,
-        _ => 1 + (r(5) * 2.0) as u8,
-    };
-    let paint = if derelict { BARE } else { home.paint };
     let (clad, tile) = match home.walls {
-        Walls::Boards => (shop.skin(Skin::Boards, paint, wear), LAID),
-        Walls::Upright => (shop.skin(Skin::Planks, paint, wear), UPRIGHT),
-        Walls::Stone => (shop.skin(Skin::Stone, paint, wear), STONES),
+        Walls::Boards => (shop.skin(Skin::Boards, home.paint, 1), LAID),
+        Walls::Upright => (shop.skin(Skin::Planks, home.paint, 1), UPRIGHT),
+        Walls::Stone => (shop.skin(Skin::Stone, home.paint, 1), STONES),
     };
-    let sheet = shop.skin(Skin::Tin, home.tin, wear);
-    let trim = shop.flat(if derelict { 0xa9a394 } else { home.trim });
-    let grey = shop.flat(BARE);
-    let house = if lived { homes::house_at(world, step) } else { None };
-    let glass = match house {
-        Some(house) => {
-            let glass = shop.materials.add(super::pane(false));
-            shop.commands.entity(root).insert(Lived { house, glass: glass.clone(), lit: false });
-            glass
-        }
-        None => shop.flat(0x26323c),
-    };
-    let boards = derelict.then_some(&grey);
+    let sheet = shop.skin(Skin::Tin, home.tin, 1);
+    let trim = shop.flat(home.trim);
+    let glass = shop.materials.add(super::pane(false));
+    if let Some(house) = homes::house_at(world, step) {
+        shop.commands.entity(root).insert(Lived { house, glass: glass.clone(), lit: false });
+    }
     let mut bag = Bag::default();
 
     // Walls. A round hut has boards at its ends and sheet down its sides.
@@ -95,19 +79,11 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
     }
     for pane in homes::panes(ob) {
         casement(&mut bag, &trim, &pane, h, floor);
-        // Glass, and where nobody has been for years, boards.
         let c = pane.centre(h) + Vec3::Y * floor;
         let along = if pane.out.x == 0.0 { Vec3::X } else { Vec3::Z };
-        let slab = |wide: f32, tall: f32, thick: f32| along * wide + Vec3::Y * tall + pane.out.abs() * thick;
-        bag.block(&glass, slab(pane.size.x, pane.size.y, 0.02), c - pane.out * 0.06);
-        if let Some(grey) = boards {
-            for k in 0..3 {
-                let up = (k as f32 - 1.0) * pane.size.y * 0.32;
-                bag.block(grey, slab(pane.size.x + 0.25, pane.size.y * 0.25, 0.03), c + pane.out * 0.07 + Vec3::Y * up);
-            }
-        }
+        bag.block(&glass, along * pane.size.x + Vec3::Y * pane.size.y + pane.out.abs() * 0.02, c - pane.out * 0.06);
     }
-    let up = Loft { clad: &clad, sheet: &sheet, trim: &trim, glass: &glass, boards, tile };
+    let up = Loft { clad: &clad, sheet: &sheet, trim: &trim, glass: &glass, tile };
     up.cover(&mut bag, &home, h);
     if home.roof == Roof::Turf {
         turf(shop, &mut bag, root, &home, h, world.scatter(ob.centre.x as i32, ob.centre.z as i32, 520));
@@ -115,12 +91,10 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
     skirt(shop, &mut bag, world, ob, &home, &trim);
 
     // The door in its frame, with some shelter over it where the eaves give none.
-    let door = shop.flat(if derelict { 0x6b655a } else { DOORS[(r(4) * DOORS.len() as f32) as usize % DOORS.len()] });
+    let door = shop.flat(DOORS[(r(4) * DOORS.len() as f32) as usize % DOORS.len()]);
     bag.block(&trim, v(1.14, 2.12, 0.06), v(0.0, floor + 1.03, h.z));
     bag.block(&door, v(0.94, 2.0, 0.09), v(0.0, floor + 1.0, h.z));
-    if !derelict {
-        bag.block(&glass, v(0.4, 0.4, 0.1), v(0.0, floor + 1.5, h.z + 0.005));
-    }
+    bag.block(&glass, v(0.4, 0.4, 0.1), v(0.0, floor + 1.5, h.z + 0.005));
     if matches!(home.roof, Roof::Gable | Roof::Round) && r(7) < 0.7 {
         let timber = shop.flat(TIMBER);
         bag.turned(&sheet, v(1.7, 0.05, 0.95), Transform::from_xyz(0.0, floor + 2.38, h.z + 0.45).with_rotation(Quat::from_rotation_x(0.26)));
@@ -128,10 +102,10 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
             bag.turned(&timber, v(0.05, 0.05, 0.9), Transform::from_xyz(sx, floor + 2.12, h.z + 0.36).with_rotation(Quat::from_rotation_x(-0.6)));
         }
     }
-    if let Some(plot) = world.plot_of(ob).filter(|p| lived && !p.name.is_empty()) {
-        name_board(shop, root, plot.name, v(0.0, floor + 2.2, h.z + 0.06));
-    }
     if let Some(plot) = world.plot_of(ob) {
+        if !plot.name.is_empty() {
+            name_board(shop, root, plot.name, v(0.0, floor + 2.2, h.z + 0.06));
+        }
         porch(shop, &mut bag, plot, &home, h.z, floor);
     }
 
@@ -147,12 +121,10 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
         bag.block(&brick, v(0.46, 1.6, 0.46), flue + Vec3::Y * 0.3);
         bag.block(&cap, v(0.56, 0.08, 0.56), flue + Vec3::Y * 1.12);
     }
-    if lived {
-        // A lamp by the door, left on for whoever is still out.
-        let lens = shop.kit.lens(shop.materials);
-        bag.block(&lens, v(0.12, 0.16, 0.1), v(0.78, floor + 2.0, h.z + 0.06));
-        shop.commands.spawn((NightLight(55_000.0), PointLight { color: Color::srgb(1.0, 0.78, 0.5), intensity: 0.0, range: 9.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.78, floor + 1.95, h.z + 0.5), ChildOf(root)));
-    }
+    // A lamp by the door, left on for whoever is still out.
+    let lens = shop.kit.lens(shop.materials);
+    bag.block(&lens, v(0.12, 0.16, 0.1), v(0.78, floor + 2.0, h.z + 0.06));
+    shop.commands.spawn((NightLight(55_000.0), PointLight { color: Color::srgb(1.0, 0.78, 0.5), intensity: 0.0, range: 9.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.78, floor + 1.95, h.z + 0.5), ChildOf(root)));
     bag.spawn(shop.commands, shop.meshes, root);
 }
 
@@ -181,13 +153,12 @@ struct Loft<'a> {
     sheet: &'a Paint,
     trim: &'a Paint,
     glass: &'a Paint,
-    boards: Option<&'a Paint>,
     tile: Vec2,
 }
 
 impl Loft<'_> {
     fn window(&self, bag: &mut Bag, wall: Wall, along: f32, y: f32, size: Vec2) {
-        window(bag, self.trim, self.glass, self.boards, wall, along, y, size.x, size.y);
+        window(bag, self.trim, self.glass, wall, along, y, size.x, size.y);
     }
 
     /// The roof, what closes the ends under it and the windows up in it.

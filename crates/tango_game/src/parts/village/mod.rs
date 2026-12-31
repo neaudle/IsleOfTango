@@ -24,7 +24,6 @@ use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_2;
 use tango_core::game::{sun_height, DUSK};
 use tango_core::homes::LAMPS;
-use tango_core::people::Resident;
 use tango_core::world::{Look, Obstacle, World};
 
 /// Bare sheet, as it comes.
@@ -88,7 +87,7 @@ impl Kit {
         self.skins
             .entry((skin, hex, wear))
             .or_insert_with(|| {
-                let image = images.add(texture(skin, hex, [0.05, 0.2, 0.36, 0.9][wear.min(3) as usize]));
+                let image = images.add(texture(skin, hex, [0.05, 0.2, 0.36][wear.min(2) as usize]));
                 materials.add(StandardMaterial {
                     base_color_texture: Some(image),
                     perceptual_roughness: if skin == Skin::Tin { 0.6 } else { 0.92 },
@@ -113,7 +112,7 @@ pub fn plank_paint(world: &World, ob: &Obstacle) -> u32 {
 /// Draws a building or one of the things that stand round it. Returns
 /// false for anything else.
 #[allow(clippy::too_many_arguments)]
-pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, images: &mut Assets<Image>, world: &World, kit: &mut Kit, people: &[Resident], root: Entity, ob: &Obstacle) -> bool {
+pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, images: &mut Assets<Image>, world: &World, kit: &mut Kit, root: Entity, ob: &Obstacle) -> bool {
     let h = ob.half;
     // The ground under its middle, in its own frame.
     let ground = world.height(ob.centre.x, ob.centre.z) - ob.centre.y;
@@ -121,7 +120,7 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
     let v = Vec3::new;
     match ob.look {
         Look::House => {
-            houses::build(&mut houses::Shop { commands, meshes, materials, images, kit }, world, people, root, ob);
+            houses::build(&mut houses::Shop { commands, meshes, materials, images, kit }, world, root, ob);
             return true;
         }
         // Drawn with the house it belongs to.

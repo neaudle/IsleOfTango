@@ -39,14 +39,14 @@ pub(super) fn lane() -> RoadPlan {
 }
 
 pub(super) fn lots() -> Vec<Lot> {
-    let lot = |street, side, along, name| Lot { name, street, side, along };
+    let lot = |number, street, side, along, name| Lot { number, name, street, side, along };
     vec![
-        lot(LANE, Side::Above, 2939.0, "Slip House"),
-        lot(LANE, Side::Above, 2913.0, "Lintel House"),
-        lot(LAGOON_ROAD, Side::Below, 2885.0, "Creel House"),
-        lot(LAGOON_ROAD, Side::Below, 2865.0, "Moss House"),
-        lot(RISE_ROAD, Side::West, 3660.0, "Windward"),
-        lot(RISE_ROAD, Side::West, 3684.0, "Rise House"),
+        lot(59, LANE, Side::Above, 2939.0, "Slip House"),
+        lot(60, LANE, Side::Above, 2913.0, "Lintel House"),
+        lot(61, LAGOON_ROAD, Side::Below, 2885.0, "Creel House"),
+        lot(62, LAGOON_ROAD, Side::Below, 2865.0, "Moss House"),
+        lot(63, RISE_ROAD, Side::West, 3660.0, "Windward"),
+        lot(64, RISE_ROAD, Side::West, 3684.0, "Rise House"),
     ]
 }
 

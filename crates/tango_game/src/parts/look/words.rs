@@ -113,7 +113,6 @@ fn thing(game: &Game, i: usize) -> Card {
 
 fn home(game: &Game, house: usize) -> Card {
     let family: Vec<&str> = game.people.iter().filter(|p| p.house == Some(house)).map(|p| p.name).collect();
-    let under = if family.is_empty() { "Nobody lives here.".into() } else { list(&family) };
     let mut now = Vec::new();
     match game.siding.state(&game.world, house) {
         (0, 0) => {}
@@ -122,7 +121,7 @@ fn home(game: &Game, house: usize) -> Card {
         (n, _) => now.push(format!("There are {n} boards off the walls.")),
     }
     let title = or(game.house_name(house), "A house");
-    Card { title: title.into(), under, now: now.join(" "), lines: lines(game, game.pasts.of_house(house), HOME), foot: String::new() }
+    Card { title: title.into(), under: list(&family), now: now.join(" "), lines: lines(game, game.pasts.of_house(house), HOME), foot: String::new() }
 }
 
 /// The rover's own is what everybody else has to tell of it.

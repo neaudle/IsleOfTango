@@ -209,7 +209,7 @@ pub(super) fn carry_over(body: &str) -> Result<Game, String> {
     // The boards on the houses first, to know which are in a wall.
     if let Some(mut siding) = saved.siding.read::<crate::siding::Siding>() {
         siding.follow(&moves);
-        siding.bind(&game.world, &game.people);
+        siding.bind(&game.world);
         game.siding = siding;
     }
     if let Some(boats) = saved.boats.read() {
