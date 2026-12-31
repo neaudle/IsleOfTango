@@ -142,7 +142,6 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
         return;
     }
     let task = play.game.arm.chompy.task;
-    let bearing = play.view.1.x.atan2(-play.view.1.z);
     if tapped {
         if play.game.arm.held.is_none() {
             let at = match play.chomp.item {
@@ -164,7 +163,12 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
     let Some(held) = play.chomp.pressed.as_mut() else { return };
     if down {
         *held += dt;
-        if *held > HOLD && task == Task::Carry {
+        let forward = play.view.1;
+        let bearing = forward.x.atan2(-forward.z);
+        if let Task::Swing(aim) = &mut play.game.arm.chompy.task {
+            // Steer the swing without restarting the stroke.
+            *aim = bearing;
+        } else if *held > HOLD && task == Task::Carry {
             play.game.arm.chompy.start(Task::Swing(bearing));
         }
         return;

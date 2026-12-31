@@ -292,7 +292,9 @@ pub fn hands(
 fn glance(play: &mut Play, turn: Vec2, scroll: f32, dt: f32) {
     let looking = turn != Vec2::ZERO || scroll != 0.0;
     let parked = play.game.rover.vel.length() < 0.8;
-    play.glance = if looking { GLANCE } else if parked { play.glance } else { (play.glance - dt).max(0.0) };
+    // Keep the view off to the side while the driver lines up a throw.
+    let aiming = matches!(play.game.arm.chompy.task, tango_core::chompy::Task::Swing(_));
+    play.glance = if looking { GLANCE } else if parked || aiming { play.glance } else { (play.glance - dt).max(0.0) };
     if play.cam == CamMode::Chase {
         play.chase.adjust(play.glance > 0.0, turn, scroll);
     } else if looking {
@@ -714,6 +716,51 @@ mod tests {
         hold(&mut app, "ENTER", 0.05);
         hold(&mut app, "M", 0.1);
         assert!(!play(&app).chart.open && play(&app).menu.binds.first(Act::Chart, false, play(&app).menu.family) == "W");
+    }
+
+    #[test]
+    fn aim_mid_swing() {
+        use tango_core::{cargo::{Item, ItemKind}, chompy::Task, game::Game, world::{Surface, World}};
+
+        let world = World::bench(Surface::Asphalt, 0.0, 0.0);
+        let mut app = desk_with(Play::new(Game::in_world(world.into(), Vec2::splat(1000.0), 0.0), true));
+        // Give the hands the same view as the chase camera, without a window.
+        app.add_systems(PostUpdate, |mut state: ResMut<Play>| {
+            let state = &mut *state;
+            state.chase.follow(&state.game, state.frame_dt);
+            let (eye, target) = state.chase.view(&state.game, state.frame_dt);
+            state.view = (eye, (target - eye).normalize());
+        });
+        frames(&mut app, 60);
+        let (ball, at) = {
+            let game = &mut app.world_mut().resource_mut::<Play>().game;
+            let at = game.rover.pos + game.rover.rot * game.arm.spec.base;
+            game.items.push(Item::on_ground(ItemKind::Ball, &game.world, at.x, at.z - 0.65, 0.0));
+            (game.items.len() - 1, at)
+        };
+        hold(&mut app, "CLICK", 0.1);
+        frames(&mut app, 180);
+        assert_eq!(play(&app).game.arm.chompy.task, Task::Carry);
+
+        // Start straight ahead, pan right a quarter turn and let go on the outward stroke.
+        app.world_mut().resource_mut::<Fingers>().queue.extend([
+            (vec![Finger::Click], 0.35),
+            (vec![Finger::Click, Finger::Move(Vec2::new(628.0, 0.0))], 0.5),
+            (vec![Finger::Click], 2.0),
+        ]);
+        frames(&mut app, 52);
+        for _ in 0..100 {
+            if play(&app).game.arm.len > 0.55 {
+                break;
+            }
+            frames(&mut app, 1);
+        }
+        app.world_mut().resource_mut::<Fingers>().queue.clear();
+        frames(&mut app, 60);
+        let game = &play(&app).game;
+        assert!(game.arm.held.is_none());
+        let travel = game.items[ball].pos - at;
+        assert!(travel.x > 1.4 && travel.z.abs() < 0.6, "{travel}");
     }
 
     #[test]
