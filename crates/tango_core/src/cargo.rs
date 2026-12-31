@@ -14,7 +14,10 @@ use crate::rover::{GRAVITY, Rover};
 use crate::world::World;
 use glam::{Quat, Vec3};
 
+mod grip;
 mod round;
+
+use grip::{Grip, Meeting, Other};
 
 /// Where things are kept that are nowhere on the island just now: the fish in
 /// the sea, and the boards of a sound wall. Under all of it.
@@ -105,8 +108,9 @@ pub struct Item {
     pub brought: bool,
     /// How far each corner's footing has been dragged from where it gripped.
     stick: [Vec3; 8],
-    /// The same for either end of a long load riding on the rover.
-    ride: [Vec3; 2],
+    /// What else it lies on, and how it holds on to that.
+    #[serde(default)]
+    grips: Vec<Grip>,
     quiet: f32,
     force: Vec3,
     torque: Vec3,
@@ -140,7 +144,7 @@ impl Item {
             favour: 0.0,
             brought: false,
             stick: [Vec3::ZERO; 8],
-            ride: [Vec3::ZERO; 2],
+            grips: Vec::new(),
             quiet: 0.0,
             force: Vec3::ZERO,
             torque: Vec3::ZERO,
@@ -214,6 +218,10 @@ impl Item {
     pub fn spans_rack(&self) -> bool {
         self.half.z > LONG
     }
+    /// How well it holds on to what it lies on, if that is better than most.
+    fn bites(&self) -> Option<f32> {
+        matches!(self.kind, ItemKind::Plank | ItemKind::Timber).then_some(SAWN)
+    }
     /// Moment of inertia about each of its own axes.
     pub fn inertia(&self) -> Vec3 {
         let h = self.half;
@@ -227,6 +235,7 @@ impl Item {
         self.ang = Vec3::ZERO;
         self.sunk = 0.0;
         self.stick = [Vec3::ZERO; 8];
+        self.grips.clear();
         self.wake();
     }
 
@@ -477,32 +486,6 @@ pub(crate) fn footing(anchor: &mut Vec3, slip: Vec3, kt: f32, limit: f32) -> Vec
     f
 }
 
-/// What keeps a long load on the rack. It lies across two thin rails, or on
-/// another like it, and touches at no corner that could take hold; so either
-/// end of it is held where it lies in the rover's own frame, as hard as
-/// friction would and no harder. A knock or a steep hill still has it off.
-/// Returns the force and the turn on the load.
-fn rides(it: &Item, ends: &mut [Vec3; 2], rover: &mut Rover, dt: f32) -> (Vec3, Vec3) {
-    const HOLD: f32 = 0.6 * GRAVITY * 0.5;
-    let local = rover.rot.inverse() * (it.pos - rover.pos);
-    let lying = (rover.rot.inverse() * (it.rot * Vec3::Y)).y.abs() > 0.9;
-    if !lying || !rover.spec.over_lid(local) || it.vel.distance(rover.point_vel(it.pos)) > 1.0 {
-        *ends = [Vec3::ZERO; 2];
-        return (Vec3::ZERO, Vec3::ZERO);
-    }
-    let (mut force, mut torque) = (Vec3::ZERO, Vec3::ZERO);
-    for (anchor, end) in ends.iter_mut().zip([-0.5, 0.5]) {
-        let p = it.pos + it.rot * Vec3::Z * it.half.z * end;
-        let slip = (it.point_vel(p) - rover.point_vel(p)).reject_from_normalized(rover.up());
-        *anchor = (*anchor + slip * dt).reject_from_normalized(rover.up());
-        let f = footing(anchor, slip, it.mass * 750.0, it.mass * HOLD);
-        rover.shove(p, -f);
-        force += f;
-        torque += (p - it.pos).cross(f);
-    }
-    (force, torque)
-}
-
 /// A load squeezed between bumper and wall can transmit much more force
 /// than it takes to accelerate the load alone. Resolve that extra reaction
 /// once per rover at the centre of pressure, through to the fixed wall.
@@ -562,6 +545,15 @@ pub(crate) fn bump(it: &mut Rover, other: &mut Rover) {
 
 /// This much of a chassis' own weight lies half as firmly on it as on the ground.
 const FIRMLY: f32 = 0.4;
+/// Pressed together this near to upright, one of two things lies on the other
+/// and has a `Grip` on it. Otherwise they only rub.
+const LIES: f32 = 0.7;
+/// Friction on a machine, and of one loose thing on another.
+const RUB: f32 = 0.7;
+const RUBS: f32 = 0.6;
+/// Rough-sawn wood bites into whatever it lies on, and a pile of it goes round
+/// a bend that would have boxes sliding about.
+const SAWN: f32 = 1.1;
 
 /// Work out every force between the loose things, the ground, what stands
 /// on it and every rover. Forces on a rover are handed to that rover.
@@ -620,7 +612,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         let mut force = Vec3::new(0.0, -it.mass * GRAVITY, 0.0);
         let mut torque = Vec3::ZERO;
         let mut stick = it.stick;
-        let mut ride = it.ride;
+        let mut met: Vec<Meeting> = rovers.iter().map(|_| Meeting::default()).collect();
         let volume = it.half.x * it.half.y * it.half.z * 8.0;
         let by_rover = rovers.iter().zip(&bodies).any(|(r, b)| it.pos.distance(r.pos) < b.2 + it.half.length());
         let free = by_rover &&!(0..8).any(|ci| {
@@ -665,17 +657,19 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 }
             }
             // A rover: its lid, its sides, the rails of its rack.
-            for ((rover, (solids, _, reach, bearing)), soft) in rovers.iter_mut().zip(&mut bodies).zip(&softly) {
+            for (((rover, (solids, _, reach, bearing)), soft), met) in rovers.iter_mut().zip(&mut bodies).zip(&softly).zip(&mut met) {
                 if !(it.pos.distance(rover.pos) < *reach + it.half.length()) {
                     continue;
                 }
                 for solid in solids.iter() {
                     if let Some((n, depth)) = solid.hit(p, 0.0, it.pos) {
                         let rel = v - rover.point_vel(p);
-                        let hold = if gripped || n.dot(rover.up()) < 0.7 { None } else { Some((&mut *anchor, it.mass * 1500.0 * soft, dt)) };
-                        gripped |= hold.is_some();
+                        let lies = n.dot(rover.up()) > LIES;
                         let hard = struck(rover, free, depth, n, rel);
-                        let f = press(k * 2.0 * soft.max(0.5), c * hard * soft, 0.6, depth, n, rel, cap * hard, hold);
+                        let f = press(k * 2.0 * soft.max(0.5), c * hard * soft, if lies { 0.0 } else { RUB }, depth, n, rel, cap * hard, None);
+                        if lies {
+                            met.press(it.pos, p, n, f.dot(n));
+                        }
                         add(f);
                         bearing.record(p - it.pos, -n, f.dot(n));
                         rover.shove(p, -f);
@@ -687,7 +681,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             }
         }
         // A rover's corners and wheels against this thing.
-        for (rover, (solids, points, reach, bearing)) in rovers.iter_mut().zip(&mut bodies) {
+        for (r, (rover, (solids, points, reach, bearing))) in rovers.iter_mut().zip(&mut bodies).enumerate() {
             if !(it.pos.distance(rover.pos) < *reach + it.half.length()) {
                 continue;
             }
@@ -698,7 +692,11 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                     let p = (it.corner(ci) + it.corner(ci + 4)) * 0.5;
                     if let Some((n, depth)) = solids[0].hit(p, 0.0, it.pos) {
                         let rel = it.point_vel(p) - rover.point_vel(p);
-                        let f = press(k * 2.0, c, 0.6, depth, n, rel, cap, None);
+                        let lies = n.dot(rover.up()) > LIES;
+                        let f = press(k * 2.0, c, if lies { 0.0 } else { RUB }, depth, n, rel, cap, None);
+                        if lies {
+                            met[r].press(it.pos, p, n, f.dot(n));
+                        }
                         bearing.record(p - it.pos, -n, f.dot(n));
                         rover.shove(p, -f);
                         force += f;
@@ -713,23 +711,31 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                     // `n` points out of the item: the rover is pushed that way.
                     let rel = rover.point_vel(p) - it.point_vel(p);
                     let hard = struck(rover, free, depth, n, rel);
-                    let f = press(k * 2.0 * give, c * give * hard, 0.5, depth, n, rel, cap * hard, None);
+                    let lies = -n.dot(rover.up()) > LIES;
+                    let f = press(k * 2.0 * give, c * give * hard, if lies { 0.0 } else { RUBS }, depth, n, rel, cap * hard, None);
+                    if lies {
+                        met[r].press(it.pos, p, -n, f.dot(n));
+                    }
                     bearing.record(p - it.pos, n, f.dot(n));
                     rover.shove(p, f);
                     force -= f;
                     torque -= (p - it.pos).cross(f);
                 }
             }
-            if it.spans_rack() {
-                let (force_on, torque_on) = rides(&it, &mut ride, rover, dt);
-                force += force_on;
-                torque += torque_on;
+            let mut grip = items[i].grip(Other::Machine(r));
+            let mass = it.mass * rover.spec.mass / (it.mass + rover.spec.mass) * softly[r];
+            let slip = |p| it.point_vel(p) - rover.point_vel(p);
+            if let Some((p, f, turn)) = grip.hold(&met[r], it.pos, it.bites().unwrap_or(RUB), mass, slip, it.ang - rover.ang, rover.rot, dt) {
+                force += f;
+                torque += (p - it.pos).cross(f) + turn;
+                rover.shove(p, -f);
+                rover.twist -= turn;
             }
+            items[i].keep(grip);
             bearing.brace(rover, it.pos, wall, dt);
         }
         let item = &mut items[i];
         item.stick = stick;
-        item.ride = ride;
         item.force += force;
         item.torque += torque;
     }
@@ -740,64 +746,43 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
     if awake.is_empty() {
         return;
     }
-    for &a in &loose {
-        for &b in if items[a].asleep { &awake } else { &loose } {
-            if a == b || (items[a].asleep && items[b].asleep) || items[a].carried || items[b].carried {
+    for &i in &awake {
+        for &j in &loose {
+            // Each two of them once, and always the same way round.
+            if i == j || (j < i && awake.contains(&j)) {
                 continue;
             }
-            // Round against square, once for the pair of them.
+            let (a, b) = (i.min(j), i.max(j));
             let (round_a, round_b) = (items[a].round(), items[b].round());
-            if round_a.is_some() || round_b.is_some() {
-                if let Some(radius) = round_a.filter(|_| round_b.is_none() || a < b) {
-                    let [ball, other] = items.get_disjoint_mut([a, b]).expect("two different things");
-                    round::against(ball, radius, other, dt);
-                }
+            if let Some(radius) = round_a.or(round_b) {
+                let pair = if round_a.is_some() { [a, b] } else { [b, a] };
+                let [ball, other] = items.get_disjoint_mut(pair).expect("two different things");
+                round::against(ball, radius, other, dt);
                 continue;
             }
             if items[a].pos.distance(items[b].pos) > items[a].half.length() + items[b].half.length() {
                 continue;
             }
             let (ia, ib) = (items[a].clone(), items[b].clone());
-            let other = Solid { centre: ib.pos, rot: ib.rot, half: ib.half, rail: None };
             let m = ia.mass.min(ib.mass);
-            let mut touching: Vec<(Vec3, Vec3, f32)> = Vec::new();
-            let mut contact = |p| {
-                if let Some((n, depth)) = other.hit(p, 0.0, ia.pos) {
-                    touching.push((p, n, depth));
-                }
-            };
-            for ci in 0..8 {
-                contact(ia.corner(ci));
-            }
-            // Aligned boxes can miss every corner, and a box set down
-            // across another, or off its middle, overlaps it somewhere
-            // no corner is. Sample each facing surface closely enough
-            // that whatever part of it lies on the other box is held up
-            // on every side of the load's centre.
-            const ROW: [f32; 5] = [-0.96, -0.48, 0.0, 0.48, 0.96];
-            let toward = ia.rot.inverse() * (ib.pos - ia.pos);
-            for axis in 0..3 {
-                if toward[axis].abs() < ia.half[axis] { continue; }
-                let u = (axis + 1) % 3;
-                let v = (axis + 2) % 3;
-                for (x, y) in ROW.iter().flat_map(|&x| ROW.map(|y| (x, y))) {
-                    let mut point = Vec3::ZERO;
-                    point[axis] = toward[axis].signum();
-                    point[u] = x;
-                    point[v] = y;
-                    contact(ia.pos + ia.rot * (point * ia.half));
-                }
-            }
-            // A flat face on a flat face touches at many of these at once.
-            // Share one footing's worth of spring between them: stacked
-            // up, they are stiffer than a step can follow, and the load
-            // chatters and walks off whatever it was set down on.
-            let share = (2.0 / touching.len() as f32).min(1.0);
+            let mut touching = faces(&ia, &ib);
+            touching.extend(faces(&ib, &ia).into_iter().map(|(p, n, depth, share)| (p, -n, depth, share)));
             // Lying one on another in a rover at rest, neither keeps the other
             // from dropping off. If any is taken away, the rover wakes the rest.
             let lies = |it: &Item| it.dawdles() && rovers.iter().zip(&quiet).any(|(r, quiet)| *quiet && about(r, it));
             let settled = lies(&ia) && lies(&ib);
-            for (p, n, depth) in touching {
+            let mut push = |p: Vec3, f: Vec3, turn: Vec3| {
+                for (i, f, turn) in [(a, f, turn), (b, -f, -turn)] {
+                    let it = &mut items[i];
+                    it.force += f;
+                    it.torque += (p - it.pos).cross(f) + turn;
+                    if !settled {
+                        it.wake();
+                    }
+                }
+            };
+            let mut met = Meeting::default();
+            for (p, n, depth, share) in touching {
                 let rel = ia.point_vel(p) - ib.point_vel(p);
                 // Off to one side a box turns out of the way, and there is
                 // less of it to stop. Damped as if it were all there, the
@@ -807,18 +792,78 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                     1.0 / it.mass + (arm * arm / it.inertia()).element_sum()
                 };
                 let bears = (2.0 / (yields(&ia) + yields(&ib))).min(m);
-                let f = press(m * 2000.0 * share, bears * 34.0 * share, 0.5, depth, n, rel, m * GRAVITY * 20.0, None);
-                for (i, f) in [(a, f), (b, -f)] {
-                    let it = &mut items[i];
-                    it.force += f;
-                    it.torque += (p - it.pos).cross(f);
-                    if !settled {
-                        it.wake();
-                    }
+                let lies = n.y.abs() > LIES;
+                let f = press(m * 2000.0 * share, bears * 34.0 * share, if lies { 0.0 } else { RUBS }, depth, n, rel, m * GRAVITY * 20.0, None);
+                if lies {
+                    met.press(ia.pos, p, n, f.dot(n));
                 }
+                push(p, f, Vec3::ZERO);
             }
+            let mut grip = ia.clone().grip(Other::Thing(b));
+            let mass = ia.mass * ib.mass / (ia.mass + ib.mass);
+            let slip = |p| ia.point_vel(p) - ib.point_vel(p);
+            if let Some((p, f, turn)) = grip.hold(&met, ia.pos, ia.bites().or(ib.bites()).unwrap_or(RUBS), mass, slip, ia.ang - ib.ang, ib.rot, dt) {
+                push(p, f, turn);
+            }
+            items[a].keep(grip);
         }
     }
+}
+
+/// Where the corners and faces of one box are inside another: the place, the
+/// way out of the other, how deep, and its share of one footing's worth of spring.
+fn faces(it: &Item, other: &Item) -> Vec<(Vec3, Vec3, f32, f32)> {
+    let other = Solid { centre: other.pos, rot: other.rot, half: other.half, rail: None };
+    // Out by the side of the other they are least far into one another from, for
+    // every place alike. Each by itself, a corner level with an edge of the box
+    // under it would be shoved off sideways and not held up.
+    let (inv, turned) = (other.rot.inverse(), other.rot.inverse() * it.rot);
+    let off = inv * (it.pos - other.centre);
+    let reach = (turned * Vec3::X * it.half.x).abs() + (turned * Vec3::Y * it.half.y).abs() + (turned * Vec3::Z * it.half.z).abs();
+    let overlap = other.half + reach - off.abs();
+    if overlap.min_element() <= 0.0 {
+        return Vec::new();
+    }
+    let out = (0..3).min_by(|&a, &b| overlap[a].total_cmp(&overlap[b])).expect("three axes");
+    let mut way = Vec3::ZERO;
+    way[out] = off[out].signum();
+    let mut touching = Vec::new();
+    let mut contact = |p: Vec3| {
+        let q = inv * (p - other.centre);
+        if (other.half - q.abs()).min_element() > 0.0 {
+            touching.push((p, other.rot * way, other.half[out] - q.dot(way), 1.0));
+        }
+    };
+    for ci in 0..8 {
+        contact(it.corner(ci));
+    }
+    // Aligned boxes can miss every corner, and a box set down
+    // across another, or off its middle, overlaps it somewhere
+    // no corner is. Sample each facing surface closely enough
+    // that whatever part of it lies on the other box is held up
+    // on every side of the load's centre.
+    const ROW: [f32; 5] = [-0.96, -0.48, 0.0, 0.48, 0.96];
+    let toward = it.rot.inverse() * (other.centre - it.pos);
+    for axis in 0..3 {
+        if toward[axis].abs() < it.half[axis] {
+            continue;
+        }
+        let u = (axis + 1) % 3;
+        let v = (axis + 2) % 3;
+        for (x, y) in ROW.iter().flat_map(|&x| ROW.map(|y| (x, y))) {
+            let mut point = Vec3::ZERO;
+            point[axis] = toward[axis].signum();
+            point[u] = x;
+            point[v] = y;
+            contact(it.pos + it.rot * (point * it.half));
+        }
+    }
+    // A flat face on a flat face touches at many of these at once.
+    // Share one footing's worth of spring between them: stacked
+    // up, they are stiffer than a step can follow, and the load chatters.
+    let share = (2.0 / touching.len() as f32).min(1.0);
+    touching.iter_mut().for_each(|t| t.3 = share);
+    touching
 }
 
 /// Move every loose thing on by one step under the forces gathered on it.

@@ -23,6 +23,7 @@ cargo run --release -p tango_core --example gust -- 9
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example tow
 cargo run --release -p tango_core --example tow -- straightens
+cargo run --release -p tango_core --example stack
 cargo run --release -p tango_core --example ledges
 cargo run --release -p tango_core --example haul
 cargo run --release -p tango_core --example leap
@@ -63,6 +64,7 @@ Put `with BushTyres,RallyMotor` first to do the others on those parts.
 `view` measures how much the outside driving view swings, jerks, bobs and tilts over real roads, among the
 houses and through slides and spins, and explains its columns at the top of the file. `view "Saddle Road" 11` is one road, and `view trace`
 prints the nose, the way it is going and the view through each stunt.
+`stack` prints how far piles of boxes, boards and timbers move while parked on slopes and while weaving about.
 `ledges` lists every place by a road where the ground drops with no width at all.
 `leap` drives flat out off the heap by the Jetty from further and further back and prints how far it flies: about 3.5 m from
 8 m back and 8 m from 50.

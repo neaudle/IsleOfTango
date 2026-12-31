@@ -252,3 +252,63 @@ fn a_box_dropped_askew_on_another_lies_still() {
         assert!(fastest < 0.05, "{off}: it still hops at {fastest} m/s");
     }
 }
+
+/// A pile of these on the rack, one on another, and where each lies on the rover.
+fn pile(game: &mut Game, kind: ItemKind, n: usize, yaw: f32) -> std::ops::Range<usize> {
+    let half = kind.build().0;
+    let first = game.items.len();
+    let floor = if half.z > 0.3 { cargo::on_rack(&game.rover, half) } else { cargo::rack_centre(&game.rover) + game.rover.up() * (half.y + 0.002) };
+    for k in 0..n {
+        let at = floor + game.rover.up() * ((half.y * 2.0 + 0.002) * k as f32);
+        game.items.push(Item::at(kind, at, game.rover.rot * Quat::from_rotation_y(yaw)));
+    }
+    first..game.items.len()
+}
+
+fn on_the_rover(game: &Game, i: usize) -> Vec3 {
+    game.rover.rot.inverse() * (game.items[i].pos - game.rover.pos)
+}
+
+const PILES: [(ItemKind, usize, f32); 2] = [(ItemKind::StockSprings, 3, 0.0), (ItemKind::Plank, 4, std::f32::consts::FRAC_PI_2)];
+
+#[test]
+fn a_pile_stays_as_it_was_stacked_while_the_rover_stands_on_a_hill() {
+    let still = Controls { handbrake: true, ..idle() };
+    for (kind, n, yaw) in PILES {
+        for (side, down) in [(0.0, 0.0), (0.3, 0.0), (0.0, -0.3)] {
+            let mut game = bench(Surface::Asphalt, side, down);
+            run(&mut game, still, 1.5);
+            let pile = pile(&mut game, kind, n, yaw);
+            run(&mut game, still, 1.0);
+            let was: Vec<_> = pile.clone().map(|i| on_the_rover(&game, i)).collect();
+            run(&mut game, still, 15.0);
+            for (i, was) in pile.zip(was) {
+                let crept = on_the_rover(&game, i).distance(was);
+                assert!(crept < 0.01, "{kind:?} {i} crept {crept} m on a slope of {side}, {down}");
+            }
+        }
+    }
+}
+
+#[test]
+fn hard_driving_has_the_top_of_a_pile_of_boxes_off_and_easy_driving_does_not() {
+    let weave = |kind, n, yaw, throttle: f32, lock: f32| {
+        let mut game = bench(Surface::Asphalt, 0.0, 0.0);
+        run(&mut game, idle(), 1.0);
+        let pile = pile(&mut game, kind, n, yaw);
+        run(&mut game, idle(), 0.5);
+        for k in 0..12 * 60 {
+            let steer = lock * (k as f32 / 60.0 * 1.3).sin();
+            game.tick(&Controls { throttle, steer, ..idle() }, 1.0 / 60.0);
+        }
+        pile.map(|i| game.aboard(i)).collect::<Vec<_>>()
+    };
+    for (kind, n, yaw) in PILES {
+        let easy = weave(kind, n, yaw, 0.35, 0.18);
+        assert!(easy.iter().all(|&on| on), "{kind:?}: shed on an easy drive: {easy:?}");
+        let hard = weave(kind, n, yaw, 0.6, 0.35);
+        // Sawn wood bites, and boards lie low.
+        let stays = kind == ItemKind::Plank;
+        assert!(hard[0] && hard[n - 1] == stays, "{kind:?}: the bottom one rides, and the top one of a pile of boxes goes: {hard:?}");
+    }
+}

@@ -46,6 +46,9 @@ pub struct Chase {
 const LEVEL: f32 = -0.25;
 /// How far up it stands with the road level, radians.
 const PITCH: f32 = 0.3;
+/// How far beyond the rover it looks, m, and between which tilts (radians) that goes to nothing.
+const PAST: f32 = 0.9;
+const DOWN: (f32, f32) = (0.6, 1.0);
 /// Even coming out of a spin, limit the pan to this many rad/s.
 const MAX_PAN: f32 = 1.125;
 /// It goes by the nose below the first of these speeds and by the way the
@@ -194,8 +197,9 @@ impl Chase {
         let ahead = ahead * room(world, (pivot, ahead.normalize_or_zero()), 0.0, ahead.length().max(0.01));
         let soon = (pivot + ahead, away(yaw + self.turning * SOON));
         let reach = self.reach(world, (pivot, back), soon, slope, run, dt);
-        // Slowly: brushing past a corner it only slides in and out.
-        self.perch += (smooth((0.0, 1.0), PERCH.0 - reach) - self.perch) * ease(1.5);
+        // Slowly: brushing past a corner it only slides in and out. Turned well
+        // down it is near by choice, and has lost no room.
+        self.perch += (smooth((0.0, 1.0), PERCH.0.min(run) - reach) - self.perch) * ease(1.5);
         let mut eye = pivot + back * reach + Vec3::Y * ((reach * slope).max(OVER.min(run * slope)) + PERCH.1 * self.perch);
 
         // Over the ground, and over any brow between it and the rover.
@@ -212,7 +216,9 @@ impl Chase {
         eye.y += lift;
         // The way it would look at a point a little past the rover with room to stand
         // back, so a wall brings it nearer and does not tip the horizon.
-        let look = eye - back * (run + 0.9) + Vec3::Y * (0.1 - run * slope - lift);
+        // Turned well down it is the rover itself, and what is on the rack.
+        let past = PAST * (1.0 - smooth(DOWN, pitch));
+        let look = eye - back * (run + past) + Vec3::Y * (0.1 - run * slope - lift);
         (eye, look.lerp(pivot - back * 0.5, self.perch))
     }
 

@@ -109,7 +109,7 @@ fn a_full_load_is_slower_away_and_swings_out_further_on_a_bend_taken_flat_out() 
         most.to_degrees()
     };
     let (empty, full) = (folds(0), folds(6));
-    assert!(full > empty + 3.0 && full < 30.0, "{empty} degrees empty, {full} full");
+    assert!(full > empty * 1.2 && full < 30.0, "{empty} degrees empty, {full} full");
 }
 
 /// Hard over with the pedal down it folds. With the wheel let go it comes

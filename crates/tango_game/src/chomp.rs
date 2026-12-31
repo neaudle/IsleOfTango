@@ -401,4 +401,34 @@ mod tests {
         wait(&mut game, 2.0, 0.4);
         assert!(boards.iter().all(|&i| game.aboard(i)), "shed on pulling away");
     }
+
+    /// From the outside driving view, tilted down with the mouse and nothing else.
+    #[test]
+    fn a_board_can_be_put_on_the_rack_from_the_driving_view() {
+        let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2600.0, 2404.0), 1.57);
+        game.siding.gaps.clear();
+        wait(&mut game, 0.5, 0.0);
+        let i = tagged(&game.items, "board-f").unwrap();
+        let at = game.rover.pos.xz() + game.rover.forward().xz() * 0.95;
+        let laid = Item::on_ground(ItemKind::Plank, &game.world, at.x, at.y, game.rover.heading() + 1.4);
+        game.items[i].stand(laid.pos, laid.rot);
+        wait(&mut game, 0.3, 0.0);
+        game.arm.chompy.start(Task::Fetch(i));
+        wait(&mut game, 3.0, 0.0);
+        assert_eq!(game.arm.chompy.task, Task::Carry);
+        let rack = tango_core::cargo::rack_centre(&game.rover);
+        let mut chase = tango_core::chase::Chase::behind(&game.rover);
+        let mut on_the_rack = |down: f32| {
+            chase.adjust(true, Vec2::new(0.0, down), 0.0);
+            let (mut eye, mut look) = (Vec3::ZERO, Vec3::ZERO);
+            for _ in 0..60 {
+                chase.follow(&game, 1.0 / 60.0);
+                (eye, look) = chase.view(&game, 1.0 / 60.0);
+            }
+            place(&game, (eye, (look - eye).normalize())).is_some_and(|p| p.xz().distance(rack.xz()) < 0.3)
+        };
+        assert!(!on_the_rack(0.0), "looking at the road is not looking at the rack");
+        let tilts: Vec<bool> = (0..12).map(|_| on_the_rack(25.0)).collect();
+        assert!(tilts.iter().filter(|&&on| on).count() >= 3, "hard to aim at the rack: {tilts:?}");
+    }
 }

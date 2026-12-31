@@ -110,6 +110,8 @@ and the roads. Names come from signposts and from going there.
 
 With something in Chompy's mouth, hold the button and turn the view to aim. Watch the
 arm and let go as it swings out. Driving as you throw changes where it lands.
+To put it on the rack, tilt the view right down onto the rover and click. Boards and boxes stack, and a
+pile stays put until you drive like you want it off.
 
 When the wheels only dig, Chompy looks down and bobs. Hold his button and he sinks his teeth into whatever he can
 reach, the ground or a rock or a post, and hauls the rover the way you are looking, bite after bite. Keep the wheels turning

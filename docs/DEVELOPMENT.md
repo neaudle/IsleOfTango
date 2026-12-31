@@ -388,8 +388,7 @@ before editing generated registrations.
   coupling read the table from the `tow` example.
   Chompy lifting springs off the bed now and then snags them and lets go (1 start in 24 at
   `chompy_loads_the_trailer_it_is_driven_up_to_and_empties_it_again`, which has nobody else about so that it is steady),
-  a load lying on
-  another load creeps downhill (`cargo::forces` has no grip between two items), only the
+  only the
   rover pulls it, and the map does not show where it was left.
 - [`lamps.rs`](../crates/tango_core/src/lamps.rs) says which street lamps burn: all of them,
   whenever it is dark. `NightLight` in `village/mod.rs` draws them. `lamps::near` is used for football. Check with `cargo test -p tango_core lamps::`.
@@ -399,6 +398,12 @@ before editing generated registrations.
 - [`errand.rs`](../crates/tango_core/src/errand.rs) is one person seeing to one thing, for anywhere
   that wants things brought to it (`supper`, `siding`): when they give up, and
   what is not worth trying again. 
+- [`cargo.rs`](../crates/tango_core/src/cargo.rs) is what loose things press on and rub against. Anything lying on
+  a rover, a trailer or another thing has one `Grip` on it (`cargo/grip.rs`), which remembers where it took hold and gives
+  way at what the two are pressed together with times `RUB`, `RUBS` or, for wood, `SAWN`. On the ground each corner has its own (`stick`).
+  Piles stand on a 30% hill. Boxes slide and the top ones go when the rover is thrown about; boards mostly stay. Much more
+  grip on boxes has a full trailer over on a bend, where shedding the top layer used to save it. After changing any of it run
+  `cargo test -p tango_core cargo::`, `trailer::`, `bump::` and `works::`, and read the table from the `stack` example.
 - `cargo/kinds/plank.rs` defines `ItemKind::Plank`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
   to a box of the specified size. Individual items are placed by `island/stock/`. Items can be looked up by tag with `island::tagged`.
@@ -445,7 +450,7 @@ before editing generated registrations.
   and stacks. Chompy runs it out until its near end is clear of the bumper, lifts it as it lies, turns it across and only then
   swings it round, square to the rover all the way so that it clears a trailer (`clear_the_nose`, `square`). A heavy one gets longer.
   He cannot lift one the rover is standing over, and misses about one timber in six that lies aslant close in; `sight.rs`
-  says where it goes. `cargo::rides` holds it on until a knock or a steep hill. Check with
+  says where it goes. Check with
   the `works::` tests and `a_tap_stacks_boards_on_the_rack` in `chomp.rs`.
 
 Resident and item list positions change as content comes and goes; `island::tagged` looks up items by tag.
