@@ -324,6 +324,7 @@ impl Game {
             self.gifts.owed.retain(|d| !(d.by == from && d.to == to));
         }
         self.set_off(self.gifts.all.len() - 1);
+        self.sent_off(who, from, to, kind);
         true
     }
 

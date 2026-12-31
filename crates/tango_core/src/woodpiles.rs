@@ -20,6 +20,7 @@ use crate::cargo::{Item, ItemKind};
 use crate::errand::{Errand, Errands};
 use crate::game::Game;
 use crate::homes;
+use crate::pasts::Hand;
 use crate::people::{Act, Doing, Put, Resident, Spot};
 use crate::world::{Look, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -207,7 +208,13 @@ impl Game {
             if self.woodpiles.piles[k].wood > FULL - 0.5 || self.aboard(i) || !self.gifts.meant_for(i, yards[k].house) {
                 continue;
             }
+            let by = match self.woodpiles.errands.all.iter().find(|e| e.item == i) {
+                _ if self.items[i].favour > 0.0 => Hand::Rover,
+                Some(e) => Hand::Person(e.who),
+                None => Hand::Nobody,
+            };
             self.good_turn(i);
+            self.taken_in(i, yards[k].house, by);
             self.gift_reached(i);
             self.woodpiles.piles[k].wood = (self.woodpiles.piles[k].wood + 1.0).min(FULL);
             self.woodpiles.errands.all.retain(|e| e.item != i);

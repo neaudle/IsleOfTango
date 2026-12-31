@@ -92,6 +92,9 @@ pub struct Game<W = Arc<World>> {
     /// What is ripe on the hills, and who is out with a basket.
     #[serde(default)]
     pub berries: crate::berries::Berries,
+    /// What has happened to everybody and at every house.
+    #[serde(default)]
+    pub pasts: crate::pasts::Pasts,
     /// The weather over the whole map, and the sky over the rover as of
     /// the last second.
     pub weather: Weather,
@@ -144,6 +147,7 @@ impl Game {
             supper: crate::supper::Supper::new(&world, &people),
             gifts: Default::default(),
             berries: Default::default(),
+            pasts: Default::default(),
             people,
             over: 0.0,
             bogged: 0.0,

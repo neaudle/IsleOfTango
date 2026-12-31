@@ -16,13 +16,13 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use std::sync::atomic::Ordering;
 
-type Ink = [u8; 4];
+pub type Ink = [u8; 4];
 const GLASS: Ink = [9, 18, 23, 222];
 const RIM: Ink = [92, 106, 104, 255];
-const AMBER: Ink = [255, 196, 90, 255];
-const PAPER: Ink = [255, 243, 214, 255];
-const DIM: Ink = [150, 158, 146, 255];
-const DARK: Ink = [22, 24, 22, 255];
+pub const AMBER: Ink = [255, 196, 90, 255];
+pub const PAPER: Ink = [255, 243, 214, 255];
+pub const DIM: Ink = [150, 158, 146, 255];
+pub const DARK: Ink = [22, 24, 22, 255];
 
 /// Dots: in from the rim, down to the first row, and from row to row.
 const IN: usize = 12;
@@ -37,9 +37,10 @@ const ROOM: Vec2 = Vec2::new(256.0, 240.0);
 /// From the corner of the window, in dots.
 const OFF: f32 = 12.0;
 
-const KEYS: [(&str, &str); 13] = [
+const KEYS: [(&str, &str); 14] = [
     ("W A S D", "DRIVE"),
     ("SPACE", "HANDBRAKE"),
+    ("RIGHT CLICK", "LOOK CLOSER"),
     ("CLICK", "CHOMPY FETCHES OR FITS"),
     ("HOLD CLICK", "CHOMPY REELS YOU IN"),
     ("N", "WATCH OR DRIVE"),
@@ -52,9 +53,10 @@ const KEYS: [(&str, &str); 13] = [
     ("T", "TIME. HOLD TO SKIP AHEAD"),
     ("ESC", "THIS MENU"),
 ];
-const PADS: [(&str, &str); 13] = [
+const PADS: [(&str, &str); 14] = [
     ("RT LT STICK", "DRIVE"),
     ("A", "HANDBRAKE"),
+    ("HOLD LB", "LOOK CLOSER"),
     ("X OR RB", "CHOMPY FETCHES OR FITS"),
     ("HOLD X", "CHOMPY REELS YOU IN"),
     ("Y", "WATCH OR DRIVE"),
@@ -109,14 +111,15 @@ impl Menu {
     }
 }
 
-struct Sheet {
-    wide: usize,
-    tall: usize,
-    dots: Vec<Ink>,
+/// A piece of the glass, dot by dot. `look` writes on one too.
+pub struct Sheet {
+    pub wide: usize,
+    pub tall: usize,
+    pub dots: Vec<Ink>,
 }
 
 impl Sheet {
-    fn new(wide: usize, tall: usize) -> Self {
+    pub fn new(wide: usize, tall: usize) -> Self {
         let dots = (0..wide * tall).map(|k| {
             let (x, y) = (k % wide, k / wide);
             let (left, top) = (x.min(wide - 1 - x), y.min(tall - 1 - y));
@@ -131,7 +134,7 @@ impl Sheet {
         Self { wide, tall, dots: dots.collect() }
     }
 
-    fn fill(&mut self, x: std::ops::Range<usize>, y: std::ops::Range<usize>, ink: Ink) {
+    pub fn fill(&mut self, x: std::ops::Range<usize>, y: std::ops::Range<usize>, ink: Ink) {
         for y in y.start..y.end.min(self.tall) {
             for x in x.start..x.end.min(self.wide) {
                 self.dots[y * self.wide + x] = ink;
@@ -139,11 +142,9 @@ impl Sheet {
         }
     }
 
-    fn write(&mut self, text: &str, x: usize, y: usize, big: usize, ink: Ink) {
+    pub fn write(&mut self, text: &str, x: usize, y: usize, big: usize, ink: Ink) {
         for (k, c) in text.chars().flat_map(char::to_uppercase).enumerate() {
-            // The road gang has no commas.
-            let rows = if c == ',' { [0, 0, 0, 0, 0x0c, 0x04, 0x08] } else { glyph(c) };
-            for (row, bits) in rows.iter().enumerate() {
+            for (row, bits) in glyph(c).iter().enumerate() {
                 for col in (0..5).filter(|col| bits >> (4 - col) & 1 == 1) {
                     let (px, py) = (x + (k * 6 + col) * big, y + row * big);
                     self.fill(px..px + big, py..py + big, ink);

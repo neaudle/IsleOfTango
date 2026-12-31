@@ -191,6 +191,11 @@ before editing generated registrations.
   (`Known::rover`). A new activity needs a `Deed` and an arm in `of` to be talked about.
   Still to do: people act on little of what they hear.
   Check with `cargo test -p tango_core news::`, and see who talks to whom with the `day` example.
+- `pasts.rs` is what has happened to each person and at each house, for the player to find out by looking closer.
+  Only people and houses have a past. Nothing follows a thing about, and nothing should. Their own news, lifts and visits
+  get in by themselves (`step_pasts`). Anything else at a house wants an `Event` and a call to `Game::at_house`
+  where it happens. Nobody on the island reads any of it: what they go by is `news`. Never make up what came before.
+  Still to do: places other than houses have no past. Check with `cargo test -p tango_core pasts::`.
 - `people/finds.rs` is where people know there is something useful lying: what they saw, or
   were told, and when. It can be out of date. `Finds::want` is how badly they could do with some, and
   somebody who knows of some points it out to a neighbour who does not (`Deed::Spotted`). So far only driftwood is
@@ -415,6 +420,9 @@ folders with a `mod.rs` in [parts/](../crates/tango_game/src/parts).
 A part's `plugin` registers its systems in the [frame order](../crates/tango_game/src/main.rs)
 `Input → Simulate → Show → Camera → Surroundings → Report`.
 
+- `parts/look` is looking closer: `mod.rs` works out who or what is meant and draws the glass beside them, and `words.rs`
+  says it. People and houses get how they are and their past, things only their use and the state they are in. A new `Doing`
+  or `Act` wants an arm in `about`, or it reads as being out and about, and a new kind of thing a line in `use_of`.
 - The shape of the land is `layout` in `tango_core/src/island.rs`: bumps for
   everything, and one `Hillside` for the village to stand on. `world/landform.rs`
   puts them together and then rains on them, which cuts the gullies. Every headland needs a road or somewhere to go: three that had

@@ -39,7 +39,16 @@ const SECTIONS: &[(&str, Section)] = &[
     ("sky", sky),
     ("cinema", cinema),
     ("map", map),
+    ("look", look),
 ];
+
+/// What the glass says about whatever is being looked at.
+fn look(play: &Play) -> Value {
+    let Some(on) = play.look.on else { return Value::Null };
+    let card = crate::look::words::card(&play.game, on);
+    let lines: Vec<_> = card.lines.iter().map(|l| format!("{} ({})", l.text, l.when)).collect();
+    json!({ "on": format!("{on:?}"), "title": card.title, "under": card.under, "now": card.now, "lines": lines, "foot": card.foot })
+}
 
 fn map(play: &Play) -> Value {
     let (atlas, chart, world) = (&play.game.atlas, &play.chart, &play.game.world);

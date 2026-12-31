@@ -31,6 +31,7 @@ pub mod marks;
 mod net;
 pub mod noise;
 pub mod otters;
+pub mod pasts;
 pub mod people;
 pub mod rover;
 pub mod supper;

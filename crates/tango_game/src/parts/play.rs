@@ -66,6 +66,8 @@ pub struct Play {
     pub chart: crate::chart::Chart,
     /// The main menu, up or not.
     pub menu: crate::menu::Menu,
+    /// What the player is taking a closer look at.
+    pub look: crate::look::Look,
 }
 
 impl Play {
@@ -96,6 +98,7 @@ impl Play {
             view: (Vec3::ZERO, Vec3::NEG_Z),
             chart: Default::default(),
             menu: Default::default(),
+            look: Default::default(),
         }
     }
 

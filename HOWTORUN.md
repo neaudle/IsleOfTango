@@ -66,6 +66,7 @@ on the usual schedule and requires a new filename. Continue it later with
 | Drive | W A S D or arrows | RT and LT, left stick |
 | Handbrake | Space | A |
 | Look round, zoom | Mouse, wheel | Right stick |
+| Look closer at somebody, something or a house | Hold right click or I | Hold LB |
 | Chompy fetches, sets down or fits a part | Left click | X or RB |
 | Chompy's grapnel: he spits it out on a rope | Left click at something further off, hold to be pulled | X or RB |
 | Back on its wheels | Left click | X or RB |
@@ -81,8 +82,9 @@ on the usual schedule and requires a new filename. Continue it later with
 | Pause and the main menu, or resume | Escape | Menu |
 
 In Cinema Tango, A and D (LB and RB) change subject and W (A) leaves the choice to
-the director. The free camera flies with W A S D, E up, Q down and Shift to hurry
-(left stick, RT, LT and LB).
+the director. Holding right click, I or B looks closer at whoever the picture is of.
+The free camera flies with W A S D, E up, Q down and Shift to hurry (left stick, RT,
+LT and RB).
 
 The island waits while the map is open. Drag or W A S D (left stick) moves it, the wheel or
 E and Q (RT, LT) zooms, a right drag (right stick) turns it and N (right stick click) puts

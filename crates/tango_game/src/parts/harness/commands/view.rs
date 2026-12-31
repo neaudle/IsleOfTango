@@ -19,6 +19,18 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "cam" => cam(play, cmd),
         "watch" => watch(play, cmd),
         "map" => map(play, cmd),
+        // Holds the button down on somebody or something, wherever they are.
+        "look" if cmd.rest == "off" => {
+            play.look.asked = None;
+            Ok(("Looked away.".into(), 0.5))
+        }
+        "look" => match crate::look::named(&play.game, &cmd.rest) {
+            Some(on) => {
+                play.look.asked = Some(on);
+                Ok((format!("Looking closer at {}.", cmd.rest), 0.5))
+            }
+            None => Err("look takes a resident, a house, the tag of a thing, rover, trailer or off".into()),
+        },
         // A measuring tool: `rest off` re-places everything every frame.
         "rest" => {
             let off = cmd.rest == "off";

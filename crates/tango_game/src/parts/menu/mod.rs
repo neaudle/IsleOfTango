@@ -6,7 +6,7 @@
 //! the island itself. This is what is on it and what the hands do to it.
 //! `glass` draws it, and `shelf` is where the islands are.
 
-mod glass;
+pub mod glass;
 
 use crate::pad::{Btn, Pad};
 use crate::shelf::{Kept, Next, Shelf};

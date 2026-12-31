@@ -11,7 +11,7 @@
 
 use crate::camera::Rig;
 use crate::pad::{Btn, Pad};
-use crate::{CamMode, Play, Stage, chart, chomp, menu};
+use crate::{CamMode, Play, Stage, chart, chomp, look, menu};
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
@@ -76,6 +76,7 @@ impl Finger {
             "E" => KeyE,
             "F" => KeyF,
             "H" => KeyH,
+            "I" => KeyI,
             "M" => KeyM,
             "N" => KeyN,
             "Q" => KeyQ,
@@ -244,6 +245,11 @@ pub fn hands(
         play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
     }
     chomp::look(play);
+    // The left shoulder changes the subject in Cinema Tango, and nothing else has a use for it.
+    let shoulder = if play.cam == CamMode::Cinema { Btn::B } else { Btn::Lb };
+    look::hands(play, mouse.pressed(MouseButton::Right) || keys.pressed(KeyI) || pad.down(shoulder), dt);
+    // Drawn in, the same hand turns the view as much less.
+    let turn = turn * play.look.closer();
     crate::hurry::ask(play, keys.pressed(KeyT) || pad.down(Btn::View), dt);
     let ahead = axis(keys.any_pressed([KeyW, ArrowUp]), keys.any_pressed([KeyS, ArrowDown]));
     let across = axis(keys.any_pressed([KeyD, ArrowRight]), keys.any_pressed([KeyA, ArrowLeft]));
@@ -265,7 +271,7 @@ pub fn hands(
             let stick = pad.walk();
             let way = Vec3::new(across + stick.x, 0.0, stick.y - ahead);
             let rise = axis(keys.any_pressed([Space, KeyE]) || pad.down(Btn::Rt), keys.any_pressed([KeyQ, ControlLeft]) || pad.down(Btn::Lt));
-            let hurry = keys.any_pressed([ShiftLeft, ShiftRight]) || pad.down(Btn::Lb) || pad.down(Btn::Rb);
+            let hurry = keys.any_pressed([ShiftLeft, ShiftRight]) || pad.down(Btn::Rb);
             let facing = Quat::from_rotation_y(-rig.free_yaw) * Quat::from_rotation_x(rig.free_pitch);
             let go = facing * way.clamp_length_max(1.0) + Vec3::Y * rise;
             rig.free_eye += go * FLIES * dt * if hurry { HURRY } else { 1.0 };

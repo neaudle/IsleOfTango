@@ -624,8 +624,9 @@ impl Game {
             self.done_picking(t);
         }
         self.berries.trips.retain(|t| t.basket != item);
-        self.hang_up(item);
         let to = kitchens[k].house;
+        self.taken_in(item, to, crate::pasts::Hand::Person(who));
+        self.hang_up(item);
         let Some(b) = self.berries.baskets.iter_mut().find(|b| b.item == item) else { return };
         // The basket stays where it ended up. Its pickers have one coming to them.
         let from = std::mem::replace(&mut b.house, to);

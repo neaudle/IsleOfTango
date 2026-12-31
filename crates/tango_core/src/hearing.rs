@@ -16,7 +16,7 @@ pub fn rolls(rover: &Rover) -> f32 {
 }
 
 /// Something solid, or the ground itself, between an eye or an ear and a rover.
-pub(crate) fn hidden(world: &World, eye: Vec3, at: Vec3) -> bool {
+pub fn hidden(world: &World, eye: Vec3, at: Vec3) -> bool {
     let steps = (eye.xz().distance(at.xz()) / 0.7).ceil() as usize;
     (1..steps).any(|k| {
         let p = eye.lerp(at, k as f32 / steps as f32);

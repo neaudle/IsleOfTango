@@ -22,6 +22,7 @@ use crate::cargo::{Item, ItemKind, WHEELS, rover_points};
 use crate::errand::{Errand, Errands};
 use crate::game::Game;
 use crate::island::clear_of_things;
+use crate::pasts::{Event, Hand};
 use crate::people::{Put, Resident};
 use crate::rover::{Rover, STEP};
 use crate::touch::outside;
@@ -325,6 +326,7 @@ impl Game {
                     self.items[i].ang = (p - at).cross(throw).clamp_length_max(6.0);
                     self.fences.wronged.push(i);
                     crate::people::news::broken(&mut self.people, &self.world, bay.house, at, self.clock);
+                    self.at_house(bay.house, Hand::Rover, Event::Broken);
                 }
                 // The borrow of the chassis is up. The next board can wait a step.
                 break;
@@ -383,6 +385,7 @@ impl Game {
             self.fences.rails[k].nails -= strain * self.weather.gust(self.clock, bay.put.at.xz());
             if self.fences.rails[k].nails <= 0.0 {
                 self.drop_rail(k, bay.out * 0.5 + (wind * 0.06).extend(0.0).xzy());
+                self.at_house(bay.house, Hand::Wind, Event::Broken);
             }
         }
     }
@@ -403,6 +406,8 @@ impl Game {
             (rail.board, rail.nails) = (Some(i), 1.0);
             self.world.set_up(bays[k].ob, true);
             self.fences.wronged.retain(|&w| w != i);
+            let by = self.fences.errands.all.iter().find(|e| e.item == i).map_or(Hand::Nobody, |e| Hand::Person(e.who));
+            self.at_house(bays[k].house, by, Event::Mended);
         }
     }
 

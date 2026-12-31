@@ -170,6 +170,9 @@ commands below are shown in individual code spans.
   `ENTER` and `ESC` are keys. `CLICK` is the left button, `LOOK300x-40` the mouse moving
   that many pixels a second. A `watch` shot stays up while driving.
   `keys T 8` lets nearly seven island hours go by, unless something wakes the driver first.
+- `look NAME` holds the look closer button on a resident, a house by its name, a tagged item, `rover` or `trailer`,
+  wherever the view points, so point it there first (`watch NAME`). `look off` lets go. `keys I 1` is the button itself, and
+  picks what is in the middle of the view. The `look` report has the words on the glass.
 - `cinema` enters Cinema Tango. `cinema NAME`,
   `cinema otters` and
   `cinema rover` follow a subject. Use `cinema next`, `cinema prev`, `cinema auto` or `cinema off`.

@@ -29,7 +29,8 @@ impl Addresses {
             .chain(addresses.piles.iter().copied())
             .chain(game.supper.homes())
             .chain(game.gifts.homes())
-            .chain(game.berries.homes());
+            .chain(game.berries.homes())
+            .chain(game.pasts.homes());
         for h in houses {
             let ob = game.world.obstacles.get(h).filter(|o| o.look == Look::House)
                 .ok_or("invalid house in island save")?;
@@ -67,6 +68,7 @@ impl Addresses {
         let old = self.kitchens.into_iter().map(house).collect::<Result<Vec<_>, _>>()?;
         game.supper.rehouse(&old, house)?;
         game.gifts.rehouse(house)?;
-        game.berries.rehouse(house)
+        game.berries.rehouse(house)?;
+        game.pasts.rehouse(house)
     }
 }

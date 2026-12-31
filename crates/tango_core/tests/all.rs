@@ -39,6 +39,7 @@ mod news;
 mod notice;
 mod pacing;
 mod parts;
+mod pasts;
 mod paving;
 mod people;
 mod plots;

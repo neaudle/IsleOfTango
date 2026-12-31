@@ -240,6 +240,7 @@ impl Game {
         self.supper.larders[k] += self.items[item].mass;
         self.supper.errands.all.retain(|e| e.item != item);
         self.people[who].hand_over();
+        self.taken_in(item, kitchens[k].house, crate::pasts::Hand::Person(who));
         self.gift_reached(item);
         self.eaten(item);
     }

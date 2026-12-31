@@ -14,6 +14,11 @@ Watching, in Cinema Tango:
   W                      automatic subject selection
   N                      switch between Cinema Tango and driving
 
+In any view:
+  Hold right click or I  look closer: how somebody or a house is and what has happened
+                         to them, or what a thing is for and the state it is in
+                         [hold LB, or B while watching]
+
 Driving, with a controller's buttons in brackets:
   W A S D or arrows      drive and steer [RT, LT, left stick]
   Space                  handbrake [A]

@@ -108,6 +108,10 @@ pub(crate) fn place(
             }
         }
     };
+    // The director has framed whoever it is already, and so has a test camera.
+    if play.shot.is_none() && play.cam != CamMode::Cinema {
+        fov *= play.look.closer();
+    }
     if focus.show(Spot::of(world, to.translation, look, fov), frame_dt) {
         *cam.0 = to;
         set_lens(&mut cam.1, fov, near);
