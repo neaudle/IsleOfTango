@@ -46,6 +46,8 @@ pub enum Deed {
     Flew,
     /// Saw it come down on anything else.
     Flopped,
+    /// Had their feet in hot water (see `simmer`).
+    Soaked,
 }
 
 impl Deed {
@@ -182,6 +184,7 @@ fn of(p: &Resident) -> Option<Deed> {
         Doing::Cheering(_) if p.game.is_some() => Some(Deed::Celebrated),
         Doing::Setting(_) => Some(Deed::Brought),
         Doing::Righting(_) | Doing::Pushing(_) => Some(Deed::Rescued),
+        Doing::At(Act::Soak) if p.crouch > 0.9 => Some(Deed::Soaked),
         Doing::Hooked => match p.rod?.stage {
             Stage::Landing => Some(Deed::Caught),
             Stage::Lost => Some(Deed::Lost),

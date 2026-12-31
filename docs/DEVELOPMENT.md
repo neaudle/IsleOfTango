@@ -412,9 +412,18 @@ before editing generated registrations.
   look it up with `island::tagged`.
 - [`works.rs`](../crates/tango_core/src/works.rs) is what can be put right with something brought to it: a
   list of places and the kind of thing that goes in them. What is up is the item that was brought
-  (`carried`, at its place), so there is no other state to keep. The bridge at the Gut is the only one: a board
-  let go of on the deck slides along into the nearest gap (`SLIDES_IN`), and `tango_game/src/chomp.rs` has
-  Chompy put it down as near to one as he can reach.  Another work goes in `works::all`. Loose boards are in `island/stock/planks.rs`.
+  (`carried`, at its place), so there is no other state to keep. There are two, the bridge at the Gut and the flume at
+  the Simmer: a board let go of over either slides into the nearest gap, as far as that work's `Slides` allow, and
+  `tango_game/src/chomp.rs` has Chompy put it down as near to one as he can reach. Another work goes in `works::all`,
+  after the bridge, which has to stay first. Loose boards are in `island/stock/planks.rs`.
+- [`simmer.rs`](../crates/tango_core/src/simmer.rs) is the hot water above Loft Row. `island/simmer.rs` has the place: a
+  spring, a wooden flume with four boards out of its floor (`GONE`) and a stone foot bath. The water runs as far as the
+  first hole (`run`) and the bath fills once it gets there (`fill`). Take a board out and it runs dry again. Grown-ups who
+  see the steam or are told of it (`Deed::Soaked`) go when their legs are tired or they have never been, and sooner of an
+  evening if somebody is in already. They sit with `people/soak.rs`, which lends them the body of somebody thrown.
+  `simmer_view.rs` draws it, and its steam is with the rest in `river.rs`. It is something patched up by the road, not the
+  proper bathhouse, which would be a place of its own. Check with `cargo test -p tango_core simmer::`.
+  Still to do: the sound of running water, and children, who do not go.
 - [`siding.rs`](../crates/tango_core/src/siding.rs) has the boards on the houses. `Siding::bays` is worked out from
   the houses: every place a board can come off, clear of the door, the landing and the windows. Stone and sheet walls have none.
   A rover, trailer or dray that hits one hard enough (`HOLDS`), or a wind over `BLOWS`, has a board off with
@@ -429,7 +438,7 @@ before editing generated registrations.
 - There was an evening fire by the depot: a timer filled its seven seats with whoever lived nearest from
   half past four until bedtime, two more were sent for its wood, and a roof could be built over them. It was taken out.
   Still to do: a few grown-ups are out with rods until about eleven (`supper.rs`), but they seldom stand
-  near enough to talk, and nobody else is out, so little news gets about. Do not bring back seats to fill. What gets somebody out of an evening
+  near enough to talk. Once the Simmer is mended a few sit there of an evening and news gets about; until then hardly any does. Do not bring back seats to fill. What gets somebody out of an evening
   should be something they want, from somebody or something that is there, and different for each of them.
   Nobody sits on the benches at the viewpoints either; the pose went with the fire.
 - Cargo and trailers that go in the sea stay in it, and the tide brings nothing in. Only a fish swims off (`lose_the_sunk` in `fishing.rs`).

@@ -287,7 +287,9 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Tr
         let easy = Vec3::new(0.0, 0.125, 0.08).normalize();
         let shank = (along + Vec3::Y * 0.55).normalize_or(Vec3::Y).lerp(easy, stood).normalize_or(easy);
         let toe = feet[n] + Vec3::Y * 0.012 * h * (1.0 - stood);
-        let bend = (front + Vec3::Y * (1.3 * (1.0 - stood)) + hips * Vec3::X * sf * 0.3).normalize_or(Vec3::Y);
+        // Sat on a stone with their feet in the water, they keep their knees together.
+        let apart = if p.act() == Some(Act::Soak) { -0.12 } else { 0.3 };
+        let bend = (front + Vec3::Y * (1.3 * (1.0 - stood)) + hips * Vec3::X * sf * apart).normalize_or(Vec3::Y);
         let (knee, hock) = reach(hip, toe + shank * META * h, THIGH * h, SHIN * h, bend);
         leg(&rest, s, [hip, knee, hock, hock - shank * META * h], Quat::from_rotation_arc(easy, shank), out);
     }
@@ -305,6 +307,10 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Tr
         let away = if p.lift().is_some() {
             let sway = (t * 1.7 - f * 2.4).sin() * 0.12;
             hips * Vec3::new(1.0, 0.75 - 1.5 * f + sway * f, 0.55 - 0.9 * f + sway)
+        } else if p.act() == Some(Act::Soak) {
+            // Out over the back of the stones, and down behind them to the ground.
+            let sway = (t * 1.1 - f * 2.2).sin() * 0.16 * f;
+            hips * Vec3::new(sway, 0.12 - 2.6 * f * f, 1.0 - 0.45 * f)
         } else if let Some(berth) = p.berth() {
             // On the bench it goes along the seat and hangs off the end. On the
             // bed it lies curled on the boards behind them.
@@ -512,9 +518,9 @@ fn picking(p: &Resident, t: f32) -> (f32, Picked) {
 /// Where every bone is, in the figure's own space: feet at the origin,
 /// facing -z.
 fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &mut Momentum, dt: f32, out: &mut Vec<(Bone, Transform)>) {
-    if let Some(body) = &p.body {
+    if let Some(body) = p.body.or_else(|| p.sat(t)) {
         gait.let_go();
-        return thrown(p, body, t, head, out);
+        return thrown(p, &body, t, head, out);
     }
     let b = &p.build;
     let (h, k) = (b.height, b.bulk);
@@ -881,7 +887,7 @@ pub fn sync(
         let rest = Vec2::new(0.0, -0.45 * now.crouch);
         let want = match p.gaze {
             // From however their neck has ended up.
-            Some(at) if let Some(body) = &p.body => {
+            Some(at) if let Some(body) = &p.body.or_else(|| p.sat(0.0)) => {
                 let d = head_frame(p, body).inverse() * (to_local * (at - body.head()));
                 Vec2::new(d.x.atan2(-d.z).clamp(-1.1, 1.1), d.y.atan2(d.xz().length()).clamp(-0.8, 0.5))
             }
@@ -889,8 +895,11 @@ pub fn sync(
                 let d = to_local * (at - (now.pos + Vec3::Y * p.build.height * (0.92 - 0.2 * now.crouch)));
                 Vec2::new(d.x.atan2(-d.z).clamp(-1.3, 1.3), d.y.atan2(d.xz().length()).clamp(-1.0, 0.5))
             }
+            // With hot water up to the ankles the chin comes up, and stays there.
+            None if p.act() == Some(Act::Soak) => Vec2::new(0.0, 0.16),
             None => rest,
         };
+
         let ease = if frozen { 1.0 } else { 1.0 - (-9.0 * dt).exp() };
         puppet.want = want;
         puppet.head = puppet.head.lerp(want, ease);
@@ -916,8 +925,9 @@ pub fn sync(
         gait.wind = Vec3::new(blows.x, 0.0, blows.y);
         pose(p, puppet.clock,puppet.head, carried, gait, lived, &mut scratch);
         settle_ends(p, gait, Quat::from_rotation_y(-now.heading), lived, &mut scratch);
-        if puppet.loose != p.body.is_some() {
-            puppet.loose = p.body.is_some();
+        let loose = p.body.is_some() || p.sat(0.0).is_some();
+        if puppet.loose != loose {
+            puppet.loose = loose;
             puppet.left = 1.0;
         }
         // Knocked, it is quick. Getting up, there is no hurry.

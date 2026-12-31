@@ -33,6 +33,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("people", people),
     ("supper", supper),
     ("berries", berries),
+    ("simmer", simmer),
     ("slates", slates),
     ("sky", sky),
     ("cinema", cinema),
@@ -281,6 +282,18 @@ fn sky(play: &Play) -> Value {
         "cover": game.sky.cover, "rain": game.sky.rain, "fog": game.sky.fog, "wet": game.sky.wet,
         "wind_ms": game.sky.wind.length(), "visibility_m": game.sky.visibility(), "word": game.sky.word(),
         "forced": game.weather.forced.is_some(),
+    })
+}
+
+/// How far the hot water gets, who is in it or on the way, and who knows of it.
+fn simmer(play: &Play) -> Value {
+    let (game, s) = (&play.game, &play.game.simmer);
+    let name = |i: usize| game.people[i].name;
+    json!({
+        "run": s.run, "fill": s.fill, "holes": s.flume.map(|f| f.holes()),
+        "bathers": s.bathers.iter().map(|b| json!({"name": name(b.who), "seat": b.seat, "in": b.since.is_some(), "weary": s.weary.get(b.who)})).collect::<Vec<_>>(),
+        "knows": s.knows.iter().map(|&i| name(i)).collect::<Vec<_>>(),
+        "been": s.been.iter().map(|&i| name(i)).collect::<Vec<_>>(),
     })
 }
 

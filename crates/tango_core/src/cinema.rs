@@ -90,6 +90,8 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Chalk => 0.7,
                 Act::Stick => 0.9,
                 Act::Pick => 0.72,
+                // Steam against a low sun, and then by lamplight.
+                Act::Soak => 0.56 + 0.18 * (1.0 - (sun_height(game.minute_of_day()) - 0.02).abs() / 0.3).clamp(0.0, 1.0),
                 // Waiting is best watched as the sun goes down.
                 Act::Fish => {
                     let low = 1.0 - (sun_height(game.minute_of_day()) - 0.05).abs() / 0.25;
@@ -229,6 +231,8 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             Doing::Riding => h * if p.berth().is_some() { 1.8 } else { 1.35 },
             // The whole of the rod.
             Doing::At(Act::Fish) | Doing::Hooked => h * 1.6,
+            // Whoever is next to them, and what they have their feet in.
+            Doing::At(Act::Soak) => h * 1.5,
             _ => h,
         },
         with,

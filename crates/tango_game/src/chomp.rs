@@ -260,6 +260,42 @@ mod tests {
     }
 
     #[test]
+    fn boards_are_laid_in_the_flume_from_either_side_of_it() {
+        let world = Arc::new(World::new(42));
+        for (side, off, askew) in [(1.0, 0.75, 0.0), (-1.0, 0.75, 0.0), (1.0, 0.95, 0.35), (-1.0, 0.95, -0.35)] {
+            let mut game = Game::in_world(world.clone(), Vec2::new(2717.0, 2302.0), 0.0);
+            wait(&mut game, 0.3, 0.0);
+            let work = game.works.iter().position(|w| w.what == tango_core::works::What::Flume).unwrap();
+            let places = game.works[work].places.clone();
+            let boards: Vec<usize> = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Plank && !game.items[i].carried).take(places.len()).collect();
+            let across = (places[0].lie * Vec3::X).with_y(0.0).normalize() * side;
+            // Any order will do.
+            for (&k, &i) in [2, 0, 3, 1].iter().zip(&boards) {
+                let put = places[k];
+                let nose = Quat::from_rotation_y(askew) * -across;
+                game.place_rover((put.at + across * off).xz(), tango_core::people::heading_to(nose.xz()));
+                wait(&mut game, 0.6, 0.0);
+                let at = tango_core::cargo::on_rack(&game.rover, game.items[i].half);
+                game.items[i].stand(at, game.rover.rot * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
+                wait(&mut game, 0.4, 0.0);
+                game.arm.chompy.start(Task::Fetch(i));
+                wait(&mut game, 2.5, 0.0);
+                assert_eq!(game.arm.chompy.task, Task::Carry, "hole {k} from {side} {off}");
+                let ahead = game.rover.forward().with_y(0.0).normalize();
+                let view = (game.rover.pos + Vec3::Y - ahead * 2.4, (ahead - Vec3::Y * 0.19).normalize());
+                let spot = place(&game, view).unwrap_or_else(|| panic!("nowhere to put it, hole {k} from {side} {off}"));
+                game.arm.chompy.start(Task::Lay(spot));
+                wait(&mut game, 4.0, 0.0);
+
+                assert_eq!(game.works[work].board(k, &game.items), Some(i), "hole {k} from {side} {off}, put at {spot}: it is at {}, not {}", game.items[i].pos, put.at);
+                assert!(!game.rover.tipped() &&game.items[i].brought);
+            }
+            wait(&mut game, 12.0, 0.0);
+            assert!(game.simmer.fill > 0.0);
+        }
+    }
+
+    #[test]
     fn chompy_loads_the_trailer_it_is_driven_up_to_and_empties_it_again() {
         use tango_core::trailer::Trailer;
         let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2600.0, 2404.0), 1.57);

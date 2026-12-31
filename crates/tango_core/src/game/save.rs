@@ -82,6 +82,7 @@ fn frame(g: &Game) -> Game<Terrain> {
         supper: g.supper.clone(),
         berries: g.berries.clone(),
         slates: g.slates.clone(),
+        simmer: g.simmer.clone(),
         pasts: g.pasts.clone(),
         weather: g.weather,
         sky: g.sky,
@@ -136,6 +137,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
     let (addresses, In(mut game)) = ron::from_str::<(Addresses, In)>(body).map_err(|e| e.to_string())?;
     let world = &game.world;
     game.works = crate::works::all(world);
+    game.simmer.flume = island::simmer::Flume::of(world);
 
     // These names and tags are references to authored content. Reattach
     // them from the island, then check that every identity still matches.

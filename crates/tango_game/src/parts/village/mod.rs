@@ -60,7 +60,7 @@ pub struct Kit {
 
 /// A light that burns from dusk to dawn, and how bright.
 #[derive(Component)]
-pub struct NightLight(f32);
+pub struct NightLight(pub(crate) f32);
 
 /// Cloth that the wind keeps moving.
 #[derive(Component)]
@@ -100,7 +100,7 @@ impl Kit {
             .clone()
     }
 
-    fn lens(&mut self, materials: &mut Assets<StandardMaterial>) -> Handle<StandardMaterial> {
+    pub(crate) fn lens(&mut self, materials: &mut Assets<StandardMaterial>) -> Handle<StandardMaterial> {
         self.lens.get_or_insert_with(|| materials.add(StandardMaterial { base_color: srgb(0x6a6250), ..default() })).clone()
     }
 }

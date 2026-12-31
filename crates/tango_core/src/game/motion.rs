@@ -65,6 +65,9 @@ impl Game {
             (Some(held), Some(t)) => t.boxes_in(&self.items[held.item]),
             _ => 0.0,
         };
+        if self.near_enough() {
+            self.claw_open();
+        }
         match chompy::step(&mut self.arm, &self.world, &self.rover, &self.items, STEP) {
             chompy::Does::Close => {
                 let after = self.arm.chompy.task;

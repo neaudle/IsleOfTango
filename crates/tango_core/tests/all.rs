@@ -49,6 +49,8 @@ mod river;
 mod room;
 mod save;
 mod siding;
+mod simmer;
+
 mod supper;
 mod tides;
 mod tracks;

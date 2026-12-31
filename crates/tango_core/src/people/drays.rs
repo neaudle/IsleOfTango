@@ -250,20 +250,26 @@ fn go_over(p: &mut Resident, dray: usize, seat: usize, to: Vec2, off: usize, bou
 /// Back to what they were doing, on their own feet. With nobody to drive it,
 /// it goes nowhere.
 fn walk_on(p: &mut Resident, drays: &mut [Dray], clock: f64) {
-    p.walks_until = clock + LATER;
     p.body = None;
-    p.path.clear();
-    p.target = None;
-    p.stuck = 0.0;
-    let Some(b) = p.berth.take() else { return };
-    if let Some(d) = drays.get_mut(b.dray).filter(|_| b.drives()) {
-        d.trip = None;
-    }
+    let Some(b) = let_go(p, drays, clock) else { return };
     if p.chase.is_some() {
         chase::resume(p);
     } else {
         p.doing = if p.carrying.is_some() { b.was } else { Doing::Walking };
     }
+}
+
+/// Their place on it is free, and with no driver it is going nowhere.
+pub(super) fn let_go(p: &mut Resident, drays: &mut [Dray], clock: f64) -> Option<Berth> {
+    p.walks_until = clock + LATER;
+    p.path.clear();
+    p.target = None;
+    p.stuck = 0.0;
+    let b = p.berth.take()?;
+    if let Some(d) = drays.get_mut(b.dray).filter(|_| b.drives()) {
+        d.trip = None;
+    }
+    Some(b)
 }
 
 /// One step of getting on, sitting there or getting off.

@@ -137,6 +137,9 @@ fn walled_off(world: &World, a: &Resident, b: &Resident) -> bool {
 
 /// Where somebody's eyes are, near enough.
 pub(super) fn face(p: &Resident) -> Vec3 {
+    if let Some(body) = p.sat(0.0) {
+        return body.head();
+    }
     p.pos + Vec3::Y * p.build.height * (0.92 - 0.3 * p.crouch)
 }
 

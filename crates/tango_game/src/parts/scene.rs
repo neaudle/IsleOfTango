@@ -30,7 +30,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(Update, light.after(crate::sky::sync).in_set(Stage::Surroundings));
 }
 
-fn setup(
+pub(crate) fn setup(
     mut commands: Commands,
     world: Res<crate::Island>,
     play: Res<crate::Play>,
@@ -90,6 +90,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         Look::Woodpile => {} // hearth_view
         Look::Lighthouse | Look::Withy => {} // lighthouse
         Look::Span | Look::Trestle => {} // nab_view
+        Look::Kerb | Look::Flume => {} // simmer_view
     }
 }
 

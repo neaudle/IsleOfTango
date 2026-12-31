@@ -6,8 +6,8 @@
 //! of places and the kind of thing that goes in them. What is put there is the
 //! very same item from then on, so there is nothing else to remember about it.
 //!
-//! The one there is is the bridge at the Gut (`island/nab.rs`). Let go of on the
-//! deck near a free place, a board slides along into it.
+//! There is the bridge at the Gut (`island/nab.rs`) and the flume to the Simmer
+//! (`island/simmer.rs`). Let go of near a free place, a board slides into it.
 //!
 //! For another one add it to `all`.
 
@@ -20,15 +20,39 @@ use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
 /// How far off a work can be and still be what something was brought for, m.
 const NEARBY: f32 = 30.0;
-/// How far off its place a loose one still slides home from: along the deck,
-/// upwards and across, m, and how fast it goes, m/s and share of a turn.
-const SLIDES_IN: Vec3 = Vec3::new(1.9, 0.55, 0.6);
+/// How fast a loose one slides home, m/s and share of a turn.
 const SLIDES: f32 = 2.4;
+/// How long Chompy tries to get one right into its place, s.
+const TRIES: f32 = 1.6;
 /// How often the island looks to what there is to do, s.
 pub(crate) const BEAT: f32 = 0.1;
 
+/// What a work is part of.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+
+pub enum What {
+    Bridge,
+    Flume,
+}
+
+/// How far off its place a loose one still slides home from.
+#[derive(Clone, Copy)]
+struct Slides {
+    /// To the side of it, upwards and along it, and how far below it, m.
+    off: Vec3,
+    low: f32,
+    /// How nearly it has to lie the right way round, and level, as cosines.
+    square: f32,
+    flat: f32,
+    /// This near its place, with the rover stood still, it is meant for it even
+    /// if there is some of the rover under it as well, m.
+    meant: f32,
+}
+
 pub struct Work {
+    pub what: What,
     pub centre: Vec2,
+    slides: Slides,
     /// What goes in its places.
     pub wants: ItemKind,
     pub places: Vec<Put>,
@@ -36,9 +60,20 @@ pub struct Work {
 
 /// Everything there is to put right on this island.
 pub fn all(world: &World) -> Vec<Work> {
-    let gap = crate::island::nab::gap(world);
-    let bridge = gap.get(gap.len() / 2).map(|middle| Work { centre: middle.at.xz(), wants: ItemKind::Plank, places: gap.clone() });
-    bridge.into_iter().collect()
+    let made = |what, slides, places: Vec<Put>| {
+        let centre = places.get(places.len() / 2)?.at.xz();
+        Some(Work { what, centre, slides, wants: ItemKind::Plank, places })
+    };
+    [
+        // Along the deck, which is no distance for a board across the bearers.
+        made(What::Bridge, Slides { off: Vec3::new(1.9, 0.55, 0.6), low: 0.2, square: 0.8, flat: 0.8, meant: 0.0 }, crate::island::nab::gap(world)),
+        // It drops between the sides whichever way it is held over them, and one
+        // that went half through is still in there. On the ground it is not.
+        made(What::Flume, Slides { off: Vec3::new(0.7, 0.5, 0.9), low: 0.42, square: 0.0, flat: 0.3, meant: 0.35 }, crate::island::simmer::gaps(world)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 impl Work {
@@ -64,31 +99,56 @@ impl Game {
             .min_by(|a, b| a.at.distance(near).total_cmp(&b.at.distance(near)))
     }
 
+    /// The same, with how far off it a loose one slides home from.
+    fn open_place(&self, kind: ItemKind, near: Vec3) -> Option<(Put, Slides)> {
+        let put = self.free_place(kind, near)?;
+        let work = self.works.iter().find(|w| w.places.contains(&put))?;
+        Some((put, work.slides))
+    }
+
     /// The free place that something in the claw is most likely for.
     pub fn place_near(&self, kind: ItemKind) -> Option<Put> {
         self.free_place(kind, self.rover.pos + self.rover.rot * self.arm.spec.base)
     }
 
+    /// Where this would slide to if nothing had hold of it.
+    fn slides_to(&self, i: usize) -> Option<Put> {
+        let it = &self.items[i];
+        if it.kind != ItemKind::Plank || it.carried || it.vel.length() > 2.5 {
+            return None;
+        }
+        // Too far off any place at all, before asking which of them are free.
+        if !self.works.iter().any(|w| w.wants == it.kind && w.places.iter().any(|p| p.at.distance_squared(it.pos) < w.slides.off.length_squared())) {
+            return None;
+        }
+        let (put, slides) = self.open_place(it.kind, it.pos)?;
+        // One on the rover is only passing.
+        let stopped = self.rover.vel.length() < 0.3 && it.pos.xz().distance(put.stand) < slides.meant;
+        if !stopped && self.aboard(i) {
+            return None;
+        }
+        // Either end first, and either way up.
+        let (long, flat) = ((it.rot * Vec3::Z).dot(put.lie * Vec3::Z).abs(), (it.rot * Vec3::Y).y.abs());
+        let off = put.lie.inverse() * (it.pos - put.at);
+        (off.abs().cmplt(slides.off).all() && off.y >= -slides.low && long >= slides.square && flat >= slides.flat).then_some(put)
+    }
+
+    /// Chompy has got a board as near to its place as it is going to, and it will
+    /// go the rest of the way by itself.
+    pub(crate) fn near_enough(&self) -> bool {
+        let trying = matches!(self.arm.chompy.task, crate::chompy::Task::Lay(_)) && self.arm.chompy.since > TRIES;
+        trying && self.arm.held.is_some_and(|h| self.slides_to(h.item).is_some())
+    }
+
     /// A board let go of over the bearers slides along them into the next free
-    /// place. One on the rover is only passing.
+    /// place.
     fn settle_boards(&mut self) {
         for i in 0..self.items.len() {
-            let it = &self.items[i];
-            if it.kind != ItemKind::Plank || it.carried || it.vel.length() > 2.5 || self.aboard(i) {
+            if self.arm.held.is_some_and(|h| h.item == i) {
                 continue;
             }
-            // Too far off any place at all, before asking which of them are free.
-            if !self.works.iter().any(|w| w.wants == it.kind && w.places.iter().any(|p| p.at.distance_squared(it.pos) < SLIDES_IN.length_squared())) {
-                continue;
-            }
-            let Some(put) = self.free_place(it.kind, it.pos) else { continue };
-            // Either end first, and either way up.
-            let (long, flat) = ((it.rot * Vec3::Z).dot(put.lie * Vec3::Z).abs(), (it.rot * Vec3::Y).y.abs());
-            let off = put.lie.inverse() * (it.pos - put.at);
-            if !(off.abs().cmplt(SLIDES_IN).all() && off.y >= -0.2 && long >= 0.8 && flat >= 0.8) {
-                continue;
-            }
-            let (pos, rot) = (it.pos, it.rot);
+            let Some(put) = self.slides_to(i) else { continue };
+            let (pos, rot) = (self.items[i].pos, self.items[i].rot);
             let left = pos.distance(put.at);
             // Not through the rover.
             let along = (self.rover.pos - pos).dot((put.at - pos) / left.max(0.01));
@@ -97,6 +157,7 @@ impl Game {
             }
             let step = SLIDES * STEP;
             if left <= step {
+                self.items[i].brought |= self.items[i].favour > 0.0;
                 self.good_turn(i);
                 self.items[i].stand(put.at, put.lie);
                 self.items[i].carried = true;
@@ -116,7 +177,7 @@ impl Game {
 
     /// Tell the ground which planks of the bridge there are.
     pub(crate) fn see_what_is_laid(&self) {
-        let Some(bridge) = self.works.iter().find(|w| w.wants == ItemKind::Plank) else { return };
+        let Some(bridge) = self.works.iter().find(|w| w.what == What::Bridge) else { return };
         let places = (0..bridge.places.len()).filter(|&k| bridge.board(k, &self.items).is_some());
         self.world.set_laid(places.fold(0, |all, k| all | 1 << k));
     }
@@ -147,6 +208,7 @@ impl Game {
         self.step_supper(minute, BEAT);
         self.step_berries(minute, BEAT);
         self.step_slates(minute, BEAT);
+        self.step_simmer(minute, BEAT);
         self.step_pasts();
     }
 }

@@ -215,6 +215,10 @@ commands below are shown in individual code spans.
   that much in it (3.6 is heaped). It refuses anybody who has something else on. Park within 12 m before it is full and they put it on the rack.
   `berries here KG` puts a basket on the rack. After that, `keys W 1.8 W D 0.7` leaves a trail of them, and `at` somebody's gate has it taken in
   if the basket is put on again there. The `berries` report lists the trips, the baskets, the nearest thicket and how much has been spilt.
+- `simmer [BOARDS]` lays that many boards in the flume at the Simmer, all of them unless told, and fills the bath if it is whole.
+  `soak NAME` puts somebody beside it on their way in. `at 2714 2303.5 60`, `simmer`, `soak Hollis`, `watch Hollis` shows
+  somebody getting in. The `simmer` report has who is there, who has been and who has heard of it. Two `keys T 5` in a row
+  get to the evening; one long hold can run past the time a tool allows.
 - `outside NAME` parks the rover in front of the house somebody lives in. `fish here 2` after it is a delivery.
 - `short NAME` leaves that house with nothing to eat and has it chalked up by the door, and `load TAG`
   puts a loose thing on the rack. `short Orla`, `outside Orla`, `fish here 3` and half a minute's wait is a
