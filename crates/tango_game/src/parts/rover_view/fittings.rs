@@ -21,7 +21,6 @@ const OILSKIN: u32 = 0xffb400;
 const SEAM: u32 = 0xf2a000;
 const DUCK: u32 = 0xffcf1a;
 const BEAK: u32 = 0xf07a1c;
-/// The long springs, so that they show from across a yard.
 const FLAME: u32 = 0xe2502a;
 /// What is under the paint on everything else.
 const PRIMER: u32 = 0xa4513a;
@@ -65,11 +64,6 @@ pub(super) fn wheel(kind: ItemKind, r: f32, half: f32, side: f32) -> Casting {
     c.boss(cap, out(half + 3.0), Vec3::X, r * 0.17, 16.0);
     c.boss(IRON, out(-half + 4.0), Vec3::X, r * 0.5, 14.0);
     c
-}
-
-/// Paint on the coils of the springs that are on it.
-pub(super) fn coils(kinds: &[ItemKind]) -> u32 {
-    if kinds.contains(&ItemKind::LongSprings) { FLAME } else { AMBER }
 }
 
 /// A motor, its shaft along Z.
@@ -431,21 +425,6 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
             c.set(drum(150.0), Quat::IDENTITY, Vec3::Z * 30.0);
             c.set(key(), Quat::from_rotation_z(0.5), Vec3::Z * 98.0);
             c.case(IRON, [0.0, -DRUM + 2.0, -60.0], [110.0, 12.0, 60.0], 3.0);
-        }
-        ItemKind::StockSprings | ItemKind::LongSprings => {
-            let paint = coils(&[kind]);
-            for z in [-1.0, 1.0] {
-                c.case(OAK, [0.0, -half.y + 14.0, z * (half.z - 12.0)], [half.x * 2.0, 28.0, 24.0], 3.0);
-            }
-            for k in 0..4 {
-                let x = (k as f32 - 1.5) * half.x * 0.5;
-                c.boss(STEEL, [x, 4.0, 0.0], Vec3::Z, 6.0, half.z * 2.0 - 8.0);
-                let turns = (half.z / 11.0) as i32;
-                for t in 0..turns {
-                    let z = (t as f32 + 0.5) / turns as f32 * 2.0 - 1.0;
-                    c.boss(paint, [x, 4.0, z * (half.z - 24.0)], Vec3::new(0.0, 0.25, 1.0).normalize(), 19.0, 8.0);
-                }
-            }
         }
         ItemKind::Float => c = float(half.z),
         ItemKind::LadderFrame => c = unlinked(),

@@ -8,7 +8,7 @@
 //! runabout and whatever is on it. What comes off is a loose thing again, in
 //! Chompy's mouth, so nothing is ever used up and anything can be put back.
 //!
-//! Tyres, motor and springs are swapped for others. A float or a pulsejet is
+//! Tyres and motor are swapped for others. A float or a pulsejet is
 //! bolted on, in any of the places in `BOLTS`, and does there what it would
 //! anywhere: lifts its corner out of the water, or pushes from where it is. What a
 //! rover with one on the left and nothing on the right does is nobody's rule.
@@ -32,7 +32,6 @@ use std::f32::consts::FRAC_PI_2;
 pub enum Slot {
     Tyres,
     Motor,
-    Springs,
     /// Along the flanks, outside the wheels.
     Left,
     Right,
@@ -65,7 +64,6 @@ impl Slot {
         match self {
             Slot::Tyres => "tyres",
             Slot::Motor => "motor",
-            Slot::Springs => "springs",
             Slot::Left => "left",
             Slot::Right => "right",
             Slot::Tail => "tail",
@@ -81,7 +79,6 @@ impl ItemKind {
         match self {
             ItemKind::RoadTyres | ItemKind::BushTyres => &[Slot::Tyres],
             ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => &[Slot::Motor],
-            ItemKind::StockSprings | ItemKind::LongSprings => &[Slot::Springs],
             ItemKind::Float | ItemKind::PulseJet => &BOLTS,
             ItemKind::LadderFrame => &[Slot::Frame],
             ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => &[Slot::Hat],
@@ -140,16 +137,6 @@ impl ItemKind {
                 spec.front_share = 0.4;
                 spec.mass += 2.0;
                 spec.balance.z += 0.01;
-            }
-            // Clears what would have caught the belly, and leans on a bend.
-            ItemKind::LongSprings => {
-                spec.strut += 0.055;
-                spec.travel += 0.055;
-                spec.spring *= 0.85;
-                spec.bump *= 0.95;
-                spec.rebound *= 0.95;
-                spec.sway_bar *= 0.75;
-                spec.mass += 0.8;
             }
             // On land it is one more thing to drag about.
             ItemKind::Float => {

@@ -76,7 +76,7 @@ Wheels going backwards wind it and the pedal lets it go, through a clutch that s
 it went into wheelspin and it was slower than the stock motor. The key (`fittings::turned`) is the only gauge. Going backwards
 in the air or in water winds nothing, it always comes off slack, and nobody has anything to say about it.
 Check with `cargo test -p tango_core clockwork::`, and after changing the numbers run the `windup` example.
-Tyres, motor and springs each have one place and swap. Other parts are single pieces that bolt on at the
+Tyres and motor each have one place and swap. Other parts are single pieces that bolt on at the
 left, the right or the tail (`BOLTS`), and what a piece does comes from where it is, not from a number for having it.
 `place` in `rover/parts.rs` says where that is, for the physics, the drawing and the ghost of the piece alike.
 Its weight moves the balance point and it knocks against hard ground. To add one, write its kind, let `bolts_on` accept it and give it
@@ -425,10 +425,7 @@ before editing generated registrations.
   other, and `put_by` is what nobody may take yet because the trailer has never been out.
   Check with `cargo test -p tango_core trailer::`, and after any change to its weight, wheels or
   coupling read the table from the `tow` example.
-  Chompy lifting springs off the bed now and then snags them and lets go (1 start in 24 at
-  `chompy_loads_the_trailer_it_is_driven_up_to_and_empties_it_again`, which has nobody else about so that it is steady),
-  only the
-  rover pulls it, and the map does not show where it was left.
+  Only the rover pulls it, and the map does not show where it was left.
 - [`lamps.rs`](../crates/tango_core/src/lamps.rs) says which street lamps burn: all of them,
   whenever it is dark. `NightLight` in `village/mod.rs` draws them. `lamps::near` is used for football. Check with `cargo test -p tango_core lamps::`.
   There were power cells here, to be found by wrecks and put in lamps or spent on a surge. They went
@@ -575,8 +572,8 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   half width and a depth. Speed comes from the fall, and `World::current`
   pushes rovers, cargo and balls alike. `River::settle` brings the hills to
   it, once before the roads are laid and once after. Rain on the mountain
-  raises it (`spate`); `World::water_level` gives the depth at a ford. The lower ford stops a low rover after rain. The upper
-  one, over the falls, takes bush tyres and long springs together. `cargo test -p tango_core river::` drives them all. `parts/river.rs` and `river.wgsl` draw it.
+  raises it (`spate`); `World::water_level` gives the depth at a ford. The lower ford stops a low rover after rain.
+  `cargo test -p tango_core river::` checks the crossings. `parts/river.rs` and `river.wgsl` draw it.
 - What grows where comes from `World::habitat` in `world/cover.rs`: water
   running downhill, shelter from the west wind, height and slope. `island/growth.rs` sets out stones, trees and low
   plants from it, and `world/tint.rs` colors the ground.

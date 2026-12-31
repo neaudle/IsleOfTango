@@ -185,12 +185,11 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Vec3> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tango_core::cargo::ItemKind;
 
     #[test]
     fn diagonal_boxes_can_clear_each_other() {
         let rot = Quat::from_rotation_y(std::f32::consts::FRAC_PI_4);
-        let half = ItemKind::StockSprings.build().0;
+        let half = Vec3::new(0.09, 0.045, 0.11);
         let across = (rot * Vec3::X).xz();
         assert!(!overlap(across * 0.19, rot, half, rot, half));
         assert!(overlap(across * 0.17, rot, half, rot, half));

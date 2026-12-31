@@ -457,10 +457,10 @@ mod tests {
         use tango_core::cargo::{Item, ItemKind};
         use tango_core::rover::Controls;
         let mut play = Play::fresh(42);
-        let i = play.game.item_of(ItemKind::LongSprings).unwrap();
+        let i = play.game.item_of(ItemKind::RallyMotor).unwrap();
         let r = &play.game.rover;
         let by = r.pos + r.forward() * 0.85 + r.rot * Vec3::X * 0.35;
-        let laid = Item::on_ground(ItemKind::LongSprings, &play.game.world, by.x, by.z, 0.0);
+        let laid = Item::on_ground(ItemKind::RallyMotor, &play.game.world, by.x, by.z, 0.0);
         play.game.items[i].stand(laid.pos, laid.rot);
         let aim = |play: &mut Play| {
             let eye = play.game.rover.pos + Vec3::Y - play.game.rover.forward();

@@ -55,9 +55,9 @@ fn a_cruising_rover_is_drawn_covering_even_ground_at_any_frame_rate() {
 #[test]
 fn cargo_on_the_rack_is_drawn_riding_with_the_rover() {
     let mut game = bench();
-    let (half, _) = ItemKind::StockSprings.build();
+    let (half, _) = ItemKind::StockMotor.build();
     let pos = cargo::rack_centre(&game.rover) + game.rover.up() * (half.y + 0.01);
-    game.items.push(Item::at(ItemKind::StockSprings, pos, game.rover.rot));
+    game.items.push(Item::at(ItemKind::StockMotor, pos, game.rover.rot));
     let parcel = game.items.len() - 1;
     for _ in 0..360 {
         game.tick(&GO, 1.0 / 60.0);

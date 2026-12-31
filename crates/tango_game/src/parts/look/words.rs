@@ -329,8 +329,6 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::RallyMotor => "Pulls like mad, and mostly at the back.",
         ItemKind::Clockwork => "Rolling backwards winds it up. The pedal lets it go.",
         ItemKind::StockMotor => "Mild, and easy to live with.",
-        ItemKind::LongSprings => "Clear what would catch the belly, and lean on bends.",
-        ItemKind::StockSprings => "Low and steady.",
         ItemKind::Float => "Holds up whichever end or side it is bolted to.",
         ItemKind::LadderFrame => "Links on behind. More bed, two more wheels, and wide on bends.",
         ItemKind::PulseJet => "Pushes from wherever it is bolted. Dull red is fine. White is not.",

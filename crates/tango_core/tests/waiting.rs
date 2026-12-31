@@ -44,14 +44,6 @@ fn a_push_or_being_picked_up_wakes_it() {
     game.rover.pos.y += 0.5;
     run(&mut game, 0.2, Controls::default());
     assert!(!game.rover.at_rest() && game.rover.vel.y < -0.5, "it hangs in the air");
-
-    // Heavier springs, or lighter: it stands on them as they are.
-    let mut game = parked();
-    let stood = game.rover.pos.y;
-    let springs = tango_core::island::tagged(&game.items, "long-springs").unwrap();
-    game.fit(springs);
-    run(&mut game, 3.0, Controls::default());
-    assert!(game.rover.pos.y > stood + 0.02, "{} from {stood}", game.rover.pos.y);
 }
 
 #[test]

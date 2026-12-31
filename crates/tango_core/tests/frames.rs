@@ -132,7 +132,7 @@ fn six_wheels_turn_wider_and_carry_more() {
 #[test]
 fn it_goes_with_every_other_part() {
     use ItemKind::*;
-    for parts in [&[LadderFrame][..], &[LadderFrame, BushTyres, LongSprings], &[LadderFrame, RallyMotor], &[LadderFrame, Clockwork, Float, Float], &[PulseJet, PulseJet, PulseJet, LadderFrame]] {
+    for parts in [&[LadderFrame][..], &[LadderFrame, BushTyres], &[LadderFrame, RallyMotor], &[LadderFrame, Clockwork, Float, Float], &[PulseJet, PulseJet, PulseJet, LadderFrame]] {
         let mut game = bench(Surface::Grass, 0.0, parts);
         assert_eq!(game.rover.grounded_wheels(), 6, "{parts:?}");
         run(&mut game, GO, 4.0);

@@ -329,9 +329,9 @@ fn plan(world: &World, from: Vec2, to: Vec2, spec: &RoverSpec) -> Option<Vec<Vec
     None
 }
 
-const KITS: [&[ItemKind]; 6] = {
-    use ItemKind::{BushTyres, LongSprings, RallyMotor};
-    [&[], &[LongSprings], &[RallyMotor], &[BushTyres], &[BushTyres, LongSprings], &[BushTyres, LongSprings, RallyMotor]]
+const KITS: [&[ItemKind]; 4] = {
+    use ItemKind::{BushTyres, RallyMotor};
+    [&[], &[RallyMotor], &[BushTyres], &[BushTyres, RallyMotor]]
 };
 
 /// Foot down and hands off: how far round the ground takes it, on each lot of parts.

@@ -20,8 +20,8 @@ struct Stack(&'static str, ItemKind, usize, f32, bool);
 
 const ACROSS: f32 = std::f32::consts::FRAC_PI_2;
 const STACKS: [Stack; 7] = [
-    Stack("1 box", ItemKind::StockSprings, 1, 0.0, false),
-    Stack("3 boxes", ItemKind::StockSprings, 3, 0.0, false),
+    Stack("1 motor", ItemKind::StockMotor, 1, 0.0, false),
+    Stack("2 motors", ItemKind::StockMotor, 2, 0.0, false),
     Stack("1 board", ItemKind::Plank, 1, ACROSS, false),
     Stack("4 boards", ItemKind::Plank, 4, ACROSS, false),
     Stack("1 timber, trailer", ItemKind::Timber, 1, 0.0, true),

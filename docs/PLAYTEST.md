@@ -205,8 +205,8 @@ commands below are shown in individual code spans.
   are always bright, so look at the ground.
 - `at X Z [HEADING]` puts the rover there. `bring TAG` lays a tagged item by its nose and
   `fit TAG` puts a part straight on, wherever it is: `bush-tyres`, `rally-motor`,
-  `long-springs`, `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,
-  `stock-motor`, `stock-springs`, `duck`, `captains-cap`.
+  `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,
+  `stock-motor`, `duck`, `captains-cap`.
   `wind-up-motor` is another: `keys S 3` winds it, and the `wound` report is how tight it is, 0 to 1.
   `ladder-frame` links on behind and makes a six-wheeler. After `at 2757.8 2062.3 60`, `cam chase` and `bring ladder-frame`,
   `strip rover 18 2.6 250 keys CLICK 0.2` twice over is Chompy picking it up and linking it on.

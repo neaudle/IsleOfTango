@@ -444,9 +444,9 @@ mod tests {
             }
         }
         game.trailer = Some(trailer);
-        let i = (0..game.items.len()).find(|&i| game.items[i].kind == ItemKind::LongSprings).unwrap();
+        let i = (0..game.items.len()).find(|&i| game.items[i].kind == ItemKind::RallyMotor).unwrap();
         let by = game.rover.pos.xz() + ahead * 0.35 - side * 0.65;
-        let laid = Item::on_ground(ItemKind::LongSprings, &game.world, by.x, by.y, 0.0);
+        let laid = Item::on_ground(ItemKind::RallyMotor, &game.world, by.x, by.y, 0.0);
         game.items[i].stand(laid.pos, laid.rot);
         wait(&mut game, 0.5, 0.0);
         game.arm.chompy.start(Task::Fetch(i));

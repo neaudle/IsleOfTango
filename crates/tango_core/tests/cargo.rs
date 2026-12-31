@@ -50,7 +50,7 @@ fn beside(game: &mut Game, kind: ItemKind, right: f32, ahead: f32) -> usize {
 
 /// A plain 18 by 12 by 24 cm box in the road, whatever is loose on the island.
 fn parcel(game: &mut Game, right: f32, ahead: f32) -> usize {
-    let i = beside(game, ItemKind::StockSprings, right, ahead);
+    let i = beside(game, ItemKind::StockMotor, right, ahead);
     let it = &mut game.items[i];
     it.pos.y += 0.06 - it.half.y;
     it.half = Vec3::new(0.09, 0.06, 0.12);
@@ -64,7 +64,7 @@ fn a_heavy_parcel_on_the_rack_weighs_on_the_wheels_and_rides_through_a_drive() {
     run(&mut game, idle(), 1.0);
     let empty: f32 = game.rover.wheels.iter().map(|w| w.load).sum();
     let height = game.rover.pos.y;
-    let pack = set_on_rack(&mut game, ItemKind::StockSprings);
+    let pack = set_on_rack(&mut game, ItemKind::StockMotor);
     fill(&mut game, pack);
     run(&mut game, idle(), 2.0);
     let laden: f32 = game.rover.wheels.iter().map(|w| w.load).sum();
@@ -86,7 +86,7 @@ fn the_handbrake_stops_a_laden_rover_without_putting_it_on_its_nose() {
         // Heading north with the ground falling away ahead.
         let mut game = bench(surface, 0.0, grade);
         run(&mut game, idle(), 1.0);
-        let pack = set_on_rack(&mut game, ItemKind::StockSprings);
+        let pack = set_on_rack(&mut game, ItemKind::StockMotor);
     fill(&mut game, pack);
         run(&mut game, Controls { throttle: 1.0, ..idle() }, 3.0);
         let fast = game.rover.speed();
@@ -106,7 +106,7 @@ fn full_lock_at_full_speed_is_survivable_empty_and_with_a_heavy_parcel_up_top() 
     for laden in [false, true] {
         let mut game = bench(Surface::Asphalt, 0.0, 0.0);
         run(&mut game, idle(), 1.0);
-        let pack = laden.then(|| set_on_rack(&mut game, ItemKind::StockSprings)).map(|i| fill(&mut game, i));
+        let pack = laden.then(|| set_on_rack(&mut game, ItemKind::StockMotor)).map(|i| fill(&mut game, i));
         run(&mut game, Controls { throttle: 1.0, ..idle() }, 3.0);
         run(&mut game, Controls { throttle: 1.0, steer: 1.0, ..idle() }, 1.5);
         let spilled = pack.is_some_and(|i| !game.aboard(i));
@@ -211,11 +211,11 @@ fn a_parcel_set_down_across_another_stays_where_it_was_put() {
     // of the two the island happens to count first.
     let stack = |top_first: bool| {
         let mut game = bench(Surface::Asphalt, 0.0, 0.0);
-        let (half, _) = ItemKind::StockSprings.build();
+        let (half, _) = ItemKind::StockMotor.build();
         let spot = game.rover.pos + game.rover.rot * Vec3::new(1.5, 0.0, 0.0);
-        let under = Item::on_ground(ItemKind::StockSprings, &game.world, spot.x, spot.z, 0.0);
+        let under = Item::on_ground(ItemKind::StockMotor, &game.world, spot.x, spot.z, 0.0);
         let lift = Vec3::new(0.04, half.y * 2.0 + 0.02, -0.04);
-        let top = Item::at(ItemKind::StockSprings, under.pos + lift, under.rot * tango_core::glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
+        let top = Item::at(ItemKind::StockMotor, under.pos + lift, under.rot * tango_core::glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
         game.items.extend(if top_first { [top, under] } else { [under, top] });
         let (t, u) = if top_first { (0, 1) } else { (1, 0) };
         run(&mut game, idle(), 5.0);
@@ -232,15 +232,15 @@ fn a_parcel_set_down_across_another_stays_where_it_was_put() {
 fn a_box_dropped_askew_on_another_lies_still() {
     // Dropped three centimetres, well off the middle and not quite square:
     // it knocks, settles and rests. It does not jitter its way off.
-    for off in [-0.05, -0.03, 0.04] {
+    for off in [-0.035, -0.03, 0.035] {
         let mut game = bench(Surface::Asphalt, 0.0, 0.0);
         run(&mut game, idle(), 1.0);
-        let at = cargo::rack_centre(&game.rover) + Vec3::new(0.0, 0.046, -0.088);
+        let at = cargo::rack_centre(&game.rover) + Vec3::new(0.0, 0.071, 0.0);
         let low = game.items.len();
-        game.items.push(Item::at(ItemKind::StockSprings, at, Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)));
+        game.items.push(Item::at(ItemKind::StockMotor, at, Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)));
         run(&mut game, idle(), 1.0);
-        let at = game.items[low].pos + Vec3::new(0.0, 0.121, off);
-        game.items.push(Item::at(ItemKind::StockSprings, at, Quat::from_rotation_y(-1.67)));
+        let at = game.items[low].pos + Vec3::new(0.0, 0.171, off);
+        game.items.push(Item::at(ItemKind::StockMotor, at, Quat::from_rotation_y(-1.67)));
         run(&mut game, idle(), 1.0);
         let mut fastest = 0.0f32;
         for _ in 0..60 {
@@ -248,7 +248,7 @@ fn a_box_dropped_askew_on_another_lies_still() {
             fastest = fastest.max(game.items[low + 1].vel.y.abs());
         }
         let apart = game.items[low + 1].pos - game.items[low].pos;
-        assert!((apart.y - 0.09).abs() < 0.01, "{off}: it lies {apart} from the one under it");
+        assert!((apart.y - 0.14).abs() < 0.01, "{off}: it lies {apart} from the one under it");
         assert!(fastest < 0.05, "{off}: it still hops at {fastest} m/s");
     }
 }
@@ -269,7 +269,7 @@ fn on_the_rover(game: &Game, i: usize) -> Vec3 {
     game.rover.rot.inverse() * (game.items[i].pos - game.rover.pos)
 }
 
-const PILES: [(ItemKind, usize, f32); 2] = [(ItemKind::StockSprings, 3, 0.0), (ItemKind::Plank, 4, std::f32::consts::FRAC_PI_2)];
+const PILES: [(ItemKind, usize, f32); 2] = [(ItemKind::StockMotor, 2, 0.0), (ItemKind::Plank, 4, std::f32::consts::FRAC_PI_2)];
 
 #[test]
 fn a_pile_stays_as_it_was_stacked_while_the_rover_stands_on_a_hill() {

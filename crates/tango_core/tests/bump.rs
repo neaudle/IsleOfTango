@@ -76,7 +76,7 @@ fn run(fixed: Option<Obstacle>, loose: Option<(ItemKind, f32, f32)>, speed: f32)
 
 /// A squat, heavy box, too tall to get under the bumper.
 fn heavy(world: &World) -> Item {
-    let mut it = Item::on_ground(ItemKind::StockSprings, world, START.x, START.y - AHEAD, 0.0);
+    let mut it = Item::on_ground(ItemKind::StockMotor, world, START.x, START.y - AHEAD, 0.0);
     (it.mass, it.half) = (7.0, Vec3::new(0.08, 0.075, 0.13));
     it.pos.y += 0.015;
     it
@@ -140,7 +140,7 @@ fn a_heavy_box_pinned_against_a_wall_stops_the_bumper() {
     let mut wall = slab(0.55, Vec2::new(1.5, 0.2), 0.0).unwrap();
     wall.centre.z -= 0.45;
     for speed in [3.0, 6.0] {
-        let r = run(Some(wall.clone()), Some((ItemKind::StockSprings, 0.0, 0.0)), speed);
+        let r = run(Some(wall.clone()), Some((ItemKind::StockMotor, 0.0, 0.0)), speed);
         // Wall at 1.85 m, box 26 cm deep, bumper 32 cm ahead of centre.
         assert!((1.23..1.34).contains(&r.made), "the bumper should stop against the box: {r:?}");
         assert!(r.item_rose < 0.11 && r.back < speed * 0.27, "a pinned box should settle: {r:?}");

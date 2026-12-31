@@ -69,21 +69,18 @@ fn up(road: &str, from: Vec2, sky: Sky, parts: &[ItemKind]) -> (bool, Game) {
     (game.rover.pos.xz().distance(end) < 3.0, game)
 }
 
-const TALL: [ItemKind; 2] = [ItemKind::BushTyres, ItemKind::LongSprings];
+const TALL: [ItemKind; 1] = [ItemKind::BushTyres];
 
 #[test]
-fn any_rover_gets_to_the_pool_when_it_is_dry_and_only_a_tall_one_after_rain() {
+fn the_starter_reaches_the_pool_in_dry_weather_and_gets_washed_down_after_rain() {
     let from = Vec2::new(2160.0, 2430.0);
     let go = |sky, parts: &[ItemKind]| up(spill::SPILL_TRACK, from, sky, parts);
     let (there, game) = go(DRY, &[]);
     assert!(there, "dry: stopped at {}", game.rover.pos);
     let (there, game) = go(WET, &[]);
     assert!(!there && game.rover.pos.y < 36.0, "in spate it should be washed down, and is at {}", game.rover.pos);
-    let (there, game) = go(WET, &TALL);
-    assert!(there, "tall, in spate: stopped at {}", game.rover.pos);
 }
 
-/// The other side of the lip is why anybody would want longer springs.
 #[test]
 fn the_ford_over_the_falls_takes_a_low_rover_over_them_and_lets_a_tall_one_by() {
     let from = Vec2::new(2210.0, 2154.0);
@@ -158,7 +155,7 @@ fn what_falls_in_goes_down_with_the_water() {
     let mut game = Game::in_world(crate::shared_island(), START, 0.0);
     game.force_sky(Some(DRY));
     let from = Vec2::new(2204.0, 2432.0);
-    for kind in [ItemKind::Ball, ItemKind::StockSprings, ItemKind::Duck] {
+    for kind in [ItemKind::Ball, ItemKind::StockMotor, ItemKind::Duck] {
         let mut it = Item::on_ground(kind, &game.world, from.x, from.y, 0.0);
         it.pos.y += 0.5;
         game.items.push(it);

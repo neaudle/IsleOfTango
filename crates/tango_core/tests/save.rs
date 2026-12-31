@@ -275,7 +275,7 @@ fn a_pair_that_was_one_thing_is_two_and_still_on_both_sides() {
     // One of each is as it was written then, and there was no other.
     let saved = snapshot(&game).unwrap();
     let old = body(&saved)
-        .replace("fitted:Some(Left)", "fitted:true").replace("fitted:Some(Tyres)", "fitted:true").replace("fitted:Some(Motor)", "fitted:true").replace("fitted:Some(Springs)", "fitted:true")
+        .replace("fitted:Some(Left)", "fitted:true").replace("fitted:Some(Tyres)", "fitted:true").replace("fitted:Some(Motor)", "fitted:true")
         .replace("fitted:None", "fitted:false")
         .replace("kind:Float,tag:\"float-a\"", "kind:Floats,tag:\"floats\"").replace("tag:\"float-b\"", "tag:\"gone-a\"")
         .replace("kind:PulseJet,tag:\"jet-a\"", "kind:PulseJets,tag:\"pulse-jets\"").replace("tag:\"jet-b\"", "tag:\"gone-b\"");
@@ -283,7 +283,7 @@ fn a_pair_that_was_one_thing_is_two_and_still_on_both_sides() {
     let (open, exactly) = reopen(&sealed(&old)).unwrap();
     assert!(!exactly);
     assert_eq!((open.items[a].fitted, open.items[b].fitted), (Some(Slot::Left), Some(Slot::Right)));
-    assert_eq!(fitted(&open.items).count(), 5);
+    assert_eq!(fitted(&open.items).count(), 4);
     assert_eq!(open.rover.spec.bolts().map(|(_, kind)| kind).collect::<Vec<_>>(), [ItemKind::Float; 2]);
     for tag in ["jet-a", "jet-b"] {
         let it = &open.items[tagged(&open.items, tag).unwrap()];

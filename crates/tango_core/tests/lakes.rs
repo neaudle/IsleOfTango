@@ -4,7 +4,6 @@
 
 //! Fresh water above the sea, and the way up past it.
 
-use tango_core::cargo::ItemKind;
 use tango_core::game::{Driver, Game};
 use tango_core::glam::Vec2;
 use tango_core::island::{self, tagged};
@@ -41,30 +40,18 @@ fn a_rover_floats_in_a_lake() {
     assert!((game.rover.pos.y - lake.level).abs() < 0.6, "{} in a lake at {}", game.rover.pos, lake.level);
 }
 
-/// Everybody can see the top of the island from the lake. The snow on the way
-/// there is what the tyres by the Shoulder are for.
 #[test]
-fn the_snow_on_the_rim_stops_road_tyres_and_not_lugged_ones() {
+fn the_snow_on_the_rim_stops_the_starter() {
     let rim = [(2090, 1669), (2053, 1640), (2036, 1632), (2012, 1605), (1990, 1575), (1976, 1500), (1974, 1430), (1982, 1370), (2006, 1305), (2046, 1258), (2100, 1230), (2150, 1215), (2190, 1215)];
-    let near_the_top = |parts: &[ItemKind]| {
-        let way: Vec<Vec2> = rim.iter().map(|&(x, z)| Vec2::new(x as f32, z as f32)).collect();
-        let top = way[way.len() - 1];
-        let mut game = Game::in_world(crate::shared_island(), way[0], -0.9);
-        for kind in parts {
-            let i = game.items.iter().position(|it| it.kind == *kind).unwrap();
-            game.fit(i);
-        }
-        let mut driver = Driver::along(way, 7.0);
-        for _ in 0..60 * 150 {
-            let input = driver.controls(&game.rover);
-            game.tick(&input, 1.0 / 60.0);
-        }
-        Vec2::new(game.rover.pos.x, game.rover.pos.z).distance(top)
-    };
-    assert!(near_the_top(&[]) > 350.0, "road tyres got up it");
-    assert!(near_the_top(&[ItemKind::BushTyres, ItemKind::LongSprings]) < 25.0, "bush tyres did not");
-    // And there is something there for whoever does.
-    let game = crate::new_game();
+    let way: Vec<Vec2> = rim.iter().map(|&(x, z)| Vec2::new(x as f32, z as f32)).collect();
+    let top = way[way.len() - 1];
+    let mut game = Game::in_world(crate::shared_island(), way[0], -0.9);
+    let mut driver = Driver::along(way, 7.0);
+    for _ in 0..60 * 150 {
+        let input = driver.controls(&game.rover);
+        game.tick(&input, 1.0 / 60.0);
+    }
+    assert!(Vec2::new(game.rover.pos.x, game.rover.pos.z).distance(top) > 350.0, "road tyres got up it");
     let motor = &game.items[tagged(&game.items, "rally-motor").unwrap()];
     let lid = game.world.places[game.world.place_named(island::LID).unwrap()].pos;
     assert!(Vec2::new(motor.pos.x, motor.pos.z).distance(lid) < 12.0);

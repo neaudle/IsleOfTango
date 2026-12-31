@@ -141,7 +141,7 @@ fn they_get_up_from_a_fall_on_a_steep_wet_bank_too() {
 #[test]
 fn what_they_were_carrying_goes_flying_and_is_only_dropped() {
     let mut game = run_at("Kaede", Surface::Asphalt, 0.0, 0.0, 8.0);
-    let parcel = Item::on_ground(ItemKind::StockSprings, &game.world, HERE.x, HERE.y - 0.5, 0.0);
+    let parcel = Item::on_ground(ItemKind::StockMotor, &game.world, HERE.x, HERE.y - 0.5, 0.0);
     game.items.push(parcel);
     let i = game.items.len() - 1;
     game.items[i].carried = true;

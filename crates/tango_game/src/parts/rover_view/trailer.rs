@@ -196,7 +196,7 @@ pub(super) fn build(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mu
     let paint = materials.add(StandardMaterial { perceptual_roughness: 0.66, metallic: 0.04, ..default() });
     let whole = commands.spawn((Whole, Transform::IDENTITY, Visibility::Hidden)).id();
     let spec = spec();
-    let gear = running_gear(&spec, AMBER, |side| fittings::wheel(ItemKind::RoadTyres, spec.wheel_radius * 1000.0, spec.tyre_half * 1000.0, side));
+    let gear = running_gear(&spec, |side| fittings::wheel(ItemKind::RoadTyres, spec.wheel_radius * 1000.0, spec.tyre_half * 1000.0, side));
     for (casting, piece) in std::iter::once((chassis(&spec), Piece::Body)).chain(gear) {
         commands.spawn((Behind, piece, Mesh3d(meshes.add(casting.mesh())), super::coat::finish(&mut coats, 0.66, 0.04), super::coat::Takes(1), Transform::IDENTITY, ChildOf(whole)));
     }

@@ -238,7 +238,7 @@ impl Piece {
 }
 
 /// Its wheels, with the arm each is on and the spring over that.
-pub(super) fn running_gear(spec: &RoverSpec, coils: u32, wheel: impl Fn(f32) -> Casting) -> Vec<(Casting, Piece)> {
+pub(super) fn running_gear(spec: &RoverSpec, wheel: impl Fn(f32) -> Casting) -> Vec<(Casting, Piece)> {
     let one = |(i, ws): (usize, &WheelSpec)| {
         // Both of these are a metre long, to be drawn as long as they are.
         let mut link = Casting::default();
@@ -246,7 +246,7 @@ pub(super) fn running_gear(spec: &RoverSpec, coils: u32, wheel: impl Fn(f32) -> 
         let mut coil = Casting::default();
         coil.case(STEEL, [0.0, 0.0, -500.0], [9.0, 9.0, 1000.0], 2.0);
         for k in 0..7 {
-            coil.boss(coils, [0.0, 0.0, -150.0 - 110.0 * k as f32], Vec3::Z, 15.0, 48.0);
+            coil.boss(AMBER, [0.0, 0.0, -150.0 - 110.0 * k as f32], Vec3::Z, 15.0, 48.0);
         }
         [(wheel(ws.attach.x.signum()), Piece::Wheel(i)), (link, Piece::Link(i)), (coil, Piece::Coil(i))]
     };
@@ -267,7 +267,7 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
     whole.set(super::trailer::ball(half), Quat::IDENTITY, Vec3::ZERO);
     whole.set(fittings::bolted(spec), Quat::IDENTITY, Vec3::ZERO);
     let tyres = *kinds.iter().find(|k| k.slots() == [Slot::Tyres]).unwrap_or(&ItemKind::RoadTyres);
-    let gear = running_gear(spec, fittings::coils(kinds), |side| fittings::wheel(tyres, spec.wheel_radius * 1000.0, spec.tyre_half * 1000.0, side));
+    let gear = running_gear(spec, |side| fittings::wheel(tyres, spec.wheel_radius * 1000.0, spec.tyre_half * 1000.0, side));
     let key = kinds.contains(&ItemKind::Clockwork).then(|| (fittings::key(), Piece::Key));
     for (casting, piece) in std::iter::once((whole, Piece::Body)).chain(gear).chain(key) {
         let chassis = matches!(piece, Piece::Body);

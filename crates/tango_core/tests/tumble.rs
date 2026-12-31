@@ -31,7 +31,6 @@ fn the_gangway_is_climbed_on_bush_tyres_and_anybody_can_come_down() {
     assert!(arrives(&[way[way.len() - 1], (2600.0, 4670.0), (2710.0, 4650.0)], &[]), "it stops short of the high road");
     assert!(!arrives(&way, &[]), "road tyres got up it");
     assert!(arrives(&way, &[ItemKind::BushTyres]), "bush tyres did not");
-    assert!(arrives(&way, &[ItemKind::BushTyres, ItemKind::LongSprings]), "nor on long springs");
     way.reverse();
     assert!(arrives(&way, &[]), "there is no way down it");
 }

@@ -74,7 +74,7 @@ fn a_heavy_parcel_cuts_the_glide_short_in_sand_and_bush_tyres_give_some_back() {
     let coast = |surface, laden, bush| {
         let mut game = shod(surface, bush);
         if laden {
-            let kind = ItemKind::StockSprings;
+            let kind = ItemKind::StockMotor;
             let pos = rack_centre(&game.rover) + game.rover.up() * (kind.build().0.y + 0.01);
             let mut parcel = Item::at(kind, pos, game.rover.rot);
             parcel.mass = 10.0;
