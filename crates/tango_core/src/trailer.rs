@@ -227,13 +227,8 @@ impl Trailer {
     /// What comes down the cable. Its front pair points the way the ball goes.
     fn told(&self, rover: &Rover, input: &Controls) -> Controls {
         if !self.hitched {
-            // Left standing, its brake is on. Drawn in on the winch it rolls,
-            // and its front pair points the way it is wanted.
-            if !self.body.hauled {
-                return Controls { handbrake: true, ..Default::default() };
-            }
-            let to = self.body.rot.inverse() * (rover.pos - self.body.pos);
-            return Controls { steer: (to.x.atan2(to.z.abs()) / self.body.spec.lock).clamp(-1.0, 1.0), ..Default::default() };
+            // Left standing, its brake is on.
+            return Controls { handbrake: true, ..Default::default() };
         }
         let v = self.body.rot.inverse() * rover.point_vel(ball(rover));
         let stray = self.stray(rover, input);
@@ -305,7 +300,6 @@ impl Trailer {
             self.body.hauled = self.hitched;
             self.body.stir();
         }
-        self.body.hauled |= self.hitched && rover.hauled;
         if !self.hitched && !(self.body.at_rest() && rover.at_rest()) && self.body.pos.distance(rover.pos) < 1.2 {
             crate::cargo::bump(&mut self.body, rover);
         }

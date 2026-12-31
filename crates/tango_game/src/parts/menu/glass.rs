@@ -37,12 +37,11 @@ const ROOM: Vec2 = Vec2::new(256.0, 240.0);
 /// From the corner of the window, in dots.
 const OFF: f32 = 12.0;
 
-const KEYS: [(&str, &str); 14] = [
+const KEYS: [(&str, &str); 13] = [
     ("W A S D", "DRIVE"),
     ("SPACE", "HANDBRAKE"),
     ("RIGHT CLICK", "LOOK CLOSER"),
     ("CLICK", "CHOMPY FETCHES OR FITS"),
-    ("HOLD CLICK", "CHOMPY REELS YOU IN"),
     ("N", "WATCH OR DRIVE"),
     ("A D", "NEXT STORY, WATCHING"),
     ("C  V", "DRIVER'S VIEW  FREE VIEW"),
@@ -53,12 +52,11 @@ const KEYS: [(&str, &str); 14] = [
     ("T", "TIME. HOLD TO SKIP AHEAD"),
     ("ESC", "THIS MENU"),
 ];
-const PADS: [(&str, &str); 14] = [
+const PADS: [(&str, &str); 13] = [
     ("RT LT STICK", "DRIVE"),
     ("A", "HANDBRAKE"),
     ("HOLD LB", "LOOK CLOSER"),
     ("X OR RB", "CHOMPY FETCHES OR FITS"),
-    ("HOLD X", "CHOMPY REELS YOU IN"),
     ("Y", "WATCH OR DRIVE"),
     ("LB RB", "NEXT STORY, WATCHING"),
     ("R3  LEFT", "DRIVER'S VIEW  FREE VIEW"),

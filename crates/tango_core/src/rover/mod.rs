@@ -272,7 +272,7 @@ pub struct Rover {
     pub knock: f32,
     /// The body is touching the ground or a wall.
     pub scraping: bool,
-    /// The arm has it in tow this step, and the wheels roll free.
+    /// A trailer being drawn in by its bar this step: its wheels roll free.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) hauled: bool,
     /// What cargo and the arm are doing to the chassis this step: a force

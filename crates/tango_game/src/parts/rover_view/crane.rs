@@ -40,21 +40,6 @@ fn gazing(dir: Vec3) -> Quat {
     Quat::from_mat3(&Mat3::from_cols(up, -dir, up.cross(-dir)))
 }
 
-fn skull(a: &Arm) -> Transform {
-    Transform::from_translation(a.spec.base) * Joint::Slew.pose(a) * Joint::Boom.pose(a) * Joint::Wrist.pose(a)
-}
-
-/// Where the folded grapnel sits at the back of his mouth, its nose just
-/// showing, in the rover's frame.
-pub(super) fn throat(a: &Arm) -> Transform {
-    skull(a) * Transform::from_xyz(0.0, -0.058, 0.0)
-}
-
-/// Between the tips of his jaws, in the rover's frame.
-pub(super) fn lips(a: &Arm) -> Vec3 {
-    skull(a) * Vec3::new(0.0, -a.spec.drop - 0.036, 0.0)
-}
-
 impl Joint {
     pub(super) fn pose(&self, a: &Arm) -> Transform {
         match *self {

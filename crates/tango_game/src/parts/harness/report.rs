@@ -134,8 +134,6 @@ fn arm(play: &Play) -> Value {
             "means": play.chomp.item.map(|(i, balk)| json!([game.items[i].kind.name(), balk.map(|b| format!("{b:?}"))])),
             "would_put": play.chomp.spot.map(|s| s.to_array()),
             "hold": game.arm.plant.map(|p| json!({"at": p.at.to_array(), "firm": p.firm})),
-            "would_cast": play.chomp.cast.map(|(at, end)| json!({"at": at.to_array(), "on": format!("{end:?}"), "metres": at.distance(r.pos)})),
-            "line": game.arm.line.as_ref().map(|l| json!({"stage": format!("{:?}", l.stage), "corners": l.bends.len(), "metres": l.paid, "pull_n": l.pull})),
         }),
     })
 }
