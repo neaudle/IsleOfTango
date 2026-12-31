@@ -636,6 +636,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (1596.0, 1966.0, &[latch::LATCH, latch::SAUCER, spill::THE_WARM, lee::LONG_BIGHT]),
         // Over the sound: at the landing, and where the other roads leave the lagoon.
         (2952.0, 3612.0, &[sound::BRINK, sound::SLAP, sound::GANNET_END]),
+        (2656.0, 3794.0, &[sound::CROOK, sound::LANDING, sound::SLAP]),
+        (2866.0, 4692.0, &[sound::CROOK, sound::BRINK, sound::LANDING]),
         (2556.0, 3812.0, &[sound::BRINK, sound::SLAP, sound::LANDING]),
         (2236.0, 3890.0, &[sound::SLAP, sound::OCEAN_SIDE, sound::GANNET_END, sound::LANDING]),
         (1648.0, 4220.0, &[gannet::ROOST, sound::LANDING]),
