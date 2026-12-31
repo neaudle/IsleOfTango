@@ -155,3 +155,14 @@ fn yards_leave_the_doors_and_roads_clear() {
         }
     }
 }
+
+#[test]
+fn the_bank_below_high_roost_is_a_shortcut_to_slap_track() {
+    use crate::lee::arrives;
+    use tango_core::cargo::ItemKind;
+
+    let mut way = [(2242.0, 4460.0), (2200.0, 4470.0), (2184.0, 4510.0), (2158.0, 4590.0), (2086.0, 4694.0)];
+    assert!(arrives(&way, &[ItemKind::BushTyres]), "lost the climb from the glen");
+    way.reverse();
+    assert!(arrives(&way, &[]), "lost the descent on road tyres");
+}

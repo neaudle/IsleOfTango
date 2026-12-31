@@ -17,6 +17,7 @@
 //! Over the sound to the south is the other island (`sound`), and the few houses on it (`moor`).
 
 mod brambles;
+mod gannet;
 mod growth;
 mod hush;
 mod households;
@@ -161,6 +162,7 @@ pub fn layout() -> Layout {
     lee::connect(&mut layout);
     latch::connect(&mut layout);
     sound::connect(&mut layout);
+    gannet::connect(&mut layout);
     layout
 }
 
@@ -636,6 +638,7 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2952.0, 3612.0, &[sound::BRINK, sound::SLAP, sound::GANNET_END]),
         (2556.0, 3812.0, &[sound::BRINK, sound::SLAP, sound::LANDING]),
         (2236.0, 3890.0, &[sound::SLAP, sound::OCEAN_SIDE, sound::GANNET_END, sound::LANDING]),
+        (1648.0, 4220.0, &[gannet::ROOST, sound::LANDING]),
     ];
     let mut signs = Vec::new();
     let mut posts = Vec::new();
