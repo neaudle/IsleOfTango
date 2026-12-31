@@ -2,8 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Inga makes straps for the carts. Tolle counts things, and has never got
-//! the same number twice.
+//! Inga, and Tolle, who is hers.
 
 use super::*;
 

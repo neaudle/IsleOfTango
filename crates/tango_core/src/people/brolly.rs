@@ -27,9 +27,9 @@ use crate::game::TIME_RATE;
 use crate::weather::Weather;
 
 /// Every umbrella on the island.
-pub const TAGS: [&str; 20] = [
+pub const TAGS: [&str; 12] = [
     "umbrella-a", "umbrella-b", "umbrella-c", "umbrella-d", "umbrella-e", "umbrella-f", "umbrella-g", "umbrella-h", "umbrella-i", "umbrella-j",
-    "umbrella-k", "umbrella-l", "umbrella-m", "umbrella-n", "umbrella-o", "umbrella-p", "umbrella-q", "umbrella-r", "umbrella-s", "umbrella-t",
+    "umbrella-k", "umbrella-l",
 ];
 
 /// Along the shaft from the middle of the ball it rolls as, m: down to the

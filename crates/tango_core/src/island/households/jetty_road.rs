@@ -2,8 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Pell fishes for crab and Suzu, her sister, splits and dries what the
-//! rest of them catch. There is always something on the rack.
+//! Pell and Suzu, her sister.
 
 use super::*;
 

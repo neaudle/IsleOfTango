@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Bram cards the wool that Sten spins, and a good deal of it stays on him.
+//! Bram has a house to himself on Loft Row, and fills it.
 
 use super::*;
 

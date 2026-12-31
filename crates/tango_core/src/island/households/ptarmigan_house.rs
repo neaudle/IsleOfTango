@@ -2,8 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Solveig moved up the hill for some peace, and bakes for whoever climbs up
-//! after her.
+//! Solveig moved up the hill for some peace.
 
 use super::*;
 

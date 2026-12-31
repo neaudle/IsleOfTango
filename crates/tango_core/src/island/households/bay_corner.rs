@@ -2,8 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Hesper worked the ferry before Halla did, and has opinions about it.
-//! Toma, her grandson, mends nets for anybody who asks.
+//! Hesper, and Toma, her grandson, on the corner across from the depot.
 
 use super::*;
 

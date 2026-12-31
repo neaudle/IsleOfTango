@@ -217,7 +217,7 @@ commands below are shown in individual code spans.
   `berries here KG` puts a basket on the rack. After that, `keys W 1.8 W D 0.7` leaves a trail of them, and `at` somebody's gate has it taken in
   if the basket is put on again there. The `berries` report lists the trips, the baskets, the nearest thicket and how much has been spilt.
 - `simmer [BOARDS]` lays that many boards in the flume at the Simmer, all of them unless told, and fills the bath if it is whole.
-  `soak NAME` puts somebody beside it on their way in. `at 2714 2303.5 60`, `simmer`, `soak Hollis`, `watch Hollis` shows
+  `soak NAME` puts somebody beside it on their way in. `at 2714 2303.5 60`, `simmer`, `soak Sanna`, `watch Sanna` shows
   somebody getting in. The `simmer` report has who is there, who has been and who has heard of it. Two `keys T 5` in a row
   get to the evening; one long hold can run past the time a tool allows.
 - `boat [BOARDS [PAINT]]` puts that many boards (0 to 3) and that much paint (0 to 1) on Eskil's boat. `boat go` mends it and
@@ -226,7 +226,7 @@ commands below are shown in individual code spans.
   from anywhere on the island, so do not trust board counts elsewhere afterwards.
 - `outside NAME` parks the rover in front of the house somebody lives in. `fish here 2` after it is a delivery.
 - `call NAME ON` has somebody knock for somebody who lives elsewhere, and gives them something to go about. They start from just
-  short of the door. `call Milla Orla`, `strip Milla 12 3.5 115` is the knock; the angle is from the way they face, so a small one
+  short of the door. `call Greta Orla`, `strip Greta 12 3.5 115` is the knock; the angle is from the way they face, so a small one
   puts the camera inside the house. The `calls` report has who is calling on whom, what about and how far it has got.
 - `load TAG` puts a loose thing on the rack.
 - `board NAME` takes a board off the house somebody lives in and parks facing the hole. `board NAME 9` drives at the wall

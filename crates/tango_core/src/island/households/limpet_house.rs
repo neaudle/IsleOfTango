@@ -2,8 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Odde sees to the ropes on the jetty. Pia is his, and in the middle of
-//! every game there is.
+//! Odde, and Pia, who is his.
 
 use super::*;
 

@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Corin keeps the light on the Lamp, across the Strand from everybody else.
+//! Corin lives out on the Lamp, across the Strand from everybody else.
 
 use super::*;
 use crate::island::lamp;

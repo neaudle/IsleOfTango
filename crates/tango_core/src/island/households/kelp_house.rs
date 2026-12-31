@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Kaede grows salad under lamps in the back room, the whole year round.
+//! Kaede lives by herself at the far end of the Bay Road.
 
 use super::*;
 

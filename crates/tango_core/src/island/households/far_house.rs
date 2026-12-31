@@ -2,8 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Sorrel lives over the mountain, where the Far Road ends, and goes along the
-//! strand after every tide to see what it has brought.
+//! Sorrel lives over the mountain, by herself, where the Far Road ends.
 
 use super::*;
 use crate::island::saltgrass::FAR_HOUSE;
