@@ -170,7 +170,11 @@ pub fn grip_on(arm: &Arm, rover: &Rover, item: &Item) -> Vec3 {
 /// clear of the crane, anything else the nearest way.
 fn square(arm: &Arm, items: &[Item], swing: f32) -> Option<f32> {
     let held = arm.held?;
-    Some(arm.wrist - askew(items.get(held.item)?, Quat::from_array(held.rel), arm.chompy.bed - swing - arm.wrist))
+    let item = items.get(held.item)?;
+    // A long one is kept that way all the way round, and not turned as the boom turns: half way
+    // it would lie along the rover, with its tail end into the trailer.
+    let swing = if item.spans_rack() { arm.swing } else { swing };
+    Some(arm.wrist - askew(item, Quat::from_array(held.rel), arm.chompy.bed - swing - arm.wrist))
 }
 
 /// How far a load in the claw is from lying square, with the claw turned this
@@ -320,19 +324,22 @@ fn head_for(arm: &mut Arm, rover: &Rover, target: Vec3, wrist: Option<f32>, clea
     Some(arm.at(rover, target, 0.03) && twist.abs() < 0.15)
 }
 
-/// A board lying end on has its near end under the bumper. It is run out until
-/// that is clear, turned across, and only then drawn in and brought round.
+/// A board lying end on has its near end under the bumper. It is run out until that is clear, and
+/// taken up as it lies. Only up there is it turned across, over the bumper and the rails, and only
+/// then brought round.
 fn clear_the_nose(arm: &mut Arm, rover: &Rover, it: &Item, wrist: Option<f32>) {
-    let boom = rover.rot * Quat::from_rotation_y(-arm.swing) * Vec3::Z;
-    let need = ((it.rot.inverse() * boom).abs().dot(it.half) + 0.13).min(arm.spec.max_len);
-    if need > arm.want_len {
-        arm.want_len = need;
-        arm.want_swing = arm.swing;
-        if arm.len < need - 0.04 {
-            arm.want_elev = arm.elev;
+    let up = arm.elev > arm.want_elev - 0.1;
+    if !up {
+        let boom = rover.rot * Quat::from_rotation_y(-arm.swing) * Vec3::Z;
+        let need = ((it.rot.inverse() * boom).abs().dot(it.half) + 0.13).min(arm.spec.max_len);
+        if need > arm.want_len {
+            arm.want_len = need;
+            if arm.len < need - 0.04 {
+                arm.want_elev = arm.elev;
+            }
         }
-    }
-    if wrist.is_some_and(|w| wrap(w - arm.wrist).abs() > 0.4) {
+        (arm.want_swing, arm.want_wrist) = (arm.swing, arm.wrist);
+    } else if wrist.is_some_and(|w| wrap(w - arm.wrist).abs() > 0.4) {
         arm.want_swing = arm.swing;
     }
 }
@@ -397,8 +404,8 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
         .fold(RAIL_H, |top, (p, h)| top.max(p.y + h - lid))
         .min(0.4);
     let clear = half + stacked + 0.05;
-    // It swings a board round with some care.
-    let patience = if load.is_some_and(Item::spans_rack) { PATIENCE * 2.0 } else { PATIENCE };
+    // It swings a board round with some care, and a heavy one slowly.
+    let patience = load.filter(|it| it.spans_rack()).map_or(PATIENCE, |it| PATIENCE * (it.mass / 1.1).clamp(2.0, 4.0));
     // A board off a slope is brought level with the rack, or the low end of it
     // would sweep off whatever is there already.
     if let Some(held) = &mut arm.held

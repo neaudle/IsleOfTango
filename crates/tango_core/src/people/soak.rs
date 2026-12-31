@@ -5,7 +5,8 @@
 //! Sat on the rim of a hot bath with both feet in it (`simmer.rs` says who, and
 //! for how long). Getting in is one leg after the other over the stones, and
 //! `crouch` is how far they have got with that: 0 stood outside, 1 sat there. A bench
-//! (`outings.rs`) is the same with nothing to climb over.
+//! (`outings.rs`) is the same with nothing to climb over, and at a table (`makings.rs`) it is
+//! the bench they climb over.
 
 use super::balance::{Culprit, NECK, SPINE};
 use super::*;
@@ -36,7 +37,7 @@ pub(super) fn step(p: &mut Resident, dt: f32) -> f32 {
         return 0.0;
     }
     p.turn(was.face, dt);
-    let rim = match p.perch.filter(|_| was.act == Act::View) {
+    let rim = match p.perch.filter(|_| was.act != Act::Soak) {
         // Well on to it, with the edge behind their knees.
         Some(top) => top.xz().lerp(was.at, 0.1),
         None => (0..SEATS).map(seat).find(|s| s.0.distance(was.at) < 0.1).map_or(was.at, |s| s.1),
@@ -49,7 +50,7 @@ pub(super) fn step(p: &mut Resident, dt: f32) -> f32 {
 impl Resident {
     /// Sat down at it, or about to: round the bath or on a bench.
     pub fn perched(&self) -> bool {
-        matches!(self.act(), Some(Act::Soak | Act::View))
+        matches!(self.act(), Some(Act::Soak | Act::View | Act::Table))
     }
 
     /// Where all of them is while they sit there or are getting in or out.
@@ -59,15 +60,16 @@ impl Resident {
             return None;
         }
         // How high the seat is, and whether there is an edge to step over.
-        let bench = self.perch.filter(|_| self.act() == Some(Act::View));
-        let (rim, step) = bench.map_or((RIM, RIM + 0.08), |top| (top.y - self.pos.y, 0.05));
+        let bench = self.perch.filter(|_| self.act() != Some(Act::Soak));
+        let table = self.act() == Some(Act::Table);
+        let (rim, step) = bench.map_or((RIM, RIM + 0.08), |top| (top.y - self.pos.y, if table { top.y - self.pos.y + 0.08 } else { 0.05 }));
         let (h, k) = (self.build.height, self.build.bulk);
         let (on, ahead) = (ease(self.crouch), self.forward());
         let right = Vec3::new(-ahead.z, 0.0, ahead.x);
         let up = Vec3::Y;
         // No two of them sit alike. Half lean back on their hands.
         let own = (self.door.x * 0.37 + self.door.y * 0.71 + h * 13.0).fract();
-        let back = own > 0.5 && self.carrying.is_none();
+        let back = own > 0.5 && self.carrying.is_none() && !table;
         let t = t + own * 9.0;
         let laugh = self.talk.and_then(|t| t.laugh()).map_or(0.0, |u| (u * 26.0).sin() * 0.05 * (1.0 - u));
 
@@ -86,6 +88,10 @@ impl Resident {
                 chest + (right * side * (0.14 + 0.04 * beat.sin()) + up * (0.05 * (beat * 1.3).sin() - 0.1) + ahead * 0.2) * h
             } else if back {
                 hips.with_y(self.pos.y + rim + 0.02) + (right * side * 0.17 * k - ahead * 0.05) * h
+            } else if table {
+                // Forearms on the top of it.
+                let on = hips + (right * side * 0.13 * k + ahead * 0.23) * h;
+                on.with_y(self.pos.y + rim + crate::island::plans::TABLE - crate::island::SEAT + 0.03)
             } else {
                 // Paws on their knees.
                 hips + (right * side * 0.09 * k + ahead * 0.17 + up * 0.05) * h

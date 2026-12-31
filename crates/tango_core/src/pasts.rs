@@ -54,6 +54,8 @@ pub enum Event {
     Called,
     /// Another board on the bottom of their boat (`boats.rs`).
     Planked,
+    /// Another piece on something they are making (`makings.rs`).
+    Made,
     /// Taken in.
     TakenIn { kind: ItemKind },
     /// Something somebody did, or had done to them.

@@ -48,6 +48,8 @@ at once, for two to four hours. In rain they shelter and may come home with noth
 at different speeds: at a crawl nearly all of it should get there, and flat out a good part should not.
 `boatlog SECONDS HOUR` prints what goes on round Eskil's boat, a line whenever it changes. With `go` after that the boat is
 mended to begin with, and a whole trip takes about nine minutes of play.
+`makings [HOUR] [PIECES] [HOURS]` prints how the long table gets on from that hour with so many pieces on already, who comes to sit
+at it, and at the end how many hours a day it had 0 to 4 people. A few hours a day with somebody there is usual, and none in rain.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
 surface, and finds the steepest slope it climbs there. Run it before and after touching
 the rover. `feel bends` is how soon the nose comes round, how wide it runs, how fast it swaps
@@ -224,6 +226,10 @@ commands below are shown in individual code spans.
   `soak NAME` puts somebody beside it on their way in. `at 2714 2303.5 60`, `simmer`, `soak Sanna`, `watch Sanna` shows
   somebody getting in. The `simmer` report has who is there, who has been and who has heard of it. Two `keys T 5` in a row
   get to the evening; one long hold can run past the time a tool allows.
+- `making [PIECES] [NAME...]` puts that many timbers on the long table by the Quay, all five unless told, and sits everybody named at
+  it once it is whole. `making Odde Greta Toma`, `strip Odde 30 3.6 60` is company; anybody with something else on is refused. To see it built, by day: `at 2550 2505 330`, `trailer empty`, `cam chase`,
+  `bring timber-b`, `strip rover 40 3.4 60 keys CLICK 0.2` is Chompy taking a timber, and Marit walks over for the one lying there.
+  The `makings` report has which pieces are on, who is sitting, who has been and who knows of it.
 - `boat [BOARDS [PAINT]]` puts that many boards (0 to 3) and that much paint (0 to 1) on Eskil's boat. `boat go` mends it and
   sends Eskil out in it. After `weather fair` and `boat go`, observe for about 13 s at `MAX` and then `strip Eskil 18 4 50` is the rowing.
   The `boats` report has where it is, what is on it, who has it and how far they have got. The boards are taken

@@ -37,6 +37,7 @@ mod saltgrass;
 pub mod simmer;
 pub mod swing;
 pub mod slip;
+pub mod plans;
 pub mod sound;
 pub mod spill;
 mod stock;
@@ -580,6 +581,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     out.extend(simmer::built(world));
     out.extend(swing::built(world));
     out.extend(slip::built(world));
+    out.extend(plans::built(world));
     out
 }
 

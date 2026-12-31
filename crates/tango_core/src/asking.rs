@@ -142,6 +142,8 @@ impl Game {
         let boards = self.wants_boards().into_iter().chain(self.boats_want_boards());
         let dry = boards.filter(|(_, at)| self.sky_at(at.xz()).rain <= DRY);
         let mut all: Vec<Lack> = dry.map(|(house, goes)| Lack { what: ItemKind::Plank, item: None, goes, by: By::House(house) }).collect();
+        let made = self.makings_want().into_iter().filter(|(_, _, at)| self.sky_at(at.xz()).rain <= DRY);
+        all.extend(made.map(|(house, what, goes)| Lack { what, item: None, goes, by: By::House(house) }));
         if self.light() > DUSK {
             all.extend(self.balls_missed().into_iter().map(|(ball, at)| {
                 let goes = Vec3::new(at.x, self.world.height(at.x, at.y), at.y);
@@ -331,19 +333,20 @@ impl Game {
         let home = self.people[who].house;
         let ours = |s: &&Sight| s.who == who || home.is_some() && self.people[s.who].house == home;
         let such = |s: &&Sight| self.items[s.item].kind == lack.what && lack.item.is_none_or(|it| it == s.item);
-        let told = self.asking.sights.iter().filter(ours).filter(such);
+        // What they have nailed on to something themselves is not lying about where it was.
+        let told = self.asking.sights.iter().filter(ours).filter(such).filter(|s| !self.makings.has(s.item));
         if lack.item.is_some() {
             return told.last().map(|s| s.at);
         }
         // Not what is lying there for somebody else's wall or boat.
-        let spare = told.filter(|s| !self.bespoke(s.at, lack.goes));
+        let spare = told.filter(|s| lack.what != ItemKind::Plank || !self.bespoke(s.at, lack.goes));
         spare.min_by(|a, b| a.at.distance(lack.goes).total_cmp(&b.at.distance(lack.goes))).map(|s| s.at)
     }
 
     /// Everybody out of doors takes in what there is lying about, and what is not where it was.
     fn see_what_lies_about(&mut self) {
         let mut sights = std::mem::take(&mut self.asking.sights);
-        let sort = |i: &usize| matches!(self.items[*i].kind, ItemKind::Plank | ItemKind::Ball);
+        let sort = |i: &usize| matches!(self.items[*i].kind, ItemKind::Plank | ItemKind::Ball | ItemKind::Timber);
         let lies: Vec<usize> = (0..self.items.len()).filter(sort).filter(|&i| !self.items[i].carried && !self.aboard(i)).collect();
         let first = !std::mem::replace(&mut self.asking.begun, true);
         for (who, p) in self.people.iter().enumerate() {
@@ -355,6 +358,8 @@ impl Game {
             sights.retain(|s| s.who != who || s.at.xz().distance(from) > CHECKS || lies.contains(&s.item) && self.items[s.item].pos.distance(s.at) < 1.0);
             for &item in &lies {
                 let at = self.items[item].pos;
+                // Whoever has something on the go knows where there is more of what it wants.
+                let far = if first && self.makes_of(who, self.items[item].kind) { f32::MAX } else { far };
                 if at.xz().distance_squared(from) > far * far || sights.iter().any(|s| s.who == who && s.item == item && s.at.distance(at) < 1.0) {
                     continue;
                 }

@@ -26,6 +26,7 @@ pub mod lamps;
 pub mod leaps;
 pub mod homes;
 pub mod island;
+pub mod makings;
 pub mod marks;
 mod net;
 pub mod noise;

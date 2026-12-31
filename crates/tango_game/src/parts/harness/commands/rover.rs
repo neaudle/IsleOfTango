@@ -33,6 +33,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "berries" => berries(play, cmd),
         "swing" => swing(play, cmd),
         "simmer" => simmer(play, cmd),
+        "making" => making(play, cmd),
         "boat" => boat(play, cmd),
         "soak" => soak(play, cmd),
         "call" => call(play, cmd),
@@ -263,6 +264,24 @@ fn swing(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((format!("The swing is at {:.0},{:.0}.", UNDER.x, UNDER.y), 0.5))
 }
 
+/// `making [PIECES] [NAME...]` has that many pieces on the Long Table, or all of them, and
+/// everybody named beside it, about to sit down.
+fn making(play: &mut Play, cmd: &Cmd) -> Reply {
+    let game = &mut play.game;
+    let at = game.makings.all.first().ok_or("nobody is making anything")?.plan().at;
+    let pieces = cmd.number(1).map(|n| n.max(0.0) as usize);
+    game.get_made(0, pieces.unwrap_or(usize::MAX));
+    for name in (if pieces.is_some() { 2 } else { 1 }..).map_while(|n| cmd.word(n)) {
+        let who = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
+        if !game.makings.all[0].done() || game.engaged(who) || !game.go_and_sit(0, who) {
+            return Err(format!("{name} has something else on, or there is no room"));
+        }
+        let from = game.people[who].drawn.ok_or("they would not go")?.at;
+        game.people[who].stand_at(&game.world, from + (from - at).normalize() * 0.5);
+    }
+    Ok((format!("The table is at {:.0},{:.0}.", at.x, at.y), 0.5))
+}
+
 /// `simmer [BOARDS]` has that many of the missing boards back in the flume. All
 /// of them, and the bath is full already.
 fn simmer(play: &mut Play, cmd: &Cmd) -> Reply {
@@ -378,8 +397,11 @@ fn bring(play: &mut Play, cmd: &Cmd) -> Reply {
     if game.items[item].carried {
         return Err("somebody has that".into());
     }
-    let to = game.rover.pos.xz() + game.rover.forward().xz().normalize_or_zero() * 0.95;
-    let laid = tango_core::cargo::Item::on_ground(game.items[item].kind, &game.world, to.x, to.y, game.rover.heading());
+    // What would have its near end under the rover lies across its nose instead.
+    let long = game.items[item].half.z > 0.7;
+    let (ahead, turn) = if long { (0.85, std::f32::consts::FRAC_PI_2) } else { (0.95, 0.0) };
+    let to = game.rover.pos.xz() + game.rover.forward().xz().normalize_or_zero() * ahead;
+    let laid = tango_core::cargo::Item::on_ground(game.items[item].kind, &game.world, to.x, to.y, game.rover.heading() + turn);
     game.items[item].stand(laid.pos, laid.rot);
     Ok((format!("Brought {}.", game.items[item].kind.name()), 0.5))
 }

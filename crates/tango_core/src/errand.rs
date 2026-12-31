@@ -95,7 +95,7 @@ impl Game {
                 && p.carrying.is_none()
                 && p.chase.is_none()
                 && p.body.is_none()
-                && matches!(p.doing, Doing::Indoors | Doing::Walking | Doing::At(_))
+                && matches!(p.doing, Doing::Indoors | Doing::Walking | Doing::At(_) | Doing::Pause(_))
                 && !errands.busy(i)
                 && !self.engaged(i)
                 && fit(p)
@@ -104,6 +104,6 @@ impl Game {
 
     /// Whether somebody has something to see to already.
     pub fn engaged(&self, who: usize) -> bool {
-        self.chores.iter().any(|c| c.who == who) || self.supper.busy(who) || self.berries.busy(who) || self.siding.errands.busy(who) || self.simmer.busy(who) || self.swing.busy(who) || self.calls.busy(who) || self.boats.busy(who) || self.asking.busy(who) || self.outings.busy(who)
+        self.chores.iter().any(|c| c.who == who) || self.supper.busy(who) || self.berries.busy(who) || self.siding.errands.busy(who) || self.simmer.busy(who) || self.swing.busy(who) || self.calls.busy(who) || self.boats.busy(who) || self.asking.busy(who) || self.makings.busy(who) || self.outings.busy(who)
     }
 }

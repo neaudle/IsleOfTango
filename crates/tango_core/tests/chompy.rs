@@ -48,7 +48,7 @@ fn put(game: &mut Game, kind: ItemKind, right: f32, ahead: f32, yaw: f32) -> usi
 /// Seconds until it is holding this over the rack.
 fn fetch(game: &mut Game, i: usize) -> Option<f32> {
     game.arm.chompy.start(Task::Fetch(i));
-    (1..180).find_map(|k| {
+    (1..420).find_map(|k| {
         run(game, 0.0, 1.01 / 60.0);
         (game.arm.held.is_some_and(|h| h.item == i) && game.arm.chompy.task == Task::Carry).then_some(k as f32 / 60.0)
     })
@@ -178,4 +178,46 @@ fn it_leans_toward_something_nearby() {
     game.arm.chompy.notice = Some(to(&game, -2.0, 1.0));
     run(&mut game, 0.0, 1.0);
     assert!(facing(&game) < -0.8 && game.arm.swing < -0.5, "{} {}", facing(&game), game.arm.swing);
+}
+
+/// Wherever it lies and whether or not there is a trailer on behind, whose sides a board carried
+/// end on would run into on the way round. One the rover is standing over stays where it is.
+#[test]
+fn it_brings_a_long_board_round_whichever_way_it_lay_with_a_trailer_on() {
+    let world = Arc::new(World::bench(Surface::Grass, 0.0, 0.0));
+    let spots = [(0.0, 0.7), (0.0, 0.85), (0.15, 0.8), (0.5, 0.5), (0.65, 0.2), (0.75, 0.0), (-0.65, 0.2), (-0.5, 0.5), (0.8, -0.2)];
+    let mut short = Vec::new();
+    for kind in [ItemKind::Plank, ItemKind::Timber] {
+        for trailer in [false, true] {
+            let (mut got, mut tried) = (0, 0);
+            for yaw in [0.0, 0.785, 1.571] {
+                for (right, ahead) in spots {
+                    let mut game = Game::in_world(world.clone(), HERE, 0.0);
+                    game.trailer = trailer.then(|| tango_core::trailer::Trailer::behind(&game.world, &game.rover));
+                    run(&mut game, 0.0, 1.0);
+                    let at = game.rover.pos + Vec3::new(right, 0.0, -ahead);
+                    game.items.push(Item::on_ground(kind, &game.world, at.x, at.z, yaw));
+                    run(&mut game, 0.0, 0.3);
+                    let (it, body) = (&game.items[0], game.rover.spec.body_half);
+                    let under = (-20..=20).any(|k| {
+                        let p = game.rover.rot.inverse() * (it.pos + it.rot * Vec3::Z * it.half.z * k as f32 / 20.0 - game.rover.pos);
+                        p.x.abs() < body.x && p.z.abs() < body.z
+                    });
+                    if !under && balk(&game, 0).is_none() {
+                        tried += 1;
+                        let took = fetch(&mut game, 0);
+                        got += took.is_some() as u32;
+                        if took.is_none() {
+                            println!("{kind:?}, trailer {trailer}, {yaw} at {right} {ahead}: {:?}", game.arm.chompy.task);
+                        }
+                    }
+                }
+            }
+            println!("{kind:?}, trailer {trailer}: {got} of {tried}");
+            if tried < 12 || got * 5 < tried * 4 {
+                short.push(format!("{kind:?}, trailer {trailer}: {got} of {tried}"));
+            }
+        }
+    }
+    assert!(short.is_empty(), "{short:?}");
 }

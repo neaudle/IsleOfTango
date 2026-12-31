@@ -148,6 +148,11 @@ impl Resident {
     pub(crate) fn would_ride(&mut self) {
         self.walks_until = 0.0;
     }
+
+    /// They have something to stay for, and want no lift before `until`.
+    pub(crate) fn would_stay(&mut self, until: f64) {
+        self.walks_until = self.walks_until.max(until);
+    }
 }
 
 /// Behind the tail, where they get on and off.

@@ -88,6 +88,8 @@ pub enum Act {
     View,
     /// Down beside it, putting a stone with the others.
     Stone,
+    /// Sat at a table out of doors, for the company (see `makings`).
+    Table,
 }
 
 /// A place to stand, which way to face there and what to do.

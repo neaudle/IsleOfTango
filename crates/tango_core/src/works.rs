@@ -210,11 +210,12 @@ impl Game {
         self.step_siding(BEAT);
         let minute = self.minute_of_day();
         self.step_boatyard(minute, BEAT);
+        self.step_makings(minute, BEAT);
         // One that is up nowhere was let go of half way there.
         for i in 0..self.items.len() {
             let it = &self.items[i];
-            let loose = it.kind == ItemKind::Plank && it.carried && it.pos != crate::cargo::ADRIFT && !self.people.iter().any(|p| p.carrying == Some(i));
-            if loose && !self.in_a_work(i) && !self.siding.has(i) && !self.boats.has(i) {
+            let loose = matches!(it.kind, ItemKind::Plank | ItemKind::Timber) && it.carried && it.pos != crate::cargo::ADRIFT && !self.people.iter().any(|p| p.carrying == Some(i));
+            if loose && !self.in_a_work(i) && !self.siding.has(i) && !self.boats.has(i) && !self.makings.has(i) {
                 self.items[i].carried = false;
                 self.items[i].wake();
             }

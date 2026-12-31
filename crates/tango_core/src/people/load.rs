@@ -37,7 +37,7 @@ impl Item {
     pub fn hold(&self) -> Hold {
         match self.kind {
             ItemKind::Basket => Hold::Swung,
-            ItemKind::Plank => Hold::Tucked,
+            ItemKind::Plank | ItemKind::Timber => Hold::Tucked,
             _ => Hold::Hugged,
         }
     }

@@ -103,6 +103,7 @@ struct Saved<'a> {
     simmer: Piece<'a>,
     swing: Piece<'a>,
     boats: Piece<'a>,
+    makings: Piece<'a>,
     leaps: Piece<'a>,
     umbrellas: Piece<'a>,
     kickabouts: Piece<'a>,
@@ -217,6 +218,9 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         let world = game.world.clone();
         game.boats.follow(boats, &world, &moves);
     }
+    if let Some(makings) = saved.makings.read() {
+        game.makings.follow(makings, &moves);
+    }
     // Then what is lying about, and what is on the machines goes up with them.
     let rover = saved.rover.read::<Stood>().and_then(|s| Some((s.pos, stood(&game.world, &s, game.rover.spec.clone())?)));
     let trailer = saved.trailer.read::<Option<Pulled>>().flatten()
@@ -280,6 +284,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         }
     }
 
+    game.pin_makings();
     game.see_what_is_laid();
     game.look_up();
     game.gather();
@@ -299,7 +304,7 @@ impl Game {
         }
         let mut it = Item::at(was.kind, was.pos, was.rot);
         (it.tag, it.half, it.mass, it.favour) = (fresh.tag.clone(), was.half, was.mass, was.favour);
-        let up = self.siding.has(i) || self.boats.has(i) || self.works.iter().any(|w| w.wants == was.kind && w.takes(was.pos));
+        let up = self.siding.has(i) || self.boats.has(i) || self.makings.has(i) || self.works.iter().any(|w| w.wants == was.kind && w.takes(was.pos));
         if was.fitted {
             (it.fitted, it.carried) = (true, true);
         } else if was.carried && (was.pos == ADRIFT || up) {

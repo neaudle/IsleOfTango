@@ -214,6 +214,11 @@ pub fn about(game: &Game, who: usize) -> String {
             (ItemKind::Plank, _) if game.boats.busy(who) => "Seeing to a board for the boat.".into(),
             (ItemKind::Plank, true) => "Putting a board up where there is one off.".into(),
             (ItemKind::Plank, false) => "Going for a board, to mend the wall.".into(),
+            (ItemKind::Timber, got) if game.makings.busy(who) => match (p.nailing().is_some(), got) {
+                (true, _) => "Nailing it down.".into(),
+                (_, true) => "Knows just where that goes.".into(),
+                _ => "Going for a timber, for the table.".into(),
+            },
             (kind, true) => format!("Carrying a {}.", kind.name().to_lowercase()),
             (kind, false) => format!("Going for a {}.", kind.name().to_lowercase()),
         };
@@ -233,6 +238,12 @@ pub fn about(game: &Game, who: usize) -> String {
         Some(Act::Pace) => "Pacing out how far you flew.".into(),
         Some(Act::Plant) => "Marking where you came down.".into(),
         Some(Act::View) => "Taking it all in.".into(),
+        Some(Act::Table) if p.act().is_some() => match game.makings.all.iter().flat_map(|m| &m.sitters).filter(|s| s.since.is_some()).count() {
+            0 | 1 => "Sitting at the table, to see who comes.",
+            _ => "Sitting at the table with the neighbours.",
+        }
+        .into(),
+        Some(Act::Table) => "Off to sit at the table.".into(),
         _ if !p.outdoors() => "Indoors.".into(),
         _ if p.sheltering => "Getting in out of the rain.".into(),
         _ if p.bound_for().is_some_and(|(_, act)| act.is_none()) => "On the way home.".into(),
@@ -252,6 +263,7 @@ fn asking(game: &Game, who: usize) -> String {
     let (wants, goes) = match plea.what {
         ItemKind::Ball => ("Wants their ball back.", "Showing you the way to the green."),
         _ if game.works.iter().any(|w| w.takes(plea.goes) && w.hangs.is_some()) => ("Wants a board to sit on, for the swing.", "Showing you where a board goes on the swing."),
+        ItemKind::Timber => ("Wants a timber, for the table on the grass.", "Showing you where the table is going to be."),
         _ if boat => ("Wants a board for the boat.", "Showing you where a board goes on the boat."),
         _ => ("Wants a board for the hole in the wall.", "Showing you where a board goes on the wall."),
     };
@@ -280,6 +292,7 @@ fn use_of(kind: ItemKind) -> &'static str {
     match kind {
         ItemKind::Fish => "Supper, by any door.",
         ItemKind::Plank => "Mends a bridge, a flume, a wall or a boat. Makes a good seat.",
+        ItemKind::Timber => "Thick enough to sit on, or to eat off. Heavy.",
         ItemKind::Basket => "For berries. Go gently.",
         ItemKind::Umbrella => "Catches the wind, and takes whoever holds it along.",
         ItemKind::Ball => "Wanted on the green.",
@@ -320,6 +333,7 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
     let (sign, text) = match p.event {
         Event::Mended => (Some(Sign::Mend), format!("{} nailed a board up", by("Somebody"))),
         Event::Planked => (Some(Sign::Mend), format!("{} nailed a board on the boat", by("Somebody"))),
+        Event::Made => (Some(Sign::Mend), format!("{} nailed a timber on the table", by("Somebody"))),
         Event::Broken => (Some(Sign::Break), format!("{} had a board off", by("Something"))),
         Event::Called => (Some(Sign::Person), format!("{} called round", by("Somebody"))),
         Event::TakenIn { kind } => {
@@ -345,6 +359,8 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
                 Deed::Launched => (Sign::Good, format!("{they}put the boat back in the water")),
                 Deed::Swung => (Sign::Good, format!("{they}had a go on the swing")),
                 Deed::Soaked => (Sign::Good, format!("{they}had a soak")),
+                Deed::Finished => (Sign::Mend, format!("{they}finished the table")),
+                Deed::Sat => (Sign::Good, format!("{they}sat at the table")),
                 Deed::Viewed => (Sign::Good, format!("{they}saw the view")),
                 _ => (Sign::Person, format!("{they}was busy")),
             };

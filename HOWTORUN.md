@@ -148,6 +148,9 @@ light and dry. Put any board down near the hole, or park right by it with one on
 Somebody waving at you from their step may be short of something. Stop beside them and watch their hands: what it is,
 where it goes, and where they last saw one. Bring it or don't.
 
+On the grass by the Quay there are trestles with string round them, and timbers lie about the island that would go on top. They are long and
+heavy, and a trailer takes several. Put them down there and see what it turns into, and who comes.
+
 By the Jetty a boat lies upside down with three boards gone from its bottom. It is Eskil's. Put boards down
 beside it, or park there with some on the rack, and see what comes of it.
 

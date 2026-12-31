@@ -137,7 +137,7 @@ pub fn mood(p: &Resident) -> Mood {
     match p.doing {
         Doing::At(Act::Soak) if p.crouch > 0.85 => Mood::Blissful,
         // With their eyes open: that is what they came for.
-        Doing::At(Act::View) if p.crouch > 0.85 => Mood::Warm,
+        Doing::At(Act::View | Act::Table) if p.crouch > 0.85 => Mood::Warm,
         Doing::Lifting(_) | Doing::Setting(_) => Mood::Intent,
         _ if p.sheltering => Mood::Glum,
         _ if p.gaze.is_some() && p.wary() => Mood::Doubtful,

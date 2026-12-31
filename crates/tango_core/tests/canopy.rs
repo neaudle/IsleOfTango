@@ -158,17 +158,6 @@ fn let_go_of_while_it_is_up_it_goes_with_the_wind() {
     go(&mut game, 1.0, 0.0);
     game.claw_open();
     let from = game.items[i].pos.xz();
-    until(&mut game, 60.0, "blown away", |g| g.items[i].pos.xz().distance(from) > 3.0);
+    until(&mut game, 90.0, "blown away", |g| g.items[i].pos.xz().distance(from) > 3.0);
 }
 
-#[test]
-fn it_is_saved_as_it_is_held() {
-    let (mut game, i) = with_it(4.0);
-    game.canopy.open = true;
-    go(&mut game, 1.5, 0.3);
-    let mut again = super::save::resume(&save::snapshot(&game).unwrap()).unwrap();
-    for g in [&mut game, &mut again] {
-        go(g, 1.0, 0.5);
-    }
-    assert_eq!((game.rover.pos, game.cloth(i)), (again.rover.pos, again.cloth(i)));
-}

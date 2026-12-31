@@ -54,6 +54,10 @@ pub enum Deed {
     Launched,
     /// Been a long way from home to look at something (see `outings`).
     Viewed,
+    /// Nailed on the last piece of something they had been making (see `makings`).
+    Finished,
+    /// Sat down at a table with whoever was there.
+    Sat,
 }
 
 impl Deed {
@@ -64,7 +68,7 @@ impl Deed {
 
     /// Only worth hearing from whoever did it.
     pub(crate) fn small(self) -> bool {
-        matches!(self, Deed::Brought | Deed::Celebrated | Deed::Caught | Deed::Lost)
+        matches!(self, Deed::Brought | Deed::Celebrated | Deed::Caught | Deed::Lost | Deed::Sat)
     }
 
     /// Anybody who hears of it would want to know how they are.
@@ -74,7 +78,7 @@ impl Deed {
 
     /// Worth going round with even if it happened to somebody else.
     pub(crate) fn big(self) -> bool {
-        self.hurts() || matches!(self, Deed::Rescued | Deed::Helped | Deed::Flew | Deed::Soaked | Deed::Swung | Deed::Viewed)
+        self.hurts() || matches!(self, Deed::Rescued | Deed::Helped | Deed::Flew | Deed::Soaked | Deed::Swung | Deed::Viewed | Deed::Finished)
     }
 
     /// What it says of the rover, if anything: for it, or against.
@@ -253,6 +257,7 @@ fn of(p: &Resident) -> Option<Deed> {
         Doing::At(Act::Soak) if p.crouch > 0.9 => Some(Deed::Soaked),
         Doing::Swinging if p.body.is_some() => Some(Deed::Swung),
         Doing::At(Act::View) if p.crouch > 0.9 => Some(Deed::Viewed),
+        Doing::At(Act::Table) if p.crouch > 0.9 => Some(Deed::Sat),
         Doing::Boating => match p.rod?.stage {
             Stage::Landing => Some(Deed::Caught),
             Stage::Lost => Some(Deed::Lost),

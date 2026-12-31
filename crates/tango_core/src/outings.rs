@@ -245,7 +245,7 @@ impl Game {
         let could = |&who: &usize| {
             let p = &self.people[who];
             let loose = !p.outdoors() || p.doing == Doing::Walking && p.drawn.is_none();
-            !p.young && loose && idle(p) && far(who) < PASSING && p.rain <= DRY && !self.outings.home.contains_key(&who) && self.minds_the_rover(who, far(who))
+            !p.young && loose && idle(p) && far(who) < PASSING && p.rain <= DRY && !self.outings.home.contains_key(&who) && !self.has_a_piece_coming(who) && self.minds_the_rover(who, far(who))
         };
         let Some(who) = (0..self.people.len()).filter(could).min_by(|&a, &b| far(a).total_cmp(&far(b))) else { return };
         match self.would_see(who) {

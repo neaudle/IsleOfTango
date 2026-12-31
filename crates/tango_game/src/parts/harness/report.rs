@@ -34,6 +34,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("berries", berries),
     ("swing", swing),
     ("simmer", simmer),
+    ("makings", makings),
     ("calls", calls),
     ("asking", asking),
     ("boats", boats),
@@ -294,6 +295,22 @@ fn boats(play: &Play) -> Value {
         "crew": b.crew.map(|c| json!({"who": game.people[c.who].name, "leg": format!("{:?}", c.leg)})),
         "painter": b.shift.map(|s| game.people[s.who].name),
     })).collect()
+}
+
+/// What people are making, how far it has got, and who is sitting at it or on the way.
+fn makings(play: &Play) -> Value {
+    let game = &play.game;
+    let name = |i: usize| game.people[i].name;
+    let all = game.makings.all.iter().map(|m| {
+        json!({
+            "name": m.plan().name, "at": m.plan().at.to_array(), "helped": m.helped,
+            "pieces": m.pieces.iter().map(|p| p.map(|i| &*game.items[i].tag)).collect::<Vec<_>>(),
+            "sitters": m.sitters.iter().map(|s| json!({"name": name(s.who), "seat": s.seat, "sat_s": s.since.map(|t| game.clock - t)})).collect::<Vec<_>>(),
+            "knows": m.knows.iter().map(|&i| name(i)).collect::<Vec<_>>(),
+            "been": m.been.iter().map(|&i| name(i)).collect::<Vec<_>>(),
+        })
+    });
+    json!(all.collect::<Vec<_>>())
 }
 
 /// How far the hot water gets, who is in it or on the way, and who knows of it.

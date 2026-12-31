@@ -356,6 +356,9 @@ pub enum Look {
     Trestle,
     /// A boat ashore, `tint` being which. It is not there while it is out (`World::afloat`).
     Hull,
+    /// Part of something somebody is making (`makings`). `tint` above 0 is a piece that is only
+    /// there once it has been nailed on (`World::made`).
+    Making,
 }
 
 /// One board on a signpost.
@@ -508,6 +511,8 @@ pub struct World {
     laid: Arc<AtomicU32>,
     /// Which boats are off their places on the shore, a bit to each (see `boats`).
     afloat: Arc<AtomicU32>,
+    /// Which pieces are on of what people are making, a bit to each (see `makings`).
+    made: Arc<AtomicU32>,
     /// How high the sea stands (see `tide`): never above 0.
     tide: Arc<AtomicU32>,
     /// Where wheels and feet have pressed the ground.
@@ -560,6 +565,7 @@ impl World {
             tide: Arc::default(),
             laid: Arc::default(),
             afloat: Arc::default(),
+            made: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
         };
@@ -632,6 +638,7 @@ impl World {
             tide: Arc::default(),
             laid: Arc::default(),
             afloat: Arc::default(),
+            made: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
         }
@@ -646,6 +653,7 @@ impl World {
             tide: Arc::default(),
             laid: Arc::default(),
             afloat: Arc::default(),
+            made: Arc::default(),
             risen: Arc::default(),
             ..self.clone()
         }
@@ -817,6 +825,9 @@ impl World {
         if o.look == Look::Hull {
             return self.afloat.load(Ordering::Relaxed) >> o.tint & 1 == 0;
         }
+        if o.look == Look::Making {
+            return o.tint == 0 || self.made.load(Ordering::Relaxed) >> (o.tint - 1) & 1 == 1;
+        }
         o.look != Look::Span || o.tint == 0 || self.laid.load(Ordering::Relaxed) >> (o.tint - 1) & 1 == 1
     }
 
@@ -827,6 +838,10 @@ impl World {
 
     pub(crate) fn set_afloat(&self, boats: u32) {
         self.afloat.store(boats, Ordering::Relaxed);
+    }
+
+    pub(crate) fn set_made(&self, pieces: u32) {
+        self.made.store(pieces, Ordering::Relaxed);
     }
 
     /// How many of the missing planks there are by now.

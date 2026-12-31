@@ -478,6 +478,16 @@ before editing generated registrations.
   `simmer_view.rs` draws it, and its steam is with the rest in `river.rs`. It is something patched up by the road, not the
   proper bathhouse, which would be a place of its own. Check with `cargo test -p tango_core simmer::`.
   Still to do: the sound of running water, and children, who do not go.
+- [`makings.rs`](../crates/tango_core/src/makings.rs) is something somebody is making out of doors because they would like there to be
+  one, a piece at a time. `island/plans.rs` says whose it is, where, which kind of thing it takes, where each piece goes and where there are
+  seats. There is one, Marit's long table by the Quay. Another is a row in `PLANS` and needs no new code, but what stands there before the
+  pieces come is drawn in `makings_view.rs`. The household nails on what lies within `HERE`, or on a machine parked within `HANDED`, by daylight
+  in the dry, and asks a rover for more (`asking.rs`). A piece that is on is the item itself, `carried` and at its place, and solid
+  (`World::set_made`). `would_sit` is why anybody goes to a finished one: to see it, with something to tell, because a friend is there, or
+  because they have not had a word with one for most of a day. Nobody goes because of the hour. Pieces lie in `island/stock/timbers.rs`.
+  Check with `cargo test -p tango_core makings::` and the `makings` example.
+  Still to do: a second one, by somebody else and for another reason; the household only takes a timber out of Chompy's mouth once it is
+  put down; nobody eats or leaves anything on the table; the sound of the hammer.
 - [`siding.rs`](../crates/tango_core/src/siding.rs) has the boards on the houses. `Siding::bays` is worked out from
   the houses: every place a board can come off, clear of the door, the landing and the windows. Stone and sheet walls have none.
   A rover or trailer that hits one hard enough (`HOLDS`), or a wind over `BLOWS`, has a board off with
@@ -496,7 +506,9 @@ before editing generated registrations.
   should be something they want, from somebody or something that is there, and different for each of them.
 - Cargo and trailers that go in the sea stay in it, and the tide brings nothing in. Only a fish swims off (`lose_the_sunk` in `fishing.rs`).
 - A load that is `Item::spans_rack` (a board) lies across the side rails, clear of the crane,
-  and stacks. Chompy clears the bumper with it, levels it and swings it slowly; `sight.rs`
+  and stacks. Chompy runs it out until its near end is clear of the bumper, lifts it as it lies, turns it across and only then
+  swings it round, square to the rover all the way so that it clears a trailer (`clear_the_nose`, `square`). A heavy one gets longer.
+  He cannot lift one the rover is standing over, and misses about one timber in six that lies aslant close in; `sight.rs`
   says where it goes. `cargo::rides` holds it on until a knock or a steep hill. Check with
   the `works::` tests and `a_tap_stacks_boards_on_the_rack` in `chomp.rs`.
 
