@@ -117,7 +117,7 @@ and the next few frames against uninterrupted play.
 There is no version to raise and no migration to write.
 [`reopen`](../crates/tango_core/src/game/save.rs) goes on from the very step if this build would write the island
 down exactly as it stands. Otherwise [`since.rs`](../crates/tango_core/src/game/save/since.rs) puts what lasts of it on
-a new island of the same seed: things by tag, people by name, houses by their front door. Everybody is at
+a new island of the same seed: things by tag, people by name, houses by plot name (by doorstep for unnamed plots and older saves). Everybody is at
 home, or wherever `Game::gather` has them at that hour. Each piece is read by itself, and one that cannot be read is new again.
 
 - `#[serde(default)]` on a new field of something listed there keeps the rest of that piece. A list whose entries stand by
@@ -352,8 +352,9 @@ before editing generated registrations.
 - `people/thanks.rs` is thanking the rover. `Item::favour` remembers that it carried or stopped a
   thing, and whoever gets their hands on it next waves. `Game::good_turn` records a thing used
   up without being picked up.
-- `island/lots.rs` chooses where houses stand. A lot's `number` settles the size, paint and exact spot of its house, and
-  saves find people's homes by the front doorstep, so changing one changes that identity. [World plots](../crates/tango_core/src/world/plots.rs)
+- `island/lots.rs` chooses where houses stand. A lot's `number` settles the size, paint and exact spot of its house.
+  Keep the plot name unique and stable when moving a house. Saves use it for household history,
+  berry picking and umbrella ownership. Wall repairs still match individual board positions. [World plots](../crates/tango_core/src/world/plots.rs)
   set each floor height, dig the hill out round it and lay the landing, steps
   and worn path. `Plots::wear` wears any other line, for a wheel and to look at. `homes.rs` picks a roof, walls and footing for each house.
   `tango_game/src/parts/village/houses.rs` builds what those describe. Nothing is

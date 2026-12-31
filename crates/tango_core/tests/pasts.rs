@@ -73,4 +73,13 @@ fn a_house_remembers_the_fish_the_rover_brought_it() {
     // And it is all still there on another day.
     let again = resume(&snapshot(&game).unwrap()).unwrap();
     assert!(taken(&again) && helped(&again));
+
+    // A street edit turns this house around. The delivery remains in its history.
+    let house = kitchen.house;
+    assert!(!game.house_name(house).is_empty());
+    std::sync::Arc::make_mut(&mut game.world).obstacles[house].yaw += 1.0;
+    let (moved, exact) = super::save::reopen(&snapshot(&game).unwrap()).unwrap();
+    assert!(!exact);
+    assert_eq!(moved.pasts.of_house(house), game.pasts.of_house(house));
+    assert!(taken(&moved) && helped(&moved));
 }

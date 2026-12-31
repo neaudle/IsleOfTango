@@ -231,7 +231,7 @@ fn unchanged(body: &str, addresses: Addresses, game: &mut Game) -> Option<()> {
     let stock = island::stock(world);
     let umbrellas = Umbrellas::new(world, &people).all;
     let matches = Kickabouts::new(world).all;
-    let same = addresses == Addresses::of(world)
+    let same = addresses.unchanged(world)
         && people.iter().map(|p| (p.name, p.house)).eq(game.people.iter().map(|p| (p.saved_name.as_ref(), p.lives_at())))
         && stock.iter().map(|i| (&i.tag, i.kind)).eq(game.items.iter().map(|i| (&i.tag, i.kind)))
         && umbrellas.len() == game.umbrellas.all.len()
