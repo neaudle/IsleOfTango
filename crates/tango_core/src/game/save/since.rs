@@ -8,8 +8,8 @@
 //! middle of is let go, and they are where the hour has them.
 //!
 //! Only what lasts is read, and each piece by itself: one this build cannot make out
-//! is lost, and nothing else with it. Things go by tag, people by name and houses by
-//! where the door is. A number out of the save means nothing until it has been
+//! is lost, and nothing else with it. Things go by tag, people by name and houses by plot name or
+//! doorstep. A number out of the save means nothing until it has been
 //! through [`Moves`].
 use super::*;
 use crate::cargo::ADRIFT;

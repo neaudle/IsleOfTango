@@ -18,6 +18,16 @@ fn islands() -> &'static [World] {
 }
 
 #[test]
+fn a_plot_name_identifies_one_house_across_both_islands() {
+    for world in islands() {
+        let mut names = std::collections::BTreeSet::new();
+        for plot in world.plots.all.iter().filter(|p| !p.name.is_empty()) {
+            assert!(names.insert(plot.name), "two homes called {}", plot.name);
+        }
+    }
+}
+
+#[test]
 fn every_front_door_can_be_walked_up_to() {
     for world in islands() {
         assert!(world.plots.all.len() > 20, "only {} houses", world.plots.all.len());

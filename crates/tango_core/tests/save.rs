@@ -71,6 +71,51 @@ fn damaged_save_is_rejected_before_loading() {
     assert_eq!(resume(&data).err().as_deref(), Some("damaged island save"));
 }
 
+#[test]
+fn old_door_only_saves_keep_momentum_and_can_still_migrate() {
+    let mut game = super::new_game();
+    for _ in 0..60 {
+        game.tick(&Controls { throttle: 1.0, ..Default::default() }, 0.016);
+    }
+    let home = game.supper.kitchens[0].house;
+    game.berries.went.push((home, game.clock));
+    let saved = snapshot(&game).unwrap();
+    let (doors, rest) = body(&saved).split_once(",names:{").unwrap();
+    let (_, rest) = rest.split_once('}').unwrap();
+    let old = format!("{doors}{rest}");
+    let (same, exact) = reopen(&sealed(&old)).unwrap();
+    assert!(exact && game.rover.vel.length() > 0.1);
+    assert!(snapshot(&same).unwrap() == saved);
+    let (migrated, exact) = reopen(&sealed(&old.replace(",works_timer:", ",obsolete:true,works_timer:"))).unwrap();
+    assert!(!exact);
+    assert_eq!(migrated.berries.went, game.berries.went);
+}
+
+#[test]
+fn a_house_keeps_its_history_when_another_takes_its_spot() {
+    use std::sync::Arc;
+
+    let mut game = super::new_game();
+    let first = game.supper.kitchens[0].house;
+    let second = game.supper.kitchens[1].house;
+    let (a, b) = (game.house_name(first), game.house_name(second));
+    assert!(!a.is_empty() && !b.is_empty());
+    game.berries.went.extend([(first, 7.0), (second, 8.0)]);
+
+    // In the old layout B stood on A's site. The house on B's site is gone.
+    let world = Arc::make_mut(&mut game.world);
+    for plot in &mut Arc::make_mut(&mut world.plots).all {
+        if plot.name == a {
+            plot.name = b;
+        } else if plot.name == b {
+            plot.name = "Former House";
+        }
+    }
+    let (migrated, exact) = reopen(&snapshot(&game).unwrap()).unwrap();
+    assert!(!exact);
+    assert_eq!(migrated.berries.went, [(second, 7.0)]);
+}
+
 /// This body under a header of its own, as some other build would have left it.
 pub(super) fn sealed(body: &str) -> String {
     format!("Tango island 12\n{:08x}\n{body}", crc32fast::hash(body.as_bytes()))
