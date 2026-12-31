@@ -88,6 +88,8 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Look => 0.55,
                 Act::Watch => 0.45,
                 Act::Pace | Act::Plant => 0.8,
+                Act::Chalk => 0.7,
+                Act::Stick => 0.9,
                 Act::Pick => 0.72,
                 Act::Cut => 0.76,
                 // Waiting is best watched as the sun goes down.

@@ -125,6 +125,9 @@ With a board in his mouth by a broken bridge, click and he lays it in the gap.
 Chompy can pick up a fish somebody has landed. Left by any door, it is that household's supper. Drive about
 near a float and nothing will bite there.
 
+A yellow cloth by a front door means there is something chalked on the slate under it: logs for
+firewood, a fish and a bowl for something to eat. Bring some if you like, and wait outside for a moment.
+
 ## Test
 
 ```sh

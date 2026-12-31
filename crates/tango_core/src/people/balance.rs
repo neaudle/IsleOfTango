@@ -243,7 +243,7 @@ pub(crate) fn undercarriage(rover: &Rover) -> Solid {
 /// The patch of ground a rover covers, whichever way up it is: the middle
 /// of it, its nose and its side as seen from above, and half its width and
 /// length along them.
-pub(super) fn footprint(rover: &Rover) -> (Vec2, Vec2, Vec2, Vec2) {
+pub(crate) fn footprint(rover: &Rover) -> (Vec2, Vec2, Vec2, Vec2) {
     let fwd = rover.forward().xz().normalize_or(Vec2::NEG_Y);
     let side = fwd.perp();
     let (middle, half) = rover.spec.hull();

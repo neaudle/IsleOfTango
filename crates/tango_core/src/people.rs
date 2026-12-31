@@ -71,6 +71,10 @@ pub enum Act {
     Pace,
     /// There, down on their haunches with a stake.
     Plant,
+    /// By their own door with a bit of chalk, or a rag (see `slates`).
+    Chalk,
+    /// Down beside the rover, putting a sticker on it.
+    Stick,
 }
 
 /// A place to stand, which way to face there and what to do.
@@ -396,6 +400,16 @@ impl Resident {
         self.doing = Doing::Showing(0.0);
     }
 
+    /// Out to do something with their hands, just there.
+    pub(crate) fn draw_to(&mut self, spot: Spot, hands: Vec3) {
+        (self.drawn, self.show) = (Some(spot), Some(hands));
+    }
+
+    /// Where that is.
+    pub(crate) fn hands_go(&self) -> Option<Vec3> {
+        self.show
+    }
+
     /// Out on their feet here, with all the way home still to walk (tools and tests, not play).
     pub fn stand_at(&mut self, world: &World, at: Vec2) {
         self.guest = None;
@@ -544,7 +558,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             let on = a.items[item].pos.xz();
             parked.iter().flatten().any(|(middle, far)| on.distance(*middle) < *far)
         });
-        let at_it = at_it || help::hands_on(p) || matches!(p.doing, Doing::ToRover | Doing::ToPush);
+        let at_it = at_it || help::hands_on(p) || matches!(p.doing, Doing::ToRover | Doing::ToPush) || p.drawn.is_some_and(|s| s.act == Act::Stick);
         p.parked = if near < 24.0 && level && !at_it { [parked[0], parked[1], None] } else { [None; 3] };
         if !at_it {
             p.parked[2] = notice::left_standing(p, a.drays);

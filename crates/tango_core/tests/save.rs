@@ -79,6 +79,8 @@ fn households_survive_a_different_scenery_and_rack_order() {
     game.lit.insert(home);
     game.woodpiles.piles[0].wood = 1.25;
     game.umbrellas.all[0].house = home;
+    game.slates.stuck.push(tango_core::slates::Sticker { house: home, when: 0.0 });
+    assert!(!game.slates.asks.is_empty());
     let expected = snapshot(&game).unwrap();
 
     // Model the same island authored in reverse order in the previous build.
@@ -97,6 +99,8 @@ fn households_survive_a_different_scenery_and_rack_order() {
     for b in &mut game.berries.baskets {
         b.house = reverse(b.house);
     }
+    game.slates.asks = game.slates.asks.iter().map(|(h, want)| (reverse(*h), *want)).collect();
+    game.slates.stuck[0].house = reverse(home);
     let kitchens = std::sync::Arc::make_mut(&mut game.supper.kitchens);
     kitchens.iter_mut().for_each(|k| k.house = reverse(k.house));
     kitchens.reverse();

@@ -96,6 +96,9 @@ pub struct Item {
     pub fitted: bool,
     /// Seconds for which whoever picks it up has the rover to thank (`people/thanks.rs`).
     pub favour: f32,
+    /// It came on the rover, and has been in somebody's hands since: until it is taken in.
+    #[serde(default)]
+    pub brought: bool,
     /// How far each corner's footing has been dragged from where it gripped.
     stick: [Vec3; 8],
     /// The same for either end of a long load riding on the rover.
@@ -131,6 +134,7 @@ impl Item {
             carried: false,
             fitted: false,
             favour: 0.0,
+            brought: false,
             stick: [Vec3::ZERO; 8],
             ride: [Vec3::ZERO; 2],
             quiet: 0.0,

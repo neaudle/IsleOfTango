@@ -29,6 +29,7 @@ impl Addresses {
             .chain(addresses.piles.iter().copied())
             .chain(game.supper.homes())
             .chain(game.berries.homes())
+            .chain(game.slates.homes())
             .chain(game.pasts.homes());
         for h in houses {
             let ob = game.world.obstacles.get(h).filter(|o| o.look == Look::House)
@@ -73,6 +74,7 @@ impl Addresses {
         let old = self.kitchens.into_iter().map(house).collect::<Result<Vec<_>, _>>()?;
         game.supper.rehouse(&old, fresh, house)?;
         game.berries.rehouse(house)?;
+        game.slates.rehouse(house)?;
         game.pasts.rehouse(house)
     }
 }

@@ -149,6 +149,7 @@ impl Game {
         self.step_woodpiles(minute, BEAT);
         self.step_supper(minute, BEAT);
         self.step_berries(minute, BEAT);
+        self.step_slates(minute, BEAT);
         self.step_pasts();
     }
 }

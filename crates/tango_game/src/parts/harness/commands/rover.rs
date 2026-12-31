@@ -16,6 +16,9 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "leap" => leap(play, cmd),
         "stroll" => stroll(play, cmd),
         "bring" => bring(play, cmd),
+        "load" => load(play, cmd),
+        "short" => short(play, cmd),
+        "stickers" => stickers(play, cmd),
         "trailer" => trailer(play, cmd),
         "topple" => topple(play, cmd),
         "fit" => fit(play, cmd),
@@ -228,6 +231,52 @@ fn bring(play: &mut Play, cmd: &Cmd) -> Reply {
     let laid = tango_core::cargo::Item::on_ground(game.items[item].kind, &game.world, to.x, to.y, game.rover.heading());
     game.items[item].stand(laid.pos, laid.rot);
     Ok((format!("Brought {}.", game.items[item].kind.name()), 0.5))
+}
+
+/// `load TAG` puts a loose thing on the rack.
+fn load(play: &mut Play, cmd: &Cmd) -> Reply {
+    let item = tagged(play, cmd)?;
+    let game = &mut play.game;
+    if game.items[item].carried {
+        return Err("somebody has that".into());
+    }
+    let (at, rot) = (tango_core::cargo::on_rack(&game.rover, game.items[item].half), game.rover.rot);
+    game.items[item].stand(at, rot);
+    Ok((format!("{} on the rack.", game.items[item].kind.name()), 1.0))
+}
+
+/// `stickers N` has the first so many houses' stickers on the rover, and no others.
+fn stickers(play: &mut Play, cmd: &Cmd) -> Reply {
+    let much = cmd.number(1).ok_or("stickers N")?.max(0.0) as usize;
+    let game = &mut play.game;
+    let when = game.clock;
+    game.slates.stuck = game.slates.all.iter().take(much).map(|s| tango_core::slates::Sticker { house: s.house, when }).collect();
+    Ok((format!("{} on the rover.", game.slates.stuck.len()), 0.5))
+}
+
+/// `short NAME wood` or `short NAME food` leaves the house somebody lives in with none, and it chalked up already.
+fn short(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::slates::Want;
+    const HOW: &str = "short NAME wood, or short NAME food";
+    let game = &mut play.game;
+    let name = cmd.word(1).ok_or(HOW)?;
+    let house = game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).and_then(|p| p.house).ok_or("nobody is called that")?;
+    let want = match cmd.word(2) {
+        Some("wood") => {
+            let k = game.woodpiles.yards.iter().position(|y| y.house == house).ok_or(format!("{name} has no woodpile"))?;
+            game.woodpiles.piles[k].wood = 0.0;
+            Want::Wood
+        }
+        Some("food") => {
+            let k = game.supper.kitchens.iter().position(|k| k.house == house).ok_or("nobody eats there")?;
+            game.supper.larders[k] = 0.0;
+            Want::Food
+        }
+        _ => return Err(HOW.into()),
+    };
+    game.slates.asks.insert(house, want);
+    game.look_up();
+    Ok((format!("{} asks for {want:?}.", game.house_name(house)), 0.5))
 }
 
 /// `trailer [X Z HEADING]` hitches the trailer on behind with what is in it,

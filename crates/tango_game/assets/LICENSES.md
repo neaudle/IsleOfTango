@@ -3,6 +3,7 @@
 ## Original models
 
 - [gull.glb](models/gull.glb) is the rover’s enamel rear panel, made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
+- [stickers/](stickers) is one sticker for each house, by the name of the house, and `house.png` for one that has none. Made for Isle of Tango 2 in Blender by Claude. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 
 ## Third-party material compiled into the build
 

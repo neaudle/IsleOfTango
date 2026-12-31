@@ -94,6 +94,9 @@ pub struct Game<W = Arc<World>> {
     /// What is ripe on the hills, and who is out with a basket.
     #[serde(default)]
     pub berries: crate::berries::Berries,
+    /// What is chalked up by the doors, and the stickers the rover has had for bringing it.
+    #[serde(default)]
+    pub slates: crate::slates::Slates,
     /// What has happened to everybody and at every house.
     #[serde(default)]
     pub pasts: crate::pasts::Pasts,
@@ -145,6 +148,7 @@ impl Game {
             peats: Default::default(),
             supper: crate::supper::Supper::new(&world, &people),
             berries: Default::default(),
+            slates: Default::default(),
             pasts: Default::default(),
             people,
             over: 0.0,
@@ -166,6 +170,8 @@ impl Game {
             game.weather.forced = Some(Sky::FAIR);
         }
         game.berries = crate::berries::Berries::new(&game.world, &game.people, &game.items, &game.supper.kitchens);
+        game.hang_slates();
+        game.chalk_up();
         game.look_up();
         game.gather();
         game.atlas.look(&game.world, &game.rover);

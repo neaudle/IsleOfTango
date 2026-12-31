@@ -222,6 +222,11 @@ commands below are shown in individual code spans.
   `berries here KG` puts a basket on the rack. After that, `keys W 1.8 W D 0.7` leaves a trail of them, and `at` somebody's gate has it taken in
   if the basket is put on again there. The `berries` report lists the trips, the baskets, the nearest thicket and how much has been spilt.
 - `outside NAME` parks the rover in front of the house somebody lives in. `fish here 2` after it is a delivery.
+- `short NAME wood` or `short NAME food` leaves that house with none and has it chalked up by the door, and `load TAG`
+  puts a loose thing on the rack. `short Orla wood`, `outside Orla`, `load drift-a` and half a minute's wait is a
+  sticker on the rover. With `wood Orla 0` they come out and do the chalking themselves.
+  `stickers N` puts the first N houses' on at once. The `slates` report has what is
+  asked for and where, who is out at a slate or at the rover, and whose stickers there are.
 - `leap [METRES]` lines the rover up that far (9 to 55) back from the lip of the heap by the Jetty. `leap 13`,
   `stroll Eskil -9` and then `keys W 3.5` is one that somebody sees and measures. Further back needs steering to stay on it. The
   `leaps` report has the last one, the stakes, who is measuring and who has come to watch.

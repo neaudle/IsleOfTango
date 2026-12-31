@@ -36,6 +36,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("peats", peats),
     ("supper", supper),
     ("berries", berries),
+    ("slates", slates),
     ("sky", sky),
     ("cinema", cinema),
     ("map", map),
@@ -229,6 +230,18 @@ fn supper(play: &Play) -> Value {
             "name": p.name, "at": [p.pos.x, p.pos.z], "door": [p.door.x, p.door.y], "stage": format!("{:?}", r.stage), "seconds": r.t,
             "float": r.end.to_array(), "bend": r.bend, "kg": r.kg,
         })).collect::<Vec<_>>(),
+    })
+}
+
+/// What is chalked up and by which doors, who is at one, and whose stickers are on the rover.
+fn slates(play: &Play) -> Value {
+    use tango_core::people::Act;
+    let game = &play.game;
+    let door = |h: usize| game.slates.of(h).map(|s| [s.stand().x, s.stand().y]);
+    json!({
+        "asked": game.slates.asks.iter().map(|(h, want)| json!({"house": game.house_name(*h), "for": format!("{want:?}"), "at": door(*h)})).collect::<Vec<_>>(),
+        "stickers": game.slates.stuck.iter().map(|s| game.house_name(s.house)).collect::<Vec<_>>(),
+        "out": game.people.iter().filter(|p| p.drawn.is_some_and(|s| matches!(s.act, Act::Chalk | Act::Stick))).map(|p| json!({"name": p.name, "doing": format!("{:?}", p.doing), "at": [p.pos.x, p.pos.z]})).collect::<Vec<_>>(),
     })
 }
 

@@ -178,6 +178,9 @@ impl Game {
     pub(crate) fn taken_in(&mut self, item: usize, house: usize, by: Hand) {
         let event = Event::TakenIn { kind: self.items[item].kind };
         self.at_house(house, by, event);
+        if std::mem::take(&mut self.items[item].brought) || by == Hand::Rover {
+            self.answered(self.items[item].kind, house);
+        }
     }
 
     /// Ten times a second, after everybody has done what they do: what has become of them since.

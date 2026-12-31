@@ -370,6 +370,14 @@ before editing generated registrations.
   left at a door is still taken in there, whoever brought it (`supper.rs`, `woodpiles.rs`, `berries.rs`), and that is
   how the rover helps. Still to do: somebody who is short, or has too much, telling the people they meet and a rover
   they trust, face to face, as `news`. The driver can take it up or drive on, and puts in their own stops.
+- [`slates.rs`](../crates/tango_core/src/slates.rs) is the slate by every lived-in front door. A household that is
+  short comes out and chalks up what of (`Game::needs`), with a yellow cloth over it, and wipes it when there is
+  enough in. It only says so: nobody is sent, nothing is counted, and the household still sees to it itself. When what
+  was asked for comes off the rover (`Item::brought`, `Game::answered`), somebody sticks that house's own sticker on it,
+  one to a house, for good. To ask for something else add a `Want` and its drawing in `slate_view.rs`. A sticker is
+  `assets/stickers/<house name>.png`, 128 px square with a clear edge; put another in its place to change it. Check with
+  `cargo test -p tango_core slates::`, and `short NAME wood` with `load TAG` or `berries here KG` in the harness.
+  Still to do: neighbours reading them and bringing what they have, and more to ask for.
 - People walk round a rover or trailer that is standing in their way (`Resident::skirt` in `people/feet.rs`).
   `notice::parked` is what counts as standing. Whoever is unloading, pushing or boarding it is let through.
 - [`trailer.rs`](../crates/tango_core/src/trailer.rs) is a second chassis for the rover to put on

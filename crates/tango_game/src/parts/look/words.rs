@@ -18,6 +18,7 @@ use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::pasts::{Event, Hand, Past, Whereabouts};
 use tango_core::people::news::Deed;
 use tango_core::people::{Act, Doing};
+use tango_core::slates::Want;
 
 /// As many things that happened as there is room for.
 const TOLD: usize = 5;
@@ -125,6 +126,14 @@ fn home(game: &Game, house: usize) -> Card {
         Some(_) => now.push(format!("{} by the wall.", capital(fuel(game, house)))),
         None => {}
     }
+    match game.slates.asks.get(&house) {
+        Some(Want::Wood) => now.push("Something to burn is chalked up by the door.".into()),
+        Some(Want::Food) => now.push("Something to eat is chalked up by the door.".into()),
+        None => {}
+    }
+    if game.slates.stuck.iter().any(|s| s.house == house) {
+        now.push("Their sticker is on your rover.".into());
+    }
     let title = or(game.house_name(house), "A house");
     Card { title: title.into(), under, now: now.join(" "), lines: lines(game, game.pasts.of_house(house), HOME), foot: String::new() }
 }
@@ -220,6 +229,11 @@ pub fn about(game: &Game, who: usize) -> String {
         Some(Act::Watch) => "Waiting to see you fly.".into(),
         Some(Act::Pace) => "Pacing out how far you flew.".into(),
         Some(Act::Plant) => "Marking where you came down.".into(),
+        Some(Act::Chalk) => match p.house.and_then(|h| game.slates.asks.get(&h)) {
+            Some(_) => "Wiping the slate by the door.".into(),
+            None => "Chalking up what they are short of.".into(),
+        },
+        Some(Act::Stick) => "Coming out with a sticker for you.".into(),
         _ if !p.outdoors() => "Indoors.".into(),
         _ if p.sheltering => "Getting in out of the rain.".into(),
         _ if p.bound_for().is_some_and(|(_, act)| act.is_none()) => "On the way home.".into(),

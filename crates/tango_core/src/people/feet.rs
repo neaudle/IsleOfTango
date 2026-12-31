@@ -24,7 +24,7 @@ impl Resident {
         0.66 * self.build.height * self.hurry
     }
 
-    pub(super) fn radius(&self) -> f32 {
+    pub(crate) fn radius(&self) -> f32 {
         0.25 * self.build.bulk
     }
 
