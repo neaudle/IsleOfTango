@@ -28,6 +28,9 @@ Passing visits and explicit `--save` files use the setting for that session only
 
 An island is kept from the moment you begin to play on it. The game saves
 every minute of play, when you pause after playing, and on normal exit.
+If the final save fails when you quit or change islands from the menu, the game
+stays paused and retries automatically. You can retry immediately, go back,
+or choose **Quit Without Saving** to leave the last saved copy as it was.
 Islands are in `~/.local/share/isle-of-tango/islands` (or under `XDG_DATA_HOME`),
 `~/Library/Application Support/Isle of Tango/islands` on a Mac and
 `%APPDATA%\Isle of Tango\islands` on Windows. `--islands FOLDER` keeps them somewhere else,

@@ -211,6 +211,8 @@ fn main() {
     }
     if let Some(destination) = &slot {
         save::install(&mut app, destination.path.clone(), managed);
+    } else {
+        save::passing(&mut app);
     }
     if let AppExit::Error(code) = app.run()
         && windowless

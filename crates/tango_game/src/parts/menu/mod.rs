@@ -25,6 +25,7 @@ enum Page {
     Island(String),
     /// Before it is thrown away.
     Sure(String),
+    Unsaved(Next),
     Controls,
 }
 
@@ -39,6 +40,7 @@ enum Do {
     /// Every key back to what it came as.
     Standard,
     Leave(Next),
+    QuitUnsaved,
     Delete(String),
 }
 
@@ -83,6 +85,7 @@ pub struct Menu {
     note: String,
     /// Asked for, to be done when the frame is over.
     pub leave: Option<Next>,
+    quit_unsaved: bool,
     /// The hands were last on a controller.
     by_pad: bool,
     /// The left stick is being held up or down.
@@ -136,7 +139,19 @@ impl Menu {
     /// The island is not to be saved as it stands: nobody has played on it
     /// since it opened, or it is being thrown away.
     pub fn untouched(&self) -> bool {
-        self.title || self.leave == Some(Next::Discard)
+        self.title || self.leave == Some(Next::Discard) || self.quit_unsaved
+    }
+
+    pub fn failed_to_leave(&mut self, next: Next) {
+        self.leave = None;
+        self.go(Page::Unsaved(next));
+    }
+
+    pub fn saved(&mut self) {
+        if matches!(self.page, Page::Unsaved(_)) && self.leave.is_none() {
+            self.unfold();
+            self.say("ISLAND SAVED");
+        }
     }
 
     /// It is waiting for a key or a button to give out.
@@ -185,7 +200,7 @@ impl Menu {
     fn up(&self) -> Option<Page> {
         match &self.page {
             Page::Front => None,
-            Page::Islands | Page::Controls => Some(Page::Front),
+            Page::Islands | Page::Controls | Page::Unsaved(_) => Some(Page::Front),
             Page::Island(_) => Some(Page::Islands),
             Page::Sure(name) => Some(Page::Island(name.clone())),
         }
@@ -235,6 +250,16 @@ impl Menu {
                 }
                 rows.push(Row::new("DELETE", Do::Go(Page::Sure(name.clone()))));
             }
+            Page::Unsaved(next) => {
+                let retry = match next {
+                    Next::Quit => "SAVE AND QUIT",
+                    Next::New => "SAVE AND START NEW ISLAND",
+                    Next::Open(_) => "SAVE AND SWITCH ISLANDS",
+                    Next::Discard => unreachable!(),
+                };
+                rows.push(Row::new(retry, Do::Leave(next.clone())));
+                rows.push(Row::new("QUIT WITHOUT SAVING", Do::QuitUnsaved));
+            }
             Page::Sure(name) => {
                 rows.push(Row::new("KEEP IT", Do::Go(Page::Island(name.clone()))));
                 rows.push(Row::new("DELETE IT", Do::Delete(name.clone())));
@@ -270,6 +295,7 @@ impl Menu {
             Page::Front => format!("{}  {}", self.name.to_uppercase(), day(clock)),
             Page::Islands => "ISLANDS".into(),
             Page::Island(name) => name.to_uppercase(),
+            Page::Unsaved(_) => "UNSAVED PROGRESS".into(),
             Page::Sure(name) => format!("{} WILL BE GONE FOR GOOD", name.to_uppercase()),
             Page::Controls => format!("CONTROLS. {} FOR THIS MENU", self.way_out()),
         }
@@ -378,6 +404,10 @@ pub fn hands(play: &mut Play, h: Hands) -> bool {
         Some(Do::Standard) => m.set_binds(Binds::default(), "ALL AS THEY CAME"),
         Some(Do::Go(page)) => m.go(page),
         Some(Do::Leave(next)) => m.leave(next),
+        Some(Do::QuitUnsaved) => {
+            m.quit_unsaved = true;
+            m.leave(Next::Quit);
+        }
         Some(Do::Delete(name)) => m.delete(&name),
         None => {}
     }

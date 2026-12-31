@@ -383,14 +383,56 @@ mod tests {
     }
 
     #[test]
-    fn a_paused_drive_retries_when_storage_returns() {
-        use std::time::{Duration, Instant};
-
-        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/retry-{}", std::process::id()));
+    fn quit_waits_for_the_drive_to_be_saved() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/quit-{}", std::process::id()));
         let path = folder.join("drive.save");
         let mut app = desk();
         crate::save::install(&mut app, path.to_str().unwrap().to_owned(), true);
         hold(&mut app, "W", 0.5);
+        hold(&mut app, "ESC", 0.1);
+        let here = play(&app).game.rover.pos;
+        hold(&mut app, "UP", 0.05);
+        hold(&mut app, "ENTER", 0.05);
+        assert!(app.should_exit().is_none());
+        assert!(play(&app).paused && play(&app).menu.save_failed && play(&app).menu.leave.is_none());
+
+        // The same selection works again immediately, before the timed retry.
+        std::fs::create_dir(&folder).unwrap();
+        hold(&mut app, "ENTER", 0.05);
+        assert_eq!(app.should_exit(), Some(AppExit::Success));
+        assert_eq!(crate::save::open(&path).unwrap().unwrap().0.rover.pos, here);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn quit_without_saving_requires_a_separate_choice() {
+        let mut app = desk();
+        let unavailable = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml/drive.save");
+        crate::save::install(&mut app, unavailable.to_str().unwrap().into(), false);
+        hold(&mut app, "W", 0.5);
+        hold(&mut app, "ESC", 0.1);
+        hold(&mut app, "UP", 0.05);
+        hold(&mut app, "ENTER", 0.05);
+        hold(&mut app, "ENTER", 0.05);
+        assert!(app.should_exit().is_none());
+        hold(&mut app, "DOWN", 0.05);
+        hold(&mut app, "ENTER", 0.05);
+        assert_eq!(app.should_exit(), Some(AppExit::Success));
+    }
+
+    #[test]
+    fn a_paused_drive_retries_when_storage_returns() {
+        use std::time::{Duration, Instant};
+
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/retry-{}", std::process::id()));
+        let path = folder.join("Eider.save");
+        let shelf = crate::shelf::Shelf::at(folder.clone()).unwrap();
+        let mut app = desk();
+        let name = path.to_str().unwrap();
+        app.world_mut().resource_mut::<Play>().menu.set_up(shelf, name, false, false, None);
+        crate::save::install(&mut app, name.into(), true);
+        hold(&mut app, "W", 0.5);
+        std::fs::remove_dir(&folder).unwrap();
         hold(&mut app, "ESC", 0.1);
         let paused = play(&app).game.clock;
         let wait_for_warning = |app: &mut App, visible| {
@@ -402,10 +444,17 @@ mod tests {
             }
         };
         wait_for_warning(&mut app, true);
+        // New Island must also wait for storage. Recovery should leave the
+        // driver in control instead of switching islands unexpectedly.
+        hold(&mut app, "DOWN", 0.05);
+        hold(&mut app, "ENTER", 0.05);
+        assert!(app.should_exit().is_none() && play(&app).menu.leave.is_none());
         std::fs::create_dir(&folder).unwrap();
         app.world_mut().resource_mut::<Time>().advance_by(Duration::from_secs(5));
         wait_for_warning(&mut app, false);
         assert!(play(&app).paused);
+        hold(&mut app, "ENTER", 0.05);
+        assert!(!play(&app).paused && app.should_exit().is_none());
         assert_eq!(crate::save::open(&path).unwrap().unwrap().0.clock, paused);
         std::fs::remove_dir_all(folder).unwrap();
     }

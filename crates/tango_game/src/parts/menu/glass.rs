@@ -98,7 +98,7 @@ fn draw(menu: &Menu, clock: f64) -> Sheet {
     let foot = match &menu.leave {
         Some(Next::Quit) => "GOODBYE",
         Some(_) => "ONE MOMENT",
-        None if menu.save_failed => "THE LAST SAVE FAILED",
+        None if menu.save_failed => "SAVE FAILED - RETRYING",
         None => &menu.note,
     };
     sheet.write(foot, IN, tall - 13, 1, AMBER);
@@ -110,7 +110,7 @@ struct Pane;
 
 pub fn plugin(app: &mut App) {
     app.add_systems(Startup, setup)
-        .add_systems(Update, (show.in_set(Stage::Show), leave.in_set(Stage::Report)));
+        .add_systems(Update, show.in_set(Stage::Show));
 }
 
 fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
@@ -165,20 +165,6 @@ fn show(
     }
 }
 
-/// Going is the last thing in a frame, a few after it was asked for, so the
-/// glass can say so. What comes next is `main`'s business.
-fn leave(play: Res<Play>, mut said: Local<u32>, mut exit: MessageWriter<AppExit>) {
-    if let Some(next) = &play.menu.leave {
-        *said += 1;
-        if *said == 4 {
-            if let Ok(mut then) = crate::THEN.lock() {
-                *then = next.clone();
-            }
-            exit.write(AppExit::Success);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,7 +176,7 @@ mod tests {
         let mut menu = Menu::default();
         let long = "SEA GLASS 2".to_owned();
         for by_pad in [false, true] {
-            for page in [Page::Front, Page::Islands, Page::Island(long.clone()), Page::Sure(long.clone()), Page::Controls] {
+            for page in [Page::Front, Page::Islands, Page::Island(long.clone()), Page::Sure(long.clone()), Page::Unsaved(Next::New), Page::Controls] {
                 (menu.page, menu.by_pad, menu.name) = (page, by_pad, long.clone());
                 let (wide, tall) = menu.size();
                 let room = (wide - IN * 2) / 6;

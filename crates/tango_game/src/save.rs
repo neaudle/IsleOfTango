@@ -4,6 +4,7 @@
 
 //! Island checkpoints. `slots` and `shelf` say which.
 use crate::{CamMode, Game, Play, camera::Rig, mount::Mount};
+use crate::shelf::Next;
 use bevy::prelude::*;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
@@ -300,6 +301,27 @@ fn report(result: Result<(), String>, path: &str, elapsed: f64) -> Option<f64> {
     })
 }
 
+// Give the menu a few frames to show the request. Only publish the next
+// island and signal exit once the final checkpoint has succeeded.
+fn leaving(play: Res<Play>, mut frames: Local<u32>) -> Option<Next> {
+    let next = play.menu.leave.as_ref()?;
+    *frames = (*frames + 1) % 4;
+    (*frames == 0).then(|| next.clone())
+}
+
+fn finish(In(next): In<Option<Next>>, mut exit: MessageWriter<AppExit>) {
+    if let Some(next) = next {
+        if let Ok(mut then) = crate::THEN.lock() {
+            *then = next;
+        }
+        exit.write(AppExit::Success);
+    }
+}
+
+pub fn passing(app: &mut App) {
+    app.add_systems(Last, leaving.pipe(finish));
+}
+
 pub fn install(app: &mut App, path: String, managed: bool) {
     checkpoints(app, path, 60.0, managed);
 }
@@ -310,8 +332,8 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64, managed: bo
     let mut pending: Option<WriteTask> = None;
     let mut pause_requested = false;
     let mut retry = None;
-    app.add_systems(Last, move |time: Res<Time>, mut exit: MessageReader<AppExit>, mut play: ResMut<Play>, rig: Res<Rig>| {
-        let closing = exit.read().any(|event| matches!(event, AppExit::Success));
+    let checkpoint = move |In(next): In<Option<Next>>, time: Res<Time>, mut exit: MessageReader<AppExit>, mut play: ResMut<Play>, rig: Res<Rig>| {
+        let closing = exit.read().any(|event| matches!(event, AppExit::Success)) || next.is_some();
         let now = play.game.clock;
         pause_requested |= play.paused && now > last;
         // One writer per session. Never let an earlier checkpoint replace
@@ -346,10 +368,20 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64, managed: bo
                 }
             }
         }
+        if play.menu.save_failed && retry.is_none() {
+            play.menu.saved();
+        }
         if play.menu.save_failed != retry.is_some() {
             play.menu.save_failed = retry.is_some();
         }
-    });
+        if retry.is_some() && let Some(next) = next {
+            // Keep the drive paused and the menu usable during retries.
+            play.menu.failed_to_leave(next);
+            return None;
+        }
+        next
+    };
+    app.add_systems(Last, leaving.pipe(checkpoint).pipe(finish));
 }
 
 #[cfg(test)]
