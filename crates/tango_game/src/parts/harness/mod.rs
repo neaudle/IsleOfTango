@@ -6,6 +6,7 @@
 
 mod commands;
 mod report;
+mod shimmer;
 mod strip;
 
 use crate::input::{Finger, Fingers};
@@ -166,6 +167,7 @@ pub struct Session {
     pace: Pace,
     /// A page of pictures being taken instead of one.
     strip: Option<strip::Strip>,
+    shimmer: Option<shimmer::Shimmer>,
 }
 
 /// How long this machine took over each frame of the last request: where
@@ -244,7 +246,7 @@ impl Session {
             Launch::Mailbox { root, .. } => (0..).find(|n| !root.join(format!("response-{n}.json")).exists()).unwrap_or(0),
             _ => 0,
         };
-        Session { launch, phase: Phase::Opening, index: 0, step,steady: 0, frames: 0, outcome: Ok(String::new()), saved: Saved::default(), pace: Pace::default(), strip: None }
+        Session { launch, phase: Phase::Opening, index: 0, step,steady: 0, frames: 0, outcome: Ok(String::new()), saved: Saved::default(), pace: Pace::default(), strip: None, shimmer: None }
     }
 }
 
@@ -337,7 +339,7 @@ fn act(play: &mut Play, fingers: &mut Fingers, request: &Value) -> Result<(Strin
 }
 
 /// Reads the next playtest request, or lines up the next capture view.
-pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, mut fingers: ResMut<Fingers>, target: Res<Target>, mut exit: MessageWriter<AppExit>) {
+pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, mut fingers: ResMut<Fingers>, focus: Res<crate::focus::Focus>, target: Res<Target>, mut exit: MessageWriter<AppExit>) {
     session.frames += 1;
     let session = &mut *session;
     match &session.launch {
@@ -373,6 +375,9 @@ pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, mut fingers: 
                     if let Some(strip) = &session.strip {
                         strip.aim(&mut play);
                     }
+                    if let Some(shimmer) = &session.shimmer {
+                        shimmer.aim(&mut play);
+                    }
                 }
                 return;
             }
@@ -382,8 +387,14 @@ pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, mut fingers: 
             };
             let request: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
             session.strip = None;
-            let asked = request["town"].as_str().or(request["text"].as_str()).and_then(|t| t.trim().strip_prefix("strip "));
-            let did = match asked {
+            session.shimmer = None;
+            let typed = request["town"].as_str().or(request["text"].as_str()).map_or("", str::trim);
+            let did = match typed.strip_prefix("strip ") {
+                _ if typed.split(' ').next() == Some("shimmer") => shimmer::Shimmer::new(&play, focus.now().fov, &typed[7..]).map(|shimmer| {
+                    let seconds = shimmer.seconds();
+                    session.shimmer = Some(shimmer);
+                    (String::new(), seconds)
+                }),
                 Some(text) => {
                     // With keys held meanwhile, to see what they do from outside.
                     let (text, held) = text.split_once(" keys ").map_or((text, None), |(a, b)| (a, Some(b)));
@@ -403,6 +414,9 @@ pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, mut fingers: 
                 Ok((did, seconds)) => {
                     session.pace = Pace::default();
                     play.waiting = false;
+                    if let Some(shimmer) = &session.shimmer {
+                        shimmer.aim(&mut play);
+                    }
                     session.outcome = Ok(did);
                     session.phase = Phase::Running { frames: (seconds * 60.0) as u32 + 2 };
                 }
@@ -462,6 +476,9 @@ pub fn capture(
                 }
                 strip.step(&mut commands, target.windowless);
             }
+            if let Some(shimmer) = &mut session.shimmer {
+                shimmer.step(&mut commands, target.windowless);
+            }
             if *frames > 0 {
                 *frames -= 1;
                 return;
@@ -470,7 +487,7 @@ pub fn capture(
             let Launch::Mailbox { root, .. } = &session.launch else { return };
             if session.outcome.is_ok() {
                 let name = format!("frame-{}-1.png", session.step);
-                if session.strip.is_none() {
+                if session.strip.is_none() && session.shimmer.is_none() {
                     shoot(&mut commands, target.windowless, root.join(&name), name.clone(), session.saved.clone());
                 }
                 session.phase = Phase::Shooting { name, waited: 0 };
@@ -487,6 +504,16 @@ pub fn capture(
                     saved.insert(name.clone(), done);
                 }
                 session.strip = None;
+            }
+            if let (Some(shimmer), Launch::Mailbox { root, .. }) = (&session.shimmer, &session.launch)
+                && let Some((done, said)) = shimmer.page(&root.join(&*name))
+            {
+                if let Ok(mut saved) = session.saved.lock() {
+                    saved.insert(name.clone(), done);
+                }
+                session.outcome = Ok(said);
+                session.shimmer = None;
+                play.shot = None;
             }
             let result = if name.is_empty() { Some(Err(String::new())) } else { session.saved.lock().ok().and_then(|s| s.get(name.as_str()).cloned()) };
             let late = *waited > 900;

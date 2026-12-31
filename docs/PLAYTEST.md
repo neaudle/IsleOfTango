@@ -186,6 +186,11 @@ commands below are shown in individual code spans.
   one page, that many frames apart (5 unless told), from a camera that goes along with them.
   `strip rover` does the same for Chompy, and `keys` on the end are held meanwhile: after `cam chase`,
   `strip rover 2 1.3 75 keys CLICK 0.2`. With a test camera up he aims straight ahead of the rover.
+- `shimmer [METRES]` shows what flickers as the view glides forward, that far each frame (0.02 unless told;
+  0.17 is 36 km/h). The island is held still. The brighter a pixel of the picture it returns, the more it jumps
+  back and forth. The summary has the same for the middle third of the view, in 18 bands from the top down.
+  Compare two builds from the same `at`, camera, hour and distance. Leaves, the rover and things passing close by
+  are always bright, so look at the ground.
 - `at X Z [HEADING]` puts the rover there. `bring TAG` lays a tagged item by its nose and
   `fit TAG` puts a part straight on, wherever it is: `bush-tyres`, `rally-motor`,
   `long-springs`, `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,

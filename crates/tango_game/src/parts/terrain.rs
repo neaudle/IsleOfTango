@@ -405,6 +405,9 @@ pub struct Texture {
     holes: Handle<ShaderStorageBuffer>,
     #[uniform(111)]
     seed: u32,
+    /// How far the camera goes over the ground while the eye takes in a frame, m.
+    #[uniform(112)]
+    pub slide: Vec2,
 }
 
 impl MaterialExtension for Texture {
@@ -479,6 +482,7 @@ fn setup(
             stretches: buffers.add(ShaderStorageBuffer::from(roads.stretches)),
             holes: buffers.add(ShaderStorageBuffer::from(roads.holes)),
             seed: world.0.seed,
+            slide: Vec2::ZERO,
         },
     });
     commands.insert_resource(Soil(material.clone()));

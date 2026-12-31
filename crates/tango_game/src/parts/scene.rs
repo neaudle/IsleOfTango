@@ -138,17 +138,50 @@ pub fn haze(d: &Daylight, sky: &Sky) -> [f32; 3] {
     blend(blend(clear, grey, smoothstep(0.5, 0.95, sky.cover)), pale, sky.fog)
 }
 
+/// How the camera is travelling. At speed a road moves by half a plate of its
+/// tar from one frame to the next, and drawn sharp each time its cracks jump
+/// about instead of flowing.
+#[derive(Default)]
+pub struct Going {
+    was: Option<Vec3>,
+    /// Over the ground, m/s.
+    speed: Vec2,
+}
+
+impl Going {
+    /// For how long one frame is taken in, s. The same at any frame rate, so
+    /// that a slow frame is not a smeared one.
+    const SHUTTER: f32 = 1.0 / 120.0;
+    /// Nothing drives this fast: the view has cut to somewhere else, m/s.
+    const CUT: f32 = 60.0;
+
+    fn slide(&mut self, eye: Vec3, dt: f32) -> Vec2 {
+        let went = eye - self.was.replace(eye).unwrap_or(eye);
+        let speed = Vec2::new(went.x, went.z) / dt.max(1e-3);
+        if speed.length() > Self::CUT {
+            self.speed = Vec2::ZERO;
+        } else {
+            self.speed += (speed - self.speed) * (1.0 - (-dt / 0.06).exp());
+        }
+        self.speed * Self::SHUTTER
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn light(
     play: Res<crate::Play>,
     seen: Res<crate::sky::Seen>,
     mut sun: Single<(&mut DirectionalLight, &mut Transform), With<Sun>>,
     mut ambient: ResMut<GlobalAmbientLight>,
-    mut fog: Single<&mut DistanceFog, With<crate::MainCam>>,
+    cam: Single<(&mut DistanceFog, &Transform), (With<crate::MainCam>, Without<Sun>)>,
+    mut going: Local<Going>,
     mut earths: ResMut<Assets<crate::terrain::Earth>>,
     air: Res<crate::grain::Air>,
     mut clear: ResMut<ClearColor>,
     soil: Res<crate::terrain::Soil>,
 ) {
+    let (mut fog, eye) = cam.into_inner();
+    let slide = going.slide(eye.translation, play.fixed_dt.unwrap_or(play.frame_dt));
     let d = daylight(play.game.minute_of_day());
     let sky = seen.0;
     let c = |v: [f32; 3]| Color::srgb(v[0], v[1], v[2]);
@@ -170,6 +203,7 @@ pub fn light(
     // Wet ground is darker and has a shine on it.
     if let Some(earth) = earths.get_mut(&soil.0) {
         earth.extension.air = *air;
+        earth.extension.slide = slide;
         let material = &mut earth.base;
         let k = 1.0 - 0.34 * sky.wet;
         material.base_color = Color::srgb(k, k, k * 1.03);
@@ -184,5 +218,24 @@ pub fn fog() -> DistanceFog {
         directional_light_color: Color::srgba(1.0, 0.95, 0.85, 0.35),
         directional_light_exponent: 18.0,
         falloff: FogFalloff::from_visibility_colors(9000.0, Color::srgb(0.35, 0.5, 0.66), Color::srgb(0.8, 0.84, 0.9)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_road_flows_at_speed_and_is_sharp_when_stopped_or_cut_to() {
+        let mut going = Going::default();
+        let mut eye = Vec3::ZERO;
+        let mut drive = |by: f32, frames: usize| {
+            (0..frames).map(|_| { eye.x += by; going.slide(eye, 1.0 / 60.0).length() }).last().unwrap()
+        };
+        assert_eq!(drive(0.0, 1), 0.0);
+        assert!((drive(0.2, 60) - 0.1).abs() < 0.01);
+        assert!(drive(0.0, 40) < 0.001);
+        drive(0.2, 60);
+        assert_eq!(drive(900.0, 1), 0.0);
     }
 }

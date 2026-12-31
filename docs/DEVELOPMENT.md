@@ -488,6 +488,11 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   `turf.rs` and `turf.wgsl` for everything that stands in the wind,
   `wild.rs` for rocks and the `Batch` that plants are built in,
   and `sky.wgsl` and `air.wgsl` for sky and cloud shadows.
+- Anything drawn on the ground that is narrower than a pixel somewhere, such as a crack, a painted line or
+  the edge of a patch, flickers when driven over unless it fades to its share of the pixel. In `soil.wgsl`, give
+  lines to `band` with their `reach`, and pictures to `textureSampleGrad` with `dragged`. Both allow for
+  `slide`, how far the ground goes by while a frame is taken (`Going` in `scene.rs`). Check it with
+  `shimmer 0.005` and `shimmer 0.17`, and look at it standing still and driving, from both views.
 - `sea.rs` and `sea.wgsl` draw the sea. The mesh is flat: the
   waves and surf are all shading, worked out from the wind and a chart of the
   depths. `sea.wgsl` and `soil.wgsl` repeat the size of the map: change it there too.

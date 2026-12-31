@@ -51,6 +51,8 @@ const DOWN: i32 = 176;
 
 // What this island was grown from.
 @group(#{MATERIAL_BIND_GROUP}) @binding(111) var<uniform> seed: u32;
+// How far the ground slides under the lens while a frame is taken, x z, m.
+@group(#{MATERIAL_BIND_GROUP}) @binding(112) var<uniform> slide: vec2<f32>;
 
 // How wide the grain picture lies on the ground, m.
 const TILE: f32 = 4.0;
@@ -125,29 +127,62 @@ fn fbm(at: vec2<f32>, seed: u32, span: f32) -> f32 {
 
 fn eye(c: vec3<f32>) -> vec3<f32> { return pow(max(c, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2)); }
 
-// How near a point is to the crack between two plates of old tar, in plates.
-fn crack(p: vec2<f32>) -> f32 {
+// What one pixel takes in of the ground: a step across the screen, a step down
+// it, and what slides by meanwhile. Looked along, that is hardly wider than a
+// crack one way and many times as long the other.
+struct Foot {
+    x: vec2<f32>,
+    y: vec2<f32>,
+}
+
+// How long it is along `way`, m.
+fn reach(foot: Foot, way: vec2<f32>) -> f32 {
+    return abs(dot(foot.x, way)) + abs(dot(foot.y, way)) + abs(dot(slide, way));
+}
+
+// How much of a pixel `wide` across is on a line `half` to either side of
+// nothing, when the middle of it is `off` from there. A line too thin to see
+// goes faint. It must never come and go.
+fn band(off: f32, half: f32, wide: f32) -> f32 {
+    let w = max(wide, 0.4 * half);
+    return max(min(off + 0.5 * w, half) - max(off - 0.5 * w, -half), 0.0) / w;
+}
+
+// How much of a pixel at `p`, in plates, is on the crack between two plates of
+// old tar. `size` is that of a plate, m, and `half` how wide the crack is, in plates.
+fn crack(p: vec2<f32>, size: f32, half: f32, foot: Foot) -> f32 {
     let cell = floor(p);
     let f = p - cell;
-    var one = 8.0;
-    var two = 8.0;
+    var one = vec3<f32>(0.0, 0.0, 8.0);
+    var two = one;
     for (var j = -1; j <= 1; j++) {
         for (var i = -1; i <= 1; i++) {
             let o = vec2<f32>(f32(i), f32(j));
-            let d = length(o + 0.1 + 0.8 * hash(cell + o) - f);
-            if d < one { two = one; one = d; } else { two = min(two, d); }
+            let to = f - (o + 0.1 + 0.8 * hash(cell + o));
+            let d = length(to);
+            if d < one.z { two = one; one = vec3<f32>(to, d); } else if d < two.z { two = vec3<f32>(to, d); }
         }
     }
-    return two - one;
+    // Which way it is to the crack, and how fast it comes nearer.
+    let way = two.xy / max(two.z, 0.001) - one.xy / max(one.z, 0.001);
+    return band(two.z - one.z, half, reach(foot, way) / size);
 }
 
-// `Flaw::inside` in `tango_core`: 0 outside .. 1 on the floor of it.
+// Metres of paint down the middle of the road from its start to `along`.
+fn painted(along: f32) -> f32 { return floor(along / 5.0) * 2.0 + min(along - floor(along / 5.0) * 5.0, 2.0); }
+
+// The step of a picture from one pixel to the next, with the slide in it. Close
+// under the lens that would be a smear of fifty pixels, and stones that size do
+// not shimmer: a few are enough there.
+fn dragged(step: vec2<f32>, by: vec2<f32>) -> vec2<f32> {
+    let k = dot(step, by) / max(length(step) * length(by), 1e-9);
+    return step + by * k * abs(k) * min(1.0, 6.0 * length(step) / max(length(by), 1e-9));
+}
+
+// `Flaw::inside` in `tango_core`, for a hole: 0 outside .. 1 on the floor of it.
 fn within(h: Hole, p: vec2<f32>) -> f32 {
     let off = p - h.at;
     let q = vec2<f32>(dot(off, h.way), h.way.x * off.y - h.way.y * off.x) / h.half;
-    if h.depth < 0.0 {
-        return 1.0 - smoothstep(0.93, 1.0, max(abs(q.x), abs(q.y)));
-    }
     let r = length(q);
     if r > 1.25 || r < 0.001 { return f32(r < 1.0); }
     let a = atan2(q.y, q.x);
@@ -180,15 +215,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let uv = p / TILE;
     let turned = vec2<f32>(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / (TILE * 3.7);
     let e = 1.5 / 1024.0;
-    let a = textureSample(grain, grain_s, uv);
-    let ax = textureSample(grain, grain_s, uv + vec2<f32>(e, 0.0));
-    let az = textureSample(grain, grain_s, uv + vec2<f32>(0.0, e));
+    let gx = dragged(dpdx(uv), slide / TILE);
+    let gy = dragged(dpdy(uv), slide / TILE);
+    let a = textureSampleGrad(grain, grain_s, uv, gx, gy);
+    let ax = textureSampleGrad(grain, grain_s, uv + vec2<f32>(e, 0.0), gx, gy);
+    let az = textureSampleGrad(grain, grain_s, uv + vec2<f32>(0.0, e), gx, gy);
     // The same again much larger, turned, so that the repeat never shows.
-    let b = textureSample(grain, grain_s, turned);
+    let drag = vec2<f32>(slide.x * 0.8 - slide.y * 0.6, slide.x * 0.6 + slide.y * 0.8) / (TILE * 3.7);
+    let b = textureSampleGrad(grain, grain_s, turned, dragged(dpdx(turned), drag), dragged(dpdy(turned), drag));
     // Slow patches a dozen metres over, for what no picture that small can do.
     let slow = textureSample(cloud, cloud_s, turned / 6.0).r;
     // How much ground one pixel takes in, m.
     let span = clamp(max(length(fwidth(at.xz)), 0.001), 0.001, 8.0);
+    let foot = Foot(dpdx(at.xz), dpdy(at.xz));
 
     // `World::planted`: crowberry, bilberry and lichen, in their own mats.
     var land = pbr_input.material.base_color.rgb;
@@ -247,12 +286,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let fray = (b.g - 0.5) * 0.9 + (a.g - a.r) * 0.3;
         for (var k = 0u; k < 3u; k++) {
             let o = on[k];
-            let soft = max(0.1, span * 0.6);
+            let soft = max(0.1 + 0.8 * length(slide), span * 0.6);
             let share = smoothstep(0.27 - soft, 0.27 + soft, o.rim + fray * (1.0 - smoothstep(0.3, 2.0, span)));
             if share <= 0.0 { continue; }
             let s = stretches[o.stretch];
             let off = abs(o.lateral);
-            let fine = 1.0 - smoothstep(0.02, 0.12, span);
             var c: vec3<f32>;
             var w: vec4<f32>;
             if k == 0u {
@@ -279,20 +317,24 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
                 let age = clamp(o.worn + (slow - 0.5) * 0.35, 0.0, 1.0);
                 c = mix(TAR, BLEACHED, 0.25 + 0.75 * age) * (1.0 - 0.14 * line);
                 w = vec4<f32>(0.0, 0.22 + 0.25 * age, 0.3, 0.0);
-                if fine > 0.0 {
+                // Past this the plates are smaller than a pixel is long.
+                let whole = 1.0 - smoothstep(0.3, 1.2, span);
+                if whole > 0.0 {
                     let bend = vec2<f32>(noise(at.xz * 1.7, 5u), noise(at.xz * 1.7, 6u)) + 0.3 * vec2<f32>(noise(at.xz * 7.0, 7u), noise(at.xz * 7.0, 8u));
                     let bent = at.xz + bend * 0.22;
                     // Long wandering cracks anywhere, plates where it is far gone.
-                    let split = 1.0 - smoothstep(0.004, 0.012 + span * 0.4, crack(bent / 2.6));
+                    let split = crack(bent / 2.6, 2.6, 0.008, foot);
                     let gone = smoothstep(0.5, 0.75, o.worn + 0.45 * noise(at.xz / 2.4, 9u));
-                    let plates = (1.0 - smoothstep(0.015, 0.06 + span * 3.0, crack(bent / 0.34))) * gone;
-                    c *= 1.0 - 0.7 * fine * max(split * smoothstep(0.1, 0.4, age), plates);
+                    var plates = 0.0;
+                    if gone > 0.0 && span < 0.25 { plates = crack(bent / 0.34, 0.34, 0.036, foot) * gone * (1.0 - smoothstep(0.08, 0.25, span)); }
+                    c *= 1.0 - 0.7 * whole * max(split * smoothstep(0.1, 0.4, age), 0.8 * plates);
                 }
                 // What is left of the line down the middle.
                 if s.yard == 0u && s.half_width > 2.5 {
-                    let dash = smoothstep(0.0, 0.08, o.along % 5.0) * (1.0 - smoothstep(2.0, 2.08, o.along % 5.0));
-                    let wide = max(0.055, span * 0.5);
-                    let paint = dash * (1.0 - smoothstep(wide, wide + max(0.015, span * 0.5), off)) * (0.055 / wide);
+                    let down = normalize(s.b - s.a);
+                    let long = max(reach(foot, down), 0.06);
+                    let dash = (painted(o.along + 0.5 * long) - painted(o.along - 0.5 * long)) / long;
+                    let paint = dash * band(off, 0.0625, max(reach(foot, vec2<f32>(-down.y, down.x)), 0.015));
                     c = mix(c, PAINT, paint * smoothstep(age * 0.55, age * 0.55 + 0.25, a.b * 0.5 + b.g * 0.5 + 0.12));
                 }
                 // Grit washes up along the sides.
@@ -305,14 +347,19 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             for (var i = s.first; i < s.last; i++) {
                 let h = holes[i];
                 if distance(at.xz, h.at) > length(h.half) * 1.3 { continue; }
-                let deep = within(h, at.xz);
                 if h.depth < 0.0 {
                     // Newer tar, with a bead of it run round the edge.
-                    c = mix(c, TAR * 1.05, deep);
-                    w = mix(w, vec4<f32>(0.0, 0.2, 0.45, 0.0), deep);
-                    c *= 1.0 - 0.45 * fine * deep * (1.0 - smoothstep(0.0, 0.5, abs(deep - 0.5)));
+                    let to = at.xz - h.at;
+                    let side = vec2<f32>(-h.way.y, h.way.x);
+                    let out = abs(vec2<f32>(dot(to, h.way), dot(to, side)));
+                    let wide = max(vec2<f32>(reach(foot, h.way), reach(foot, side)), vec2<f32>(0.02));
+                    let laid = band(out.x, h.half.x, wide.x) * band(out.y, h.half.y, wide.y);
+                    let bead = max(band(out.x - h.half.x + 0.025, 0.02, wide.x), band(out.y - h.half.y + 0.025, 0.02, wide.y));
+                    c = mix(c, TAR * 1.05 * (1.0 - 0.4 * bead), laid);
+                    w = mix(w, vec4<f32>(0.0, 0.2, 0.45, 0.0), laid);
                     continue;
                 }
+                let deep = within(h, at.xz);
                 let d = 0.02;
                 let slope = vec2<f32>(within(h, at.xz + vec2<f32>(d, 0.0)), within(h, at.xz + vec2<f32>(0.0, d))) - deep;
                 tip -= slope * h.depth / d * 0.8;
