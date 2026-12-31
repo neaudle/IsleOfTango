@@ -518,7 +518,7 @@ mod tests {
         // previous drive is older than the intact simulation on disk.
         // Losing the line break or introducing one in the middle of the
         // camera record used to hide the entire drive from the shelf.
-        for (index, bad) in [(view_end, 0xff), (view_end / 2, b'\n')] {
+        for (index, bad) in [(view_end, 0xff), (view_end / 2, b'\n'), (0, 0xff), (3, b'\n')] {
             let mut broken = bytes.clone();
             broken[index] = bad;
             std::fs::write(&path, &broken).unwrap();
@@ -528,6 +528,18 @@ mod tests {
             assert_eq!(recovered_view.mode, CamMode::Chase);
             assert_eq!((game.clock, game.rover.pos), (later.clock, later.rover.pos));
             assert!(crate::save::damaged(&broken), "keep the previous drive during repair");
+        }
+        // A broken island label or line ending still leaves both payloads intact.
+        for index in [view_end + 1, view_end + 4, bytes.len() - body.len() - 1] {
+            let mut broken = bytes.clone();
+            broken[index] = 0xff;
+            std::fs::write(&path, &broken).unwrap();
+            assert_eq!(shelf.kept()[0].clock, Some(later.clock));
+            let opened = shelf.open(None, false).unwrap();
+            let (game, view) = opened.island.unwrap();
+            assert_eq!(view.mode, CamMode::Mount);
+            assert_eq!((game.clock, game.rover.pos), (later.clock, later.rover.pos));
+            assert!(crate::save::damaged(&broken));
         }
         // A good camera timestamp cannot vouch for the drive beneath it.
         for cut in [view_end + 1, bytes.len() - 1] {
