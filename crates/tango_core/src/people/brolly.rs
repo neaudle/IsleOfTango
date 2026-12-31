@@ -21,6 +21,7 @@
 //! [`Umbrellas::step`] keeps track of each one and has the wind at it.
 //! [`step`] is somebody hanging on to theirs.
 
+use crate::homes;
 use super::*;
 use crate::game::TIME_RATE;
 use crate::weather::Weather;
@@ -196,7 +197,7 @@ impl Umbrellas {
             u.follow(k, world, people, &wet, 0.78 + 0.17 * along as f32, &mut items[k], rover, had, &air);
         }
         for p in people.iter_mut() {
-            p.keeps_brolly = p.under().is_some_and(|h| self.all.iter().any(|u| u.house == h && u.at == Keeping::Door));
+            p.keeps_brolly = p.house.is_some_and(|h| self.all.iter().any(|u| u.house == h && u.at == Keeping::Door));
         }
     }
 }
@@ -327,7 +328,7 @@ impl Umbrella {
     /// Shut, by the door of whichever house they have gone into.
     fn stand_by(&mut self, p: &Resident) {
         self.at = Keeping::Door;
-        self.house = p.under().unwrap_or(self.house);
+        self.house = p.house.unwrap_or(self.house);
     }
 
     /// Out in the world by itself.
@@ -359,8 +360,8 @@ impl Umbrella {
             return;
         }
         // Or it is on somebody's step.
-        let gap = |i: &usize| people[*i].under().map_or(f32::MAX, |h| homes::doorstep(&world.obstacles[h]).distance(it.pos.xz()));
-        let home = |i: &usize| !people[*i].outdoors() && people[*i].guest.is_none() && people[*i].chase.is_none() && gap(i) < DOORSTEP;
+        let gap = |i: &usize| people[*i].house.map_or(f32::MAX, |h| homes::doorstep(&world.obstacles[h]).distance(it.pos.xz()));
+        let home = |i: &usize| !people[*i].outdoors() && people[*i].chase.is_none() && gap(i) < DOORSTEP;
         if let Some(i) = (0..people.len()).filter(home).min_by(|a, b| gap(a).total_cmp(&gap(b))) {
             people[i].fetch_in(world, k);
             self.who = Some(i);

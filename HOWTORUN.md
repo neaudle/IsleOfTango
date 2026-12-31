@@ -127,11 +127,8 @@ water runs on to the next hole. See where it gets to, and who turns up.
 Drive into a wooden house hard enough and a board comes off it. Whoever lives there nails one back up when it is
 light and dry. Put any board down near the hole, or park right by it with one on the rack, and they will use yours.
 
-Chompy can pick up a fish somebody has landed. Left by any door, it is that household's supper. Drive about
+Chompy can pick up a fish somebody has landed. Left by any door, it is taken in there. Drive about
 near a float and nothing will bite there.
-
-A yellow cloth by a front door means a fish and a bowl are chalked on the slate under it:
-they could do with something to eat. Bring some if you like, and wait outside for a moment.
 
 ## Test
 

@@ -31,7 +31,7 @@ type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
 struct In(#[serde(with = "Game")] Game);
 
 /// Goes up whenever what is saved changes, and older islands stop opening.
-const HEADER: &str = "Tango island 36\n";
+const HEADER: &str = "Tango island 37\n";
 
 mod homes;
 use homes::Addresses;
@@ -80,7 +80,6 @@ fn frame(g: &Game) -> Game<Terrain> {
         siding: g.siding.clone(),
         supper: g.supper.clone(),
         berries: g.berries.clone(),
-        slates: g.slates.clone(),
         simmer: g.simmer.clone(),
         pasts: g.pasts.clone(),
         weather: g.weather,
@@ -170,7 +169,6 @@ pub fn resume(data: &str) -> Result<Game, String> {
     game.people.extend_from_slice(newcomers);
     game.items.extend(additions);
     game.berries.see(&game.world, &people, &game.items, &game.supper.kitchens);
-    game.hang_slates();
     // The parts are what is saved. What they come to is up to this build.
     game.rover.spec = crate::rover::RoverSpec::with(crate::rover::parts::fitted(&game.items).map(|(_, kind)| kind));
     game.see_what_is_laid();

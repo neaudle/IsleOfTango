@@ -30,7 +30,6 @@ mod land;
 mod latch;
 mod leaps;
 mod lee;
-mod slates;
 mod sound;
 mod moor;
 mod nab;

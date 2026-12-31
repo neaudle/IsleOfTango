@@ -78,15 +78,12 @@ pub struct Game<W = Arc<World>> {
     /// The boards that are off the houses, and who is putting them back.
     #[serde(default)]
     pub siding: crate::siding::Siding,
-    /// What there is to eat, and who is out fishing for more.
+    /// Who is out fishing, and what is landed and not home yet.
     #[serde(default)]
     pub supper: crate::supper::Supper,
     /// What is ripe on the hills, and who is out with a basket.
     #[serde(default)]
     pub berries: crate::berries::Berries,
-    /// What is chalked up by the doors, and the stickers the rover has had for bringing it.
-    #[serde(default)]
-    pub slates: crate::slates::Slates,
     /// How far the hot water gets, and who has their feet in it.
     #[serde(default)]
     pub simmer: crate::simmer::Simmer,
@@ -139,7 +136,6 @@ impl Game {
             siding: crate::siding::Siding::new(&world, &people),
             supper: crate::supper::Supper::new(&world, &people),
             berries: Default::default(),
-            slates: Default::default(),
             simmer: crate::simmer::Simmer::new(&world),
             pasts: Default::default(),
             people,
@@ -162,8 +158,6 @@ impl Game {
         }
         game.berries = crate::berries::Berries::new(&game.world, &game.people, &game.items, &game.supper.kitchens);
         game.after_the_gale();
-        game.hang_slates();
-        game.chalk_up();
         game.look_up();
         game.gather();
         game.atlas.look(&game.world, &game.rover);

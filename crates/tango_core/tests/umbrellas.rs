@@ -218,26 +218,3 @@ fn a_stray_left_on_a_step_is_taken_in_and_stays_there() {
     game.items[c].carried = false;
     until(&mut game, 60.0, "fetched in", |g| keeping(g, c) == Keeping::Door && g.umbrellas.of(c).unwrap().house == house);
 }
-
-#[test]
-fn one_left_at_a_neighbours_is_theirs_to_go_out_with() {
-    let mut game = day(18.0, rain(2.0));
-    // One with nothing in at home, and a fire to sit by in a house without one.
-    let (p, c) = owner(&game, 0);
-    let house = game.people[p].house.unwrap();
-    let kitchen = game.supper.kitchens.iter().position(|k| k.house == house).unwrap();
-    game.supper.larders[kitchen] = 0.0;
-    game.tick(&IDLE, 1.0 / 60.0);
-    game.look_up();
-    let bare = game.lit.iter().copied().find(|h| game.umbrellas.all.iter().all(|u| u.house != *h)).unwrap();
-    let there = tango_core::homes::doorstep(&game.world.obstacles[bare]);
-    game.people[p].drawn = Some(Spot { at: there, face: 0.0, act: Act::Visit });
-    until(&mut game, 20.0, "out with it", |g| keeping(g, c) == Keeping::Hand);
-    // Most of the way there.
-    let y = game.world.height(there.x, there.y);
-    game.people[p].pos = tango_core::glam::Vec3::new(there.x, y, there.y);
-    until(&mut game, 30.0, "in at the neighbour's", |g| g.people[p].guest == Some(bare));
-    game.tick(&IDLE, 1.0 / 60.0);
-    assert_eq!((keeping(&game, c), game.umbrellas.of(c).unwrap().house), (Keeping::Door, bare));
-    assert!(game.items[c].pos.xz().distance(there) < 2.5);
-}

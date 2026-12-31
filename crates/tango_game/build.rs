@@ -14,8 +14,6 @@ fn main() {
     list("src/parts", "parts", |name, _, file| format!("{name} {file:?}"));
     // `parts/things/mod.rs`: `net_float.rs` draws `ItemKind::NetFloat`.
     list("src/parts/things/kinds", "things", |name, title, file| format!("{name} {title} {file:?}"));
-    // `parts/rover_view/stickers.rs`: `rope.png` is from Rope House.
-    list("assets/stickers", "stickers", |name, _, file| format!("{name:?} {file:?}"));
 }
 
 fn list(folder: &str, list: &str, line: impl Fn(&str, &str, &str) -> String) {
@@ -25,7 +23,7 @@ fn list(folder: &str, list: &str, line: impl Fn(&str, &str, &str) -> String) {
     for entry in fs::read_dir(&folder).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
-        if path.extension().is_some_and(|e| e == "rs" || e == "png") {
+        if path.extension().is_some_and(|e| e == "rs") {
             found.push((name, path.to_str().unwrap().to_owned()));
         } else if path.join("mod.rs").is_file() {
             found.push((name, path.join("mod.rs").to_str().unwrap().to_owned()));

@@ -55,8 +55,6 @@ pub enum Event {
     Did(Deed),
     /// Went on the rover's trailer.
     Rode { from: Vec2, metres: f32 },
-    /// Went in at a neighbour's.
-    Visited { house: usize },
 }
 
 /// One thing that happened.
@@ -76,14 +74,6 @@ impl Past {
         self.by == Hand::Rover
             || matches!(self.event, Event::Did(Deed::Knocked | Deed::Broken | Deed::Helped | Deed::Rescued | Deed::Flew | Deed::Flopped))
     }
-
-    /// Another house that comes into it.
-    fn other(&mut self) -> Option<&mut usize> {
-        match &mut self.event {
-            Event::Visited { house } => Some(house),
-            _ => None,
-        }
-    }
 }
 
 /// A lift they are having: since where, where it has got to and how far that was.
@@ -102,7 +92,6 @@ struct Life {
     /// The last of their own news that is in it.
     upto: f64,
     lift: Option<Lift>,
-    guest: Option<usize>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -136,26 +125,13 @@ impl Pasts {
         self.houses.get(&house).map_or(&[], |log| log)
     }
 
-    fn all(&mut self) -> impl Iterator<Item = &mut Past> {
-        self.people.iter_mut().map(|l| &mut l.log).chain(self.houses.values_mut()).flatten()
-    }
-
     /// Every house there is anything about, for the save to keep the address of.
     pub(crate) fn homes(&self) -> impl Iterator<Item = usize> {
-        let mut copy = self.clone();
-        let told: Vec<usize> = copy.all().filter_map(|p| p.other().copied()).collect();
-        let guests: Vec<usize> = self.people.iter().filter_map(|l| l.guest).collect();
-        self.houses.keys().copied().chain(told).chain(guests)
+        self.houses.keys().copied()
     }
 
     /// Houses have other numbers than when this was saved.
     pub(crate) fn rehouse(&mut self, house: impl Fn(usize) -> Result<usize, &'static str>) -> Result<(), String> {
-        for h in self.all().filter_map(Past::other) {
-            *h = house(*h)?;
-        }
-        for life in &mut self.people {
-            life.guest = life.guest.map(&house).transpose()?;
-        }
         let mut moved = BTreeMap::new();
         for (h, log) in std::mem::take(&mut self.houses) {
             moved.insert(house(h)?, log);
@@ -176,9 +152,7 @@ impl Game {
     pub(crate) fn taken_in(&mut self, item: usize, house: usize, by: Hand) {
         let event = Event::TakenIn { kind: self.items[item].kind };
         self.at_house(house, by, event);
-        if std::mem::take(&mut self.items[item].brought) || by == Hand::Rover {
-            self.answered(self.items[item].kind, house);
-        }
+        self.items[item].brought = false;
     }
 
     /// Ten times a second, after everybody has done what they do: what has become of them since.
@@ -205,12 +179,6 @@ impl Game {
             } else if let Some(l) = life.lift.take().filter(|l| l.metres >= SHIFTED) {
                 let event = Event::Rode { from: l.from, metres: l.metres };
                 note(&mut life.log, Past { by: Hand::Rover, event, at: l.at, when: self.clock });
-            }
-            if life.guest != p.guest {
-                life.guest = p.guest;
-                if let Some(house) = p.guest {
-                    note(&mut life.log, Past { by: me, event: Event::Visited { house }, at: p.at(), when: self.clock });
-                }
             }
         }
         self.pasts.people = lives;

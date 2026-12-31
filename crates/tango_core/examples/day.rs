@@ -49,7 +49,7 @@ fn main() {
         }
         if (game.clock / 3600.0) as u32 != hour {
             hour = (game.clock / 3600.0) as u32;
-            println!("{hour:02}:00  out: {:2}  at a neighbour's: {}", game.people.iter().filter(|p| p.outdoors()).count(), game.people.iter().filter(|p| p.guest.is_some()).count());
+            println!("{hour:02}:00  out: {:2}", game.people.iter().filter(|p| p.outdoors()).count());
         }
     }
     for ((a, b), (passed, stopped)) in talks {

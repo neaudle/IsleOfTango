@@ -18,8 +18,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "yawn" => yawn(play, cmd),
         "bring" => bring(play, cmd),
         "load" => load(play, cmd),
-        "short" => short(play, cmd),
-        "stickers" => stickers(play, cmd),
         "trailer" => trailer(play, cmd),
         "topple" => topple(play, cmd),
         "fit" => fit(play, cmd),
@@ -104,8 +102,8 @@ fn weather(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok(("The weather is changed.".into(), 1.0))
 }
 
-/// `fish NAME` has somebody already stood at the nearest water to their door with a rod and an empty
-/// larder, `fish NAME bite` has something take the bait, and `fish here KG` puts a fish of that size on the ground by the rover's nose.
+/// `fish NAME` has somebody already stood at the nearest water to their door with a rod,
+/// `fish NAME bite` has something take the bait, and `fish here KG` puts a fish of that size on the ground by the rover's nose.
 /// The rover is left where it is, so `at` can put it wherever they are.
 fn fish(play: &mut Play, cmd: &Cmd) -> Reply {
     use tango_core::cargo::{Item, ItemKind};
@@ -127,12 +125,10 @@ fn fish(play: &mut Play, cmd: &Cmd) -> Reply {
         return if out { Ok((format!("Something takes {name}'s bait."), 2.0)) } else { Err("their float is not in the water".into()) };
     }
     let door = game.people[who].door;
-    let kitchen = game.supper.kitchens.iter().position(|k| Some(k.house) == game.people[who].house).ok_or("nobody eats there")?;
     let near = |m: &&tango_core::fishing::Mark| m.at.distance(door);
     let mark = *game.supper.marks.iter().filter(|m| !game.people.iter().any(|p| p.at().distance(m.at) < 1.0)).min_by(|a, b| near(a).total_cmp(&near(b))).ok_or("there is no water")?;
-    game.supper.larders[kitchen] = 0.0;
     game.supper.out.retain(|o| o.who != who);
-    game.go_fishing(who, kitchen, &mark);
+    game.go_fishing(who, &mark);
     let p = &mut game.people[who];
     p.stand_at(&game.world, mark.at);
     p.heading = tango_core::people::heading_to(mark.out - mark.at);
@@ -276,27 +272,6 @@ fn load(play: &mut Play, cmd: &Cmd) -> Reply {
     let (at, rot) = (tango_core::cargo::on_rack(&game.rover, game.items[item].half), game.rover.rot);
     game.items[item].stand(at, rot);
     Ok((format!("{} on the rack.", game.items[item].kind.name()), 1.0))
-}
-
-/// `stickers N` has the first so many houses' stickers on the rover, and no others.
-fn stickers(play: &mut Play, cmd: &Cmd) -> Reply {
-    let much = cmd.number(1).ok_or("stickers N")?.max(0.0) as usize;
-    let game = &mut play.game;
-    let when = game.clock;
-    game.slates.stuck = game.slates.all.iter().take(much).map(|s| tango_core::slates::Sticker { house: s.house, when }).collect();
-    Ok((format!("{} on the rover.", game.slates.stuck.len()), 0.5))
-}
-
-/// `short NAME` leaves the house somebody lives in with nothing to eat, and it chalked up already.
-fn short(play: &mut Play, cmd: &Cmd) -> Reply {
-    let game = &mut play.game;
-    let name = cmd.word(1).ok_or("short NAME")?;
-    let house = game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).and_then(|p| p.house).ok_or("nobody is called that")?;
-    let k = game.supper.kitchens.iter().position(|k| k.house == house).ok_or("nobody eats there")?;
-    game.supper.larders[k] = 0.0;
-    game.slates.asks.insert(house, tango_core::slates::Want::Food);
-    game.look_up();
-    Ok((format!("{} asks for something to eat.", game.house_name(house)), 0.5))
 }
 
 /// `trailer [X Z HEADING]` hitches the trailer on behind with what is in it,

@@ -6,19 +6,21 @@
 
 use crate::new_game;
 use tango_core::berries::{Basket, EMPTY, HEAPED, Leg, STOWED, Thicket, inside};
-use tango_core::cargo::on_rack;
+use tango_core::cargo::{ItemKind, on_rack};
 use tango_core::game::Game;
 use tango_core::game::save::{resume, snapshot};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
+use tango_core::pasts::Event;
 use tango_core::rover::Controls;
 
-/// Ten in the morning, dry, everybody fed for days, and the rover well out of the way.
+/// Ten in the morning, dry, nobody with a mind to go out for any, and the rover well out of the way.
 fn content() -> Game {
     let mut game = new_game();
     game.place_rover(Vec2::new(2300.0, 2300.0), 0.0);
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = (3.0 * 24.0 + 10.0) * 3600.0;
-    game.supper.larders = game.supper.kitchens.iter().map(|k| k.eats * 9.0).collect();
+    let lately: Vec<_> = game.supper.kitchens.iter().map(|k| (k.house, game.clock)).collect();
+    (game.supper.went, game.berries.went) = (lately.clone(), lately);
     game.gather();
     game.look_up();
     game
@@ -40,8 +42,9 @@ fn picker_of(game: &Game, good: impl Fn(usize) -> bool) -> (usize, usize, usize)
     game.berries.baskets.iter().filter_map(one).min_by(|a, b| a.0.total_cmp(&b.0)).expect("somebody at home with a basket").1
 }
 
-fn larder(game: &Game, house: usize) -> f32 {
-    game.supper.larders[game.supper.kitchens.iter().position(|k| k.house == house).unwrap()]
+/// Whether a basket has gone in at this house.
+fn took_in(game: &Game, house: usize) -> bool {
+    game.pasts.of_house(house).iter().any(|p| p.event == Event::TakenIn { kind: ItemKind::Basket })
 }
 
 fn wait(game: &mut Game, seconds: f32) {
@@ -86,19 +89,19 @@ fn every_thicket_can_be_got_at_and_every_basket_has_a_house() {
 }
 
 #[test]
-fn a_basket_goes_out_empty_and_comes_home_full_to_the_larder() {
+fn a_basket_goes_out_empty_and_comes_home_full() {
     let mut game = content();
     let (who, basket, k) = picker(&game);
     let house = game.people[who].house.unwrap();
     game.berries.ripe[k] = game.berries.thickets[k].holds();
-    let (had, ripe) = (larder(&game, house), game.berries.ripe[k]);
+    let ripe = game.berries.ripe[k];
     game.go_picking(who, basket, k);
     until(&mut game, 240.0, "at the bush", |g| on_leg(g, Leg::Picking));
     until(&mut game, 240.0, "full", |g| on_leg(g, Leg::Home));
     assert!(inside(&game.items[basket]) > HEAPED * 0.9);
     assert!(game.berries.ripe[k] < ripe - HEAPED * 0.9, "it came off no bush");
     until(&mut game, 240.0, "home", |g| g.items[basket].pos == STOWED);
-    assert!(larder(&game, house) > had + HEAPED * 0.5, "nothing in the larder");
+    assert!(took_in(&game, house));
     assert!(game.berries.trips.is_empty() && inside(&game.items[basket]) == 0.0);
 }
 
@@ -121,7 +124,6 @@ fn berries_brought_to_a_door_are_taken_in() {
     let b = game.berries.baskets[0];
     let without = |h: usize| game.berries.baskets.iter().all(|o| o.house != h);
     let (other, door) = game.supper.kitchens.iter().find(|k| without(k.house)).map(|k| (k.house, k.door)).unwrap();
-    let had = larder(&game, other);
     let plot = *game.world.plots.all.iter().find(|p| p.centre.distance(game.world.obstacles[other].centre.xz()) < 0.5).unwrap();
     let at = door + (plot.gate() - door).normalize() * 2.0;
     let high = game.world.height(at.x, at.y);
@@ -129,7 +131,7 @@ fn berries_brought_to_a_door_are_taken_in() {
     (it.carried, it.mass) = (false, EMPTY + 3.0);
     it.stand(Vec3::new(at.x, high + it.half.y, at.y), Quat::IDENTITY);
     until(&mut game, 120.0, "taken in", |g| g.items[b.item].pos == STOWED);
-    assert!(larder(&game, other) > had + 2.0);
+    assert!(took_in(&game, other));
 }
 
 /// Six seconds of driving with a heaped basket on the rack: what is left in it, and what is on the ground.

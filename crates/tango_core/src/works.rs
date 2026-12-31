@@ -207,7 +207,6 @@ impl Game {
         let minute = self.minute_of_day();
         self.step_supper(minute, BEAT);
         self.step_berries(minute, BEAT);
-        self.step_slates(minute, BEAT);
         self.step_simmer(minute, BEAT);
         self.step_pasts();
     }

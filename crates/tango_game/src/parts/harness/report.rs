@@ -33,7 +33,6 @@ const SECTIONS: &[(&str, Section)] = &[
     ("supper", supper),
     ("berries", berries),
     ("simmer", simmer),
-    ("slates", slates),
     ("sky", sky),
     ("cinema", cinema),
     ("map", map),
@@ -165,30 +164,16 @@ fn trailer(play: &Play) -> Value {
     })
 }
 
-/// Who has nothing in to eat and whose house they are in for it, and how everybody with a rod is getting on.
+/// How well they are biting, and how everybody with a rod is getting on.
 fn supper(play: &Play) -> Value {
     let game = &play.game;
-    let of = |house: usize| game.people.iter().filter(|p| p.house == Some(house)).map(|p| p.name).collect::<Vec<_>>();
     let rods = game.people.iter().filter_map(|p| Some((p, p.rod?)));
     json!({
         "biting": tango_core::fishing::biting(game.clock),
-        "bare": game.people.iter().filter(|p| p.house.is_some_and(|h| game.supper.bare(h))).map(|p| json!({"name": p.name, "with": p.guest.map(of)})).collect::<Vec<_>>(),
         "rods": rods.map(|(p, r)| json!({
             "name": p.name, "at": [p.pos.x, p.pos.z], "door": [p.door.x, p.door.y], "stage": format!("{:?}", r.stage), "seconds": r.t,
             "float": r.end.to_array(), "bend": r.bend, "kg": r.kg,
         })).collect::<Vec<_>>(),
-    })
-}
-
-/// What is chalked up and by which doors, who is at one, and whose stickers are on the rover.
-fn slates(play: &Play) -> Value {
-    use tango_core::people::Act;
-    let game = &play.game;
-    let door = |h: usize| game.slates.of(h).map(|s| [s.stand().x, s.stand().y]);
-    json!({
-        "asked": game.slates.asks.iter().map(|(h, want)| json!({"house": game.house_name(*h), "for": format!("{want:?}"), "at": door(*h)})).collect::<Vec<_>>(),
-        "stickers": game.slates.stuck.iter().map(|s| game.house_name(s.house)).collect::<Vec<_>>(),
-        "out": game.people.iter().filter(|p| p.drawn.is_some_and(|s| matches!(s.act, Act::Chalk | Act::Stick))).map(|p| json!({"name": p.name, "doing": format!("{:?}", p.doing), "at": [p.pos.x, p.pos.z]})).collect::<Vec<_>>(),
     })
 }
 

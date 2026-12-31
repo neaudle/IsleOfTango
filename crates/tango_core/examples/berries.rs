@@ -49,8 +49,7 @@ fn main() {
             }
             was = now;
         }
-        let bare = game.supper.larders.iter().filter(|l| **l <= 0.0).count();
-        println!("{:02}:00 ripe {:.0} kg, {bare} larders bare, {:.0} kg in all", (game.minute_of_day() / 60.0).round(), game.berries.ripe.iter().sum::<f32>(), game.supper.larders.iter().sum::<f32>());
+        println!("{:02}:00 ripe {:.0} kg", (game.minute_of_day() / 60.0).round(), game.berries.ripe.iter().sum::<f32>());
     }
 }
 

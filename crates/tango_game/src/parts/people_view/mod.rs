@@ -700,15 +700,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             grip.curl = 0.6;
             manner = GRASP;
             at + Vec3::new(sf * (half + 0.02), 0.0, 0.0)
-        } else if let (Some(at), Some(Act::Chalk)) = (p.reach, act) {
-            // One paw at the slate, up and down and across, and the other by their side.
-            if s > 0 {
-                pole = Vec3::new(0.7, -0.9, 0.3);
-                grip = Grip::new(Vec3::new(-0.3, -0.3, -0.9), 0.95);
-                local(at) + Vec3::new(0.11 * (t * 2.3).sin(), 0.13 * (t * 3.7).sin(), 0.05)
-            } else {
-                hang
-            }
         } else if let Some(at) = p.reach {
             grip.curl = 0.35;
             manner = GRASP;

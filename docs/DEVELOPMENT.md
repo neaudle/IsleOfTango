@@ -126,8 +126,7 @@ are unlikely to be occupied on an existing island.
 Residents can join an existing household or move into an empty house.
 Keep each name unique and each returning resident at the same address.
 Loading preserves saved indices and appends newcomers at home in authored
-order. A newly occupied house starts with its usual supplies. The other
-kitchens keep exactly what was left in them.
+order. The game rebuilds delivery locations from the occupied houses on load.
 
 Removing or renaming residents or stock, adding items that start carried
 or fitted, and changing greens, umbrella count or other indexed
@@ -178,8 +177,8 @@ before editing generated registrations.
   Three boards carry a rover across flat out, six at a brisk pace, and eight at any. Check with `nab::`.
 - `island/households/` says who lives in each house. Nobody has a timetable. Everybody is at
   home until something draws them out: `Resident::drawn` is a `Spot` they would sooner be at, and
-  it is the only reason to be outside besides a chore. The ball on the green, fish in the sea
-  and a neighbour with a fire in each set it, and clear it when the reason has gone. The first lines of
+  it is the only reason to be outside besides a chore. The ball on the green, fish that are biting
+  and hot water at the Simmer each set it, and clear it when the reason has gone. The first lines of
   each file say what that person cares about. Still to do, and most of the island is waiting for
   it: wants for grown-ups. Walks along the tideline, the bench at the
   Lamp and evenings in the pub all used to happen because of the hour and were taken out. Bring
@@ -237,29 +236,29 @@ before editing generated registrations.
   from the road that the road's bank does not level it. Check with `cargo test -p tango_core leaps::` and the `leap` example.
   Still to do: only the rover flies, never the ball or a trailer by itself; the stakes stay for good if nobody beats
   them; nobody boasts of having been aboard.
-- [`supper.rs`](../crates/tango_core/src/supper.rs) is what there is to eat. A `Kitchen` is a house somebody
-  lives in, `Supper::larders` is the kg in it, and everybody at home eats out of it by day. When one runs low an
-  adult takes a rod to a `Mark` by the water (`send_fishing`), sooner near somebody already fishing, and
-  stays until there is enough, they are bored or it is late. What they land lies on the bank (`Catch`), and
+- [`supper.rs`](../crates/tango_core/src/supper.rs) is who goes fishing and where fish go. When they are biting
+  (`fishing::biting`: a low sun or a tide on its way in) somebody from a house that has not been lately takes a rod to a
+  `Mark` by the water (`send_fishing`), sooner near somebody already fishing, and stays until they have a few, are bored or
+  it is late. What they land lies on the bank (`Catch`), and
   somebody from that house fetches it as an ordinary `Errand`. A fish within 8 m of a door is taken in there whoever
-  brought it, so a rover with one is a help and not the supply line. A household with nothing left goes
-  of an evening to neighbours with a fire in and a pot on (`sit_with_neighbours`): `Act::Visit` is a `Spot` on a
-  doorstep, and `Resident::guest` is the house they are in while they are there. Use
-  `Resident::under`, not `house`, for where somebody is indoors. A visit can be for anything:
-  set `drawn`, and clear it when the reason has gone. Still to do: something for a guest to bring, and a visit nobody had to go hungry for.
+  brought it, and the rover is thanked. A `Kitchen` is only where a house takes things in.
+  There were larders here: every house ate through a number of kg, and nearly every grown-up who was out was out to fill it up.
+  With them went slates by the doors that all asked for the same fish, a sticker from each house for bringing it, and
+  evenings at a neighbour's that only the hungry got. Do not bring back a number that runs down to get people out, or a
+  board of requests. Still to do: evenings with neighbours, for the company; surplus given away face to face; thanks that
+  are somebody's own and leave a mark on the rover, for something only that person wanted.
   [`fishing.rs`](../crates/tango_core/src/fishing.rs) is the rod: one `Rod` on a `Resident`, its `Stage`, and where the
   fish at the end of it is. Its bend and the line are worked out from the pull, and `holds_rod` is where the hands go.
   They bite best at dawn, at dusk and on a rising tide (`biting`), and not with a rover driving about
   within hearing of the float. A fish in the sea is an `Item` that is `carried` at `ADRIFT` (`Game::uncaught`).
   There are 24 to go round, they are all sizes (use `half` and `mass`, not the kind's), and an eaten one goes back.
   Check with `cargo test -p tango_core supper::` and the `angling` example.
-  Still to do: nobody cooks, eats where they can be seen or minds what it is, and a kilo of berries counts for as
-  much as a kilo of fish; children do not
+  Still to do: nobody cooks or eats where they can be seen; children do not
   fish, and somebody's first ought to be news; nobody notices a fish lying about that is not theirs; the rover has no line of
-  its own. A cabbage patch with a daily quota and a list of who was sent was taken out before this: do not bring back a ration.
+  its own.
 - [`berries.rs`](../crates/tango_core/src/berries.rs) is salmonberries. `island/brambles.rs` plants the thickets, `Berries::ripe`
-  is the kg on each, and a bare one takes three days to come again. A household with a basket and
-  little in the larder makes a `Trip` by day, with a child who is in. They only find out that a thicket is bare by standing in
+  is the kg on each, and a bare one takes three days to come again. A household with a basket
+  that has not been for a day makes a `Trip`, with a child who is in. They only find out that a thicket is bare by standing in
   front of it, and then remember. A basket is an open `Item`: what it weighs over `EMPTY` is what is in it, and
   `jolt_baskets` pours some out when the pull it feels itself is too far off square, whoever or whatever
   is carrying it. So never move berries by a rule about the rover's speed. Pickers put a full one on an empty rack stood close by if home is
@@ -353,19 +352,11 @@ before editing generated registrations.
   who was out at midday at a job that was never done and left nothing behind, and it was taken out. Do not bring
   back a meter to top up. Still to do: something in its place that is different afterwards. The time it took is free,
   the shore has nothing on it to find, and the trailer has nothing on it at the start.
-- Nothing is sent from one house to another. A scheduler used to know every bare larder, load the rover
+- Nothing is sent from one house to another. A scheduler used to know what every house was short of, load the rover
   of whoever parked outside and mark its map, and keep count of who owed whom. It was taken out. What is
   left at a door is still taken in there, whoever brought it (`supper.rs`, `berries.rs`), and that is
   how the rover helps. Still to do: somebody who is short, or has too much, telling the people they meet and a rover
   they trust, face to face, as `news`. The driver can take it up or drive on, and puts in their own stops.
-- [`slates.rs`](../crates/tango_core/src/slates.rs) is the slate by every lived-in front door. A household that is
-  short of food comes out and chalks it up (`Game::needs`), with a yellow cloth over it, and wipes it when there is
-  enough in. It only says so: nobody is sent, nothing is counted, and the household still sees to it itself. When what
-  was asked for comes off the rover (`Item::brought`, `Game::answered`), somebody sticks that house's own sticker on it,
-  one to a house, for good. To ask for something else add a `Want` and its drawing in `slate_view.rs`. A sticker is
-  `assets/stickers/<house name>.png`, 128 px square with a clear edge; put another in its place to change it. Check with
-  `cargo test -p tango_core slates::`, and `short NAME` with `fish here KG` or `berries here KG` in the harness.
-  Still to do: neighbours reading them and bringing what they have, and more to ask for.
 - People walk round a rover or trailer that is standing in their way (`Resident::skirt` in `people/feet.rs`).
   `notice::parked` is what counts as standing. Whoever is unloading, pushing or boarding it is let through.
 - [`trailer.rs`](../crates/tango_core/src/trailer.rs) is a second chassis for the rover to put on

@@ -353,7 +353,7 @@ impl Game {
         let near = |i: &usize| self.people[*i].at().distance(stake.to);
         let comes = |i: &usize| {
             let p = &self.people[*i];
-            idle(p) && takes_to_it(p) && heard(p) && p.guest.is_none() && matches!(p.doing, Doing::Indoors | Doing::Walking) && near(i) < ROUND && !self.engaged(*i)
+            idle(p) && takes_to_it(p) && heard(p) && matches!(p.doing, Doing::Indoors | Doing::Walking) && near(i) < ROUND && !self.engaged(*i)
         };
         let Some(who) = (0..self.people.len()).filter(comes).min_by(|a, b| near(a).total_cmp(&near(b))) else { return };
         if let Some(spot) = self.ringside(who, &stake) {

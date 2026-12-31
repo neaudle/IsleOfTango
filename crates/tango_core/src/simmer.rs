@@ -241,7 +241,7 @@ impl Game {
 
         let keen = |&i: &usize| -> Option<f32> {
             let p = &self.people[i];
-            let at_a_loose_end = p.doing == Doing::Indoors && p.guest.is_none() || p.doing == Doing::Walking && p.bound_for().is_none_or(|b| b.1.is_none());
+            let at_a_loose_end = p.doing == Doing::Indoors || p.doing == Doing::Walking && p.bound_for().is_none_or(|b| b.1.is_none());
             if !at_a_loose_end || !idle(p) || p.rain > 0.1 || self.engaged(i) {
                 return None;
             }

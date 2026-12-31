@@ -39,9 +39,9 @@ leave the fingerprint as it was.
 `crowd FROM HOURS` prints how long people were inside one another and doing what, and how many were knocked off balance or
 down by it. A second or so in two hours is usual, with ten or fifteen stumbles and a few falls at most. Run it after changing how people
 walk, play or give way.
-`angling HOURS FROM` prints who goes fishing, what they land or lose and when they are home, with the tide, the bites and
-the larders every hour. Evenings should bring in about three times what mornings do, a handful of the 51 larders
-be bare at once, and everybody be home soon after midnight. Run it after changing what is eaten or how they bite.
+`angling HOURS FROM` prints who goes fishing, what they land or lose and when they are home, with the tide and the
+bites every hour. Nobody should set out while they bite less than 1, no more than eight be out at once, and everybody
+be home soon after midnight. Run it after changing when people go or how they bite.
 `berries HOURS FROM` prints who goes picking where and what they bring home. In dry weather up to four households are out
 at once, for two to four hours. In rain they shelter and may come home with nothing. `berries drive` takes a full basket down four roads
 at different speeds: at a crawl nearly all of it should get there, and flat out a good part should not.
@@ -202,10 +202,10 @@ commands below are shown in individual code spans.
   their `strain`: at 1 they come off. `watch Maro 4 70` shows the seat from the side.
 - `yawn NAME` has somebody yawn, and whoever is within 9 m and facing them may catch it, Chompy as well. `strip NAME 24 3 30`
   straight after it is the whole of one. Each person's `yawning` report is how many seconds in they are.
-- `fish NAME` empties somebody's larder and stands them at the nearest water with a rod. Once the float is out,
+- `fish NAME` stands somebody at the nearest water with a rod. Once the float is out,
   `fish NAME bite` has something take it. `watch NAME 7 150` first shows the fight from behind.
   `fish here KG` lays a fish of that size by the rover's nose. By a door, whoever lives there comes out for it.
-  The `supper` report lists who has a bare larder and whose house they are in for it, how well they are biting and everybody with a rod.
+  The `supper` report has how well they are biting and everybody with a rod.
 - `berries NAME [KG]` has somebody, and a child of theirs who is in, at the thicket nearest their door with a basket that has
   that much in it (3.6 is heaped). It refuses anybody who has something else on. Park within 12 m before it is full and they put it on the rack.
   `berries here KG` puts a basket on the rack. After that, `keys W 1.8 W D 0.7` leaves a trail of them, and `at` somebody's gate has it taken in
@@ -215,11 +215,7 @@ commands below are shown in individual code spans.
   somebody getting in. The `simmer` report has who is there, who has been and who has heard of it. Two `keys T 5` in a row
   get to the evening; one long hold can run past the time a tool allows.
 - `outside NAME` parks the rover in front of the house somebody lives in. `fish here 2` after it is a delivery.
-- `short NAME` leaves that house with nothing to eat and has it chalked up by the door, and `load TAG`
-  puts a loose thing on the rack. `short Orla`, `outside Orla`, `fish here 3` and half a minute's wait is a
-  sticker on the rover.
-  `stickers N` puts the first N houses' on at once. The `slates` report has what is
-  asked for and where, who is out at a slate or at the rover, and whose stickers there are.
+- `load TAG` puts a loose thing on the rack.
 - `board NAME` takes a board off the house somebody lives in and parks facing the hole. `board NAME 9` drives at the wall
   at 9 m/s instead. In the dry by day somebody comes out to it.
 - `leap [METRES]` lines the rover up that far (9 to 55) back from the lip of the heap by the Jetty. `leap 13`,

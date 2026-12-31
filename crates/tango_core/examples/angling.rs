@@ -2,10 +2,10 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Who goes fishing and whether anybody eats, with nobody driving:
+//! Who goes fishing and what they catch, with nobody driving:
 //! `cargo run --release -p tango_core --example angling -- [HOURS] [FROM]`, both
-//! in island hours. Run it after changing how much people eat, how well they
-//! bite or how far anybody goes (`supper.rs`, `fishing.rs`).
+//! in island hours. Run it after changing how well they
+//! bite, or when and how far anybody goes (`supper.rs`, `fishing.rs`).
 
 use tango_core::cargo::ItemKind;
 use tango_core::fishing::{Stage, biting};
@@ -22,10 +22,9 @@ fn main() {
         game.look_up();
         game.gather();
     }
-    println!("{} places to fish from, {} houses that eat {:.0} kg a day", game.supper.marks.len(), game.supper.kitchens.len(), game.supper.kitchens.iter().map(|k| k.eats).sum::<f32>());
+    println!("{} places to fish from, {} houses", game.supper.marks.len(), game.supper.kitchens.len());
     let mut was: Vec<(Option<Stage>, bool)> = vec![(None, false); game.people.len()];
-    let (mut bites, mut landed, mut lost, mut home, mut kg) = (0, 0, 0, 0, 0.0);
-    let mut had: Vec<f32> = game.supper.larders.clone();
+    let (mut bites, mut landed, mut lost) = (0, 0, 0);
     for _ in 0..hours {
         let (mut most, mut chats) = (0, 0);
         for k in 0..7200 {
@@ -55,26 +54,16 @@ fn main() {
                 }
                 was[i] = now;
             }
-            for (k, food) in game.supper.larders.iter().enumerate() {
-                if *food > had[k] + 0.5 {
-                    home += 1;
-                    kg += food - had[k];
-                }
-                had[k] = *food;
-            }
             let fishing = |p: &&tango_core::people::Resident| matches!(p.doing, Doing::At(Act::Fish) | Doing::Hooked);
             most = most.max(game.people.iter().filter(fishing).count());
             chats += game.people.iter().filter(fishing).filter(|p| p.talk.is_some_and(|t| t.mine && t.t < 0.12 && !t.passing())).count();
         }
         println!(
-            "{:02}:00  tide {:.1}  biting {:.2}  rain {:.1}  up to {most} fishing, {chats} talks there, {} fish on the bank, {} bare larders of {}, {:.0} kg in all, {} out of doors",
+            "{:02}:00  tide {:.1}  biting {:.2}  rain {:.1}  up to {most} fishing, {chats} talks there, {} fish on the bank, {} out of doors",
             (game.minute_of_day() / 60.0).round(), game.world.tide(), biting(game.clock), game.sky.rain,
             game.items.iter().filter(|it| it.kind == ItemKind::Fish && !it.carried).count(),
-            game.supper.larders.iter().filter(|l| **l <= 0.0).count(), game.supper.larders.len(), game.supper.larders.iter().sum::<f32>(),
             game.people.iter().filter(|p| p.outdoors()).count(),
         );
     }
-    println!("{bites} bites, {landed} landed, {lost} lost, {home} got home, {kg:.0} kg");
-    let guests: Vec<_> = game.people.iter().filter(|p| p.guest.is_some()).map(|p| p.name).collect();
-    println!("in at a neighbour's: {guests:?}");
+    println!("{bites} bites, {landed} landed, {lost} lost");
 }

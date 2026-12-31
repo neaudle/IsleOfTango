@@ -17,8 +17,6 @@ mod body;
 mod crane;
 #[path = "rover_view/fittings.rs"]
 pub mod fittings;
-#[path = "rover_view/stickers.rs"]
-mod stickers;
 #[path = "rover_view/trailer.rs"]
 mod trailer;
 
@@ -38,7 +36,7 @@ struct Bodywork;
 
 pub fn plugin(app: &mut App) {
     app.add_systems(Startup, (build, trailer::build))
-        .add_systems(Update, ((refit, sync, body::sync, stickers::sync).chain(), body::shine, trailer::sync).in_set(crate::Stage::Show));
+        .add_systems(Update, ((refit, sync, body::sync).chain(), body::shine, trailer::sync).in_set(crate::Stage::Show));
 }
 
 fn build(

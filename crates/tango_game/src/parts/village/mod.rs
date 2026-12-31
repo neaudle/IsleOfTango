@@ -231,7 +231,7 @@ fn windows(play: Res<crate::Play>, mut homes: Query<&mut Lived>, mut materials: 
     let minute = play.game.minute_of_day();
     let dark = sun_height(minute) - play.game.sky.gloom() < DUSK && LAMPS.contains(&minute);
     for mut home in &mut homes {
-        let lit = dark && play.game.people.iter().any(|p| !p.outdoors() && p.under() == Some(home.house));
+        let lit = dark && play.game.people.iter().any(|p| !p.outdoors() && p.house == Some(home.house));
         if lit != home.lit
             && let Some(glass) = materials.get_mut(&home.glass)
         {

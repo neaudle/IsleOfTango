@@ -13,7 +13,6 @@
 use crate::arm::Arm;
 use crate::cargo::Item;
 use crate::gesture::Gesture;
-use crate::homes;
 use crate::rover::Rover;
 use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -56,8 +55,6 @@ pub enum Act {
     Stand,
     /// On a pitch, for a game: standing about until there is one (see `kickabout`).
     Football,
-    /// On a neighbour's step, and then in by their fire (see `supper`).
-    Visit,
     /// In among the salmonberries (see `berries`).
     Pick,
     /// By the water with a rod (see `fishing`).
@@ -68,10 +65,6 @@ pub enum Act {
     Pace,
     /// There, down on their haunches with a stake.
     Plant,
-    /// By their own door with a bit of chalk, or a rag (see `slates`).
-    Chalk,
-    /// Down beside the rover, putting a sticker on it.
-    Stick,
     /// Sat round the hot bath with their feet in (see `soak`).
     Soak,
 }
@@ -259,8 +252,6 @@ pub struct Resident {
     held_up: f64,
     /// The house they live in, if it is one (see `homes`).
     pub house: Option<usize>,
-    /// A neighbour's house, while they are in it.
-    pub guest: Option<usize>,
     /// When they next get to do anything (see `pace`).
     turn: pace::Turn,
 }
@@ -332,7 +323,6 @@ impl Resident {
             spoke: Vec::new(),
             held_up: 0.0,
             house: None,
-            guest: None,
             turn: Default::default(),
         }
     }
@@ -366,10 +356,10 @@ impl Resident {
         }
     }
 
-    /// Out of whichever house they are in, onto the step.
+    /// Out of the house, onto the step.
     fn come_out(&mut self, world: &World) {
         self.crouch = 0.0;
-        let step = self.guest.take().map_or(self.door, |h| homes::doorstep(&world.obstacles[h]));
+        let step = self.door;
         self.pos = Vec3::new(step.x, world.height(step.x, step.y), step.y);
         self.doing = Doing::Walking;
         self.target = None;
@@ -396,19 +386,8 @@ impl Resident {
         self.doing = Doing::Showing(0.0);
     }
 
-    /// Out to do something with their hands, just there.
-    pub(crate) fn draw_to(&mut self, spot: Spot, hands: Vec3) {
-        (self.drawn, self.show) = (Some(spot), Some(hands));
-    }
-
-    /// Where that is.
-    pub(crate) fn hands_go(&self) -> Option<Vec3> {
-        self.show
-    }
-
     /// Out on their feet here, with all the way home still to walk (tools and tests, not play).
     pub fn stand_at(&mut self, world: &World, at: Vec2) {
-        self.guest = None;
         self.come_out(world);
         self.path.clear();
         self.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
@@ -442,17 +421,6 @@ impl Resident {
         self.pos + Vec3::Y * (self.build.height * 0.55) + self.forward() * (0.17 * self.build.height)
     }
 
-    /// In at a neighbour's, if there is a house behind this door.
-    fn call_on(&mut self, world: &World, door: Vec2) -> Doing {
-        self.guest = homes::house_at(world, door).filter(|&h| self.house != Some(h));
-        if self.guest.is_some() { Doing::Indoors } else { Doing::At(Act::Visit) }
-    }
-
-    /// The house they are in, or would be if they were in: their own, or a neighbour's.
-    pub fn under(&self) -> Option<usize> {
-        self.guest.or(self.house)
-    }
-
     /// Where they mean to be: out at whatever draws them, unless it is too wet for that.
     fn wanted(&self) -> Target {
         match self.drawn {
@@ -470,8 +438,6 @@ pub fn settle(people: &mut [Resident], world: &World) {
             Target::Home => (p.door, 0.0, Doing::Indoors),
             Target::Spot(s) => (s.at, s.face, Doing::At(s.act)),
         };
-        p.guest = None;
-        let doing = if doing == Doing::At(Act::Visit) { p.call_on(world, at) } else { doing };
         p.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
         p.heading = heading;
         p.doing = doing;
@@ -552,7 +518,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             let on = a.items[item].pos.xz();
             parked.iter().flatten().any(|(middle, far)| on.distance(*middle) < *far)
         });
-        let at_it = at_it || help::hands_on(p) || matches!(p.doing, Doing::ToRover | Doing::ToPush) || p.drawn.is_some_and(|s| s.act == Act::Stick);
+        let at_it = at_it || help::hands_on(p) || matches!(p.doing, Doing::ToRover | Doing::ToPush);
         p.parked = if near < 24.0 && level && !at_it { parked } else { [None; 2] };
         // Something of theirs is coming down the road on the rover.
         let coming = near < 24.0 && level && carry::aboard(i, &a);
@@ -561,9 +527,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         if p.doing == Doing::Indoors {
             // Out of sight, and nobody's business but theirs.
             (p.gaze, p.talk) = (None, None);
-            // Rain does not send a guest home. Only having no reason to be there does.
-            let settled = if p.guest.is_some() { p.drawn.is_some_and(|s| s.act == Act::Visit) } else { p.wanted() == Target::Home };
-            let leaving = !settled || a.chores.iter().any(|c| c.who == i && c.far);
+            let leaving = p.wanted() != Target::Home || a.chores.iter().any(|c| c.who == i && c.far);
             if leaving {
                 p.come_out(a.world);
             }
@@ -816,7 +780,7 @@ fn go(p: &mut Resident, world: &World, want: Target, other: Option<Vec3>, planne
         Target::Home => p.doing = Doing::Indoors,
         Target::Spot(s) => {
             if p.turn(s.face, dt).abs() < 0.1 {
-                p.doing = if s.act == Act::Visit { p.call_on(world, s.at) } else { Doing::At(s.act) };
+                p.doing = Doing::At(s.act);
             }
         }
     }

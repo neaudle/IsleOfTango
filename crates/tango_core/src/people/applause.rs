@@ -61,10 +61,6 @@ pub(super) fn attend(p: &mut Resident, rover: Vec3) -> f32 {
             (p.gaze, p.reach) = (Some(foot + Vec3::Y * 0.2), Some(foot + Vec3::Y * 0.38 * p.build.height));
             return 0.75;
         }
-        Doing::At(act @ (Act::Chalk | Act::Stick)) if p.talk.is_none() && p.show.is_some() => {
-            (p.gaze, p.reach) = (p.show, p.show);
-            return if act == Act::Stick { 0.8 } else { 0.0 };
-        }
         _ => {}
     }
     0.0

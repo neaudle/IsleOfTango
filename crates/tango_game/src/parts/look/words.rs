@@ -18,7 +18,6 @@ use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::pasts::{Event, Hand, Past, Whereabouts};
 use tango_core::people::news::Deed;
 use tango_core::people::{Act, Doing};
-use tango_core::slates::Want;
 
 /// As many things that happened as there is room for.
 const TOLD: usize = 5;
@@ -30,7 +29,6 @@ const HOME: &str = "home";
 pub enum Sign {
     Rover,
     Person,
-    House,
     Wind,
     Mend,
     Break,
@@ -114,13 +112,6 @@ fn home(game: &Game, house: usize) -> Card {
     let family: Vec<&str> = game.people.iter().filter(|p| p.house == Some(house)).map(|p| p.name).collect();
     let under = if family.is_empty() { "Nobody lives here.".into() } else { list(&family) };
     let mut now = Vec::new();
-    match game.slates.asks.get(&house) {
-        Some(Want::Food) => now.push("Something to eat is chalked up by the door.".into()),
-        None => {}
-    }
-    if game.slates.stuck.iter().any(|s| s.house == house) {
-        now.push("Their sticker is on your rover.".into());
-    }
     match game.siding.state(&game.world, house) {
         (0, 0) => {}
         (0, _) => now.push("Patched with a board off something else.".into()),
@@ -168,7 +159,6 @@ fn trailer(game: &Game) -> Card {
 /// What somebody is at, and what for.
 pub fn about(game: &Game, who: usize) -> String {
     let p = &game.people[who];
-    let hungry = p.house.is_some_and(|h| game.supper.bare(h));
     match p.doing {
         Doing::Sprawled(_) | Doing::Rising(_) => return "Off their feet.".into(),
         Doing::Reeling(_) => return "Trying to stay upright.".into(),
@@ -202,24 +192,14 @@ pub fn about(game: &Game, who: usize) -> String {
     }
     let act = p.act().or(p.bound_for().and_then(|(_, act)| act));
     match act {
-        Some(Act::Fish) => format!("{}{}", if p.act().is_some() { "Fishing." } else { "Going fishing." }, if hungry { " There is nothing in at home." } else { "" }),
+        Some(Act::Fish) => if p.act().is_some() { "Fishing." } else { "Going fishing." }.into(),
         Some(Act::Pick) => format!("{} salmonberries.", if p.act().is_some() { "Picking" } else { "Off to pick" }),
-        Some(Act::Visit) => {
-            let to = p.bound_for().map(|(at, _)| at).or(p.drawn.map(|s| s.at));
-            let why = if hungry { ", as there is no supper at home" } else { "" };
-            format!("Calling {}{why}.", to.map_or("on a neighbour".into(), |at| format!("at {}", spot(game, at))))
-        }
         Some(Act::Football) => "Down at the green for a game.".into(),
         Some(Act::Watch) => "Waiting to see you fly.".into(),
         Some(Act::Soak) if p.act().is_some() => "Warming their feet.".into(),
         Some(Act::Soak) => "Off to put their feet in hot water.".into(),
         Some(Act::Pace) => "Pacing out how far you flew.".into(),
         Some(Act::Plant) => "Marking where you came down.".into(),
-        Some(Act::Chalk) => match p.house.and_then(|h| game.slates.asks.get(&h)) {
-            Some(_) => "Wiping the slate by the door.".into(),
-            None => "Chalking up what they are short of.".into(),
-        },
-        Some(Act::Stick) => "Coming out with a sticker for you.".into(),
         _ if !p.outdoors() => "Indoors.".into(),
         _ if p.sheltering => "Getting in out of the rain.".into(),
         _ if p.bound_for().is_some_and(|(_, act)| act.is_none()) => "On the way home.".into(),
@@ -278,7 +258,6 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
             (None, format!("{} {how} a {}", by("Somebody"), kind.name().to_lowercase()))
         }
         Event::Rode { from, metres } => (Some(Sign::Rover), format!("{they}rode {} with you, {}", far(metres), from_there(game, from))),
-        Event::Visited { house: h } => (Some(Sign::House), format!("{they}called at {}", or(game.house_name(h), "a house"))),
         Event::Did(deed) => {
             let (sign, what) = match deed {
                 Deed::Fell => (Sign::Fall, format!("{they}fell over")),

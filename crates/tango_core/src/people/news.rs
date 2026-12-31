@@ -160,9 +160,9 @@ pub(super) fn tell(from: usize, a: &Resident, to: usize, b: &Resident, clock: f6
 
 /// Somebody has come in. Under one roof, what one of them knows the rest soon do.
 pub(super) fn at_home(people: &mut [Resident], i: usize, clock: f64) {
-    let Some(house) = people[i].under() else { return };
+    let Some(house) = people[i].house else { return };
     for k in 0..people.len() {
-        if k == i || people[k].outdoors() || people[k].under() != Some(house) {
+        if k == i || people[k].outdoors() || people[k].house != Some(house) {
             continue;
         }
         for (from, to) in [(i, k), (k, i)] {
@@ -213,7 +213,7 @@ pub(crate) fn broken(people: &mut [Resident], world: &World, house: usize, at: V
     let Some(who) = people.iter().position(|p| p.house == Some(house) && !p.young) else { return };
     let news = News { who, deed: Deed::Broken, at, when: clock };
     for p in people {
-        let heard = !p.outdoors() && p.under() == Some(house);
+        let heard = !p.outdoors() && p.house == Some(house);
         // A little towards them, or the wall it was on would be in the way.
         let near = at + (p.face_at() - at).normalize_or_zero() * 0.3;
         if !(heard || p.outdoors() && p.pos.distance(at) < SIGHT && !hidden(world, p.face_at(), near)) {

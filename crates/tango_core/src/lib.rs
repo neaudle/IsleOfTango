@@ -32,7 +32,6 @@ pub mod people;
 pub mod rover;
 pub mod siding;
 pub mod simmer;
-pub mod slates;
 pub mod supper;
 pub mod tide;
 pub mod touch;

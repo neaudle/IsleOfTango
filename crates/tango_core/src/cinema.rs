@@ -84,11 +84,9 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             match act {
                 // Nobody tunes in to see somebody stand there.
                 Act::Stand => 0.12,
-                Act::Football | Act::Visit => 0.3,
+                Act::Football => 0.3,
                 Act::Watch => 0.45,
                 Act::Pace | Act::Plant => 0.8,
-                Act::Chalk => 0.7,
-                Act::Stick => 0.9,
                 Act::Pick => 0.72,
                 // Steam against a low sun, and then by lamplight.
                 Act::Soak => 0.56 + 0.18 * (1.0 - (sun_height(game.minute_of_day()) - 0.02).abs() / 0.3).clamp(0.0, 1.0),

@@ -50,14 +50,6 @@ pub(super) fn say(p: &mut Resident) {
     p.news.thankful = true;
 }
 
-impl Resident {
-    /// Up, a look at the rover, and a wave.
-    pub(crate) fn thank_rover(&mut self) {
-        say(self);
-        self.doing = Doing::Thanking(0.0);
-    }
-}
-
 /// Whatever they have in their hands now, was that the rover's doing?
 pub(super) fn receive(p: &mut Resident, items: &mut [Item], rover: &Rover) {
     for k in [p.carrying, p.brolly.map(|b| b.item)].into_iter().flatten() {

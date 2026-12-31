@@ -4,9 +4,8 @@
 
 //! Salmonberries. They ripen on thickets in the damp shelter of the hills
 //! (`island/brambles.rs`), and what has been picked takes days to come again.
-//! A household that could do with some and has a basket walks out with it by
-//! day, children too, fills it and carries it home to the larder
-//! (`supper.rs`). Nobody knows a thicket is bare until they have stood
+//! A household with a basket that has not been lately walks out with it by
+//! day, children too, fills it and carries it home. Nobody knows a thicket is bare until they have stood
 //! in front of it.
 //!
 //! A basket is open, and a loose thing like any other: what it weighs over
@@ -54,8 +53,6 @@ const OUT: usize = 4;
 const AGAIN: f64 = 20.0 * 3600.0;
 /// A thicket somebody found bare is not worth the walk for this long, island seconds.
 const REMEMBERS: f64 = 40.0 * 3600.0;
-/// With more days' food in than this nobody bothers.
-const WANTS: f32 = 2.0;
 /// A basket this near a door has been brought to it, m.
 const HERE: f32 = 8.0;
 /// A rover this near the basket could carry it, m, if home is further than that.
@@ -182,7 +179,7 @@ pub struct Berries {
     pub spilt: Vec<Spill>,
     pub(crate) errands: Errands,
     /// Which house went when, and which found which thicket bare when.
-    went: Vec<(usize, f64)>,
+    pub went: Vec<(usize, f64)>,
     bare: Vec<(usize, usize, f64)>,
     ask: f32,
     #[serde(skip)]
@@ -349,20 +346,14 @@ impl Game {
         }
     }
 
-    /// Whoever could do with some, has a basket at home and can think of a thicket.
+    /// Whoever has a basket at home, has not been lately and can think of a thicket.
     fn send_picking(&mut self, kitchens: &[Kitchen], thickets: &[Thicket], minute: f32) {
         if !DAYTIME.contains(&minute) || self.sky.rain > 0.1 || self.berries.trips.len() >= OUT {
             return;
         }
-        let hungry = |b: &Basket| {
-            let k = kitchens.iter().position(|k| k.house == b.house)?;
-            let days = self.supper.larders[k] / kitchens[k].eats;
-            let could = days < WANTS && self.items[b.item].pos == STOWED && !self.berries.went.iter().any(|w| w.0 == b.house);
-            could.then_some((days, k, b.item))
-        };
-        let mut all: Vec<_> = self.berries.baskets.iter().filter_map(hungry).collect();
-        all.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (_, k, basket) in all {
+        let could = |b: &&Basket| self.items[b.item].pos == STOWED && !self.berries.went.iter().any(|w| w.0 == b.house);
+        let all: Vec<_> = self.berries.baskets.iter().filter(could).filter_map(|b| Some((kitchens.iter().position(|k| k.house == b.house)?, b.item))).collect();
+        for (k, basket) in all {
             let Some(thicket) = self.likely(kitchens[k].house, kitchens[k].door, AFIELD, thickets) else { continue };
             let Some(who) = self.spare_hands(&self.berries.errands, kitchens[k].house, |p| !p.outdoors() && idle(p)) else { continue };
             self.go_picking(who, basket, thicket);
@@ -629,8 +620,6 @@ impl Game {
             (bound && self.people[who].at().distance(kitchens[k].door) < 0.45).then_some((who, k, b.item))
         };
         let Some((who, k, item)) = self.berries.baskets.iter().find_map(home) else { return };
-        let kg = inside(&self.items[item]);
-        self.supper.larders[k] += kg;
         self.people[who].hand_over();
         self.berries.errands.all.retain(|e| e.item != item);
         for t in self.berries.trips.clone().iter().filter(|t| t.basket == item) {

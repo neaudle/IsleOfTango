@@ -358,7 +358,6 @@ fn neighbours_empty_it_without_waiting_for_the_rover_to_let_go() {
         let there = door + (door - ob.centre.xz()).normalize() * 4.5;
         game = Game::in_world(island.clone(), there + Vec2::new(heading.sin(), -heading.cos()) * 1.1, heading);
         morning(&mut game);
-        game.supper.larders.iter_mut().for_each(|kg| *kg = 0.5);
         let new = Trailer::behind(&game.world, &game.rover);
         let fish: Vec<usize> = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Fish).take(2).collect();
         for (k, &i) in fish.iter().enumerate() {

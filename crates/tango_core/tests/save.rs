@@ -76,13 +76,9 @@ fn households_survive_a_different_scenery_order() {
     // Nothing has happened at any house yet, not even the last gale.
     game.pasts = Default::default();
     let home = game.supper.kitchens[0].house;
-    let visitor = game.people.iter_mut().find(|p| p.house != Some(home)).unwrap();
-    visitor.guest = Some(home);
     game.lit.insert(home);
-    game.supper.larders[0] = 1.25;
+    game.supper.went.push((home, 0.0));
     game.umbrellas.all[0].house = home;
-    game.slates.stuck.push(tango_core::slates::Sticker { house: home, when: 0.0 });
-    assert!(!game.slates.asks.is_empty());
     let expected = snapshot(&game).unwrap();
 
     // Model the same island authored in reverse order in the previous build.
@@ -92,7 +88,6 @@ fn households_survive_a_different_scenery_order() {
     let reverse = |i: usize| world.obstacles.len() - 1 - i;
     for p in &mut game.people {
         p.house = p.house.map(reverse);
-        p.guest = p.guest.map(reverse);
     }
     for u in &mut game.umbrellas.all {
         u.house = reverse(u.house);
@@ -101,16 +96,10 @@ fn households_survive_a_different_scenery_order() {
     for b in &mut game.berries.baskets {
         b.house = reverse(b.house);
     }
-    game.slates.asks = game.slates.asks.iter().map(|(h, want)| (reverse(*h), *want)).collect();
-    game.slates.stuck[0].house = reverse(home);
-    let kitchens = std::sync::Arc::make_mut(&mut game.supper.kitchens);
-    kitchens.iter_mut().for_each(|k| k.house = reverse(k.house));
-    kitchens.reverse();
-    game.supper.larders.reverse();
+    game.supper.went[0].0 = reverse(home);
 
     let restored = resume(&snapshot(&game).unwrap()).unwrap();
-    let k = restored.supper.kitchens.iter().position(|k| k.house == home).unwrap();
-    assert_eq!(restored.supper.larders[k], 1.25);
+    assert_eq!(restored.supper.went, [(home, 0.0)]);
     assert!(snapshot(&restored).unwrap() == expected);
 }
 
@@ -119,15 +108,12 @@ fn a_new_household_joins_without_replacing_the_neighbours() {
     let mut game = super::new_game();
     // Model a previous build in which this house stood empty and
     // everybody else was listed in reverse order.
-    let k = game.supper.larders.iter().position(|&food| food > 0.0).unwrap();
-    let house = std::sync::Arc::make_mut(&mut game.supper.kitchens).remove(k).house;
-    let food = game.supper.larders.remove(k);
+    let house = game.supper.kitchens[0].house;
     let newcomers: Vec<_> = game.people.iter().filter(|p| p.house == Some(house)).map(|p| p.name).collect();
     game.people.retain(|p| p.house != Some(house));
     game.people.reverse();
     game.umbrellas.all[0].who = Some(0);
     game.people[0].stride = 123.0;
-    game.supper.larders.fill(0.25);
 
     let mut loaded = resume(&snapshot(&game).unwrap()).unwrap();
     let who = loaded.umbrellas.all[0].who.unwrap();
@@ -136,9 +122,7 @@ fn a_new_household_joins_without_replacing_the_neighbours() {
     let arrived = &loaded.people[game.people.len()..];
     assert_eq!(arrived.iter().map(|p| p.name).collect::<Vec<_>>(), newcomers);
     assert!(arrived.iter().all(|p| p.house == Some(house) && !p.outdoors()));
-    assert_eq!(loaded.supper.larders[k], food);
-    loaded.supper.larders[k] = 0.25;
-    assert!(loaded.supper.larders.iter().all(|&f| f == 0.25));
+    assert!(loaded.supper.kitchens.iter().any(|k| k.house == house));
 
     loaded.tick(&Controls::default(), 0.1);
     let saved = snapshot(&loaded).unwrap();
