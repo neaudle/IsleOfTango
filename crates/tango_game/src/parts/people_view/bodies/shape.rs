@@ -46,8 +46,9 @@ impl<'a> Form<'a> {
     pub fn hips(&self, q: Vec3) -> f32 {
         let k = self.k;
         let mut d = ball(q, Vec3::new(0.0, 5.1, 0.02), Vec3::new(1.05 * k, 0.8, 0.86 * k));
-        d = join(d, ball(q, Vec3::new(0.52 * k, 4.95, 0.34 * k), Vec3::new(0.62 * k, 0.72, 0.66 * k)), 0.35);
-        let belly = if self.b.kind == Kind::Bear { 0.88 } else { 0.68 };
+        let m = self.haunch() * k;
+        d = join(d, ball(q, Vec3::new(0.54 * k, 4.9, 0.4 * k), Vec3::new(0.64 * m, 0.76, 0.68 * m)), 0.3);
+        let belly = if self.b.kind == Kind::Bear { 0.88 } else { 0.64 };
         join(d, taper(q, Vec3::new(0.0, 5.6, -0.02), Vec3::new(0.0, 6.7, -0.03), belly * k, 0.7 * k, 1.0), 0.45)
     }
 
@@ -66,10 +67,22 @@ impl<'a> Form<'a> {
         d.max((q - r.shoulder).dot(r.arm) - upto * 1.7)
     }
 
+    /// How heavy they are behind and in the thigh.
+    fn haunch(&self) -> f32 {
+        let kind = match self.b.kind {
+            Kind::Dragon | Kind::Hare => 1.14,
+            Kind::Fish => 1.1,
+            Kind::Canine => 1.06,
+            Kind::Bear => 1.0,
+        };
+        if self.young { 0.5 + 0.5 * kind } else { kind }
+    }
+
     /// A leg as far as `upto`: 1 is the knee, 2 the hock and 3 the ground.
     pub fn leg(&self, q: Vec3, grow: f32, upto: f32) -> f32 {
         let (r, k) = (&self.r, self.k);
-        let bones = [(r.hip, r.knee, 0.68 * k, 0.44 * k), (r.knee, r.hock, 0.45 * k, 0.25 * k), (r.hock, r.toe + Vec3::Y * 0.34, 0.27 * k, 0.29 * k)];
+        let m = self.haunch() * k;
+        let bones = [(r.hip, r.knee, 0.7 * m, 0.42 * k), (r.knee, r.hock, 0.43 * k, 0.25 * k), (r.hock, r.toe + Vec3::new(0.0, 0.36, -0.12), 0.27 * k, 0.29 * k)];
         let mut d = f32::MAX;
         for (i, (a, b, ra, rb)) in bones.into_iter().enumerate() {
             let t = (upto - i as f32).min(1.0);
@@ -80,10 +93,16 @@ impl<'a> Form<'a> {
             let mut limb = taper(q, a, end, ra + grow, ra + (rb - ra) * t + grow, 1.0);
             if i == 0 {
                 // The heavy back of the thigh.
-                limb = join(limb, taper(q, a + Vec3::new(0.0, -0.3, 0.3 * k), a.lerp(b, 0.62) + Vec3::Z * 0.16, 0.54 * k + grow, 0.39 * k + grow, 1.0), 0.3);
+                limb = join(limb, taper(q, a + Vec3::new(0.0, -0.3, 0.34 * k), a.lerp(b, 0.56) + Vec3::Z * 0.2, 0.58 * m + grow, 0.42 * m + grow, 1.0), 0.3);
+                // And the front of it, full until just over the knee.
+                limb = join(limb, ball(q, a.lerp(b, 0.5) + Vec3::new(0.06, 0.0, -0.1) * k, Vec3::new(0.56 * m, 0.95, 0.52 * m) + grow), 0.25);
             } else if i == 1 {
-                let calf = a.lerp(b, 0.3) + Vec3::Z * 0.16;
-                limb = join(limb, ball(q, calf, Vec3::new(0.34, 0.56, 0.32) * k + grow), 0.25);
+                // High up and all behind, so that it goes in again above the heel.
+                let calf = a.lerp(b, 0.3) + Vec3::Z * 0.19 * k;
+                limb = join(limb, ball(q, calf, Vec3::new(0.35, 0.68, 0.33) * k + grow), 0.25);
+            } else {
+                // The point of the heel, up off the ground.
+                limb = join(limb, ball(q, a + Vec3::new(0.0, 0.04, 0.15) * k, Vec3::new(0.21, 0.3, 0.23) * k + grow), 0.14);
             }
             if t < 1.0 {
                 limb = limb.max((q - end).dot((b - a).normalize()));
@@ -103,19 +122,33 @@ impl<'a> Form<'a> {
         kind * if self.young { 1.12 } else { 1.0 }
     }
 
+    /// And the hind ones, which have all of them to carry.
+    fn sole(&self) -> f32 {
+        let kind = match self.b.kind {
+            Kind::Bear => 1.3,
+            Kind::Canine | Kind::Dragon => 1.24,
+            Kind::Fish => 1.18,
+            Kind::Hare => 1.12,
+        };
+        kind * if self.young { 1.1 } else { 1.0 } * self.k.clamp(0.9, 1.15)
+    }
+
     fn foot(&self, q: Vec3) -> f32 {
-        let (m, x) = (self.paw(), self.r.toe.x);
-        let mut d = ball(q, Vec3::new(x, 0.3, -0.52), Vec3::new(0.42 * m, 0.34, 0.6));
+        let (m, x) = (self.sole(), self.r.toe.x);
+        let mut d = ball(q, Vec3::new(x, 0.3, -0.48), Vec3::new(0.38 * m, 0.34, 0.6));
         for (from, to) in self.toes() {
-            d = join(d, taper(q, from, to, 0.2 * m, 0.165 * m, 1.0), 0.09);
+            // Up over the knuckle, down to the ground, and a gap before the next.
+            let knuckle = from.lerp(to, 0.45) + Vec3::Y * 0.12 * m;
+            let toe = join(taper(q, from, knuckle, 0.18 * m, 0.19 * m, 1.0), taper(q, knuckle, to, 0.19 * m, 0.175 * m, 1.0), 0.06);
+            d = join(d, toe, 0.07);
         }
         d.max(-q.y)
     }
 
     fn toes(&self) -> [(Vec3, Vec3); 3] {
-        let (m, x) = (self.paw(), self.r.toe.x);
+        let (m, x) = (self.sole(), self.r.toe.x);
         let long = if self.b.kind == Kind::Hare { 0.35 } else { 0.0 };
-        [(-1.0, 0.0), (0.0, 0.14), (1.0, 0.02)].map(|(s, on)| (Vec3::new(x + s * 0.24 * m, 0.26, -0.72), Vec3::new(x + s * 0.36 * m, 0.17, -1.12 - on - long)))
+        [(-1.0, 0.0), (0.0, 0.16), (1.0, 0.0)].map(|(s, on)| (Vec3::new(x + s * 0.23 * m, 0.3, -0.62), Vec3::new(x + s * 0.4 * m, 0.17 * m, -0.9 * m - on - long)))
     }
 
     /// A point as the hand sees it: down the arm, out of the palm, and
@@ -272,7 +305,7 @@ impl<'a> Form<'a> {
         let hand = |q: Vec3| join(self.hand(q), self.arm(q, 0.0, 2.0), 0.16).max(-(q - r.wrist).dot(r.arm) - 0.12);
         let mut paws = carve(hand, |p, n| self.coat(p, n).lerp(pad, self.pads(p, n)), r.wrist - Vec3::new(0.8, 1.7, 1.0), r.wrist + Vec3::new(1.7, 0.7, 0.7), 0.042 * self.grain);
         let foot = |q: Vec3| join(self.foot(q), self.leg(q, 0.0, 3.0), 0.2).max(q.y - 1.1);
-        paws.add(carve(foot, coat, Vec3::new(r.toe.x - 0.85, -0.1, -2.0), Vec3::new(r.toe.x + 0.85, 1.2, 0.9), 0.055 * self.grain));
+        paws.add(carve(foot, coat, Vec3::new(r.toe.x - 1.05, -0.1, -2.2), Vec3::new(r.toe.x + 1.05, 1.2, 0.9), 0.055 * self.grain));
         let claw = hex(0x2a2422);
         for (from, to) in self.fingers() {
             let along = (to - from).normalize();
@@ -281,7 +314,7 @@ impl<'a> Form<'a> {
         }
         for (from, to) in self.toes() {
             let along = (to - from).normalize();
-            paws.add(lock(to + along * 0.08 + Vec3::Y * 0.04, to + along * 0.28 + Vec3::Y * 0.05, to + along * 0.4 - Vec3::Y * 0.1, 0.08, 0.8, Vec3::Y, claw, claw * 1.6));
+            paws.add(lock(to + along * 0.1 + Vec3::Y * 0.05, to + along * 0.34 + Vec3::Y * 0.07, to + along * 0.5 - Vec3::Y * 0.1, 0.1, 0.8, Vec3::Y, claw, claw * 1.6));
         }
         paws.add(self.feathers());
         skin.add(paws.copy().mirrored());

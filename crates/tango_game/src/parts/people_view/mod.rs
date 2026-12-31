@@ -647,6 +647,13 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
             continue;
         }
         leg(&rest, s, [hip, knee, hock, toe], sole * Quat::from_rotation_y(-sf * own.toes * (1.0 - run)) * Quat::from_rotation_x(-0.5 * lift * (1.0 - 1.7 * v * (1.0 - run)) - 0.8 * heel - 0.7 * hop.max(0.0) + boot.map_or(0.0, |b| 0.7 * b.out)), out);
+        // A paw spreads under them the moment it takes the weight, and closes
+        // up again in the air.
+        let taken = if u < duty { (u / 0.09).min((duty - u) / 0.14).min(1.0) } else { -(v * PI).sin() };
+        let splay = (0.12 + 0.08 * run) * taken * walk + 0.05 * sf * onto * (1.0 - walk) - 0.14 * hop;
+        if let Some((_, foot)) = out.last_mut() {
+            foot.scale = Vec3::new(1.0 + splay, 1.0 - 0.8 * splay, 1.0 + 0.4 * splay);
+        }
     }
 
     // The tail hangs off the hips, swings against the stride, and comes up

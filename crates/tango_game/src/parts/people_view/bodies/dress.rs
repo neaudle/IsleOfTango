@@ -25,12 +25,13 @@ struct Pattern {
 
 fn pattern(b: &Build) -> Pattern {
     let (loose, sleeve, hem, flare, ankle) = match b.cut {
-        Cut::Jumper => (0.1, 1.12, 4.95, 1.1, 1.62),
-        Cut::Baggy => (0.17, 1.75, 4.55, 1.22, 0.86),
-        Cut::Coat => (0.13, 1.84, 3.35, 1.55, 1.86),
-        Cut::Smock => (0.12, 1.55, 3.95, 1.45, 1.45),
-        Cut::Overalls => (0.09, 1.78, 5.2, 1.0, 1.9),
-        Cut::Vest => (0.14, 0.12, 4.9, 1.12, 1.5),
+        // Trousers stop short of the heel, which would never go through them.
+        Cut::Jumper => (0.1, 1.12, 5.0, 1.06, 1.5),
+        Cut::Baggy => (0.17, 1.75, 4.75, 1.18, 0.74),
+        Cut::Coat => (0.13, 1.84, 3.5, 1.5, 1.62),
+        Cut::Smock => (0.12, 1.55, 4.0, 1.42, 1.4),
+        Cut::Overalls => (0.09, 1.78, 5.2, 1.0, 1.6),
+        Cut::Vest => (0.14, 0.12, 4.95, 1.1, 1.45),
     };
     Pattern { loose, sleeve, hem, flare, ankle }
 }
@@ -73,8 +74,10 @@ fn draped(form: &Form, p: Vec3, hem: f32) -> f32 {
     let folds = 0.11 * fall * (cut.flare - 1.0) * (p.x.atan2(p.z) * 9.0).cos();
     let skirt = taper(q, Vec3::new(0.0, 6.1, 0.0), Vec3::new(0.0, cut.hem - 0.4, 0.04), 0.86 * k, 1.02 * k * cut.flare, 1.0) - folds;
     let body = join(form.trunk(q) - cut.loose, skirt - 0.05, 0.3);
-    // Over the tops of the legs, not through them.
-    join(body, form.leg(q, cut.loose + 0.09, 1.0), 0.5)
+    // Over the tops of the legs, not through them, with room to stride under
+    // anything long.
+    let room = if pattern(form.b).hem < 4.3 { 0.22 } else { 0.09 };
+    join(body, form.leg(q, cut.loose + room, 1.0), 0.5)
 }
 
 /// How far out from the middle of somebody their clothes come, for things to
