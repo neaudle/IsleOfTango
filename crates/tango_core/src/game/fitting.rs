@@ -42,6 +42,8 @@ impl Game {
         }
         (self.items[item].fitted, self.items[item].carried) = (true, true);
         self.rover.spec = RoverSpec::with(parts::fitted(&self.items).map(|(_, kind)| kind));
+        // The spring stays as it is unless it was that which came off.
+        self.rover.wound = self.rover.wound.min(self.rover.spec.winds);
         self.rover.stir();
         old
     }

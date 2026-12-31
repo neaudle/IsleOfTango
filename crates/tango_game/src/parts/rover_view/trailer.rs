@@ -232,7 +232,7 @@ pub(super) fn sync(
     let (pos, rot) = play.game.shown_pose(b.pos, b.rot, b.vel, b.ang);
     at.settle(Transform::from_translation(pos).with_rotation(rot));
     for (mut at, piece) in &mut pieces {
-        at.settle(piece.pose(b));
+        at.settle(piece.pose(b, 1.0));
     }
     for (mut at, extra) in &mut extras {
         at.settle(extra.pose(t, &play.game.rover));

@@ -269,6 +269,11 @@ impl Rover {
         let feet: [Option<Footing>; 4] = std::array::from_fn(|i| self.footing(i, world, near, wet));
         let pushed = |i: usize| feet[i].map_or(0.0, |f| f.comp);
         let shift = self.shift(input);
+        let sprung = self.sprung(input);
+        // Past what it could do by itself, the motor only runs along.
+        let asked = if sprung > 0.0 && speed > 0.0 { asked.max(0.0) } else { asked };
+        // How fast the tread of the wheels that are down goes by, all told.
+        let (mut tread, mut down) = (0.0, 0.0);
         for (i, ws) in spec.wheels.iter().enumerate() {
             let mut w = self.wheels[i];
             w.skid = None;
@@ -332,7 +337,7 @@ impl Rover {
             let mut f = -w.bend * stiff - Vec2::new(drags, v_across) * damp;
             if !parked {
                 f.y = f.y.clamp(-limit, limit);
-                f.x = asked * share;
+                f.x = (asked + sprung) * share;
                 if coasting && !self.hauled {
                     // On a descent the motor also resists gravity. Each tyre
                     // takes its own share: load is normal to the slope, so
@@ -340,8 +345,8 @@ impl Rover {
                     let downhill = (-along.y * v_along.signum()).max(0.0);
                     let weight = load / n.y.max(CLIMBABLE);
                     let drag = weight * (COASTS / GRAVITY + downhill);
-                    f.x = -(v_along / PARKS).clamp(-1.0, 1.0)
-                        * drag.min(spec.brakes * share).min(BRAKES * limit);
+                    f.x = sprung * share
+                        - (v_along / PARKS).clamp(-1.0, 1.0) * drag.min(spec.brakes * share).min(BRAKES * limit);
                 } else if stopping {
                     f.x = f.x.clamp(-BRAKES * limit, BRAKES * limit);
                 }
@@ -365,7 +370,7 @@ impl Rover {
             f = f.clamp_length_max(limit);
             w.over = if spare > 0.0 {
                 let cap = (self.throttle.abs() * spec.top - v_along.abs()).clamp(0.0, 7.0);
-                (w.over.abs() + spare / TREAD_KG * dt).min(cap) * asked.signum()
+                (w.over.abs() + spare / TREAD_KG * dt).min(cap) * (asked + sprung).signum()
             } else {
                 w.over * (-14.0 * dt).exp()
             };
@@ -390,10 +395,14 @@ impl Rover {
             let roll = load * foot.surface.rolling() * (1.0 + heavy * wet) * foot.trod.1 * 0.8;
             f.x -= roll * packing * (v_along / 0.25).clamp(-1.0, 1.0);
             sum.push(r, n * load + along * f.x + across * f.y);
+            (tread, down) = (tread + turning * share, down + share);
             w.spin = turning / spec.wheel_radius;
             w.angle = (w.angle + w.spin * dt) % std::f32::consts::TAU;
             (w.compression, w.load, w.grounded, w.surface) = (foot.comp, load, true, foot.surface);
             self.wheels[i] = w;
+        }
+        if down > 0.0 {
+            self.run_down(sprung, tread / down, dt);
         }
     }
 

@@ -141,6 +141,8 @@ fn rover(play: &Play) -> Value {
         "bogged": play.game.bogged,
         "lamps_burning": play.game.lamplight.len(),
         "odometer_m": r.odometer,
+        // How tight the spring of a wind-up motor is, 0..1.
+        "wound": play.game.rover.tightness(),
         "parts": tango_core::rover::parts::fitted(&play.game.items).map(|(_, kind)| kind.name()).collect::<Vec<_>>(),
     })
 }
