@@ -160,12 +160,6 @@ fn open(people: &mut [Resident], i: usize, k: usize, tale: Option<News>, mine: b
     ends
 }
 
-/// Somebody has come on purpose to say this, or to hear it, whether or not it turns out
-/// to be news to the other.
-pub(crate) fn begin(people: &mut [Resident], teller: usize, to: usize, tale: News, clock: f64) {
-    open(people, teller, to, Some(tale), true, BREATH, clock);
-}
-
 /// Whether either of them has anything left to tell the other.
 pub(crate) fn more(people: &[Resident], i: usize, k: usize, clock: f64) -> bool {
     let (a, b) = (&people[i], &people[k]);

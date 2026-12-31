@@ -35,7 +35,6 @@ const SECTIONS: &[(&str, Section)] = &[
     ("swing", swing),
     ("sitting", sitting),
     ("makings", makings),
-    ("calls", calls),
     ("asking", asking),
     ("boats", boats),
     ("sky", sky),
@@ -56,7 +55,6 @@ fn outings(play: &Play) -> Value {
     })
 }
 
-/// Who is going round to whose house, what about, and how far that has got.
 /// Who is after the rover for something.
 fn asking(play: &Play) -> Value {
     let game = &play.game;
@@ -66,18 +64,6 @@ fn asking(play: &Play) -> Value {
         json!({"who": p.name, "telling": a.telling, "showing": format!("{:?}", p.beat()), "plea": plea, "position": p.pos.to_array()})
     };
     game.asking.now.map_or(Value::Null, one)
-}
-
-fn calls(play: &Play) -> Value {
-    let game = &play.game;
-    let name = |i: usize| game.people[i].name;
-    let one = |c: &tango_core::calls::Call| {
-        json!({
-            "who": name(c.who), "on": name(c.on), "house": game.house_name(c.house), "about": format!("{:?} {}", c.tale.deed, name(c.tale.who)),
-            "stage": format!("{:?}", c.stage), "host": c.host.map(name), "position": game.people[c.who].pos.to_array(),
-        })
-    };
-    game.calls.all.iter().map(one).collect()
 }
 
 /// What the glass says about whatever is being looked at.

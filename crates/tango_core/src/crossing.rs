@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Over the sound and back. A boat with an engine on it (`boats.rs`) goes to the other island
-//! every day or so that the weather lets it, and whoever takes it calls on somebody there:
+//! every day or so that the weather lets it, and whoever takes it goes to somebody there:
 //! the one they have had most to say to, or else whoever lives nearest the landing. They stay
 //! until it is time to go, or the night if it blows up.
 //!
@@ -16,7 +16,7 @@ use crate::boats::{BLOWS, Boat, DRY, Leg};
 use crate::errand::idle;
 use crate::game::Game;
 use crate::island::moor::same_shore;
-use crate::people::news::{self, Deed, News};
+use crate::people::news::{self, Deed};
 use crate::people::{Doing, Resident};
 use glam::{Vec2, Vec3Swizzles};
 use std::ops::Range;
@@ -110,7 +110,7 @@ impl Game {
         (0..self.people.len()).filter(over).max_by_key(|&k| p.news.words(k))
     }
 
-    /// Who to call on over there: a friend, or the first house up from the beach.
+    /// Who to stay with over there: a friend, or the first house up from the beach.
     fn host_over(&self, who: usize, landing: Vec2) -> Option<usize> {
         self.friend_over(&self.people[who]).filter(|&k| self.people[k].guest.is_none()).or_else(|| {
             let there = |&k: &usize| !self.people[k].young && self.people[k].guest.is_none() && self.people[k].house.is_some() && same_shore(self.people[k].door, landing);
@@ -129,13 +129,13 @@ impl Game {
             let host = if b.abroad { self.host_over(m, landing) } else { self.friend_over(&self.people[m]).or(Some(who)) };
             stays.push((m, host));
         }
-        let calls_on = self.host_over(who, landing).filter(|_| b.abroad);
+        let bed = self.host_over(who, landing).filter(|_| b.abroad);
         for i in [Some(who), mate].into_iter().flatten() {
             self.people[i].disembark();
             self.people[i].go_back();
             self.boats.note(i, clock);
         }
-        stays.extend(calls_on.map(|host| (who, Some(host))));
+        stays.extend(bed.map(|host| (who, Some(host))));
         for (i, host) in stays {
             let Some(q) = host.map(|h| &self.people[h]) else { continue };
             // A host may be a guest somewhere themselves, but their bed is their own.
@@ -153,11 +153,6 @@ impl Game {
         }
         if let Some(c) = &mut b.crew {
             c.leg = Leg::Visiting(clock);
-        }
-        if let Some(host) = calls_on {
-            // At the door first, for manners. After that it is their door as well.
-            let at = self.people[who].pos;
-            self.go_calling(who, host, News { who, deed: Deed::Crossed, at, when: clock });
         }
     }
 

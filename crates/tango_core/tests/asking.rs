@@ -228,6 +228,15 @@ fn nobody_comes_out_for_a_rover_that_has_done_them_harm() {
 }
 
 #[test]
+fn there_is_room_to_stand_outside_every_door() {
+    let game = new_game();
+    let broad = game.people.iter().max_by(|a, b| a.build.bulk.total_cmp(&b.build.bulk)).unwrap();
+    let houses: std::collections::BTreeSet<usize> = game.people.iter().filter_map(|p| p.house).collect();
+    let bad: Vec<&str> = houses.into_iter().filter(|&h| !broad.can_stand(&game.world, game.waits_at(h))).map(|h| game.house_name(h)).collect();
+    assert!(bad.is_empty(), "nowhere to stand at {bad:?}");
+}
+
+#[test]
 fn children_want_their_ball_back() {
     let mut game = new_game();
     game.force_sky(Some(Sky::FAIR));

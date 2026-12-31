@@ -808,14 +808,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
             pole = Vec3::new(sf * 0.2, -1.0, 0.6);
             grip = Grip::new(inwards.lerp(Vec3::Y, shrug), 0.5 - 0.4 * shrug);
             hang.lerp(shoulder + Vec3::new(sf * 0.2 * h, -0.05 * h, -0.12 * h), shrug)
-        } else if act == Some(Act::Knock) && s > 0 {
-            // Three raps and a listen, with the back of a loose fist.
-            let beat = (t * 1.15).fract() * 4.0;
-            let rap = if beat < 3.0 { (beat.fract() * PI).sin().powi(2) } else { 0.0 };
-            pole = Vec3::new(0.7, -0.9, 0.2);
-            grip = Grip::new(Vec3::new(-0.35, 0.0, 1.0), 1.5);
-            manner = GRASP;
-            shoulder + Vec3::new(-0.03, 0.0, -0.2 - 0.06 * rap) * h
         } else if let Some(Beat::Shape(so_far)) = p.beat() {
             // About so big: up together in front of them, and then out to the size of it.
             let k = ((so_far - 0.12) / 0.3).clamp(0.0, 1.0);

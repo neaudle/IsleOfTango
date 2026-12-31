@@ -88,9 +88,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Watch => 0.45,
                 Act::Pace | Act::Plant => 0.8,
                 Act::Pick => 0.72,
-                // Will anybody come to the door?
-                Act::Knock => 0.8,
-                Act::Call => 0.7,
                 // Will it stop?
                 Act::Ask => 0.76,
                 Act::Paint => 0.74,

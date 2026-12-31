@@ -38,7 +38,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "boat" => boat(play, cmd),
         "soak" => soak(play, cmd),
         "bench" => bench(play, cmd),
-        "call" => call(play, cmd),
         "outing" => outing(play, cmd),
         _ => return None,
     })
@@ -80,22 +79,6 @@ fn outing(play: &mut Play, cmd: &Cmd) -> Reply {
     }
     play.game.send_out(who, view);
     Ok((format!("{name} would like to see {}, at {:.0},{:.0}.", view.name, view.seat.x, view.seat.z), 0.5))
-}
-
-/// `call NAME ON` sends NAME to see how ON is after a fall, from just outside ON's gate.
-fn call(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::people::news::{Deed, News};
-    let game = &mut play.game;
-    let find = |n| cmd.word(n).and_then(|name| game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)));
-    let (who, on) = (find(1).ok_or("call NAME ON")?, find(2).ok_or("call NAME ON")?);
-    let tale = News { who: on, deed: Deed::Fell, at: game.people[on].pos, when: game.clock };
-    if who == on || game.people[who].drawn.is_some() || game.engaged(who) || !game.go_calling(who, on, tale) {
-        return Err("they have something else on".into());
-    }
-    let (door, step) = (game.people[on].door, game.people[who].drawn.ok_or("they would not go")?.at);
-    let gate = game.world.plots.all.iter().map(|p| p.gate()).min_by(|a, b| a.distance(door).total_cmp(&b.distance(door))).ok_or("no such door")?;
-    game.people[who].stand_at(&game.world, gate + (gate - step).normalize_or_zero());
-    Ok((format!("Off to the door at {:.1},{:.1}.", door.x, door.y), 2.0))
 }
 
 /// `at X Z [HEADING]` stands the rover there.

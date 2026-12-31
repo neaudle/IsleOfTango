@@ -89,9 +89,6 @@ pub struct Game<W = Arc<World>> {
     /// How the swing is going, and who is there for a go.
     #[serde(default)]
     pub swing: crate::swing::Swing,
-    /// Who is on the way to a neighbour's, or at the door.
-    #[serde(default)]
-    pub calls: crate::calls::Calls,
     /// Who is out waving the rover down, and what everybody has seen lying about.
     #[serde(default)]
     pub asking: crate::asking::Asking,
@@ -158,7 +155,6 @@ impl Game {
             berries: Default::default(),
             sitting: crate::sitting::Sitting::new(&world),
             swing: crate::swing::Swing::new(&world),
-            calls: Default::default(),
             asking: Default::default(),
             boats: crate::boats::Boats::new(&world),
             makings: crate::makings::Makings::new(&world),
