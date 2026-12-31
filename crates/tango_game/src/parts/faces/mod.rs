@@ -663,6 +663,9 @@ fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &
             head.since += dt;
         }
         let mut want = Look::wearing(b, mood);
+        if mood == Mood::Warm && p.wave > 0.0 {
+            want = want.waving(p.wave);
+        }
         if matches!(mood, Mood::Telling | Mood::Warm | Mood::Curious | Mood::Doubtful)
             && let Some(talk) = p.talk.filter(|t| !t.passing())
         {

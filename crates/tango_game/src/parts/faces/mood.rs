@@ -263,6 +263,21 @@ impl Look {
         self
     }
 
+    /// Catch their eye, then grin through the last broad sweep. Time from
+    /// the end like the wrist so even a short passing wave gets the smile.
+    pub fn waving(mut self, left: f32) -> Look {
+        let notice = ease(1.13, 1.31, left);
+        let grin = ease(1.14, 0.98, left) * ease(0.18, 0.54, left);
+        self.open += (1.18 - self.open) * notice - 0.44 * self.open * grin;
+        self.squint *= 1.0 - notice;
+        self.brow += 0.57 * notice;
+        self.ears += 0.5 * notice - 0.43 * grin;
+        self.jaw += 0.25 * grin;
+        self.curl += (1.0 - self.curl) * grin;
+        self.wry += 0.56 * grin;
+        self
+    }
+
     /// Part of the way from this to that: lids go first, ears come after.
     pub fn towards(self, to: Look, dt: f32) -> Look {
         let ease = |a: f32, b: f32, rate: f32| {
@@ -401,6 +416,20 @@ mod tests {
         assert_eq!(take(Mood::Shocked, 0.02), 0.0);
         assert!(take(Mood::Shocked, 0.06) > 1.2 && (take(Mood::Shocked, 1.2) - 1.0).abs() < 0.01);
         assert_eq!(take(Mood::Rest, 0.02), 1.0);
+    }
+
+    #[test]
+    fn a_wave_catches_the_eye_then_breaks_into_a_grin() {
+        let game = tango_core::game::Game::new(42);
+        for p in &game.people {
+            let warm = Look::wearing(&p.build, Mood::Warm);
+            let notice = warm.waving(1.6);
+            let grin = warm.waving(0.8);
+            assert!(notice.ears > warm.ears && notice.open > warm.open);
+            assert!(grin.open > 0.0 && grin.open < warm.open);
+            assert!(grin.jaw > warm.jaw && grin.curl >= warm.curl);
+            assert_eq!(warm.waving(0.0), warm);
+        }
     }
 
     #[test]
