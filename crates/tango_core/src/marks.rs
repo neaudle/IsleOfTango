@@ -372,6 +372,21 @@ pub(crate) struct Imprint {
     chunks: Vec<Printed>,
 }
 
+impl Imprint {
+    /// Keep the worn ground even when nobody here made the prints.
+    pub(crate) fn follow(&mut self, to: &crate::game::save::since::Moves) {
+        for chunk in &mut self.chunks {
+            chunk.passes.retain_mut(|pass| {
+                if let Maker::Person(old) = pass.who {
+                    let Some(now) = to.person(old) else { return false };
+                    pass.who = Maker::Person(now);
+                }
+                true
+            });
+        }
+    }
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Printed {
     index: u32,

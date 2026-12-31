@@ -19,7 +19,8 @@ use crate::rover::parts;
 use glam::{Quat, Vec3};
 use ron::value::RawValue;
 use serde::de::DeserializeOwned;
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap};
 
 /// Where everybody and everything in the save has got to in the lists of this
 /// island. What there is no longer any of is nowhere.
@@ -27,6 +28,18 @@ pub(crate) struct Moves {
     people: Vec<Option<usize>>,
     items: Vec<Option<usize>>,
     houses: BTreeMap<usize, usize>,
+}
+
+/// Keep a place even for an illegible record. Later references use the old indices.
+fn remap<'a, 'b>(
+    current: impl Iterator<Item = &'a str>,
+    saved: impl Iterator<Item = Option<Cow<'b, str>>>,
+) -> Vec<Option<usize>> {
+    let mut index = HashMap::new();
+    for (i, key) in current.enumerate() {
+        index.entry(key).or_insert(i);
+    }
+    saved.map(|key| index.get(key?.as_ref()).copied()).collect()
 }
 
 impl Moves {
@@ -44,60 +57,54 @@ impl Moves {
 /// Every one of these that can still be made out, for a list where each stands by itself:
 /// one thing nobody can do any more should not cost somebody the rest of their memories.
 pub(crate) fn legible<'de, D: serde::Deserializer<'de>, T: DeserializeOwned>(input: D) -> Result<Vec<T>, D::Error> {
-    Legible::deserialize(input).map(|all| all.0)
+    Vec::<&RawValue>::deserialize(input).map(readable)
 }
 
 pub(crate) fn legible_each<'de, D: serde::Deserializer<'de>, T: DeserializeOwned>(input: D) -> Result<BTreeMap<usize, Vec<T>>, D::Error> {
-    let all = BTreeMap::<usize, Legible<T>>::deserialize(input)?;
-    Ok(all.into_iter().map(|(k, list)| (k, list.0)).collect())
+    let all = BTreeMap::<usize, Vec<&RawValue>>::deserialize(input)?;
+    Ok(all.into_iter().map(|(k, list)| (k, readable(list))).collect())
 }
 
-struct Legible<T>(Vec<T>);
-
-impl<'de, T: DeserializeOwned> Deserialize<'de> for Legible<T> {
-    fn deserialize<D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
-        let all = Vec::<Box<RawValue>>::deserialize(input)?;
-        Ok(Self(all.iter().filter_map(|one| one.into_rust().ok()).collect()))
-    }
+fn readable<T: DeserializeOwned>(all: Vec<&RawValue>) -> Vec<T> {
+    all.into_iter().filter_map(|one| one.into_rust().ok()).collect()
 }
 
 /// Part of the save as it is written there. Not every island has every one.
 #[derive(Default)]
-struct Piece(Option<Box<RawValue>>);
+struct Piece<'a>(Option<&'a RawValue>);
 
-impl<'de> Deserialize<'de> for Piece {
+impl<'de: 'a, 'a> Deserialize<'de> for Piece<'a> {
     fn deserialize<D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
-        Box::<RawValue>::deserialize(input).map(|raw| Self(Some(raw)))
+        <&RawValue>::deserialize(input).map(|raw| Self(Some(raw)))
     }
 }
 
-impl Piece {
-    fn read<T: DeserializeOwned>(&self) -> Option<T> {
-        self.0.as_ref()?.into_rust().ok()
+impl<'a> Piece<'a> {
+    fn read<T: Deserialize<'a>>(&self) -> Option<T> {
+        self.0?.into_rust().ok()
     }
 }
 
 /// What to look for. A field that is taken out of the game can stay out of here, and
 /// a new one needs a line only if it should outlast a change to the game.
-#[derive(Deserialize)]
-#[serde(default)]
-#[derive(Default)]
-struct Saved {
-    world: Piece,
-    clock: Piece,
-    weather: Piece,
-    atlas: Piece,
-    rover: Piece,
-    trailer: Piece,
-    items: Vec<Piece>,
-    people: Vec<Piece>,
-    siding: Piece,
-    supper: Piece,
-    berries: Piece,
-    simmer: Piece,
-    boats: Piece,
-    leaps: Piece,
-    pasts: Piece,
+#[derive(Default, Deserialize)]
+#[serde(default, bound(deserialize = "'de: 'a"))]
+struct Saved<'a> {
+    world: Piece<'a>,
+    clock: Piece<'a>,
+    weather: Piece<'a>,
+    atlas: Piece<'a>,
+    rover: Piece<'a>,
+    trailer: Piece<'a>,
+    items: Vec<Piece<'a>>,
+    people: Vec<Piece<'a>>,
+    siding: Piece<'a>,
+    supper: Piece<'a>,
+    berries: Piece<'a>,
+    simmer: Piece<'a>,
+    boats: Piece<'a>,
+    leaps: Piece<'a>,
+    pasts: Piece<'a>,
 }
 
 /// Where a machine is stood.
@@ -119,13 +126,15 @@ struct Pulled {
 }
 
 #[derive(Deserialize)]
-struct Tag {
-    tag: String,
+struct Tag<'a> {
+    #[serde(borrow)]
+    tag: Cow<'a, str>,
 }
 
 #[derive(Deserialize)]
-struct Name {
-    name: String,
+struct Name<'a> {
+    #[serde(borrow)]
+    name: Cow<'a, str>,
 }
 
 #[derive(Deserialize)]
@@ -172,22 +181,23 @@ fn stood(world: &World, was: &Stood, spec: RoverSpec) -> Option<(Rover, f32)> {
 pub(super) fn carry_over(body: &str) -> Result<Game, String> {
     // Written as `Out`, which puts brackets of its own round it.
     #[derive(Deserialize)]
-    struct Whole(Saved);
+    struct Whole<'a>(#[serde(borrow)] Saved<'a>);
     let (addresses, Whole(saved)) = ron::from_str::<(Addresses, Whole)>(body).map_err(|e| e.to_string())?;
     // Without the seed there is no saying which island it was.
     let (seed, _, _, marks) = saved.world.read::<(u32, f32, f32, Piece)>().ok_or("no island in this save")?;
-    let mut world = World::new(seed);
-    if let Some(marks) = marks.read::<Imprint>().and_then(Marks::restore) {
-        world.marks = Arc::new(marks);
+    let mut game = Game::new(seed);
+    let moves = Moves {
+        people: remap(game.people.iter().map(|p| p.name), saved.people.iter().map(|p| p.read::<Name>().map(|n| n.name))),
+        items: remap(game.items.iter().map(|i| i.tag.as_ref()), saved.items.iter().map(|i| i.read::<Tag>().map(|t| t.tag))),
+        houses: addresses.now(&game.world),
+    };
+
+    if let Some(mut print) = marks.read::<Imprint>() {
+        print.follow(&moves);
+        if let Some(marks) = Marks::restore(print) {
+            Arc::make_mut(&mut game.world).marks = Arc::new(marks);
+        }
     }
-    let marks = world.marks.clone();
-    let mut game = Game::in_world(Arc::new(world), island::START, island::START_HEADING);
-    Arc::make_mut(&mut game.world).marks = marks;
-
-    let names = saved.people.iter().map(|p| p.read::<Name>().and_then(|n| game.people.iter().position(|q| q.name == n.name)));
-    let tags = saved.items.iter().map(|i| i.read::<Tag>().and_then(|t| island::tagged(&game.items, &t.tag)));
-    let moves = Moves { people: names.collect(), items: tags.collect(), houses: addresses.now(&game.world) };
-
     if let Some(clock) = saved.clock.read::<f64>().filter(|c| c.is_finite()) {
         game.clock = clock;
     }
@@ -220,7 +230,7 @@ pub(super) fn carry_over(body: &str) -> Result<Game, String> {
             game.put_back(i, &thing, risen(thing.pos));
         }
     }
-    game.one_in_each_slot(&own, &moves);
+    game.one_in_each_slot(&own);
 
     if let Some((_, (now, _))) = rover {
         game.rover = now;
@@ -290,15 +300,15 @@ impl Game {
 
     /// One part in each place on the rover. `own` is what it comes with now, which may not be
     /// what it came with then.
-    fn one_in_each_slot(&mut self, own: &[usize], moves: &Moves) {
+    fn one_in_each_slot(&mut self, own: &[usize]) {
         for &i in own {
             let slot = self.items[i].kind.slot();
             let other = parts::fitted(&self.items).any(|(k, kind)| k != i && kind.slot() == slot);
             if !other {
                 // What was there is no longer to be had.
                 (self.items[i].fitted, self.items[i].carried) = (true, true);
-            } else if !moves.items.contains(&Some(i)) {
-                // In the way of what was on it already.
+            } else if self.items[i].fitted {
+                // A missing or unreadable spare left the factory part fitted too.
                 let at = island::START + Vec2::new(1.5, 1.5);
                 let mut it = Item::on_ground(self.items[i].kind, &self.world, at.x, at.y, 0.0);
                 it.tag = self.items[i].tag.clone();
