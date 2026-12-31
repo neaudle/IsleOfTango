@@ -333,6 +333,37 @@ fn wheels_that_were_one_thing_are_each_on_their_own_hub() {
     assert_eq!(open.rover.grounded_wheels(), 6);
 }
 
+#[test]
+fn a_retired_spare_leaves_the_motor_in_chompys_grip() {
+    use tango_core::chompy::Task;
+    use tango_core::rover::parts::{Slot, in_slot};
+
+    let mut game = super::new_game();
+    let motor = tagged(&game.items, "stock-motor").unwrap();
+    let wait = |game: &mut Game| {
+        for _ in 0..120 {
+            game.tick(&Controls::default(), 1.0 / 60.0);
+        }
+    };
+    wait(&mut game);
+    game.arm.chompy.start(Task::Strip(motor));
+    wait(&mut game);
+    assert_eq!(game.arm.held.unwrap().item, motor);
+
+    let saved = snapshot(&game).unwrap();
+    let old = body(&saved).replacen("kind:BushWheel", "kind:RetiredWheel", 1);
+    let (mut open, exact) = reopen(&sealed(&old)).unwrap();
+    assert!(!exact);
+    assert_eq!(in_slot(&open.items, Slot::Motor), None);
+    assert_eq!(open.rover.spec.pull, 0.0);
+    wait(&mut open);
+    assert_eq!(open.arm.held.unwrap().item, motor);
+    open.arm.chompy.start(Task::Fit(Slot::Motor));
+    wait(&mut open);
+    assert_eq!(in_slot(&open.items, Slot::Motor), Some(motor));
+    assert!(open.arm.held.is_none() && open.rover.spec.pull > 0.0);
+}
+
 /// What somebody took off stays off when the game changes.
 #[test]
 fn a_rover_in_pieces_opens_in_pieces() {

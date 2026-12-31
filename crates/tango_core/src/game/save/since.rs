@@ -323,9 +323,9 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     // From before a wheel was a thing of its own, or a bed. A frame had a pair of wheels in it then.
     let whole = sets.iter().any(Set::of_wheels);
     let frame = things.iter().flatten().find(|t| whole && t.kind == ItemKind::LadderFrame).map(|t| (t.pos, t.rot, !matches!(t.fitted, On::Off)));
-    // Nothing but what somebody took off is off it, unless it cannot be made out where that went.
-    let clear = things.iter().all(Option::is_some);
-    let own: Vec<(usize, Slot)> = parts::fitted(&game.items).map(|(i, slot, _)| (i, slot)).filter(|(i, _)| !clear || !moves.items.contains(&Some(*i))).collect();
+    // A factory part is a fallback only until we find that particular part
+    // in the save, even loose, in the claw or as one of a set.
+    let mut factory: Vec<_> = parts::fitted(&game.items).map(|(i, slot, _)| (i, slot)).collect();
     let pose = saved.arm.read::<crate::arm::Grip>();
     let held = pose.as_ref().and_then(|p| p.held);
     let mut load = None;
@@ -339,6 +339,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
             lift = *by;
             load = Some(crate::arm::Held { item: i, ..h });
         }
+        factory.retain(|&(k, _)| k != i);
         game.put_back(i, &thing, lift);
     }
     let mut parted: Vec<_> = sets.iter().flat_map(Set::parted).collect();
@@ -358,13 +359,23 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     }
     for thing in &parted {
         if let Some(i) = island::tagged(&game.items, &thing.tag) {
+            factory.retain(|&(k, _)| k != i);
             game.put_back(i, thing, risen(thing.pos));
         }
     }
     if let Some(matches) = saved.kickabouts.read() {
         game.kickabouts.restore(matches, &game.items, &mut game.people);
     }
-    game.one_in_each_slot(&own);
+    // If an upgrade occupies the slot of a missing factory part, leave
+    // the new spare at the depot. Every other factory part is already on.
+    for (i, slot) in factory {
+        if parts::fitted(&game.items).any(|(k, on, _)| k != i && on == slot) {
+            let at = island::START + Vec2::new(1.5, 1.5);
+            let mut it = Item::on_ground(game.items[i].kind, &game.world, at.x, at.y, 0.0);
+            it.tag = game.items[i].tag.clone();
+            game.items[i] = it;
+        }
+    }
 
     if let Some((_, (now, _))) = rover {
         game.rover = now;
@@ -470,23 +481,5 @@ impl Game {
             it.pos = above(&self.world, was.pos + Vec3::Y * risen, was.half.min_element());
         }
         self.items[i] = it;
-    }
-
-    /// One part in each place on the rover. `own` is what it comes with now, which may not be
-    /// what it came with then.
-    fn one_in_each_slot(&mut self, own: &[(usize, Slot)]) {
-        for &(i, slot) in own {
-            let other = parts::fitted(&self.items).any(|(k, on, _)| k != i && on == slot);
-            if !other {
-                // What was there is no longer to be had.
-                (self.items[i].fitted, self.items[i].carried) = (Some(slot), true);
-            } else if self.items[i].fitted.is_some() {
-                // A missing or unreadable spare left the factory part fitted too.
-                let at = island::START + Vec2::new(1.5, 1.5);
-                let mut it = Item::on_ground(self.items[i].kind, &self.world, at.x, at.y, 0.0);
-                it.tag = self.items[i].tag.clone();
-                self.items[i] = it;
-            }
-        }
     }
 }
