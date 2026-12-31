@@ -68,7 +68,7 @@ calls `stir`.
 
 A part for it is an item like any other (`cargo/kinds/`), found, carried and dropped as one.
 `rover/parts.rs` says which `Slot` a kind goes in and what it changes in the spec;
-`game/fitting.rs` says where it may go on and swaps it. What is on the rover stays in
+`game/fitting.rs` swaps it, wherever the rover stands still. What is on the rover stays in
 `Game::items` with `fitted` set, so the spec follows from the items.
 Part registration is in `rover/parts.rs`, their shapes in `parts/rover_view/fittings.rs`, and their locations in `FINDS` in `island.rs`.
 Floats (`Slot::Sides`) are the part for water: `buoyant`, `paddles` and `outrigger` in the spec.

@@ -287,8 +287,7 @@ fn asking(game: &Game, who: usize) -> String {
             (_, ItemKind::Plank) => "Knows a wall that could do with that.",
             (_, ItemKind::Fish) => "Would find room for that indoors.",
             (_, ItemKind::Umbrella) if plea.goes.xz().distance(tango_core::island::START) < 0.1 => "Has seen that at the depot.",
-            (_, ItemKind::Basket | ItemKind::Umbrella) => "Knows whose door that belongs by.",
-            _ => "Would take that to the depot, to be fitted.",
+            _ => "Knows whose door that belongs by.",
         }
         .into();
     }

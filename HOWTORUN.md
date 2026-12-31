@@ -121,9 +121,9 @@ reach, the ground or a rock or a post, and hauls the rover the way you are looki
 to help him. In reverse he shoves it off backwards. Turf holds best. Mud, snow and sand tear, and paving
 gives him nothing. It works in water too, wherever he can touch the bottom.
 
-Orange pennants stand by some of the parts for the rover. Bring one back to the depot yard: when Chompy
+Orange pennants stand by some of the parts for the rover. Stop anywhere and pick one up: when Chompy
 bobs with it, click to fit it. What comes off is in Chompy's mouth, to keep or put back.
-Hats go on anywhere.
+To pack one for later instead, look down at the rack or the trailer and click.
 
 An empty trailer stands in the depot yard. Back up to its bar and it is on, and
 H (B) lets it go or takes hold of it again. Its four wheels are driven off the rover's pedal and
@@ -156,7 +156,7 @@ If you would rather have the rover its old colour, find some deep water.
 Somebody waving at you from their step may be short of something. Stop beside them and watch their hands: what it is,
 where it goes, and where they last saw one. Bring it or don't.
 
-Found something and no idea what it is for? Stop by a neighbour, or outside their door, with it in Chompy's mouth, and
+Found something and no idea what it is for? Unless it is a part for the rover, stop by a neighbour, or outside their door, with it in Chompy's mouth, and
 see what they make of it.
 
 On the grass by the Quay there are trestles with string round them, and timbers lie about the island that would go on top. They are long and

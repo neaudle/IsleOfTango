@@ -8,7 +8,7 @@ use crate::new_game;
 use tango_core::chompy::Task;
 use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec2, Vec3Swizzles};
-use tango_core::island::{START, tagged};
+use tango_core::island::tagged;
 use tango_core::people::ask::{Beat, Sense};
 use tango_core::people::brolly::Keeping;
 use tango_core::people::{Doing, heading_to};
@@ -81,18 +81,6 @@ fn answers(game: &mut Game, seconds: f32) -> Vec<(usize, Sense, Option<Vec2>)> {
 }
 
 #[test]
-fn a_part_held_up_to_a_door_gets_shown_the_way_to_the_depot() {
-    let (mut game, who) = holding("bush-tyres", "Greta");
-    let all = answers(&mut game, 35.0);
-    // Once, and by somebody from there.
-    assert_eq!(all.len(), 1, "{all:?}, {:?}", game.arm.chompy);
-    assert_eq!(game.people[all[0].0].house, game.people[who].house);
-    assert_eq!(all[0].1, Sense::Goes);
-    assert!(all[0].2.unwrap().distance(START) < 0.1);
-    assert!(game.asking.now.is_none());
-}
-
-#[test]
 fn a_hat_gets_a_laugh() {
     let (mut game, _) = holding("sombrero", "Greta");
     let mut laughed = false;
@@ -139,7 +127,7 @@ fn a_neighbours_umbrella_goes_back_to_their_door() {
 
 #[test]
 fn driving_past_with_something_brings_nobody_out() {
-    let (mut game, _) = holding("bush-tyres", "Greta");
+    let (mut game, _) = holding("sombrero", "Greta");
     // Kept rolling to and fro, slowly, in front of the door.
     for k in 0..200 {
         game.rover.vel = game.rover.forward() * if k % 20 < 10 { 0.9 } else { -0.9 };

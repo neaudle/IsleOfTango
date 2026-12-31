@@ -67,16 +67,16 @@ fn every_find_can_be_picked_up_and_goes_on_and_the_old_part_comes_back() {
 }
 
 #[test]
-fn tools_are_at_the_depot_and_a_hat_goes_on_anywhere_until_it_falls_off() {
+fn parts_go_on_far_from_home_and_a_hat_stays_until_it_falls_off() {
     let mut game = new_game();
     game.place_rover(Vec2::new(2951.0, 2268.0), 0.0);
     wait(&mut game, 0.5);
     let tyres = tagged(&game.items, "bush-tyres").unwrap();
     hand_it(&mut game, tyres);
-    assert!(!game.could_fit(tyres));
     game.arm.chompy.start(Task::Fit);
-    wait(&mut game, 1.0);
-    assert!(!game.items[tyres].fitted && game.arm.held.is_some());
+    wait(&mut game, 2.0);
+    // What came off comes along in its mouth.
+    assert!(game.items[tyres].fitted && game.arm.held.is_some_and(|h| h.item != tyres));
     game.claw_open();
     wait(&mut game, 1.0);
 
@@ -92,6 +92,23 @@ fn tools_are_at_the_depot_and_a_hat_goes_on_anywhere_until_it_falls_off() {
     wait(&mut game, 1.0);
     let it = &game.items[hat];
     assert!(!it.fitted && !it.carried && it.pos.distance(game.rover.pos) < 3.0, "{:?}", it.pos);
+}
+
+/// Where the road tyres give out is where the others are wanted.
+#[test]
+fn tyres_go_on_half_way_up_a_steep_hill() {
+    let mut game = new_game();
+    game.place_rover(Vec2::new(2960.0, 2235.0), 60f32.to_radians());
+    let tyres = tagged(&game.items, "bush-tyres").unwrap();
+    let (at, lie) = (tango_core::cargo::on_rack(&game.rover, game.items[tyres].half), game.rover.rot);
+    game.items[tyres].stand(at, lie);
+    wait(&mut game, 1.0);
+    game.arm.chompy.start(Task::Fetch(tyres));
+    wait(&mut game, 4.0);
+    assert!(game.arm.chompy.eager && game.rover.up().y < 0.9, "{:?} at {}", game.arm.chompy, game.rover.up().y);
+    game.arm.chompy.start(Task::Fit);
+    wait(&mut game, 2.0);
+    assert!(game.items[tyres].fitted);
 }
 
 /// The reason to want them: the hill behind the Shoulder.

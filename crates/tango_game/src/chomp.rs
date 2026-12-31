@@ -10,8 +10,8 @@
 //! - loaded, a tap sets the load down where the view points if in reach;
 //! - with a board, by a bridge with planks missing, a tap lays it in the nearest
 //!   place, so that the rover goes out over the last one to lay the next;
-//! - loaded with a part for the rover, where it can be fitted, a tap puts it on
-//!   and leaves the old one in its mouth, to be set down like anything else;
+//! - loaded with a part for the rover, standing still, a tap puts it on
+//!   and leaves the old one in its mouth. Looking at somewhere to set it down stows it instead;
 //! - with an umbrella, a tap puts it up and another takes it down. Shut, it is set down
 //!   like anything else (`tango_core/src/canopy.rs`);
 //! - loaded, holding it swings the load the way the view faces, and letting
@@ -244,7 +244,7 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
     play.chomp.pressed = None;
     match (task, play.chomp.spot) {
         (Task::Swing(_), _) => _ = play.game.claw_open(),
-        (Task::Carry, _) if play.game.arm.chompy.eager => play.game.arm.chompy.start(Task::Fit),
+        (Task::Carry, None) if play.game.arm.chompy.eager => play.game.arm.chompy.start(Task::Fit),
         (Task::Carry, _) if play.game.canopy.open => play.game.canopy.open = false,
         (_, Some(spot)) => play.game.arm.chompy.start(Task::Lay(spot)),
         (Task::Carry, None) if play.game.has_umbrella().is_some() => play.game.canopy.open = true,
@@ -400,6 +400,33 @@ mod tests {
         }
         wait(&mut game, 2.0, 0.4);
         assert!(boards.iter().all(|&i| game.aboard(i)), "shed on pulling away");
+    }
+
+    /// Fitting a part anywhere must not get in the way of packing one for later.
+    #[test]
+    fn a_part_goes_on_or_on_the_rack_by_where_the_driver_looks() {
+        for stows in [false, true] {
+            let mut play = Play::new(Game::in_world(Arc::new(World::new(42)), Vec2::new(2951.0, 2268.0), 0.0), true);
+            play.game.people.clear();
+            wait(&mut play.game, 0.5, 0.0);
+            let i = tagged(&play.game.items, "bush-tyres").unwrap();
+            let at = play.game.rover.pos.xz() + play.game.rover.forward().xz() * 0.85;
+            let laid = Item::on_ground(ItemKind::BushTyres, &play.game.world, at.x, at.y, 0.0);
+            play.game.items[i].stand(laid.pos, laid.rot);
+            wait(&mut play.game, 0.3, 0.0);
+            play.game.arm.chompy.start(Task::Fetch(i));
+            wait(&mut play.game, 2.5, 0.0);
+            assert!(play.game.arm.chompy.eager);
+            let r = &play.game.rover;
+            let eye = r.pos + Vec3::Y - r.forward() * 2.4;
+            let rack = tango_core::cargo::rack_centre(r);
+            play.view = (eye, if stows { (rack - eye).normalize() } else { (r.forward() - Vec3::Y * 0.19).normalize() });
+            look(&mut play);
+            hands(&mut play, true, true, 1.0 / 60.0);
+            hands(&mut play, false, false, 1.0 / 60.0);
+            wait(&mut play.game, 3.0, 0.0);
+            assert_eq!((play.game.items[i].fitted, play.game.on_rover(i)), (!stows, stows), "{:?}", play.game.arm.chompy);
+        }
     }
 
     /// From the outside driving view, tilted down with the mouse and nothing else.

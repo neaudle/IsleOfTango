@@ -54,7 +54,9 @@ impl Game {
     /// Whoever is nearest to what is being held up, if they have a moment.
     pub(crate) fn somebody_is_shown(&mut self) {
         let up = self.asking.up;
-        let Some(item) = up.item.filter(|_| up.still > FACED && up.answered.is_none()) else { return };
+        // A part for the rover is nobody else's business, and Chompy knows what to do with it.
+        let theirs = |i: &usize| self.items[*i].kind.slot().is_none_or(|slot| slot == Slot::Hat);
+        let Some(item) = up.item.filter(theirs).filter(|_| up.still > FACED && up.answered.is_none()) else { return };
         if self.rover.tipped() || self.rover.swimming() {
             return;
         }
@@ -101,11 +103,8 @@ impl Game {
             ItemKind::Basket => self.berries.baskets.iter().find(|b| b.item == item).and_then(|b| step(b.house)).filter(ashore),
             ItemKind::Umbrella if it.tag == crate::canopy::TAG => depot,
             ItemKind::Umbrella => self.umbrellas.of(item).and_then(|u| step(u.house)).filter(ashore),
-            kind => match kind.slot() {
-                Some(Slot::Hat) => return (Sense::Funny, p.pos),
-                Some(_) => depot,
-                None => None,
-            },
+            kind if kind.slot() == Some(Slot::Hat) => return (Sense::Funny, p.pos),
+            _ => None,
         };
         goes.map_or((Sense::NoIdea, p.pos), |at| (Sense::Goes, at))
     }

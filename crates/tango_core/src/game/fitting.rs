@@ -6,20 +6,16 @@
 
 use super::Game;
 use crate::chompy::Task;
-use crate::island;
 use crate::rover::RoverSpec;
 use crate::rover::parts::{self, Slot};
-use glam::{Quat, Vec3, Vec3Swizzles};
-
-/// This near the middle of the depot yard there are the tools to do it, m.
-const WORKSHOP: f32 = 13.0;
+use glam::{Quat, Vec3};
 
 impl Game {
-    /// Whether this part could go on the rover here and now. A hat goes on
-    /// anywhere. The rest wants the depot. Both want the rover standing still.
+    /// Whether this part could go on the rover here and now: anywhere it
+    /// stands still on its wheels, however steep.
     pub fn could_fit(&self, item: usize) -> bool {
-        let Some(slot) = self.items[item].kind.slot() else { return false };
-        self.parked() && (slot == Slot::Hat || self.rover.pos.xz().distance(island::START) < WORKSHOP)
+        let r = &self.rover;
+        self.items[item].kind.slot().is_some() && !r.tipped() && r.grounded_wheels() >= 3 && r.vel.length() < 0.3
     }
 
     /// Put on what is in the claw. What was there before is in the claw instead.
