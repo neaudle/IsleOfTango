@@ -52,6 +52,8 @@ which arrive. `feel line X,Z X,Z ...` drives through the points as given instead
 Put `with BushTyres,RallyMotor` first to do the others on those parts.
 `ledges` lists every place by a road where the ground drops with no width at all.
 Run it after changing any rule that digs or banks the land.
+`lie X0 Z0 X1 Z1 STEP` prints the height of the finished land on a grid. Run it while shaping
+hills: a road more than 4 m off the land pulls the ground near it up or down, and can drain a lake.
 
 ## Captures
 

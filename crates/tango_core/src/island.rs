@@ -10,9 +10,11 @@
 //! other side, and a track climbs off it to the lake in the old volcano.
 //! West of the village the Spill comes down off the volcano to the bay (`spill`).
 //! West along the bay is the Lamp, an island at high water (`lamp`). East
-//! along it, over a broken bridge, is the Nab (`nab`).
+//! along it, over a broken bridge, is the Nab (`nab`). Behind the eastern peak
+//! the sea comes in at the Hush (`hush`), on the long way round to the far shore.
 
 mod growth;
+mod hush;
 mod households;
 pub mod lamp;
 mod lots;
@@ -24,6 +26,7 @@ mod stock;
 mod west;
 mod whaleback;
 pub use growth::{cover_in, wild};
+pub use hush::{HUSH, STILE, THUMB};
 pub use residents::*;
 
 use crate::cargo::{Item, ItemKind};
@@ -119,20 +122,21 @@ pub fn layout() -> Layout {
         dome(2990.0, 700.0, 330.0, -34.0),
     ];
     let mut layout = Layout {
-        hills: [saltgrass::hill()].into_iter().chain(nab::hills()).chain(whaleback::hills()).collect(),
+        hills: [saltgrass::hill()].into_iter().chain(nab::hills()).chain(whaleback::hills()).chain(hush::hills()).collect(),
         craters: vec![kettle()],
-        vales: vec![far_vale()],
+        vales: [far_vale()].into_iter().chain(hush::vales()).collect(),
         lakes: vec![
             Lake { centre: KETTLE, r: 128.0, level: BRIM, deep: 26.0 },
             Lake { centre: HALFWAY, r: 48.0, level: 98.0, deep: 5.0 },
         ]
         .into_iter()
         .chain(spill::lakes())
+        .chain(hush::lakes())
         .collect(),
         river: spill::river(),
-        bumps: bumps.into_iter().chain(lamp::bumps()).collect(),
-        roads: roads().into_iter().chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).chain(whaleback::roads()).collect(),
-        places: places().into_iter().chain(lamp::places()).chain(spill::places()).chain(nab::places()).chain(whaleback::places()).collect(),
+        bumps: bumps.into_iter().chain(lamp::bumps()).chain(hush::bumps()).collect(),
+        roads: roads().into_iter().chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).chain(whaleback::roads()).chain(hush::roads()).collect(),
+        places: places().into_iter().chain(lamp::places()).chain(spill::places()).chain(nab::places()).chain(whaleback::places()).chain(hush::places()).collect(),
         kept: vec![(VILLAGE, 190.0), (FAR_HOUSE, 30.0), lamp::KEPT],
     };
     west::connect(&mut layout);
@@ -510,6 +514,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     ]
     .into_iter()
     .chain(spill::SEATS)
+    .chain(hush::SEATS)
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -574,9 +579,13 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         // Where the Saddle Road meets the shoulder, and the foot of the Shoulder Road.
         (2938.0, 2256.0, &["Saltgrass Depot", WRACK_SANDS]),
         // Where the Far Road leaves it, and where the Kettle Track leaves that.
-        (2950.0, 2262.0, &[WIND_GAP, KETTLE_LAKE, FARSIDE]),
+        (2950.0, 2262.0, &[WIND_GAP, KETTLE_LAKE, FARSIDE, STILE]),
         (2850.0, 1796.0, &[KETTLE_LAKE, FARSIDE, SHOULDER]),
         (2954.0, 906.0, &[whaleback::COVE, WIND_GAP]),
+        // Both ends of the Hush Road, and where the Stile Track comes down to it.
+        (3082.0, 2793.0, &[HUSH, "Saltgrass Depot", nab::GUT]),
+        (3692.0, 2212.0, &[HUSH, STILE, "Saltgrass Depot"]),
+        (3200.0, 918.0, &[HUSH, whaleback::COVE, FARSIDE]),
         (2858.0, 2484.0, &[SHOULDER, "Saltgrass Depot", WRACK_SANDS, nab::GUT]),
         // The west end of the village, where the road leaves for the headland.
         (2432.0, 2440.0, &[lamp::LAMP, lamp::STRAND_END, spill::SPILL_POOL, "Saltgrass Depot"]),
