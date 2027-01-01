@@ -48,6 +48,21 @@ fn plain(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
     part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0xc9c2b0, 0.9), Transform::IDENTITY);
 }
 
+/// A scene centred on the physical body. Some pieces can lie either face up.
+trait Rigid {
+    const MODEL: crate::models::Model;
+
+    fn orientation(_tag: &str) -> Quat {
+        Quat::IDENTITY
+    }
+}
+
+impl<T: Rigid> Drawn for T {
+    fn build(commands: &mut Commands, _: &mut Assets<Mesh>, _: &mut Assets<StandardMaterial>, root: Entity, thing: &Thing) {
+        commands.spawn((T::MODEL, Transform::from_rotation(T::orientation(thing.tag)), Visibility::Inherited, ChildOf(root)));
+    }
+}
+
 macro_rules! things {
     ($($name:ident $Kind:ident $file:literal,)*) => {
         $(

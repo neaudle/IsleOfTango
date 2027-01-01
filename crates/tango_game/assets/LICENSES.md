@@ -9,6 +9,7 @@
 - The ten `head-*.glb` files in [models](models/) are the heads of every kind of resident and their children, made for Isle of Tango 2 in Blender by Claude. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [canine-ear.glb](models/canine-ear.glb) is the animated ear shared by canine villagers, made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [paddle-tail.glb](models/paddle-tail.glb) and [swift-tail.glb](models/swift-tail.glb) are animated fish tails made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
+- [football.glb](models/football.glb), [sandbag.glb](models/sandbag.glb) and [timber.glb](models/timber.glb) are cargo models made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 
 ## Third-party material compiled into the build
 

@@ -95,3 +95,15 @@ For another deforming prop, see [umbrella.rs](../crates/tango_game/src/parts/thi
 Import [paddle-tail.glb](../crates/tango_game/assets/models/paddle-tail.glb) for the short tail or [swift-tail.glb](../crates/tango_game/assets/models/swift-tail.glb) for the long one. Use the same single-mesh export settings as the canine ear. Keep the root inside the seat at the origin. In Blender the tail runs along −Y, with Z up. The last joint ends at Y = −6 or −8 respectively. Keep several loops along the length for bending. The fan beyond that moves with the last bone. Ground clearance assumes a fan extending about 2 units above and below its centre.
 
 Keep the material names to use the resident’s colours. Back takes spots or stripes, Belly the pale underside, Ribbon the face marking, Ink the paw colour. Ray and Foam mix in increasing amounts of the belly colour. Preview with the original filename in the override directory. Try `strip Kit 8 4 90` and `strip Odde 8 5 90` in the playtester.
+
+## Edit rigid cargo
+
+Import one GLB at a time. Keep the centre at the origin and the long axis along Blender Y. Leave the colour attribute active and export **Vertex Colors → Active**. Use the preview directory above with the original filename.
+
+| File | Physical size in metres (Blender X × Y × Z) | Playtester view |
+|---|---|---|
+| football.glb | 0.22 diameter | `watch saltgrass-ball 0.65 60` |
+| sandbag.glb | 0.26 × 0.40 × 0.14 | `watch sandbag-b 0.85 65` |
+| timber.glb | 0.28 × 1.80 × 0.06 | `watch timber-b 2 65` |
+
+Give timber both a front and a back. Different boards show different faces and ends. For another single rigid model, copy [ball.rs](../crates/tango_game/src/parts/things/kinds/ball.rs) into the corresponding cargo view and change the filename.
