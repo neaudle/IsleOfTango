@@ -169,13 +169,16 @@ gives him nothing. It works in water too, wherever he can touch the bottom.
 
 Stop inside the depot or beside an orange pennant with the claw empty and the trailer unhitched.
 Press H (B) to open the workshop. Up and Down, the mouse wheel or the D-pad browse
-parts lying within five metres of the rover. Compare the rover with the preview.
+stored parts and parts lying within five metres of the rover. Left and Right cycle
+between a set and individual mounting points. Middle click also cycles through them.
 Amber shows what will go on or come off. Enter, left click or A makes the change.
 Look for a set at the top of the list to fit several matching parts at once.
 With a frame and a matching pair of wheels nearby you can fit all three together.
 Try road wheels for a fixed rear axle or swivels for rear steering. To shorten
 the rover, unload it and go up from the first row to remove the frame with its wheels.
-Old parts stay beside you. Backspace or X on the controller undoes one change
+Removed and replaced parts go into storage shared by all workshops. Press Tab
+(Y) to store all nearby loose parts too, including spares on the bed. Backspace
+or X on the controller undoes one change
 at a time until you leave with Esc, right click or B.
 
 Chompy can also change parts anywhere. Stop and pick one up. When Chompy

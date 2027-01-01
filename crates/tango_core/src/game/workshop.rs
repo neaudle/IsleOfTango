@@ -5,10 +5,10 @@
 //! The world waits while the driver tries builds. Keep only the parts touched by
 //! each exchange, plus the suspension and drive state lost in a rebuild.
 use super::Game;
-use crate::cargo::Item;
+use crate::cargo::{ADRIFT, Item};
 use crate::chompy::Task;
 use crate::rover::{Rover, parts::{self, Slot}};
-use glam::{Vec3, Vec3Swizzles};
+use glam::{Quat, Vec3, Vec3Swizzles};
 
 pub struct Exchange {
     rover: Rover,
@@ -49,36 +49,41 @@ impl Game {
         self.world.hall_at(self.rover.pos.xz()).is_none_or(|hall| hall.covers(p.xz()))
     }
 
-    pub fn workshop_parts(&self) -> impl Iterator<Item = usize> {
+    pub fn nearby_parts(&self) -> impl Iterator<Item = usize> {
         self.items.iter().enumerate().filter_map(|(i, it)| {
             (!it.carried && it.kind.comes_off() && it.pos.distance(self.rover.pos) < 5.0
-                && it.vel.length() < 0.6 && self.same_floor(it.pos) && self.could_fit(i)).then_some(i)
+                && it.vel.length() < 0.6 && self.same_floor(it.pos)).then_some(i)
         })
     }
 
-    /// Find clear ground for the old parts before disturbing any of them.
-    /// Keep both sides of the rover available even when one is against a wall.
-    fn lay_out(&self, old: &[usize]) -> Option<Vec<Item>> {
-        let mut laid: Vec<Item> = Vec::new();
-        for &i in old {
-            let kind = self.items[i].kind;
-            let radius = self.items[i].half.length();
-            let place = (0..48).find_map(|n| {
-                let side = if n % 2 == 0 { 1.0 } else { -1.0 };
-                let row = [0, 1, -1, 2, -2, 3, -3, 4][n / 2 % 8];
-                let local = Vec3::new(side * (1.1 + 0.7 * (n / 16) as f32), 0.0, row as f32 * 0.57);
-                let at = self.rover.pos + self.rover.rot * local;
-                let part = Item::on_ground(kind, &self.world, at.x, at.z, 0.0);
-                let p = part.pos;
-                let clear = self.same_floor(p) && p.distance(at) < 0.75 && p.y - part.half.y >= self.world.water_level(p.x, p.z)
-                    && self.trailer.as_ref().is_none_or(|t| t.body.pos.distance(p) > t.body.spec.body_half.length() + radius)
-                    && self.world.solids_near(p.x, p.z).all(|o| crate::touch::outside(o, p).0 > radius)
-                    && self.items.iter().filter(|it| !it.carried).chain(&laid).all(|it| it.pos.distance(p) > radius + it.half.length());
-                clear.then_some(part)
-            })?;
-            laid.push(place);
+    /// Shared stock uses the island's existing offstage location. Keep the real
+    /// tagged items so refitting, undo and island upgrades preserve identity.
+    pub fn stored_parts(&self) -> impl Iterator<Item = usize> {
+        self.items.iter().enumerate().filter_map(|(i, it)| {
+            (it.carried && it.fitted.is_none() && it.pos == ADRIFT && it.kind.comes_off()).then_some(i)
+        })
+    }
+
+    pub fn workshop_parts(&self) -> impl Iterator<Item = usize> {
+        self.nearby_parts().chain(self.stored_parts()).filter(|&i| self.could_fit(i))
+    }
+
+    fn store_part(&mut self, i: usize) {
+        let it = &mut self.items[i];
+        (it.fitted, it.carried) = (None, true);
+        it.stand(ADRIFT, Quat::IDENTITY);
+    }
+
+    pub fn store_nearby(&mut self) -> Option<(Exchange, usize)> {
+        if !self.at_workshop() {
+            return None;
         }
-        Some(laid)
+        let parts: Vec<_> = self.nearby_parts().map(|i| (i, self.items[i].clone())).collect();
+        let count = parts.len();
+        for &(i, _) in &parts {
+            self.store_part(i);
+        }
+        (count > 0).then(|| (Exchange { rover: self.rover.clone(), parts }, count))
     }
 
     /// Validate against the finished rover, so wheels can arrive or leave with
@@ -122,19 +127,17 @@ impl Game {
                 return Err(INVALID);
             }
         }
-        let laid = self.lay_out(&old).ok_or("Need clear ground beside the rover.")?;
         let exchange = Exchange {
             rover: self.rover.clone(),
             parts: old.iter().copied().chain(order.iter().filter_map(|&(_, i)| i))
                 .map(|i| (i, self.items[i].clone())).collect(),
         };
-        for (i, place) in old.into_iter().zip(laid) {
-            let it = &mut self.items[i];
-            (it.fitted, it.carried) = (None, false);
-            it.stand(place.pos, place.rot);
+        for i in old {
+            self.store_part(i);
         }
         for &(slot, part) in order {
             if let Some(i) = part {
+                self.items[i].stand(self.rover.pos, self.rover.rot);
                 (self.items[i].fitted, self.items[i].carried) = (Some(slot), true);
             }
         }

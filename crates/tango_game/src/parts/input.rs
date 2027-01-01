@@ -187,6 +187,12 @@ pub fn hands(
         }
         if keys.just_pressed(KeyCode::Backspace) || pad.tapped(Btn::X) {
             bench.undo(&mut play.game);
+        } else if keys.just_pressed(KeyCode::Tab) || pad.tapped(Btn::Y) {
+            bench.store(&mut play.game);
+        } else if keys.just_pressed(KeyCode::ArrowLeft) || pad.tapped(Btn::Left) {
+            bench.shift(true);
+        } else if keys.just_pressed(KeyCode::ArrowRight) || pad.tapped(Btn::Right) || mouse.just_pressed(MouseButton::Middle) {
+            bench.shift(false);
         } else if keys.just_pressed(KeyCode::ArrowUp) || pad.tapped(Btn::Up) || scroll > 0.0 {
             bench.turn(true);
         } else if keys.just_pressed(KeyCode::ArrowDown) || pad.tapped(Btn::Down) || scroll < 0.0 {
@@ -1064,7 +1070,7 @@ mod tests {
         pad_with(&mut app, |r| r.set(Btn::A, true), 2);
         assert_eq!(count(&app, ItemKind::RoadWheel), 4);
         // Browse past the set to just one front wheel.
-        pad_with(&mut app, |r| r.set(Btn::Down, true), 2);
+        pad_with(&mut app, |r| r.set(Btn::Right, true), 2);
         pad_with(&mut app, |r| r.set(Btn::A, true), 2);
         assert_eq!(count(&app, ItemKind::BushWheel), 1);
         pad_with(&mut app, |r| r.set(Btn::B, true), 2);
@@ -1121,7 +1127,49 @@ mod tests {
     }
 
     #[test]
-    fn depot_workshop_lays_a_part_out_and_refits_the_same_one() {
+    fn workshop_spares_travel_to_the_depot_through_a_save() {
+        use tango_core::{cargo::ItemKind, game::save::{snapshot, reopen_with}, rover::parts::fitted};
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let bush = game.items[game.item_of(ItemKind::BushWheel).unwrap()].pos.xz();
+        game.place_rover(bush - Vec2::X * 2.0, 0.0);
+        frames(&mut app, 90);
+        hold(&mut app, "H", 0.1);
+        let game = &play(&app).game;
+        let spares: Vec<_> = game.nearby_parts().map(|i| (i, game.items[i].pos)).collect();
+        assert_eq!(spares.len(), 4);
+        hold(&mut app, "TAB", 0.1);
+        assert_eq!(play(&app).game.nearby_parts().count(), 0);
+        pad_with(&mut app, |r| r.set(Btn::X, true), 2);
+        let game = &play(&app).game;
+        assert_eq!(game.nearby_parts().map(|i| (i, game.items[i].pos)).collect::<Vec<_>>(), spares);
+        pad_with(&mut app, |r| r.set(Btn::Y, true), 2);
+        hold(&mut app, "ESC", 0.1);
+        frames(&mut app, 30);
+        let (mut game, exact) = reopen_with(&snapshot(&play(&app).game).unwrap(), |_| crate::test_island::new_world()).unwrap();
+        assert!(exact);
+        assert!(game.stored_parts().eq(spares.iter().map(|&(i, _)| i)));
+        game.place_rover(game.world.plots.halls[0].centre, 0.0);
+        let mut app = desk_with(Play::new(game, true));
+        frames(&mut app, 60);
+        hold(&mut app, "H", 0.1);
+        hold(&mut app, "RIGHT", 0.1);
+        hold(&mut app, "ENTER", 0.1);
+        hold(&mut app, "BACKSPACE", 0.1);
+        hold(&mut app, "LEFT", 0.1);
+        hold(&mut app, "ENTER", 0.1);
+        let game = &play(&app).game;
+        assert!(spares.iter().all(|&(i, _)| game.items[i].fitted.is_some()));
+        assert_eq!(game.stored_parts().count(), 4);
+        assert!(game.stored_parts().all(|i| game.items[i].kind == ItemKind::RoadWheel));
+        hold(&mut app, "ESC", 0.1);
+        hold(&mut app, "W", 0.8);
+        assert_eq!(fitted(&play(&app).game.items).filter(|(_, _, k)| *k == ItemKind::BushWheel).count(), 4);
+        assert!(play(&app).game.rover.speed() > 1.0);
+    }
+
+    #[test]
+    fn depot_workshop_stores_a_part_and_refits_the_same_one() {
         use tango_core::rover::parts::fitted;
         let mut app = desk();
         let game = &mut app.world_mut().resource_mut::<Play>().game;
