@@ -166,6 +166,7 @@ commands below are shown in individual code spans.
 - `charge NAME [SPEED]` drives the rover into somebody’s back at 6 m/s by default to test their reaction.
 - `strip NAME [FRAMES] [DISTANCE] [DEGREES]` shows how somebody moves: eight pictures on
   one page, that many frames apart (5 unless told), from a camera that goes along with them.
+  Below 2.5 m it follows a resident at face height. Try `strip Maro 6 1.5 0`.
   `strip rover` does the same for Chompy, and `keys` on the end are held meanwhile: after `cam chase`,
   `strip rover 2 1.3 75 keys CLICK 0.2`. With a test camera up he aims straight ahead of the rover.
 - `shimmer [METRES]` shows what flickers as the view glides forward, that far each frame (0.02 unless told;

@@ -62,7 +62,11 @@ impl Strip {
 
     pub fn aim(&self, play: &mut Play) {
         let target = match self.who {
-            Some(i) => play.game.people.get(i).map(|p| p.now(0.0).pos + Vec3::Y * p.build.height * 0.55),
+            Some(i) => play.game.people.get(i).map(|p| {
+                // Match the close range of "watch" while following a walk.
+                let height = if self.out.length() < 2.5 { 0.96 } else { 0.55 };
+                p.now(0.0).pos + Vec3::Y * p.build.height * height
+            }),
             // On Chompy, more than on the wheels.
             None => Some(play.game.rover.pos + play.game.rover.forward() * 0.6 + Vec3::Y * 0.2),
         };

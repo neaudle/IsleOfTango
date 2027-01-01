@@ -21,6 +21,7 @@ struct Ink {
     gaze: vec4<f32>,
     // tilt of the whole eye, liner weight, brow weight, 1 for a mouth
     form: vec4<f32>,
+    // Pigment and pupil half-width in iris radii.
     iris: vec4<f32>,
     white: vec4<f32>,
     line: vec4<f32>,
@@ -46,16 +47,17 @@ fn lid_shut(x: f32) -> f32 {
 
 fn upper(x: f32) -> f32 {
     let open = ink.lids.x;
-    // Wide open is a round arch. A heavy lid comes down as a nearly straight edge.
-    let p = mix(5.0, 2.9, clamp(open, 0.0, 1.0));
-    let arch = 0.76 * (1.0 - pow(min(abs(x), 1.0), p)) * mix(0.75, 1.0, clamp(open, 0.0, 1.2));
-    let lean = ink.lids.z * x * 0.42 * (1.0 - x * x * 0.55);
-    return ink.form.x * x + mix(lid_shut(x), arch, clamp(open, 0.0, 1.35)) + lean * clamp(open * 2.0, 0.0, 1.0);
+    // A low, off-centre arch at rest. Round it out on a double take.
+    let wide = smoothstep(0.85, 1.25, open);
+    let bow = max(1.0 - x * x, 0.0);
+    let arch = mix(0.53 * bow * (1.0 - 0.30 * x), 0.8 * bow, wide);
+    let lean = ink.lids.z * x * 0.48 * bow;
+    return ink.form.x * x + mix(lid_shut(x), arch, open) + lean * min(open * 2.0, 1.0);
 }
 
 fn lower(x: f32) -> f32 {
-    let open = clamp(ink.lids.x * 1.6, 0.0, 1.0) * (1.0 - 0.75 * ink.lids.y);
-    let sag = -0.7 * (1.0 - pow(min(abs(x), 1.0), 2.6));
+    let open = min(ink.lids.x * 1.6, 1.0) * (1.0 - 0.75 * ink.lids.y);
+    let sag = -0.51 * max(1.0 - x * x, 0.0) * (1.0 + 0.28 * x);
     return ink.form.x * x + mix(lid_shut(x), sag, open);
 }
 
@@ -63,7 +65,7 @@ fn lower(x: f32) -> f32 {
 fn brow(c: vec4<f32>, e: vec2<f32>, px: f32) -> vec4<f32> {
     let x = e.x;
     let bx = clamp((x + 0.62) / 1.35, 0.0, 1.0);
-    let by = 1.42 + ink.gaze.w * 0.42 + ink.lids.z * x * 0.62 + 0.20 * (1.0 - pow(x * 1.1 - 0.1, 2.0));
+    let by = 1.20 + ink.gaze.w * 0.42 + ink.lids.z * x * 0.62 + 0.20 * (1.0 - pow(abs(x * 1.1 - 0.1), 2.0));
     let bw = ink.form.z * (0.16 * sqrt(bx + 0.12) * (1.0 - bx * bx) + 0.035);
     return over(c, ink.brow.rgb, cover(min(bw - abs(e.y - by), min(x + 0.62, 0.73 - x)), px));
 }
@@ -86,55 +88,50 @@ fn eye(e: vec2<f32>, px: f32) -> vec4<f32> {
     let x = e.x;
     let up = upper(x);
     let lo = min(lower(x), up);
-    let line = ink.line.rgb;
-    let steep = sqrt(1.0 + pow((upper(x + 0.02) - upper(x - 0.02)) / 0.04, 2.0));
-    let inside = min((up - e.y) / steep, e.y - lo);
+    let line = ink.line.rgb + vec3<f32>(0.012, 0.006, 0.018);
     let ends = 1.0 - abs(x);
+    let depth = up - e.y;
+    let seen = cover(min(min(depth, e.y - lo), ends), px) * min((up - lo) / px, 1.0);
 
-    // A soft shade of the coat's own over the lid, deepest against the lashes.
-    let over_lid = e.y - up;
-    let hood = smoothstep(0.62, 0.0, over_lid) * smoothstep(-0.12, 0.02, over_lid) * (1.0 - smoothstep(0.55, 1.12, abs(x - 0.08)));
-    c = over(c, line, 0.34 * hood);
+    // One continuous cast shadow across white and iris. Keep its edge
+    // visible even under sleepy lids, and let the iris slide behind it.
+    let shade = 1.0 - smoothstep(0.42 - px, 0.49 + px, depth / max(up - lo, 0.24));
+    let white = mix(ink.white.rgb, vec3<f32>(0.43, 0.41, 0.58), shade);
 
-    // White, in the shade of the lid near the top.
-    let shade = smoothstep(0.42, 0.02, up - e.y);
-    c = over(c, mix(ink.white.rgb, ink.white.rgb * vec3<f32>(0.5, 0.52, 0.66), shade), cover(min(inside, ends), px));
-
-    // Iris: dark rim, light pooled at the bottom, a tall pupil. A real
-    // fright leaves it a bead in the middle of the white.
-    let start = mix(0.42, 1.0, smoothstep(0.15, 0.75, ink.gaze.z));
-    let q = (e - ink.gaze.xy - vec2<f32>(0.0, ink.form.x * ink.gaze.x)) / (vec2<f32>(0.64, 0.80) * start);
+    // The eye sheets wrap away from the nose. Bias both irises inwards
+    // so a straight look has a common focus. Leave room for a side glance.
+    let start = mix(0.44, 1.0, smoothstep(0.15, 0.75, ink.gaze.z));
+    let center = vec2<f32>(ink.gaze.x - 0.21, ink.gaze.y - 0.035 + ink.form.x * ink.gaze.x);
+    let q = (e - center) / (vec2<f32>(0.60, 0.64) * start);
     let r = length(q);
-    let seen = cover(min(inside, ends), px);
-    var tone = mix(ink.iris.rgb * 0.3, ink.iris.rgb * 1.15, smoothstep(0.75, -0.75, q.y));
-    tone = mix(tone, ink.iris.rgb * 1.7 + vec3<f32>(0.06), smoothstep(0.5, 0.0, length(q - vec2<f32>(0.0, -0.62))) * 0.75);
-    tone = mix(tone, line, smoothstep(0.80, 0.93, r));
-    c = over(c, tone, seen * cover((1.0 - r) * 0.5, px));
-    let pupil = max(ink.gaze.z, 0.55);
-    let pq = q / vec2<f32>(0.36, 0.52) / pupil;
-    c = over(c, line * 0.6, seen * cover((1.0 - length(pq)) * 0.18 * pupil, px));
-    c = over(c, mix(c.rgb, line, 0.55), seen * shade * cover((1.0 - r) * 0.5, px));
-    // Two catchlights, on the same side in both eyes.
-    let side = ink.white.a;
-    let g1 = length((q - vec2<f32>(-0.34 * side, 0.4)) / vec2<f32>(0.27, 0.23));
-    let g2 = length((q - vec2<f32>(0.34 * side, -0.38)) / vec2<f32>(0.13, 0.12));
-    let glint = max(cover((1.0 - g1) * 0.12, px), 0.75 * cover((1.0 - g2) * 0.06, px));
-    c = over(c, vec3<f32>(1.0), seen * glint);
+    let iris = ink.iris.rgb;
+    let light = 1.0 - smoothstep(0.1, 0.76, length(q - vec2<f32>(0.0, -0.42)));
+    let pool = iris * (1.12 + 1.3 * light) + vec3<f32>(0.085, 0.09, 0.12) * light;
+    var tone = mix(pool, iris * 0.25 + vec3<f32>(0.012, 0.018, 0.045), shade);
+    tone = mix(tone, mix(line, iris, 0.13), smoothstep(0.83, 0.97, r));
+    let pupil = max(ink.gaze.z, 0.6);
+    let pq = (q - vec2<f32>(0.0, 0.13)) / vec2<f32>(ink.iris.w, 0.42) / pupil;
+    tone = mix(tone, line * 0.55, cover((1.0 - length(pq)) * 0.15 * pupil * start, px));
 
-    // Upper lid: a stroke that swells outwards and flicks past the corner.
+    // A single fleck of sky on the same side in both eyes.
+    let spot = (q - vec2<f32>(-0.41 * ink.white.a, -0.01)) / vec2<f32>(0.17, 0.13);
+    tone = mix(tone, vec3<f32>(2.5), cover((1.0 - length(spot)) * 0.09 * start, px));
+    c = over(c, mix(white, tone, cover((1.0 - r) * 0.6 * start, px)), seen);
+
+    // Carry the arch out to a tapered tip instead of hooking down at
+    // the temple. A blink keeps the weight of the upper stroke.
     let w = ink.form.y;
-    let reach = 1.24;
-    let along = clamp((x + 1.0) / (1.0 + reach), 0.0, 1.0);
-    let lid = select(up, up + (x - 1.0) * 0.55, x > 1.0);
-    let fat = w * (0.42 + 1.25 * along) * (1.0 - smoothstep(0.84, 1.0, along));
-    let stroke = fat - abs(e.y - lid - fat * 0.55) / steep;
-    c = over(c, line, cover(min(stroke, min(x + 1.03, reach - x)), px));
+    let lid = mix(up, upper(0.86) + (x - 0.86) * 0.22, smoothstep(0.74, 1.07, x));
+    let fat = w * (0.46 + 0.62 * smoothstep(-1.03, 0.68, x))
+        * (1.0 - smoothstep(0.73, 1.23, x));
+    let stroke = fat - abs(e.y - lid - fat * 0.36);
+    c = over(c, line, cover(min(stroke, min(x + 1.03, 1.23 - x)), px));
     // Lower lid: a thin line, only from the middle outwards.
     let thin = w * 0.34 * smoothstep(-0.75, 0.6, x);
     c = over(c, line, 0.85 * cover(min(thin - abs(e.y - lo + thin * 0.5), ends), px));
     // The fold above a heavy lid.
-    let fold = up + 0.30 + 0.14 * (1.0 - x * x);
-    let crease = 0.032 - abs(e.y - fold);
+    let fold = up + 0.20 + 0.09 * (1.0 - x * x);
+    let crease = 0.022 - abs(e.y - fold);
     c = over(c, line, 0.45 * cover(min(crease, 0.72 - abs(x - 0.08)), px));
 
     return brow(c, e, px);
