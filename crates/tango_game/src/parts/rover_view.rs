@@ -70,24 +70,50 @@ fn refit(
     whole: Single<Entity, With<Whole>>,
     old: Query<Entity, With<Bodywork>>,
     joints: Query<(Entity, &crane::Joint)>,
-    mut on: Local<Option<Vec<(Slot, ItemKind)>>>,
+    mut on: Local<Option<(bool, Vec<(Slot, ItemKind)>)>>,
 ) {
-    if on.as_ref().is_some_and(|on| parts::fitted(&play.game.items).map(|(_, slot, kind)| (slot, kind)).eq(on.iter().copied())) {
+    let view = play.workshop.as_ref().map(|b| b.view(&play.game));
+    let current = || parts::fitted(&play.game.items).map(|(_, slot, kind)| (slot, kind));
+    if let Some((servicing, old)) = on.as_ref()
+        && *servicing == view.is_some()
+        && match view { Some(v) => v.parts == *old, None => current().eq(old.iter().copied()) }
+    {
         return;
     }
-    let fitted: Vec<_> = parts::fitted(&play.game.items).map(|(_, slot, kind)| (slot, kind)).collect();
+    let fitted = view.map_or_else(|| current().collect(), |v| v.parts.clone());
+    let spec = view.map_or(&play.game.rover.spec, |v| &v.spec);
     let kinds: Vec<ItemKind> = fitted.iter().map(|(_, kind)| *kind).collect();
     for entity in &old {
         commands.entity(entity).despawn();
     }
     let root = commands.spawn((Bodywork, Transform::IDENTITY, Visibility::Inherited, ChildOf(*whole))).id();
-    body::build(&mut commands, &mut meshes, &mut materials, &mut coats, root, &play.game.rover.spec, &fitted);
+    body::build(&mut commands, &mut meshes, &mut materials, &mut coats, root, spec, &fitted);
+    // The headlights illuminate the verge ahead. Give the fitter a
+    // pool of warm light over the chassis while the bench is open.
+    if view.is_some() && play.game.rover.dusk(play.game.light()) {
+        commands.spawn((
+            PointLight {
+                color: Color::srgb(1.0, 0.91, 0.78),
+                intensity: 68_000.0,
+                range: 2.8,
+                radius: 0.18,
+                ..default()
+            },
+            Transform::from_xyz(-0.25, 1.15, spec.tail() * 0.65),
+            ChildOf(root),
+        ));
+    }
+    if view.is_some() && spec.has_bed() && kinds.contains(&ItemKind::StockMotor) {
+        let motor = fittings::motor(ItemKind::StockMotor);
+        commands.spawn((Mesh3d(meshes.add(motor.mesh())), MeshMaterial3d(materials.add(StandardMaterial::default())),
+            Transform::from_xyz(0., -0.04, spec.tail()+0.055), ChildOf(root)));
+    }
     let brow = joints.iter().find(|(_, joint)| matches!(joint, crane::Joint::Jaw(side) if *side > 0.0));
     if let (Some(hat), Some((brow, _))) = (kinds.iter().find(|k| k.is_hat()), brow) {
         let paint = materials.add(StandardMaterial { perceptual_roughness: 0.7, ..default() });
         commands.spawn((Bodywork, Mesh3d(meshes.add(fittings::worn(*hat).mesh())), MeshMaterial3d(paint), Transform::IDENTITY, ChildOf(brow)));
     }
-    *on = Some(fitted);
+    *on = Some((view.is_some(), fitted));
 }
 
 /// What a click would bolt on, faint, where it would go.
@@ -133,7 +159,8 @@ fn sync(
 ) {
     let (at, rotation) = play.game.shown_rover();
     whole.settle(Transform::from_translation(at).with_rotation(rotation));
+    let pose = play.workshop.as_ref().map_or(&play.game.arm, |b| &b.view(&play.game).arm);
     for (mut at, joint) in &mut arm {
-        at.settle(joint.pose(&play.game.arm));
+        at.settle(joint.pose(pose));
     }
 }

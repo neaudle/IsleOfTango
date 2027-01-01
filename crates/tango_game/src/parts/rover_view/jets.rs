@@ -108,7 +108,11 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
 pub(super) fn swing(play: Res<crate::Play>, mut pipes: Query<(&Pipe, &mut Transform)>) {
     let r = &play.game.rover;
     for (Pipe(slot), mut at) in &mut pipes {
-        at.set_if_neq(hung(&r.spec, *slot, r.swung()));
+        let pose = match &play.workshop {
+            Some(bench) => hung(&bench.view(&play.game).spec, *slot, 0.),
+            None => hung(&r.spec, *slot, r.swung()),
+        };
+        at.set_if_neq(pose);
     }
 }
 

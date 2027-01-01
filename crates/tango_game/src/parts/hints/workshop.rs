@@ -27,6 +27,7 @@ pub struct Workshop {
     mount: usize,
     row: usize,
     placing: bool,
+    dragging: bool,
     message: String,
 }
 
@@ -34,7 +35,7 @@ impl Workshop {
     pub fn open(game: &Game) -> Self {
         Self {
             revision: 0, angle: 0, view: OnceLock::new(), history: Vec::new(), choices: Self::choices(game), row: 0, mount: 0, placing: false,
-            message: String::new(),
+            dragging: false, message: String::new(),
         }
     }
 
@@ -108,14 +109,14 @@ impl Workshop {
         groups
     }
 
-    fn view(&self, game: &Game) -> &View {
+    pub(crate) fn view(&self, game: &Game) -> &View {
         self.view.get_or_init(|| {
             let choice = self.placing.then(|| &self.choices[self.row][self.mount]).filter(|c| !c.removing());
             let parts = choice.map_or_else(
                 || fitted(&game.items).map(|(_, s, k)| (s, k)).collect(),
                 |c| c.proposed(game),
             );
-            View::new(&parts, &game.arm.spec, self.angle, choice.map(|c| c.kind))
+            View::new(parts, game.arm.clone(), self.angle, choice.map(|c| c.kind), CENTRE)
         })
     }
 
@@ -127,6 +128,7 @@ impl Workshop {
 
     fn select(&mut self, row: usize, mount: usize, placing: bool) {
         if self.placing || placing { self.view.take(); }
+        if !placing || self.row != row { self.dragging = false; }
         (self.row, self.mount, self.placing) = (row, mount, placing);
         self.message.clear();
         self.revision += 1;
@@ -175,12 +177,16 @@ impl Workshop {
 
     fn first(&self) -> usize { (self.row/3).saturating_sub(2)*3 }
 
-    pub fn pointer(&mut self, game: &Game, window: &Window, click: bool) -> bool {
+    pub fn pointer(&mut self, game: &Game, window: &Window, click: bool, release: bool) -> bool {
+        let drop = release && std::mem::take(&mut self.dragging);
+        if release && !drop && !click { return false; }
+        if click { self.dragging = false; }
         let Some(cursor) = window.physical_cursor_position() else { return false };
         let size = window.physical_size().as_vec2();
-        let scale = (size / ROOM).min_element().floor().max(1.);
-        let pos = ((cursor - size*0.5)/scale + Vec2::new(W as f32,H as f32)*0.5).floor().as_ivec2();
-        self.point_at(game, pos, click)
+        let scale = super::bench_scale(size);
+        let pos = ((cursor - size*0.5)/scale + CENTRE).floor().as_ivec2();
+        let over_rover = (6..184).contains(&pos.x) && (28..203).contains(&pos.y);
+        self.point_at(game, pos, click || (drop && over_rover && self.placing))
     }
 
     fn point_at(&mut self, game: &Game, pos: IVec2, click: bool) -> bool {
@@ -188,7 +194,14 @@ impl Workshop {
         if (188..452).contains(&x) && (34..154).contains(&y) {
             let row = self.first() + ((y-34)/40*3 + (x-188)/88) as usize;
             if row < self.choices.len() && (click || (!self.placing && (row != self.row || !self.message.is_empty()))) {
-                self.select(row, 0, click);
+                // Selecting a fitted wheel first means "this hub", even
+                // when there are enough spares for the whole machine.
+                let mount = if self.placing && row != self.row {
+                    let slot = self.choices[self.row][self.mount].order[0].0;
+                    self.choices[row].iter().position(|c| !c.set() && c.order[0].0 == slot).unwrap_or(0)
+                } else { 0 };
+                self.select(row, mount, click);
+                self.dragging = click && !self.choices[row][mount].removing();
             }
         } else if (6..184).contains(&x) && (28..203).contains(&y) {
             let row = if self.placing { self.row } else {
@@ -226,6 +239,7 @@ impl Workshop {
         self.history.push((exchange, self.row));
         self.view.take();
         self.choices = Self::choices(game);
+        self.dragging = false;
         self.placing = false;
         self.row = 0;
         self.mount = 0;
@@ -270,6 +284,7 @@ impl Workshop {
             exchange.undo(game);
             self.view.take();
             self.choices = Self::choices(game);
+            self.dragging = false;
             self.placing = false;
             self.row = row;
             self.mount = 0;
@@ -280,6 +295,7 @@ impl Workshop {
 
     pub(crate) fn draw(&self, play: &Play) -> Sheet {
         let mut sheet = Sheet::new(W,H);
+        sheet.fill(1..184,28..203,[0; 4]);
         sheet.write("WORKSHOP", 12, 10, 2, AMBER);
         let game = &play.game;
         let nearby = game.nearby_parts().count();
@@ -299,7 +315,7 @@ impl Workshop {
         let receipt = !self.placing && !self.message.is_empty() && !self.choices.is_empty();
         if !receipt { write(&mut sheet, &self.message, 12, 250, AMBER); }
         let Some(group) = self.choices.get(self.row) else {
-            write(&mut sheet, "Bring parts close to the rover to fit them here.", 12, 66, PAPER);
+            write(&mut sheet, "Bring parts close to the rover to fit them here.", 12, 233, PAPER);
             return sheet;
         };
         let choice = &group[self.mount];
@@ -316,8 +332,8 @@ impl Workshop {
         let view = self.view(game);
         let accent = if remove { [255,128,94,255] } else { AMBER };
         let marking = self.placing || (remove && !receipt);
-        view.draw(&mut sheet, |slot| marking && changed(slot), accent);
         if marking {
+            view.highlight(&mut sheet, changed, accent);
             for (i,c) in group.iter().enumerate() {
                 let (x,y) = c.point(view);
                 let (x,y) = (x as usize,y as usize);
@@ -404,7 +420,9 @@ impl Workshop {
         };
         write(&mut sheet, &exchange, 188, 204, DIM);
         sheet.fill(12..450,222..223,DIM);
-        let help = if !self.placing { "Pick a part on the rover to store it, or choose a tile to fit." }
+        let help = if !self.placing && !play.by_pad { "Drag a tile to a mount, or click a part to swap or store it." }
+            else if !self.placing { "Choose a part to fit, or Remove to pick one on the rover." }
+            else if remove && !play.by_pad { "Click again to store, or pick a replacement from the tray." }
             else if group[0].set() { "Choose SET for the group or move to a single mount." }
             else if remove || group.len()>1 { "Move between the marked mounts." }
             else { "Ready to fit." };
@@ -418,6 +436,7 @@ impl Workshop {
 
 const W: usize = 464;
 const H: usize = 286;
+const CENTRE: Vec2 = Vec2::new(W as f32 * 0.5, H as f32 * 0.5);
 
 impl Choice {
     fn proposed(&self, game: &Game) -> Vec<(Slot, ItemKind)> {

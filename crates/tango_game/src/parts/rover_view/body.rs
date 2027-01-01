@@ -211,19 +211,28 @@ impl Piece {
             at.y = at.y.min(spec.wheels[i].attach.y);
             at
         };
+        if let Piece::Wheel(i) = *self {
+            let w = &r.wheels[i];
+            return Transform::from_translation(hub(i)).with_rotation(Quat::from_rotation_y(-w.steer) * Quat::from_rotation_x(-w.angle));
+        }
+        self.assembled(spec, hub, r.tightness(), room)
+    }
+
+    pub(super) fn service(&self, spec: &RoverSpec) -> Transform {
+        self.assembled(spec, |i| spec.place(Slot::Wheel(i as u8), ItemKind::RoadWheel).0, 0., 1.)
+    }
+
+    fn assembled(&self, spec: &RoverSpec, hub: impl Fn(usize) -> Vec3, tightness: f32, room: f32) -> Transform {
         let inside = |i: usize| hub(i) - Vec3::X * spec.wheels[i].attach.x.signum() * (spec.wheels[i].half() + 0.006);
         match *self {
             Piece::Body => Transform::IDENTITY,
-            Piece::Wheel(i) => {
-                let w = &r.wheels[i];
-                Transform::from_translation(hub(i)).with_rotation(Quat::from_rotation_y(-w.steer) * Quat::from_rotation_x(-w.angle))
-            }
+            Piece::Wheel(i) => Transform::from_translation(hub(i)),
             Piece::Link(i) => between(pivot(spec, i), inside(i)),
             Piece::Coil(i) => {
                 let at = spec.wheels[i].attach;
                 between(Vec3::new(at.x.signum() * (spec.body_half.x + 0.006), spec.body_half.y * 0.36, at.z), inside(i))
             }
-            Piece::Key => fittings::turned(spec.tail(), r.tightness(), room),
+            Piece::Key => fittings::turned(spec.tail(), tightness, room),
         }
     }
 }
@@ -335,7 +344,11 @@ pub(super) fn shine(
 pub(super) fn sync(play: Res<crate::Play>, mut pieces: Query<(&mut Transform, &Piece), Without<Behind>>) {
     let room = play.game.trailer.as_ref().filter(|t| t.hitched).map_or(1.0, |t| (t.bar - IN) / (OUT - IN));
     for (mut at, piece) in &mut pieces {
-        at.settle(piece.pose(&play.game.rover, room));
+        let pose = match &play.workshop {
+            Some(bench) => piece.service(&bench.view(&play.game).spec),
+            None => piece.pose(&play.game.rover, room),
+        };
+        at.settle(pose);
     }
 }
 

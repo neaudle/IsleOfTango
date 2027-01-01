@@ -2,24 +2,29 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Orthographic workbench. Rasterize the driving meshes into the pixel display
-//! and keep the frontmost slot at each pixel for picking, even on a headless desk.
+//! Fit the main camera to the rover. Keep just the frontmost slot at each
+//! instrument pixel for picking and the selection outline, also on a headless desk.
 use super::{body, crane, fittings, jets, ItemKind, Slot};
 use crate::overlay::{Ink, Sheet};
 use bevy::prelude::*;
-use tango_core::{arm::ArmSpec, rover::RoverSpec};
+use tango_core::{arm::Arm, rover::RoverSpec};
 
+const FOCAL: f32 = 380.;
 const N: usize = 172;
 const ORIGIN: IVec2 = IVec2::new(8, 30);
 
 pub(crate) struct View {
-    pixels: Vec<Ink>,
+    pub parts: Vec<(Slot, ItemKind)>,
+    pub spec: RoverSpec,
+    pub arm: Arm,
+    eye: Transform,
+    near: f32,
     ids: Vec<Option<Slot>>,
     mounts: Vec<(Slot, IVec2)>,
 }
 
 impl View {
-    pub fn new(parts: &[(Slot, ItemKind)], arm: &ArmSpec, angle: i32, fitting: Option<ItemKind>) -> Self {
+    pub fn new(parts: Vec<(Slot, ItemKind)>, mut arm: Arm, angle: i32, fitting: Option<ItemKind>, sheet_centre: Vec2) -> Self {
         use Slot::*;
         let spec = RoverSpec::fitted(parts.iter().copied());
         let at = |slot| parts.iter().find(|(s, _)| *s == slot).map(|(_, k)| *k);
@@ -30,9 +35,15 @@ impl View {
             pieces.push((slot, mesh, pose));
         };
         add(None, body::bare(&spec), Transform::IDENTITY);
-        crane::assemble(Transform::from_translation(arm.base), Some(arm), |parent, mesh, joint, mut local| {
-            if matches!(joint, Some(crane::Joint::Boom)) {
-                local.rotation = Quat::from_rotation_x(0.65);
+        arm.swing = 0.;
+        arm.wrist = 0.;
+        arm.bow = [0.; 2];
+        arm.len = arm.spec.min_len;
+        arm.elev = 0.65;
+        arm.gaze = 0.;
+        crane::assemble(Transform::from_translation(arm.spec.base), Some(&arm.spec), |parent, mesh, joint, mut local| {
+            if let Some(j) = &joint {
+                local = j.pose(&arm);
             }
             let pose = parent * local;
             add(None, mesh, pose);
@@ -44,21 +55,13 @@ impl View {
         add(None, fittings::stays(&spec), Transform::IDENTITY);
         for (mesh, piece) in body::fitted_gear(&spec, at) {
             use body::Piece;
-            let (Piece::Wheel(i) | Piece::Link(i) | Piece::Coil(i)) = piece else { continue };
-            let slot = Wheel(i as u8);
-            let hub = spec.place(slot, ItemKind::RoadWheel).0;
-            let inside = hub - Vec3::X * hub.x.signum() * (spec.wheels[i].half() + 0.006);
-            match piece {
-                Piece::Wheel(_) => {
-                    mounts.push((slot, hub));
-                    add(Some(slot), mesh, Transform::from_translation(hub));
-                }
-                Piece::Link(_) => add(None, mesh, body::between(body::pivot(&spec, i), inside)),
-                _ => {
-                    let top = Vec3::new(hub.x.signum() * (spec.body_half.x + 0.006), spec.body_half.y * 0.36, hub.z);
-                    add(None, mesh, body::between(top, inside));
-                }
-            }
+            let pose = piece.service(&spec);
+            let slot = if let Piece::Wheel(i) = piece {
+                let slot = Wheel(i as u8);
+                mounts.push((slot, pose.translation));
+                Some(slot)
+            } else { None };
+            add(slot, mesh, pose);
         }
         for slot in [Bed, Frame, Motor, Left, Right, Tail] {
             // Keep all potential pontoons or pipes in frame, so moving
@@ -97,39 +100,74 @@ impl View {
                 _ => add(Some(slot), if kind == ItemKind::Float { fittings::float(340.) } else { jets::lying() }, pose),
             }
         }
-        let rotation = Quat::from_rotation_x(0.93)*Quat::from_rotation_y((angle as f32+1.)*std::f32::consts::FRAC_PI_8);
-        let rotate = |p| rotation * p * Vec3::new(1., -1., 1.);
+        // The tray is to the right. Fit the perspective silhouette about
+        // the centre of the opening, accounting for parallax off-axis.
+        let rotation = Quat::from_rotation_x(0.83)*Quat::from_rotation_y((angle as f32+1.)*std::f32::consts::FRAC_PI_8);
+        let centre = ORIGIN.as_vec2() + Vec2::splat(N as f32 * 0.5);
+        let offset = (centre - sheet_centre) * Vec2::new(1., -1.) / FOCAL;
         let mut lo = Vec2::splat(f32::INFINITY);
         let mut hi = -lo;
-        let mut include = |v: Vec2| {
-            lo = lo.min(v);
-            hi = hi.max(v);
+        let mut front = f32::NEG_INFINITY;
+        let mut include = |v: Vec3| {
+            let xy = v.truncate() + offset*v.z;
+            lo = lo.min(xy);
+            hi = hi.max(xy);
+            front = front.max(v.z);
         };
         for (_, mesh, pose) in &mut pieces {
             for p in &mut mesh.points {
-                let v = rotate(pose.transform_point(Vec3::from(*p)));
-                include(v.truncate());
+                let v = rotation * pose.transform_point(Vec3::from(*p));
+                include(v);
                 *p = v.to_array();
             }
         }
         for p in bounds.into_iter().chain(mounts.iter().map(|&(_, p)| p)) {
-            include(rotate(p).truncate());
+            include(rotation*p);
         }
-        let scale = (N-18) as f32/(hi-lo).max_element();
-        let project = |v: Vec3| ((v.truncate()-(lo+hi)*0.5)*scale+Vec2::splat(N as f32*0.5)).extend(v.z);
-        let mounts = mounts.into_iter().map(|(s, p)| (s, ORIGIN+project(rotate(p)).truncate().round().as_ivec2())).collect();
-        let mut view = Self { pixels: vec![[0; 4]; N*N], ids: vec![None; N*N], mounts };
-        let mut depth = vec![f32::NEG_INFINITY; N*N];
+        let near = (hi-lo).max_element()*FOCAL/(N-18) as f32;
+        let distance = front + near;
+        let camera = ((hi+lo)*0.5-offset*distance).extend(distance);
+        let eye = Transform::from_translation(rotation.inverse()*camera).with_rotation(rotation.inverse());
+        let project = |v: Vec3| {
+            let inv = (distance-v.z).recip();
+            let xy = ((v-camera).truncate()*inv-offset)*Vec2::new(FOCAL,-FOCAL);
+            (xy+Vec2::splat(N as f32*0.5)).extend(inv)
+        };
+        let mounts = mounts.into_iter().map(|(s, p)| (s, ORIGIN+project(rotation*p).truncate().floor().as_ivec2())).collect();
+        let mut view = Self { parts, spec, arm, eye, near: near - 0.12, ids: vec![None; N*N], mounts };
+        let mut depth = vec![0.; N*N];
         for (slot, mesh, _) in pieces {
-            for (tri, color) in mesh.points.chunks_exact(3).zip(mesh.colors.iter().step_by(3)) {
-                let face = [0, 1, 2].map(|i| project(tri[i].into()));
-                view.triangle(&mut depth, slot, face, *color, scale);
+            for tri in mesh.points.chunks_exact(3) {
+                view.triangle(&mut depth, slot, [0, 1, 2].map(|i| project(tri[i].into())));
+            }
+        }
+        // A hub centre can project onto the bed when looking across
+        // the rover. Put its handle on the visible tread in that case.
+        // Entirely hidden mounts still have an accessible socket.
+        for i in 0..view.mounts.len() {
+            let (slot, centre) = view.mounts[i];
+            if !matches!(slot, Wheel(_)) || view.pick(centre) == Some(slot) { continue; }
+            let mut sum = IVec2::ZERO;
+            let mut count = 0;
+            for (j, id) in view.ids.iter().enumerate() {
+                if *id == Some(slot) {
+                    sum += IVec2::new((j%N) as i32, (j/N) as i32);
+                    count += 1;
+                }
+            }
+            if count > 0 {
+                let handle = ORIGIN + sum/count;
+                if view.pick(handle) == Some(slot) { view.mounts[i].1 = handle; }
             }
         }
         view
     }
 
-    fn triangle(&mut self, depth: &mut [f32], slot: Option<Slot>, [a, b, c]: [Vec3;3], color: [f32;4], scale: f32) {
+    pub fn camera(&self, height: f32) -> (Transform, f32, f32) {
+        (self.eye, 2.*(height/(2.*FOCAL)).atan(), self.near)
+    }
+
+    fn triangle(&mut self, depth: &mut [f32], slot: Option<Slot>, [a, b, c]: [Vec3;3]) {
         let u = (b-a).truncate();
         let v = (c-a).truncate();
         let det = u.perp_dot(v);
@@ -137,9 +175,6 @@ impl View {
         if det >= -0.001 { return }
         let min = a.min(b).min(c).as_uvec3();
         let max = a.max(b).max(c).as_uvec3();
-        let normal = u.extend((b.z-a.z)*scale).cross(v.extend((c.z-a.z)*scale)).normalize();
-        let light = 0.48 + normal.dot(Vec3::new(0.45, 0.75, -0.48)).max(0.)*0.8;
-        let ink = Srgba::from(LinearRgba::rgb(color[0]*light, color[1]*light, color[2]*light)).to_u8_array();
         for y in min.y..=max.y {
             for x in min.x..=max.x {
                 let q = Vec2::new(x as f32+0.5, y as f32+0.5) - a.truncate();
@@ -150,7 +185,6 @@ impl View {
                 if z > depth[k] {
                     depth[k] = z;
                     self.ids[k] = slot;
-                    self.pixels[k] = ink;
                 }
             }
         }
@@ -166,18 +200,15 @@ impl View {
         self.ids[p.y as usize*N+p.x as usize]
     }
 
-    pub fn draw(&self, sheet: &mut Sheet, active: impl Fn(Slot) -> bool, tint: Ink) {
-        for (i, &ink) in self.pixels.iter().enumerate() {
+    pub fn highlight(&self, sheet: &mut Sheet, active: impl Fn(Slot) -> bool, tint: Ink) {
+        for (i, id) in self.ids.iter().enumerate() {
             let (x, y) = (i%N, i/N);
             let pos = ORIGIN.as_uvec2()+UVec2::new(x as u32, y as u32);
             let pixel = &mut sheet.dots[pos.y as usize*sheet.wide+pos.x as usize];
-            if self.ids[i].is_some_and(&active) {
+            if id.is_some_and(&active) {
                 let edge = [i-1, i+1, i-N, i+N].iter().any(|&j|self.ids[i]!=self.ids[j]);
-                *pixel = if edge { tint } else {
-                    std::array::from_fn(|j| ((ink[j] as u16*2 + tint[j] as u16)/3) as u8)
-                };
-            } else if ink[3]!=0 { *pixel = ink; }
-            else if x%16 == 6 && y%16 == 6 { *pixel = [63, 88, 89, 255]; }
+                *pixel = if edge { tint } else { [tint[0], tint[1], tint[2], 68] };
+            }
         }
     }
 }

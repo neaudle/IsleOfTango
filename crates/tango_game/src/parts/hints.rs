@@ -200,6 +200,10 @@ struct Up {
     mention: f32,
 }
 
+pub(crate) fn bench_scale(size: Vec2) -> f32 {
+    (size / ROOM).min_element().max(0.01)
+}
+
 fn show(
     play: Res<Play>,
     lens: Single<(&Camera, &mut Lens)>,
@@ -261,7 +265,7 @@ fn show(
     }
     let (Some(glass), Some(logical)) = (lens.physical_target_size(), lens.logical_target_size()) else { return };
     let (glass, pixel) = (glass.as_vec2(), logical.x / glass.x as f32);
-    let size = up.size * (glass / ROOM).min_element().floor().max(1.0);
+    let size = up.size * if play.workshop.is_some() { bench_scale(glass) } else { (glass / ROOM).min_element().floor().max(1.0) };
     let corner = Vec2::new(((glass.x - size.x) * 0.5).floor(), glass.y - size.y - 9.0 * size.y / up.size.y.max(1.0));
     let middle = if play.workshop.is_some() { logical * 0.5 } else { (corner + size * 0.5) * pixel };
     let (mut at, _) = strip.into_inner();

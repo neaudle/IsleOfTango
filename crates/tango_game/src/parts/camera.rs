@@ -61,6 +61,8 @@ pub(crate) fn place(
     mut rig: ResMut<Rig>,
     mut focus: ResMut<Focus>,
     mut cam: Single<(&mut Transform, &mut Projection), With<MainCam>>,
+    window: Option<Single<&Window, With<bevy::window::PrimaryWindow>>>,
+    output: Option<Res<harness::Target>>,
 ) {
     let play = &mut *play;
     let frame_dt = play.fixed_dt.unwrap_or(play.frame_dt).min(0.1);
@@ -70,6 +72,14 @@ pub(crate) fn place(
     let rover = &play.game.rover;
     // The rover as drawn this frame: the camera follows what the player sees.
     let (at, facing) = play.game.shown_rover();
+    if let Some(bench) = &play.workshop {
+        let screen = window.map(|w| w.physical_size()).or_else(|| output.map(|t| t.size.into())).unwrap_or(UVec2::new(960,600)).as_vec2();
+        let (eye, fov, near) = bench.view(&play.game).camera(screen.y / crate::hints::bench_scale(screen));
+        *cam.0 = Transform::from_translation(at).with_rotation(facing) * eye;
+        set_lens(&mut cam.1, fov, near);
+        play.view = (cam.0.translation, cam.0.forward().as_vec3());
+        return;
+    }
     let world = &play.game.world;
     let (mut fov, mut near) = (1.05, 0.05);
     // Keep it following even when another view is showing.

@@ -183,6 +183,7 @@ pub fn hands(
     };
     if let Some(mut bench) = play.workshop.take() {
         let click = mouse.just_pressed(MouseButton::Left);
+        let release = mouse.just_released(MouseButton::Left);
         if esc || pad.tapped(Btn::B) || mouse.just_pressed(MouseButton::Right) || on.tapped(Act::Hitch) {
             if !bench.cancel() { return; }
         } else if keys.just_pressed(KeyCode::KeyQ) || pad.tapped(Btn::Lb) {
@@ -205,8 +206,8 @@ pub fn hands(
             bench.cycle(if scroll > 0.0 { -1 } else { 1 });
         } else if keys.just_pressed(KeyCode::Enter) || pad.tapped(Btn::A) {
             bench.apply(&mut play.game);
-        } else if (click || motion.delta != Vec2::ZERO) && let Some(w) = window
-            && bench.pointer(&play.game, &w, click) {
+        } else if (click || release || motion.delta != Vec2::ZERO) && let Some(w) = window
+            && bench.pointer(&play.game, &w, click, release) {
             bench.apply(&mut play.game);
         }
         play.workshop = Some(bench);
@@ -1107,6 +1108,8 @@ mod tests {
     fn workshop_clicks_snap_to_the_visible_hub() {
         use tango_core::{cargo::ItemKind, rover::parts::Slot};
         let mut app = desk();
+        app.init_resource::<crate::focus::Focus>().add_systems(Update, crate::camera::place.after(crate::play::simulate));
+        let camera = app.world_mut().spawn((crate::MainCam, Transform::default(), Projection::default())).id();
         let game = &mut app.world_mut().resource_mut::<Play>().game;
         let bush = game.items[game.item_of(ItemKind::BushWheel).unwrap()].pos.xz();
         game.place_rover(bush - Vec2::X * 2.0, 0.0);
@@ -1126,6 +1129,16 @@ mod tests {
         };
         let preview = picture(&app);
         assert_eq!(preview.dots[116*preview.wide+81], crate::overlay::AMBER);
+        // The actual camera must put the hub under its clickable socket.
+        let p = play(&app);
+        let view = p.workshop.as_ref().unwrap().view(&p.game);
+        let (at, rot) = p.game.shown_rover();
+        let hub = at + rot * view.spec.place(Slot::Wheel(2), ItemKind::BushWheel).0;
+        let local = app.world().get::<Transform>(camera).unwrap().compute_affine().inverse().transform_point3(hub);
+        let Projection::Perspective(lens) = app.world().get::<Projection>(camera).unwrap() else { panic!() };
+        assert!(-local.z > lens.near);
+        let xy = Vec2::new(232.,143.) + local.truncate()*Vec2::new(150.,-150.)/(-local.z*(lens.fov*0.5).tan());
+        assert!(xy.distance(view.point(Slot::Wheel(2)).as_vec2()) < 1.5);
         click(&mut app, 10., 10.);
         assert_eq!(play(&app).game.nearby_parts().count(), 4);
         // Hit the rear left tread away from its socket marker.
@@ -1140,14 +1153,55 @@ mod tests {
         assert!(selected.dots[tread][0] > fitted.dots[tread][0]);
         assert_eq!(play(&app).game.stored_parts().count(), 1);
         pad_with(&mut app, |r| r.set(Btn::Rb, true), 2);
-        assert_ne!(picture(&app).dots[tread], selected.dots[tread]);
+        let silhouette = |s: &crate::overlay::Sheet| s.dots.chunks_exact(s.wide).skip(30).take(172)
+            .flat_map(|line| &line[8..180]).copied().collect::<Vec<_>>();
+        assert!(silhouette(&picture(&app)) != silhouette(&selected));
         hold(&mut app, "Q", 0.1);
-        assert_eq!(picture(&app).dots[tread], selected.dots[tread]);
+        assert!(silhouette(&picture(&app)) == silhouette(&selected));
         click(&mut app, 64., 161.);
         let game = &play(&app).game;
         assert!(game.stored_parts().any(|i| game.items[i].kind == ItemKind::BushWheel));
         hold(&mut app, "BACKSPACE", 0.1);
         assert!(play(&app).game.items.iter().any(|it| it.kind == ItemKind::BushWheel && it.fitted == Some(Slot::Wheel(2))));
+    }
+
+    #[test]
+    fn workshop_drag_and_part_first_swap_only_touch_one_hub() {
+        use tango_core::{cargo::ItemKind, rover::parts::Slot};
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let bush = game.items[game.item_of(ItemKind::BushWheel).unwrap()].pos.xz();
+        game.place_rover(bush - Vec2::X * 2., 0.);
+        frames(&mut app, 90);
+        let window = app.world_mut().spawn((Window { resolution: (1280, 720).into(), ..default() }, PrimaryWindow)).id();
+        hold(&mut app, "H", 0.1);
+        let aim = |app: &mut App, x: f64, y: f64| {
+            app.world_mut().get_mut::<Window>(window).unwrap()
+                .set_physical_cursor_position(Some(((x-231.5)*2.4+640., (y-142.5)*2.4+360.).into()));
+        };
+        let single = |app: &App| {
+            let game = &play(app).game;
+            assert_eq!(game.nearby_parts().count(), 3);
+            assert!(game.items.iter().any(|it| it.kind == ItemKind::BushWheel && it.fitted == Some(Slot::Wheel(2))));
+        };
+        aim(&mut app, 230., 54.);
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+        frames(&mut app, 2);
+        aim(&mut app, 64., 161.);
+        app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ONE;
+        frames(&mut app, 2);
+        assert_eq!(play(&app).game.nearby_parts().count(), 4);
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().release(MouseButton::Left);
+        frames(&mut app, 2);
+        single(&app);
+        hold(&mut app, "BACKSPACE", 0.1);
+        hold(&mut app, "CLICK", 0.1);
+        frames(&mut app, 2);
+        aim(&mut app, 230., 54.);
+        hold(&mut app, "CLICK", 0.1);
+        frames(&mut app, 2);
+        hold(&mut app, "ENTER", 0.1);
+        single(&app);
     }
 
     #[test]
