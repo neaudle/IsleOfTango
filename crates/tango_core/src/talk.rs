@@ -499,7 +499,7 @@ impl Game {
                 continue;
             }
             let words = match trip.leg {
-                Leg::Out if self.open_to_invitation() && p.carrying == Some(trip.basket) && p.news.rover() != Some(false) && p.at().distance(self.berries.thickets[trip.thicket].at) > crate::people::lift::NEAR =>
+                Leg::Out if p.young && self.open_to_invitation() && p.carrying == Some(trip.basket) && p.news.rover() != Some(false) && p.at().distance(self.berries.thickets[trip.thicket].at) > crate::people::lift::NEAR =>
                     "Going for salmonberries! Pull up beside me with an empty bed and I'll show you the patch.",
                 Leg::Picking if p.news.rover() != Some(false) && self.rack_free(None) && p.door.distance(p.at()) > 65.0 =>
                     "Park close to the basket and I'll load you up when it's full.",

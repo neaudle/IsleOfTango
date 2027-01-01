@@ -199,10 +199,25 @@ fn a_trip_is_saved_half_way() {
 }
 
 #[test]
+fn an_adult_picker_walks_without_requesting_the_bed() {
+    let mut game = content();
+    let (who, basket, k) = picker(&game);
+    game.go_picking(who, basket, k);
+    wait(&mut game, 5.0);
+    let at = game.people[who].at();
+    game.place_rover(at + Vec2::X * 5.0, 0.0);
+    wait(&mut game, 0.5);
+    assert_eq!(game.people[who].carrying, Some(basket));
+    assert_eq!(game.picker_nearby(), None);
+    assert!(!game.talk.now.as_ref().is_some_and(|line| line.text.contains("empty bed")));
+}
+
+#[test]
 fn a_passing_driver_can_follow_the_invitation_and_take_the_load() {
     let mut game = new_game();
     until(&mut game, 10.0, "a neighbour sets off", |g| on_leg(g, Leg::Out));
     let trip = game.berries.trips[0];
+    assert!(game.people[trip.who].young);
     let start = game.people[trip.who].at();
     let slope = game.berries.thickets[trip.thicket].at;
     let way = (slope - start).normalize();

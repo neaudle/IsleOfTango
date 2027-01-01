@@ -417,6 +417,11 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, says: &Says, out: &mut 
         };
         let mut pole = torso * Vec3::new(sf * 0.6, -0.3, 0.7);
         let mut grip = grip;
+        if n == 0 && let Some(ride) = p.lift() {
+            let lift = ride.stop_hand();
+            grip.curl *= 1.0 - lift;
+            pole = pole.lerp(Vec3::new(-1.0, -0.3, -0.25), lift);
+        }
         if p.perched() && s > 0 && sup.is_none() && p.wave > 0.0 {
             let lift = p.seated_wave() * p.crouch;
             let (_, open) = wave(p);
