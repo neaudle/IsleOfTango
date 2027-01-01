@@ -8,44 +8,22 @@
 Run from the workspace root. These tools use the simulation without a renderer.
 
 ```sh
-cargo run -p tango_core --example day -- Pell
-cargo run -p tango_core --example airtime -- 3
-cargo run -p tango_core --example whatfor -- 1
 cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example lapse -- 8
 cargo run -p tango_core --example reopen -- old-island.save
-cargo run --release -p tango_core --example crowd -- 15.4 2
-cargo run --release -p tango_core --example boatlog -- 620 12 go
-cargo run --release -p tango_core --example crossing -- 3 6 weather
 cargo run --release -p tango_core --example feel
-cargo run --release -p tango_core --example gales -- 1 12
-cargo run --release -p tango_core --example supper -- 5
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example ledges
 cargo run --release -p tango_core --example view
 cargo run --release -p tango_core --example view -- trace
 ```
 
-[Examples](../crates/tango_core/examples) include a road drive,
-a resident's day, and what Cinema Tango chooses to
-show every other hour over the requested number of minutes. `whatfor DAYS` compares outdoor activity with camera time by sampling five independent four-hour stretches per day, starting at 05:00. Each stretch is a new island, so whatever people do only once, or the first time, counts for too much. `cost`
-times making the island, asking about the ground and a minute of play in
+`cost` times making the island, asking about the ground and a minute of play in
 several places, for before-and-after comparisons.
 `lapse HOURS` runs the island on with the rover parked, and prints how long the island hours
 take and a fingerprint of how it all ended. Comparing fingerprints across runs reveals changes in simulation outcomes.
 `reopen FILE...` opens saved islands, from any build, and prints what is left of each: the hour, the rover and its parts,
 the repairs and what people know. It can compare older saves with the current build.
-`crowd FROM HOURS` prints how long people were inside one another and doing what, and how many were knocked off balance or
-down by it. A second or so in two hours is usual, with ten or fifteen stumbles and a few falls at most.
-`boatlog SECONDS HOUR` prints what goes on round Eskil's boat, a line whenever it changes. With `go` after that the boat is
-mended to begin with, and a whole trip takes about nine minutes of play.
-`crossing DAYS HOUR` has the engine on it already, and prints each time somebody goes over the sound, stays or comes home, and at the end
-who knows of something on the other island. The weather is fair unless `weather` comes after that.
-`gales [N] [HOURS] [SEED]` parks the rover through the Nth gale and prints who is out at the height of it (nobody should be, or not for long),
-what comes off the houses, and which floats come ashore and are hung up in the hours after.
-`supper [KG]` takes that much fish in at every house, each on an island of its own, and prints who comes round and when they are home.
-`sitting [HOUR] [HOURS] [PIECES]` prints who sits down where from that hour, how tired they were and when they get up: at the bath, on the
-benches, and at the long table with so many pieces on already (5 finishes it). At the end it has how long each had somebody there, and company.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
 surface, and finds the steepest slope it climbs there. `feel bends` is how soon the nose comes round, how wide it runs, how fast it swaps
 locks and what letting the pedal up does. `feel road NAME [CRUISE]` drives one road both ways and says how fast it

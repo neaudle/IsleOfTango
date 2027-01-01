@@ -220,7 +220,7 @@ before editing generated registrations.
   to their right, whoever is stood still is gone round, and two who run into one another are handed to `balance.rs`.
   Being held up wears the room
   down to nothing in a few seconds, so nobody is shut out of their own door.
-  Check with `cargo test -p tango_core room::` and the `crowd` example.
+  Check with `cargo test -p tango_core room::`.
   Room is measured at the shoulders, so a long muzzle or a tail can still reach into a neighbour.
 - `people/news.rs` is what people know. A `Deed` is something worth a mention, read off what somebody
   is `Doing` by `of`. Whoever sees it knows, and everybody else has to be told by somebody who does. `company.rs` is the
@@ -229,7 +229,7 @@ before editing generated registrations.
   (`Known::rover`). Activity news is represented by `Deed` and mapped in `of`.
   `had_word` keeps who has told whom something and when. The people somebody talks to most are their `closest`.
   Hearsay takes people to a leap, a view, the bath and the table, and to little else.
-  Check with `cargo test -p tango_core news::`, and see who talks to whom with the `day` example.
+  Check with `cargo test -p tango_core news::`.
 - Neighbours used to walk over and knock to pass on news, and that was taken out: of 45 visits in one island day 44 were about
   a go on the swing or a soak, half found nobody in, and nothing came of any of them. Nobody goes to see somebody who was hurt now.
 - [`asking.rs`](../crates/tango_core/src/asking.rs) is people stopping the rover to ask for something. `lacks` is the only place
@@ -266,7 +266,6 @@ before editing generated registrations.
 - Loose boards are known by magic. All the rover can tell anybody is what Chompy is holding (`showing.rs`).
 - `cinema.rs` picks what Cinema Tango shows by each story's `pull`. Homes are
   private: when a resident the viewer follows goes in, it waits outside, and `channels` has only who is out. Dances, stirring an empty pan and pub stories came round on a timer and were taken out.
-  See what the day looks like with the `airtime` example.
 - `people/kickabout.rs` is football on the greens. `island::pitches` marks
   them out and `island/stock/balls.rs` puts a ball on each. `call`
   brings children out to it while it is light, and sends them in when it is lost, they are tired or it is dark.
@@ -289,7 +288,7 @@ before editing generated registrations.
   others, whole households at a time, as many as `Pot::seats` has room for and only in the dry. They go home at 21:30 (`clear_the_table`), and
   everybody who sat there has had one more word with the rest (`Known::words`), which is what makes friends. A guest is `Resident::guest` with
   their own house on the same island (`Game::round`), so news and dark windows at home follow from that.
-  Without fish nobody goes round. Try it with the `supper` example, which has every house in turn as host. Nothing shows of a meal
+  Without fish nobody goes round. Nothing shows of a meal
   indoors, nobody invites anybody in so many words, and fish is the only reason to go round so far.
   Nobody fishes from the shore. A rota used to send somebody from every house to the nearest bank once a day, for a fish that made no
   difference to anybody and went straight back in the sea. It was 41% of all the time anybody spent out of doors, and two thirds of that
@@ -311,7 +310,7 @@ before editing generated registrations.
   They bite best at dawn, at dusk and on a rising tide (`biting`), and not with a rover paddling about
   within hearing of the float. A fish in the sea is an `Item` that is `carried` at `ADRIFT` (`Game::uncaught`).
   They are all sizes (`half` and `mass`), and an eaten one goes back.
-  Check with `cargo test -p tango_core boats::` and the `boatlog` example.
+  Check with `cargo test -p tango_core boats::`.
 - [`paint.rs`](../crates/tango_core/src/paint.rs) is paint, and the five open tins of it that stand about (`POTS`). A tin is an
   open `Item`: what it weighs is what is in it. It pours when it leans, slops when it is jolted and bursts when it is hit. From there it is
   one rule: whatever is where it lands has it on, and wheels and feet that go through it wet print it further on.
@@ -330,7 +329,7 @@ before editing generated registrations.
   `people/row.rs` holds whoever is in one or has hold of it (`Doing::Boating`), and `boats_view.rs` draws it.
   Ashore it is a `Look::Hull` to walk into, which is not there while it is out (`World::set_afloat`).
   Boats use a `Berth` in `island/slip.rs` with a `RoadPlan`. A wider one counts as a yard, and its banks took half a metre off the leaping heap.
-  Check with `cargo test -p tango_core boats::` and the `boatlog` example.
+  Check with `cargo test -p tango_core boats::`.
   The boat cannot be inspected more closely, and the oars and engine have no sound.
 - [`crossing.rs`](../crates/tango_core/src/crossing.rs) is that boat going over the sound, which is the only way anybody or
   anything they know gets from one island to the other. It takes an engine (`ItemKind::Engine`), which lies over the sand at the far
@@ -346,12 +345,12 @@ before editing generated registrations.
   trailer, less in the lee of something, and `wash_up` leaves glass floats and boards along shores that lay open to it. The floats and
   boards there are, are a fixed number: what is not ashore is `ADRIFT`, and what nobody has moved goes out with the next one.
   A float left within 8 m of a door is hung on a hook beside it, one to a house, and lit after dark.
-  Check with `cargo test -p tango_core wrack::` and the `gales` example.
+  Check with `cargo test -p tango_core wrack::`.
   A gale has no sound; it moves no loose cargo; nobody talks of one, or runs for home.
 - [`people/guest.rs`](../crates/tango_core/src/people/guest.rs) is staying with somebody. A guest's `door` and `house` are their host's
   until they go back, so every rule about neighbours, shelter and nights holds for them as it stands. Ask
   `Resident::lives_at` for the house that is their own: whose boat it is, or who somebody's family are.
-  Check with `cargo test -p tango_core crossing::` and the `crossing` example.
+  Check with `cargo test -p tango_core crossing::`.
   Going round to supper (`supper.rs`) is the same thing for an evening.
   Over the sound, guests do nothing a neighbour would not, and hosts make nothing of them (a meal, a look round, the view); nobody takes
   anything over with them; children do not go; the rover cannot get a ride.
@@ -482,7 +481,7 @@ before editing generated registrations.
   A new sort of place wants a `Kind`, a `Habit`, its seats in `survey` and a reason in `would_sit`.
   The viewpoint benches are hundreds of metres from any door, so hardly anybody passes one; the three in the village
   (`SEATS` in `island/saltgrass.rs`) stand where tired people were found to walk. Over three days benches are about a twentieth of the time out of doors.
-  Check with `cargo test -p tango_core sitting::` and the `sitting` example.
+  Check with `cargo test -p tango_core sitting::`.
   An outing (`outings.rs`) seats its own passenger.
   Children only sit down where somebody from their house is.
 - `island/simmer.rs` is the hot water above Loft Row: a spring, a wooden flume and a stone foot bath.
