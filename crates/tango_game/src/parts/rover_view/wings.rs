@@ -49,7 +49,7 @@ pub(super) fn sync(play: Res<crate::Play>, mut parts: Query<(&Feather, &mut Tran
     let rover = &play.game.rover;
     for (feather, mut at) in &mut parts {
         let pose = match &play.workshop {
-            Some(bench) => feather.pose(&bench.view(&play.game).spec, 0.),
+            Some(bench) => feather.pose(&bench.view.spec, 0.),
             None => feather.pose(&rover.spec, rover.spread),
         };
         at.settle(pose);

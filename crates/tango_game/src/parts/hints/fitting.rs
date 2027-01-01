@@ -14,6 +14,11 @@ pub(super) struct Plan {
     pub(super) on: Vec<(Slot, ItemKind)>,
 }
 
+/// What fitting this there does, in a line, with these on already.
+pub(crate) fn effect(mount: Slot, part: ItemKind, on: &[(Slot, ItemKind)]) -> &'static str {
+    Plan { mount, part, on: on.to_vec() }.effect()
+}
+
 impl Plan {
     pub(super) fn offered(play: &Play) -> Option<Self> {
         let mount = play.chomp.slot?;

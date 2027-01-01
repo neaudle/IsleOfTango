@@ -77,7 +77,7 @@ fn wear(play: Res<crate::Play>, pieces: Query<(&Piece, &Takes, &MeshMaterial3d<C
                     // Steps nobody can see, so as not to send it again every frame.
                     on.tread = linear(hue).truncate().extend((much * 24.0).ceil() / 24.0);
                 }
-                let spec = play.workshop.as_ref().filter(|_| takes.0 == 0).map_or(&body.spec, |b| &b.view(game).spec);
+                let spec = play.workshop.as_ref().filter(|_| takes.0 == 0).map_or(&body.spec, |b| &b.view.spec);
                 let Some(wheel) = spec.wheels.get(i) else { continue };
                 on.many.y = wheel.radius() * 0.86;
             }

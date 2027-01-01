@@ -275,7 +275,7 @@ pub(super) fn sync(play: Res<crate::Play>, mut pieces: Query<(&mut Transform, &P
     let room = play.game.trailer.as_ref().filter(|t| t.hitched).map_or(1.0, |t| (t.bar - IN) / (OUT - IN));
     for (mut at, piece) in &mut pieces {
         let pose = match &play.workshop {
-            Some(bench) => piece.service(&bench.view(&play.game).spec),
+            Some(bench) => piece.service(&bench.view.spec),
             None => piece.pose(&play.game.rover, room),
         };
         at.settle(pose);

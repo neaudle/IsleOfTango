@@ -12,7 +12,7 @@
 use crate::binds::{self, Act, Held};
 use crate::camera::Rig;
 use crate::pad::{Btn, Pad};
-use crate::{CamMode, Play, Stage, chart, chomp, hints, look, menu};
+use crate::{CamMode, Play, Stage, chart, chomp, harness, look, menu, workshop};
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
@@ -46,6 +46,8 @@ pub struct Habit {
 pub struct Fingers {
     pub queue: std::collections::VecDeque<(Vec<Finger>, f32)>,
     held: Vec<Finger>,
+    /// Where the pointer was put, from the top left corner of the picture, 0 to 1.
+    pointer: Option<Vec2>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -54,16 +56,22 @@ pub enum Finger {
     Click,
     /// The mouse moving, in pixels a second.
     Move(Vec2),
+    /// The pointer put there, where there is one.
+    Point(Vec2),
 }
 
 impl Finger {
-    /// As typed in a playtest: `W`, `SPACE`, `UP`, `CLICK`, `LOOK300x-40`.
+    /// As typed in a playtest: `W`, `SPACE`, `UP`, `CLICK`, `LOOK300x-40`, `AT50x25`.
     pub fn named(word: &str) -> Option<Finger> {
         let word = word.to_uppercase();
         if let Some(by) = word.strip_prefix("LOOK") {
             let (x, y) = by.split_once('X')?;
             let by = Vec2::new(x.parse().ok()?, y.parse().ok()?);
             return by.is_finite().then_some(Finger::Move(by));
+        }
+        if let Some((x, y)) = word.strip_prefix("AT").and_then(|at| at.split_once('X')) {
+            let at = Vec2::new(x.parse().ok()?, y.parse().ok()?) / 100.0;
+            return (at.cmpge(Vec2::ZERO) & at.cmple(Vec2::ONE)).all().then_some(Finger::Point(at));
         }
         match word.as_str() {
             "CLICK" => Some(Finger::Click),
@@ -90,7 +98,7 @@ fn press(mut fingers: ResMut<Fingers>, play: Res<Play>, mut keys: ResMut<ButtonI
         match f {
             Finger::Key(k) => keys.release(*k),
             Finger::Click => mouse.release(MouseButton::Left),
-            Finger::Move(_) => {}
+            Finger::Move(_) | Finger::Point(_) => {}
         }
     }
     for f in &now {
@@ -98,6 +106,12 @@ fn press(mut fingers: ResMut<Fingers>, play: Res<Play>, mut keys: ResMut<ButtonI
             Finger::Key(k) => keys.press(*k),
             Finger::Click => mouse.press(MouseButton::Left),
             Finger::Move(by) => motion.delta += *by * dt,
+            Finger::Point(at) if fingers.pointer == Some(*at) => {}
+            Finger::Point(at) => {
+                // The hand gets there in a frame, but it does go there.
+                motion.delta += (*at - fingers.pointer.unwrap_or(Vec2::splat(0.5))) * Vec2::new(1440.0, 900.0);
+                fingers.pointer = Some(*at);
+            }
         }
     }
     fingers.held = now;
@@ -132,7 +146,7 @@ pub fn hands(
     wheel: Res<AccumulatedMouseScroll>,
     pad: Res<Pad>,
     time: Res<Time>,
-    window: Option<Single<&Window, With<PrimaryWindow>>>,
+    (window, fingers, target): (Option<Single<&Window, With<PrimaryWindow>>>, Res<Fingers>, Option<Res<harness::Target>>),
     mut play: ResMut<Play>,
     mut rig: ResMut<Rig>,
     mut habit: Local<Habit>,
@@ -182,11 +196,10 @@ pub fn hands(
         MouseScrollUnit::Line => wheel.delta.y,
         MouseScrollUnit::Pixel => wheel.delta.y / 40.0,
     };
+    let glass = window.as_ref().map(|w| w.physical_size().as_vec2()).or(target.map(|t| UVec2::from(t.size).as_vec2())).unwrap_or(Vec2::new(1440.0, 900.0));
     if let Some(mut bench) = play.workshop.take() {
-        if pad.look() != Vec2::ZERO {
-            bench.orbit(pad.look() * dt * 3.2);
-        }
-        let hands = hints::Hands { on, esc, moved: motion.delta != Vec2::ZERO, scroll, window: window.as_deref().copied() };
+        let cursor = window.as_ref().and_then(|w| Some(w.physical_cursor_position()? / glass)).or(fingers.pointer);
+        let hands = workshop::Hands { on, esc, moved: motion.delta, scroll, cursor, glass, dt };
         if bench.hands(&mut play.game, hands) {
             play.workshop = Some(bench);
         }
@@ -196,7 +209,7 @@ pub fn hands(
         habit.was_paused = true;
         (habit.tow, habit.map) = (0.0, None);
         crate::hurry::cancel(play);
-        play.workshop = Some(hints::Workshop::open(&play.game));
+        play.workshop = Some(workshop::Workshop::open(&mut play.game, glass));
         return;
     }
     // The map can be spread out at any time, and the island waits for it.

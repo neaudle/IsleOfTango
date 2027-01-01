@@ -27,7 +27,7 @@ pub fn plugin(app: &mut App) {
     app.add_systems(Startup, setup).add_systems(Update, place.in_set(crate::Stage::Camera));
 }
 
-fn setup(mut commands: Commands, target: Res<harness::Target>) {
+pub(crate) fn setup(mut commands: Commands, target: Res<harness::Target>) {
     commands.spawn((
         Camera3d::default(),
         Camera { order: -1, ..default() },
@@ -62,8 +62,6 @@ pub(crate) fn place(
     mut focus: ResMut<Focus>,
     mut travel: Local<Option<(bool, Transform, f32)>>,
     mut cam: Single<(&mut Transform, &mut Projection), With<MainCam>>,
-    window: Option<Single<&Window, With<bevy::window::PrimaryWindow>>>,
-    output: Option<Res<harness::Target>>,
 ) {
     let play = &mut *play;
     let frame_dt = play.fixed_dt.unwrap_or(play.frame_dt).min(0.1);
@@ -96,8 +94,7 @@ pub(crate) fn place(
         (Transform::from_translation(eye).with_rotation(rotation), start.lerp(fov,u), 0.035)
     };
     if let Some(bench) = &play.workshop {
-        let screen = window.map(|w| w.physical_size()).or_else(|| output.map(|t| t.size.into())).unwrap_or(UVec2::new(960,600)).as_vec2();
-        let (eye, fov, near) = bench.view(&play.game).camera(screen.y / crate::hints::bench_scale(screen));
+        let (eye, fov, near) = bench.lens().camera();
         let (to, fov, near) = transition(Transform::from_translation(pivot).with_rotation(facing) * eye, fov, near);
         *cam.0 = to;
         set_lens(&mut cam.1, fov, near);

@@ -42,6 +42,17 @@ impl Sheet {
         Self { wide, tall, dots: dots.collect() }
     }
 
+    /// Nothing on it yet, to be written on over the whole picture.
+    pub fn clear(wide: usize, tall: usize) -> Self {
+        Self { wide, tall, dots: vec![[0; 4]; wide * tall] }
+    }
+
+    /// A slip of glass on it, to read by.
+    pub fn slip(&mut self, x: std::ops::Range<usize>, y: std::ops::Range<usize>, rim: Ink) {
+        self.fill(x.clone(), y.clone(), rim);
+        self.fill(x.start + 1..x.end.saturating_sub(1), y.start + 1..y.end.saturating_sub(1), GLASS);
+    }
+
     pub fn fill(&mut self, x: std::ops::Range<usize>, y: std::ops::Range<usize>, ink: Ink) {
         for y in y.start..y.end.min(self.tall) {
             for x in x.start..x.end.min(self.wide) {
@@ -79,6 +90,7 @@ pub const LOOK: RenderLayers = RenderLayers::layer(4);
 const RING: RenderLayers = RenderLayers::layer(5);
 pub const SPEECH: RenderLayers = RenderLayers::layer(6);
 pub const HINTS: RenderLayers = RenderLayers::layer(7);
+pub const WORKSHOP: RenderLayers = RenderLayers::layer(8);
 
 #[derive(Component, Default)]
 pub struct Lens {
@@ -121,7 +133,7 @@ fn show(play: Res<Play>, lens: Single<(&Lens, &mut Camera, &mut RenderLayers)>) 
     } else if play.menu_up() {
         MENU
     } else if play.workshop.is_some() {
-        HINTS
+        WORKSHOP
     } else {
         let all = [(play.menu.original.is_some(), MENU), (lens.inspecting, LOOK), (play.menu.centre_ring, RING), (lens.speaking, SPEECH), (lens.hinting, HINTS)];
         all.into_iter().filter(|(on, _)| *on).fold(RenderLayers::none(), |sum, (_, layer)| sum.union(&layer))

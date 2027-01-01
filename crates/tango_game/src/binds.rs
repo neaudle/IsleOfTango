@@ -69,15 +69,14 @@ acts! {
     Nearer "MAP: ZOOM IN",
     Further "MAP: ZOOM OUT",
     North "MAP: NORTH UP",
-    Fit "WORKSHOP: CHOOSE OR FIT",
+    Fit "WORKSHOP: PICK OR FIT",
+    Stow "WORKSHOP: PUT AWAY",
     Undo "WORKSHOP: UNDO",
     TurnLeft "WORKSHOP: TURN LEFT",
     TurnRight "WORKSHOP: TURN RIGHT",
-    Stow "WORKSHOP: STORE NEARBY",
-    Builds "WORKSHOP: BUILDS",
-    Trade "WORKSHOP: MOVE PARTS",
+    Mirror "WORKSHOP: BOTH SIDES",
+    Ride "WORKSHOP: RIDE HEIGHT",
     Pack "WORKSHOP: PACK",
-    Socket "WORKSHOP: SETUP",
     DebugMenu "DEBUG MENU",
 }
 
@@ -191,7 +190,7 @@ impl Act {
             Next | Last | Any | Study => CINEMA,
             Rise | Sink | Hurry => FREE,
             Mark | Rub | Nearer | Further | North => MAP,
-            Fit | Undo | TurnLeft | TurnRight | Stow | Builds | Trade | Pack | Socket => BENCH,
+            Fit | Stow | Undo | TurnLeft | TurnRight | Mirror | Ride | Pack => BENCH,
         }
     }
 
@@ -234,14 +233,13 @@ impl Act {
             Act::Further => [key(KeyQ), pad(Btn::Lt)],
             Act::North => [key(KeyN), pad(Btn::R3)],
             Act::Fit => [keys(Enter, Space), pad(Btn::A)],
-            Act::Undo => [key(Backspace), pad(Btn::X)],
+            Act::Stow => [keys(KeyX, Delete), pad(Btn::X)],
+            Act::Undo => [keys(KeyZ, Backspace), pad(Btn::Y)],
             Act::TurnLeft => [key(KeyQ), pad(Btn::Lb)],
             Act::TurnRight => [key(KeyE), pad(Btn::Rb)],
-            Act::Stow => [key(Tab), pad(Btn::Y)],
-            Act::Builds => [key(KeyF), pad(Btn::R3)],
-            Act::Trade => [key(KeyM), pad(Btn::Rt)],
-            Act::Pack => [key(KeyP), pad(Btn::L3)],
-            Act::Socket => [key(KeyC), pad(Btn::Lt)],
+            Act::Mirror => [key(KeyM), pad(Btn::Rt)],
+            Act::Ride => [key(KeyC), pad(Btn::Lt)],
+            Act::Pack => [key(KeyP), pad(Btn::R3)],
             Act::DebugMenu => [key(F2), none],
         }
     }

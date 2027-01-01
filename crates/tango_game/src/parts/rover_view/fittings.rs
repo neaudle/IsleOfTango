@@ -282,6 +282,10 @@ pub(super) fn worn(kind: ItemKind) -> Casting {
 
 /// A part lying loose, this half size, if it is one.
 pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
+    loose(kind, half).map(Casting::mesh)
+}
+
+pub(super) fn loose(kind: ItemKind, half: Vec3) -> Option<Casting> {
     let mut c = Casting::default();
     match kind {
         // On its back, with its face up.
@@ -294,7 +298,7 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
         }
         _ => c = attachment(kind).or_else(|| hat(kind))?,
     }
-    Some(c.mesh())
+    Some(c)
 }
 
 #[cfg(test)]

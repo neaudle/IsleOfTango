@@ -190,108 +190,62 @@ to help him. In reverse he shoves it off backwards. Turf holds best. Mud, snow a
 gives him nothing. It works in water too, wherever he can touch the bottom.
 
 Stop inside the depot or beside a red-roofed workbench with the claw empty and the trailer unhitched.
-Press H (B) to open the workshop. The tray shows assemblies you can make from
-stored parts and parts within five metres. Use W A S D, the arrows or the D-pad to pick a
-tile and press Space or Enter (A). The keys here can be changed under **Controls** too. Each button
-in the workshop shows its key if there is room. Move to a marked mount on the rover and press again
-to fit the amber preview. When groups appear above the rover, move left or
-right to choose one, or down to fit a single part. Click a group to fit it
-directly. Try **Rear** to change just the back tyres, or **High** to keep
-the sides free when fitting a pair of jets on a long frame.
-Drag empty space beside the lifted rover or use the right stick to orbit
-and tilt. Q and E or the controller bumpers turn by one step. With the mouse,
-drag a tile onto the rover, click a tile and then a socket, or scroll to cycle
-choices. You can also click one wheel first, pick a replacement from the tray
-and press Enter to change just that wheel.
-To remove a part directly, click it on the rover. Check the coral highlight
-and click again to store it. The stock motor slides out for a better look.
-Esc, right click or B returns to the tray without changing anything.
+Press H (B) and the rover goes up on the lift, with the shelf of spares in front of it. Loose parts
+within five metres go on the shelf by themselves. All the workshops share it.
 
-Choose **Move** (M or right trigger) to rearrange fitted parts without
-using spares. W A S D, arrows, D-pad or scroll preview each move. Space, Enter, A or the
-on-screen Move or Swap button confirms it. You can also drag an installed
-part straight to a blue socket to move or swap it, or onto the storage area
-that appears over the tray. Release to commit, or drop in empty space
-to cancel. Backspace or X undoes the whole
-change. Try swapping the yellow rear pair with the middle pair on a long
-rover, or lifting both side jets to the high mounts to make room for floats.
+Drag a part from the shelf to the rover. Blue lights show where it fits. Near one, the part jumps into place
+and turns amber. Let go to fit it. Drag a fitted part to another light to move or swap it, or off the
+rover to put it on the shelf. A click picks a part up too, and the next click puts it down. Right click
+changes your mind. Drag the floor to walk round the rover and roll the wheel to come closer.
 
-Choose **Setup** in the workshop (C or left trigger). Left and right
-preview Chompy's socket. The outside sockets shift the arm 14 cm. Park
-with that side next to the load to reach farther across a ditch.
+| In the workshop | Keyboard | Controller |
+|---|---|---|
+| Go from one thing to the next | W A S D or arrows | D-pad |
+| Pick up, then fit | Enter or Space | A |
+| Put a fitted or held part on the shelf | X or Delete | X |
+| Undo | Z or Backspace | Y |
+| Walk round | Q and E | LB and RB, right stick |
+| Both sides at once, or one | M | RT |
+| Ride height | C | LT |
+| Between the mounts and the bed, or pack a build | P | Right stick click |
+| Never mind, or drive off | Escape | B |
 
-Up and down adjust **ride height**. Low drops the frame 3 cm to keep a
-load steady in bends. High lifts it 7 cm for ruts and rough ground.
-Ease off before turning with a full bed up high. Try packing a spare
-motor and check the clearance again. The estimate assumes level ground
-and an even load. Press Enter (A) to fit both choices together, or click
-a setting to fit it alone. Saved builds and undo remember both.
+By key or controller, a part you pick up goes to the first free mount. Choose another and fit it there.
+These can be changed under **Controls**, apart from the arrows, D-pad, Escape and B.
 
-Try **Bush twins** with the four bush wheels. Choose **Both** to put all four on
-the back of the short rover and keep the narrow front wheels. Or try **Road
-twins** with the two spare road wheels on the Mantel. The extra tyres spread
-a heavy load over soft ground. Watch the width at gates! Each outer wheel
-needs a matching fixed wheel and takes the space of a float, leg or jet.
-Remove the outside wheel first to free up that side.
+**Both sides** fits, moves and takes off parts in pairs, if there are two. Turn it off to change one wheel.
+Each mount turns its part the right way round. A frame brings a pair of wheels with it if the shelf has one. To take the
+frame off, unload it first. Its wheels and high jets go on the shelf too.
 
-With a frame and a matching pair of wheels you can fit all three together.
-Try Road axle for a fixed rear axle or Swivel axle for rear steering. To shorten
-the rover, unload it, select Remove and choose the rear frame on the rover.
-Removed and replaced parts go into storage shared by all workshops. Press Tab
-(Y) to store all nearby loose parts too, including spares on the bed. Backspace
-or X on the controller undoes one change
-at a time until you leave with Esc, right click or B.
+Drag Chompy by the arm to move him across the nose. The outside sockets shift him 14 cm. Park with that side next to
+the load to reach farther across a ditch.
 
-Click **Pack** or press P (left stick click) to take spares along.
-Up and down choose a nearby or stored part. Left and right cycle through
-clear spots on the rack, shown in amber with the nose up. Press Enter (A)
-or click Pack to load it. Select an aboard part and choose Store to put it
-back. Esc (B) returns to the parts tray. Spares ride loose. Long parts can
-sit across the rails on a short rover and slide off in a turn. Try the
-long bed to carry them inside the rails. Stop and use Chompy to fit them
-on the road.
+**Ride** low drops the frame 3 cm to keep a load steady in bends. High lifts it 7 cm for ruts and rough ground.
+Ease off before turning with a full bed up high.
 
-Click **Builds** or press F (right stick click) to keep as many setups as
-you like. The last card is the parked rover: save it there. Each one is named
-after whatever is oddest about it, so two floats make a Raft and a tail jet
-turns that into a Speedboat. On a saved card,
-choose Fit to preview the setup and press Enter (A) to fit it, or
-click Fit directly. Move right for Replace and Forget, and press twice to
-go through with either. Forgetting a card loses no parts. The wheel diagrams
-point left. Wide tyres are bush wheels, yellow ones steer, cyan wheels paddle, blue bars are
-floats, cream bars are wings and coral bars are jets or legs.
+Put bush or road wheels on the outside of matching rear wheels for twin tyres. They spread a heavy load over soft
+ground. Watch the width at gates! Each takes the space of a float, leg or jet on that side.
 
-Lost a spare? Open **Pack** at a workshop. Click **Away** or move up from
-the first row to see parts you left behind. Each shows its distance and
-direction. Choose **Recover** (Enter or A) to bring it into storage, then
-press again to pack it. Undo puts it back where it was. Only parts you've
-picked up with Chompy, taken off, stored or packed can be recovered.
-Parts left on a trailer stay with it.
+To take a spare along, drag it over the bed and let go on one of the small lights. Drag it back to the shelf to
+unload it. Spares ride loose. Long parts can sit across the rails on a short rover and slide off in a turn. The
+long bed carries them inside the rails.
 
-To take a second setup on the road, click **Pack** on its build card or
-highlight Fit and press P (left stick click). The rack preview shows the
-extra parts in amber. Anything already fitted or aboard counts. Enter (A)
-loads the whole set and Backspace (X) undoes it. If the set won't fit, use
-the regular Pack tray to choose individual spares.
+Lost a spare? The shelf shows it faintly, with how far off it is. Pick it up from there to have it fetched. Undo puts it back
+where it was. Only parts you have picked up with Chompy, taken off, stored or packed can be fetched. Parts left on a
+trailer stay with it.
 
-Try saving a build with two floats, undoing the refit and packing that
-build. On the short bed both floats ride on the rails. Slow down early
-and stop by the water.
+**Save this build** keeps the rover as it stands, in the row along the top. Each build is named after whatever is
+oddest about it, so two floats make a Raft and a tail jet turns that into a Speedboat. Point at one to see it on the lift
+and click (Enter or A) to fit it. Beside it you can pack its parts on the bed or forget it. Forgetting takes two
+presses and loses no parts.
 
-Once you have saved a build, press **H** (**B**) on solid ground away
-from the workshop with Chompy empty and the trailer unhitched. In
-**Roadside**, save your current setup on the last card for the trip back.
-Choose the raft and press Enter (A) to fit both floats. Backspace (X)
-undoes a swap. Escape (B) puts the cards away. On the far bank, switch
-back to put the floats on the rack again. Leave room for them!
+Try saving a build with two floats, undoing the refit and packing that build. Slow down early and stop by the water.
+On solid ground there, with Chompy empty and the trailer unhitched, press H (B) again. Save the rover as it
+is for the trip back, then choose the raft. On the far bank, switch back to put the floats on the rack again.
+Leave room for them!
 
-Roadside swaps use only fitted parts and spares on the rover. Keep the same
-frame and bed. If the rack is full, Chompy can still swap individual parts
-and put them down beside you.
-
-The workshop reuses parts already fitted, in storage or within reach.
-A missing part stops the whole swap. Backspace (X) undoes a refit in one go
-and leaves the saved setup intact. Chompy keeps his hat across swaps.
+On the road there is only what the rover has with it, and the frame and bed stay as they are. If the rack is full,
+Chompy can still swap parts one at a time and put them down beside you.
 
 Chompy can also change parts anywhere. Stop and pick one up. When Chompy
 bobs with it, click to fit it. If something has to come off for it, that is in Chompy's mouth, to keep or put back.
@@ -321,8 +275,8 @@ Chompy links it on behind, if there is room there and no trailer in the way. It 
 Fit the yellow pair on the very back for tight corners, even on the short rover. At a walk they swing the tail out, so leave clearance on the outside. They straighten as you pick up speed. On the middle axle with road wheels behind, they turn with the nose instead.
 To take the frame off, look down at the back of the bed and click.
 
-For a **crab walk**, choose the swivel wheels on their own at the Mantel
-workbench and fit the rear pair to the short rover. Leave jets and
+For a **crab walk**, drag a swivel wheel to a rear hub at the Mantel
+workbench, with both sides on and the short rover. Leave jets and
 wings in storage so the equipment control is free. Hold Shift (left stick
 click) and drive at a walk. The yellow wheels now turn the same way as the
 front pair. Try forward-right then reverse-left to step right without
@@ -330,7 +284,7 @@ turning your nose away from a load. Keep holding Shift as you let go of
 the pedal to stop short. Release Shift for tight turns again.
 
 Try it on floats to edge up to a dock. On the long rover, fixed middle
-tyres get in the way. Store those two wheels and keep the yellow pair at
+tyres get in the way. Put those two wheels on the shelf and keep the yellow pair at
 the very back to crab with a longer bed.
 
 For a quiet crossing, take two floats down Button Brae at the Nab. Head for
@@ -345,8 +299,8 @@ and they push, on the ground, up banks the tyres cannot hold and in the air. The
 if they get too hot they go out until they have cooled. Driving on cools them faster than standing. Mind who is behind you.
 Each pipe goes out and cools quickly if either end dips underwater. Keep Shift held and it catches again when clear and cool enough.
 For a fast crossing, try a jet on the tail with a float on each side.
-For twin jets, fit the second frame and both floats, then choose the pulsejet
-set at the Hook Road workbench. The pipes ride high above the spray. Steer
+For twin jets, fit the second frame and both floats, then drag a pulsejet
+to a high mount at the Hook Road workbench. The pipes ride high above the spray. Steer
 under power and coast between bursts to cool them. Removing the frame at a
 workshop stores its wheels and high jets with it.
 

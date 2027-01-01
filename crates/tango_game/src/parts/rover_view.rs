@@ -77,7 +77,7 @@ fn refit(
     joints: Query<(Entity, &crane::Joint)>,
     mut on: Local<Option<(bool, Vec<(Slot, ItemKind)>)>>,
 ) {
-    let view = play.workshop.as_ref().map(|b| b.view(&play.game));
+    let view = play.workshop.as_ref().map(|b| &b.view);
     let current = || parts::fitted(&play.game.items).map(|(_, slot, kind)| (slot, kind));
     if let Some((servicing, old)) = on.as_ref()
         && *servicing == view.is_some()
@@ -136,14 +136,10 @@ fn offer(
         let (at, turn) = play.game.rover.spec.place(slot, kind);
         (if matches!(slot, Slot::Wheel(_)) { at.with_x(at.x.signum() * (0.215 + kind.facts().half.y)) } else { at }, turn)
     };
-    let goes = if let Some(bench) = &play.workshop {
-        bench.floating(&play.game)
-    } else {
-        held.zip(play.chomp.slot).map(|(kind,slot)| {
-            let (at,turn) = place(slot,kind);
-            (kind,Transform::from_translation(at).with_rotation(turn))
-        })
-    };
+    let goes = held.zip(play.chomp.slot).map(|(kind, slot)| {
+        let (at, turn) = place(slot, kind);
+        (kind, Transform::from_translation(at).with_rotation(turn))
+    });
     for (entity, shown, mut at) in &mut old {
         if let Some((_, pose)) = goes.filter(|(kind, _)| *kind == shown.0) {
             at.set_if_neq(pose);
@@ -166,7 +162,7 @@ fn sync(
 ) {
     let (at, rotation) = play.game.shown_rover();
     whole.settle(Transform::from_translation(at + play.hoist()).with_rotation(rotation));
-    let pose = play.workshop.as_ref().map_or(&play.game.arm, |b| &b.view(&play.game).arm);
+    let pose = play.workshop.as_ref().map_or(&play.game.arm, |b| &b.view.arm);
     pedestal.settle(Transform::from_translation(pose.spec.base));
     for (mut at, joint) in &mut arm {
         at.settle(joint.pose(pose));

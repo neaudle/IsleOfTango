@@ -11,9 +11,7 @@ mod flight;
 #[path = "hints/fitting.rs"]
 mod fitting;
 use fitting::Plan;
-#[path = "hints/workshop.rs"]
-mod workshop;
-pub use workshop::{Hands, Workshop};
+pub(crate) use fitting::effect;
 use crate::binds::Act;
 use crate::chomp;
 use crate::overlay::{AMBER, DARK, HINTS, Lens, PAPER, Sheet};
@@ -235,7 +233,6 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
 
 #[derive(Default)]
 struct Up {
-    bench: Option<(usize, bool)>,
     flight: Option<flight::Instrument>,
     sample_in: f32,
     shown: Vec<Hint>,
@@ -246,10 +243,6 @@ struct Up {
     /// How many things were in the notebook, and how long there is left to mention it.
     notes: Option<usize>,
     mention: f32,
-}
-
-pub(crate) fn bench_scale(size: Vec2) -> f32 {
-    (size / ROOM).min_element().max(0.01)
 }
 
 fn show(
@@ -279,14 +272,9 @@ fn show(
     let now = if winding { Vec::new() } else { wanted(&play, quiet && up.mention > 0.0) };
     let plan = if now.is_empty() || !quiet { None } else { Plan::offered(&play) };
     let mut redraw = None;
-    if let Some(workshop) = &play.workshop {
-        if up.bench != Some((workshop.revision, play.by_pad)) {
-            redraw = Some(workshop.draw(&play));
-            up.bench = Some((workshop.revision, play.by_pad));
-            up.shown.clear();
-            up.plan = None;
-        }
-        up.flight = None;
+    if play.workshop.is_some() {
+        // It has a glass of its own.
+        *up = Up { notes: up.notes, ..default() };
     } else if now.is_empty() && quiet && flight::Instrument::visible(&play) {
         up.sample_in -= dt;
         if winding || matches!(up.flight, None | Some(flight::Instrument::Spring { .. })) || up.sample_in <= 0. {
@@ -320,18 +308,15 @@ fn show(
             material.base_color_texture = Some(images.add(sheet.image()));
         }
     }
-    if play.workshop.is_none() {
-        up.bench = None;
-    }
-    let on = up.flight.is_some() || !up.shown.is_empty() || (play.workshop.is_some() && play.lift >= 1.);
+    let on = up.flight.is_some() || !up.shown.is_empty();
     if overlay.hinting != on {
         overlay.hinting = on;
     }
     let (Some(glass), Some(logical)) = (lens.physical_target_size(), lens.logical_target_size()) else { return };
     let (glass, pixel) = (glass.as_vec2(), logical.x / glass.x as f32);
-    let size = up.size * if play.workshop.is_some() { bench_scale(glass) } else { (glass / ROOM).min_element().floor().max(1.0) };
+    let size = up.size * (glass / ROOM).min_element().floor().max(1.0);
     let corner = Vec2::new(((glass.x - size.x) * 0.5).floor(), glass.y - size.y - 9.0 * size.y / up.size.y.max(1.0));
-    let middle = if play.workshop.is_some() { logical * 0.5 } else { (corner + size * 0.5) * pixel };
+    let middle = (corner + size * 0.5) * pixel;
     let (mut at, _) = strip.into_inner();
     at.set_if_neq(Transform::from_xyz(middle.x - logical.x * 0.5, logical.y * 0.5 - middle.y, 2.0).with_scale((size * pixel).extend(1.0)));
 }

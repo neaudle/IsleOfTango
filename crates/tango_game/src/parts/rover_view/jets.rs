@@ -80,7 +80,7 @@ pub(super) fn swing(play: Res<crate::Play>, mut pipes: Query<(&Pipe, &mut Transf
     let r = &play.game.rover;
     for (Pipe(slot), mut at) in &mut pipes {
         let pose = match &play.workshop {
-            Some(bench) => hung(&bench.view(&play.game).spec, *slot, 0.),
+            Some(bench) => hung(&bench.view.spec, *slot, 0.),
             None => hung(&r.spec, *slot, r.swung()),
         };
         at.set_if_neq(pose);

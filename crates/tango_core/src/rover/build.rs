@@ -34,6 +34,52 @@ impl Build {
         self.parts.iter().find(|(s, _)| *s == slot).map(|(_, kind)| *kind)
     }
 
+    /// Where one of these could go that hasn't one already, as it stands.
+    pub fn mounts(&self, kind: ItemKind) -> impl Iterator<Item = Slot> + '_ {
+        let long = self.at(Slot::Frame).is_some();
+        kind.slots().iter().copied().filter(move |&slot| self.at(slot) != Some(kind) && match slot {
+            Slot::Twin(i) => self.at(Slot::Wheel(i)) == Some(kind),
+            _ => long || !slot.on_extension(),
+        })
+    }
+
+    /// Take off what is there, with anything that only holds on by it.
+    pub fn take(&mut self, slot: Slot) -> Option<ItemKind> {
+        let was = self.at(slot);
+        self.parts.retain(|&(s, _)| s != slot && match slot {
+            Slot::Frame => !s.on_extension(),
+            Slot::Wheel(i) => s != Slot::Twin(i),
+            _ => true,
+        });
+        was
+    }
+
+    /// Put this there. Whatever was there, or in its way, comes off.
+    pub fn put(&mut self, slot: Slot, kind: ItemKind) {
+        if self.at(slot) == Some(kind) { return; }
+        self.take(slot);
+        // An outer tyre takes up the room beside it.
+        match slot {
+            Slot::Left => _ = self.take(Slot::Twin(2)),
+            Slot::Right => _ = self.take(Slot::Twin(3)),
+            Slot::Twin(2) => _ = self.take(Slot::Left),
+            Slot::Twin(_) => _ = self.take(Slot::Right),
+            _ => {}
+        }
+        self.parts.push((slot, kind));
+    }
+
+    /// Move a part to another mount. What it finds there takes its old place if it can.
+    pub fn shift(&mut self, from: Slot, to: Slot) {
+        if from == to { return; }
+        let Some(kind) = self.take(from) else { return };
+        let old = self.at(to);
+        self.put(to, kind);
+        if let Some(old) = old && self.mounts(old).any(|s| s == from) {
+            self.put(from, old);
+        }
+    }
+
     pub fn spec(&self) -> RoverSpec {
         RoverSpec::fitted_at(self.parts.iter().copied(), self.ride)
     }

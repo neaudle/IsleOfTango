@@ -90,7 +90,7 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, coats: &
 pub(super) fn sync(play: Res<crate::Play>, mut parts: Query<(&Part, &mut Transform)>) {
     for (Part(slot, piece), mut at) in &mut parts {
         let pose = match &play.workshop {
-            Some(bench) => hung(&bench.view(&play.game).spec, *slot, *piece, 0.0),
+            Some(bench) => hung(&bench.view.spec, *slot, *piece, 0.0),
             None => hung(&play.game.rover.spec, *slot, *piece, out(play.game.rover.leg(*slot))),
         };
         at.settle(pose);

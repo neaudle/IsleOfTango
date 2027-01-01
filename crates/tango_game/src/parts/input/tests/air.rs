@@ -82,7 +82,7 @@ fn twin_jets_under_the_mantel_wings() {
 }
 
 #[test]
-fn workshop_keeps_both_floats_and_launches_with_high_jets() {
+fn high_jets_over_a_pair_of_floats_on_the_water() {
     use tango_core::{island::tagged, rover::parts::Slot, game::save::{snapshot, reopen_with}};
     let mut app = desk();
     let game = &mut app.world_mut().resource_mut::<Play>().game;
@@ -90,30 +90,10 @@ fn workshop_keeps_both_floats_and_launches_with_high_jets() {
         let i = tagged(&game.items, tag).unwrap();
         assert!(game.fit(i).is_none());
     }
-    let jets = game.items[tagged(&game.items, "jet-a").unwrap()].pos.xz();
-    game.place_rover(jets + Vec2::new(1.9, -1.4), 0.);
-    frames(&mut app, 120);
-    assert!(play(&app).game.at_workshop());
-    for key in ["H", "ENTER"] { hold(&mut app, key, 0.1); }
-    let p = play(&app);
-    let bench = p.workshop.as_ref().unwrap();
-    let view = bench.view(&p.game);
-    assert_eq!(view.spec.pylons, [true; 2]);
-    assert_ne!(view.point(Slot::HighLeft), view.point(Slot::Left));
-    bench.draw(p);
-    pad_with(&mut app, |raw| raw.set(Btn::A, true), 2);
-    assert_eq!(play(&app).game.rover.spec.pylons, [true; 2]);
-    let built = play(&app).game.current_build();
-    for key in ["F", "ENTER", "ESC"] { hold(&mut app, key, 0.1); }
-    // Remove the extension as a unit, then recall the saved build.
-    fit_selected(&mut app);
-    assert_eq!(play(&app).game.stored_parts().count(), 5);
-    assert_eq!(play(&app).game.rover.spec.links, 0);
-    for key in ["F", "ENTER"] { hold(&mut app, key, 0.1); }
-    assert_eq!(play(&app).game.current_build(), built);
-    hold(&mut app, "ESC", 0.1);
-
-    let game = &mut app.world_mut().resource_mut::<Play>().game;
+    for (tag, slot) in [("jet-a", Slot::HighLeft), ("jet-b", Slot::HighRight)] {
+        let i = tagged(&game.items, tag).unwrap();
+        assert!(game.fit_at(i, slot).is_none());
+    }
     game.place_rover(Vec2::new(2620., 2800.), 0.);
     game.rover.pos.y = game.world.tide() + 0.15;
     game.rover.rot = Quat::IDENTITY;

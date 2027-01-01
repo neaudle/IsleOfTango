@@ -44,8 +44,14 @@ const SECTIONS: &[(&str, Section)] = &[
     ("cinema", cinema),
     ("map", map),
     ("look", look),
+    ("workshop", workshop),
     ("outings", outings),
 ];
+
+/// What is where on the picture, for `keys AT50x40`.
+fn workshop(play: &Play) -> Value {
+    play.workshop.as_ref().map_or(Value::Null, |w| w.report(&play.game))
+}
 
 /// Who is off to see what, and whose stones are where.
 fn outings(play: &Play) -> Value {

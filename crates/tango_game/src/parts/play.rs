@@ -73,7 +73,7 @@ pub struct Play {
     /// Where the camera stood and which way it faced on the last frame.
     pub view: (Vec3, Vec3),
     pub lift: f32,
-    pub workshop: Option<crate::hints::Workshop>,
+    pub workshop: Option<crate::workshop::Workshop>,
     /// The map, spread out or folded away.
     pub chart: crate::chart::Chart,
     /// The main menu, up or not.
@@ -162,8 +162,8 @@ pub fn plugin(app: &mut App) {
 pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     let dt = play.fixed_dt.unwrap_or(play.frame_dt);
     let step = dt.min(0.1) / 0.38;
-    play.lift = if let Some(bench) = &play.workshop {
-        if bench.active() { 1. } else { (play.lift + step).min(1.) }
+    play.lift = if play.workshop.is_some() {
+        (play.lift + step * 0.7).min(1.)
     } else {
         (play.lift - step * 1.6).max(0.)
     };

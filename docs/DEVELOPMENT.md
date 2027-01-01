@@ -78,8 +78,13 @@ it went into wheelspin and it was slower than the stock motor. The key (`fitting
 in the air or in water winds nothing, it always comes off slack, and nobody has anything to say about it.
 Check with `cargo test -p tango_core clockwork::`.
 A saved setup is one `rover::build::Build`, in the list `Game::builds`. Whatever else a setup should remember (key bindings, say) is a field there with
-`#[serde(default)]`. `nickname` is what its card calls it. The workshop shows one `Tab` at a time (`parts/hints/workshop.rs`), and each tab carries its own
-state. Check with `cargo test -p tango_core builds::` and `cargo test -p tango_game bench::`.
+`#[serde(default)]`. `nickname` is what its card calls it. Check with `cargo test -p tango_core builds::`.
+The workshop (`parts/workshop/`) is one scene and one hand. Dragging a part, moving Chompy and choosing a saved setup each make a `Build`
+(`put`, `take` and `shift` keep it one that holds together), `Game::fit_build` fits or refuses it, and the `Exchange` it returns is the undo. A new part
+needs its `slots` and a pose in `View::mount`, and nothing in the workshop. `lens.rs` does all the sums between picture and rover, so the tests press real places on
+the glass without a window. Check with `cargo test -p tango_game workshop::`. Make a folder `target/sketch` first and they leave pictures in it, drawn by the processor:
+right about places, sizes and words, not about light.
+A part has no turning of its own. The mount decides how it sits.
 All that is always there is one ladder frame with its hubs, the nose and Chompy. Each wheel (`Slot::Wheel`, by hub, `HUBS`), the motor and the bed is
 an item in a slot, `STOCK` is what a new rover has, and any of them may be missing: a bare hub stands on `HUB`, no motor has no pull and no bed no rails.
 Tyres differ from wheel to wheel, so ask `Rover::tread(i)` and `foot(i)` and not the spec for one tyre. A wheel put on a bare hub starts tucked up and
@@ -187,7 +192,7 @@ It selects visible layers after inspection checks the camera view. The ring and 
 to the shelf and can change even while the title is up.
 Islands cannot be named, and swapping islands requires closing the window.
 
-[`binds.rs`](../crates/tango_game/src/binds.rs) is every control, in one table. An `Act` has a name, places (`places`) and default bindings (`standard`). `Held` reports input state; the menu and `--help` use the table. `Play::key` names a key for a hint and `Binds::word` does among small letters. The map and the workshop (`parts/hints/hands.rs`) each have a `hands` of their own that the rest of the input is handed to. One press may do different things in different places, and never two in one. The kept file
+[`binds.rs`](../crates/tango_game/src/binds.rs) is every control, in one table. An `Act` has a name, places (`places`) and default bindings (`standard`). `Held` reports input state; the menu and `--help` use the table. `Play::key` names a key for a hint and `Binds::word` does among small letters. The map and the workshop (`parts/workshop/hands.rs`) each have a `hands` of their own that the rest of the input is handed to. One press may do different things in different places, and never two in one. The kept file
 (`.tango-controls`) goes by the name of the `Act`, so renaming one forgets what players put it on.
 Check with `cargo test -p tango_game binds::` and `input::`.
 The sticks cannot be swapped or turned over, the mouse cannot be made faster or slower, and keys are

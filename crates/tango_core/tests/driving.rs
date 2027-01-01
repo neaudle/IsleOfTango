@@ -421,7 +421,7 @@ fn raising_a_loaded_rover_frees_its_belly_but_costs_it_stability() {
         parcel.mass = 12.;
         game.items.push(parcel);
         run(&mut game, IDLE, 1.5);
-        game.workshop_build(&[], game.rover.socket, ride).unwrap();
+        game.fit_build(&tango_core::rover::build::Build { ride, ..game.current_build() }).unwrap();
         run(&mut game, IDLE, 1.);
         run(&mut game, GO, 5.);
         assert!(game.on_rover(game.items.len() - 1));

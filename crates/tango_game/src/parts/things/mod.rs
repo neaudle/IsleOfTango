@@ -112,7 +112,8 @@ fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform, &
     for (view, mut t, mut seen) in &mut views {
         if let Some(item) = play.game.items.get(view.0) {
             // On the rover it is the rover's to draw.
-            seen.set_if_neq(if item.fitted.is_some() { Visibility::Hidden } else { Visibility::Visible });
+            let in_hand = play.workshop.as_ref().is_some_and(|w| w.holds(view.0));
+            seen.set_if_neq(if item.fitted.is_some() || in_hand { Visibility::Hidden } else { Visibility::Visible });
             // Something held or lying still is where the last step left it.
             let held = (item.kind == ItemKind::Umbrella && item.carried)
                 .then(|| play.game.umbrellas.of(view.0)).flatten()

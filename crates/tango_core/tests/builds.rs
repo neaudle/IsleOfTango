@@ -35,6 +35,39 @@ fn a_build_is_called_after_the_oddest_thing_about_it() {
 }
 
 #[test]
+fn changing_a_build_by_hand_keeps_it_one_that_holds_together() {
+    use Slot::*;
+    let stock = crate::new_game().current_build();
+    let mut b = stock.clone();
+    assert!(b.mounts(LadderFrame).eq([Frame]) && b.mounts(RoadWheel).eq([Twin(2), Twin(3)]));
+    assert!(!b.mounts(PulseJet).any(|s| s.on_extension()), "nothing to hold it up there yet");
+    // An outer tyre and a float want the same room.
+    b.put(Left, Float);
+    b.put(Twin(2), RoadWheel);
+    assert_eq!((b.at(Left), b.at(Twin(2))), (None, Some(RoadWheel)));
+    b.put(Left, Float);
+    assert_eq!((b.at(Left), b.at(Twin(2))), (Some(Float), None));
+    b.put(Twin(3), RoadWheel);
+    b.put(Wheel(3), BushWheel);
+    assert_eq!(b.at(Twin(3)), None, "it does not match what it is bolted to");
+    // Two that can trade places do, and one with nowhere to go comes off.
+    b.put(Tail, PulseJet);
+    b.shift(Left, Tail);
+    assert_eq!((b.at(Left), b.at(Tail)), (Some(PulseJet), Some(Float)));
+    b.put(Frame, LadderFrame);
+    b.put(HighLeft, PulseJet);
+    b.shift(HighLeft, Tail);
+    assert_eq!((b.at(HighLeft), b.at(Tail)), (None, Some(PulseJet)));
+    b.put(Wheel(4), RoadWheel);
+    b.put(HighRight, PulseJet);
+    assert_eq!(b.take(Frame), Some(LadderFrame));
+    assert!(b.parts.iter().all(|(s, _)| !s.on_extension()), "nothing is left in the air");
+    for slot in [Wheel(3), Left, WingRight, HighLeft, Twin(2)] {
+        assert_eq!(slot.across().unwrap().across(), Some(slot));
+    }
+}
+
+#[test]
 fn builds_from_when_there_was_room_for_four_all_come_along() {
     let mut game = crate::new_game();
     let stock = game.current_build();

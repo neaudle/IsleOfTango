@@ -81,6 +81,21 @@ impl Slot {
         matches!(self, Self::Wheel(4..) | Self::HighLeft | Self::HighRight)
     }
 
+    /// The mount on the other side that makes a pair with it.
+    pub fn across(self) -> Option<Slot> {
+        Some(match self {
+            Self::Wheel(i) => Self::Wheel(i ^ 1),
+            Self::Twin(i) => Self::Twin(i ^ 1),
+            Self::Left => Self::Right,
+            Self::Right => Self::Left,
+            Self::WingLeft => Self::WingRight,
+            Self::WingRight => Self::WingLeft,
+            Self::HighLeft => Self::HighRight,
+            Self::HighRight => Self::HighLeft,
+            Self::Motor | Self::Bed | Self::Tail | Self::Frame | Self::Hat => return None,
+        })
+    }
+
     /// For whoever reads it.
     pub fn name(self) -> &'static str {
         match self {

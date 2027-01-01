@@ -152,6 +152,8 @@ commands below are shown in individual code spans.
   in all and 12 s for any one hold: `keys W 2 W D 1.5 SPACE 1`. Keys go by their names
   on the menu (`NAMES` in `binds.rs`), and `ESC`. A number is always seconds. `CLICK` is the left button, `LOOK300x-40` the mouse moving
   that many pixels a second. A `watch` shot stays up while driving.
+  `AT50x40` puts the pointer that far across and down the picture, in percent. At a workshop `keys H 0.1` goes in, and the `workshop`
+  report says where every part and mount is. Drag with `keys AT40x85 CLICK 0.2 AT58x52 CLICK 0.5 AT58x52 0.1`.
   `keys T 8` lets nearly seven island hours go by, unless something wakes the driver first.
 - `look NAME` holds the look closer button on a resident, a house by its name, a tagged item, `rover` or `trailer`,
   wherever the view points, so point it there first (`watch NAME`). `look off` lets go. `keys I 1` is the button itself, and

@@ -5,7 +5,7 @@
 //! The world waits while the driver tries builds. Keep only the parts touched by
 //! each exchange, plus the suspension and drive state lost in a rebuild.
 use super::Game;
-use crate::cargo::{ADRIFT, Item};
+use crate::cargo::{ADRIFT, Item, ItemKind};
 use crate::chompy::Task;
 use crate::rover::{Rover, build::Build, parts::{self, Slot}};
 use glam::{Quat, Vec3, Vec3Swizzles};
@@ -25,6 +25,13 @@ pub struct Exchange {
 }
 
 impl Exchange {
+    /// This and what came straight after it, undone as one.
+    pub fn and(mut self, later: Exchange) -> Exchange {
+        let new = later.parts.into_iter().filter(|(i, _)| !self.parts.iter().any(|(j, _)| i == j)).collect::<Vec<_>>();
+        self.parts.extend(new);
+        self
+    }
+
     pub fn undo(self, game: &mut Game) {
         game.rover = self.rover;
         game.arm.spec.base.x = game.rover.socket.x();
@@ -88,10 +95,6 @@ impl Game {
         })
     }
 
-    pub fn workshop_parts(&self) -> impl Iterator<Item = usize> {
-        self.nearby_parts().chain(self.stored_parts()).filter(|&i| self.could_fit(i))
-    }
-
     /// Only loose spares the driver has actually acquired. Leave other people's
     /// loads alone and keep the local tray responsible for anything in reach.
     pub fn away_parts(&self) -> impl Iterator<Item = usize> {
@@ -119,16 +122,17 @@ impl Game {
         it.stand(ADRIFT, Quat::IDENTITY);
     }
 
-    pub fn store_nearby(&mut self) -> Option<(Exchange, usize)> {
-        if !self.at_workshop() {
-            return None;
-        }
-        let parts: Vec<_> = self.nearby_parts().map(|i| (i, self.items[i].clone())).collect();
-        let count = parts.len();
-        for &(i, _) in &parts {
+    /// Put loose parts lying about the workshop on its shelf. Spares riding
+    /// on the rover stay aboard. Returns what went and where each one lay.
+    pub fn gather_parts(&mut self) -> Vec<(ItemKind, Vec3, Quat)> {
+        if !self.at_workshop() { return Vec::new(); }
+        let parts: Vec<_> = self.nearby_parts().filter(|&i| !self.on_rover(i)).collect();
+        parts.into_iter().map(|i| {
+            let it = &self.items[i];
+            let lay = (it.kind, it.pos, it.rot);
             self.store_part(i);
-        }
-        (count > 0).then(|| (Exchange { rover: self.rover.clone(), parts }, count))
+            lay
+        }).collect()
     }
 
     pub fn current_build(&self) -> Build {
@@ -138,7 +142,12 @@ impl Game {
     /// Put the rover together as written down, as one undo step. Nothing if it
     /// already is.
     pub fn fit_build(&mut self, build: &Build) -> Result<Option<Exchange>, String> {
-        let plan = self.build_order(build)?;
+        self.fit_build_using(build, None)
+    }
+
+    /// The same, reaching for this very part before any other like it.
+    pub fn fit_build_using(&mut self, build: &Build, first: Option<usize>) -> Result<Option<Exchange>, String> {
+        let plan = self.build_order(build, first)?;
         if plan.order.is_empty() && self.set_up_as(build) {
             return Ok(None);
         }
@@ -156,7 +165,7 @@ impl Game {
 
     /// Keep matching parts in place. Reuse anything coming off before
     /// reaching for spares, including when two mounts trade parts.
-    pub fn build_order(&self, build: &Build) -> Result<BuildPlan, String> {
+    pub fn build_order(&self, build: &Build, first: Option<usize>) -> Result<BuildPlan, String> {
         let roadside = !self.at_workshop();
         if roadside {
             if !self.roadside_builds() { return Err("Park on solid ground with Chompy free.".into()); }
@@ -181,6 +190,9 @@ impl Game {
             available.extend(self.stored_parts());
             available.extend(self.nearby_parts());
         }
+        if let Some(n) = first.and_then(|i| available.iter().position(|&j| i == j)) {
+            available[..=n].rotate_right(1);
+        }
         for &(slot, kind) in &build.parts {
             if parts::in_slot(&self.items, slot).is_some_and(|i| self.items[i].kind == kind) {
                 continue;
@@ -188,7 +200,7 @@ impl Game {
             let Some(n) = available.iter().position(|&i| self.items[i].kind == kind) else {
                 if roadside { return Err(format!("Missing {}. Pack it on the rack first.", kind.name())); }
                 if self.away_parts().any(|i| self.items[i].kind == kind) {
-                    return Err(format!("Missing {}. Recover it in Pack.", kind.name()));
+                    return Err(format!("Missing {}. Take it from the faint spot on the shelf.", kind.name()));
                 }
                 return Err(format!("Bring a {} to the workshop.", kind.name()));
             };
@@ -205,11 +217,6 @@ impl Game {
                 .map_err(|_| "No room for removed parts. Clear the rack or use a workshop.")?;
         }
         Ok(BuildPlan { order, old, rack })
-    }
-
-    /// Preview a rearrangement using the same clearance and mounting rules as fitting.
-    pub fn can_rearrange(&self, order: &[(Slot, Option<usize>)]) -> bool {
-        self.check_order(order, false).is_ok()
     }
 
     /// Validate against the finished rover, so wheels can arrive or leave with
@@ -276,28 +283,12 @@ impl Game {
         Ok(old)
     }
 
-    /// Apply a complete build (including a change of arm alone) in one undo step.
-    pub fn workshop_build(&mut self, order: &[(Slot, Option<usize>)], socket: crate::arm::Socket, ride: crate::rover::Ride) -> Result<Exchange, &'static str> {
-        let exchange = if order.is_empty() && self.at_workshop() {
-            Exchange { rover: self.rover.clone(), parts: Vec::new() }
-        } else {
-            self.workshop_change(order)?
-        };
-        self.adjust(socket, ride);
-        Ok(exchange)
-    }
-
     fn adjust(&mut self, socket: crate::arm::Socket, ride: crate::rover::Ride) {
         if self.rover.spec.ride != ride {
             self.rover.rebuild(parts::made_of(&self.items, ride));
         }
         self.rover.socket = socket;
         self.arm.spec.base.x = socket.x();
-    }
-
-    pub fn workshop_change(&mut self, order: &[(Slot, Option<usize>)]) -> Result<Exchange, &'static str> {
-        let old = self.check_order(order, false)?;
-        Ok(self.exchange(order, old))
     }
 
     fn exchange(&mut self, order: &[(Slot, Option<usize>)], old: Vec<usize>) -> Exchange {
@@ -379,13 +370,14 @@ impl Game {
         Ok(places)
     }
 
-    pub fn workshop_cargo(&mut self, i: usize, place: Option<usize>) -> Result<Exchange, &'static str> {
+    /// Lay a part on the rack at one of its `packing_places`, or on the shelf.
+    pub fn workshop_cargo(&mut self, i: usize, place: Option<Vec3>) -> Result<Exchange, &'static str> {
         if !self.at_workshop() || !(self.nearby_parts().any(|j| i == j) || self.stored_parts().any(|j| i == j)) {
             return Err("Part out of reach.");
         }
         let exchange = Exchange { rover: self.rover.clone(), parts: vec![(i, self.items[i].clone())] };
-        if let Some(n) = place {
-            let p = *self.packing_places(i)?.get(n).ok_or("Choose a clear spot.")?;
+        if let Some(at) = place {
+            let p = self.packing_places(i)?.into_iter().find(|p| p.distance(at) < 0.02).ok_or("Choose a clear spot.")?;
             self.load_spare(i, p);
         } else {
             self.store_part(i);
@@ -397,7 +389,7 @@ impl Game {
 impl Game {
     /// Parts needed in addition to what travels with us. A different mount
     /// doesn't require a spare. Count each real part only once.
-    pub fn packing_list(&self, build: &Build) -> Result<Vec<(usize, Vec3)>, String> {
+    fn packing_list(&self, build: &Build) -> Result<Vec<(usize, Vec3)>, String> {
         let mut need: Vec<_> = build.parts.iter().map(|&(_, k)| k).collect();
         for (i, it) in self.items.iter().enumerate() {
             if (it.fitted.is_some() || self.on_rover(i))
@@ -416,7 +408,7 @@ impl Game {
         if let Some(k) = need.first() {
             let count = need.iter().filter(|&kind| kind == k).count();
             if self.away_parts().any(|i| self.items[i].kind == *k) {
-                return Err(format!("Missing {} x {count}. Recover in Pack from the parts tray.", k.name()));
+                return Err(format!("Missing {} x {count}. Take it from the faint spot on the shelf.", k.name()));
             }
             return Err(format!("Missing {} x {count}. Bring to the workshop.", k.name()));
         }

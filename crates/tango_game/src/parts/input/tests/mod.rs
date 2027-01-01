@@ -7,19 +7,18 @@
 
 mod air;
 mod arm;
-mod bench;
 mod keeping;
 mod wheel;
 
 use super::*;
-use crate::pad::Raw;
+pub(crate) use crate::pad::Raw;
 
 /// The real systems with nobody's window: keys in, rover out.
 pub(crate) fn desk() -> App {
     desk_with(Play::fresh())
 }
 
-fn desk_with(mut play: Play) -> App {
+pub(crate) fn desk_with(mut play: Play) -> App {
     let mut app = App::new();
     play.fixed_dt = Some(1.0 / 60.0);
     let rig = Rig::behind(&play.game.rover);
@@ -52,11 +51,11 @@ pub(crate) fn frames(app: &mut App, n: usize) {
     }
 }
 
-fn play(app: &App) -> &Play {
+pub(crate) fn play(app: &App) -> &Play {
     app.world().resource::<Play>()
 }
 
-fn pad_with(app: &mut App, change: impl Fn(&mut Raw), n: usize) {
+pub(crate) fn pad_with(app: &mut App, change: impl Fn(&mut Raw), n: usize) {
     for k in 0..=n {
         let mut raw = Raw::default();
         if k < n {
@@ -77,27 +76,17 @@ pub(crate) fn follow_rover(app: &mut App) {
     });
 }
 
-fn fit_selected(app: &mut App) {
-    hold(app, "ENTER", 0.1);
-    frames(app, 2);
-    hold(app, "ENTER", 0.1);
-}
-
 fn ready_at_the_mantel() -> App {
     use tango_core::cargo::ItemKind;
     let mut app = desk();
     let game = &mut app.world_mut().resource_mut::<Play>().game;
     let frame = game.items[game.item_of(ItemKind::LadderFrame).unwrap()].pos.xz();
     game.place_rover(frame - Vec2::Y * 1.9, 0.0);
-    frames(&mut app, 60);
-    for key in ["H", "DOWN", "RIGHT"] {
-        hold(&mut app, key, 0.1);
+    for tag in ["wing-a", "wing-b"] {
+        let i = tango_core::island::tagged(&game.items, tag).unwrap();
+        assert!(game.fit(i).is_none());
     }
-    fit_selected(&mut app);
-    let game = &play(&app).game;
     assert!(game.rover.paired_wings());
-    play(&app).workshop.as_ref().unwrap().view(game);
-    hold(&mut app, "ESC", 0.1);
     app.world_mut().resource_mut::<Play>().game.place_rover(Vec2::new(2745., 2060.), std::f32::consts::PI);
     app
 }
