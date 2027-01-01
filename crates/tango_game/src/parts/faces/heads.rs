@@ -75,6 +75,7 @@ pub fn coat(b: &Build, slot: &str, [coat, pattern, skin]: [Vec3; 3]) -> Rgb {
         "Tongue" => hex(0xd8707c),
         "Nose" if b.kind == Kind::Hare => hex(0x9a5f5c),
         "Nose" => hex(0x1e1917),
+        "Nostril" if b.kind == Kind::Canine => hex(0x090608),
         "Nostril" => fur * 0.12,
         "Horn" => pale * Vec3::new(0.78, 0.7, 0.58) * (0.5 + 0.5 * coat.x),
         _ => {
