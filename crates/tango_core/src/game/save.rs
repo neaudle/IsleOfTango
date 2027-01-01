@@ -50,16 +50,14 @@ struct Ground {
     tide: f32,
     risen: f32,
     marks: Marks,
-    legacy_cells: bool,
 }
 
 impl TryFrom<(u32, f32, f32, Imprint)> for Ground {
     type Error = &'static str;
 
     fn try_from((seed, tide, risen, marks): (u32, f32, f32, Imprint)) -> Result<Self, Self::Error> {
-        let legacy_cells = marks.legacy();
         let marks = Marks::restore(marks).ok_or("invalid tracks")?;
-        Ok(Self { seed, tide, risen, marks, legacy_cells })
+        Ok(Self { seed, tide, risen, marks })
     }
 }
 
@@ -150,7 +148,7 @@ macro_rules! checkpoint_fields {
 }
 
 checkpoint_fields! {
-    kickabouts, otters, flock, leaps, builds, build_sockets, build_rides, tracks, umbrellas, canopy, lit, rover, arm, trailer,
+    kickabouts, otters, flock, leaps, builds, tracks, umbrellas, canopy, lit, rover, arm, trailer,
     items, people, clock, atlas, body, chores, works_timer, lamplight, siding,
     supper, berries, sitting, swing, fling, asking, boats, makings, pasts, weather, sky, carry,
     survey_timer, over, bogged,
@@ -220,9 +218,8 @@ pub fn reopen_with(data: &str, build: fn(u32) -> World) -> Result<(Game, bool), 
 
 fn restore(body: &str, build: fn(u32) -> World) -> Result<(Game, Resume), String> {
     let terrain = if let Ok((addresses, saved)) = ron::from_str::<(Addresses, In)>(body) {
-        let legacy = saved.0.world.legacy_cells;
         let mut game = saved.restore(build);
-        if let Some(how) = continue_game(body, addresses, &mut game, legacy) {
+        if let Some(how) = continue_game(body, addresses, &mut game) {
             return Ok((game, how));
         }
         // Game::in_world gives the migration fresh water, tracks and live state.
@@ -260,7 +257,7 @@ fn bind_stock(items: &mut [Item], mut stock: Vec<Item>) -> Option<Vec<Item>> {
 }
 
 /// Down to the last bit, provided nothing it refers to is any different.
-fn continue_game(body: &str, addresses: Addresses, game: &mut Game, legacy: bool) -> Option<Resume> {
+fn continue_game(body: &str, addresses: Addresses, game: &mut Game) -> Option<Resume> {
     let world = &game.world;
     game.sitting.bind(world)?;
     game.swing.hung = island::swing::Hung::of(world);
@@ -295,15 +292,7 @@ fn continue_game(body: &str, addresses: Addresses, game: &mut Game, legacy: bool
     game.makings.bind(world);
     game.supper.see(world, &people);
     let mut remaining = Remaining(body);
-    if legacy {
-        // Compare an old save in its own format once. The next checkpoint
-        // uses runs, even if the player never drives over those tracks again.
-        let mut old = frame(game);
-        old.world.3.legacy();
-        write_body(&mut remaining, &old, &addresses).ok()?;
-    } else {
-        write_body(&mut remaining, game, &addresses).ok()?;
-    }
+    write_body(&mut remaining, game, &addresses).ok()?;
     if !remaining.0.is_empty() {
         return None;
     }
@@ -318,15 +307,6 @@ fn continue_game(body: &str, addresses: Addresses, game: &mut Game, legacy: bool
     }
     game.berries.see(world, &people, &game.items, &game.supper.kitchens);
     // The parts are what is saved. What they come to is up to this build.
-    if let (crate::chompy::Task::Fit(slot), Some(held)) = (&mut game.arm.chompy.task, game.arm.held) {
-        *slot = since::current_slot(*slot, game.items.get(held.item)?.kind);
-    }
-    for it in &mut game.items {
-        it.fitted = it.fitted.map(|slot| since::current_slot(slot, it.kind));
-    }
-    for (slot, kind) in game.builds.iter_mut().flatten().flatten() {
-        *slot = since::current_slot(*slot, *kind);
-    }
     game.rover.spec = crate::rover::parts::made_of(&game.items, game.rover.spec.ride);
     game.see_what_is_laid();
     game.see_what_is_afloat();

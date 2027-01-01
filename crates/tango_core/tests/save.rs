@@ -32,11 +32,9 @@ fn old_wings_leave_both_lower_mounts_free_on_resume_and_refit() {
         let i = tagged(&game.items, tag).unwrap();
         game.fit_at(i, slot);
     }
-    game.builds[0] = Some(game.current_build());
-    let saved = snapshot(&game).unwrap();
-    let (mut back, exact) = reopen(&saved).unwrap();
-    assert!(exact && back.rover.paired_wings());
-    assert_eq!(back.builds[0], Some(back.current_build()));
+    let old = body(&snapshot(&game).unwrap()).replace(",works_timer:", ",obsolete:true,works_timer:");
+    let (mut back, _) = reopen(&sealed(&old)).unwrap();
+    assert!(back.rover.paired_wings());
     for tag in ["float-a", "float-b", "jet-a"] {
         let i = tagged(&back.items, tag).unwrap();
         assert!(back.fit(i).is_none());
@@ -90,11 +88,8 @@ fn leaving_mid_turn_keeps_the_whole_island_in_step() {
 }
 
 #[test]
-fn old_painted_ground_keeps_the_rover_in_motion() {
-    let mut game = super::new_game();
-    for _ in 0..60 {
-        game.tick(&Controls { throttle: 1.0, ..Default::default() }, 0.016);
-    }
+fn paint_from_before_cells_were_kept_in_runs_is_still_there() {
+    let game = super::new_game();
     game.world.marks.clear();
     let at = Vec2::splat(16.0);
     game.world.marks.daub(at, 0.0, 3, |_| 1.0);
@@ -102,10 +97,8 @@ fn old_painted_ground_keeps_the_rover_in_motion() {
     let (prefix, tail) = body(&saved).split_once(",cells:").unwrap();
     let (_, suffix) = tail.split_once(')').unwrap();
     let old = sealed(&format!("{prefix},cells:[],paint:[(0,127)]){suffix}"));
-    let (same, exact) = reopen(&old).unwrap();
-    assert!(exact && same.rover.vel.length() > 0.1);
+    let (same, _) = reopen(&old).unwrap();
     assert_eq!(same.world.marks.paint_at(at), Some((3, 1.0)));
-    assert!(snapshot(&same).unwrap() == saved);
 }
 
 #[test]

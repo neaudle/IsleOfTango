@@ -23,7 +23,7 @@ pub(super) fn threads(p: Vec2) -> bool {
 pub(super) fn connect(layout: &mut Layout) {
     // A freshwater pool caught behind the beach. The next hollow east
     // has silted up to a little green below the crest.
-    layout.lakes.push(Lake { centre: Vec2::new(2056., 3600.), r: 24., level: 3., deep: 2. });
+    layout.lakes.push(Lake { centre: Vec2::new(2050., 3606.), r: 20., level: 3., deep: 2. });
     layout.dunes.push(Dunes {
         line: vec![(2296., 3584., 17.), (2392., 3576., 24.), (2480., 3584., 20.), (2600., 3600., 14.)],
         wind: Vec2::new(0.94, 0.34).normalize(),

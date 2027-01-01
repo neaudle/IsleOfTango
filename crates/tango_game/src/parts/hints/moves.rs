@@ -99,32 +99,29 @@ impl Workshop {
             return;
         };
         moves.selected = i;
-        self.select_build(None);
-        self.moves = Some(moves);
+        self.turn_to(Tab::Moves(moves));
     }
 
     pub fn toggle_moves(&mut self, game: &Game) {
-        let open = self.moves.is_none();
         let focus = self.placing.then(|| self.choices[self.row][self.mount].order[0].0);
-        self.pack = None;
-        self.select_build(None);
-        if open { self.moves = Some(Moves::new(game,focus)); }
+        self.turn_to(if matches!(self.tab, Tab::Moves(_)) { Tab::Parts } else { Tab::Moves(Moves::new(game, focus)) });
     }
 
     pub(super) fn move_choice(&self) -> Option<&Choice> {
-        let m = self.moves.as_ref()?;
+        let Tab::Moves(m) = &self.tab else { return None };
         m.rows.get(m.selected)
     }
 
     pub(super) fn step_move(&mut self, delta: i32) {
-        self.moves.as_mut().unwrap().step(delta);
+        let Tab::Moves(m) = &mut self.tab else { return };
+        m.step(delta);
         self.message.clear();
         self.view.take();
         self.revision += 1;
     }
 
     pub(super) fn point_move(&mut self, x: i32, y: i32) -> bool {
-        let m = self.moves.as_ref().unwrap();
+        let Tab::Moves(m) = &self.tab else { return false };
         if !(188..452).contains(&x) { return false; }
         if (36..197).contains(&y) {
             let index = m.first() + ((y-36)/23) as usize;

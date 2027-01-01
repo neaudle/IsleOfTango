@@ -53,12 +53,11 @@ impl Cells {
 
 pub(super) struct Layer {
     cells: Option<Arc<[u8]>>,
-    pub legacy: bool,
 }
 
 impl Layer {
     pub fn new(cells: Option<Arc<[u8]>>) -> Self {
-        Self { cells, legacy: false }
+        Self { cells }
     }
 
     pub fn empty(&self) -> bool {
@@ -69,9 +68,6 @@ impl Layer {
 impl serde::Serialize for Layer {
     fn serialize<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
         let cells = self.cells.as_deref().unwrap_or_default();
-        if self.legacy {
-            return out.collect_seq(cells.iter().enumerate().filter_map(|(i, &v)| (v != 0).then_some((i as u16, v))));
-        }
         let mut bytes = Vec::new();
         let mut i = 0;
         while i < cells.len() {

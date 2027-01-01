@@ -12,6 +12,7 @@
 //! box between them meeting the ground, the water and whatever stands about.
 
 mod assembly;
+pub mod build;
 pub use assembly::STOCK;
 mod body;
 mod clockwork;
@@ -45,10 +46,6 @@ impl Ride {
             Self::Stock => 0.10,
             Self::High => 0.17,
         }
-    }
-
-    pub(crate) fn all_stock(settings: &[Self; 4]) -> bool {
-        *settings == [Self::Stock; 4]
     }
 }
 

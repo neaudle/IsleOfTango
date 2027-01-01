@@ -248,10 +248,13 @@ sit across the rails on a short rover and slide off in a turn. Try the
 long bed to carry them inside the rails. Stop and use Chompy to fit them
 on the road.
 
-Click **Builds** or press F (right stick click) to keep up to four setups
-per island. Choose an empty row to save the parked rover. On a filled row,
-choose Fit to preview the saved setup and press Enter (A) to fit it, or
-click Fit directly. Choose Replace twice to save over it. The wheel diagrams
+Click **Builds** or press F (right stick click) to keep as many setups as
+you like. The last card is the parked rover: save it there. Each one is named
+after whatever is oddest about it, so two floats make a Raft and a tail jet
+turns that into a Speedboat. On a saved card,
+choose Fit to preview the setup and press Enter (A) to fit it, or
+click Fit directly. Move right for Replace and Forget, and press twice to
+go through with either. Forgetting a card loses no parts. The wheel diagrams
 point left. Wide tyres are bush wheels, yellow ones steer, cyan wheels paddle, blue bars are
 floats, cream bars are wings and coral bars are jets or legs.
 

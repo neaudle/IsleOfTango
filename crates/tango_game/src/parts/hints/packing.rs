@@ -35,8 +35,8 @@ impl Tray {
         Self { kit: None, rows, selected: 0, spot: 0 }
     }
 
-    pub(super) fn return_to(&self) -> Option<builds::Selection> {
-        self.kit.as_ref().map(|(index, _)| builds::Selection { index: *index, save: false, confirm: false })
+    pub(super) fn return_to(&self) -> Tab {
+        self.kit.as_ref().map_or(Tab::Parts, |(index, _)| Tab::Builds(builds::Selection::fitting(*index)))
     }
 
     fn first(&self) -> usize { self.selected.saturating_sub(6) }
@@ -69,12 +69,12 @@ impl Tray {
 
 impl Workshop {
     pub fn toggle_pack(&mut self, game: &Game) {
-        if let Some(tray) = self.pack.take() {
-            self.select_build(tray.return_to());
-            return;
+        if let Tab::Pack(tray) = &self.tab {
+            let back = tray.return_to();
+            return self.turn_to(back);
         }
-        let tray = if let Some(sel) = self.book.filter(|sel| !sel.save) {
-            match game.packing_list(game.builds[sel.index].as_ref().unwrap()) {
+        let tray = if let Tab::Builds(sel) = &self.tab && let Some(build) = sel.shows(game) {
+            match game.packing_list(build) {
                 Ok(plan) => Tray { kit: Some((sel.index, plan)), rows: Vec::new(), selected: 0, spot: 0 },
                 Err(reason) => {
                     self.message = reason;
@@ -85,19 +85,19 @@ impl Workshop {
         } else {
             Tray::new(game)
         };
-        self.select_build(None);
-        self.pack = Some(tray);
+        self.turn_to(Tab::Pack(tray));
     }
 
     pub(super) fn pack_part(&mut self, game: &mut Game) {
-        let tray = self.pack.as_ref().unwrap();
+        let Tab::Pack(tray) = &self.tab else { return };
         if let Some((index, _)) = tray.kit {
+            let build = game.builds[index].clone();
             self.revision += 1;
-            match game.pack_build(index) {
+            match game.pack_build(&build) {
                 Ok(exchange) => {
                     self.refresh(game, exchange);
-                    self.pack = Some(Tray::new(game));
-                    self.message = format!("Packed spares for build {}. Pick them up with Chompy.", index+1);
+                    self.tab = Tab::Pack(Tray::new(game));
+                    self.message = format!("Packed spares for the {}. Pick them up with Chompy.", build.nickname());
                 }
                 Err(reason) => self.message = reason,
             }
@@ -114,7 +114,7 @@ impl Workshop {
                 let mut next = Tray::new(game);
                 next.selected = next.rows.iter().position(|r| r.unpack == unpack && game.items[r.item].kind == kind)
                     .unwrap_or(selected.min(next.rows.len().saturating_sub(1)));
-                self.pack = Some(next);
+                self.tab = Tab::Pack(next);
                 self.message = format!("{} {}", if unpack { "Stored" } else { "Packed" }, kind.name());
             }
             Err(reason) => self.message = reason.into(),
@@ -194,7 +194,7 @@ impl Workshop {
             write(&mut s,"Front",81,33,DIM);
             let mass = format!("{:.2} kg loaded", kg+total);
             write(&mut s,&mass,94-width(&mass)/2,219,teal);
-            write(&mut s,&format!("Build {}    +{total:.2} kg",index+1),195,183,PAPER);
+            write(&mut s,&format!("{} {}    +{total:.2} kg",index+1,game.builds[*index].nickname()),195,183,PAPER);
             s.fill(188..452,204..226,AMBER);
             let words = fitting_key(play, Act::Fit, "Pack together", 254);
             write(&mut s,&words,320-width(&words)/2,211,DARK);

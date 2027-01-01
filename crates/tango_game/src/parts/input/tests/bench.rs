@@ -243,7 +243,7 @@ fn workshop_turns_the_same_four_tyres_into_duals_or_all_round_bush_wheels() {
     tap(&mut app, Btn::A);
     let game = &play(&app).game;
     let wide = game.current_build();
-    assert!(wide.contains(&(Slot::Twin(3), ItemKind::BushWheel)));
+    assert!(wide.parts.contains(&(Slot::Twin(3), ItemKind::BushWheel)));
     assert_eq!(game.stored_parts().count(), 2);
     assert_eq!(game.nearby_parts().count(), 0);
     // The short rack cannot take four loose tyres. Leave all four where they were.
@@ -258,7 +258,7 @@ fn workshop_turns_the_same_four_tyres_into_duals_or_all_round_bush_wheels() {
     hold(&mut app, "W", 1.);
     let game = &play(&app).game;
     assert!(game.rover.speed() > 1.);
-    assert!(wide.iter().all(|part| game.current_build().contains(part)));
+    assert!(wide.parts.iter().all(|part| game.current_build().parts.contains(part)));
     let (resumed, exact) = reopen_with(&snapshot(game).unwrap(), |_| crate::test_island::new_world()).unwrap();
     assert!(exact && resumed.rover.spec.wheels[2..].iter().all(|w| w.twin));
 }
@@ -498,7 +498,7 @@ fn workshop_moves_chompy_to_reach_across_the_verge() {
     let (mut game, exact) = reopen_with(&snapshot(&play(&app).game).unwrap(), |_| crate::test_island::new_world()).unwrap();
     assert!(exact);
     assert_eq!(game.rover.socket, Socket::Right);
-    assert_eq!(game.build_sockets[0], Socket::Left);
+    assert_eq!(game.builds[0].socket, Socket::Left);
     let at = game.rover.pos + game.rover.rot * Vec3::new(1.02,0.,game.arm.spec.base.z);
     let ball = game.items.len();
     game.items.push(Item::on_ground(ItemKind::Ball,&game.world,at.x,at.z,0.));
@@ -552,19 +552,19 @@ fn workshop_builds_preview_restore_and_drive_after_reopening() {
     let short = play(&app).game.current_build();
     click(&mut app, 400., 15.);
     click(&mut app, 420., 50.);
-    assert_eq!(play(&app).game.builds[0].as_ref(), Some(&short));
+    assert_eq!(play(&app).game.builds[0], short);
     click(&mut app, 400., 15.);
     hold(&mut app, "RIGHT", 0.1);
     fit_selected(&mut app);
     let long = play(&app).game.current_build();
-    assert_eq!(long.len(), short.len()+3);
+    assert_eq!(long.parts.len(), short.parts.len()+3);
     let tap = |app: &mut App, btn| pad_with(app, |raw| raw.set(btn, true), 2);
     for btn in [Btn::R3, Btn::Right, Btn::A, Btn::B, Btn::Down, Btn::A, Btn::Up] {
         tap(&mut app, btn);
     }
     let p = play(&app);
-    assert_eq!(p.game.builds[0].as_ref(), Some(&short));
-    assert_eq!(p.game.builds[1].as_ref(), Some(&long));
+    assert_eq!(p.game.builds[0], short);
+    assert_eq!(p.game.builds[1], long);
     assert_eq!(p.workshop.as_ref().unwrap().view(&p.game).spec.links, 0);
     assert_eq!(p.game.rover.spec.links, 1);
     tap(&mut app, Btn::A);
@@ -628,8 +628,8 @@ fn workshop_builds_trade_hubs_and_leave_missing_tyres_in_the_field() {
     let road = installed(&app);
     keys(&mut app, "H F P ENTER");
     let game = &play(&app).game;
-    assert!(game.packing_list(game.builds[0].as_ref().unwrap()).unwrap_err().contains(ItemKind::BushWheel.name()));
-    assert!(game.build_order(game.builds[0].as_ref().unwrap()).unwrap_err().contains(ItemKind::BushWheel.name()));
+    assert!(game.packing_list(&game.builds[0]).unwrap_err().contains(ItemKind::BushWheel.name()));
+    assert!(game.build_order(&game.builds[0]).unwrap_err().contains(ItemKind::BushWheel.name()));
     assert_eq!(installed(&app), road);
     assert_eq!(game.stored_parts().count(), 0);
 }
@@ -816,7 +816,7 @@ fn workshop_pack_build_takes_both_floats_without_refitting() {
     let game = &play(&app).game;
     assert!(floats.iter().all(|&i| game.on_rover(i)));
     assert_eq!(game.current_build(), road);
-    assert!(game.packing_list(game.builds[0].as_ref().unwrap()).unwrap_err().contains("aboard"));
+    assert!(game.packing_list(&game.builds[0]).unwrap_err().contains("aboard"));
     keys(&mut app, "ESC ESC");
     let start = play(&app).game.rover.pos;
     hold(&mut app, "W", 0.75);
@@ -880,7 +880,7 @@ fn ride_height_preview_undo_and_drive_a_saved_setup() {
     let (game, exact) = reopen_with(&snapshot(game).unwrap(), |_| crate::test_island::new_world()).unwrap();
     assert!(exact);
     assert_eq!(game.rover.spec.ride, Ride::Low);
-    assert_eq!(game.build_rides[0], Ride::High);
+    assert_eq!(game.builds[0].ride, Ride::High);
     let mut app = desk_with(Play::new(game, true));
     frames(&mut app, 30);
     for key in ["H", "F", "ENTER", "ESC"] { hold(&mut app, key, 0.1); }
@@ -913,4 +913,50 @@ fn crossing_chompy_to_click_a_lift_keeps_his_socket() {
     let r = &play(&app).game.rover;
     assert_eq!(r.spec.ride, Ride::High);
     assert_eq!(r.socket, Socket::Centre);
+}
+
+#[test]
+fn a_fifth_build_gets_a_card_and_an_old_one_can_be_forgotten() {
+    use tango_core::{arm::Socket, game::save::{snapshot, reopen_with}, rover::build::Build};
+    let (mut app, _) = depot_with_floats();
+    let keys = |app: &mut App, words: &str| {
+        for word in words.split_whitespace() {
+            hold(app, word, 0.1);
+            frames(app, 2);
+        }
+    };
+    let names = |app: &App| play(app).game.builds.iter().map(|b| b.nickname()).collect::<Vec<_>>();
+    let game = &mut app.world_mut().resource_mut::<Play>().game;
+    let stock = game.current_build();
+    game.builds = Socket::ALL.map(|socket| Build { socket, ..stock.clone() }).to_vec();
+    game.builds.push(Build { ride: tango_core::rover::Ride::High, ..stock });
+    // Up from the first card is the blank one. This rover has a card already.
+    keys(&mut app, "H F UP ENTER ESC");
+    assert_eq!(names(&app), ["Runabout"; 4]);
+    keys(&mut app, "TAB ENTER ENTER F UP");
+    keys(&mut app, "ENTER");
+    assert_eq!(names(&app)[4], "Raft");
+    let raft = play(&app).game.builds[4].clone();
+    assert_eq!(raft, play(&app).game.current_build());
+
+    // Thinking better of it leaves the card alone.
+    keys(&mut app, "DOWN DOWN RIGHT RIGHT ENTER");
+    keys(&mut app, "ESC");
+    assert_eq!(names(&app).len(), 5);
+    let window = app.world_mut().spawn((Window { resolution: (960, 600).into(), ..default() }, PrimaryWindow)).id();
+    for _ in 0..2 {
+        app.world_mut().get_mut::<Window>(window).unwrap()
+            .set_physical_cursor_position(Some((424.*2.+16., 60.*2.+14.).into()));
+        keys(&mut app, "CLICK");
+    }
+    assert_eq!(names(&app), ["Runabout", "Runabout", "Runabout", "Raft"]);
+    assert_eq!(play(&app).game.current_build(), raft);
+
+    // The rest are still there to fit on another day.
+    let (game, exact) = reopen_with(&snapshot(&play(&app).game).unwrap(), |_| crate::test_island::new_world()).unwrap();
+    assert!(exact);
+    let mut app = desk_with(Play::new(game, true));
+    frames(&mut app, 30);
+    keys(&mut app, "H F ENTER F DOWN DOWN DOWN ENTER");
+    assert_eq!(play(&app).game.current_build(), raft);
 }

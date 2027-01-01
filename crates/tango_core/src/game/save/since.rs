@@ -15,6 +15,7 @@ use super::*;
 use crate::cargo::ADRIFT;
 use crate::marks::{Imprint, Marks};
 use crate::people::news::Known;
+use crate::rover::build::Build;
 use crate::rover::parts::{self, Slot};
 use crate::sitting::{Kind, Mind};
 use glam::{Quat, Vec3};
@@ -117,6 +118,7 @@ struct Saved<'a> {
     makings: Piece<'a>,
     leaps: Piece<'a>,
     builds: Piece<'a>,
+    /// For the first four builds, before each kept its own.
     build_sockets: Piece<'a>,
     build_rides: Piece<'a>,
     umbrellas: Piece<'a>,
@@ -456,12 +458,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     if let Some(swing) = saved.swing.read() {
         game.swing.follow(swing, &moves);
     }
-    game.build_sockets = saved.build_sockets.read().unwrap_or_default();
-    game.build_rides = saved.build_rides.read().unwrap_or_default();
-    game.builds = saved.builds.read().unwrap_or_default();
-    for (slot, kind) in game.builds.iter_mut().flatten().flatten() {
-        *slot = current_slot(*slot, *kind);
-    }
+    game.builds = saved.builds.read::<Vec<&RawValue>>().map(readable).unwrap_or_else(|| four_builds(&saved.builds, &saved.build_sockets, &saved.build_rides));
     if let Some(leaps) = saved.leaps.read::<crate::leaps::Leaps>() {
         game.leaps.stakes = leaps.stakes;
     }
@@ -502,8 +499,19 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     Ok(game)
 }
 
+/// There used to be room for four, with the settings of each kept in lists of their own.
+fn four_builds(parts: &Piece, sockets: &Piece, rides: &Piece) -> Vec<Build> {
+    let sockets: [crate::arm::Socket; 4] = sockets.read().unwrap_or_default();
+    let rides: [crate::rover::Ride; 4] = rides.read().unwrap_or_default();
+    let parts: [Option<Vec<(Slot, ItemKind)>>; 4] = parts.read().unwrap_or_default();
+    parts.into_iter().zip(sockets).zip(rides).filter_map(|((parts, socket), ride)| {
+        let parts = parts?.into_iter().map(|(slot, kind)| (current_slot(slot, kind), kind)).collect();
+        Some(Build { parts, socket, ride })
+    }).collect()
+}
+
 // Wings used to take up the lower accessory mounts.
-pub(super) fn current_slot(slot: Slot, kind: ItemKind) -> Slot {
+fn current_slot(slot: Slot, kind: ItemKind) -> Slot {
     match (slot, kind) {
         (Slot::Left, ItemKind::GullWing) => Slot::WingLeft,
         (Slot::Right, ItemKind::GullWing) => Slot::WingRight,

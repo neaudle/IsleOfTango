@@ -5,9 +5,9 @@
 //! The world waits while the driver tries builds. Keep only the parts touched by
 //! each exchange, plus the suspension and drive state lost in a rebuild.
 use super::Game;
-use crate::cargo::{ADRIFT, Item, ItemKind};
+use crate::cargo::{ADRIFT, Item};
 use crate::chompy::Task;
-use crate::rover::{Rover, parts::{self, Slot}};
+use crate::rover::{Rover, build::Build, parts::{self, Slot}};
 use glam::{Quat, Vec3, Vec3Swizzles};
 
 const FIT_RANGE: f32 = 4.0;
@@ -98,26 +98,40 @@ impl Game {
         (count > 0).then(|| (Exchange { rover: self.rover.clone(), parts }, count))
     }
 
-    pub fn current_build(&self) -> Vec<(Slot, ItemKind)> {
-        parts::fitted(&self.items).filter(|(_, _, k)| k.comes_off()).map(|(_, s, k)| (s, k)).collect()
+    pub fn current_build(&self) -> Build {
+        Build::of(&self.rover, &self.items)
+    }
+
+    /// Put the rover together as written down, as one undo step. Nothing if it
+    /// already is.
+    pub fn fit_build(&mut self, build: &Build) -> Result<Option<Exchange>, String> {
+        let order = self.build_order(build)?;
+        if order.is_empty() && self.set_up_as(build) {
+            return Ok(None);
+        }
+        Ok(Some(self.workshop_build(&order, build.socket, build.ride)?))
+    }
+
+    pub fn set_up_as(&self, build: &Build) -> bool {
+        (build.socket, build.ride) == (self.rover.socket, self.rover.spec.ride)
     }
 
     /// Keep matching parts in place. Reuse anything coming off before
     /// reaching for spares, including when two mounts trade parts.
-    pub fn build_order(&self, build: &[(Slot, ItemKind)]) -> Result<Vec<(Slot, Option<usize>)>, String> {
+    pub fn build_order(&self, build: &Build) -> Result<Vec<(Slot, Option<usize>)>, String> {
         let mut order = Vec::new();
         let mut available = Vec::new();
         for (i, slot, kind) in parts::fitted(&self.items) {
-            if kind.comes_off() && !build.contains(&(slot, kind)) {
+            if kind.comes_off() && build.at(slot) != Some(kind) {
                 available.push(i);
-                if !build.iter().any(|&(s, _)| s == slot) {
+                if build.at(slot).is_none() {
                     order.push((slot, None));
                 }
             }
         }
         available.extend(self.stored_parts());
         available.extend(self.nearby_parts());
-        for &(slot, kind) in build {
+        for &(slot, kind) in &build.parts {
             if parts::in_slot(&self.items, slot).is_some_and(|i| self.items[i].kind == kind) {
                 continue;
             }
@@ -309,8 +323,8 @@ impl Game {
 impl Game {
     /// Parts needed in addition to what travels with us. A different mount
     /// doesn't require a spare. Count each real part only once.
-    pub fn packing_list(&self, build: &[(Slot, ItemKind)]) -> Result<Vec<(usize, Vec3)>, String> {
-        let mut need: Vec<_> = build.iter().map(|&(_, k)| k).collect();
+    pub fn packing_list(&self, build: &Build) -> Result<Vec<(usize, Vec3)>, String> {
+        let mut need: Vec<_> = build.parts.iter().map(|&(_, k)| k).collect();
         for (i, it) in self.items.iter().enumerate() {
             if (it.fitted.is_some() || self.on_rover(i))
                 && let Some(n) = need.iter().position(|&k| k == it.kind)
@@ -364,9 +378,8 @@ impl Game {
         false
     }
 
-    pub fn pack_build(&mut self, index: usize) -> Result<Exchange, String> {
+    pub fn pack_build(&mut self, build: &Build) -> Result<Exchange, String> {
         if !self.at_workshop() { return Err("Stop at a workshop first.".into()); }
-        let build = self.builds.get(index).and_then(Option::as_ref).ok_or("Save a build first.")?;
         let plan = self.packing_list(build)?;
         let mut parts = Vec::new();
         for (i, p) in plan {

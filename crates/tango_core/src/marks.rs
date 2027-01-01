@@ -494,10 +494,6 @@ pub(crate) struct Imprint {
 }
 
 impl Imprint {
-    pub(crate) fn legacy(&self) -> bool {
-        self.chunks.first().is_some_and(|c| matches!(c.cells, Cells::Legacy(_)))
-    }
-
     /// Keep the worn ground even when nobody here made the prints.
     pub(crate) fn follow(&mut self, to: &crate::game::save::since::Moves) {
         for chunk in &mut self.chunks {
@@ -542,15 +538,6 @@ struct FrozenChunk {
     cells: Layer,
     #[serde(skip_serializing_if = "Layer::empty")]
     paint: Layer,
-}
-
-impl FrozenMarks {
-    pub(crate) fn legacy(&mut self) {
-        for chunk in &mut self.chunks {
-            chunk.cells.legacy = true;
-            chunk.paint.legacy = true;
-        }
-    }
 }
 
 impl Marks {

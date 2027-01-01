@@ -42,12 +42,18 @@ struct Choice {
     order: Vec<(Slot, Option<usize>)>,
 }
 
+/// What is laid out on the bench. One page at a time, with what it is showing.
+enum Tab {
+    Parts,
+    Setup(Socket, Ride),
+    Moves(moves::Moves),
+    Pack(packing::Tray),
+    Builds(builds::Selection),
+}
+
 pub struct Workshop {
     pub(super) revision: usize,
-    setup: Option<(Socket, Ride)>,
-    moves: Option<moves::Moves>,
-    pack: Option<packing::Tray>,
-    book: Option<builds::Selection>,
+    tab: Tab,
     angle: i32,
     view: OnceLock<View>,
     history: Vec<(Exchange, usize)>,
@@ -62,19 +68,19 @@ pub struct Workshop {
 impl Workshop {
     pub fn open(game: &Game) -> Self {
         Self {
-            revision: 0, moves: None, setup: None, pack: None, book: None, angle: 0, view: OnceLock::new(), history: Vec::new(), choices: Self::choices(game), row: 0, mount: 0, placing: false,
+            revision: 0, tab: Tab::Parts, angle: 0, view: OnceLock::new(), history: Vec::new(), choices: Self::choices(game), row: 0, mount: 0, placing: false,
             dragging: false, message: String::new(),
         }
     }
 
     pub(crate) fn view(&self, game: &Game) -> &View {
         self.view.get_or_init(|| {
-            if let Some(sel) = self.book && !sel.save && let Some(parts) = &game.builds[sel.index] {
-                let mut preview = parts.clone();
+            if let Tab::Builds(sel) = &self.tab && let Some(build) = sel.shows(game) {
+                let mut preview = build.parts.clone();
                 preview.extend(fitted(&game.items).filter(|(_, _, k)| !k.comes_off()).map(|(_, s, k)| (s, k)));
                 let mut arm = game.arm.clone();
-                arm.spec.base.x = game.build_sockets[sel.index].x();
-                return View::new(preview, arm, game.build_rides[sel.index], self.angle, None, CENTRE);
+                arm.spec.base.x = build.socket.x();
+                return View::new(preview, arm, build.ride, self.angle, None, CENTRE);
             }
             let choice = self.move_choice().or_else(|| self.placing.then(|| &self.choices[self.row][self.mount])).filter(|c| !c.removing());
             let parts = choice.map_or_else(
@@ -82,7 +88,7 @@ impl Workshop {
                 |c| c.proposed(game),
             );
             let mut arm = game.arm.clone();
-            let (socket, ride) = self.setup.unwrap_or((game.rover.socket, game.rover.spec.ride));
+            let (socket, ride) = if let Tab::Setup(s, r) = self.tab { (s, r) } else { (game.rover.socket, game.rover.spec.ride) };
             arm.spec.base.x = socket.x();
             View::new(parts, arm, ride, self.angle, choice.map(|c| c.kind), CENTRE)
         })
@@ -102,40 +108,37 @@ impl Workshop {
         self.revision += 1;
     }
 
+    fn turn_to(&mut self, tab: Tab) {
+        self.select(self.row, 0, false);
+        self.view.take();
+        self.tab = tab;
+    }
+
     pub fn toggle_setup(&mut self, game: &Game) {
-        let open = self.setup.is_none();
-        self.pack = None;
-        self.select_build(None);
-        self.setup = open.then_some((game.rover.socket, game.rover.spec.ride));
+        let open = !matches!(self.tab, Tab::Setup(..));
+        self.turn_to(if open { Tab::Setup(game.rover.socket, game.rover.spec.ride) } else { Tab::Parts });
     }
 
     fn preview_setup(&mut self, socket: Socket, ride: Ride) {
-        if self.setup == Some((socket, ride)) { return; }
-        self.setup = Some((socket, ride));
+        if matches!(self.tab, Tab::Setup(s, r) if (s, r) == (socket, ride)) { return; }
+        self.tab = Tab::Setup(socket, ride);
         self.view.take();
         self.revision += 1;
     }
 
     pub fn cancel(&mut self) -> bool {
-        if self.moves.is_some() || self.setup.take().is_some() {
-            self.select_build(None);
-            return true;
-        }
-        if let Some(tray) = self.pack.take() {
-            self.select_build(tray.return_to());
-            return true;
-        }
-        if let Some(sel) = self.book {
-            self.select_build(sel.confirm.then_some(builds::Selection { confirm: false, ..sel }));
-            return true;
-        }
-        if !self.placing { return false }
-        self.select(self.row, 0, false);
+        let back = match &self.tab {
+            Tab::Parts if !self.placing => return false,
+            Tab::Pack(tray) => tray.return_to(),
+            Tab::Builds(sel) if sel.confirm => Tab::Builds(builds::Selection { confirm: false, ..*sel }),
+            _ => Tab::Parts,
+        };
+        self.turn_to(back);
         true
     }
 
     pub fn cycle(&mut self, game: &Game, step: isize) {
-        if self.moves.is_some() || self.setup.is_some() || self.pack.is_some() || self.book.is_some() { return self.navigate(game, 0, step as i32); }
+        if !matches!(self.tab, Tab::Parts) { return self.navigate(game, 0, step as i32); }
         let Some(group) = self.choices.get(self.row) else { return };
         let wrap = |i: usize, len: usize| (i as isize + step).rem_euclid(len as isize) as usize;
         if self.placing {
@@ -146,23 +149,25 @@ impl Workshop {
     }
 
     pub fn navigate(&mut self, game: &Game, dx: i32, dy: i32) {
-        if self.moves.is_some() { return self.step_move(dx + dy); }
-        if let Some((s, ride)) = self.setup {
-            let index = Socket::ALL.iter().position(|&v| v == s).unwrap() as i32;
-            let height = RIDES.iter().position(|&v| v == ride).unwrap() as i32;
-            return self.preview_setup(Socket::ALL[(index + dx).rem_euclid(3) as usize],
-                RIDES[(height - dy).clamp(0, 2) as usize]);
-        }
-        if let Some(pack) = &mut self.pack {
-            pack.navigate(game, dx, dy);
-            self.message.clear();
-            self.revision += 1;
-            return;
-        }
-        if let Some(sel) = self.book {
-            let index = (sel.index as i32 + dy).rem_euclid(game.builds.len() as i32) as usize;
-            let save = game.builds[index].is_none() || (dx != 0 && !sel.save);
-            return self.select_build(Some(builds::Selection { index, save, confirm: false }));
+        match &mut self.tab {
+            Tab::Parts => {}
+            Tab::Moves(_) => return self.step_move(dx + dy),
+            Tab::Setup(s, ride) => {
+                let index = Socket::ALL.iter().position(|v| v == s).unwrap() as i32;
+                let height = RIDES.iter().position(|v| v == ride).unwrap() as i32;
+                return self.preview_setup(Socket::ALL[(index + dx).rem_euclid(3) as usize],
+                    RIDES[(height - dy).clamp(0, 2) as usize]);
+            }
+            Tab::Pack(pack) => {
+                pack.navigate(game, dx, dy);
+                self.message.clear();
+                self.revision += 1;
+                return;
+            }
+            Tab::Builds(sel) => {
+                let to = sel.step(game, dx, dy);
+                return self.turn_to(Tab::Builds(to));
+            }
         }
         let Some(group) = self.choices.get(self.row) else { return };
         if !self.placing {
@@ -228,20 +233,20 @@ impl Workshop {
             self.toggle_builds(game);
             return false;
         }
-        if click && self.pack.is_none() && self.book.is_none() && self.setup.is_none() && (188..255).contains(&x) && (6..28).contains(&y) {
+        if click && matches!(self.tab, Tab::Parts | Tab::Moves(_)) && (188..255).contains(&x) && (6..28).contains(&y) {
             self.toggle_moves(game);
             return false;
         }
-        if self.moves.is_some() { return click && self.point_move(x,y); }
-        if click && !self.placing && self.book.is_none() && (114..181).contains(&x) && (6..28).contains(&y) {
+        if matches!(self.tab, Tab::Moves(_)) { return click && self.point_move(x,y); }
+        if click && !self.placing && !matches!(self.tab, Tab::Builds(_)) && (114..181).contains(&x) && (6..28).contains(&y) {
             self.toggle_pack(game);
             return false;
         }
-        if self.pack.is_none() && self.book.is_none() && !self.placing && click && (9..109).contains(&x) && (6..28).contains(&y) {
+        if matches!(self.tab, Tab::Parts | Tab::Setup(..)) && !self.placing && click && (9..109).contains(&x) && (6..28).contains(&y) {
             self.toggle_setup(game);
             return false;
         }
-        if self.setup.is_some() {
+        if matches!(self.tab, Tab::Setup(..)) {
             // Crossing another row with the pointer must not silently fit it.
             if (188..452).contains(&x) {
                 let col = ((x-188)/88) as usize;
@@ -254,26 +259,22 @@ impl Workshop {
             }
             return false;
         }
-        if let Some(pack) = &mut self.pack {
+        if let Tab::Pack(pack) = &mut self.tab {
             if !click { return false; }
             self.revision += 1;
             self.message.clear();
             return pack.click(game, x, y);
         }
-        if let Some(sel) = self.book {
-            if (188..452).contains(&x) && (34..194).contains(&y) {
-                let index = ((y-34)/40) as usize;
-                let save = x >= 398 || game.builds[index].is_none();
-                if (index, save) != (sel.index, sel.save) {
-                    self.select_build(Some(builds::Selection { index, save, confirm: false }));
-                }
-                if click && !save && (364..398).contains(&x) {
-                    self.toggle_pack(game);
-                    return false;
-                }
-                return click;
+        if let Tab::Builds(sel) = self.tab {
+            let Some(to) = sel.under(game, x, y) else { return false };
+            if (to.index, to.will) != (sel.index, sel.will) {
+                self.turn_to(Tab::Builds(to));
             }
-            return false;
+            if click && to.will == builds::Will::Fit && (364..398).contains(&x) {
+                self.toggle_pack(game);
+                return false;
+            }
+            return click;
         }
         if self.placing && (7..27).contains(&y) && (8..180).contains(&x) {
             let sets = set_count(&self.choices[self.row]);
@@ -329,9 +330,7 @@ impl Workshop {
     }
 
     fn refresh(&mut self, game: &Game, exchange: Exchange) {
-        self.setup = None;
-        self.book = None;
-        self.moves = None;
+        self.tab = Tab::Parts;
         self.history.push((exchange, self.row));
         self.view.take();
         self.choices = Self::choices(game);
@@ -342,7 +341,7 @@ impl Workshop {
     }
 
     pub fn store(&mut self, game: &mut Game) {
-        if self.moves.is_some() || self.pack.is_some() || self.setup.is_some() { return; }
+        if !matches!(self.tab, Tab::Parts | Tab::Builds(_)) { return; }
         self.revision += 1;
         if let Some((exchange, count)) = game.store_nearby() {
             self.refresh(game, exchange);
@@ -353,19 +352,22 @@ impl Workshop {
     }
 
     pub fn apply(&mut self, game: &mut Game) {
-        if self.moves.is_some() { return self.apply_move(game); }
-        if let Some((socket, ride)) = self.setup {
-            if socket == game.rover.socket && ride == game.rover.spec.ride {
-                self.cancel();
-            } else if let Ok(exchange) = game.workshop_build(&[], socket, ride) {
-                self.refresh(game, exchange);
-                self.message = format!("Chompy {}   Ride {}", socket_name(socket), ride_name(ride));
-                self.revision += 1;
+        match self.tab {
+            Tab::Parts => {}
+            Tab::Moves(_) => return self.apply_move(game),
+            Tab::Pack(_) => return self.pack_part(game),
+            Tab::Builds(sel) => return self.choose_build(game, sel),
+            Tab::Setup(socket, ride) => {
+                if socket == game.rover.socket && ride == game.rover.spec.ride {
+                    self.cancel();
+                } else if let Ok(exchange) = game.workshop_build(&[], socket, ride) {
+                    self.refresh(game, exchange);
+                    self.message = format!("Chompy {}   Ride {}", socket_name(socket), ride_name(ride));
+                    self.revision += 1;
+                }
+                return;
             }
-            return;
         }
-        if self.pack.is_some() { return self.pack_part(game); }
-        if let Some(sel) = self.book { return self.choose_build(game, sel); }
         let Some(group) = self.choices.get(self.row) else { return };
         if !self.placing {
             self.select(self.row, self.mount, true);
@@ -391,11 +393,8 @@ impl Workshop {
 
     pub fn undo(&mut self, game: &mut Game) {
         if let Some((exchange, row)) = self.history.pop() {
-            self.setup = None;
-            self.book = None;
-            self.moves = None;
             exchange.undo(game);
-            if self.pack.is_some() { self.pack = Some(packing::Tray::new(game)); }
+            self.tab = if matches!(self.tab, Tab::Pack(_)) { Tab::Pack(packing::Tray::new(game)) } else { Tab::Parts };
             self.view.take();
             self.choices = Self::choices(game);
             self.dragging = false;
@@ -409,30 +408,33 @@ impl Workshop {
 
     pub(crate) fn draw(&self, play: &Play) -> Sheet {
         let mut sheet = Sheet::new(W,H);
-        if self.pack.is_none() { sheet.fill(1..184,28..203,[0; 4]); }
+        if !matches!(self.tab, Tab::Pack(_)) { sheet.fill(1..184,28..203,[0; 4]); }
 
         let game = &play.game;
         let nearby = game.nearby_parts().count();
 
-        let tab = if self.book.is_some() { "Parts" } else { "Builds" };
+        let tab = if matches!(self.tab, Tab::Builds(_)) { "Parts" } else { "Builds" };
         chip(&mut sheet, play, 376..453, Act::Builds, tab);
-        if let Some(sel) = self.book { return self.draw_builds(play, sheet, sel); }
-        if let Some(pack) = &self.pack { return self.draw_pack(play, sheet, pack); }
-        if self.setup.is_none() {
-            let tab = if self.moves.is_some() { "Parts" } else { "Move" };
-            chip(&mut sheet, play, 188..255, Act::Trade, tab);
+        match &self.tab {
+            Tab::Builds(sel) => return self.draw_builds(play, sheet, *sel),
+            Tab::Pack(pack) => return self.draw_pack(play, sheet, pack),
+            Tab::Moves(m) => {
+                chip(&mut sheet, play, 188..255, Act::Trade, "Parts");
+                return self.draw_moves(play, sheet, m);
+            }
+            Tab::Parts => chip(&mut sheet, play, 188..255, Act::Trade, "Move"),
+            Tab::Setup(..) => {}
         }
-        if let Some(m) = &self.moves { return self.draw_moves(play,sheet,m); }
         if self.placing {
             if set_count(&self.choices[self.row]) == 0 {
                 sheet.write("WORKSHOP", 12, 10, 2, AMBER);
             }
         } else {
-            let tab = if self.setup.is_some() { "Parts" } else { "Setup" };
+            let tab = if matches!(self.tab, Tab::Setup(..)) { "Parts" } else { "Setup" };
             chip(&mut sheet, play, 9..109, Act::Socket, tab);
             chip(&mut sheet, play, PACK, Act::Pack, "Pack");
         }
-        if let Some((s, ride)) = self.setup {
+        if let Tab::Setup(s, ride) = self.tab {
             sheet.write("Chompy",188,32,2,AMBER);
             write(&mut sheet,"Left / right",358,37,DIM);
             sheet.write("Ride height",188,137,2,AMBER);

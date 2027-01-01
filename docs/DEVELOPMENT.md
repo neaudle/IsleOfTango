@@ -77,6 +77,9 @@ Wheels going backwards wind it and the pedal lets it go, through a clutch that s
 it went into wheelspin and it was slower than the stock motor. The key (`fittings::turned`) is the only gauge. Going backwards
 in the air or in water winds nothing, it always comes off slack, and nobody has anything to say about it.
 Check with `cargo test -p tango_core clockwork::`.
+A saved setup is one `rover::build::Build`, in the list `Game::builds`. Whatever else a setup should remember (key bindings, say) is a field there with
+`#[serde(default)]`. `nickname` is what its card calls it. The workshop shows one `Tab` at a time (`parts/hints/workshop.rs`), and each tab carries its own
+state. Check with `cargo test -p tango_core builds::` and `cargo test -p tango_game bench::`.
 All that is always there is one ladder frame with its hubs, the nose and Chompy. Each wheel (`Slot::Wheel`, by hub, `HUBS`), the motor and the bed is
 an item in a slot, `STOCK` is what a new rover has, and any of them may be missing: a bare hub stands on `HUB`, no motor has no pull and no bed no rails.
 Tyres differ from wheel to wheel, so ask `Rover::tread(i)` and `foot(i)` and not the spec for one tyre. A wheel put on a bare hub starts tucked up and
@@ -615,9 +618,8 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
 - What grows where comes from `World::habitat` in `world/cover.rs`: water
   running downhill, shelter from the west wind, height and slope. `island/growth.rs` sets out stones, trees and low
   plants from it, and `world/tint.rs` colors the ground.
-- `island/brambles.rs` plants the salmonberry bushes, which are only plants. Households used to go out for the
-  fruit once a day with a basket. It was 23% of the time anybody spent out of doors and a quarter of Cinema Tango, nearly all of it
-  the walk, and the basket was emptied at the door for nothing. Picking, baskets and spilt fruit were taken out.
+- `island/brambles.rs` plants the salmonberry bushes. `berries.rs` is the picking, the baskets and what becomes of the fruit.
+  Check with `cargo test -p tango_core berries::`.
 - `groves.rs` draws the trees and thickets and `tufts.rs` the low growth, each
   as a coarse shape seen from anywhere and fine leaf laid over it near the
   camera. See `grain.rs` for

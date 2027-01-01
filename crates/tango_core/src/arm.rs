@@ -35,10 +35,6 @@ impl Socket {
     // Omit centred sockets so older checkpoints still reproduce byte for byte.
     pub(crate) fn centred(&self) -> bool { *self == Self::Centre }
 
-    pub(crate) fn all_centred(builds: &[Self; 4]) -> bool {
-        builds.iter().all(Self::centred)
-    }
-
     pub fn x(self) -> f32 {
         match self { Self::Left => -0.14, Self::Centre => 0., Self::Right => 0.14 }
     }
