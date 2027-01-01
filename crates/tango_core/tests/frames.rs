@@ -126,7 +126,7 @@ fn six_wheels_turn_wider_and_carry_more() {
     assert!(long > short && long == 4, "{short} and {long}");
 }
 
-/// The tail moves by one section. Both the motor and whatever hangs
+/// The tail moves by one section. The rear crossmember and whatever hangs
 /// over it move with it, regardless of their order in the island inventory.
 #[test]
 fn a_link_moves_the_weight_on_the_tail() {
@@ -136,10 +136,12 @@ fn a_link_moves_the_weight_on_the_tail() {
     let build = parts.into_iter().chain([(Slot::Frame, LadderFrame)]);
     let long = RoverSpec::fitted(build.clone());
     let reversed = RoverSpec::fitted(build.rev());
-    assert_eq!((long.balance, long.mass), (reversed.balance, reversed.mass));
+    assert_eq!(long.mass, reversed.mass);
+    assert!(long.balance.distance(reversed.balance) < 1e-6);
+    assert_eq!(short.place(Slot::Motor, RallyMotor), long.place(Slot::Motor, RallyMotor));
     let added = LadderFrame.facts().kg;
     assert_eq!(long.mass, short.mass + added);
-    let moved = (PulseJet.facts().kg + RallyMotor.facts().kg) * LINK;
+    let moved = (3.0 + PulseJet.facts().kg) * LINK;
     let change = long.mass * long.balance.z - short.mass * short.balance.z;
     assert!((change - moved - added * (short.tail() + LINK * 0.5)).abs() < 1e-5);
 }

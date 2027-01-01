@@ -135,7 +135,7 @@ impl Plan {
         for x in [24, 27] {
             sheet.fill(x..x + 1, y - 1..y + 1, DARK);
         }
-        for (s, start, end) in [(Bed, y + 5, y + 11), (Frame, y + 18, bottom - 1), (Motor, bottom - 6, bottom - 2)] {
+        for (s, start, end) in [(Bed, y + 4, y + 7), (Frame, y + 18, bottom - 1), (Motor, y + 8, y + 13)] {
             if at(s).is_some() {
                 sheet.fill(21..31, start..end, ink(s));
                 for row in (start + 1..end).step_by(2) {

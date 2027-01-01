@@ -108,7 +108,7 @@ impl Slot {
             Slot::Twin(2) => "outer-left",
             Slot::Twin(_) => "outer-right",
             Slot::Bed => "bed",
-            Slot::Motor => "motor",
+            Slot::Motor => "powertrain",
             Slot::WingLeft => "left wing",
             Slot::WingRight => "right wing",
             Slot::HighLeft => "high-left",
@@ -239,15 +239,14 @@ impl RoverSpec {
                 (at - Vec3::Y * (self.ride.strut() - 0.04), Quat::from_rotation_z(-FRAC_PI_2 * at.x.signum()))
             }
             (Slot::Bed, _) => (Vec3::new(0.0, self.body_half.y + 0.015, RACK_FRONT * 0.5), Quat::IDENTITY),
-            (Slot::Motor, ItemKind::RallyMotor) => (self.motor_centre(kind), Quat::from_rotation_y(FRAC_PI_2)),
-            (Slot::Motor, _) => (self.motor_centre(kind), Quat::IDENTITY),
+            // Between the original axles, even with the ladder extension fitted.
+            (Slot::Motor, _) => (Vec3::new(0.0, -0.01, 0.0), Quat::IDENTITY),
             // The one that is there, or else where it would go.
             (Slot::Frame, _) => (Vec3::new(0.0, 0.03, end + LINK * if self.links > 0 { -0.5 } else { 0.5 }), Quat::IDENTITY),
             // The raised pipes sit behind the wing slides, canted down
             // towards the centre of mass so thrust doesn't bury the bow.
             (Slot::HighLeft | Slot::HighRight, _) =>
                 (Vec3::new(side * OUT, 0.205, end - 0.025), Quat::from_rotation_x(-0.32)),
-            // Over the motor, and the key of a wind-up one.
             (Slot::Tail, ItemKind::PulseJet) => (Vec3::new(0.0, 0.27, end + 0.38), Quat::from_rotation_x(-COCKED)),
             // On end, with its foot down and clear of the road. Along a flank it is clamped on
             // where the rest of the rover balances, or even a pair would stand it on its tail.

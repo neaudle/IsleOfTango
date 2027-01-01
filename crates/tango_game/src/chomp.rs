@@ -100,7 +100,10 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
     };
     if game.bed_passenger() { return None; }
     let loose = (0..game.items.len()).filter_map(|i| score(i).map(|s| (i, s)));
-    let bolted = game.could_strip().map(|(i, at)| (i, (at - eye).angle_between(forward))).filter(|(i, off)| *off < if own(game, *i) { PIECE } else { AIM });
+    // The bed covers the powertrain from the driving camera.
+    let bolted = game.could_strip()
+        .filter(|(i, _)| !game.rover.spec.has_bed() || game.items[*i].fitted != Some(Slot::Motor))
+        .map(|(i, at)| (i, (at - eye).angle_between(forward))).filter(|(i, off)| *off < if own(game, *i) { PIECE } else { AIM });
     let i = loose.chain(bolted).min_by(|a, b| a.1.total_cmp(&b.1))?.0;
     if game.items[i].fitted.is_some() {
         return Some((i, None));
@@ -930,14 +933,24 @@ mod tests {
             see(&mut play, turn, 0);
             assert_eq!(asks(&play), None, "asked for by looking about, {turn}");
         }
-        let mut found = std::collections::BTreeMap::<&str, Vec<(usize, usize)>>::new();
-        for (turn, tilt) in (0..48).flat_map(|turn| (0..10).map(move |tilt| (turn, tilt))) {
-            see(&mut play, turn, tilt);
-            if let Some(slot) = asks(&play) {
-                found.entry(slot.name()).or_default().push((turn, tilt));
+        let angles = |play: &mut Play| {
+            let mut found = std::collections::BTreeMap::<&str, Vec<(usize, usize)>>::new();
+            for (turn, tilt) in (0..48).flat_map(|turn| (0..10).map(move |tilt| (turn, tilt))) {
+                see(play, turn, tilt);
+                if let Some(slot) = asks(play) {
+                    found.entry(slot.name()).or_default().push((turn, tilt));
+                }
             }
-        }
+            found
+        };
+        let mut found = angles(&mut play);
+        assert!(!found.contains_key(Slot::Motor.name()));
         for slot in [Slot::Wheel(0), Slot::Wheel(1), Slot::Wheel(2), Slot::Wheel(3), Slot::Bed, Slot::Motor] {
+            if slot == Slot::Motor {
+                let bed = play.game.items.iter().position(|it| it.fitted == Some(Slot::Bed)).unwrap();
+                assert!(play.game.remove(bed));
+                found = angles(&mut play);
+            }
             let ways = found.get(slot.name()).cloned().unwrap_or_default();
             assert!(ways.len() >= 3, "the {} is hard to ask for: {ways:?}", slot.name());
             // Off it comes with a tap, and with another back on where it was.

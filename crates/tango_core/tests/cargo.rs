@@ -232,14 +232,15 @@ fn a_parcel_set_down_across_another_stays_where_it_was_put() {
 fn a_box_dropped_askew_on_another_lies_still() {
     // Dropped three centimetres, well off the middle and not quite square:
     // it knocks, settles and rests. It does not jitter its way off.
+    let height = ItemKind::StockMotor.build().0.y * 2.;
     for off in [-0.035, -0.03, 0.035] {
         let mut game = bench(Surface::Asphalt, 0.0, 0.0);
         run(&mut game, idle(), 1.0);
-        let at = cargo::rack_centre(&game.rover) + Vec3::new(0.0, 0.071, 0.0);
+        let at = cargo::rack_centre(&game.rover) + Vec3::new(0.0, height * 0.5 + 0.001, 0.0);
         let low = game.items.len();
         game.items.push(Item::at(ItemKind::StockMotor, at, Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)));
         run(&mut game, idle(), 1.0);
-        let at = game.items[low].pos + Vec3::new(0.0, 0.171, off);
+        let at = game.items[low].pos + Vec3::new(0.0, height + 0.031, off);
         game.items.push(Item::at(ItemKind::StockMotor, at, Quat::from_rotation_y(-1.67)));
         run(&mut game, idle(), 1.0);
         let mut fastest = 0.0f32;
@@ -248,7 +249,7 @@ fn a_box_dropped_askew_on_another_lies_still() {
             fastest = fastest.max(game.items[low + 1].vel.y.abs());
         }
         let apart = game.items[low + 1].pos - game.items[low].pos;
-        assert!((apart.y - 0.14).abs() < 0.01, "{off}: it lies {apart} from the one under it");
+        assert!((apart.y - height).abs() < 0.01, "{off}: it lies {apart} from the one under it");
         assert!(fastest < 0.05, "{off}: it still hops at {fastest} m/s");
     }
 }

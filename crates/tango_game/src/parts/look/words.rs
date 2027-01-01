@@ -163,7 +163,7 @@ fn rover(game: &Game) -> Card {
     let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
     let spec = &game.rover.spec;
     let bare = spec.wheels.iter().filter(|w| w.tyre.is_none()).count();
-    let gone: Vec<&str> = [(bare == 1, "a wheel"), (bare > 1, "some wheels"), (spec.pull == 0.0, "a motor"), (!spec.has_bed(), "a bed")]
+    let gone: Vec<&str> = [(bare == 1, "a wheel"), (bare > 1, "some wheels"), (spec.pull == 0.0, "a powertrain"), (!spec.has_bed(), "a bed")]
         .into_iter().filter(|(gone, _)| *gone).map(|(_, what)| what).collect();
     let mut now = if parts.is_empty() { "A bare frame.".into() } else { format!("Fitted with {}.", list(&parts)) };
     if !gone.is_empty() {
