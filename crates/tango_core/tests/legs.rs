@@ -133,3 +133,33 @@ fn a_fresh_press_in_the_air_turns_the_rover_and_the_other_pedal_catches_it() {
     assert!(caught.1.abs() < up.1 * 0.35 && caught.0 < up.0, "{caught:?} {up:?}");
     assert!(long.1 < up.1 * 0.6, "{long:?} {up:?}");
 }
+
+#[test]
+fn wind_again_on_the_way_up_and_release_on_the_way_down() {
+    let rebound = |throttle, release| {
+        let mut g = bolted(&PAIR, &[]);
+        drive(&mut g, throttle, false, 1.8);
+        drive(&mut g, throttle, true, 0.8);
+        let y = g.rover.pos.y;
+        let mut peak = 0.0_f32;
+        let mut cue = None;
+        for n in 0..110 {
+            g.tick(&Controls { throttle, legs: (10..release).contains(&n), ..Default::default() }, TICK);
+            let r = &g.rover;
+            if r.bounce_in_reach(&g.world) {
+                cue.get_or_insert(n);
+            }
+            if n > 70 {
+                peak = peak.max(r.pos.y - y);
+            }
+        }
+        assert!(g.rover.up().y > 0.95);
+        (peak, cue)
+    };
+    let early = rebound(1.0, 35);
+    assert!(early.0 < 0.2 && early.1.is_none(), "{early:?}");
+    for throttle in [0.0, 1.0] {
+        let (peak, cue) = rebound(throttle, 55);
+        assert!(peak > 1.5 && cue.is_some_and(|n| n <= 45), "{peak} {cue:?}");
+    }
+}

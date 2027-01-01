@@ -100,7 +100,10 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
     }
     let crab = || hint(format!("HOLD {}", key(Act::Jets)), "crab walk - steer and drive");
     let legs = r.spec.bolts().any(|(_, k)| k == ItemKind::SpringLeg);
-    let leap = || hint(format!("HOLD {}", key(Act::Legs)), "release to leap");
+    let leap = || {
+        let paired = r.spec.bolted[..2] == [Some(ItemKind::SpringLeg); 2] && r.spec.bolted[2] != Some(ItemKind::SpringLeg);
+        hint(format!("HOLD {}", key(Act::Legs)), if paired { "release to leap, again on BOUNCE" } else { "release to leap" })
+    };
     if game.at_workshop() {
         let mut actions = chompy();
         actions.insert(0, hint(key(Act::Hitch), "rover workshop"));
@@ -395,6 +398,28 @@ mod tests {
         assert!(matches!(Instrument::reading(&play), Instrument::Air(_)));
         play.menu.no_hints = true;
         assert!(!Instrument::visible(&play));
+    }
+
+    #[test]
+    fn spring_gauge_marks_the_release_window_before_touchdown() {
+        use flight::Instrument;
+        use tango_core::{game::Game, rover::Controls, world::{Surface, World}};
+        let mut game = Game::in_world(World::bench(Surface::Grass, 0., 0.).into(), Vec2::splat(1000.), 0.);
+        game.outfit(&[ItemKind::SpringLeg; 2]);
+        let mut play = Play::new(game, true);
+        let mut cue = 0;
+        for frame in 0..175 {
+            let legs = (60..110).contains(&frame) || frame >= 120;
+            play.game.tick(&Controls { legs, ..Default::default() }, 1./60.);
+            if !Instrument::visible(&play) { continue; }
+            let gauge = Instrument::reading(&play);
+            if matches!(gauge, Instrument::Spring { bounce: true, .. }) {
+                assert!(play.game.rover.vel.y < 0. && play.game.rover.grounded_wheels() == 0);
+                assert!(gauge.draw().dots.contains(&[18, 35, 39, 255]));
+                cue += 1;
+            }
+        }
+        assert!(cue >= 14, "{cue} frames to react");
     }
 
     #[test]

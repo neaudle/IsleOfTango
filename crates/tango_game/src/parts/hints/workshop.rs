@@ -546,7 +546,7 @@ impl Workshop {
             } else if preview.bolts().any(|(_, k)| k == ItemKind::PulseJet) {
                 format!("Hold {leg} and release to leap. Hold {lever} for thrust.")
             } else {
-                format!("Hold {leg} to wind both legs. Release at the edge!")
+                format!("Hold {leg}, release to leap. Wind again and release on BOUNCE!")
             };
             &instruction
         } else if remove {

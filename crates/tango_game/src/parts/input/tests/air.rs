@@ -224,3 +224,39 @@ fn spread_the_mantel_wings_and_bank_over_the_natter() {
     assert_eq!(play(&app).game.rover.spread, 0.);
 }
 
+
+#[test]
+fn spring_landings_at_the_mantel() {
+    use tango_core::island;
+    let mut app = ready_at_the_mantel();
+    let game = &mut app.world_mut().resource_mut::<Play>().game;
+    for tag in ["leg-a", "leg-b"] {
+        let i = island::tagged(&game.items, tag).unwrap();
+        assert!(game.fit(i).is_none());
+    }
+    frames(&mut app, 90);
+    let y = play(&app).game.rover.pos.y;
+    hold(&mut app, "E", 0.8);
+    frames(&mut app, 10);
+    for jump in 0..3 {
+        let mut pad = Raw::default();
+        pad.set(Btn::Rb, true);
+        app.world_mut().resource_mut::<Pad>().turn(Some(pad));
+        let mut peak = 0.0_f32;
+        for _ in 0..120 {
+            frames(&mut app, 1);
+            let g = &play(&app).game;
+            peak = peak.max(g.rover.pos.y - y);
+            if g.rover.bounce_in_reach(&g.world) { break; }
+        }
+        let g = &play(&app).game;
+        assert!(g.rover.bounce_in_reach(&g.world));
+        assert!(peak > 1.0 + jump as f32 * 0.15, "{jump}: {peak}");
+        // Give the driver a fifth of a second to see the cue.
+        frames(&mut app, 12);
+        app.world_mut().resource_mut::<Pad>().turn(Some(Raw::default()));
+        frames(&mut app, 17);
+        let r = &play(&app).game.rover;
+        assert!(r.vel.y > 2.0, "{jump}: {:?}", r.vel);
+    }
+}

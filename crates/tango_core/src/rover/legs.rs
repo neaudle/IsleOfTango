@@ -33,6 +33,10 @@ const DRAWS: f32 = 1.1;
 const WINDS: f32 = 0.65;
 /// What even a touch of the button has in it, next to all there is.
 const LEAST: f32 = 0.16;
+/// On the way down, hold the foot out this long for a landing, seconds.
+const CATCH: f32 = 0.31;
+/// Resistance of a planted leg under compression, N/m.
+const STIFFNESS: f32 = 9100.0;
 /// No foot takes longer than this over it, s.
 const LONGEST: f32 = 0.3;
 /// Half as wide as a sole is, m. Flat on the ground with all that on it, it will not be tipped by
@@ -54,6 +58,16 @@ pub struct Leg {
     /// What it let go with, 0..1, until it has done with it, and for how long it has been at it, s.
     shove: f32,
     since: f32,
+    #[serde(default)]
+    landing: Landing,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+enum Landing {
+    #[default]
+    Off,
+    Reaching,
+    Planted,
 }
 
 impl Leg {
@@ -86,10 +100,36 @@ impl Rover {
         !slack(&self.legs)
     }
 
-    /// Where a foot is that is this far out, and how far into whatever is there.
-    fn treads(&self, world: &World, slot: Slot, out: f32) -> (Vec3, f32) {
+    fn descending(&self) -> bool {
+        self.vel.y < -0.5 && self.grounded_wheels() == 0
+    }
+
+    /// Advice only. Project the feet along a short ballistic arc. Steering,
+    /// roll and thrust after release can still put them somewhere else.
+    pub fn bounce_in_reach(&self, world: &World) -> bool {
+        if !self.descending() || self.up().y <= STANDS {
+            return false;
+        }
+        BOLTS.into_iter().any(|slot| {
+            if self.leg(slot).tight == 0.0 {
+                return false;
+            }
+            let sole = self.sole(slot, STROKE);
+            (1..=8).any(|i| {
+                let t = CATCH * i as f32 / 8.0;
+                let at = sole + self.vel * t - Vec3::Y * (0.5 * super::GRAVITY * t * t);
+                Self::depth(world, at) >= 0.0
+            })
+        })
+    }
+
+    /// Where a foot is that is this far out.
+    fn sole(&self, slot: Slot, out: f32) -> Vec3 {
         let (at, _) = self.spec.place(slot, ItemKind::SpringLeg);
-        let sole = self.pos + self.rot * (at - Vec3::Y * (SOLE + out));
+        self.pos + self.rot * (at - Vec3::Y * (SOLE + out))
+    }
+
+    fn depth(world: &World, sole: Vec3) -> f32 {
         let mut deep = world.ground(sole.x, sole.z).hard - sole.y;
         for ob in world.solids_near(sole.x, sole.z) {
             if ob.look == Look::Rock {
@@ -106,7 +146,7 @@ impl Rover {
                 deep = deep.max(into);
             }
         }
-        (sole, deep)
+        deep
     }
 
     pub(super) fn spring(&mut self, world: &World, input: &Controls, dt: f32) {
@@ -119,17 +159,35 @@ impl Rover {
             if leg.kicking() {
                 leg.since += dt;
                 leg.out = (leg.out + SHOOTS * dt).min(STROKE);
-                let (sole, deep) = self.treads(world, slot, leg.out);
+                let sole = self.sole(slot, leg.out);
+                let deep = Self::depth(world, sole);
                 if deep > 0.0 && self.up().y > STANDS {
                     // It can come no further out than there is room for.
                     leg.out = (leg.out - deep / self.up().y).max(0.0);
                     let rate = self.point_vel(sole).dot(self.up());
-                    let push = leg.shove * SHOVES * (1.0 - SPENT * leg.out / STROKE) * (1.0 - rate / SHOOTS).clamp(0.0, 1.0);
+                    if leg.landing == Landing::Reaching {
+                        leg.landing = Landing::Planted;
+                        leg.since = 0.0;
+                    }
+                    let drive = leg.shove * SHOVES * (1.0 - SPENT * leg.out / STROKE) * (1.0 - rate / SHOOTS).clamp(0.0, 1.0);
+                    // A falling chassis squashes the spring before the ratchet
+                    // adds its work on the way back out. Lose some to damping.
+                    let push = if leg.landing == Landing::Planted {
+                        let elastic = STIFFNESS * (STROKE - leg.out);
+                        if rate < 0.0 { elastic } else { elastic * 0.72 + drive }
+                    } else {
+                        drive
+                    };
                     self.shove(sole, self.up() * push);
                     let steadies = self.ang * self.spec.inertia().min_element() * STEADIES;
                     self.twist -= steadies.clamp_length_max(push * BROAD);
                 }
-                if leg.out >= STROKE || leg.since > LONGEST {
+                let spent = match leg.landing {
+                    Landing::Reaching => leg.since >= CATCH,
+                    _ => leg.out >= STROKE || leg.since > LONGEST,
+                };
+                if spent {
+                    leg.landing = Landing::Off;
                     (leg.shove, leg.since) = (0.0, 0.0);
                 }
             } else if leg.out > 0.0 {
@@ -137,6 +195,9 @@ impl Rover {
             } else if input.legs {
                 leg.tight = (leg.tight + dt / WINDS).min(1.0);
             } else if leg.tight > 0.0 {
+                if self.descending() {
+                    leg.landing = Landing::Reaching;
+                }
                 leg.shove = LEAST + (1.0 - LEAST) * leg.tight;
                 leg.tight = 0.0;
             }

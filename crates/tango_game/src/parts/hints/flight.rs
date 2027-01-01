@@ -27,7 +27,7 @@ struct JetGauge {
 
 #[derive(PartialEq)]
 pub(super) enum Instrument {
-    Spring { charge: usize, speed: i32 },
+    Spring { charge: usize, speed: i32, bounce: bool },
     Air(Flight),
 }
 
@@ -40,7 +40,11 @@ impl Instrument {
         let game = &play.game;
         let r = &game.rover;
         if r.coiled() > 0. {
-            return Self::Spring { charge: (r.coiled() * 24.) as usize, speed: r.speed().abs().round() as i32 };
+            return Self::Spring {
+                charge: (r.coiled() * 24.) as usize,
+                speed: r.speed().abs().round() as i32,
+                bounce: r.bounce_in_reach(&game.world),
+            };
         }
         let air = airflow(&game.world, r.pos, game.sky.wind);
         let angle = air.x.atan2(-air.z) - r.heading();
@@ -60,10 +64,15 @@ impl Instrument {
     pub(super) fn draw(&self) -> Sheet {
         match self {
             Self::Air(f) => f.draw(),
-            Self::Spring { charge, speed } => {
+            Self::Spring { charge, speed, bounce } => {
                 let mut s = Sheet::new(193, TALL);
                 let ink = if *charge == 24 { [120, 239, 203, 255] } else { AMBER };
-                s.write("SPRING", 7, 7, 1, PAPER);
+                if *bounce {
+                    s.fill(4..45, 4..18, [120, 239, 203, 255]);
+                    s.write("BOUNCE", 7, 7, 1, [18, 35, 39, 255]);
+                } else {
+                    s.write("SPRING", 7, 7, 1, PAPER);
+                }
                 for i in 0..24 {
                     let x = 49 + i * 3;
                     if i < *charge {

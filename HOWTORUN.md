@@ -344,7 +344,14 @@ The instruments appear with the wings out and Hints on.
 Two spring legs lie in the grass behind the Fling, and a third by the near end of the broken bridge at the Gut. Hold E (RB) and
 they squash, with a red rod rising out of the cap as they tighten. Let go and they kick. One on each side makes the rover leap, and at speed it
 leaps a long way: let go just before the edge. A tap is a hop. One leg by itself rolls you over, one on the tail throws the tail over the nose,
-and all three squashed tight turn a whole front flip. They do nothing in the air.
+and all three squashed tight turn a whole front flip. The feet need something solid to push against.
+
+To **bounce**, start with a pair on level grass. Wind them tight, release to jump,
+then hold E (RB) again on the way up. When the spring gauge flashes **BOUNCE**,
+let go. The feet reach down for about a third of a second. Catch the ground
+before the tyres do and the landing winds the springs even tighter. Try
+stringing three jumps together, then take a running start. Watch where
+you’re coming down. If one foot finds a bank first it can tip you sideways.
 
 The spring gauge fills as you wind and turns green at full compression.
 Shift (left stick click) also winds the legs when no jets, wings or crab
