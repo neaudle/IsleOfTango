@@ -8,7 +8,7 @@
 //! house it came from, and there is a hole where it was until there is a board
 //! in it again.
 //!
-//! It stays there until a rover brings one. Whoever lives there puts that up, by daylight
+//! Whoever lives there puts a fallen board back or accepts a replacement, by daylight
 //! and in the dry, and is not fussy: it can be the one that came off or any other. A
 //! wall wears what it was mended with.
 //!
@@ -391,8 +391,8 @@ impl Game {
         Some(item)
     }
 
-    /// What the last gale had off, round about where the rover starts, each lying where
-    /// it fell.
+    /// One board blew clear across the village into the depot yard. The others
+    /// landed close enough for the neighbours to put back themselves.
     pub(crate) fn after_the_gale(&mut self) {
         let start = crate::island::START;
         let bays = self.siding.bays.clone();
@@ -401,6 +401,14 @@ impl Game {
         let faces = |k: &usize| bays[*k].out.xz().dot(start - bays[*k].put.at.xz()) > 0.0;
         let mut near: Vec<usize> = (0..bays.len()).filter(|k| far(k) < 260.0 && faces(k)).collect();
         near.sort_by(|a, b| far(a).total_cmp(&far(b)));
+        // A house across the road from the yard, within calling distance.
+        let across = near.iter().position(|k| far(k) >= 32.0 && self.people.iter().any(|p| {
+            p.house == Some(bays[*k].house) && !p.young && p.door.distance(start) < 45.0
+        }));
+        if let Some(index) = across {
+            let first = near.remove(index);
+            near.insert(0, first);
+        }
         let mut done: Vec<usize> = Vec::new();
         for k in near {
             let bay = &bays[k];
@@ -412,7 +420,11 @@ impl Game {
             }
             let Some(item) = self.board_off(k, Vec3::ZERO) else { return };
             done.push(bay.house);
-            let from = bay.put.at.xz() + bay.out.xz() * 0.6;
+            let from = if done.len() == 1 {
+                start + Vec2::new(5.0, -2.0)
+            } else {
+                bay.put.at.xz() + bay.out.xz() * 0.6
+            };
             let blown = bay.out.xz() * 1.3;
             // Somewhere round there that a board can lie.
             let lies = |p: &Vec2| clear_of_things(&self.world, *p, 0.6) && self.world.height(p.x, p.y) > 1.0 && self.world.slope_at(p.x, p.y) < 0.3;
@@ -447,17 +459,30 @@ impl Game {
         if self.asking.sent_for(hole) { ASKED } else { HANDED }
     }
 
-    /// Holes that no board has been brought for, by house.
+    /// Pick up fallen siding in the yard without waiting for a delivery. Further
+    /// afield, or on a rack, only take what a driver has brought for this wall.
+    fn wall_board(&self, at: Vec3, errands: &Errands, take_from_rack: bool) -> Option<usize> {
+        let far = self.handed(at);
+        let off = |i: usize| self.items[i].pos.distance(at);
+        let fits = |&i: &usize| {
+            let it = &self.items[i];
+            if it.kind != ItemKind::Plank || it.carried || off(i) >= far || errands.spoken(i) {
+                return false;
+            }
+            if self.aboard(i) {
+                return take_from_rack && self.brought(i);
+            }
+            self.brought(i) || off(i) < HANDED && self.siding.coat(i).is_some()
+        };
+        (0..self.items.len()).filter(fits).min_by(|&a, &b| off(a).total_cmp(&off(b)))
+    }
+
+    /// Holes that still need a delivery, by house.
     pub(crate) fn wants_boards(&self) -> Vec<(usize, Vec3)> {
         let bays = &self.siding.bays;
-        let near = |at: Vec3| {
-            let far = self.handed(at);
-            self.items.iter().enumerate().any(|(i, it)| {
-                it.kind == ItemKind::Plank && !it.carried && it.pos.distance(at) < far && self.brought(i) && !self.aboard(i) && !self.siding.errands.spoken(i)
-            })
-        };
-        let open = self.siding.open().filter(|g| !self.siding.errands.all.iter().any(|e| e.to == bays[g.bay].put));
-        open.filter(|g| !near(g.at)).map(|g| (bays[g.bay].house, g.at)).collect()
+        let errands = &self.siding.errands;
+        let open = self.siding.open().filter(|g| !errands.all.iter().any(|e| e.to == bays[g.bay].put));
+        open.filter(|g| self.wall_board(g.at, errands, false).is_none()).map(|g| (bays[g.bay].house, g.at)).collect()
     }
 
     /// Whether what lies here is by some other hole, in a wall or a boat, than the one at `but`.
@@ -499,7 +524,11 @@ impl Game {
             self.siding.wronged.retain(|&w| w != i);
             let by = self.siding.errands.all.iter().find(|e| e.item == i).map_or(Hand::Nobody, |e| Hand::Person(e.who));
             self.siding.errands.all.retain(|e| e.item != i);
-            self.at_house(bays[gap.bay].house, by, Event::Mended);
+            let house = bays[gap.bay].house;
+            self.record_house(house, by, Event::Mended);
+            if self.items[i].brought {
+                self.owe_a_word(house, by, Event::Mended);
+            }
         }
     }
 
@@ -513,13 +542,10 @@ impl Game {
                 if errands.all.iter().any(|e| e.to == bay.put) || self.sky_at(bay.put.stand).rain > DRY {
                     continue;
                 }
-                let far = self.handed(bay.put.at);
-                let off = |i: &usize| self.items[*i].pos.distance(bay.put.at);
-                let lies = |i: &usize| {
-                    let it = &self.items[*i];
-                    it.kind == ItemKind::Plank && !it.carried && it.vel.length() < 0.35 && off(i) < far && self.brought(*i) && (still || !self.aboard(*i)) && !errands.spoken(*i)
-                };
-                let Some(item) = (0..self.items.len()).filter(lies).min_by(|a, b| off(a).total_cmp(&off(b))) else { continue };
+                let Some(item) = self.wall_board(bay.put.at, &errands, still) else { continue };
+                if self.items[item].vel.length() >= 0.35 {
+                    continue;
+                }
                 if let Some(who) = self.spare_hands(&errands, bay.house, |p| p.at().distance(bay.put.stand) < 60.0) {
                     errands.all.push(Errand::new(who, item, bay.put));
                 }

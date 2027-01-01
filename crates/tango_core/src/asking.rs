@@ -338,8 +338,15 @@ impl Game {
             return;
         }
         let passing = if self.talk.stranger() { WELCOME } else { PASSING };
+        // If a neighbour already asked for siding, let that delivery play out.
+        // A board on the returning rover is no reason to call it over again.
+        let wall = |at: Vec3| self.siding.open().any(|g| self.siding.bays[g.bay].put.at.distance(at) < 0.1);
+        let waiting = |at: Vec3| self.asking.asked.iter().any(|a| a.goes.distance(at) < 2.0 * PASSING && wall(a.goes));
         let mut best: Option<(f32, usize, Lack, bool)> = None;
         for lack in self.lacks() {
+            if lack.what == ItemKind::Plank && wall(lack.goes) && waiting(lack.goes) {
+                continue;
+            }
             let brought = self.has_one(&lack);
             // Turning up with one is worth a word whatever has been said.
             if self.asking.asked.iter().any(|a| a.goes.distance(lack.goes) < 0.1 && (a.brought || !brought)) {
@@ -418,7 +425,10 @@ impl Game {
             return told.last().map(|s| s.at);
         }
         // Not what is lying there for somebody else's wall or boat.
-        let spare = told.filter(|s| lack.what != ItemKind::Plank || !self.bespoke(s.at, lack.goes));
+        let spare = told.filter(|s| lack.what != ItemKind::Plank || (
+            !self.bespoke(s.at, lack.goes) && !self.siding.errands.spoken(s.item)
+                && !self.siding.has(s.item) && !self.boats.has(s.item) && !self.in_a_work(s.item)
+        ));
         spare.min_by(|a, b| a.at.distance(lack.goes).total_cmp(&b.at.distance(lack.goes))).map(|s| s.at)
     }
 

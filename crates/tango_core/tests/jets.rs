@@ -164,6 +164,8 @@ fn bowled_over(between: f32) {
 #[test]
 fn whoever_is_used_to_the_rover_looks_round_when_they_light() {
     let mut game = new_game();
+    // Maro needs to be idle, without fallen siding to fetch.
+    game.siding.gaps.clear();
     put_on(&mut game, &PAIR);
     game.place_rover(Vec2::new(2596.0, 2372.0), 0.0);
     let who = island::MARO;

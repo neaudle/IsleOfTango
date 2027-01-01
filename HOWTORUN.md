@@ -230,7 +230,9 @@ away it goes, with you watching. Any press or pedal brings you back to the rover
 Drive on to the platform yourself, up to the chock, and there is a red bar there for him too.
 
 Drive into a wooden house hard enough and a board comes off it. Whoever lives there nails one back up when it is
-light and dry. Put any board down near the hole, or park right by it with one on the rack, and they will use yours.
+light and dry. They'll pick up fallen siding in their yard themselves. If it blew away, bring the painted
+board back or use a spare from the depot. Leave it by the hole or park there with it on the rack.
+A mismatched patch keeps its colour.
 
 When a red lantern goes up the white mast by the depot, a gale is a few hours off. It is on the almanac too (T), so you
 can wait it out. It shoves the rover about, less behind a house or a bank, and everybody goes in. When it is over,

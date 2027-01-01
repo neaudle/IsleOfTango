@@ -85,7 +85,7 @@ impl Game {
         let depot = Some(ground(island::START)).filter(ashore);
         let goes = match it.kind {
             ItemKind::Plank => {
-                let walls = self.siding.open().map(|g| self.siding.bays[g.bay].put.at);
+                let walls = self.wants_boards().into_iter().map(|(_, at)| at);
                 let boats = self.boats.all.iter().filter(|b| b.boards.iter().any(Option::is_none)).map(|b| b.pos);
                 let near = walls.chain(boats).filter(local).min_by(|a, b| a.distance(p.pos).total_cmp(&b.distance(p.pos)));
                 // Everybody has heard about the bridge, but a neighbour's wall comes first.

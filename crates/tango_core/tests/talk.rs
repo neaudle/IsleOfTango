@@ -27,7 +27,15 @@ fn a_new_driver_is_told_what_somebody_needs_without_looking_for_it() {
             said.push(s.text.clone());
         }
     }
-    assert!(!game.talk.notes.is_empty(), "nobody asked for anything");
+    // Two households have picked up their own siding. Only one needs
+    // a haul, and the board they point to must still be there.
+    assert_eq!(game.siding.open().count(), 1);
+    assert_eq!(game.talk.notes.len(), 1, "{:?}", game.notebook());
+    let note = &game.talk.notes[0];
+    assert!(game.notebook()[0].1.contains("depot yard"), "{:?}", game.notebook());
+    let About::Want { goes, .. } = note.about else { panic!("unearned lead") };
+    assert!(game.items.iter().filter(|it| it.kind == tango_core::cargo::ItemKind::Plank && !it.carried)
+        .all(|it| it.pos.distance(goes) > 25.0));
     assert!(said.len() >= 4, "{said:?}");
 }
 

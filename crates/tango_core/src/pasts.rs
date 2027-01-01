@@ -230,9 +230,14 @@ impl Game {
 
     /// Something has happened at this house.
     pub fn at_house(&mut self, house: usize, by: Hand, event: Event) {
+        self.record_house(house, by, event);
+        self.owe_a_word(house, by, event);
+    }
+
+    /// Keep the history even when the rover had no part in the work.
+    pub(crate) fn record_house(&mut self, house: usize, by: Hand, event: Event) {
         let past = Past { by, event, at: self.world.obstacles[house].centre.xz(), when: self.clock };
         note(self.pasts.houses.entry(house).or_default(), past);
-        self.owe_a_word(house, by, event);
     }
 
     /// This has been brought in at a house.

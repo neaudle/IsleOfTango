@@ -331,7 +331,7 @@ impl Game {
         match beat {
             Beat::Shape(_) => match plea.what {
                 ItemKind::Plank if boat => format!("Three summers I've meant to get this boat back in the water. She wants {} more {}.", count(n), if n == 1 { "board" } else { "boards" }),
-                ItemKind::Plank => "The gale had a board off my wall. Could you bring me another?".into(),
+                ItemKind::Plank => "I can feel the wind round my ankles in the kitchen. Could you fetch a board?".into(),
                 ItemKind::Timber => format!("I'm making a long table, for anybody who's hungry. I need {} more {}.", count(n), if n == 1 { "timber" } else { "timbers" }),
                 ItemKind::Engine => "She rows beautifully. I don't. Could you bring me her engine?".into(),
                 ItemKind::Ball => "Our ball's gone! Can you get it back?".into(),
@@ -343,7 +343,14 @@ impl Game {
             },
             Beat::Goes => match plea.what {
                 ItemKind::Plank if boat => "Any old boards will do. Leave them by the hull and I'll nail them on.".into(),
-                ItemKind::Plank => "It goes just there. Any colour. Set it down by the wall and I'll nail it up.".into(),
+                ItemKind::Plank => {
+                    let way = plea.goes.xz() - self.rover.pos.xz();
+                    if way.length() > 12.0 {
+                        format!("My house is {} of here. Leave it by the wall and I'll nail it up.", bearing(way))
+                    } else {
+                        "Just there. Any colour. Leave it by the wall and I'll nail it up.".into()
+                    }
+                }
                 ItemKind::Timber => "Just there, where you can see the bay. Set them down beside it.".into(),
                 ItemKind::Engine => "Set it down by the boat and I'll hang it on.".into(),
                 _ => "We play just there, on the green.".into(),
@@ -500,13 +507,17 @@ impl Game {
         let Some((k, who)) = self.talk.owed.iter().enumerate().find_map(|(k, o)| Some((k, ready(o)?))) else { return false };
         let Owed { house, event, .. } = self.talk.owed.remove(k);
         let left = match event {
+            Event::Mended => self.siding.state(&self.world, house).0,
             Event::Planked => self.boats.all.iter().filter(|b| b.house == Some(house)).map(|b| b.boards.iter().filter(|p| p.is_none()).count()).sum(),
             Event::Made => self.makings.all.iter().filter(|m| m.is_of(Some(house))).map(|m| m.pieces.iter().filter(|p| p.is_none()).count()).sum(),
             _ => 0usize,
         };
         let done = left == 0;
         let mut lines: Vec<String> = vec![match event {
-            Event::Mended => "There. No more draught in the kitchen. Thank you!".into(),
+            Event::Mended if !done => "That's one hole plugged. Thanks for the board!".into(),
+            Event::Mended if self.siding.state(&self.world, house).1 > 0 =>
+                "I rather like that little patch. I'll leave it that colour. Thank you!".into(),
+            Event::Mended => "Look at that. Even the paint matches! My ankles thank you.".into(),
             Event::Planked if done => "That's her whole again! A coat of paint, a dry day, and she's going in the water.".into(),
             Event::Made if done => "That's the last of it. Come by at supper time and see who's sitting here!".into(),
             Event::Planked | Event::Made => format!("That's another one on. {} to go, if you come across any.", capital(&count(left))),
