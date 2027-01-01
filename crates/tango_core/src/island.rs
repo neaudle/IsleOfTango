@@ -25,9 +25,11 @@
 //! Over the sound to the south is the other island (`sound`), and the few houses on it (`moor`).
 //! Part of the cliffs on the ocean side of that has come down (`tumble`).
 //! A wall of rock goes right across its moors, with small lakes on either side (`stitch`).
+//! Above the Slap a track doubles back to a notch overlooking the sound (`comb`).
 
 mod brambles;
 mod bridle;
+mod comb;
 pub mod fling;
 mod gannet;
 mod growth;
@@ -199,6 +201,7 @@ pub fn layout() -> Layout {
     sound::connect(&mut layout);
     gannet::connect(&mut layout);
     stitch::connect(&mut layout);
+    comb::connect(&mut layout);
     tumble::connect(&mut layout);
     teacups::connect(&mut layout);
     sleeve::connect(&mut layout);
@@ -592,7 +595,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
     .chain(stitch::SEATS)
-    .chain([west::SEAT])
+    .chain([west::SEAT, comb::SEAT])
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -733,6 +736,7 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2952.0, 3612.0, &[sound::BRINK, sound::SLAP, sound::GANNET_END]),
         (2656.0, 3794.0, &[sound::CROOK, sound::LANDING, sound::SLAP]),
         (2866.0, 4692.0, &[sound::CROOK, sound::BRINK, sound::LANDING]),
+        (2606.0, 4566.0, &[comb::COMB, sound::BRINK, sound::LANDING]),
         (2556.0, 3812.0, &[sound::BRINK, sound::SLAP, sound::LANDING]),
         (2236.0, 3890.0, &[sound::SLAP, sound::OCEAN_SIDE, sound::GANNET_END, sound::LANDING]),
         (1648.0, 4220.0, &[gannet::ROOST, sound::LANDING]),
