@@ -106,8 +106,8 @@ fn every_place_with_a_road_can_be_reached_from_the_depot_or_the_landing() {
     for place in &world.places {
         // The otters lie up where no road goes, and none goes over snow,
         // the steep turf on Whaleback, the Thumb, the Cowlick, the Buckle, the Banister or the Gangway, a hole in a bridge, the sea or the Pales,
-        // up the bed of the burn at Needle's Eye or along the wall to the Thimble.
-        if [island::stitch::EYE, island::stitch::THIMBLE, island::mantel::BANISTER, island::tumble::GANGWAY, tango_core::otters::COVE, island::LID, island::WHALEBACK, island::THUMB, island::latch::COWLICK, island::pocket::BUCKLE, island::nab::NAB, island::nab::BUTTON, island::sound::PALES].contains(&place.name) {
+        // up the bed of the burn at Needle's Eye along the wall to the Thimble or beyond Bill Saddle.
+        if ["The Bill", island::stitch::EYE, island::stitch::THIMBLE, island::mantel::BANISTER, island::tumble::GANGWAY, tango_core::otters::COVE, island::LID, island::WHALEBACK, island::THUMB, island::latch::COWLICK, island::pocket::BUCKLE, island::nab::NAB, island::nab::BUTTON, island::sound::PALES].contains(&place.name) {
             continue;
         }
         // Each island has roads of its own.
@@ -175,4 +175,41 @@ fn bridle_lake_has_a_short_way_back_to_the_back_road() {
     assert!(arrives(&way, &[ItemKind::BushWheel]), "lost the climb between the crags");
     way.reverse();
     assert!(arrives(&way, &[]), "lost the descent on road tyres");
+}
+
+#[test]
+fn the_wick_links_the_brow_to_hook_road() {
+    use crate::lee::arrives;
+    use tango_core::cargo::ItemKind;
+
+    let world = world();
+    let track = world.roads.iter().find(|r| r.name == "Wick Track").unwrap();
+    let trail: Vec<_> = track.pts.iter().map(|p| p.xz().into()).collect();
+    assert!(arrives(&trail, &[]), "starter rover lost the ridge track");
+
+    let mut spur = [(1882.0, 2926.0), (1918.0, 2914.0), (1948.0, 2892.0), (1984.0, 2886.0), (2004.0, 2860.0)];
+    assert!(arrives(&spur, &[ItemKind::BushWheel]), "lost the climb off Hook Road");
+    spur.reverse();
+    assert!(arrives(&spur, &[]), "lost the descent to the coast");
+}
+
+#[test]
+fn the_lamp_is_in_view_from_the_wick_bench() {
+    use tango_core::world::Look;
+
+    let world = world();
+    let wick = &world.places[world.place_named("The Wick").unwrap()];
+    let seat = world.obstacles.iter().find(|o| o.look == Look::Bench && o.centre.xz().distance(wick.pos) < wick.radius).unwrap();
+    let tower = world.obstacles.iter().find(|o| o.look == Look::Lighthouse).unwrap();
+    let eye = seat.centre + Vec3::Y;
+    let light = tower.centre + Vec3::Y * (tower.half.y + 1.0);
+    assert!(tango_core::cinema::sees(&world, eye, light));
+}
+
+#[test]
+fn the_bill_is_reachable_across_the_turf_beyond_the_saddle() {
+    let world = world();
+    let at = |name| world.places[world.place_named(name).unwrap()].pos.into();
+    let rim = [at("Bill Saddle"), (3384.0, 3840.0), (3504.0, 3824.0), (3552.0, 3752.0), (3528.0, 3680.0), at("The Bill")];
+    assert!(crate::lee::arrives(&rim, &[]));
 }

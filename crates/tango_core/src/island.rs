@@ -207,6 +207,7 @@ pub fn layout() -> Layout {
     sleeve::connect(&mut layout);
     mantel::connect(&mut layout);
     bridle::connect(&mut layout);
+    west::wick(&mut layout);
     layout
 }
 
@@ -594,6 +595,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
     .chain(stitch::SEATS)
+    .chain([west::SEAT])
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -723,6 +725,7 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (1436.0, 1143.0, &[lee::CLINKER, lee::CLINKER_COVE, lee::LONG_BIGHT]),
         (2951.0, 901.0, &[lee::SLIP, KETTLE_LAKE]),
         (2102.0, 2636.0, &[west::BROW, spill::SPILL_POOL, "Saltgrass Depot"]),
+        (1892.0, 2672.0, &[west::WICK, west::BROW, spill::SPILL_POOL]),
         (1408.0, 2821.0, &[west::HOOK, lamp::LAMP, west::BROW]),
         // Both ends of the way over the western mountain, and the water in the middle.
         (1621.0, 2656.0, &[latch::SAUCER, latch::LATCH, west::BROW, spill::SPILL_POOL]),
