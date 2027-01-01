@@ -206,3 +206,19 @@ fn whoever_is_on_a_bench_makes_room_for_somebody_else() {
     let third = (0..game.people.len()).find(|&i| i != first && i != second).unwrap();
     assert!(!game.go_and_sit(n, third));
 }
+
+#[test]
+fn a_party_coming_up_simmer_lane_can_fill_the_bath_without_queueing_at_the_spout() {
+    let mut game = at_hour(14.0);
+    let bath = game.sitting.find(Kind::Bath).unwrap();
+    let lane = Vec2::new(2748.0, 2312.5);
+    let party: Vec<_> = game.people.iter().enumerate().filter(|(_, p)| !p.young && p.house.is_some()).take(SEATS).map(|(i, _)| i).collect();
+    for (n, &who) in party.iter().enumerate() {
+        stand(&mut game, who, lane + Vec2::Y * n as f32);
+        assert!(game.go_and_sit(bath, who));
+    }
+    until(&mut game, 50.0, "all round the rim", |g| the(g, Kind::Bath).sat().count() == SEATS);
+    // Closing time sends everyone back out through the same crowded yard.
+    game.clock = (3.0 * 24.0 + 23.5) * 3600.0;
+    until(&mut game, 25.0, "clear of the yard", |g| party.iter().all(|&i| g.people[i].at().distance(BATH) > 8.0));
+}

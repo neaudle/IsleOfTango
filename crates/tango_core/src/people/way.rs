@@ -206,80 +206,91 @@ pub(super) fn over_rail(world: &World, from: Vec2, to: Vec2) -> bool {
     (0..strides as usize).any(|k| world.rail_between(at(k as f32), at(k as f32 + 1.0)))
 }
 
-/// Nothing to walk into and nothing to wade through, straight across.
-/// Either end may be close in against whatever somebody is working on.
-fn open(world: &World, from: Vec2, to: Vec2) -> bool {
-    let steps = from.distance(to).ceil() as usize;
-    !over_rail(world, from, to) && (0..=steps).all(|k| {
-        let p = from.lerp(to, k as f32 / steps.max(1) as f32);
-        let room = if p.distance(from).min(p.distance(to)) < 1.2 { 0.3 } else { 0.7 };
-        world.dry(p.x, p.y)
-            && !world.railing(p, room)
-            && !world.heaps.iter().any(|m| m.holds(p, 0.0))
-            && world.obstacles_near(p.x, p.y).filter(|ob| ob.look != crate::world::Look::Porch).all(|ob| {
-                let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();
-                q.x > ob.half.x + room || q.z > ob.half.z + room
-            })
-    })
+/// Suggested turns along the verge. The road network ends with the
+/// destination itself, which need not be on the road.
+fn verge(world: &World, from: Vec2, to: Vec2, girth: f32, route: &[Vec2]) -> Vec<Vec2> {
+    let mut out: Vec<Vec2> = Vec::new();
+    let n = route.len().saturating_sub(1);
+    for k in 0..n {
+        let along = (route[(k + 1).min(n - 1)] - route[k.saturating_sub(1)]).normalize_or_zero();
+        let p = route[k] + along.perp() * 1.5;
+        // The verge can run through a wall, even on a wide road.
+        // Only actual destinations get to override the search's clearance.
+        // Span blocked stretches in one search between walkable points.
+        if out.last().is_none_or(|last| last.distance(p) > 2.5) && fits(world, p, girth + ROOM) {
+            out.push(p);
+        }
+    }
+    // No doubling back to a road when the way there is already behind us.
+    while out.len() > 1 && out[1].distance(from) < out[0].distance(out[1]) {
+        out.remove(0);
+    }
+    // Nobody wades to save a few steps: leave the road, and join it,
+    // where the ground between is dry.
+    let wet = |a: Vec2, b: Vec2| {
+        let steps = a.distance(b).ceil() as usize;
+        (1..steps).any(|k| {
+            let p = a.lerp(b, k as f32 / steps as f32);
+            !world.dry(p.x, p.y)
+        })
+    };
+    while out.len() > 1 && wet(out[out.len() - 1], to) {
+        out.pop();
+    }
+    while out.len() > 1 && wet(from, out[0]) {
+        out.remove(0);
+    }
+    out
+}
+
+/// A straight walk or a local detour. A road point can be clear underfoot
+/// but unreachable, for instance on the inside of a fence.
+fn leg(world: &World, from: Vec2, to: Vec2, girth: f32, turns: &mut Vec<Vec2>) -> bool {
+    if clear(world, from, to, girth) {
+        turns.push(to);
+    } else if let Some(corners) = round(world, from, to, girth) {
+        turns.extend(corners);
+    } else {
+        return false;
+    }
+    true
 }
 
 /// A way on foot from one spot to another: straight there if it is close,
 /// otherwise along the right-hand verge of the roads.
 pub(super) fn path(world: &World, from: Vec2, to: Vec2, girth: f32) -> Vec<Vec2> {
-    let mut out: Vec<Vec2> = Vec::new();
-    let route = if from.distance(to) < 16.0 || world.roads.is_empty() { Vec::new() } else { world.route(from, to) };
-    // Nobody goes down to the road and back to cross a field.
-    let by_road: f32 = route.first().map_or(0.0, |first| from.distance(*first)) + route.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>();
-    let far_round = by_road > from.distance(to) * 1.2 + 5.0;
-    let across = far_round && open(world, from, to);
-    if let Some(corners) = (far_round && !across).then(|| round(world, from, to, girth)).flatten() {
-        return corners;
-    }
-    if !across {
-        let n = route.len().saturating_sub(1);
-        for k in 0..n {
-            let along = (route[(k + 1).min(n.saturating_sub(1))] - route[k.saturating_sub(1)]).normalize_or_zero();
-            let p = route[k] + Vec2::new(-along.y, along.x) * 1.5;
-            if out.last().is_none_or(|last| last.distance(p) > 2.5) {
-                out.push(p);
+    let mut turns = Vec::new();
+    let distance = from.distance(to);
+    let mut at = from;
+    if distance >= 16.0 && !world.roads.is_empty() {
+        let route = world.route(from, to);
+        // Nobody goes down to the road and back to cross a field.
+        let by_road = route.first().map_or(0.0, |first| from.distance(*first)) + route.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>();
+        if by_road > distance * 1.2 + 5.0 && leg(world, from, to, girth, &mut turns) {
+            return turns;
+        }
+        for p in verge(world, from, to, girth, &route) {
+            if leg(world, at, p, girth, &mut turns) {
+                at = p;
+            } else if at.distance(p) > FAR {
+                // Beyond local search range, head for the road across country.
+                turns.push(p);
+                at = p;
             }
         }
-        // No doubling back to a road when the way there is already behind us.
-        while out.len() > 1 && out[1].distance(from) < out[0].distance(out[1]) {
-            out.remove(0);
-        }
-        // Nobody wades to save a few steps: leave the road, and join it,
-        // where the ground between is dry.
-        let wet = |a: Vec2, b: Vec2| {
-            let steps = a.distance(b).ceil() as usize;
-            (1..steps).any(|k| {
-                let p = a.lerp(b, k as f32 / steps as f32);
-                !world.dry(p.x, p.y)
-            })
-        };
-        while out.len() > 1 && wet(out[out.len() - 1], to) {
-            out.pop();
-        }
-        while out.len() > 1 && wet(from, out[0]) {
-            out.remove(0);
+    }
+    if at.distance(to) > FAR {
+        // Leave the final stretch through the yard in local search range.
+        let back = (at - to).normalize();
+        if let Some(p) = (1..=3).map(|k| to + back * (MARGIN * k as f32)).find(|&p| fits(world, p, girth + ROOM)) {
+            turns.push(p);
+            at = p;
         }
     }
-    let last = out.last().copied().unwrap_or(from);
-    if last.distance(to) > FAR {
-        // Too far to look for a way round anything, so the end of it, where the
-        // steps and rails are, is a leg of its own.
-        out.push(to + (last - to).normalize() * MARGIN);
-    }
-    out.push(to);
-    // Off the road and through a yard, there may be things in the way.
-    let mut at = from;
-    let mut turns = Vec::new();
-    for p in out {
-        match (!clear(world, at, p, girth)).then(|| round(world, at, p, girth)).flatten() {
-            Some(corners) => turns.extend(corners),
-            None => turns.push(p),
-        }
-        at = p;
+    // Only the real destination is compulsory, even if they have to try
+    // again when nearer.
+    if !leg(world, at, to, girth, &mut turns) {
+        turns.push(to);
     }
     turns
 }
