@@ -49,6 +49,7 @@ impl Plan {
             HighRight => self.at(HighLeft),
             WingLeft => self.at(WingRight),
             WingRight => self.at(WingLeft),
+            Wheel(i) => self.at(Wheel(i ^ 1)),
             Left => self.at(Right),
             Right => self.at(Left),
             _ => None,
@@ -65,6 +66,9 @@ impl Plan {
             Float | GullWing if wings && both(Float) => "Add a tail jet to take off from water.",
             PulseJet | GullWing if wings && both(PulseJet) => "Twin jets! Drive with wings out to climb.",
             _ if matches!(self.mount, Twin(_)) => "Wider stance. Spreads heavy loads over sand, snow and mud.",
+            PaddleWheel if !both(Float) => "Fit side floats so the scoops clear the water.",
+            PaddleWheel if opposite != Some(PaddleWheel) => "One pulls in circles. Fit its mate on the other side.",
+            PaddleWheel => "On water, release the pedal and steer to spin in place!",
             BushWheel => "Sinks less in sand, mud and snow. Less grip on pavement.",
             RoadWheel => "Good grip on hard roads. Sinks deeper in soft ground.",
             SwivelWheel => {
@@ -81,7 +85,7 @@ impl Plan {
                 }
             }
             Float if self.mount == Tail => "Lifts the tail in water. Takes the trailer's place.",
-            Float if opposite == Some(Float) => "A float on each side keeps you level in water.",
+            Float if opposite == Some(Float) => "Stay level. Try the crossing to the Button from the Nab.",
             Float => "Lifts this side in water. Balance it with another float.",
             PulseJet | GullWing if wings && self.after(Tail) == Some(PulseJet) =>
                 "Wings out? Drive forward to fire, coast to glide.",
@@ -152,6 +156,11 @@ impl Plan {
                 if part == Some(ItemKind::BushWheel) {
                     for row in [top + 1, top + 6] {
                         sheet.fill(x - 2..x + 2, row..row + 1, DARK);
+                    }
+                }
+                if part == Some(ItemKind::PaddleWheel) {
+                    for row in [top + 1, top + 3, top + 5] {
+                        sheet.fill(x - 3..x + 3, row..row + 1, ink(s));
                     }
                 }
                 if part == Some(ItemKind::SwivelWheel) {

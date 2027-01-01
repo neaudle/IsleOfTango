@@ -430,3 +430,39 @@ fn crab_walk_paddles_across_the_bay() {
     println!("paddle {moved} {}", r.heading());
     assert!(r.grounded_wheels() == 0 && moved.x > 1.0 && moved.z < -1.0 && r.heading().abs() < 0.1);
 }
+
+#[test]
+fn paddle_drums_cross_and_turn() {
+    let afloat = |n: usize| {
+        let mut game = new_game();
+        for tag in ["float-a", "float-b", "paddle-a", "paddle-b"].into_iter().take(2 + n) {
+            game.fit(tagged(&game.items, tag).unwrap());
+        }
+        launch(&mut game, 0.);
+        wait(&mut game, 2.);
+        game
+    };
+    let mut game = afloat(2);
+    let start = game.rover.pos;
+    run(&mut game, Controls { steer: 1., ..Default::default() }, 1.);
+    let r = &game.rover;
+    let turned = r.heading();
+    assert!(turned > 1. && r.pos.distance(start) < 0.25);
+    assert!(r.wheels[2].spin > 0. && r.wheels[3].spin < 0.);
+    wait(&mut game, 1.);
+    let drift = game.rover.heading() - turned;
+    println!("Pivot {turned}, overrun {drift}");
+    assert!(drift.abs() < 0.6);
+    let drive = |game: &mut Game| {
+        let way = game.rover.forward();
+        run(game, Controls { throttle: 1., ..Default::default() }, 4.);
+        (game.rover.speed(), game.rover.forward().dot(way))
+    };
+    let (speed, straight) = drive(&mut game);
+    let (stock, _) = drive(&mut afloat(0));
+    let (_, single) = drive(&mut afloat(1));
+    println!("Pair {speed} against {stock}, heading agreement {straight} vs {single}");
+    assert!(speed > stock * 1.5 && straight > 0.98 && single < 0.9);
+    run(&mut game, Controls { throttle: -1., ..Default::default() }, 2.);
+    assert!(game.rover.speed() < -1.);
+}

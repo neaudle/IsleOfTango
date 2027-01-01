@@ -86,7 +86,7 @@ impl Workshop {
                     }
                     if let Some(k) = tyre {
                         let h = if k == ItemKind::BushWheel {4} else {2};
-                        sheet.fill(x+1..x+9, v+3-h..v+4+h, if k == ItemKind::SwivelWheel {AMBER} else {PAPER});
+                        sheet.fill(x+1..x+9, v+3-h..v+4+h, if k == ItemKind::PaddleWheel {cyan} else if k == ItemKind::SwivelWheel {AMBER} else {PAPER});
                     }
                 }
                 let v = y + match game.build_sockets[i] { Socket::Left => 10, Socket::Centre => 18, Socket::Right => 26 };

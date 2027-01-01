@@ -247,7 +247,7 @@ Click **Builds** or press F (right stick click) to keep up to four setups
 per island. Choose an empty row to save the parked rover. On a filled row,
 choose Fit to preview the saved setup and press Enter (A) to fit it, or
 click Fit directly. Choose Replace twice to save over it. The wheel diagrams
-point left. Wide tyres are bush wheels, yellow ones steer, blue bars are
+point left. Wide tyres are bush wheels, yellow ones steer, cyan wheels paddle, blue bars are
 floats, cream bars are wings and coral bars are jets or legs.
 
 The workshop reuses parts already fitted, in storage or within reach.
@@ -293,6 +293,13 @@ the pedal to stop short. Release Shift for tight turns again.
 Try it on floats to edge up to a dock. On the long rover, fixed middle
 tyres get in the way. Store those two wheels and keep the yellow pair at
 the very back to crab with a longer bed.
+
+For a quiet crossing, take two floats down Button Brae at the Nab. Head for
+the Button and look for two orange and turquoise paddle wheels near the cap.
+Use Chompy to swap both rear wheels, tossing each old tyre aside before
+picking up the next drum. The floats keep the returning scoops out of the
+water. Steer with the pedal up to spin on the spot, or back out of a cove
+with S (left trigger). The narrow rubber runners have less grip ashore.
 
 The pulsejets are a long way west, where the Hook Road gives out, two of them. Hold Shift (left stick click)
 and they push, on the ground, up banks the tyres cannot hold and in the air. The pipes redden as they heat. When they cough, let go:

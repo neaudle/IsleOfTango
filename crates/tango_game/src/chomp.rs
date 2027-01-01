@@ -200,6 +200,7 @@ pub fn would(play: &Play) -> Vec<(bool, String)> {
             _ if game.swing_ahead(eye, forward).is_some() => vec![(false, "push the swing".into())],
             _ if lever(play).is_some() => vec![(true, "wind the Fling, then let go".into())],
             Some((i, _)) if game.items[i].fitted.is_some() => vec![(false, format!("take off {}", the(i)))],
+            Some((i, None)) if game.items[i].kind == ItemKind::PaddleWheel => vec![(false, "pick up a paddle wheel for the crossing".into())],
             Some((i, None)) if game.items[i].kind == ItemKind::SwivelWheel => vec![(false, "pick up a swivel wheel for tighter turns".into())],
             Some((i, None | Some(Balk::Heavy))) => vec![(false, format!("pick up {}", the(i)))],
             _ => Vec::new(),
@@ -689,23 +690,55 @@ mod tests {
         Play::new(game, true)
     }
 
+    fn tap(play: &mut Play, target: Option<Vec3>) {
+        let r = &play.game.rover;
+        let eye = r.pos + Vec3::Y - r.forward() * 2.4;
+        let ahead = r.forward() - Vec3::Y * 0.19;
+        play.view = (eye, target.map_or(ahead, |p| p - eye).normalize());
+        look(play);
+        hands(play, true, true, 1.0 / 60.0);
+        hands(play, false, false, 1.0 / 60.0);
+        wait(&mut play.game, 2.5, 0.0);
+    }
+
+    #[test]
+    fn fit_paddles_on_the_button_and_drive_off_the_rock() {
+        let mut play = Play::new(game_at(Vec2::new(3001.7, 3086.36), 0.), true);
+        for tag in ["float-a", "float-b"] {
+            let i = tagged(&play.game.items, tag).unwrap();
+            play.game.fit(i);
+        }
+        wait(&mut play.game, 1., 0.);
+        for (tag, hub) in [("paddle-a", 2), ("paddle-b", 3)] {
+            let i = tagged(&play.game.items, tag).unwrap();
+            let at = play.game.items[i].pos;
+            tap(&mut play, Some(at));
+            assert_eq!(play.game.arm.held.map(|h| h.item), Some(i), "{tag} at {at} {:?}", play.game.arm.chompy);
+            tap(&mut play, None);
+            assert_eq!(play.game.items[i].fitted, Some(Slot::Wheel(hub)));
+            let r = &play.game.rover;
+            // Swing the old road wheel clear before reaching for the next one.
+            play.view = (r.pos + Vec3::Y + Vec3::X * 2.4, Vec3::NEG_X);
+            for frame in 0..42 {
+                look(&mut play);
+                hands(&mut play, frame == 0, true, 1. / 60.);
+                play.game.tick(&Controls::default(), 1. / 60.);
+            }
+            hands(&mut play, false, false, 1. / 60.);
+            wait(&mut play.game, 1., 0.);
+            assert!(play.game.arm.held.is_none(), "{:?}", play.game.arm.chompy);
+        }
+        wait(&mut play.game, 8., 1.);
+        let r = &play.game.rover;
+        assert!(r.afloat > 0. && r.speed() > 3. && r.up().y > 0.85, "{} {} {}", r.pos, r.speed(), r.afloat);
+    }
+
     #[test]
     fn pick_up_the_yellow_pair_by_the_tarn_and_turn_on_six_wheels() {
         let mut play = Play::new(game_at(Vec2::new(2758.2, 2062.35), 0.0), true);
         let frame = tagged(&play.game.items, "ladder-frame").unwrap();
         play.game.fit(frame);
         wait(&mut play.game, 0.7, 0.0);
-        let tap = |play: &mut Play, target: Option<Vec3>| {
-            let r = &play.game.rover;
-            let eye = r.pos + Vec3::Y - r.forward() * 2.4;
-            let ahead = r.forward() - Vec3::Y * 0.19;
-            play.view = (eye, target.map_or(ahead, |p| p - eye).normalize());
-            look(play);
-            println!("{:?}", would(play));
-            hands(play, true, true, 1.0 / 60.0);
-            hands(play, false, false, 1.0 / 60.0);
-            wait(&mut play.game, 2.5, 0.0);
-        };
         for (tag, hub) in [("swivel-b", 4), ("swivel-a", 5)] {
             let i = tagged(&play.game.items, tag).unwrap();
             let at = play.game.items[i].pos;

@@ -112,6 +112,8 @@ impl ItemKind {
     pub fn slots(self) -> &'static [Slot] {
         match self {
             ItemKind::RoadWheel | ItemKind::BushWheel => &HUBS,
+            // The split drive runs on fixed rear hubs.
+            ItemKind::PaddleWheel => &[Slot::Wheel(2), Slot::Wheel(3), Slot::Wheel(4), Slot::Wheel(5)],
             // The nose already has a steering rack. Prefer the longest lever.
             ItemKind::SwivelWheel => &[Slot::Wheel(4), Slot::Wheel(5), Slot::Wheel(2), Slot::Wheel(3)],
             ItemKind::Flatbed => &[Slot::Bed],

@@ -367,6 +367,7 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::GlassFloat => "Came in with a gale. Looks well by a door.",
         ItemKind::Engine => "Goes on the back of a boat, and takes it further.",
         ItemKind::BushWheel => "Bites in mud, turf and scree. Squirms on paving. There are four.",
+        ItemKind::PaddleWheel => "The scoops need air on the way back up. Fit floats, then steer with both pedals up to spin on the spot.",
         ItemKind::SwivelWheel => "Fit a pair for tight turns. On a short rover without jets or wings, try a diagonal crab walk.",
         ItemKind::RoadWheel => "Sure on paving, lost in mud. Any hub will take it.",
         ItemKind::RallyMotor => "Pulls like mad, and mostly at the back.",

@@ -23,10 +23,12 @@ const FLAME: u32 = 0xe2502a;
 pub(super) fn wheel(kind: ItemKind, radius: f32, half: f32, side: f32) -> Casting {
     static ROAD: OnceLock<Casting> = OnceLock::new();
     static BUSH: OnceLock<Casting> = OnceLock::new();
+    static PADDLE: OnceLock<Casting> = OnceLock::new();
     static SWIVEL: OnceLock<Casting> = OnceLock::new();
     let source = match kind {
         ItemKind::RoadWheel => ROAD.get_or_init(|| Casting::read(model!("wheel-road.glb"))),
         ItemKind::BushWheel => BUSH.get_or_init(|| Casting::read(model!("wheel-bush.glb"))),
+        ItemKind::PaddleWheel => PADDLE.get_or_init(|| Casting::read(model!("wheel-paddle.glb"))),
         ItemKind::SwivelWheel => SWIVEL.get_or_init(|| Casting::read(model!("wheel-swivel.glb"))),
         _ => unreachable!("expected a wheel"),
     };
@@ -286,7 +288,7 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
     let mut c = Casting::default();
     match kind {
         // On its back, with its face up.
-        ItemKind::RoadWheel | ItemKind::BushWheel | ItemKind::SwivelWheel => c.set(wheel(kind, half.x, half.y, 1.0), Quat::from_rotation_z(FRAC_PI_2), Vec3::ZERO),
+        ItemKind::RoadWheel | ItemKind::BushWheel | ItemKind::PaddleWheel | ItemKind::SwivelWheel => c.set(wheel(kind, half.x, half.y, 1.0), Quat::from_rotation_z(FRAC_PI_2), Vec3::ZERO),
         ItemKind::Flatbed | ItemKind::LadderFrame => c = deck(kind, None),
         ItemKind::StockMotor | ItemKind::RallyMotor => c = motor(kind),
         ItemKind::Clockwork => {
@@ -340,7 +342,7 @@ mod tests {
 
     #[test]
     fn wheel_exports_keep_the_rim_visible_and_tread_on_the_contact_circle() {
-        for kind in [ItemKind::RoadWheel, ItemKind::BushWheel, ItemKind::SwivelWheel] {
+        for kind in [ItemKind::RoadWheel, ItemKind::BushWheel, ItemKind::SwivelWheel, ItemKind::PaddleWheel] {
             let half = kind.build().0;
             let tyre = wheel(kind, half.x, half.y, -1.0);
             let radius = tyre.points.iter().map(|&[_, y, z]| y.hypot(z)).fold(0.0, f32::max);

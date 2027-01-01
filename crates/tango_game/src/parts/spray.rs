@@ -168,7 +168,13 @@ impl Spray {
                 continue;
             }
             self.wet[first + i] += gone * (speed * 22.0).min(130.0);
-            let way = past.with_y(0.0).normalize_or(rover.forward());
+            // A backing drum throws its wash forward, even while the hull
+            // is drifting the other way or turning on the spot.
+            let way = if rover.spec.wheels[i].paddle && turning > 0.5 {
+                -rover.forward().with_y(0.) * rover.wheels[i].spin.signum()
+            } else {
+                past.with_y(0.0).normalize_or(rover.forward())
+            };
             while self.wet[first + i] >= 1.0 {
                 self.wet[first + i] -= 1.0;
                 let side = way.cross(Vec3::Y) * (self.random() * 2.0 - 1.0);

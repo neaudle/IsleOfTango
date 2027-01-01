@@ -99,7 +99,7 @@ const TYRE: Tyre = Tyre { radius: 0.15, half: 0.07, grip: 1.0, loose: 1.5 };
 
 /// Four fat driven tyres close together under a deep bed. The front pair steers.
 pub fn spec() -> RoverSpec {
-    let wheel = |x: f32, z: f32| WheelSpec { attach: Vec3::new(x, 0.0, z), steers: z < 0.0, swivel: false, twin: false, tyre: Some(TYRE) };
+    let wheel = |x: f32, z: f32| WheelSpec { attach: Vec3::new(x, 0.0, z), steers: z < 0.0, swivel: false, paddle: false, twin: false, tyre: Some(TYRE) };
     RoverSpec {
         mass: 22.0,
         balance: Vec3::new(0.0, -0.06, 0.0),

@@ -563,6 +563,7 @@ impl Workshop {
         } else if mount == Slot::Frame && choice.order.len() > 1 {
             match proposed.iter().find(|(s, _)| *s == Slot::Wheel(4)).map(|(_, k)| *k) {
                 Some(ItemKind::SwivelWheel) => "Long bed with rear steering. Watch the tail swing out!",
+                Some(ItemKind::PaddleWheel) => "Split paddle drive. Add floats for a faster crossing.",
                 Some(ItemKind::BushWheel) => "Long bed with wide rear tyres for soft ground.",
                 _ => "Long bed with a fixed rear axle. Allow wider turns.",
             }
@@ -647,7 +648,7 @@ impl Choice {
         let kind = if kit && !self.removing() { game.items[self.order[1].1.unwrap()].kind } else { self.kind };
         let label = if self.removing() { "Remove" }
             else if self.twin() { if kind == BushWheel { "Bush twins" } else { "Road twins" } }
-            else if kit { match kind { BushWheel=>"Bush axle",SwivelWheel=>"Swivel axle",_=>"Road axle" } }
+            else if kit { match kind { BushWheel=>"Bush axle",SwivelWheel=>"Swivel axle",PaddleWheel=>"Paddle axle",_=>"Road axle" } }
             else { kind.name() };
         write(s,label,x+42-width(label)/2,y+25,ink);
         let (u,v) = (x+42,y+13);
@@ -658,13 +659,14 @@ impl Choice {
                 block(41,4,2,9);
                 for i in 0..5 { block(37+i,8+i,2,2); block(45-i,8+i,2,2); }
             }
-            RoadWheel|BushWheel|SwivelWheel => {
+            RoadWheel|BushWheel|SwivelWheel|PaddleWheel => {
                 let w = if kind==BushWheel { 7 } else { 5 };
                 if kit { block(28,12,28,3); }
                 for t in if kit { &[28,56][..] } else if self.twin() { &[34,50][..] } else { &[42][..] } {
                     s.fill(t+x-w..t+x+w,v-7..v+7,ink);
                     s.fill(t+x-w+2..t+x+w-2,v-9..v+9,ink);
                     for d in [5,9,13,17] { s.fill(t+x-w+2..t+x+w-2,y+d..y+d+1,DARK); }
+                    if kind==PaddleWheel { for d in [6,10,14,18] { s.fill(t+x-8..t+x+8,y+d..y+d+2,ink); } }
                     if kind==SwivelWheel { s.fill(t+x-2..t+x+2,v-3..v+3,DARK); }
                 }
             }

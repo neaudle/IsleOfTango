@@ -164,7 +164,7 @@ In the [playtester](PLAYTEST.md#typed-commands), try `watch rover 2 55`, then `f
 
 ## Edit a wheel
 
-Open `wheel-road.glb`, `wheel-bush.glb` or `wheel-swivel.glb` from [models](../crates/tango_game/assets/models/). The axle runs along Blender X with the cap facing +X. Keep the axle centre at the origin, tread radius 1 and sidewalls at X ±0.5. The game scales the same mesh to the dimensions of the loose part, rover or trailer and turns the cap outwards.
+Open `wheel-road.glb`, `wheel-bush.glb`, `wheel-paddle.glb` or `wheel-swivel.glb` from [models](../crates/tango_game/assets/models/). The axle runs along Blender X with the cap facing +X. Keep the axle centre at the origin, tread radius 1 and sidewalls at X ±0.5. The game scales the same mesh to the dimensions of the loose part, rover or trailer and turns the cap outwards.
 
 Export unparented meshes with flat material base colours. Tango computes face normals and uses the triangles for workshop picking. Preview with `TANGO_MODELS` as above and relaunch after editing. In the [playtest mailbox](PLAYTEST.md#mailbox), use `outfit BushWheel` to try the big tyres or `fit swivel-a` for a steering hub.
 

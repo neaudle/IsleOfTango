@@ -146,6 +146,8 @@ const FINDS: &[Find] = &[
     // Over the Gut, and what they are for: the rock that shows from there.
     Find { kind: ItemKind::Float, tag: "float-a", at: nab::FLOATS_AT, yaw: 0.5 },
     Find { kind: ItemKind::Float, tag: "float-b", at: Vec2::new(nab::FLOATS_AT.x + 0.35, nab::FLOATS_AT.y + 0.12), yaw: 0.35 },
+    Find { kind: ItemKind::PaddleWheel, tag: "paddle-a", at: Vec2::new(nab::BUTTON_AT.x + 1.45, nab::BUTTON_AT.y + 0.45), yaw: 0.4 },
+    Find { kind: ItemKind::PaddleWheel, tag: "paddle-b", at: Vec2::new(nab::BUTTON_AT.x + 1.95, nab::BUTTON_AT.y + 0.55), yaw: 0.65 },
     Find { kind: ItemKind::CaptainsCap, tag: "captains-cap", at: beside(nab::BUTTON_AT), yaw: 0.9 },
 ];
 

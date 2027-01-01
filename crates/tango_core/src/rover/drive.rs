@@ -147,7 +147,7 @@ impl Rover {
         self.turn_wheels(world, input, &near, &mut sum, &mut bump, wet, dt, crawl);
         self.afloat = self.meet_ground(world, &mut sum, &mut bump, dt);
         self.meet_things(&near, &mut sum, &mut bump, dt);
-        self.paddle(&mut sum, crawl);
+        self.paddle(world, &mut sum, crawl);
         self.hasten(sum, dt);
         (self.knock, self.scraping, self.hauled) = (bump.knock, bump.scraping, false);
         true
@@ -439,7 +439,14 @@ impl Rover {
                     // still, while both casings of a twin turn together.
                     let rim = 0.52 * tyre.half / Tyre::ROAD.half * tyre.radius / Tyre::ROAD.radius;
                     let lever = input.handbrake && !ws.steers;
-                    if self.afloat > 0.2 {
+                    if ws.paddle && self.afloat > 0.02 {
+                        // Independent drives can back one drum while the other pulls.
+                        // Catch the swing on release by briefly reversing the split.
+                        let split = (self.steer / spec.lock * 0.62 + self.ang.y * 0.21).clamp(-0.8, 0.8);
+                        let pedal = (self.throttle - split * ws.attach.x.signum()).clamp(-1., 1.);
+                        let target = if spec.pull > 0. && !lever { pedal * spec.top * 0.72 } else { 0. };
+                        w.spin = towards(old, target / tyre.radius, 320. * dt);
+                    } else if self.afloat > 0.2 {
                         // Paddling against water, the wheels cannot coast.
                         let top = if crawl { WALK } else if self.throttle > 0.0 { spec.top } else { spec.top_reverse };
                         let free = if spec.pull > 0.0 { self.throttle * top / tyre.radius } else { 0.0 };
@@ -587,7 +594,28 @@ impl Rover {
     }
 
     /// Out of its depth it bobs, and the fat tyres turn into poor paddles.
-    fn paddle(&self, sum: &mut Forces, crawl: bool) {
+    fn paddle(&self, world: &World, sum: &mut Forces, crawl: bool) {
+        if self.afloat <= 0. || self.spec.pull == 0. { return; }
+        let mut tyres = 0;
+        for (i, ws) in self.spec.wheels.iter().enumerate() {
+            if !ws.paddle {
+                tyres += usize::from(ws.tyre.is_some());
+                continue;
+            }
+            let hub = self.hub(i);
+            let Some(level) = world.ground(hub.x, hub.z).water else { continue };
+            // The returning scoops work against the lower ones when immersed.
+            // Floats bring the axle up near the surface for a clean stroke.
+            let depth = (level - hub.y) / ws.radius();
+            let bite = ((1. - depth.abs()) * 1.8).clamp(0., 1.);
+            let way = self.forward().with_y(0.);
+            let speed = (self.point_vel(hub) - world.current(hub.x, hub.z)).dot(way);
+            let slip = self.wheels[i].spin * ws.radius() - speed;
+            let limit = self.spec.pull * 0.22;
+            let force = (slip * 10.).clamp(-limit, limit) * bite;
+            sum.push(hub - self.pos, way * force);
+        }
+        let share = tyres as f32 / self.spec.wheels.len() as f32;
         // On floats it sits so high that a little under is all there is.
         let afloat = self.afloat * (1.0 + CLEARS * self.spec.floats());
         if afloat <= 0.2 {
@@ -601,7 +629,7 @@ impl Rover {
             .reduce(f32::min).unwrap_or(0.0).clamp(0.0, self.steer.abs()) * self.steer.signum();
         let ahead = self.rot * Quat::from_rotation_y(-shared) * Vec3::NEG_Z;
         // The slow gearing also limits how fast the tread can push water.
-        let thrust = PADDLES * self.throttle * afloat * if crawl { 0.45 } else { 1.0 };
+        let thrust = PADDLES * share * self.throttle * afloat * if crawl { 0.45 } else { 1.0 };
         sum.force += Vec3::new(ahead.x, 0.0, ahead.z) * thrust;
         if crawl {
             // Bias the two sides against yaw from uneven drag, just as
@@ -611,6 +639,6 @@ impl Rover {
             let correction = self.ang.y * self.spec.vectors * self.spec.inertia().y;
             sum.torque.y -= correction.clamp(-limit, limit);
         }
-        sum.torque -= Vec3::Y * ((self.steer - shared) * 9.0 * afloat.min(1.0));
+        sum.torque -= Vec3::Y * ((self.steer - shared) * 9.0 * share * afloat.min(1.0));
     }
 }

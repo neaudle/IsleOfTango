@@ -43,6 +43,8 @@ pub struct WheelSpec {
     #[serde(default)]
     pub swivel: bool,
     #[serde(default)]
+    pub paddle: bool,
+    #[serde(default)]
     pub twin: bool,
     /// What it runs on. With no wheel on it there is only the hub.
     pub tyre: Option<Tyre>,
