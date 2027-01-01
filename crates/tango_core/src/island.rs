@@ -55,6 +55,7 @@ pub mod mantel;
 mod mirror;
 mod pales;
 mod plumage;
+mod concertina;
 pub mod moor;
 pub mod nab;
 mod residents;
@@ -245,6 +246,7 @@ pub fn layout() -> Layout {
     mirror::connect(&mut layout);
     pales::connect(&mut layout);
     plumage::connect(&mut layout);
+    concertina::connect(&mut layout);
     woolgather::connect(&mut layout);
     layout
 }
@@ -643,7 +645,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
     .chain(stitch::SEATS)
-    .chain([plumage::SEAT, pales::SEAT, mirror::SEAT, cornice::SEAT, collar::SEAT, fan::SEAT, choir::SEAT, bite::SEAT, west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
+    .chain([concertina::SEAT, plumage::SEAT, pales::SEAT, mirror::SEAT, cornice::SEAT, collar::SEAT, fan::SEAT, choir::SEAT, bite::SEAT, west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -784,6 +786,7 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (1363.0, 2717.0, &[lee::LONG_BIGHT, lee::WINDY_HEAD, west::BROW, west::HOOK]),
         (1333.0, 2686.0, &[bite::BITE, lee::WINDY_HEAD, west::HOOK]),
         (1258.0, 2436.0, &[bite::BAR, lee::WINDY_HEAD, west::BROW]),
+        (1495., 1678., &[concertina::FOLD, KETTLE_LAKE, lee::CLINKER_COVE, lee::LONG_BIGHT]),
         (1399.0, 1898.0, &[plumage::BAY, spill::THE_WARM, lee::CLINKER_COVE, lee::WINDY_HEAD]),
         (1164., 1931., &[plumage::PLUME, lee::WINDY_HEAD, lee::CLINKER_COVE]),
         (1173., 2297., &[plumage::BAY, west::BROW]),

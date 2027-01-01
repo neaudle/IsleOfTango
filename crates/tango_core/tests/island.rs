@@ -209,3 +209,20 @@ fn windy_head_is_visible_across_the_bight_from_the_plume() {
     let target = Vec3::new(head.x, world.height(head.x, head.y) + 1., head.y);
     assert!(tango_core::cinema::sees(&world, seat.centre + Vec3::Y, target));
 }
+
+#[test]
+fn west_road_crosses_the_kettle_by_concertina_bend() {
+    let world = world();
+    let bend = &world.places[world.place_named("Concertina Bend").unwrap()];
+    let lake = &world.places[world.place_named(island::KETTLE_LAKE).unwrap()];
+    let way = world.route(Vec2::new(1500., 1675.), lake.pos);
+    assert!(way.iter().any(|p| p.distance(bend.pos) < bend.radius));
+    assert!(way.iter().any(|p| world.height(p.x, p.y) > 380.));
+
+    let seat = world.obstacles.iter().find(|o| {
+        o.look == tango_core::world::Look::Bench && o.centre.xz().distance(bend.pos) < bend.radius
+    }).unwrap();
+    let plume = world.places[world.place_named("The Plume").unwrap()].pos;
+    let view = Vec3::new(plume.x, world.height(plume.x, plume.y) + 1., plume.y);
+    assert!(tango_core::cinema::sees(&world, seat.centre + Vec3::Y, view));
+}
