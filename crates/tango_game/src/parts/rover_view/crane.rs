@@ -69,8 +69,8 @@ impl Joint {
 
 #[derive(Default)]
 pub(super) struct Casting {
-    points: Vec<[f32; 3]>,
-    colors: Vec<[f32; 4]>,
+    pub(super) points: Vec<[f32; 3]>,
+    pub(super) colors: Vec<[f32; 4]>,
 }
 
 impl Casting {
@@ -164,7 +164,7 @@ impl Casting {
 
 pub(crate) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, foot: Entity, spec: Option<&ArmSpec>) {
     let finish = materials.add(StandardMaterial { perceptual_roughness: 0.57, metallic: 0.18, ..default() });
-    let mut mount = |parent, casting: Casting, joint: Option<Joint>, folded| {
+    assemble(foot, spec, |parent, casting, joint, folded| {
         let mut part = commands.spawn((Mesh3d(meshes.add(casting.mesh())), MeshMaterial3d(finish.clone()), folded));
         if spec.is_some() && let Some(joint) = joint {
             part.insert(joint);
@@ -172,7 +172,10 @@ pub(crate) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
         let id = part.id();
         commands.entity(parent).add_child(id);
         id
-    };
+    });
+}
+
+pub(super) fn assemble<T: Copy>(foot: T, spec: Option<&ArmSpec>, mut mount: impl FnMut(T, Casting, Option<Joint>, Transform) -> T) {
     let mut base = Casting::default();
     base.case(IRON, [0.0, -83.0, 0.0], [108.0, 14.0, 108.0], 5.0);
     base.boss(BOOT, [0.0, -70.0, 0.0], Vec3::Y, 46.0, 12.0);

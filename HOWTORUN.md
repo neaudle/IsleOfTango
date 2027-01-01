@@ -172,7 +172,10 @@ Press H (B) to open the workshop. The tray shows assemblies you can make from
 stored parts and parts within five metres. Use the arrows or D-pad to pick a
 tile and press Enter (A). Move to a marked mount on the rover and press again
 to fit the amber preview. Choose SET in the middle for a whole group at once.
-You can also click a tile and then a mount, or scroll to cycle choices.
+Turn the rover with Q and E or the controller bumpers. With the mouse, click
+a tile and then the part or socket on the rover, or scroll to cycle choices.
+To remove a part directly, click it on the rover. Check the coral highlight
+and click again to store it. The stock motor slides out for a better look.
 Esc, right click or B returns to the tray without changing anything.
 
 With a frame and a matching pair of wheels you can fit all three together.

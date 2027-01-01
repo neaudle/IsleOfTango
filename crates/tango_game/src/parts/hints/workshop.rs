@@ -6,17 +6,22 @@
 use super::*;
 use crate::overlay::DIM;
 use crate::pad::Btn;
+use crate::rover_view::bench::View;
+use std::sync::OnceLock;
 use tango_core::game::{Exchange, Game};
 use tango_core::rover::parts::Slot;
 
 struct Choice {
     name: String,
+    location: String,
     kind: ItemKind,
     order: Vec<(Slot, Option<usize>)>,
 }
 
 pub struct Workshop {
     pub(super) revision: usize,
+    angle: i32,
+    view: OnceLock<View>,
     history: Vec<(Exchange, usize)>,
     choices: Vec<Vec<Choice>>,
     mount: usize,
@@ -28,8 +33,8 @@ pub struct Workshop {
 impl Workshop {
     pub fn open(game: &Game) -> Self {
         Self {
-            revision: 0, history: Vec::new(), choices: Self::choices(game), row: 0, mount: 0, placing: false,
-            message: "Removed parts go into storage at all workshops.".into(),
+            revision: 0, angle: 0, view: OnceLock::new(), history: Vec::new(), choices: Self::choices(game), row: 0, mount: 0, placing: false,
+            message: String::new(),
         }
     }
 
@@ -54,6 +59,7 @@ impl Workshop {
             // Offer each complete rear assembly the available hardware can make.
             if kind.is_wheel() && let (Some(frame), Some(other)) = (frame, matching.clone().nth(1)) {
                 choices.push(Choice {
+                    location: String::new(),
                     name: format!("Frame with 2 {}S", kind.name()),
                     kind: ItemKind::LadderFrame,
                     order: vec![(Slot::Frame, Some(frame)), (Slot::Wheel(4), Some(i)), (Slot::Wheel(5), Some(other))],
@@ -61,11 +67,11 @@ impl Workshop {
             }
             let set: Vec<_> = slots.iter().copied().zip(matching.map(Some)).collect();
             if set.len() > 1 {
-                choices.push(Choice { name: format!("Fit {} x {}", set.len(), kind.name()), kind, order: set });
+                choices.push(Choice { location: String::new(), name: format!("Fit {} x {}", set.len(), kind.name()), kind, order: set });
             }
             for slot in slots {
-                let name = if kind.has_a_choice() { format!("Fit {}  {}", kind.name(), label(slot)) } else { format!("Fit {}", kind.name()) };
-                choices.push(Choice { name, kind, order: vec![(slot, Some(i))] });
+                let name = format!("Fit {}", kind.name());
+                choices.push(Choice { name, location: label(slot), kind, order: vec![(slot, Some(i))] });
             }
         }
         // Offer the extension before its wheels, and sets before singles.
@@ -81,12 +87,10 @@ impl Workshop {
             }
             let name = if order.len() > 1 {
                 "Store frame with wheels".into()
-            } else if it.kind.has_a_choice() {
-                format!("Store {}  {}", it.kind.name(), label(slot))
             } else {
                 format!("Store {}", it.kind.name())
             };
-            choices.push(Choice { name, kind: it.kind, order });
+            choices.push(Choice { name, location: label(slot), kind: it.kind, order });
         }
         let mut groups: Vec<Vec<Choice>> = Vec::new();
         for choice in choices {
@@ -104,7 +108,25 @@ impl Workshop {
         groups
     }
 
+    fn view(&self, game: &Game) -> &View {
+        self.view.get_or_init(|| {
+            let choice = self.placing.then(|| &self.choices[self.row][self.mount]).filter(|c| !c.removing());
+            let parts = choice.map_or_else(
+                || fitted(&game.items).map(|(_, s, k)| (s, k)).collect(),
+                |c| c.proposed(game),
+            );
+            View::new(&parts, &game.arm.spec, self.angle, choice.map(|c| c.kind))
+        })
+    }
+
+    pub fn turn(&mut self, step: i32) {
+        self.angle = (self.angle+step).rem_euclid(16);
+        self.view.take();
+        self.revision += 1;
+    }
+
     fn select(&mut self, row: usize, mount: usize, placing: bool) {
+        if self.placing || placing { self.view.take(); }
         (self.row, self.mount, self.placing) = (row, mount, placing);
         self.message.clear();
         self.revision += 1;
@@ -138,11 +160,11 @@ impl Workshop {
             }
             return;
         }
-        let long = game.rover.spec.links > 0;
-        let (x,y) = group[self.mount].point(long);
+        let view = self.view(game);
+        let (x,y) = group[self.mount].point(view);
         // Prefer a mount straight ahead over a shorter diagonal.
         let next = group.iter().enumerate().filter_map(|(i,c)| {
-            let (u,v) = c.point(long);
+            let (u,v) = c.point(view);
             let (a,b) = (u-x,v-y);
             let ahead = a*dx + b*dy;
             let across = (a*dy - b*dx).abs();
@@ -165,17 +187,36 @@ impl Workshop {
         let (x,y) = (pos.x,pos.y);
         if (188..452).contains(&x) && (34..154).contains(&y) {
             let row = self.first() + ((y-34)/40*3 + (x-188)/88) as usize;
-            if row < self.choices.len() && (click || (!self.placing && row != self.row)) {
+            if row < self.choices.len() && (click || (!self.placing && (row != self.row || !self.message.is_empty()))) {
                 self.select(row, 0, click);
             }
-        } else if self.placing && x < 188 {
-            let nearest = self.choices[self.row].iter().enumerate().map(|(i,c)| {
-                let (u,v) = c.point(game.rover.spec.links > 0);
-                ((x-u).pow(2)+(y-v).pow(2), i)
+        } else if (6..184).contains(&x) && (28..203).contains(&y) {
+            let row = if self.placing { self.row } else {
+                let Some(r) = self.choices.iter().position(|g| g[0].removing()) else { return false };
+                r
+            };
+            let group = &self.choices[row];
+            let view = self.view(game);
+            let hit = view.pick(pos);
+            // Small targets also have a clickable centre. Honour a visible
+            // triangle before falling back to a nearby empty socket.
+            let nearest = group.iter().enumerate().filter_map(|(i,c)| {
+                let (u,v) = c.point(view);
+                let d = (x-u).pow(2)+(y-v).pow(2);
+                if c.set() { return ((x-u).abs()<=13 && (y-v).abs()<=7).then_some((-3,i)) }
+                if (self.placing || self.row==row) && d<=5*5 { return Some((-2,i)) }
+                if hit==Some(c.order[0].0) {return Some((-1,i))}
+                if hit.is_some_and(|slot| c.order.iter().any(|&(s,_)| s==slot)) {
+                    return Some((0,i));
+                }
+                (d<=9*9).then_some((d,i))
             }).min();
-            if let Some((d,i)) = nearest && d <= 22*22 {
-                if i != self.mount { self.select(self.row,i,true); }
-                return click;
+            if let Some((_,i)) = nearest {
+                let confirm = self.placing && click && (!group[i].removing() || i==self.mount);
+                if self.row!=row || self.mount!=i || (!self.placing && (click || !self.message.is_empty())) {
+                    self.select(row,i,self.placing || click);
+                }
+                return confirm;
             }
         }
         false
@@ -183,6 +224,7 @@ impl Workshop {
 
     fn refresh(&mut self, game: &Game, exchange: Exchange) {
         self.history.push((exchange, self.row));
+        self.view.take();
         self.choices = Self::choices(game);
         self.placing = false;
         self.row = 0;
@@ -202,7 +244,7 @@ impl Workshop {
     pub fn apply(&mut self, game: &mut Game) {
         let Some(group) = self.choices.get(self.row) else { return };
         if !self.placing {
-            self.select(self.row, 0, true);
+            self.select(self.row, self.mount, true);
             return;
         }
         let choice = &group[self.mount];
@@ -226,6 +268,7 @@ impl Workshop {
     pub fn undo(&mut self, game: &mut Game) {
         if let Some((exchange, row)) = self.history.pop() {
             exchange.undo(game);
+            self.view.take();
             self.choices = Self::choices(game);
             self.placing = false;
             self.row = row;
@@ -251,8 +294,10 @@ impl Workshop {
             if !self.placing { "select" } else if self.choices[self.row][0].removing() { "store" } else { "attach" },
             key(Btn::B,"Esc"), if self.placing { "back" } else { "leave" });
         if !self.history.is_empty() { keys.push_str(&format!("    {} undo", key(Btn::X,"Backspace"))); }
+        keys.push_str(&format!("    {} {} turn", key(Btn::Lb,"Q"), key(Btn::Rb,"E")));
         write(&mut sheet, &keys, 12, 267, PAPER);
-        write(&mut sheet, &self.message, 12, 250, AMBER);
+        let receipt = !self.placing && !self.message.is_empty() && !self.choices.is_empty();
+        if !receipt { write(&mut sheet, &self.message, 12, 250, AMBER); }
         let Some(group) = self.choices.get(self.row) else {
             write(&mut sheet, "Bring parts close to the rover to fit them here.", 12, 66, PAPER);
             return sheet;
@@ -263,43 +308,34 @@ impl Workshop {
         let plan = Plan { mount, on, part: choice.kind };
         let remove = choice.removing();
         let changed = |slot| choice.order.iter().any(|&(s, _)| s == slot);
-        let mut proposed: Vec<_> = plan.on.iter().copied().filter(|&(s, _)| !changed(s)).collect();
-        proposed.extend(choice.order.iter().filter_map(|&(s, i)| Some((s, play.game.items[i?].kind))));
+        let proposed = choice.proposed(game);
         let weight = tango_core::rover::RoverSpec::fitted(proposed.iter().copied()).mass;
         let before = game.rover.spec.mass;
-        write(&mut sheet, &format!("{before:.1} kg   to   {weight:.1} kg"), 43, 205, DIM);
-        let parts = if remove || !self.placing { &plan.on } else { &proposed };
-        let mut icon = Sheet::new(52,47);
-        Plan::picture(&mut icon, |slot| parts.iter().find(|(s,_)| *s == slot).map(|(_,k)| *k), |s| self.placing && changed(s));
-        for (k,&ink) in icon.dots.iter().enumerate() {
-            if [AMBER,PAPER,DIM,DARK].contains(&ink) {
-                let (x,y) = diagram_point((k%52) as i32,(k/52) as i32);
+        let mass = if receipt { format!("{before:.1} kg") } else { format!("{before:.1} kg   to   {weight:.1} kg") };
+        write(&mut sheet, &mass, 94-width(&mass)/2, 205, DIM);
+        let view = self.view(game);
+        let accent = if remove { [255,128,94,255] } else { AMBER };
+        let marking = self.placing || (remove && !receipt);
+        view.draw(&mut sheet, |slot| marking && changed(slot), accent);
+        if marking {
+            for (i,c) in group.iter().enumerate() {
+                let (x,y) = c.point(view);
                 let (x,y) = (x as usize,y as usize);
-                sheet.fill(x..x+4,y..y+4,ink);
-            }
-        }
-        let long = game.rover.spec.links > 0;
-        for (i,c) in group.iter().enumerate() {
-            let (x,y) = c.point(long);
-            let (x,y) = (x as usize,y as usize);
-            let active = self.mount == i;
-            if !self.placing { break }
-            let ink = if active { AMBER } else { [102,211,218,255] };
-            let r = if active { 15 } else { 6 };
-            if !active {
-                sheet.fill(x-7..x+8,y-7..y+8,DARK);
-            }
-            for u in [x-r,x+r] {
-                for v in [y-r,y+r] {
-                    let a = if u<x { u } else { u-3 };
-                    let b = if v<y { v } else { v-3 };
-                    sheet.fill(a..a+5,v..v+2,ink);
-                    sheet.fill(u..u+2,b..b+5,ink);
+                let active = self.mount == i;
+                let ink = if active { accent } else { [102,211,218,255] };
+                if c.set() {
+                    sheet.fill(x-13..x+14,y-7..y+8,ink);
+                    sheet.fill(x-12..x+13,y-6..y+7,DARK);
+                    write(&mut sheet,"SET",x-7,y-3,ink);
+                } else {
+                    for r in 0..=4 {
+                        let len = 4-r;
+                        for v in [y-r,y+r] {
+                            sheet.fill(x-len..x+len+1,v..v+1,DARK);
+                            if len>0 { sheet.fill(x-len+1..x+len,v..v+1,ink); }
+                        }
+                    }
                 }
-            }
-            if c.set() {
-                sheet.fill(x-9..x+10,y-5..y+6,DARK);
-                write(&mut sheet,"SET",x-7,y-3,ink);
             }
         }
         let start = self.first();
@@ -315,12 +351,26 @@ impl Workshop {
             write(&mut sheet,&format!("{} of {}",self.row+1,self.choices.len()),390,14,DIM);
         }
         sheet.fill(188..449,159..160,DIM);
-        sheet.write(&choice.name,188,166,if choice.name.len() <= 21 { 2 } else { 1 },AMBER);
+        if receipt {
+            sheet.write(&self.message,188,166,if self.message.len() <= 21 { 2 } else { 1 },AMBER);
+            write(&mut sheet,&format!("Next   {}",choice.name),188,196,PAPER);
+            sheet.fill(12..450,222..223,DIM);
+            write(&mut sheet,"Pick another part or leave to drive.",12,233,PAPER);
+            write(&mut sheet,"Your rover",178-width("Your rover"),14,PAPER);
+            return sheet;
+        }
+        let large = choice.name.len() <= 21;
+        sheet.write(&choice.name,188,166,if large { 2 } else { 1 },accent);
+        if choice.kind.has_a_choice() && !choice.set() {
+            let x = 448-width(&choice.location);
+            sheet.fill(x-4..453,184..197,accent);
+            write(&mut sheet,&choice.location,x,187,DARK);
+        }
         let note = if remove {
-            if self.placing { "Amber parts go into storage".into() } else { "Select a part on the rover to store it".into() }
+            if self.placing { "Store highlighted parts".into() } else { "Pick part on rover".into() }
         } else {
             let same = |&i: &usize| game.items[i].kind == choice.kind;
-            format!("{} nearby    {} stored    {} on rover", game.nearby_parts().filter(same).count(),
+            format!("{} near   {} stored   {} fitted", game.nearby_parts().filter(same).count(),
                 game.stored_parts().filter(same).count(),plan.on.iter().filter(|(_,k)| *k==choice.kind).count())
         };
         write(&mut sheet,&note,188,190,PAPER);
@@ -354,14 +404,14 @@ impl Workshop {
         };
         write(&mut sheet, &exchange, 188, 204, DIM);
         sheet.fill(12..450,222..223,DIM);
-        let help = if !self.placing { "" }
+        let help = if !self.placing { "Pick a part on the rover to store it, or choose a tile to fit." }
             else if group[0].set() { "Choose SET for the group or move to a single mount." }
             else if remove || group.len()>1 { "Move between the marked mounts." }
             else { "Ready to fit." };
         if self.message.is_empty() { write(&mut sheet,help,12,250,AMBER); }
         write(&mut sheet, effect, 12, 233, PAPER);
-        let prompt = if !self.placing { "Your rover" } else if remove { "Remove" } else { "Choose mount" };
-        write(&mut sheet,prompt,93-width(prompt)/2,31,if self.placing { AMBER } else { PAPER });
+        let prompt = if !self.placing { "Your rover" } else if remove { "Store" } else { "Preview" };
+        write(&mut sheet,prompt,178-width(prompt),14,if self.placing { accent } else { PAPER });
         sheet
     }
 }
@@ -369,30 +419,19 @@ impl Workshop {
 const W: usize = 464;
 const H: usize = 286;
 
-fn diagram_point(u: i32,v: i32) -> (i32,i32) { (93+4*(u-26),29+4*v) }
-
 impl Choice {
+    fn proposed(&self, game: &Game) -> Vec<(Slot, ItemKind)> {
+        let kept = fitted(&game.items).filter(|(_, s, _)| !self.order.iter().any(|(slot, _)| slot == s));
+        let added = self.order.iter().filter_map(|&(s, i)| Some((s, game.items[i?].kind)));
+        kept.map(|(_, s, k)| (s, k)).chain(added).collect()
+    }
+
     fn removing(&self) -> bool { self.order[0].1.is_none() }
     fn set(&self) -> bool { self.order.len()>1 && self.kind != ItemKind::LadderFrame }
 
-    // Centres in the same nose-up drawing used for fitting by claw.
-    fn point(&self, long: bool) -> (i32,i32) {
-        use Slot::*;
-        let long = long || self.kind == ItemKind::LadderFrame;
-        let y = if long { 6 } else { 12 };
-        let end = y + if long { 30 } else { 18 };
-        let (u,v) = match self.order[0].0 {
-            _ if self.set() => (26,y+9),
-            Wheel(n) => (if n%2==0 {15} else {37},y+4+11*i32::from(n/2)),
-            Left => (8,y+9),
-            Right => (44,y+9),
-            Tail => (26,end+3),
-            Bed => (26,y+8),
-            Frame => (26,y+21),
-            Motor => (26,end-4),
-            Hat => (26,y),
-        };
-        diagram_point(u,v)
+    fn point(&self, view: &View) -> (i32,i32) {
+        if self.set() { return (94,116) }
+        view.point(self.order[0].0).into()
     }
 
     fn tile(&self, s: &mut Sheet, game: &Game, x: usize, y: usize, ink: crate::overlay::Ink) {

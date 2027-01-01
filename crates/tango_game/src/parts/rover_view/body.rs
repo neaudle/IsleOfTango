@@ -71,12 +71,23 @@ pub(super) fn slab(c: &mut Casting, rgb: u32, x: f32, wide: f32, side: &[[f32; 2
 
 /// The frame it starts with, from the face to the end of the bed, and any linked on behind.
 fn chassis(spec: &RoverSpec) -> Casting {
-    let mut c = Casting::default();
-    let (w, h, l) = (spec.body_half * 1000.0).with_z(spec.tail_of(0) * 1000.0).into();
-    let (front, back) = ((RACK_FRONT - spec.tail_of(0)) * 1000.0, l);
+    let mut c = bare(spec);
     for k in 1..=spec.links {
         c.set(fittings::frame(k == spec.links), Quat::IDENTITY, Vec3::Z * (spec.tail_of(k) - LINK * 0.5) * 1000.0);
     }
+    if spec.has_bed() {
+        let (at, turn) = spec.place(Slot::Bed, ItemKind::Flatbed);
+        // Nothing goes across where another frame takes the bed on.
+        c.set(fittings::flatbed(spec.links == 0), turn, at * 1000.0);
+    }
+
+    c
+}
+
+pub(super) fn bare(spec: &RoverSpec) -> Casting {
+    let mut c = Casting::default();
+    let (w, h, l) = (spec.body_half * 1000.0).with_z(spec.tail_of(0) * 1000.0).into();
+    let (front, back) = ((RACK_FRONT - spec.tail_of(0)) * 1000.0, l);
     let tuck = l * 0.7;
 
     // An iron tray, and over it two deep rails with bearers across them. The bed hides all of
@@ -101,12 +112,6 @@ fn chassis(spec: &RoverSpec) -> Casting {
             c.boss(BRASS, [x * (w - 24.0), h, z], Vec3::Y, 6.0, 3.0);
         }
     }
-    if spec.has_bed() {
-        let (at, turn) = spec.place(Slot::Bed, ItemKind::Flatbed);
-        // Nothing goes across where another frame takes the bed on.
-        c.set(fittings::flatbed(spec.links == 0), turn, at * 1000.0);
-    }
-
     // Dark wells behind the wheels, with a lip, so that they have somewhere to go.
     for (ws, hub) in spec.wheels.iter().zip([0, 1, 2, 3]) {
         let s = ws.attach.x.signum();
@@ -223,6 +228,13 @@ impl Piece {
     }
 }
 
+pub(super) fn fitted_gear(spec: &RoverSpec, there: impl Fn(Slot) -> Option<ItemKind>) -> Vec<(Casting, Piece)> {
+    running_gear(spec, |i| {
+        let (fit, side) = (&spec.wheels[i], spec.wheels[i].attach.x.signum());
+        there(Slot::Wheel(i as u8)).map_or_else(|| fittings::hub(side), |kind| fittings::wheel(kind, fit.radius() * 1000.0, fit.half() * 1000.0, side))
+    })
+}
+
 /// Its wheels, with the arm each is on and the spring over that.
 pub(super) fn running_gear(spec: &RoverSpec, wheel: impl Fn(usize) -> Casting) -> Vec<(Casting, Piece)> {
     let one = |i: usize| {
@@ -254,10 +266,7 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
     whole.set(fittings::tail(motor, spec), Quat::IDENTITY, Vec3::ZERO);
     whole.set(super::trailer::ball(half), Quat::IDENTITY, Vec3::ZERO);
     whole.set(fittings::bolted(spec), Quat::IDENTITY, Vec3::ZERO);
-    let gear = running_gear(spec, |i| {
-        let (fit, side) = (&spec.wheels[i], spec.wheels[i].attach.x.signum());
-        there(Slot::Wheel(i as u8)).map_or_else(|| fittings::hub(side), |kind| fittings::wheel(kind, fit.radius() * 1000.0, fit.half() * 1000.0, side))
-    });
+    let gear = fitted_gear(spec, there);
     let key = (motor == Some(ItemKind::Clockwork)).then(|| (fittings::key(), Piece::Key));
     for (casting, piece) in std::iter::once((whole, Piece::Body)).chain(gear).chain(key) {
         let chassis = matches!(piece, Piece::Body);

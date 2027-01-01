@@ -185,6 +185,10 @@ pub fn hands(
         let click = mouse.just_pressed(MouseButton::Left);
         if esc || pad.tapped(Btn::B) || mouse.just_pressed(MouseButton::Right) || on.tapped(Act::Hitch) {
             if !bench.cancel() { return; }
+        } else if keys.just_pressed(KeyCode::KeyQ) || pad.tapped(Btn::Lb) {
+            bench.turn(-1);
+        } else if keys.just_pressed(KeyCode::KeyE) || pad.tapped(Btn::Rb) {
+            bench.turn(1);
         } else if keys.just_pressed(KeyCode::Backspace) || pad.tapped(Btn::X) {
             bench.undo(&mut play.game);
         } else if keys.just_pressed(KeyCode::Tab) || pad.tapped(Btn::Y) {
@@ -1077,15 +1081,34 @@ mod tests {
             frames(app, 2);
         };
         click(&mut app, 230., 54.);
-        let p = play(&app);
-        let sheet = p.workshop.as_ref().unwrap().draw(p);
-        assert_eq!(sheet.dots[137*sheet.wide+39], crate::overlay::AMBER);
+        let picture = |app: &App| {
+            let p = play(app);
+            p.workshop.as_ref().unwrap().draw(p)
+        };
+        let preview = picture(&app);
+        assert_eq!(preview.dots[116*preview.wide+81], crate::overlay::AMBER);
         click(&mut app, 10., 10.);
         assert_eq!(play(&app).game.nearby_parts().count(), 4);
-        click(&mut app, 49., 137.);
+        // Hit the rear left tread away from its socket marker.
+        click(&mut app, 64., 161.);
         let game = &play(&app).game;
         assert_eq!(game.nearby_parts().count(), 3);
         assert!(game.items.iter().any(|it| it.kind == ItemKind::BushWheel && it.fitted == Some(Slot::Wheel(2))));
+        let fitted = picture(&app);
+        click(&mut app, 64., 161.);
+        let selected = picture(&app);
+        let tread = 161*selected.wide+64;
+        assert!(selected.dots[tread][0] > fitted.dots[tread][0]);
+        assert_eq!(play(&app).game.stored_parts().count(), 1);
+        pad_with(&mut app, |r| r.set(Btn::Rb, true), 2);
+        assert_ne!(picture(&app).dots[tread], selected.dots[tread]);
+        hold(&mut app, "Q", 0.1);
+        assert_eq!(picture(&app).dots[tread], selected.dots[tread]);
+        click(&mut app, 64., 161.);
+        let game = &play(&app).game;
+        assert!(game.stored_parts().any(|i| game.items[i].kind == ItemKind::BushWheel));
+        hold(&mut app, "BACKSPACE", 0.1);
+        assert!(play(&app).game.items.iter().any(|it| it.kind == ItemKind::BushWheel && it.fitted == Some(Slot::Wheel(2))));
     }
 
     #[test]

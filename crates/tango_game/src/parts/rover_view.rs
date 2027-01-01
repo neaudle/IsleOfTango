@@ -14,6 +14,8 @@ use tango_core::rover::parts::{self, Slot};
 
 #[path = "rover_view/body.rs"]
 mod body;
+#[path = "rover_view/bench.rs"]
+pub(crate) mod bench;
 #[path = "rover_view/coat.rs"]
 pub(crate) mod coat;
 #[path = "rover_view/crane.rs"]

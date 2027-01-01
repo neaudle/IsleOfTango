@@ -128,7 +128,7 @@ pub(super) fn flatbed(end: bool) -> Casting {
 }
 
 /// A motor, its shaft along Z.
-fn motor(kind: ItemKind) -> Casting {
+pub(super) fn motor(kind: ItemKind) -> Casting {
     let mut c = Casting::default();
     if kind == ItemKind::StockMotor {
         c.boss(IRON, [0.0; 3], Vec3::Z, 62.0, 150.0);
@@ -212,7 +212,7 @@ pub(super) fn turned(tail: f32, tight: f32, room: f32) -> Transform {
 const HIGH: f32 = 2.0;
 
 /// One float, along Z: orange, with a white band, and blunt at both ends.
-fn float(long: f32) -> Casting {
+pub(super) fn float(long: f32) -> Casting {
     let mut c = Casting::default();
     c.boss(FLAME, [0.0; 3], Vec3::Z, 62.0, long * 2.0 - 130.0);
     for s in [-1.0, 1.0] {
@@ -297,6 +297,15 @@ fn unlinked() -> Casting {
 /// What is bolted on, and what holds it there. The pipes move and glow, so those
 /// are drawn by themselves (`jets`). Along a flank with nothing on it is a step.
 pub(super) fn bolted(spec: &RoverSpec) -> Casting {
+    let mut c = stays(spec);
+    for (slot, kind) in spec.bolts().filter(|(_, kind)| *kind == ItemKind::Float) {
+        let (at, turn) = spec.place(slot, kind);
+        c.set(float(340.0), turn, at * 1000.0);
+    }
+    c
+}
+
+pub(super) fn stays(spec: &RoverSpec) -> Casting {
     let mut c = Casting::default();
     let (w, h, l) = (spec.body_half.x * 1000.0, spec.body_half.y * 1000.0, spec.tail() * 1000.0);
     for (s, slot) in [(-1.0, Slot::Left), (1.0, Slot::Right)] {
@@ -311,9 +320,6 @@ pub(super) fn bolted(spec: &RoverSpec) -> Casting {
     for (slot, kind) in spec.bolts() {
         let (at, turn) = spec.place(slot, kind);
         let at = at * 1000.0;
-        if kind == ItemKind::Float {
-            c.set(float(340.0), turn, at);
-        }
         for s in [-1.0, 1.0] {
             if slot == Slot::Tail {
                 // A stay up from each side of the tail.
