@@ -148,6 +148,11 @@ fn drag_a_wheel_on_from_the_shelf_and_off_onto_the_floor() {
 fn a_click_picks_up_and_another_puts_down() {
     let mut app = by_the_wheels();
     open(&mut app);
+    // The bed covers the bay. Drag the background to see the underside.
+    let drag = carry(&mut app, Vec2::new(-0.92, -0.20));
+    drag(&mut app, Vec2::new(-0.92, 0.95));
+    let_go(&mut app);
+    frames(&mut app, 30);
     let motor = on(&app, Spot::On(Grip::Part(Slot::Motor)));
     hold(&mut app, &word(motor), 0.05);
     hold(&mut app, &format!("{} CLICK", word(motor)), 0.05);
@@ -431,12 +436,17 @@ fn the_camera_goes_round_and_what_is_held_keeps_to_the_pointer() {
     frames(&mut app, 30);
     let second = eye(&app);
     assert!(first.rotation.angle_between(second.rotation) > 0.2);
-    // Drag the floor.
+    // Dragging the floor right orbits opposite to pushing the stick right.
     let to = carry(&mut app, Vec2::new(-0.97, 0.2));
     to(&mut app, Vec2::new(-0.6, 0.2));
     let_go(&mut app);
     frames(&mut app, 30);
-    assert!(eye(&app).rotation.angle_between(second.rotation) > 0.2);
+    let third = eye(&app);
+    assert!(third.rotation.angle_between(second.rotation) > 0.2);
+    let stick = first.rotation * Vec3::Z;
+    let middle = second.rotation * Vec3::Z;
+    let mouse = third.rotation * Vec3::Z;
+    assert!(stick.cross(middle).dot(middle.cross(mouse)) < 0.);
     let from = shelf(&app, BushWheel);
     let to = carry(&mut app, from);
     let spot = Vec2::new(-0.9, 0.8);

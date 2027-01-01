@@ -8,7 +8,7 @@ use super::Kind;
 use glam::Vec3;
 
 pub(super) const KIND: Kind = Kind {
-    name: "RALLY MOTOR",
-    half: Vec3::new(0.095, 0.085, 0.14),
+    name: "RALLY POWERTRAIN",
+    half: Vec3::new(0.12, 0.08, 0.125),
     kg: 5.0,
 };

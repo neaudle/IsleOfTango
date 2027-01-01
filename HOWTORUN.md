@@ -193,6 +193,8 @@ Stop inside the depot or beside a red-roofed workbench with the claw empty and t
 Press H (B) and the rover goes up on the lift, with the shelf of spares in front of it. Loose parts
 within five metres go on the shelf by themselves. All the workshops share it.
 
+Drag the background upwards to look underneath. The powertrain sits between the axles. Swap it from below with the bed on, or lift the bed off and swap it from above.
+
 Drag a part from the shelf to the rover. Blue lights show where it fits. Near one, the part jumps into place
 and turns amber. Let go to fit it. Drag a fitted part to another light to move or swap it, or off the
 rover to put it on the shelf. A click picks a part up too, and the next click puts it down. Right click
@@ -256,13 +258,12 @@ Amber marks where the part will go. Tap the handbrake (Space or A) while stopped
 mounts for a wheel, float, wing, leg or jet. Turn the view to aim by hand again. If Chompy is holding the part
 he just took off, tap the handbrake to preview another swap. Click or press X to fit it.
 
-The rover itself is a bare ladder frame with things on it: a wheel on each hub, a motor between the rails and a flatbed on top. Stop,
+The rover itself is a bare ladder frame with things on it: a wheel on each hub, a powertrain between the rails and a flatbed on top. Stop,
 turn the view and tilt it down until one of them is in the middle, and click: Chompy takes it off. Click again and it goes back on, or turn
 towards another hub first to put a wheel there. The bed has to be empty to come off. Wheels go on one at a time and need not match. It will limp on three, drive
-with no bed, and with no motor go only as far as Chompy can drag it. If you leave yourself stranded, tow home: whatever it is short of is put back on.
+with no bed, and with no powertrain go only as far as Chompy can drag it. If you leave yourself stranded, tow home: whatever it is short of is put back on.
 
-One of them, by the run up to the heap of earth near the Jetty, has a big key in it. With that on, back up and watch
-the key. It stays wound for as long as you like, and the lever holds it while you get your foot down.
+One of them, by the run up to the heap of earth near the Jetty, has a big key in it. With the wind-up powertrain installed, back up to wind the spring. It stays wound for as long as you like, and the lever holds it while you get your foot down.
 
 Floats, pulsejets and spring legs come one at a time and bolt on at the left, the right or the tail. With one in Chompy's mouth, a faint copy shows where
 it would go. Turn the view towards a side of the rover, or towards its tail, to put it there instead. To take one off, turn the same way and

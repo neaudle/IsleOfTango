@@ -79,8 +79,8 @@ fn refit(
 ) {
     let view = play.workshop.as_ref().map(|b| &b.view);
     let current = || parts::fitted(&play.game.items).map(|(_, slot, kind)| (slot, kind));
-    if let Some((servicing, old)) = on.as_ref()
-        && *servicing == view.is_some()
+    if let Some((in_workshop, old)) = on.as_ref()
+        && *in_workshop == view.is_some()
         && match view { Some(v) => v.parts == *old, None => current().eq(old.iter().copied()) }
     {
         return;
@@ -92,7 +92,7 @@ fn refit(
         commands.entity(entity).despawn();
     }
     let root = commands.spawn((Bodywork, Transform::IDENTITY, Visibility::Inherited, ChildOf(*whole))).id();
-    body::build(&mut commands, &mut meshes, &mut materials, &mut coats, root, spec, &fitted, view.is_some());
+    body::build(&mut commands, &mut meshes, &mut materials, &mut coats, root, spec, &fitted);
     // The headlights illuminate the verge ahead. Give the fitter a
     // pool of warm light over the chassis while the bench is open.
     if view.is_some() && play.game.rover.dusk(play.game.light()) {
