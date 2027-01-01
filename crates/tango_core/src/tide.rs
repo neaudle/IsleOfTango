@@ -20,6 +20,11 @@ pub const TURN: f64 = 12.0 * 3600.0 + 25.0 * 60.0;
 /// A low water: 15:20 on the first day anybody plays.
 const LOW: f64 = 3.0 * DAY + 15.0 * 3600.0 + 20.0 * 60.0;
 
+/// First low water strictly after this clock reading.
+pub fn next_low(clock: f64) -> f64 {
+    LOW + (((clock - LOW) / TURN).floor() + 1.0) * TURN
+}
+
 /// When the `n`th high water is. They are counted from the one after `LOW`.
 pub fn high(n: i64) -> f64 {
     LOW + (n as f64 + 0.5) * TURN

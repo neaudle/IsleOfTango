@@ -60,3 +60,64 @@ impl Game {
         self.people.iter().any(here).then_some(Call::Neighbour)
     }
 }
+
+/// An absolute time, so that a choice stays put as the forecast scrolls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stop {
+    pub clock: f64,
+    pub event: Event,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    StrandDry,
+    LowWater,
+    Sunrise,
+    Sunset,
+    GaleOver,
+}
+
+impl Game {
+    /// Page through the coming day in time order. Look for the same transitions
+    /// the almanac draws, refining only the interval containing the next one.
+    pub fn next_stop(&self, after: f64) -> Option<Stop> {
+        use Event::*;
+        let end = self.clock + DAY;
+        let mut next = None;
+        let mut offer = |clock, event| {
+            if clock > after && clock <= end && next.is_none_or(|s: Stop| clock < s.clock) {
+                next = Some(Stop { clock, event });
+            }
+        };
+        if let Some(gale) = self.weather.gale_next(after) {
+            offer(gale.to, GaleOver);
+        }
+        let mut left = after;
+        let mut a = self.ahead(left);
+        while left < end {
+            let right = (left + 900.0).min(end);
+            let b = self.ahead(right);
+            let mut crossing = |event, reached: fn(Ahead) -> bool| {
+                if !reached(a) && reached(b) {
+                    let (mut lo, mut hi) = (left, right);
+                    while hi - lo > 0.05 {
+                        let mid = (lo + hi) * 0.5;
+                        if reached(self.ahead(mid)) {
+                            hi = mid;
+                        } else {
+                            lo = mid;
+                        }
+                    }
+                    offer(hi, event);
+                }
+            };
+            crossing(StrandDry, |sky| sky.strand);
+            crossing(Sunrise, |sky| sky.sun > 0.0);
+            crossing(Sunset, |sky| sky.sun <= 0.0);
+            left = right;
+            a = b;
+        }
+        offer(crate::tide::next_low(after), LowWater);
+        next
+    }
+}

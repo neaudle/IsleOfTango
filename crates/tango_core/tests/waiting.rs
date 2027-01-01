@@ -68,3 +68,27 @@ fn the_tide_wakes_whoever_parks_on_the_strand() {
     let ahead = game.ahead(game.clock + 3600.0);
     assert!(!ahead.strand && ahead.tide > game.world.tide());
 }
+
+#[test]
+fn the_forecast_turns_over_at_the_selected_moment() {
+    use tango_core::game::wait::Event::*;
+    let mut game = crate::new_game();
+    game.clock = tango_core::tide::high(-1);
+    let mut after = game.clock;
+    let mut events = Vec::new();
+    while let Some(stop) = game.next_stop(after) {
+        assert!(stop.clock > after && stop.clock <= game.clock + tango_core::game::DAY);
+        after = stop.clock;
+        let (before, now) = (game.ahead(after - 1.0), game.ahead(after));
+        match stop.event {
+            StrandDry => assert!(!before.strand && now.strand),
+            LowWater => assert_eq!(now.tide, -tango_core::tide::RANGE),
+            Sunrise => assert!(before.sun <= 0.0 && now.sun > 0.0),
+            Sunset => assert!(before.sun > 0.0 && now.sun <= 0.0),
+            GaleOver => assert!(before.gale > 0.0 && now.gale == 0.0),
+        }
+        events.push(stop.event);
+        assert!(events.len() < 12);
+    }
+    assert_eq!(events, [StrandDry, LowWater, Sunset, GaleOver, StrandDry, LowWater, Sunrise]);
+}

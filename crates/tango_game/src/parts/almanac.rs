@@ -20,7 +20,7 @@ use tango_core::game::{DAY, Game};
 
 /// Its size in dots, and dots to the hour.
 const WIDE: usize = 480;
-const TALL: usize = 104;
+const TALL: usize = 128;
 const HOUR: usize = 16;
 /// Where the needle stands, and where the picture stops and the figures start.
 const NOW: usize = 5 * HOUR;
@@ -70,7 +70,7 @@ fn setup(mut commands: Commands, target: Res<harness::Target>, mut meshes: ResMu
         layer,
         Mesh3d(meshes.add(Rectangle::new(WIDE as f32 * 0.5, TALL as f32 * 0.5))),
         MeshMaterial3d(material.clone()),
-        Transform::from_xyz(0., -146., 0.),
+        Transform::from_xyz(0., -140., 0.),
     ));
     commands.insert_resource(Strip(image, material));
 }
@@ -84,7 +84,7 @@ fn show(play: Res<Play>, strip: Res<Strip>, mut lens: Single<&mut Camera, With<L
         return;
     }
     if let Some(image) = images.get_mut(&strip.0) {
-        image.data = Some(draw(&play.game));
+        image.data = Some(draw(&play.game, &play.hurry));
     }
     if let Some(material) = materials.get_mut(&strip.1) {
         material.base_color = Color::WHITE.with_alpha((play.hurry.shows / FADES).min(1.0));
@@ -113,7 +113,20 @@ fn letter(dots: &mut [[f32; 3]], text: &str, x: usize, y: usize, big: usize, ink
     }
 }
 
-fn draw(game: &Game) -> Vec<u8> {
+fn name(event: tango_core::game::wait::Event) -> &'static str {
+    use tango_core::game::wait::Event::*;
+    match event {
+        StrandDry => "STRAND DRY",
+        LowWater => "LOW TIDE",
+        Sunrise => "SUNRISE",
+        Sunset => "SUNSET",
+        GaleOver => "GALE OVER",
+    }
+}
+
+fn draw(game: &Game, hurry: &crate::hurry::Hurry) -> Vec<u8> {
+    use crate::hurry::Wake;
+    use tango_core::game::wait::Call;
     let mut dots = vec![GLASS; WIDE * TALL];
     let at = |x: usize| game.clock + (x as f64 - NOW as f64) / HOUR as f64 * 3600.0;
     for x in 0..WIDE {
@@ -166,6 +179,39 @@ fn draw(game: &Game) -> Vec<u8> {
         for x in NOW - 1..=NOW {
             dots[y * WIDE + x] = INK;
         }
+    }
+    let message = if let Some(why) = hurry.wake {
+        match why {
+            Wake::Reached(event) => name(event),
+            Wake::Call(Call::Water) => "WATER AT WHEELS",
+            Wake::Call(Call::Neighbour) => "SOMEONE COMING",
+            Wake::Moved => "ROVER MOVED",
+        }
+    } else if let Some(stop) = hurry.stop {
+        let x = NOW + ((stop.clock - game.clock) * HOUR as f64 / 3600.0).round() as usize;
+        for y in 3..FLOOR {
+            for dx in 0..=2 {
+                dots[y * WIDE + x + dx] = if dx == 1 { SUN } else { GLASS };
+            }
+        }
+        // A bright tab is still visible when the two needles meet.
+        for row in 0..10 {
+            let start = (row + 2) * WIDE + x + 1;
+            dots[start - (10 - row)..=start + (10 - row)].fill(SUN);
+        }
+        let m = (stop.clock.rem_euclid(DAY) / 60.0) as usize;
+        let target = format!("{} {:02}:{:02}", name(stop.event), m / 60, m % 60);
+        letter(&mut dots, &target, 112, 108, 2, SUN);
+        let action = if hurry.on() { "RELEASE TO STOP" } else { "TAP NEXT  HOLD TO GO" };
+        letter(&mut dots, action, 348, 108, 2, INK);
+        ""
+    } else if hurry.on() {
+        "RELEASE TO STOP"
+    } else {
+        "TAP AGAIN TO PICK A STOP   HOLD TO WAIT"
+    };
+    if !message.is_empty() {
+        letter(&mut dots, message, WIDE / 2, 108, 2, SUN);
     }
     let mut data = Vec::with_capacity(WIDE * TALL * 4);
     for (k, c) in dots.into_iter().enumerate() {

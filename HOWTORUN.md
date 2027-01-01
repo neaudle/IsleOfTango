@@ -109,6 +109,13 @@ in the same way as the ring. The sticks, the wheel and the menu's own keys stay 
 | The time, and the sun, tide and rain to come | Tap T | Tap View |
 | Pause and the main menu, or resume | Escape | Menu |
 
+While the forecast is visible, tap T (View) again to pick the next event.
+Keep tapping to move through the coming day, then hold the same button to wait.
+The amber line marks when the Strand dries, low tide, sunrise, sunset or the end of a gale.
+Time returns to normal there, or sooner if the rover moves, water reaches the wheels
+or someone comes to help. Release early to slow back down. Let the forecast fade
+to clear your choice.
+
 In Cinema Tango, A and D (LB and RB) change subject and W (A) leaves the choice to
 the director. Holding right click, I or B looks closer at whoever the picture is of.
 The free camera flies with W A S D, E up, Q down and Shift to hurry (left stick, RT,

@@ -154,7 +154,7 @@ pub fn hands(
         habit.was_paused = true;
         habit.map = None;
         habit.tow = 0.0;
-        crate::hurry::ask(play, false, dt.max(1.0));
+        crate::hurry::cancel(play);
         return;
     }
     play.menu.family = pad.family();
@@ -204,7 +204,7 @@ pub fn hands(
         habit.was_paused = true;
         (habit.tow, habit.map) = (0.0, None);
         play.mount.release();
-        crate::hurry::ask(play, false, dt.max(1.0));
+        crate::hurry::cancel(play);
         return play.chart.unfold(&play.game);
     }
     // A click to focus the window must never set a moving rover loose.
@@ -212,7 +212,7 @@ pub fn hands(
     if up || esc {
         habit.was_paused = true;
         habit.tow = 0.0;
-        crate::hurry::ask(play, false, dt.max(1.0));
+        crate::hurry::cancel(play);
         if !up {
             play.paused = true;
             play.menu.unfold();
@@ -1227,6 +1227,41 @@ mod tests {
     }
 
     #[test]
+    fn tap_through_the_forecast_then_hold_until_the_sand_is_out() {
+        use tango_core::game::wait::Event::*;
+        let mut app = desk();
+        frames(&mut app, 240);
+        let tap = |app: &mut App| pad_with(app, |raw| raw.set(Btn::View, true), 4);
+        tap(&mut app);
+        assert!(play(&app).hurry.stop.is_none());
+        tap(&mut app);
+        let stop = play(&app).hurry.stop.unwrap();
+        assert_eq!(stop.event, StrandDry);
+        app.world_mut().resource_mut::<Fingers>().queue.push_back((vec![Finger::Key(KeyCode::KeyT)], 3.0));
+        for _ in 0..150 {
+            frames(&mut app, 1);
+            if play(&app).hurry.woken {
+                break;
+            }
+        }
+        let p = play(&app);
+        assert!(matches!(p.hurry.wake, Some(crate::hurry::Wake::Reached(StrandDry))));
+        assert!((0.0..0.51).contains(&(p.game.clock - stop.clock)));
+        assert!(p.game.ahead(p.game.clock).strand);
+        frames(&mut app, 185);
+        assert!(!play(&app).hurry.on() && play(&app).game.clock < stop.clock + 100.0);
+        hold(&mut app, "T", 0.1);
+        frames(&mut app, 2);
+        hold(&mut app, "T", 0.1);
+        frames(&mut app, 2);
+        assert_eq!(play(&app).hurry.stop.unwrap().event, LowWater);
+        tap(&mut app);
+        assert_eq!(play(&app).hurry.stop.unwrap().event, Sunset);
+        frames(&mut app, 400);
+        assert!(play(&app).hurry.stop.is_none());
+    }
+
+    #[test]
     fn water_at_the_wheels_wakes_the_driver() {
         let mut app = desk();
         {
@@ -1237,10 +1272,17 @@ mod tests {
             game.place_rover(low, 0.0);
         }
         frames(&mut app, 60);
+        for _ in 0..2 {
+            hold(&mut app, "T", 0.1);
+            frames(&mut app, 2);
+        }
+        let planned = play(&app).hurry.stop.unwrap();
         app.world_mut().resource_mut::<Fingers>().queue.push_back((vec![Finger::Key(KeyCode::KeyT)], 9.0));
         frames(&mut app, 480);
         let play = play(&app);
         assert!(play.hurry.woken && !play.hurry.on(), "still asleep");
+        assert!(play.game.clock < planned.clock && play.hurry.stop.is_none());
+        assert!(matches!(play.hurry.wake, Some(crate::hurry::Wake::Call(tango_core::game::wait::Call::Water))));
         assert!(play.game.call().is_some() && !play.game.rover.swimming());
     }
 }
