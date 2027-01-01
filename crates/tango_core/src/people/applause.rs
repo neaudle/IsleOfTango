@@ -19,14 +19,14 @@ pub(super) fn at_it(p: &Resident) -> bool {
 }
 
 impl Resident {
-    /// It flew this far. If they have seen that bettered it gets a wave.
-    pub(crate) fn cheer(&mut self, at: Vec3, long: f32) {
+    /// It flew this far. A shorter one gets a wave, unless it went upside down.
+    pub(crate) fn cheer(&mut self, at: Vec3, long: f32, inverted: bool) {
         let best = self.news.flown;
         self.news.flown = best.max(long);
         thanks::wave(self);
         self.gaze = Some(at);
         let could = self.free() || matches!(self.doing, Doing::Football | Doing::Cheering(_));
-        if could && self.carrying.is_none() && long >= best * AS_GOOD {
+        if could && self.carrying.is_none() && (inverted || long >= best * AS_GOOD) {
             self.doing = Doing::Cheering(0.0);
         }
     }

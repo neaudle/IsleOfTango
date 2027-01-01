@@ -339,6 +339,14 @@ Shift (left stick click) also winds the legs when no jets, wings or crab
 steering use that control. With swivel wheels you can line up sideways
 while winding the springs independently.
 
+To **trim a jump**, keep the pedal steady over the edge, then lift off.
+With the wings folded, tap forward (W or RT) to spin the wheels up and
+raise the nose, or reverse (S or LT) to dip it. The rover keeps turning
+when you let go. Tap the other pedal to catch it. At full wheel speed
+there's little lift left. Try tapping the handbrake (Space or A) over
+the heap by the jetty to bring the nose down, then get back on the gas.
+With three legs, try a standing flip where somebody can see you.
+
 For a **spring launch**, try a leg on each side under a pair of wings
 and a jet on the tail. Run up on grass, hold E (RB) for a second and
 start holding Shift (left stick click) just before takeoff. Release only

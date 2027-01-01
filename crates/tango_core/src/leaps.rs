@@ -76,6 +76,9 @@ pub struct Leap {
     pub air: f32,
     /// It did not end up on its wheels, or not on land.
     pub flop: bool,
+    /// Went upside down in flight, even on a standing jump.
+    #[serde(default)]
+    pub inverted: bool,
     /// How many people saw.
     pub seen: usize,
 }
@@ -86,6 +89,10 @@ struct Flight {
     from: Vec3,
     at: Vec3,
     air: f32,
+    #[serde(default)]
+    started_upright: bool,
+    #[serde(default)]
+    inverted: bool,
 }
 
 /// What somebody has put where the longest one from a place came down.
@@ -171,13 +178,18 @@ impl Leaps {
         }
         let flying = !r.swimming() && !touching(world, r);
         match (&mut self.up, flying) {
-            (None, true) => self.up = Some(Flight { from: r.pos, at: r.pos, air: 0.0 }),
-            (Some(f), true) => (f.at, f.air) = (r.pos, f.air + STEP),
+            (None, true) => self.up = Some(Flight {
+                from: r.pos, at: r.pos, air: 0.0, started_upright: r.up().y > 0.5, inverted: false,
+            }),
+            (Some(f), true) => {
+                (f.at, f.air) = (r.pos, f.air + STEP);
+                f.inverted |= f.started_upright && r.up().y < -0.8;
+            }
             (Some(f), false) => {
                 let long = f.from.xz().distance(r.pos.xz());
                 // It may bounce, and that is still the same leap.
-                if long >= LEAST && f.air >= AIR && self.down.is_none_or(|(l, _)| l.long < long) {
-                    self.down = Some((Leap { from: f.from, to: r.pos, long, air: f.air, flop: false, seen: 0 }, 0.0));
+                if (long >= LEAST || f.inverted) && f.air >= AIR && self.down.is_none_or(|(l, _)| l.long < long) {
+                    self.down = Some((Leap { from: f.from, to: r.pos, long, air: f.air, flop: false, inverted: f.inverted, seen: 0 }, 0.0));
                 }
                 self.up = None;
             }
@@ -239,7 +251,7 @@ impl Game {
             if leap.flop {
                 p.laugh_at(at);
             } else if takes_to_it(p) {
-                p.cheer(at, leap.long);
+                p.cheer(at, leap.long, leap.inverted);
             }
         }
         news::flew(&mut self.people, &saw, if leap.flop { Deed::Flopped } else { Deed::Flew }, leap.to, self.clock);

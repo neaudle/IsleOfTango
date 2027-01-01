@@ -314,6 +314,24 @@ impl Rover {
         input.jets && !input.handbrake && self.spec.can_crab()
     }
 
+    /// An unloaded motor sees tread speed, even going backwards through
+    /// the air. The freewheel lets a fast downhill launch outrun the motor.
+    fn free_pull(&self, pedal: f32, tread: f32, crawl: bool) -> f32 {
+        if pedal.abs() < 0.02 {
+            return 0.0;
+        }
+        let (force, braking) = self.asked(pedal, tread);
+        if braking {
+            force
+        } else if crawl {
+            (WALK * pedal - tread).clamp(-1.0, 1.0) * self.spec.pull
+        } else if force * pedal > 0.0 {
+            force
+        } else {
+            0.0
+        }
+    }
+
     /// Every wheel's spring and tyre for a step.
     #[allow(clippy::too_many_arguments)]
     fn turn_wheels(&mut self, world: &World, input: &Controls, near: &[&Obstacle], sum: &mut Forces, bump: &mut Bump, wet: f32, dt: f32, crawl: bool) {
@@ -368,6 +386,17 @@ impl Rover {
             w.tucked = (w.tucked - LETS_DOWN * dt).max(0.0);
         }
         let feet: Vec<Option<Footing>> = (0..spec.wheels.len()).map(|i| self.footing(i, world, near, wet)).collect();
+        // Keep a steady pedal through a jump without suddenly spinning
+        // up all the unloaded wheels. Lift and squeeze again to pitch up.
+        let pedal = input.throttle.clamp(-1.0, 1.0);
+        if feet.iter().any(Option::is_some) || self.afloat > 0.2 || self.spread > 0.0 {
+            self.launch_pedal = pedal;
+        } else if input.handbrake || self.launch_pedal * pedal <= 0.0 {
+            self.launch_pedal = 0.0;
+        } else if pedal.abs() < self.launch_pedal.abs() {
+            self.launch_pedal = pedal;
+        }
+        let free_pedal = pedal - self.launch_pedal;
         let shod = spec.tyres().count().max(1) as f32;
         // The front wheels divide their share, and so do the trailing wheels. Where
         // one is missing its shaft is held, and the other has the lot.
@@ -403,10 +432,35 @@ impl Rover {
                     (false, true) => 0.38,
                 };
             let (Some(foot), Some(tyre)) = (feet[i], ws.tyre) else {
-                // Off the ground it runs up to whatever the pedal says.
-                let driven = if spec.pull > 0.0 && ws.tyre.is_some() { self.throttle } else { 0.0 };
-                let free = driven * if crawl { WALK } else if self.throttle > 0.0 { spec.top } else { spec.top_reverse } / ws.radius();
-                w.spin = if input.handbrake && !ws.steers { 0.0 } else { towards(w.spin, free, 120.0 * dt) };
+                if let Some(tyre) = ws.tyre {
+                    let old = w.spin;
+                    let tread = old * tyre.radius;
+                    // Only the casing and rim spin. A swivel's knuckle stays
+                    // still, while both casings of a twin turn together.
+                    let rim = 0.52 * tyre.half / Tyre::ROAD.half * tyre.radius / Tyre::ROAD.radius;
+                    let lever = input.handbrake && !ws.steers;
+                    if self.afloat > 0.2 {
+                        // Paddling against water, the wheels cannot coast.
+                        let top = if crawl { WALK } else if self.throttle > 0.0 { spec.top } else { spec.top_reverse };
+                        let free = if spec.pull > 0.0 { self.throttle * top / tyre.radius } else { 0.0 };
+                        w.spin = if lever { 0.0 } else { towards(old, free, 120.0 * dt) };
+                    } else {
+                        // With the wings out the pedals operate the jets and
+                        // elevator. In neutral let the wheels carry their spin.
+                        if lever {
+                            w.spin = towards(old, 0.0, spec.brakes * 0.5 / trailing * dt / (rim * tyre.radius));
+                        } else {
+                            let force = self.free_pull(free_pedal, tread, crawl);
+                            w.spin += force * share * dt / (rim * tyre.radius);
+                        }
+                        // The wheel turns about -X. The chassis takes the
+                        // opposite angular impulse through the steered axle.
+                        let axle = self.rot * (Quat::from_rotation_y(-w.steer) * Vec3::X);
+                        sum.torque += axle * (rim * tyre.radius.powi(2) * (w.spin - old) / dt);
+                    }
+                } else {
+                    w.spin = 0.0;
+                }
                 w.compression = (w.compression - 1.5 * dt).max(0.0);
                 (w.load, w.slip, w.over, w.grounded, w.bend) = (0.0, 0.0, 0.0, false, Vec2::ZERO);
                 w.angle = (w.angle + w.spin * dt) % std::f32::consts::TAU;

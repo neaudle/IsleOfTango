@@ -110,3 +110,26 @@ fn a_foot_in_the_air_does_nothing() {
     };
     assert!((falls(true) - falls(false)).abs() < 1e-3);
 }
+
+#[test]
+fn a_fresh_press_in_the_air_turns_the_rover_and_the_other_pedal_catches_it() {
+    let jump = |kit: &[ItemKind], pedal: f32, catch: bool| {
+        let mut g = bolted(&PAIR, kit);
+        drive(&mut g, 0., true, 0.8);
+        drive(&mut g, 0., false, 0.2);
+        assert_eq!(g.rover.grounded_wheels(), 0);
+        drive(&mut g, pedal, false, 0.12);
+        drive(&mut g, if catch { -pedal } else { 0. }, false, 0.07);
+        drive(&mut g, 0., false, 0.22);
+        let r = &g.rover;
+        assert_eq!(r.grounded_wheels(), 0);
+        (r.forward().y, r.ang.x)
+    };
+    let up = jump(&[], 1., false);
+    let down = jump(&[], -1., false);
+    let caught = jump(&[], 1., true);
+    let long = jump(&[ItemKind::LadderFrame], 1., false);
+    assert!(up.0 > 0.25 && down.0 < -0.2, "{up:?} {down:?}");
+    assert!(caught.1.abs() < up.1 * 0.35 && caught.0 < up.0, "{caught:?} {up:?}");
+    assert!(long.1 < up.1 * 0.6, "{long:?} {up:?}");
+}

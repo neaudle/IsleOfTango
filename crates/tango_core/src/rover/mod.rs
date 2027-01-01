@@ -369,6 +369,9 @@ pub struct Rover {
     pub wheels: Vec<Wheel>,
     /// Smoothed controls: what the machine is actually doing.
     pub throttle: f32,
+    /// Pedal already down at takeoff. The freewheel picks up on a fresh press.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub(crate) launch_pedal: f32,
     pub steer: f32,
     pub braking: bool,
     /// The lamp switch, if it has been set against what the dusk relay says.
@@ -421,6 +424,7 @@ impl Rover {
             vel: Vec3::ZERO,
             ang: Vec3::ZERO,
             throttle: 0.0,
+            launch_pedal: 0.0,
             steer: 0.0,
             braking: false,
             head_override: None,

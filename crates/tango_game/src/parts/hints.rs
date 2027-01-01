@@ -168,7 +168,12 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
         } else if on(ItemKind::GullWing) {
             all.push(hint(format!("HOLD {}", key(Act::Jets)), "lift one side - fit a pair to glide"));
         }
-        if legs { all.push(leap()); }
+        if legs {
+            all.push(leap());
+            if !r.paired_wings() && r.spec.pull > 0.0 && r.spec.tyres().next().is_some() {
+                all.push(hint(format!("{} {}", key(Act::Ahead), key(Act::Back)), "tap in air - nose up / down"));
+            }
+        }
     }
     all
 }
@@ -355,6 +360,17 @@ mod tests {
         play.menu.no_hints = false;
         play.chart.open = true;
         assert!(said(&play).is_empty(), "the map has its own");
+    }
+
+    #[test]
+    fn jump_advice_is_there_before_takeoff() {
+        let mut play = Play::fresh();
+        play.game.outfit(&[ItemKind::SpringLeg; 2]);
+        let tips = wanted(&play, false);
+        assert!(tips.iter().any(|h| h.does.contains("nose up")), "{tips:?}");
+        assert!(draw(&tips, None).wide > draw(&tips[..1], None).wide);
+        play.game.rover.vel = Vec3::Z;
+        assert!(!said(&play).iter().any(|s| s.contains("nose up")));
     }
 
     #[test]

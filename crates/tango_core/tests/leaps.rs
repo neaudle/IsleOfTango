@@ -186,3 +186,35 @@ fn a_stake_and_whoever_is_seeing_to_one_are_in_the_save() {
     let again = resume(&snapshot(&back).unwrap()).unwrap();
     assert_eq!(again.leaps.stakes, back.leaps.stakes);
 }
+
+#[test]
+fn a_standing_flip_gets_a_cheer_without_a_distance_stake() {
+    use tango_core::cargo::ItemKind::SpringLeg;
+    for correct in [false, true] {
+        let (mut game, heap) = afternoon();
+        let who = onlooker(&mut game, &heap);
+        line_up(&mut game, &heap, 12.0);
+        game.outfit(&[SpringLeg; 3]);
+        wait(&mut game, 1.0);
+        for _ in 0..60 {
+            game.tick(&Controls { legs: true, ..Controls::IDLE }, 1.0 / 60.0);
+        }
+        // Here the slope leaves it just short of a full turn.
+        wait(&mut game, 0.2);
+        if correct {
+            for _ in 0..4 {
+                game.tick(&Controls { throttle: -1.0, ..Controls::IDLE }, 1.0 / 60.0);
+            }
+        }
+        until(&mut game, 4.0, "a flip", |g| g.leaps.last.is_some());
+        let jump = game.leaps.last.unwrap();
+        assert!(jump.inverted && jump.long < 3.0 && jump.flop != correct, "{jump:?}");
+        assert!(game.leaps.pacing.is_none());
+        let p = &game.people[who];
+        if correct {
+            assert!(matches!(p.doing, Doing::Cheering(_)), "{:?}", p.doing);
+        } else {
+            assert!(p.laughs().is_some());
+        }
+    }
+}
