@@ -237,13 +237,22 @@ fn a_lift_to_the_patch() {
     // Cut across the grass and join the uphill road at its first bend.
     let road = game.world.route(at, patch).into_iter().skip_while(|p| p.x < 2712.0).collect();
     let mut driver = tango_core::game::Driver::along(road, 5.2);
+    let mut stopped = false;
     for n in 0..60 * 75 {
         let d = game.rover.pos.xz().distance(to);
+        // Restart partway up the climb with the picker and basket still aboard.
+        if !stopped && game.rover.pos.x > 2735.0 {
+            for _ in 0..120 {
+                game.tick(&Controls { handbrake: true, ..Default::default() }, 1.0 / 60.0);
+            }
+            assert!(game.rover.vel.length() < 0.1);
+            stopped = true;
+        }
         if d < tango_core::berries::PARK_BY_PATCH { break; }
         assert!(game.berry_ride().is_some(), "lost the passenger at frame {n} at {:?}", game.rover.pos);
         game.tick(&driver.controls(&game.rover), 1.0 / 60.0);
     }
-    assert!(game.rover.pos.xz().distance(to) < tango_core::berries::PARK_BY_PATCH);
+    assert!(stopped && game.rover.pos.xz().distance(to) < tango_core::berries::PARK_BY_PATCH);
     for _ in 0..120 {
         game.tick(&Controls { handbrake: true, ..Default::default() }, 1.0 / 60.0);
     }

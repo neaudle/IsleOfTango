@@ -44,7 +44,7 @@ struct Drive {
 }
 
 const MILD: Drive = Drive {
-    pull: 215.0, power: 760.0, top: 12.5, reverse: 5.0, front: 0.45,
+    pull: 268.75, power: 760.0, top: 10.0, reverse: 5.0, front: 0.45,
     brakes: 260.0, winds: 0.0, mount: Vec3::new(0.0, -0.06, -0.10),
 };
 
@@ -135,6 +135,7 @@ impl RoverSpec {
             power: drive.power,
             top: drive.top,
             top_reverse: drive.reverse,
+            paddle_top: if at(Slot::Motor) == Some(ItemKind::StockMotor) { 9.0 } else { drive.top * 0.72 },
             front_share: drive.front,
             vectors: 8.0,
             winds: drive.winds,

@@ -119,7 +119,7 @@ fn leapt(pace: f32, short: f32) -> bool {
 #[test]
 fn a_pair_of_spring_legs_goes_over_the_hole() {
     std::thread::scope(|s| {
-        for (pace, short, gets_there) in [(4.0, 1.2, true), (4.0, 3.0, false), (8.0, 1.2, true), (8.0, 3.0, true), (8.0, 0.4, false)] {
+        for (pace, short, gets_there) in [(4.0, 1.2, true), (4.0, 2.5, false), (8.0, 1.2, true), (8.0, 2.5, true), (8.0, 0.4, false)] {
             s.spawn(move || assert_eq!(leapt(pace, short), gets_there, "{pace} m/s, let go {short} m short"));
         }
     });

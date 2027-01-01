@@ -444,7 +444,7 @@ impl Rover {
                         // Catch the swing on release by briefly reversing the split.
                         let split = (self.steer / spec.lock * 0.62 + self.ang.y * 0.21).clamp(-0.8, 0.8);
                         let pedal = (self.throttle - split * ws.attach.x.signum()).clamp(-1., 1.);
-                        let target = if spec.pull > 0. && !lever { pedal * spec.top * 0.72 } else { 0. };
+                        let target = if spec.pull > 0. && !lever { pedal * spec.paddle_top } else { 0. };
                         w.spin = towards(old, target / tyre.radius, 320. * dt);
                     } else if self.afloat > 0.2 {
                         // Paddling against water, the wheels cannot coast.

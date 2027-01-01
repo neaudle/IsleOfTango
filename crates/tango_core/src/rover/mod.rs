@@ -153,6 +153,9 @@ pub struct RoverSpec {
     /// Flat out forwards, and in reverse, m/s.
     pub top: f32,
     pub top_reverse: f32,
+    /// Paddle drums have their own reduction, independent of road gearing, m/s.
+    #[serde(default)]
+    pub paddle_top: f32,
     /// How much of the pull goes to the front pair, 0..1.
     pub front_share: f32,
     /// How hard the differential works the back pair against each other to

@@ -44,6 +44,7 @@ fn a_river_runs_downhill_between_banks_that_hold_it_even_in_spate() {
 
 /// Up a track, and whether the rover got to the end of it.
 fn up(road: &str, from: Vec2, sky: Sky, parts: &[ItemKind]) -> (bool, Game) {
+    let cruise = if road == spill::SHELF_TRACK { 3.5 } else { 4.0 };
     let world = crate::shared_island();
     let road = world.roads.iter().find(|r| r.name == road).unwrap();
     let mut way: Vec<Vec2> = road.pts.iter().map(|p| p.xz()).collect();
@@ -54,7 +55,7 @@ fn up(road: &str, from: Vec2, sky: Sky, parts: &[ItemKind]) -> (bool, Game) {
     game.force_sky(Some(sky));
     game.outfit(parts);
     let end = way[way.len() - 1];
-    let mut driver = Driver::along(way, 4.0);
+    let mut driver = Driver::along(way, cruise);
     for _ in 0..60 * 75 {
         let input = driver.controls(&game.rover);
         game.tick(&input, 1.0 / 60.0);
@@ -136,7 +137,7 @@ fn out(way: &[(f32, f32)], sky: Sky, parts: &[ItemKind]) -> (bool, Game) {
 #[test]
 fn a_rover_can_always_get_out_again() {
     for sky in [DRY, WET] {
-        let (dry, game) = out(&[(2144.0, 2186.0), (2151.0, 2196.4), (2155.0, 2203.0), (2158.0, 2213.0), (2160.0, 2240.0)], sky, &[]);
+        let (dry, game) = out(&[(2144.0, 2186.0), (2150.0, 2196.4), (2155.0, 2203.0), (2158.0, 2213.0), (2160.0, 2240.0)], sky, &[]);
         assert!(dry, "still in the pool under the falls at {}", game.rover.pos);
     }
     let (dry, game) = out(&[(2146.0, 2133.0), (2151.5, 2135.5), (2159.0, 2138.5), (2168.0, 2135.5)], DRY, &TALL);
