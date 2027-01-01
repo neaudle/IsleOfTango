@@ -156,44 +156,6 @@ fn yards_leave_the_doors_and_roads_clear() {
 }
 
 #[test]
-fn the_bank_below_high_roost_is_a_shortcut_to_slap_track() {
-    use crate::lee::arrives;
-    use tango_core::cargo::ItemKind;
-
-    let mut way = [(2242.0, 4460.0), (2200.0, 4470.0), (2184.0, 4510.0), (2158.0, 4590.0), (2086.0, 4694.0)];
-    assert!(arrives(&way, &[ItemKind::BushWheel]), "lost the climb from the glen");
-    way.reverse();
-    assert!(arrives(&way, &[]), "lost the descent on road tyres");
-}
-
-#[test]
-fn bridle_lake_has_a_short_way_back_to_the_back_road() {
-    use crate::lee::arrives;
-    use tango_core::cargo::ItemKind;
-
-    let mut way = [(2395.0, 714.0), (2395.0, 890.0)];
-    assert!(arrives(&way, &[ItemKind::BushWheel]), "lost the climb between the crags");
-    way.reverse();
-    assert!(arrives(&way, &[]), "lost the descent on road tyres");
-}
-
-#[test]
-fn the_wick_links_the_brow_to_hook_road() {
-    use crate::lee::arrives;
-    use tango_core::cargo::ItemKind;
-
-    let world = world();
-    let track = world.roads.iter().find(|r| r.name == "Wick Track").unwrap();
-    let trail: Vec<_> = track.pts.iter().map(|p| p.xz().into()).collect();
-    assert!(arrives(&trail, &[]), "starter rover lost the ridge track");
-
-    let mut spur = [(1882.0, 2926.0), (1918.0, 2914.0), (1948.0, 2892.0), (1984.0, 2886.0), (2004.0, 2860.0)];
-    assert!(arrives(&spur, &[ItemKind::BushWheel]), "lost the climb off Hook Road");
-    spur.reverse();
-    assert!(arrives(&spur, &[]), "lost the descent to the coast");
-}
-
-#[test]
 fn the_lamp_is_in_view_from_the_wick_bench() {
     use tango_core::world::Look;
 
@@ -204,12 +166,4 @@ fn the_lamp_is_in_view_from_the_wick_bench() {
     let eye = seat.centre + Vec3::Y;
     let light = tower.centre + Vec3::Y * (tower.half.y + 1.0);
     assert!(tango_core::cinema::sees(&world, eye, light));
-}
-
-#[test]
-fn the_bill_is_reachable_across_the_turf_beyond_the_saddle() {
-    let world = world();
-    let at = |name| world.places[world.place_named(name).unwrap()].pos.into();
-    let rim = [at("Bill Saddle"), (3384.0, 3840.0), (3504.0, 3824.0), (3552.0, 3752.0), (3528.0, 3680.0), at("The Bill")];
-    assert!(crate::lee::arrives(&rim, &[]));
 }

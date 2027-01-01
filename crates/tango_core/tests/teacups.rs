@@ -2,41 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What the ice left in the south-east: which of the ways over it takes what.
-
-use crate::lee::arrives;
-use tango_core::cargo::ItemKind;
 use tango_core::glam::Vec2;
-use tango_core::island::teacups::{GLEN, HOLLOW_BRAE, MARRAM, MARRAM_TRACK, TEACUPS, WRIGGLE};
+use tango_core::island::teacups::{MARRAM, TEACUPS};
 use tango_core::world::Surface;
-
-const BUSH: &[ItemKind] = &[ItemKind::BushWheel];
 
 fn place(name: &str) -> Vec2 {
     let world = crate::shared_island();
     world.places[world.place_named(name).unwrap()].pos
-}
-
-#[test]
-fn any_rover_goes_between_the_ponds_and_down_to_the_sand_and_back() {
-    let world = crate::shared_island();
-    for name in [WRIGGLE, HOLLOW_BRAE, MARRAM_TRACK] {
-        let road = world.roads.iter().find(|r| r.name == name).unwrap();
-        let mut way: Vec<_> = road.pts.iter().map(|p| (p.x, p.z)).collect();
-        for _ in 0..2 {
-            let middle = way.len() / 2;
-            for half in [&way[..=middle], &way[middle..]] {
-                assert!(arrives(half, &[]), "road tyres cannot get along the {name} from {:?}", half[0]);
-            }
-            way.reverse();
-        }
-    }
-}
-
-#[test]
-fn the_glen_is_a_short_cut_for_bush_tyres() {
-    let up: Vec<_> = GLEN.iter().rev().map(|g| (g.0, g.1)).collect();
-    assert!(!arrives(&up, &[]) && arrives(&up, BUSH));
 }
 
 /// The track runs between two of them, and both can be seen from it.

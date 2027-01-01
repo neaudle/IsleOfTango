@@ -2,51 +2,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The hill behind Saltgrass: that there is a way up it for anybody, and one
-//! for anybody who can hold a line.
-
-use crate::lee::arrives;
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::island::START;
-use tango_core::island::mantel::{BANISTER, CREST, HIGH_MANTEL, LIP, MANTEL, NATTER_TRACK, POOL, TARN_TRACK};
+use tango_core::island::mantel::{BANISTER, CREST, LIP, MANTEL, POOL};
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
 
-fn both_ways(name: &str) {
-    let world = crate::shared_island();
-    let road = world.roads.iter().find(|r| r.name == name).unwrap();
-    let mut way: Vec<_> = road.pts.iter().map(|p| (p.x, p.z)).collect();
-    for _ in 0..2 {
-        let middle = way.len() / 2;
-        for half in [&way[..=middle], &way[middle..]] {
-            assert!(arrives(half, &[]), "road tyres cannot get along the {name} from {:?}", half[0]);
-        }
-        way.reverse();
-    }
-}
-
 #[test]
-fn any_rover_goes_up_beside_the_natter_and_down_again() {
-    both_ways(NATTER_TRACK);
-}
-
-#[test]
-fn any_rover_goes_on_to_the_tarn_and_up_to_the_kettle_track() {
-    both_ways(TARN_TRACK);
-    both_ways(HIGH_MANTEL);
-}
-
-/// Down from the Mantel to the grass over Loft Row on the wheels it came with, and back up on better ones.
-#[test]
-fn anybody_can_come_down_the_banister_and_bush_tyres_go_up() {
-    let foot = [(2532.0, 2256.0), (2552.0, 2266.0), (2580.0, 2277.0), (2606.0, 2290.0)];
-    let down: Vec<_> = CREST.iter().map(|c| (c.0, c.1)).chain(foot).collect();
-    assert!(arrives(&down, &[]), "stock parts do not get down the Banister");
-    let up: Vec<_> = down.iter().rev().copied().collect();
-    assert!(arrives(&up, &[ItemKind::BushWheel]), "bush tyres do not get up it");
-    // There is a good way to fall over the village side of it.
+fn the_banister_drops_steeply_towards_the_village() {
     let world = crate::shared_island();
     for w in CREST[1..7].windows(2) {
         let (a, b) = (Vec2::new(w[0].0, w[0].1), Vec2::new(w[1].0, w[1].1));

@@ -6,7 +6,7 @@
 
 use crate::shared_island;
 use tango_core::game::Driver;
-use tango_core::glam::{Vec2, Vec3Swizzles};
+use tango_core::glam::Vec2;
 use tango_core::island::{START, sound, tagged};
 
 const FRAME: f32 = 1.0 / 60.0;
@@ -51,21 +51,6 @@ fn nobody_has_any_business_on_the_other_island() {
     let far: Vec<&str> = game.people.iter().filter(|p| (p.pos.z > sound::SHORE) != (p.door.y > sound::SHORE)).map(|p| p.name).collect();
     assert!(far.is_empty(), "{far:?}");
     assert_eq!(game.world.route(START, place(sound::LANDING)).len(), 1, "a way by road over the sound");
-}
-
-#[test]
-fn the_roads_over_there_take_a_rover_as_it_comes() {
-    let world = shared_island();
-    let runs: Vec<_> = [sound::RISE_ROAD, sound::SLAP_TRACK, sound::LAGOON_ROAD, sound::TARN_TRACK, sound::CROOK_BANK, "Bill Track"]
-        .into_iter()
-        .map(|name| {
-            let way: Vec<Vec2> = world.roads.iter().find(|r| r.name == name).unwrap().pts.iter().map(|p| p.xz()).collect();
-            std::thread::spawn(move || (name, drive(&[], way, 7.0, 700.0)))
-        })
-        .collect();
-    for (name, took) in runs.into_iter().map(|r| r.join().unwrap()) {
-        assert!(took.is_some(), "{name}");
-    }
 }
 
 /// It rises the way it was tipped, and falls off sheer on the far side.

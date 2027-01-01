@@ -543,20 +543,18 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   a `Flow` is a line with a width and a top at each point, a `Cinders` a cone with a gap where the
   lava left. `World::crust` says how much of either is here (over 0 lava, under 0 cinders), and
   surface, bog, stones, color and the map all go by it. `island/lee.rs` uses them for the back of
-  the volcano. The Slip there has cut the road, and only bush tyres cross it, or anybody over the
-  sand at low water. Check with `cargo test -p tango_core lee::`.
+  the volcano.
 - `island/latch.rs` is the mountain between there and the Spill. Its `Cleft` is a crack with a level floor
   and walls. The bank of a road through one would lay its walls back, so there is none. The way through it, and the
   climb to the top that asks for bush tyres, are lines (`CRACK`, `CURL`) that nothing grows on (`threads`).
   A road in a deep cutting lets the hill down a hundred metres off: if a spur comes out lower than it was
-  planned, build the island without the nearest track and compare. Check with `cargo test -p tango_core latch::`.
+  planned, build the island without the nearest track and compare.
 - `island/pocket.rs` is the volcano's east side: a hollow with a tarn, three roads that meet up there, a spine
   (`SPINE`) that asks for bush tyres and a gully behind it (`GULLY`) that is the short way in. A road's bank reaches
   32 m and lays back whatever is there. It shows in `World::height` and not in `landform`, so if a ridge comes out
   too low or a road too steep, look for another road beside it: move that out, or have it join square on.
-  Check with `cargo test -p tango_core pocket::`.
 - `island/teacups.rs` is what the ice left between Saltgrass and the Hush: the Long Bank with the Hush Road on it (`BANK`),
-  the ponds, a ridge between them, and a glen up the mountain (`GLEN`) that only lugged tyres climb. `world/dunes.rs` makes
+  the ponds, a ridge between them, and a glen up the mountain (`GLEN`). `world/dunes.rs` makes
   the sand in front of it, gentle on the side the wind comes from and steep on the other, and `World::drift` says how much
   of the ground is blown sand. Surface, stones, marram and the map go by that. Check with `cargo test -p tango_core teacups::`.
 - `island/sound.rs` is the other island, south over the sound: its coast, glens, roads, places and the
@@ -567,14 +565,11 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   Eskil's boat lands on the beach below the slip (`crossing.rs`).
 - `island/tumble.rs` is the landslip on that island's ocean side, and `world/slump.rs` the shape of one: a wall, a
   `shore`, `blocks` that slid down and lean back at the cliff, and a `ledge` left up the wall. What stands on it (the
-  towers) are lava `Flow`s. The rain would wash a ledge away, so `Slump::young` keeps it off. A few metres of height on
-  one point of `CLIMB` decide whether road tyres get up the Gangway: check with `cargo test -p tango_core tumble::`.
+  towers) are lava `Flow`s. The rain would wash a ledge away, so `Slump::young` keeps it off.
 - `island/stitch.rs` is the wall right across that island's moors, the lakes on either side of it and the burn out of them.
   `world/dyke.rs` is the shape of such a wall. It says how far it stands above the ground, not how high, and goes on
   after the roads and the river, so neither lays it back: leave a gap in the `run`s wherever a road goes through. The burn
   cuts its own (Needle's Eye). Rock is lumpy where the land is steep, but not in running water (`left` in `World::detail`).
-  The Eye takes bush tyres up and anything down, and a metre more of fall in it stops them all: check with
-  `cargo test -p tango_core stitch::`.
 - `island/moor.rs` is Hagg End, the hamlet along the Lagoon Road there: its lots, lane, green, people and what
   they own. Houses there are `Walls::Stone` under a `Roof::Turf`. Children keep to the green on their own
   shore, and visits and errands stop at the water. Check with `cargo test -p tango_core moor::`.

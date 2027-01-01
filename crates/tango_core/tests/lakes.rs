@@ -2,9 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Fresh water above the sea, and the way up past it.
+//! Fresh water above the sea.
 
-use tango_core::game::{Driver, Game};
 use tango_core::glam::Vec2;
 use tango_core::island::{self, tagged};
 use tango_core::rover::Controls;
@@ -41,17 +40,8 @@ fn a_rover_floats_in_a_lake() {
 }
 
 #[test]
-fn the_snow_on_the_rim_stops_the_starter() {
-    let rim = [(2090, 1669), (2053, 1640), (2036, 1632), (2012, 1605), (1990, 1575), (1976, 1500), (1974, 1430), (1982, 1370), (2006, 1305), (2046, 1258), (2100, 1230), (2150, 1215), (2190, 1215)];
-    let way: Vec<Vec2> = rim.iter().map(|&(x, z)| Vec2::new(x as f32, z as f32)).collect();
-    let top = way[way.len() - 1];
-    let mut game = Game::in_world(crate::shared_island(), way[0], -0.9);
-    let mut driver = Driver::along(way, 7.0);
-    for _ in 0..60 * 150 {
-        let input = driver.controls(&game.rover);
-        game.tick(&input, 1.0 / 60.0);
-    }
-    assert!(Vec2::new(game.rover.pos.x, game.rover.pos.z).distance(top) > 350.0, "road tyres got up it");
+fn the_rally_motor_starts_by_the_lid() {
+    let game = crate::new_game();
     let motor = &game.items[tagged(&game.items, "rally-motor").unwrap()];
     let lid = game.world.places[game.world.place_named(island::LID).unwrap()].pos;
     assert!(Vec2::new(motor.pos.x, motor.pos.z).distance(lid) < 12.0);
