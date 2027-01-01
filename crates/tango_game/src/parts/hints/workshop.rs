@@ -451,8 +451,11 @@ impl Workshop {
                 _ => "Long bed with a fixed rear axle. Allow wider turns.",
             }
         } else if choice.order.len() == 2 && changed(Slot::Left) && changed(Slot::Right) {
-            if choice.kind == ItemKind::PulseJet { "Matched jets push straight ahead. Mind the exhaust!" }
-            else { "A float on each side keeps you level in water." }
+            match choice.kind {
+                ItemKind::PulseJet => "Matched jets push straight ahead. Mind the exhaust!",
+                ItemKind::SpringLeg => "A pair leaps level. Squash them, then let go at the edge!",
+                _ => "A float on each side keeps you level in water.",
+            }
         } else { plan.effect() };
         let exchange = match old.first() {
             _ if remove => format!("Stores {} part{}",old.len(),if old.len()==1 { "" } else { "s" }),
@@ -529,6 +532,11 @@ impl Choice {
             Float|PulseJet => {
                 block(26,10,31,7); block(29,8,26,11);
                 if kind==PulseJet { block(56,7,3,13); s.fill(u-9..u+10,v-2..v+3,DARK); }
+            }
+            SpringLeg => {
+                // A cap, the spring under it and a foot.
+                block(37,3,11,5); block(35,19,15,3);
+                for i in (9..19).step_by(3) { block(36,i,13,2); }
             }
             _ => {
                 block(30,7,21,13); block(51,11,6,5);

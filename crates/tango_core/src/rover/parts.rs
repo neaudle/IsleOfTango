@@ -9,7 +9,7 @@
 //! Chompy's mouth, so nothing is ever used up and anything can be put back.
 //!
 //! There is a place for each wheel, one for the motor and one for the bed, and any of
-//! them may be empty. A float or a pulsejet is
+//! them may be empty. A float, a pulsejet or a spring leg is
 //! bolted on, in any of the places in `BOLTS`, and does there what it would
 //! anywhere: lifts its corner out of the water, or pushes from where it is. What a
 //! rover with one on the left and nothing on the right does is nobody's rule, and nor is
@@ -62,6 +62,8 @@ const OUT: f32 = 0.425;
 /// so that off the ground the nose stays where it was pointed.
 const TILT: f32 = 0.12;
 const COCKED: f32 = 0.413;
+/// How high the middle of a leg is, m.
+const LEGGY: f32 = 0.1;
 /// How much longer a second frame makes it, m: as far as its wheels need to
 /// stand clear of the pair in front, on any tyres.
 pub const LINK: f32 = 0.46;
@@ -96,7 +98,7 @@ impl ItemKind {
             ItemKind::SwivelWheel => &[Slot::Wheel(4), Slot::Wheel(5), Slot::Wheel(2), Slot::Wheel(3)],
             ItemKind::Flatbed => &[Slot::Bed],
             ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => &[Slot::Motor],
-            ItemKind::Float | ItemKind::PulseJet => &BOLTS,
+            ItemKind::Float | ItemKind::PulseJet | ItemKind::SpringLeg => &BOLTS,
             ItemKind::LadderFrame => &[Slot::Frame],
             ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => &[Slot::Hat],
             _ => &[],
@@ -182,6 +184,10 @@ impl RoverSpec {
             (Slot::Frame, _) => (Vec3::new(0.0, 0.03, end + LINK * if self.links > 0 { -0.5 } else { 0.5 }), Quat::IDENTITY),
             // Over the motor, and the key of a wind-up one.
             (Slot::Tail, ItemKind::PulseJet) => (Vec3::new(0.0, 0.27, end + 0.38), Quat::from_rotation_x(-COCKED)),
+            // On end, with its foot down and clear of the road. Along a flank it is clamped on
+            // where the rest of the rover balances, or even a pair would stand it on its tail.
+            (Slot::Tail, ItemKind::SpringLeg) => (Vec3::new(0.0, LEGGY, end + 0.13), Quat::from_rotation_x(FRAC_PI_2)),
+            (_, ItemKind::SpringLeg) => (Vec3::new(side * (OUT + 0.015), LEGGY, self.balance.z), Quat::from_rotation_x(FRAC_PI_2)),
             (Slot::Tail, _) => (Vec3::new(0.0, 0.17, end + 0.1), Quat::from_rotation_y(FRAC_PI_2)),
             (_, ItemKind::PulseJet) => (Vec3::new(side * OUT, -0.057, 0.07), Quat::from_rotation_x(TILT)),
             _ => (Vec3::new(side * OUT, -0.02, 0.0), Quat::IDENTITY),

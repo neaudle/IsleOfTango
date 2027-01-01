@@ -96,6 +96,35 @@ fn over(laid: &[usize], parts: &[&str], pace: f32) -> bool {
     driver.arrived()
 }
 
+/// Over the hole with nothing in it, on a pair of spring legs let go of this far short of it, m.
+fn leapt(pace: f32, short: f32) -> bool {
+    let mut game = at_the_bridge(&[], &["leg-a", "leg-b"]);
+    let way = track(&game);
+    let first = way[0];
+    game.place_rover(first, (way[1] - first).x.atan2(-(way[1] - first).y));
+    let hole = game.works.iter().find(|w| w.wants == ItemKind::Plank).unwrap().places[0].at.xz();
+    let mut driver = Driver::along(way, pace);
+    for _ in 0..90 * 60 {
+        let to = game.rover.pos.xz().distance(hole) - short;
+        let input = Controls { jets: (0.0..9.0).contains(&to) && game.rover.pos.z < hole.y, ..driver.controls(&game.rover) };
+        game.tick(&input, FRAME);
+        if driver.arrived() || game.rover.pos.y < 6.0 || game.rover.tipped() {
+            break;
+        }
+    }
+    driver.arrived()
+}
+
+/// There is more room for a mistake the faster it goes, and none at the very edge.
+#[test]
+fn a_pair_of_spring_legs_goes_over_the_hole() {
+    std::thread::scope(|s| {
+        for (pace, short, gets_there) in [(4.0, 1.2, true), (4.0, 3.0, false), (8.0, 1.2, true), (8.0, 3.0, true), (8.0, 0.4, false)] {
+            s.spawn(move || assert_eq!(leapt(pace, short), gets_there, "{pace} m/s, let go {short} m short"));
+        }
+    });
+}
+
 const ALL: [usize; 9] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 
 /// Nobody is told how many it takes. It is up to the wheels.

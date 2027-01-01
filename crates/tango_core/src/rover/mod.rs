@@ -17,6 +17,7 @@ mod body;
 mod clockwork;
 mod drive;
 pub mod jets;
+pub mod legs;
 pub mod parts;
 mod rest;
 
@@ -262,7 +263,7 @@ pub struct Controls {
     /// -1 full left .. 1 full right.
     pub steer: f32,
     pub handbrake: bool,
-    /// The fire in the pulsejets, if it has them.
+    /// The fire in the pulsejets and the ratchets on the spring legs, if it has them.
     pub jets: bool,
 }
 
@@ -360,6 +361,9 @@ pub struct Rover {
     /// One fire per mounting point, in parts::BOLTS order.
     #[serde(default, skip_serializing_if = "jets::cold")]
     pub(crate) engines: [jets::Jet; 3],
+    /// The same for the spring legs.
+    #[serde(default, skip_serializing_if = "legs::slack")]
+    pub(crate) legs: [legs::Leg; 3],
     /// What cargo and the arm are doing to the chassis this step: a force
     /// through the chassis origin, N, and a torque about it, N m.
     pub push: Vec3,
@@ -393,6 +397,7 @@ impl Rover {
             hauled: false,
             wound: 0.0,
             engines: Default::default(),
+            legs: Default::default(),
             push: Vec3::ZERO,
             twist: Vec3::ZERO,
             rest: Default::default(),

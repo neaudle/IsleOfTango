@@ -57,7 +57,17 @@ struct Lead {
     note: &'static str,
 }
 
-const LEADS: [Lead; 6] = [
+const LEADS: [Lead; 7] = [
+    Lead {
+        tag: "leg-a",
+        says: &[
+            "See that contraption they call the Fling? Two of its old spring legs are lying in the grass behind it.",
+            "One on each side and you'd hop like a hare. Put on just the one and, well, I'd want to watch.",
+        ],
+        place: "The Fling",
+        what: "Two spring legs",
+        note: "In the grass behind the Fling. Hold to squash them, let go to leap.",
+    },
     Lead {
         tag: "bush-wheel-a",
         says: &[

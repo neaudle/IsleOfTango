@@ -147,6 +147,37 @@ impl Casting {
         c
     }
 
+    /// One made in Blender, each face in the plain colour of its material.
+    pub(super) fn read(model: crate::models::Model) -> Casting {
+        if let Some((_, bytes)) = model.preview() {
+            if let Some(casting) = Self::parse(&bytes) {
+                return casting;
+            }
+            warn!("Invalid {} preview, using shipped mesh", model.name);
+        }
+        Self::parse(model.bytes).expect(model.name)
+    }
+
+    fn parse(bytes: &[u8]) -> Option<Casting> {
+        let file = gltf::Gltf::from_slice(bytes).ok()?;
+        let data = file.blob.as_deref()?;
+        let mut c = Casting::default();
+        for node in file.nodes() {
+            let Some(mesh) = node.mesh() else { continue };
+            let at = Mat4::from_cols_array_2d(&node.transform().matrix());
+            for p in mesh.primitives().filter(|p| p.mode() == gltf::mesh::Mode::Triangles) {
+                let reader = p.reader(|b| (b.index() == 0).then_some(data));
+                let points: Vec<[f32; 3]> = reader.read_positions()?.map(|p| at.transform_point3(p.into()).to_array()).collect();
+                let color = p.material().pbr_metallic_roughness().base_color_factor();
+                for i in reader.read_indices()?.into_u32() {
+                    c.points.push(*points.get(i as usize)?);
+                    c.colors.push(color);
+                }
+            }
+        }
+        (!c.points.is_empty()).then_some(c)
+    }
+
     /// Fix another casting to this one, turned and moved.
     pub(super) fn set(&mut self, other: Casting, turn: Quat, at: Vec3) {
         self.points.extend(other.points.into_iter().map(|p| (turn * Vec3::from(p) + at * 0.001).to_array()));

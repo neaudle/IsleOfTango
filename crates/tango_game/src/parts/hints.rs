@@ -138,9 +138,15 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
     if game.trailer.as_ref().is_some_and(|t| t.could_hitch(r)) {
         all.push(hint(key(Act::Hitch), "hitch the trailer"));
     }
-    let jets = || fitted(&game.items).any(|(_, _, kind)| kind == ItemKind::PulseJet);
-    if all.is_empty() && r.heat() == 0.0 && r.vel.length() < 0.5 && jets() {
-        all.push(hint(format!("HOLD {}", key(Act::Jets)), "light the pulsejets"));
+    let on = |part| fitted(&game.items).any(|(_, _, kind)| kind == part);
+    if all.is_empty() && r.heat() == 0.0 && r.vel.length() < 0.5 {
+        let does = match (on(ItemKind::PulseJet), on(ItemKind::SpringLeg)) {
+            (true, true) => Some("light the jets and squash the springs"),
+            (true, false) => Some("light the pulsejets"),
+            (false, true) => Some("squash the springs, then let go to leap"),
+            _ => None,
+        };
+        all.extend(does.map(|does| hint(format!("HOLD {}", key(Act::Jets)), does)));
     }
     all
 }

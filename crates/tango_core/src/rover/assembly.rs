@@ -132,12 +132,16 @@ impl RoverSpec {
             rails: if bed || links > 0 { RAIL_H } else { 0.0 },
         };
         let mut moment = FRAME_MOMENT;
-        for &(slot, kind) in on.iter().filter(|(slot, _)| *slot != Slot::Hat) {
-            let kg = kind.facts().kg;
-            spec.mass += kg;
-            moment += spec.place(slot, kind).0 * kg;
+        // Legs along the flanks last: where they are clamped on goes by how the rest of it balances.
+        let flanks = |slot, kind| kind == ItemKind::SpringLeg && slot != Slot::Tail;
+        for legs in [false, true] {
+            for &(slot, kind) in on.iter().filter(|&&(slot, kind)| slot != Slot::Hat && flanks(slot, kind) == legs) {
+                let kg = kind.facts().kg;
+                spec.mass += kg;
+                moment += spec.place(slot, kind).0 * kg;
+            }
+            spec.balance = moment / spec.mass;
         }
-        spec.balance = moment / spec.mass;
         spec
     }
 }

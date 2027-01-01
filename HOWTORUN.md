@@ -113,7 +113,7 @@ in the same way as the ring. The sticks, the wheel and the menu's own keys stay 
 |---|---|---|
 | Drive | W A S D or arrows | RT and LT, left stick |
 | Handbrake | Space | A |
-| Pulsejets, once you have found them | Hold Shift | Hold left stick click |
+| Pulsejets and spring legs, once you have found them | Hold Shift | Hold left stick click |
 | Look round, zoom | Mouse, wheel | Right stick |
 | Look closer at somebody, something or a house | Hold right click or I | Hold LB |
 | Chompy fetches, sets down or fits a part | Left click | X or RB |
@@ -225,7 +225,7 @@ with no bed, and with no motor go only as far as Chompy can drag it. If you leav
 One of them, by the run up to the heap of earth near the Jetty, has a big key in it. With that on, back up and watch
 the key. It stays wound for as long as you like, and the lever holds it while you get your foot down.
 
-Floats and pulsejets come one at a time and bolt on at the left, the right or the tail. With one in Chompy's mouth, a faint copy shows where
+Floats, pulsejets and spring legs come one at a time and bolt on at the left, the right or the tail. With one in Chompy's mouth, a faint copy shows where
 it would go. Turn the view towards a side of the rover, or towards its tail, to put it there instead. To take one off, turn the same way and
 get the piece in the middle of the view, with nothing in his mouth, and click.
 Where it goes matters: one float leaves the rover leaning, and one pulsejet on a side sends it round in circles. The trailer
@@ -241,6 +241,11 @@ and they push, on the ground, up banks the tyres cannot hold and in the air. The
 if they get too hot they go out until they have cooled. Driving on cools them faster than standing. Mind who is behind you.
 Each pipe goes out and cools quickly if either end dips underwater. Keep Shift held and it catches again when clear and cool enough.
 For a fast crossing, try a jet on the tail with a float on each side.
+
+Two spring legs lie in the grass behind the Fling, and a third by the near end of the broken bridge at the Gut. Hold Shift (left stick click) and
+they squash, with a red rod rising out of the cap as they tighten. Let go and they kick. One on each side makes the rover leap, and at speed it
+leaps a long way: let go just before the edge. A tap is a hop. One leg by itself rolls you over, one on the tail throws the tail over the nose,
+and all three squashed tight turn a whole front flip. They do nothing in the air.
 
 An empty trailer stands in the depot yard. Back up to its bar and it is on, and
 H (B) lets it go or takes hold of it again. Its four wheels are driven off the rover's pedal and
