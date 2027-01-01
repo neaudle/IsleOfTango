@@ -21,6 +21,7 @@ impl Workshop {
     }
 
     pub(super) fn select_build(&mut self, book: Option<Selection>) {
+        self.socket = None;
         self.select(self.row, 0, false);
         self.view.take();
         self.book = book;
@@ -28,6 +29,7 @@ impl Workshop {
 
     pub(super) fn choose_build(&mut self, game: &mut Game, sel: Selection) {
         let n = sel.index + 1;
+        let socket = game.build_sockets[sel.index];
         let saved = &game.builds[sel.index];
         self.revision += 1;
         if sel.save {
@@ -35,13 +37,14 @@ impl Workshop {
                 self.select_build(Some(Selection { confirm: true, ..sel }));
                 return;
             }
+            game.build_sockets[sel.index] = game.rover.socket;
             game.builds[sel.index] = Some(game.current_build());
             self.select_build(Some(Selection { save: false, confirm: false, ..sel }));
             self.message = format!("Saved build {n} for this island.");
         } else if let Some(build) = saved {
             match game.build_order(build) {
-                Ok(order) if order.is_empty() => self.message = "Already fitted.".into(),
-                Ok(order) => match game.workshop_change(&order) {
+                Ok(order) if order.is_empty() && socket == game.rover.socket => self.message = "Already fitted.".into(),
+                Ok(order) => match game.workshop_build(&order, socket) {
                     Ok(exchange) => {
                         self.refresh(game, exchange);
                         self.message = format!("Fitted build {n}");
@@ -86,6 +89,8 @@ impl Workshop {
                         sheet.fill(x+1..x+9, v+3-h..v+4+h, if k == ItemKind::SwivelWheel {AMBER} else {PAPER});
                     }
                 }
+                let v = y + match game.build_sockets[i] { Socket::Left => 10, Socket::Centre => 18, Socket::Right => 26 };
+                sheet.fill(283..292,v-2..v+3,AMBER);
                 // Side pontoons and jets hug the tyre rows. Tail is at the right.
                 for (slot, x, v, w, h) in [
                     (Slot::WingLeft, 283, y+2, 9, 5),
@@ -139,13 +144,15 @@ impl Workshop {
         } else if sel.save {
             "Save the current rover here. Chompy keeps his hat.".into()
         } else {
+            let socket = game.build_sockets[sel.index];
             let build = game.builds[sel.index].as_ref().unwrap();
             match game.build_order(build) {
                 Err(reason) => reason,
-                Ok(order) if order.is_empty() => "Already fitted.".into(),
+                Ok(order) if order.is_empty() && socket == game.rover.socket => "Already fitted.".into(),
+                Ok(order) if order.is_empty() => format!("Move Chompy to the {} socket.", socket_name(socket)),
                 Ok(order) => {
                     view.highlight(&mut sheet, |slot| order.iter().any(|(s, i)| *s == slot && i.is_some()), AMBER);
-                    let n = order.len();
+                    let n = order.len() + usize::from(socket != game.rover.socket);
                     let plural = if n == 1 { "" } else { "s" };
                     format!("Change {n} mount{plural} using parts on hand. Store any extras.")
                 }

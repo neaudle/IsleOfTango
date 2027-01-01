@@ -189,6 +189,12 @@ To remove a part directly, click it on the rover. Check the coral highlight
 and click again to store it. The stock motor slides out for a better look.
 Esc, right click or B returns to the tray without changing anything.
 
+Choose **Chompy** in the workshop (C or left trigger). Preview a socket
+with the arrows or D-pad and press Enter (A), or click its picture.
+The outside sockets shift the arm 14 cm. Park with that side next to
+the load to reach farther across a ditch. The far side gets harder to
+reach. Saved builds remember the socket, and workshop undo moves him back.
+
 Try **Bush twins** with the four bush wheels. Choose SET to put all four on
 the back of the short rover and keep the narrow front wheels. Or try **Road
 twins** with the two spare road wheels on the Mantel. The extra tyres spread

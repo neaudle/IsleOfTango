@@ -17,13 +17,37 @@
 use crate::cargo::{Item, Solid, rover_solids};
 use crate::chompy::{Chompy, bowed};
 use crate::hold::{self, Plant};
-use crate::rover::{Rover, RoverSpec};
+use crate::rover::Rover;
 use crate::world::World;
 use glam::{Quat, Vec3};
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Socket {
+    Left,
+    #[default]
+    Centre,
+    Right,
+}
+
+impl Socket {
+    pub const ALL: [Self; 3] = [Self::Left, Self::Centre, Self::Right];
+
+    // Omit centred sockets so older checkpoints still reproduce byte for byte.
+    pub(crate) fn centred(&self) -> bool { *self == Self::Centre }
+
+    pub(crate) fn all_centred(builds: &[Self; 4]) -> bool {
+        builds.iter().all(Self::centred)
+    }
+
+    pub fn x(self) -> f32 {
+        match self { Self::Left => -0.14, Self::Centre => 0., Self::Right => 0.14 }
+    }
+}
+
 /// Where on the lid it stands, in the rover's own frame.
-pub fn foot(spec: &RoverSpec) -> Vec3 {
-    spec.body_offset + Vec3::new(0.0, spec.body_half.y, 0.06 - spec.body_half.z)
+pub fn foot(rover: &Rover) -> Vec3 {
+    let spec = &rover.spec;
+    spec.body_offset + Vec3::new(rover.socket.x(), spec.body_half.y, 0.06 - spec.body_half.z)
 }
 
 #[derive(Clone, Debug)]
@@ -47,7 +71,7 @@ pub struct ArmSpec {
 impl ArmSpec {
     pub fn stock(rover: &Rover) -> ArmSpec {
         ArmSpec {
-            base: foot(&rover.spec) + Vec3::Y * 0.09,
+            base: foot(rover) + Vec3::Y * 0.09,
             min_len: 0.19,
             max_len: 1.0,
             drop: 0.10,

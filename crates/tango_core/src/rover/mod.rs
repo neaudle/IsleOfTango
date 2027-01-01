@@ -350,6 +350,8 @@ impl Default for Wheel {
 #[derive(Clone, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Rover {
+    #[serde(default, skip_serializing_if = "crate::arm::Socket::centred")]
+    pub socket: crate::arm::Socket,
     pub spec: RoverSpec,
     /// Fixed chassis origin.
     pub pos: Vec3,
@@ -401,6 +403,7 @@ impl Rover {
         let rot = Quat::from_rotation_arc(Vec3::Y, n) * Quat::from_rotation_y(-heading);
         let pos = Vec3::new(at.x, world.height(at.x, at.y), at.y) + n * (spec.ride_height() + 0.02);
         Rover {
+            socket: Default::default(),
             wheels: vec![Wheel::default(); spec.wheels.len()],
             spec,
             pos,

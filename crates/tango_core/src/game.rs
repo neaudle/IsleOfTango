@@ -48,6 +48,8 @@ pub struct Game<W = Arc<World>> {
     pub leaps: crate::leaps::Leaps,
     #[serde(default)]
     pub builds: [Option<Vec<(crate::rover::parts::Slot, crate::cargo::ItemKind)>>; 4],
+    #[serde(default, skip_serializing_if = "crate::arm::Socket::all_centred")]
+    pub build_sockets: [crate::arm::Socket; 4],
     pub tracks: tracks::Tracks,
     #[serde(default, skip_serializing_if = "crate::people::brolly::Umbrellas::empty")]
     pub umbrellas: crate::people::brolly::Umbrellas,
@@ -156,6 +158,7 @@ impl Game {
             otters: crate::otters::Otters::new(&world),
             leaps: Default::default(),
             builds: Default::default(),
+            build_sockets: Default::default(),
             tracks: tracks::Tracks::new(),
             umbrellas: crate::people::brolly::Umbrellas::new(&world, &people),
             canopy: Default::default(),
@@ -419,7 +422,9 @@ impl Game {
     /// The same machine, standing somewhere else.
     fn set_rover(&mut self, at: Vec2, heading: f32) {
         let (odometer, lamps) = (self.rover.odometer, self.rover.head_override);
+        let socket = self.rover.socket;
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
+        self.rover.socket = socket;
         (self.rover.odometer, self.rover.head_override) = (odometer, lamps);
     }
 }

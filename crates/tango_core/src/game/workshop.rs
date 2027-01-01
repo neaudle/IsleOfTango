@@ -20,6 +20,7 @@ pub struct Exchange {
 impl Exchange {
     pub fn undo(self, game: &mut Game) {
         game.rover = self.rover;
+        game.arm.spec.base.x = game.rover.socket.x();
         for (i, item) in self.parts {
             game.items[i] = item;
         }
@@ -192,6 +193,18 @@ impl Game {
             }
         }
         Ok(old)
+    }
+
+    /// Apply a complete build (including a change of arm alone) in one undo step.
+    pub fn workshop_build(&mut self, order: &[(Slot, Option<usize>)], socket: crate::arm::Socket) -> Result<Exchange, &'static str> {
+        let exchange = if order.is_empty() && self.at_workshop() {
+            Exchange { rover: self.rover.clone(), parts: Vec::new() }
+        } else {
+            self.workshop_change(order)?
+        };
+        self.rover.socket = socket;
+        self.arm.spec.base.x = socket.x();
+        Ok(exchange)
     }
 
     pub fn workshop_change(&mut self, order: &[(Slot, Option<usize>)]) -> Result<Exchange, &'static str> {

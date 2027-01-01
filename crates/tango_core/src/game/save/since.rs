@@ -116,6 +116,7 @@ struct Saved<'a> {
     makings: Piece<'a>,
     leaps: Piece<'a>,
     builds: Piece<'a>,
+    build_sockets: Piece<'a>,
     umbrellas: Piece<'a>,
     kickabouts: Piece<'a>,
     pasts: Piece<'a>,
@@ -130,6 +131,8 @@ struct Saved<'a> {
 /// Where a machine is stood.
 #[derive(Deserialize)]
 struct Stood {
+    #[serde(default)]
+    socket: crate::arm::Socket,
     pos: Vec3,
     rot: Quat,
     #[serde(default)]
@@ -261,6 +264,7 @@ fn stood(world: &World, was: &Stood, spec: RoverSpec) -> Option<(Rover, f32)> {
     if was.pos.y > world.height(was.pos.x, was.pos.z) + 0.08 {
         (now.pos, now.rot) = (was.pos, was.rot);
     }
+    now.socket = was.socket;
     (now.odometer, now.head_override) = (was.odometer, was.head_override);
     let risen = now.pos.y - was.pos.y;
     Some((now, risen))
@@ -437,6 +441,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     if let Some(swing) = saved.swing.read() {
         game.swing.follow(swing, &moves);
     }
+    game.build_sockets = saved.build_sockets.read().unwrap_or_default();
     game.builds = saved.builds.read().unwrap_or_default();
     for (slot, kind) in game.builds.iter_mut().flatten().flatten() {
         *slot = current_slot(*slot, *kind);

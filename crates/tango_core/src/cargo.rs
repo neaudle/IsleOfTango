@@ -309,7 +309,7 @@ pub fn rover_solids(rover: &Rover) -> [Solid; 6] {
     let len = (back - front) * 0.5;
     [
         solid(o, h, None),
-        solid(crate::arm::foot(&rover.spec) + Vec3::Y * 0.03, arm, None),
+        solid(crate::arm::foot(rover) + Vec3::Y * 0.03, arm, None),
         solid(Vec3::new(o.x - h.x + t, y, mid), Vec3::new(t, rh, len), Some(0)),
         solid(Vec3::new(o.x + h.x - t, y, mid), Vec3::new(t, rh, len), Some(0)),
         solid(Vec3::new(o.x, y, front + t), Vec3::new(h.x, rh, t), Some(2)),

@@ -576,6 +576,6 @@ fn leaps(p: &Resident) -> bool {
 fn solids(rover: &Rover) -> [Solid; 8] {
     let s = rover_solids(rover);
     let sits = if rover.spec.bed_front > 0.0 { Vec3::new(0.08, 0.16, 0.12) } else { Vec3::ZERO };
-    let chompy = Solid { centre: rover.pos + rover.rot * (crate::arm::foot(&rover.spec) + Vec3::Y * sits.y), rot: rover.rot, half: sits, rail: None };
+    let chompy = Solid { centre: rover.pos + rover.rot * (crate::arm::foot(rover) + Vec3::Y * sits.y), rot: rover.rot, half: sits, rail: None };
     [undercarriage(rover), chompy, s[0], s[1], s[2], s[3], s[4], s[5]]
 }

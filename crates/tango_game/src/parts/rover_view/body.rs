@@ -112,6 +112,15 @@ pub(super) fn bare(spec: &RoverSpec) -> Casting {
             c.boss(BRASS, [x * (w - 24.0), h, z], Vec3::Y, 6.0, 3.0);
         }
     }
+    // Recessed bolt rings on the two unused arm sockets.
+    for socket in tango_core::arm::Socket::ALL {
+        let x = socket.x() * 1000.;
+        c.boss(STEEL, [x, h, -l + 60.], Vec3::Y, 41., 2.);
+        c.boss(DARK, [x, h + 1., -l + 60.], Vec3::Y, 33., 2.);
+        for side in [-1., 1.] {
+            c.boss(BRASS, [x + side * 36., h + 2., -l + 60.], Vec3::Y, 4., 2.);
+        }
+    }
     // Dark wells behind the wheels, with a lip, so that they have somewhere to go.
     for (ws, hub) in spec.wheels.iter().zip([0, 1, 2, 3]) {
         let s = ws.attach.x.signum();

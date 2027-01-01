@@ -155,11 +155,13 @@ fn offer(
 fn sync(
     play: Res<crate::Play>,
     mut whole: Single<&mut Transform, With<Whole>>,
-    mut arm: Query<(&mut Transform, &crane::Joint), Without<Whole>>,
+    mut pedestal: Single<&mut Transform, (With<Pedestal>, Without<Whole>)>,
+    mut arm: Query<(&mut Transform, &crane::Joint), (Without<Whole>, Without<Pedestal>)>,
 ) {
     let (at, rotation) = play.game.shown_rover();
     whole.settle(Transform::from_translation(at).with_rotation(rotation));
     let pose = play.workshop.as_ref().map_or(&play.game.arm, |b| &b.view(&play.game).arm);
+    pedestal.settle(Transform::from_translation(pose.spec.base));
     for (mut at, joint) in &mut arm {
         at.settle(joint.pose(pose));
     }

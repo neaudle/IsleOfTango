@@ -190,6 +190,8 @@ pub fn hands(
             bench.toggle_builds(&play.game);
         } else if keys.just_pressed(KeyCode::KeyP) || pad.tapped(Btn::L3) {
             bench.toggle_pack(&play.game);
+        } else if keys.just_pressed(KeyCode::KeyC) || pad.tapped(Btn::Lt) {
+            bench.toggle_arm(&play.game);
         } else if keys.just_pressed(KeyCode::KeyQ) || pad.tapped(Btn::Lb) {
             bench.turn(-1);
         } else if keys.just_pressed(KeyCode::KeyE) || pad.tapped(Btn::Rb) {
@@ -1495,6 +1497,65 @@ pub(crate) mod tests {
         hold(&mut app, "ESC", 0.1);
         hold(&mut app, "W", 0.8);
         assert!(play(&app).game.rover.speed() > 1.0);
+    }
+
+    #[test]
+    fn workshop_moves_chompy_to_reach_across_the_verge() {
+        use tango_core::{arm::Socket, cargo::{Item, ItemKind}, game::save::{snapshot, reopen_with}};
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        game.place_rover(game.world.plots.halls[0].centre, 0.);
+        frames(&mut app, 60);
+        for key in ["H", "C", "LEFT"] { hold(&mut app,key,0.1); }
+        let p = play(&app);
+        let bench = p.workshop.as_ref().unwrap();
+        bench.draw(p);
+        assert!(bench.view(&p.game).arm.spec.base.x < -0.13);
+        assert_eq!(p.game.rover.socket, Socket::Centre);
+        for key in ["ENTER","F","ENTER","ESC","C","RIGHT","ENTER"] { hold(&mut app,key,0.1); }
+        assert_eq!(play(&app).game.rover.socket, Socket::Centre);
+        for btn in [Btn::R3, Btn::A] { pad_with(&mut app, |raw| raw.set(btn,true), 2); }
+        assert_eq!(play(&app).game.rover.socket, Socket::Left);
+        pad_with(&mut app, |raw| raw.set(Btn::X,true), 2);
+        assert_eq!(play(&app).game.arm.spec.base.x,0.);
+        pad_with(&mut app, |raw| raw.lt = 1., 2);
+        for btn in [Btn::Right, Btn::A, Btn::B] { pad_with(&mut app, |raw| raw.set(btn,true), 2); }
+        let (mut game, exact) = reopen_with(&snapshot(&play(&app).game).unwrap(), |_| crate::test_island::new_world()).unwrap();
+        assert!(exact);
+        assert_eq!(game.rover.socket, Socket::Right);
+        assert_eq!(game.build_sockets[0], Socket::Left);
+        let at = game.rover.pos + game.rover.rot * Vec3::new(1.02,0.,game.arm.spec.base.z);
+        let ball = game.items.len();
+        game.items.push(Item::on_ground(ItemKind::Ball,&game.world,at.x,at.z,0.));
+        let mut app = desk_with(Play::new(game,true));
+        follow_rover(&mut app);
+        frames(&mut app,30);
+        hold(&mut app,"LOOK300x0",0.1);
+        frames(&mut app,30);
+        // Try the same shot from the opposite socket, without moving the rover.
+        for key in ["H", "F", "ENTER", "ESC"] { hold(&mut app,key,0.1); }
+        frames(&mut app,10);
+        assert_eq!(play(&app).game.rover.socket, Socket::Left);
+        assert_eq!(play(&app).chomp.item, Some((ball, Some(tango_core::chompy::Balk::Far))));
+        hold(&mut app,"CLICK",0.1);
+        frames(&mut app,120);
+        assert!(play(&app).game.arm.held.is_none());
+        hold(&mut app,"H",0.1);
+        let window = app.world_mut().spawn((Window { resolution: (960, 600).into(), ..default() }, PrimaryWindow)).id();
+        assert!(play(&app).workshop.is_some(), "{:?}", play(&app).game.arm.chompy.task);
+        for (x,y) in [(62.,15.), (404.,101.)] {
+            app.world_mut().get_mut::<Window>(window).unwrap()
+                .set_physical_cursor_position(Some((x*2.+16., y*2.+14.).into()));
+            hold(&mut app,"CLICK",0.1);
+            frames(&mut app,2);
+        }
+        hold(&mut app,"ESC",0.1);
+        frames(&mut app,10);
+        assert_eq!(play(&app).game.rover.socket, Socket::Right);
+        hold(&mut app,"CLICK",0.1);
+        frames(&mut app,120);
+        let p = play(&app);
+        assert_eq!(p.game.arm.held.map(|h| h.item),Some(ball),"{:?} {:?} {:?}",p.chomp.item,p.view,p.game.arm.chompy.task);
     }
 
     #[test]
