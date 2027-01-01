@@ -68,6 +68,25 @@ fn leaving_mid_turn_keeps_the_whole_island_in_step() {
 }
 
 #[test]
+fn old_painted_ground_keeps_the_rover_in_motion() {
+    let mut game = super::new_game();
+    for _ in 0..60 {
+        game.tick(&Controls { throttle: 1.0, ..Default::default() }, 0.016);
+    }
+    game.world.marks.clear();
+    let at = Vec2::splat(16.0);
+    game.world.marks.daub(at, 0.0, 3, |_| 1.0);
+    let saved = snapshot(&game).unwrap();
+    let (prefix, tail) = body(&saved).split_once(",cells:").unwrap();
+    let (_, suffix) = tail.split_once(')').unwrap();
+    let old = sealed(&format!("{prefix},cells:[],paint:[(0,127)]){suffix}"));
+    let (same, exact) = reopen(&old).unwrap();
+    assert!(exact && same.rover.vel.length() > 0.1);
+    assert_eq!(same.world.marks.paint_at(at), Some((3, 1.0)));
+    assert!(snapshot(&same).unwrap() == saved);
+}
+
+#[test]
 fn damaged_save_is_rejected_before_loading() {
     let mut data = snapshot(&super::new_game()).unwrap();
     data.pop();

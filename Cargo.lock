@@ -3742,6 +3742,7 @@ dependencies = [
 name = "tango_core"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "crc32fast",
  "glam",
  "ron",

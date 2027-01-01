@@ -45,13 +45,21 @@ struct In(#[serde(with = "Game")] Game<Ground>);
 
 #[derive(Deserialize)]
 #[serde(try_from = "(u32, f32, f32, Imprint)")]
-struct Ground(u32, f32, f32, Marks);
+struct Ground {
+    seed: u32,
+    tide: f32,
+    risen: f32,
+    marks: Marks,
+    legacy_cells: bool,
+}
 
 impl TryFrom<(u32, f32, f32, Imprint)> for Ground {
     type Error = &'static str;
 
     fn try_from((seed, tide, risen, marks): (u32, f32, f32, Imprint)) -> Result<Self, Self::Error> {
-        Ok(Self(seed, tide, risen, Marks::restore(marks).ok_or("invalid tracks")?))
+        let legacy_cells = marks.legacy();
+        let marks = Marks::restore(marks).ok_or("invalid tracks")?;
+        Ok(Self { seed, tide, risen, marks, legacy_cells })
     }
 }
 
@@ -105,7 +113,7 @@ macro_rules! checkpoint_fields {
         impl In {
             fn restore(self, build: fn(u32) -> World) -> Game {
                 let g = self.0;
-                let Ground(seed, tide, risen, marks) = g.world;
+                let Ground { seed, tide, risen, marks, .. } = g.world;
                 let mut world = build(seed);
                 world.set_tide(tide);
                 world.set_risen(risen);
@@ -183,8 +191,9 @@ pub fn reopen_with(data: &str, build: fn(u32) -> World) -> Result<(Game, bool), 
 
 fn restore(body: &str, build: fn(u32) -> World) -> Result<(Game, bool), String> {
     let terrain = if let Ok((addresses, saved)) = ron::from_str::<(Addresses, In)>(body) {
+        let legacy = saved.0.world.legacy_cells;
         let mut game = saved.restore(build);
-        if unchanged(body, addresses, &mut game).is_some() {
+        if unchanged(body, addresses, &mut game, legacy).is_some() {
             return Ok((game, true));
         }
         // Game::in_world gives the migration fresh water, tracks and live state.
@@ -197,7 +206,7 @@ fn restore(body: &str, build: fn(u32) -> World) -> Result<(Game, bool), String> 
 }
 
 /// Down to the last bit, provided nothing it refers to is any different.
-fn unchanged(body: &str, addresses: Addresses, game: &mut Game) -> Option<()> {
+fn unchanged(body: &str, addresses: Addresses, game: &mut Game, legacy: bool) -> Option<()> {
     let world = &game.world;
     game.sitting.bind(world)?;
     game.swing.hung = island::swing::Hung::of(world);
@@ -229,7 +238,15 @@ fn unchanged(body: &str, addresses: Addresses, game: &mut Game) -> Option<()> {
     game.makings.bind(world);
     game.supper.see(world, &people);
     let mut remaining = Remaining(body);
-    write_body(&mut remaining, game, &addresses).ok()?;
+    if legacy {
+        // Compare an old save in its own format once. The next checkpoint
+        // uses runs, even if the player never drives over those tracks again.
+        let mut old = frame(game);
+        old.world.3.legacy();
+        write_body(&mut remaining, &old, &addresses).ok()?;
+    } else {
+        write_body(&mut remaining, game, &addresses).ok()?;
+    }
     if !remaining.0.is_empty() {
         return None;
     }

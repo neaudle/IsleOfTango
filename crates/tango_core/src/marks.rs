@@ -14,6 +14,8 @@
 //!
 //! Paint lies on the same cells, on hard ground too. What puts it there is `paint.rs`.
 
+mod cells;
+use cells::{Cells, Layer};
 use crate::noise::{mix, smoothstep};
 use crate::world::{Surface, WORLD_D, WORLD_W, World};
 use glam::Vec2;
@@ -421,7 +423,7 @@ mod tests {
     }
 
     #[test]
-    fn frozen_tracks_and_paint_keep_the_sparse_save_format() {
+    fn frozen_tracks_and_paint_round_trip() {
         let marks = Marks::default();
         let p = Vec2::splat(20.0);
         marks.stroke(p, p + Vec2::X * CHUNK, 0.12, 0.3, 1.0);
@@ -431,8 +433,8 @@ mod tests {
         marks.daub(p, 0.1, 4, |_| 1.0);
         let saved = ron::to_string(&frozen).unwrap();
         let print: Imprint = ron::from_str(&saved).unwrap();
-        assert_eq!(saved, ron::to_string(&print).unwrap());
         let restored = Marks::restore(print).unwrap();
+        assert_eq!(saved, ron::to_string(&restored.freeze()).unwrap());
         assert_eq!(restored.paint_at(p), Some((3, 1.0)));
         assert_eq!(restored.passes(2, 2)[0].who, Maker::Rover);
         assert_eq!(restored.at(p.x + CHUNK, p.y), marks.at(p.x + CHUNK, p.y));
@@ -465,13 +467,16 @@ mod tests {
 
 /// Store only occupied chunks, in recovery order. Soil is a terrain cache.
 #[derive(serde::Deserialize)]
-#[cfg_attr(test, derive(serde::Serialize))]
 pub(crate) struct Imprint {
     minute: u32,
     chunks: Vec<Printed>,
 }
 
 impl Imprint {
+    pub(crate) fn legacy(&self) -> bool {
+        self.chunks.first().is_some_and(|c| matches!(c.cells, Cells::Legacy(_)))
+    }
+
     /// Keep the worn ground even when nobody here made the prints.
     pub(crate) fn follow(&mut self, to: &crate::game::save::since::Moves) {
         for chunk in &mut self.chunks {
@@ -487,14 +492,17 @@ impl Imprint {
 }
 
 #[derive(serde::Deserialize)]
-#[cfg_attr(test, derive(serde::Serialize))]
 struct Printed {
     index: u32,
     tended: u32,
     passes: Vec<Pass>,
-    cells: Vec<(u16, u8)>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    paint: Vec<(u16, u8)>,
+    cells: Cells,
+    #[serde(default = "bare")]
+    paint: Cells,
+}
+
+fn bare() -> Cells {
+    Cells::Runs(String::new())
 }
 
 /// Keep only occupied tiles. A new wheel stroke copies its tile only if
@@ -510,26 +518,17 @@ struct FrozenChunk {
     index: u32,
     tended: u32,
     passes: Vec<Pass>,
-    cells: Sparse,
-    #[serde(skip_serializing_if = "Sparse::empty")]
-    paint: Sparse,
+    cells: Layer,
+    #[serde(skip_serializing_if = "Layer::empty")]
+    paint: Layer,
 }
 
-// Emit the occupied cells in place, without building a second set of
-// chunks or copying their pass histories again.
-struct Sparse(Option<Arc<[u8]>>);
-
-impl Sparse {
-    fn empty(&self) -> bool {
-        self.0.as_deref().is_none_or(|cells| cells.iter().all(|&v| v == 0))
-    }
-}
-
-impl serde::Serialize for Sparse {
-    fn serialize<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
-        const { assert!(N * N <= 65536); }
-        let cells = self.0.as_deref().unwrap_or_default();
-        out.collect_seq(cells.iter().enumerate().filter_map(|(i, &v)| (v != 0).then_some((i as u16, v))))
+impl FrozenMarks {
+    pub(crate) fn legacy(&mut self) {
+        for chunk in &mut self.chunks {
+            chunk.cells.legacy = true;
+            chunk.paint.legacy = true;
+        }
     }
 }
 
@@ -541,7 +540,7 @@ impl Marks {
             let chunk = guard.as_ref().unwrap();
             FrozenChunk {
                 index, tended: chunk.tended, passes: chunk.passes.clone(),
-                cells: Sparse(Some(chunk.press.clone())), paint: Sparse(chunk.paint.clone()),
+                cells: Layer::new(Some(chunk.press.clone())), paint: Layer::new(chunk.paint.clone()),
             }
         }).collect();
         FrozenMarks { minute: self.now.load(Relaxed), chunks }
@@ -555,15 +554,12 @@ impl Marks {
             if slot.active() {
                 return None;
             }
-            let whole = |cells: Vec<(u16, u8)>| {
-                let mut all = vec![0; N * N];
-                for (i, p) in cells {
-                    *all.get_mut(i as usize)? = p;
-                }
-                Some(Arc::<[u8]>::from(all))
+            let paint = match paint {
+                Cells::Runs(s) if s.is_empty() => None,
+                Cells::Legacy(v) if v.is_empty() => None,
+                cells => Some(cells.unpack()?),
             };
-            let paint = if paint.is_empty() { None } else { Some(whole(paint)?) };
-            let press = whole(cells)?;
+            let press = cells.unpack()?;
             *slot.chunk.get_mut().unwrap() = Some(Box::new(Chunk { press, paint, tended, passes, soil: None }));
             slot.turn.store(1, Relaxed);
             marks.marked.get_mut().unwrap().push_back(index);
