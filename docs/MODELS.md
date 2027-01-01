@@ -49,11 +49,11 @@ Paint in Vertex Paint mode to move a marking. A resident uses the one marking th
 
 ## Edit an animated ear
 
-Import [canine-ear.glb](../crates/tango_game/assets/models/canine-ear.glb) into a clean Blender scene. Edit the single mesh in Edit Mode. The origin is the ear root. Blender +X points outwards, +Y faces the nose and +Z points to the tip. One unit is half a head width. Leave some geometry below the pivot to meet the scalp and several loops through the middle for bending. Tango mirrors the other ear and fits both to the head and hat.
+Import one ear from [models](../crates/tango_game/assets/models/) into a clean Blender scene. Choose `canine-ear.glb`, `dragon-ear.glb`, `hare-ear.glb` or `bear-ear.glb`. Edit the single mesh in Edit Mode. The origin is the ear root. Blender +X points outwards, +Y faces the nose and +Z points to the tip. One unit is half a head width. Leave some geometry below the pivot to meet the scalp and several loops through the middle for bending. Tango mirrors the other ear and fits both to the head and hat.
 
-Keep the material names. Tango fills `Coat` with the villager’s fur colour, `Tip` with dark fur, `Bowl` with warm skin and `Down` with pale fur. The [character importer](../crates/tango_game/src/parts/faces/authored.rs) reads indexed triangles, normals and material names directly from the mesh. Apply object transforms before export. Scene transforms, textures and armatures are ignored.
+Keep the material names. Tango fills `Coat` with the villager’s fur colour, `Tip` with dark fur, `Bowl` with warm skin and `Down` with pale fur. The dragon, hare and bear also use `Hollow` for the deeper fold and `Rim` for the light edge. The [character importer](../crates/tango_game/src/parts/faces/authored.rs) reads indexed triangles, normals and material names directly from the mesh. Apply object transforms before export. Scene transforms, textures and armatures are ignored.
 
-Use the GLB settings above and save as `target/preview/canine-ear.glb`. Launch with `TANGO_MODELS=target/preview` and look for canine villagers outdoors. In [the playtester](PLAYTEST.md#typed-commands), try `watch Marit 2.3 15` for a folded ear or `strip Pim 7 3.1 45` for a beanie in motion. If the resident is indoors, pick another from the people report. Relaunch after each export.
+Use the GLB settings above and save under the original name in `target/preview/`. Launch with `TANGO_MODELS=target/preview` and look for the corresponding villagers outdoors. In [the playtester](PLAYTEST.md#typed-commands), try `watch Marit 2.3 15` for a folded ear or `strip Pim 7 3.1 45` for a beanie in motion. Try `strip Yrsa 8 2 35` for dragon ears, Inga for a hare or Ibuki for a bear. If the resident is indoors, pick another from the people report. Relaunch after each export.
 
 ## Edit the outboard
 

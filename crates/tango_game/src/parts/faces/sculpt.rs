@@ -271,55 +271,6 @@ pub fn lock(root: Vec3, bend: Vec3, tip: Vec3, wide: f32, flat: f32, face: Vec3,
     skin
 }
 
-/// An ear standing up its own y axis with its cup towards -z.
-pub struct Leaf {
-    pub long: f32,
-    pub wide: f32,
-    pub cup: f32,
-    /// A round ear rather than a pointed one.
-    pub round: bool,
-    /// How far the tip leans back.
-    pub back: f32,
-}
-
-pub fn leaf(shape: &Leaf, fur: Rgb, inner: Rgb, tip: Rgb) -> Skin {
-    const RINGS: usize = 14;
-    const HALF: usize = 9;
-    let mut skin = Skin::default();
-    for i in 0..=RINGS {
-        let t = i as f32 / RINGS as f32;
-        let w = shape.wide
-            * if shape.round {
-                (1.0 - (t * 1.25 - 0.25).max(0.0).powi(2)).max(0.0).sqrt().max(0.02)
-            } else {
-                (0.72 + 1.15 * t - 1.87 * t * t).max(0.0).powf(0.85).max(0.004)
-            };
-        let spine = Vec3::new(0.0, shape.long * t, shape.back * t * t);
-        let thick = shape.wide * 0.13 * (1.0 - 0.6 * t);
-        // Round the back from one edge to the other, then across the cup.
-        for k in 0..2 * HALF {
-            let outer = k < HALF;
-            let a = if outer { k as f32 / (HALF - 1) as f32 * 2.0 - 1.0 } else { 1.0 - (k - HALF) as f32 / (HALF - 1) as f32 * 2.0 };
-            let fold = -shape.cup * w * a * a;
-            let lift = if outer { thick * (1.0 - a.powi(4)) } else { -0.12 * thick * (1.0 - a.powi(4)) };
-            skin.points.push(spine + Vec3::new(a * w, 0.0, fold + lift));
-            let rim = (1.0 - ease(0.62, 0.8, a.abs())) * (1.0 - ease(0.8, 0.93, t));
-            let coat = fur.lerp(tip, ease(0.62, 0.86, t));
-            skin.colours.push(if outer { coat } else { coat.lerp(inner, rim) });
-        }
-    }
-    let r = 2 * HALF as u32;
-    for i in 0..RINGS as u32 {
-        for k in 0..r {
-            let (a, b, c, d) = (i * r + k, i * r + (k + 1) % r, (i + 1) * r + (k + 1) % r, (i + 1) * r + k);
-            skin.faces.extend([a, c, b, a, d, c]);
-        }
-    }
-    skin.smooth();
-    facing_out(&mut skin);
-    skin
-}
-
 /// A fin: a thin web from the line `root` draws to the line `edge` draws, both
 /// from 0 to 1 across it, held out by `rays` bones and scalloped between them.
 pub fn fin(root: impl Fn(f32) -> Vec3, edge: impl Fn(f32) -> Vec3, flat: Vec3, thick: f32, rays: usize, from: Rgb, to: Rgb) -> Skin {

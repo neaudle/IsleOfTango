@@ -111,32 +111,57 @@ pub(crate) fn load(model: crate::models::Model) -> Part {
     Part::read(model.bytes).expect(model.name)
 }
 
-pub(super) fn canine(fur: Rgb, pale: Rgb, pink: Rgb) -> Skin {
-    static EAR: OnceLock<Part> = OnceLock::new();
-    let ear = EAR.get_or_init(|| load(crate::models::model!("canine-ear.glb")));
-    ear.tint(|slot, _| match slot {
-        "Tip" => fur * 0.35,
-        "Down" => pale,
-        "Bowl" => pink,
-        _ => fur,
-    })
+#[derive(Clone, Copy)]
+pub(super) enum Ear {
+    Canine,
+    Dragon,
+    Bear,
+    Hare,
+}
+
+impl Ear {
+    fn model(self) -> crate::models::Model {
+        use crate::models::model;
+        match self {
+            Self::Canine => model!("canine-ear.glb"),
+            Self::Dragon => model!("dragon-ear.glb"),
+            Self::Bear => model!("bear-ear.glb"),
+            Self::Hare => model!("hare-ear.glb"),
+        }
+    }
+
+    pub(super) fn skin(self, fur: Rgb, pale: Rgb, pink: Rgb, tip: Rgb) -> Skin {
+        static EARS: [OnceLock<Part>; 4] = [const { OnceLock::new() }; 4];
+        let ear = EARS[self as usize].get_or_init(|| load(self.model()));
+        ear.tint(|slot, _| match slot {
+            "Tip" => tip,
+            "Down" => pale,
+            "Bowl" => pink,
+            "Hollow" => pink * Vec3::new(0.56, 0.38, 0.42),
+            "Rim" => fur.lerp(pale, 0.56),
+            _ => fur,
+        })
+    }
 }
 
 #[test]
-fn exported_ear_has_a_fixed_root_and_a_mobile_tip() {
-    let part = Part::read(crate::models::model!("canine-ear.glb").bytes).unwrap();
-    let skin = part.tint(|name, _| match name {
-        "Tip" => Vec3::X,
-        "Down" => Vec3::Y,
-        "Bowl" => Vec3::Z,
-        _ => Vec3::ZERO,
-    });
-    let (_, weights) = super::ears::bending(&skin);
-    assert_eq!(weights.len(), skin.colours.len());
-    for colour in [Vec3::X, Vec3::Y, Vec3::Z, Vec3::ZERO] {
-        assert!(skin.colours.contains(&colour));
+fn exported_ears_have_a_fixed_root_and_a_mobile_tip() {
+    for ear in [Ear::Canine, Ear::Dragon, Ear::Bear, Ear::Hare] {
+        let model = ear.model();
+        let part = Part::read(model.bytes).expect(model.name);
+        let skin = part.tint(|name, _| match name {
+            "Tip" => Vec3::X,
+            "Down" => Vec3::Y,
+            "Bowl" => Vec3::Z,
+            _ => Vec3::ZERO,
+        });
+        let (_, weights) = super::ears::bending(&skin);
+        assert_eq!(weights.len(), skin.colours.len());
+        for colour in [Vec3::X, Vec3::Y, Vec3::Z, Vec3::ZERO] {
+            assert!(skin.colours.contains(&colour));
+        }
+        assert!(weights.iter().zip(&skin.colours).any(|(&w, &c)| w == 0.0 && c == Vec3::ZERO));
+        assert!(weights.iter().zip(&skin.colours).any(|(&w, &c)| w == 1.0 && c == Vec3::X));
+        assert!(weights.iter().any(|&w| w > 0.0 && w < 1.0));
     }
-    assert!(weights.iter().zip(&skin.colours).any(|(&w, &c)| w == 0.0 && c == Vec3::ZERO));
-    assert!(weights.iter().zip(&skin.colours).any(|(&w, &c)| w == 1.0 && c == Vec3::X));
-    assert!(weights.iter().any(|&w| w > 0.0 && w < 1.0));
 }

@@ -27,7 +27,7 @@ use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 use mood::{Look, blink, glance, take};
 pub(crate) use mood::{Mood, mood};
-use sculpt::{LOCK, Leaf, Rgb, Skin, ball, carve, ease, fin, hex, join, leaf, lock};
+use sculpt::{LOCK, Rgb, Skin, ball, carve, ease, fin, hex, join};
 use tango_core::people::{Build, Extra, Hair, Kind};
 
 const SHADER: Handle<Shader> = bevy::asset::uuid_handle!("0b6b3f4e-8a52-4a57-9b0e-6d2f1c7a9e31");
@@ -246,15 +246,12 @@ fn ear(b: &Build, young: bool) -> (Skin, Transform) {
         let turn = Quat::from_rotation_z(-out) * Quat::from_rotation_y(-0.35);
         Transform::from_translation(at).with_rotation(turn).with_scale(Vec3::splat(big))
     };
-    let (shape, at, out, tip) = match b.kind {
-        Kind::Canine => {
-            let skin = authored::canine(fur, pale, pink);
-            let at = Vec3::new(0.62, 0.72, 0.1);
-            return (skin, mount(at, 0.44));
-        }
-        Kind::Dragon => (Leaf { long: 1.85, wide: 0.54, cup: 0.66, round: false, back: 0.45 }, Vec3::new(0.82, 0.46, 0.2), 0.9, hex(b.hair).lerp(fur, 0.3)),
-        Kind::Bear => (Leaf { long: 0.7, wide: 0.44, cup: 0.5, round: true, back: 0.02 }, Vec3::new(0.72, 0.66, 0.1), 0.6, fur),
-        Kind::Hare => (Leaf { long: 2.8, wide: 0.44, cup: 0.78, round: false, back: 0.6 }, Vec3::new(0.46, 0.82, 0.16), 0.2, fur * 0.4),
+    use authored::Ear;
+    let (model, at, out, tip) = match b.kind {
+        Kind::Canine => (Ear::Canine, Vec3::new(0.62, 0.72, 0.1), 0.44, fur * 0.35),
+        Kind::Dragon => (Ear::Dragon, Vec3::new(0.82, 0.46, 0.2), 0.85, hex(b.paws).lerp(hex(b.hair), 0.14) * 0.8),
+        Kind::Bear => (Ear::Bear, Vec3::new(0.72, 0.66, 0.1), 0.6, fur * 0.72),
+        Kind::Hare => (Ear::Hare, Vec3::new(0.46, 0.82, 0.16), 0.2, fur * 0.32),
         Kind::Fish => {
             // A fin, swept back from low on the side of the head.
             let edge = |u: f32| {
@@ -266,14 +263,7 @@ fn ear(b: &Build, young: bool) -> (Skin, Transform) {
             return (web, Transform::from_xyz(0.84, 0.18, 0.3).with_rotation(turn).with_scale(Vec3::splat(big)));
         }
     };
-    let mut skin = leaf(&shape, fur, pink, tip);
-    // Fluff out of the cup of it.
-    let (w, l) = (shape.wide, shape.long);
-    for (x, high, wide) in [(-0.62, 0.42, 0.29), (0.62, 0.36, 0.29), (-0.2, 0.56, 0.26), (0.26, 0.5, 0.26)] {
-        let root = Vec3::new(x * w, 0.04, -0.12 * w - shape.cup * w * x * x);
-        skin.add(lock(root, root + Vec3::new(-0.1 * x, 0.55 * high * l, -0.22 * w), Vec3::new(0.3 * x * w, high * l, -0.42 * w), wide * w, 0.45, Vec3::NEG_Z, pale * 0.8, pale));
-    }
-    (skin, mount(at, out))
+    (model.skin(fur, pale, pink, tip), mount(at, out))
 }
 
 fn rgba(v: Rgb) -> Vec4 {
