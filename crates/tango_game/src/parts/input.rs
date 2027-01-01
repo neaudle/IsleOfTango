@@ -114,7 +114,7 @@ fn press(mut fingers: ResMut<Fingers>, play: Res<Play>, mut keys: ResMut<ButtonI
 fn hold_mouse(window: Option<Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>>, play: Res<Play>) {
     let Some(window) = window else { return };
     let (window, mut cursor) = window.into_inner();
-    let hold = window.focused && !play.menu_up() && !play.chart.open && play.cam != CamMode::Cinema;
+    let hold = window.focused && play.workshop.is_none() && !play.menu_up() && !play.chart.open && play.cam != CamMode::Cinema;
     let grab = if hold { CursorGrabMode::Locked } else { CursorGrabMode::None };
     if cursor.grab_mode != grab {
         cursor.grab_mode = grab;
@@ -182,22 +182,27 @@ pub fn hands(
         MouseScrollUnit::Pixel => wheel.delta.y / 40.0,
     };
     if let Some(mut bench) = play.workshop.take() {
+        let click = mouse.just_pressed(MouseButton::Left);
         if esc || pad.tapped(Btn::B) || mouse.just_pressed(MouseButton::Right) || on.tapped(Act::Hitch) {
-            return;
-        }
-        if keys.just_pressed(KeyCode::Backspace) || pad.tapped(Btn::X) {
+            if !bench.cancel() { return; }
+        } else if keys.just_pressed(KeyCode::Backspace) || pad.tapped(Btn::X) {
             bench.undo(&mut play.game);
         } else if keys.just_pressed(KeyCode::Tab) || pad.tapped(Btn::Y) {
             bench.store(&mut play.game);
         } else if keys.just_pressed(KeyCode::ArrowLeft) || pad.tapped(Btn::Left) {
-            bench.shift(true);
-        } else if keys.just_pressed(KeyCode::ArrowRight) || pad.tapped(Btn::Right) || mouse.just_pressed(MouseButton::Middle) {
-            bench.shift(false);
-        } else if keys.just_pressed(KeyCode::ArrowUp) || pad.tapped(Btn::Up) || scroll > 0.0 {
-            bench.turn(true);
-        } else if keys.just_pressed(KeyCode::ArrowDown) || pad.tapped(Btn::Down) || scroll < 0.0 {
-            bench.turn(false);
-        } else if keys.just_pressed(KeyCode::Enter) || pad.tapped(Btn::A) || mouse.just_pressed(MouseButton::Left) {
+            bench.navigate(&play.game,-1,0);
+        } else if keys.just_pressed(KeyCode::ArrowRight) || pad.tapped(Btn::Right) {
+            bench.navigate(&play.game,1,0);
+        } else if keys.just_pressed(KeyCode::ArrowUp) || pad.tapped(Btn::Up) {
+            bench.navigate(&play.game,0,-1);
+        } else if keys.just_pressed(KeyCode::ArrowDown) || pad.tapped(Btn::Down) {
+            bench.navigate(&play.game,0,1);
+        } else if scroll != 0.0 || mouse.just_pressed(MouseButton::Middle) {
+            bench.cycle(if scroll > 0.0 { -1 } else { 1 });
+        } else if keys.just_pressed(KeyCode::Enter) || pad.tapped(Btn::A) {
+            bench.apply(&mut play.game);
+        } else if (click || motion.delta != Vec2::ZERO) && let Some(w) = window
+            && bench.pointer(&play.game, &w, click) {
             bench.apply(&mut play.game);
         }
         play.workshop = Some(bench);
@@ -1049,6 +1054,40 @@ mod tests {
         assert!(play(&app).game.on_rover(basket));
     }
 
+    fn fit_selected(app: &mut App) {
+        hold(app, "ENTER", 0.1);
+        frames(app, 2);
+        hold(app, "ENTER", 0.1);
+    }
+
+    #[test]
+    fn workshop_clicks_snap_to_the_visible_hub() {
+        use tango_core::{cargo::ItemKind, rover::parts::Slot};
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let bush = game.items[game.item_of(ItemKind::BushWheel).unwrap()].pos.xz();
+        game.place_rover(bush - Vec2::X * 2.0, 0.0);
+        frames(&mut app, 90);
+        let window = app.world_mut().spawn((Window { resolution: (960, 600).into(), ..default() }, PrimaryWindow)).id();
+        hold(&mut app, "H", 0.1);
+        let click = |app: &mut App, x: f64, y: f64| {
+            app.world_mut().get_mut::<Window>(window).unwrap()
+                .set_physical_cursor_position(Some((x*2.+16., y*2.+14.).into()));
+            hold(app, "CLICK", 0.1);
+            frames(app, 2);
+        };
+        click(&mut app, 230., 54.);
+        let p = play(&app);
+        let sheet = p.workshop.as_ref().unwrap().draw(p);
+        assert_eq!(sheet.dots[137*sheet.wide+39], crate::overlay::AMBER);
+        click(&mut app, 10., 10.);
+        assert_eq!(play(&app).game.nearby_parts().count(), 4);
+        click(&mut app, 49., 137.);
+        let game = &play(&app).game;
+        assert_eq!(game.nearby_parts().count(), 3);
+        assert!(game.items.iter().any(|it| it.kind == ItemKind::BushWheel && it.fitted == Some(Slot::Wheel(2))));
+    }
+
     #[test]
     fn pennant_workshop_exchanges_real_sets_and_drives_away() {
         use tango_core::{cargo::ItemKind, rover::parts::fitted};
@@ -1063,20 +1102,27 @@ mod tests {
         let clock = play(&app).game.clock;
         hold(&mut app, "DOWN", 0.1);
         hold(&mut app, "UP", 0.1);
-        hold(&mut app, "ENTER", 0.1);
+        fit_selected(&mut app);
         let count = |app: &App, kind| fitted(&play(app).game.items).filter(|(_, _, k)| *k == kind).count();
         assert_eq!(count(&app, ItemKind::BushWheel), 4);
         assert_eq!(play(&app).game.clock, clock);
         pad_with(&mut app, |r| r.set(Btn::A, true), 2);
+        pad_with(&mut app, |r| r.set(Btn::A, true), 2);
         assert_eq!(count(&app, ItemKind::RoadWheel), 4);
         // Browse past the set to just one front wheel.
+        pad_with(&mut app, |r| r.set(Btn::A, true), 2);
+        pad_with(&mut app, |r| r.set(Btn::Right, true), 2);
+        pad_with(&mut app, |r| r.set(Btn::B, true), 2);
+        assert_eq!(count(&app, ItemKind::BushWheel), 0);
+        assert!(play(&app).workshop.is_some());
+        pad_with(&mut app, |r| r.set(Btn::A, true), 2);
         pad_with(&mut app, |r| r.set(Btn::Right, true), 2);
         pad_with(&mut app, |r| r.set(Btn::A, true), 2);
         assert_eq!(count(&app, ItemKind::BushWheel), 1);
         pad_with(&mut app, |r| r.set(Btn::B, true), 2);
         frames(&mut app, 60);
         pad_with(&mut app, |r| r.set(Btn::B, true), 2);
-        hold(&mut app, "CLICK", 0.1);
+        fit_selected(&mut app);
         assert_eq!(count(&app, ItemKind::BushWheel), 4);
         hold(&mut app, "ESC", 0.1);
         hold(&mut app, "W", 1.0);
@@ -1092,20 +1138,21 @@ mod tests {
         game.place_rover(frame - Vec2::Y * 1.9, 0.0);
         frames(&mut app, 60);
         hold(&mut app, "H", 0.1);
-        hold(&mut app, "ENTER", 0.1);
+        fit_selected(&mut app);
         let spec = &play(&app).game.rover.spec;
         assert_eq!(spec.tyres().count(), 6);
         assert!(spec.wheels[4..].iter().all(|w| !w.swivel));
         hold(&mut app, "BACKSPACE", 0.1);
         assert_eq!(play(&app).game.rover.spec.wheels.len(), 4);
-        hold(&mut app, "DOWN", 0.1);
-        hold(&mut app, "ENTER", 0.1);
+        hold(&mut app, "RIGHT", 0.1);
+        fit_selected(&mut app);
         let spec = &play(&app).game.rover.spec;
         assert_eq!(spec.tyres().count(), 6);
         assert!(spec.wheels[4..].iter().all(|w| w.swivel));
         let installed = |app: &App| tango_core::rover::parts::fitted(&play(app).game.items).collect::<Vec<_>>();
         let long = installed(&app);
-        pad_with(&mut app, |r| r.set(Btn::Up, true), 2);
+        pad_with(&mut app, |r| r.set(Btn::Left, true), 2);
+        pad_with(&mut app, |r| r.set(Btn::A, true), 2);
         pad_with(&mut app, |r| r.set(Btn::A, true), 2);
         assert_eq!(play(&app).game.rover.spec.wheels.len(), 4);
         let game = &play(&app).game;
@@ -1119,7 +1166,7 @@ mod tests {
         assert_eq!(installed(&app), long);
         hold(&mut app, "BACKSPACE", 0.1);
         assert_eq!(play(&app).game.rover.spec.wheels.len(), 4);
-        hold(&mut app, "CLICK", 0.1);
+        fit_selected(&mut app);
         assert_eq!(installed(&app), long);
         hold(&mut app, "ESC", 0.1);
         hold(&mut app, "W", 0.8);
@@ -1153,11 +1200,13 @@ mod tests {
         let mut app = desk_with(Play::new(game, true));
         frames(&mut app, 60);
         hold(&mut app, "H", 0.1);
+        hold(&mut app, "ENTER", 0.1);
         hold(&mut app, "RIGHT", 0.1);
+        hold(&mut app, "DOWN", 0.1);
         hold(&mut app, "ENTER", 0.1);
+        assert!(spares.iter().any(|&(i, _)| play(&app).game.items[i].fitted == Some(tango_core::rover::parts::Slot::Wheel(3))));
         hold(&mut app, "BACKSPACE", 0.1);
-        hold(&mut app, "LEFT", 0.1);
-        hold(&mut app, "ENTER", 0.1);
+        fit_selected(&mut app);
         let game = &play(&app).game;
         assert!(spares.iter().all(|&(i, _)| game.items[i].fitted.is_some()));
         assert_eq!(game.stored_parts().count(), 4);
@@ -1178,9 +1227,10 @@ mod tests {
         let before: Vec<_> = fitted(&play(&app).game.items).collect();
         hold(&mut app, "H", 0.1);
         hold(&mut app, "UP", 0.1);
-        hold(&mut app, "ENTER", 0.1);
+        fit_selected(&mut app);
         assert_eq!(fitted(&play(&app).game.items).count(), before.len() - 1);
-        hold(&mut app, "CLICK", 0.1);
+        frames(&mut app, 2);
+        fit_selected(&mut app);
         assert_eq!(fitted(&play(&app).game.items).collect::<Vec<_>>(), before);
     }
 

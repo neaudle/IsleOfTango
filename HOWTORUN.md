@@ -168,14 +168,16 @@ to help him. In reverse he shoves it off backwards. Turf holds best. Mud, snow a
 gives him nothing. It works in water too, wherever he can touch the bottom.
 
 Stop inside the depot or beside an orange pennant with the claw empty and the trailer unhitched.
-Press H (B) to open the workshop. Up and Down, the mouse wheel or the D-pad browse
-stored parts and parts lying within five metres of the rover. Left and Right cycle
-between a set and individual mounting points. Middle click also cycles through them.
-Amber shows what will go on or come off. Enter, left click or A makes the change.
-Look for a set at the top of the list to fit several matching parts at once.
-With a frame and a matching pair of wheels nearby you can fit all three together.
-Try road wheels for a fixed rear axle or swivels for rear steering. To shorten
-the rover, unload it and go up from the first row to remove the frame with its wheels.
+Press H (B) to open the workshop. The tray shows assemblies you can make from
+stored parts and parts within five metres. Use the arrows or D-pad to pick a
+tile and press Enter (A). Move to a marked mount on the rover and press again
+to fit the amber preview. Choose SET in the middle for a whole group at once.
+You can also click a tile and then a mount, or scroll to cycle choices.
+Esc, right click or B returns to the tray without changing anything.
+
+With a frame and a matching pair of wheels you can fit all three together.
+Try Road axle for a fixed rear axle or Swivel axle for rear steering. To shorten
+the rover, unload it, select Remove and choose the rear frame on the rover.
 Removed and replaced parts go into storage shared by all workshops. Press Tab
 (Y) to store all nearby loose parts too, including spares on the bed. Backspace
 or X on the controller undoes one change

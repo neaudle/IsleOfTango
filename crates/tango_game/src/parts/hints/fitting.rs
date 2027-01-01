@@ -117,10 +117,16 @@ impl Plan {
             let top = y + i as usize / 2 * 11;
             let part = at(s);
             let w = if part == Some(ItemKind::BushWheel) { 3 } else { 2 };
-            sheet.fill(x - 2..x + 2, top + 3..top + 5, DIM);
+            let axle = if i % 2 == 0 { x - 2..19 } else { 33..x + 2 };
+            sheet.fill(axle, top + 3..top + 5, DIM);
             if part.is_some() {
                 sheet.fill(x - w..x + w, top + 1..top + 7, ink(s));
                 sheet.fill(x - w + 1..x + w - 1, top..top + 8, ink(s));
+                if part == Some(ItemKind::BushWheel) {
+                    for row in [top + 1, top + 6] {
+                        sheet.fill(x - 2..x + 2, row..row + 1, DARK);
+                    }
+                }
                 if part == Some(ItemKind::SwivelWheel) {
                     sheet.fill(x - 1..x + 1, top + 3..top + 5, DARK);
                 }
