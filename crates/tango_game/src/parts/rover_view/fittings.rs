@@ -5,7 +5,7 @@
 //! The rover's parts (`tango_core/src/rover/parts.rs`), lying about and fitted.
 //! The same castings do for both, so what Chompy picks up is what goes on.
 
-use super::body::{AMBER, BRASS, CREAM, DARK, IRON, OAK, STEEL, TEAL};
+use super::body::{AMBER, BRASS, DARK, IRON, OAK, STEEL, TEAL};
 use super::casting::Casting;
 use crate::models::model;
 use bevy::prelude::*;
@@ -16,7 +16,7 @@ use tango_core::rover::RoverSpec;
 use tango_core::rover::parts::Slot;
 use tango_core::cargo::ItemKind;
 
-const FLAME: u32 = 0xe2502a;
+static FLOAT: LazyLock<Casting> = LazyLock::new(|| Casting::read(model!("float.glb")));
 
 /// The workshop also needs these triangles for picking. Decode each export
 /// once, then size the unit tyre for its actual axle (including the trailer).
@@ -108,18 +108,15 @@ pub(super) fn turned(spec: &RoverSpec, tight: f32, room: f32) -> Transform {
     Transform::from_translation(pivot).with_rotation(Quat::from_rotation_z(-tight * TURNS * TAU))
 }
 
-/// One float, along Z: orange, with a white band, and blunt at both ends.
-pub(super) fn float(long: f32) -> Casting {
-    let mut c = Casting::default();
-    c.boss(FLAME, [0.0; 3], Vec3::Z, 62.0, long * 2.0 - 130.0);
-    for s in [-1.0, 1.0] {
-        c.boss(FLAME, [0.0, 0.0, s * (long - 52.0)], Vec3::Z, 54.0, 40.0);
-        c.boss(FLAME, [0.0, 0.0, s * (long - 26.0)], Vec3::Z, 41.0, 30.0);
-        c.boss(DARK, [0.0, 0.0, s * (long - 8.0)], Vec3::Z, 22.0, 14.0);
-        c.boss(CREAM, [0.0, 0.0, s * 170.0], Vec3::Z, 64.0, 46.0);
-        c.boss(IRON, [0.0, 0.0, s * 60.0], Vec3::Z, 65.0, 20.0);
-    }
-    c
+/// Loose parts and the workshop share the resting pose and picking surface.
+pub(super) fn attachment(kind: ItemKind) -> Option<Casting> {
+    Some(match kind {
+        ItemKind::Float => FLOAT.clone(),
+        ItemKind::PulseJet => super::jets::lying(),
+        ItemKind::GullWing => super::wings::folded(),
+        ItemKind::SpringLeg => super::legs::lying(),
+        _ => return None,
+    })
 }
 
 /// What is bolted on, and what holds it there. The pipes move and glow, so those
@@ -128,7 +125,7 @@ pub(super) fn bolted(spec: &RoverSpec) -> Casting {
     let mut c = stays(spec);
     for (slot, kind) in spec.bolts().filter(|(_, kind)| *kind == ItemKind::Float) {
         let (at, turn) = spec.place(slot, kind);
-        c.set(float(340.0), turn, at * 1000.0);
+        c.set(FLOAT.clone(), turn, at * 1000.0);
     }
     c
 }
@@ -295,11 +292,7 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
             c.set(motor(kind), Quat::IDENTITY, Vec3::Z * 30.0);
             c.set(key(), Quat::from_rotation_z(0.5), Vec3::Z * 98.0);
         }
-        ItemKind::Float => c = float(half.z * 1000.0),
-        ItemKind::PulseJet => c = super::jets::lying(),
-        ItemKind::GullWing => c = super::wings::folded(),
-        ItemKind::SpringLeg => c = super::legs::lying(),
-        _ => c = hat(kind)?,
+        _ => c = attachment(kind).or_else(|| hat(kind))?,
     }
     Some(c.mesh())
 }
@@ -334,8 +327,8 @@ mod tests {
     }
 
     #[test]
-    fn drive_exports_retain_their_material_colours() {
-        for part in [motor(ItemKind::StockMotor), motor(ItemKind::RallyMotor), motor(ItemKind::Clockwork), key()] {
+    fn drive_and_float_exports_retain_their_material_colours() {
+        for part in [motor(ItemKind::StockMotor), motor(ItemKind::RallyMotor), motor(ItemKind::Clockwork), key(), FLOAT.clone()] {
             assert!(part.colors.iter().any(|c| c != &part.colors[0]), "flat grey Blender export");
         }
     }

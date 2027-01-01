@@ -192,3 +192,11 @@ The `sheep-*.glb` files are one grown sheep in pieces, in metres. `sheep-body.gl
 Import [trailer.glb](../crates/tango_game/assets/models/trailer.glb) in metres. Blender +Y faces the rover. Keep the deck at Z 0.085 and the rail tops at Z 0.235. The lamp lenses sit at X ±0.172, Y −0.369, Z 0.008 and −0.018. The game adds the lights, suspension, wheels and cable.
 
 For a fit check, slide `drawbar.glb` from (0, 0.31, −0.14) to (0, 0.68, −0.14). Its origin is the ball centre. Put `towball.glb` 80 mm ahead of that point and 115 mm above it. Return each model to the origin before exporting each file separately with unparented meshes, material base colours and normals. Try `trailer empty`, `cam chase` and `keys W 2` in the [playtester](PLAYTEST.md#typed-commands).
+
+## Edit the floats and pulsejets
+
+Import [float.glb](../crates/tango_game/assets/models/float.glb) in metres. Keep the ends at Blender Y ±0.34 and the straps at Y ±0.052. The valve faces up.
+
+Import [pulsejet.glb](../crates/tango_game/assets/models/pulsejet.glb) and [pulsejet-exhaust.glb](../crates/tango_game/assets/models/pulsejet-exhaust.glb) together at the origin. The intake faces +Y. The two shells meet at Y 0.138 with a 53 mm radius. The raised mounts land at Y 0.268 and 0.174. Keep the nozzle centred at Y −0.4 so the flame comes out of the mouth.
+
+Export each file separately with unparented meshes and Principled BSDF base colours. Only the exhaust glows with heat. In the [playtester](PLAYTEST.md#typed-commands), try `fit float-a left`, `fit float-b right`, `fit jet-a tail`, then `watch rover 2 55`. Use `cam chase` and `keys W SHIFT 2` to fire it.

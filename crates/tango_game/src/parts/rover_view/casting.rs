@@ -64,30 +64,6 @@ impl Casting {
         self.prism(rgb, center, Quat::from_rotation_arc(Vec3::Z, axis), depth, &ring);
     }
 
-    /// Something turned on a lathe: how far out and how high, from the bottom
-    /// up, round Y.
-    pub(super) fn round(rgb: u32, profile: &[(f32, f32)]) -> Casting {
-        let mut c = Casting::default();
-        let color = srgb(rgb).to_linear().to_f32_array();
-        const ROUND: usize = 20;
-        let at = |(r, y): (f32, f32), k: usize| {
-            let (s, c) = (TAU * k as f32 / ROUND as f32).sin_cos();
-            Vec3::new(r * c, y, r * s) * 0.001
-        };
-        for (low, high) in profile.iter().zip(&profile[1..]) {
-            for k in 0..ROUND {
-                // On the axis there is nothing to one of the two halves.
-                if low.0 > 0.0 {
-                    c.facet([at(*low, k), at(*high, k), at(*low, k + 1)], color);
-                }
-                if high.0 > 0.0 {
-                    c.facet([at(*high, k), at(*high, k + 1), at(*low, k + 1)], color);
-                }
-            }
-        }
-        c
-    }
-
     /// Everything in a Blender export, each face in the plain colour of its material.
     pub(super) fn read(model: Model) -> Casting {
         let whole = |pieces: Vec<(String, Mat4, Casting)>| {

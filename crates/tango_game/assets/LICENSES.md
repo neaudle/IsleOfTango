@@ -25,6 +25,8 @@
 - [trailer.glb](models/trailer.glb), [drawbar.glb](models/drawbar.glb) and [towball.glb](models/towball.glb) are trailer and hitch models made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [flatbed.glb](models/flatbed.glb) and [ladder-frame.glb](models/ladder-frame.glb) are modular cargo beds made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 
+- [float.glb](models/float.glb), [pulsejet.glb](models/pulsejet.glb) and [pulsejet-exhaust.glb](models/pulsejet-exhaust.glb) are rover fittings made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
+
 ## Third-party material compiled into the build
 
 - Interface fonts bundled with the `egui` library (`epaint_default_fonts`): Hack (MIT), Ubuntu Light (Ubuntu Font Licence 1.0), Noto Emoji (SIL Open Font License 1.1) and emoji-icon-font (MIT).

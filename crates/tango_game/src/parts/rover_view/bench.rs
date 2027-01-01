@@ -4,7 +4,7 @@
 
 //! Fit the main camera to the rover. Keep just the frontmost slot at each
 //! instrument pixel for picking and the selection outline, also on a headless desk.
-use super::{body, casting::Casting, crane, fittings, jets, legs, ItemKind, Slot};
+use super::{body, casting::Casting, crane, fittings, ItemKind, Slot};
 use crate::overlay::{Ink, Sheet};
 use bevy::prelude::*;
 use tango_core::{arm::Arm, rover::RoverSpec};
@@ -103,12 +103,7 @@ impl View {
                         add(Some(slot), fittings::key(), body::Piece::Key.service(&spec));
                     }
                 }
-                _ => add(Some(slot), match kind {
-                    ItemKind::Float => fittings::float(340.),
-                    ItemKind::GullWing => super::wings::folded(),
-                    ItemKind::SpringLeg => legs::lying(),
-                    _ => jets::lying(),
-                }, pose),
+                _ => add(Some(slot), fittings::attachment(kind).expect("bolt-on part"), pose),
             }
         }
         // The tray is to the right. Fit the perspective silhouette about

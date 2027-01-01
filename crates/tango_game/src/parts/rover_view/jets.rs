@@ -3,9 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The pulsejets (`tango_core/src/rover/jets.rs`): the pipes, the fire that
-//! comes out of them, and how hot they are, which is the only gauge there is.
+//! comes out of them, and how hot they are, visible even with the HUD hidden.
 
-use super::body::{AMBER, BRASS, CREAM, DARK, IRON, RUST, STEEL};
+use crate::models::model;
+use std::sync::LazyLock;
 use super::casting::Casting;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
@@ -15,7 +16,6 @@ use tango_core::rover::{jets::Jet, RoverSpec};
 
 /// Half as long as a pipe is, mm.
 const LONG: f32 = 400.0;
-const CRIMSON: u32 = 0xb7322c;
 
 /// Either end of a pipe, by where that is bolted on.
 #[derive(Component)]
@@ -32,42 +32,13 @@ pub(super) struct Flame(Slot, bool);
 #[derive(Component)]
 pub(super) struct Glare;
 
-/// The end that stays cool enough for paint, along Z with its nose to -Z.
-fn nose() -> Casting {
-    let mut c = Casting::default();
-    let turned = |c: &mut Casting, rgb: u32, ring: &[(f32, f32)]| {
-        c.set(Casting::round(rgb, ring), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), Vec3::ZERO);
-    };
-    // A brass mouth with a gauze in it, a red cowl and a fat cream belly.
-    turned(&mut c, BRASS, &[(24.0, -LONG + 10.0), (34.0, -LONG), (41.0, -LONG + 8.0), (39.0, -LONG + 34.0)]);
-    c.boss(DARK, [0.0, 0.0, -LONG + 14.0], Vec3::Z, 30.0, 6.0);
-    for a in [0.0, 1.05, 2.1] {
-        c.prism(STEEL, [0.0, 0.0, -LONG + 9.0], Quat::from_rotation_z(a), 4.0, &[[-31.0, -2.0], [31.0, -2.0], [31.0, 2.0], [-31.0, 2.0]]);
-    }
-    turned(&mut c, CRIMSON, &[(39.0, -LONG + 34.0), (47.0, -LONG + 60.0), (56.0, -LONG + 104.0)]);
-    turned(&mut c, CREAM, &[(56.0, -LONG + 104.0), (58.0, -LONG + 140.0), (58.0, -LONG + 236.0), (55.0, -LONG + 262.0)]);
-    turned(&mut c, IRON, &[(59.0, -LONG + 126.0), (61.0, -LONG + 130.0), (61.0, -LONG + 144.0), (59.0, -LONG + 148.0)]);
-    turned(&mut c, IRON, &[(59.0, -LONG + 222.0), (61.0, -LONG + 226.0), (61.0, -LONG + 240.0), (59.0, -LONG + 244.0)]);
-    // A plug and its lead on top, and a patch somebody riveted on.
-    c.boss(BRASS, [0.0, 58.0, -LONG + 186.0], Vec3::Y, 9.0, 10.0);
-    c.case(AMBER, [0.0, 60.0, -LONG + 160.0], [6.0, 4.0, 44.0], 1.5);
-    c.case(RUST, [-52.0, -18.0, -LONG + 188.0], [14.0, 34.0, 46.0], 4.0);
-    c
-}
+// Both exports share the mount origin. Only the exhaust gets a hot material.
+static INTAKE: LazyLock<Casting> = LazyLock::new(|| Casting::read(model!("pulsejet.glb")));
+static EXHAUST: LazyLock<Casting> = LazyLock::new(|| Casting::read(model!("pulsejet-exhaust.glb")));
 
-/// The end that does not.
-fn pipe() -> Casting {
-    let ring = [(55.0, -LONG + 262.0), (50.0, -LONG + 300.0), (36.0, -LONG + 390.0), (30.0, -LONG + 450.0), (29.0, LONG - 60.0), (32.0, LONG - 30.0), (39.0, LONG), (34.0, LONG - 2.0), (25.0, LONG - 40.0)];
-    let mut c = Casting::default();
-    c.set(Casting::round(STEEL, &ring), Quat::from_rotation_x(std::f32::consts::FRAC_PI_2), Vec3::ZERO);
-    c.boss(DARK, [0.0, 0.0, LONG - 34.0], Vec3::Z, 28.0, 4.0);
-    c
-}
-
-/// One as it lies.
 pub(super) fn lying() -> Casting {
-    let mut c = nose();
-    c.set(pipe(), Quat::IDENTITY, Vec3::ZERO);
+    let mut c = INTAKE.clone();
+    c.join(EXHAUST.clone());
     c
 }
 
@@ -83,7 +54,7 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
     if pipes.is_empty() {
         return;
     }
-    let (front, tail) = (meshes.add(nose().mesh()), meshes.add(pipe().mesh()));
+    let (front, tail) = (meshes.add(INTAKE.clone().mesh()), meshes.add(EXHAUST.clone().mesh()));
     let paint = materials.add(StandardMaterial { perceptual_roughness: 0.6, ..default() });
     // A metre long, its foot at the mouth of the pipe, to be drawn as long as it is.
     let tongue = |wide: f32| Mesh::from(Cone { radius: wide, height: 1.0 }).translated_by(Vec3::Y * 0.5).rotated_by(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
@@ -165,4 +136,14 @@ pub(super) fn burn(
             light.intensity = lumens;
         }
     }
+}
+
+#[test]
+fn jet_exports_meet_and_keep_their_colours() {
+    for part in [&*INTAKE, &*EXHAUST] {
+        assert!(part.colors.iter().any(|c| *c != part.colors[0]), "flat grey Blender export");
+    }
+    let seam = INTAKE.points.iter().map(|p| p[2]).fold(f32::NEG_INFINITY, f32::max);
+    let throat = EXHAUST.points.iter().map(|p| p[2]).fold(f32::INFINITY, f32::min);
+    assert!(throat <= seam + 0.001, "gap between intake and exhaust");
 }
