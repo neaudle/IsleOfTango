@@ -96,6 +96,7 @@ impl Game {
             ItemKind::Timber => self.makings.all.iter().filter(|m| !m.done() && m.plan().wants == it.kind).map(|m| m.goes(&self.world)).find(local),
             ItemKind::Engine => self.boats.all.iter().filter(|b| b.engine.is_none()).map(|b| b.pos).find(local),
             ItemKind::Ball => self.kickabouts.all.iter().filter(|m| m.pitch.ball == it.tag).map(|m| ground(m.pitch.centre)).find(ashore),
+            ItemKind::Lamb => self.lamb_belongs().filter(ashore),
             // Up by a door that has none.
             ItemKind::GlassFloat => self.bare_hook(p.at(), LOCAL).filter(ashore),
             // Any door will do, and theirs is a door.

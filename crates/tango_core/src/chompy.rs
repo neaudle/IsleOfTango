@@ -199,6 +199,13 @@ pub fn grip_on(arm: &Arm, rover: &Rover, item: &Item) -> Vec3 {
             return grip;
         }
     }
+    if item.kind == cargo::ItemKind::Lamb {
+        // By the scruff.
+        let scruff = item.pos + item.rot * Vec3::new(0.0, 0.1, -0.07);
+        if arm.solve(rover, scruff).is_some() {
+            return scruff;
+        }
+    }
     if item.kind == cargo::ItemKind::Cookpot {
         // Over the lip of it, and not through the side.
         let lip = item.pos + item.rot * Vec3::Y * 0.08;

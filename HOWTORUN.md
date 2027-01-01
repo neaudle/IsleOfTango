@@ -168,6 +168,14 @@ Tap Chompy’s button to pick a mouthful or hold it to fill a basket. A spare ba
 goes on the rack automatically. Take the bends gently and park by a front door
 to share the fruit at supper.
 
+There are sheep at Woolgather, on the grass below the Saddle Road. Come up slowly behind them and they move
+off together, away from you. Go round wide, then press them gently towards the stone fold. Once most
+are in, back off and the rest will follow. Rush at them and they scatter. The old ewe with the bell
+is curious: creep away in front of her and she comes along, and the others come after her. Don't park by the ram.
+
+One lamb, Biscuit, keeps wandering off. Ask around if nobody has told you where. Have Chompy pick it up by the scruff,
+set it on the rack and take the bends gently. Put it down near the others and it runs to its mother.
+
 On sand, snow and mud, watch how deep the back wheels sit when you load up. Bush wheels
 ride higher and have less to push through. Try following your own tracks back through the snow.
 

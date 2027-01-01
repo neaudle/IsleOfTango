@@ -26,6 +26,7 @@ pub mod feast;
 pub mod fires;
 pub mod fishing;
 pub mod fling;
+pub mod flock;
 pub mod game;
 pub mod gesture;
 pub mod hearing;

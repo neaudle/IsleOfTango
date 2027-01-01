@@ -215,6 +215,11 @@ pub struct Talk {
 }
 
 impl Talk {
+    /// Whether this household has thanks to give for any of these.
+    pub(crate) fn owes(&self, house: usize, events: &[Event]) -> bool {
+        self.owed.iter().any(|o| o.house == house && events.contains(&o.event))
+    }
+
     /// Passing a wave buys a short break. After stopping for a conversation
     /// let the driver move on, or stay parked a while without starting another.
     fn rest(&mut self, dt: f32, at: Vec2) {
@@ -344,6 +349,7 @@ impl Game {
             ItemKind::Timber => "the long table they're making on the Quay".into(),
             ItemKind::Engine => "the boat on the shore by the Jetty".into(),
             ItemKind::Ball => "the green. They'll be missing it".into(),
+            ItemKind::Lamb => "Hedda's flock, at Woolgather. That's Biscuit, that is".into(),
             ItemKind::GlassFloat => "a hook by somebody's door".into(),
             ItemKind::Basket => "salmonberries to share at supper".into(),
             ItemKind::Fish => "supper, if you leave it at a door".into(),
@@ -362,6 +368,7 @@ impl Game {
             },
             ItemKind::Timber => self.makings.all.iter().filter(|m| m.goes(&self.world).distance(goes) < 0.5).map(|m| none(&m.pieces)).sum(),
             ItemKind::Engine => self.boats.all.iter().filter(|b| b.engine.is_none()).count(),
+            ItemKind::Lamb => self.stray_lamb().is_some() as usize,
             ItemKind::Ball => self.balls_missed().iter().filter(|(_, at)| at.distance(goes.xz()) < 1.0).count(),
             _ => 0,
         }
@@ -385,10 +392,12 @@ impl Game {
                 ItemKind::Plank => "I can feel the wind round my ankles in the kitchen. Could you fetch a board?".into(),
                 ItemKind::Timber => format!("I'm making a long table, for anybody who's hungry. I need {} more {}.", count(n), if n == 1 { "timber" } else { "timbers" }),
                 ItemKind::Engine => "She rows beautifully. I don't. Could you bring me her engine?".into(),
+                ItemKind::Lamb => "Biscuit's wandered off again! About so high, no sense at all. Could you fetch my lamb home?".into(),
                 ItemKind::Ball => "Our ball's gone! Can you get it back?".into(),
                 _ => "Could you bring me something?".into(),
             },
             Beat::Goes if plea.brought => match plea.what {
+                ItemKind::Lamb => "There's my Biscuit! Up to Woolgather with you both, and go easy on the bends.".into(),
                 ItemKind::Ball => "You've got it! Put it on the green!".into(),
                 _ => "Oh, you've got one! It goes just there. Set it down and I'll do the nailing.".into(),
             },
@@ -404,12 +413,14 @@ impl Game {
                 }
                 ItemKind::Timber => "Just there, where you can see the bay. Set them down beside it.".into(),
                 ItemKind::Engine => "Set it down by the boat and I'll hang it on.".into(),
+                ItemKind::Lamb => "Set Biscuit down near the others at Woolgather, off the Saddle Road. The old ewe will see to the rest.".into(),
                 _ => "We play just there, on the green.".into(),
             },
             Beat::Seen => {
                 let at = self.where_is(who, plea.seen.unwrap_or_default().xz());
                 match plea.what {
                     ItemKind::Ball => format!("It went {at}."),
+                    ItemKind::Lamb => format!("Somebody saw a lamb {at}, looking pleased with itself."),
                     ItemKind::Engine => format!("Last I saw it, it was lying {at}. Mind the tide."),
                     _ => format!("I saw one lying {at}."),
                 }
@@ -566,7 +577,7 @@ impl Game {
     /// Somebody has just nailed on what the rover brought.
     pub(crate) fn owe_a_word(&mut self, house: usize, by: Hand, event: Event) {
         if let Hand::Person(who) = by
-            && matches!(event, Event::Mended | Event::Planked | Event::Made | Event::Engine)
+            && matches!(event, Event::Mended | Event::Planked | Event::Made | Event::Engine | Event::Found | Event::Folded)
         {
             let who = self.people[who].name.to_owned();
             self.talk.owed.retain(|o| o.house != house || o.event != event);
@@ -598,6 +609,8 @@ impl Game {
             Event::Mended if self.siding.state(&self.world, house).1 > 0 =>
                 "I rather like that little patch. I'll leave it that colour. Thank you!".into(),
             Event::Mended => "Look at that. Even the paint matches! My ankles thank you.".into(),
+            Event::Found => "Biscuit's home! And smelling of rover. If you've the patience, see the whole flock into the fold. They need shearing.".into(),
+            Event::Folded => "All of them in the fold, and nobody up a tree! I'll get the shears. Come and see them after, you'll laugh.".into(),
             Event::Planked if done => "That's her whole again! A coat of paint, a dry day, and she's going in the water.".into(),
             Event::Made if done => "That's the last of it. Come by at supper time and see who's sitting here!".into(),
             Event::Planked | Event::Made => format!("That's another one on. {} to go, if you come across any.", capital(&count(left))),
@@ -693,6 +706,7 @@ impl Game {
                         ItemKind::Plank => ("A board for the wall.".into(), "The wall is mended."),
                         ItemKind::Timber => (format!("{} timber{} for the long table on the Quay.", capital(&count(left)), if left == 1 { "" } else { "s" }), "The long table is finished."),
                         ItemKind::Engine => ("The engine for the boat by the Jetty.".into(), "The boat has its engine."),
+                        ItemKind::Lamb => ("Biscuit the lamb, home to Woolgather.".into(), "Biscuit is home."),
                         ItemKind::Ball => ("The ball, back on the green.".into(), "They have their ball back."),
                         _ => ("Something brought.".into(), "Done."),
                     };

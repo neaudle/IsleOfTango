@@ -18,6 +18,7 @@
 //! between that and the Spill a mountain that ice made, with a pass over it (`latch`).
 //! High on the volcano over the Far Road is a hollow with roads round it (`pocket`).
 //! Below the Bay Road there is a swing (`swing`).
+//! Under the Saddle Road there is grass with sheep on it, and a fold for them (`woolgather`).
 //! Where Loft Row runs out there is something to throw things with (`fling`).
 //! Above Loft Row there is a hot spring, and a bath for it to run to (`simmer`).
 //! Over all that is a shelf in the hill, with a stream that falls off it (`mantel`).
@@ -67,6 +68,7 @@ pub mod teacups;
 pub mod tumble;
 mod west;
 mod whaleback;
+pub mod woolgather;
 pub(crate) use brambles::brambles;
 pub use growth::{cover_in, wild};
 pub use hush::{HUSH, STILE, THUMB};
@@ -231,6 +233,7 @@ pub fn layout() -> Layout {
     bite::connect(&mut layout);
     choir::connect(&mut layout);
     fan::connect(&mut layout);
+    woolgather::connect(&mut layout);
     layout
 }
 
@@ -655,6 +658,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     out.extend(simmer::built(world));
     out.extend(swing::built(world));
     out.extend(fling::built(world));
+    out.extend(woolgather::built(world));
     out.extend(slip::built(world));
     out.extend(plans::built(world));
     out.extend(culverts(world));
@@ -713,6 +717,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2646.0, 2399.0, &[SHOULDER, JETTY]),
         // Where Loft Row leaves the Saddle Road.
         (2696.0, 2326.0, &[fling::FLING, simmer::SIMMER, SHOULDER, "Saltgrass Depot"]),
+        // Where the track to the sheepfold leaves it.
+        (2848.0, 2301.0, &[woolgather::WOOLGATHER, SHOULDER, "Saltgrass Depot"]),
         // Where the Saddle Road meets the shoulder, and the foot of the Shoulder Road.
         (2938.0, 2256.0, &["Saltgrass Depot", WRACK_SANDS]),
         // Where the Far Road leaves it, and where the Kettle Track leaves that.

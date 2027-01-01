@@ -66,9 +66,10 @@ fn cinema(play: &mut Play, cmd: &Cmd) -> Reply {
         Some("next") => cinema.step_channel(game, 1),
         Some("prev") => cinema.step_channel(game, -1),
         Some("otters") => cinema.follow(Subject::Otters),
+        Some("sheep") => cinema.follow(Subject::Flock),
         Some("rover") => cinema.follow(Subject::Rover),
         Some(name) => {
-            let i = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("cinema takes off, auto, next, prev, a resident's name, otters or rover")?;
+            let i = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("cinema takes off, auto, next, prev, a resident's name, otters, sheep or rover")?;
             cinema.follow(Subject::Person(i));
         }
     }
@@ -153,6 +154,14 @@ fn watch(play: &mut Play, cmd: &Cmd) -> Reply {
         play.shot = Some(Shot { eye: target + out * dist + Vec3::Y * (0.3 + 0.28 * dist), target, fov: 0.7 });
         return Ok(("Watching the otters.".into(), 0.5));
     }
+    if name == "sheep" {
+        let c = play.game.flock.as_ref().ok_or("no sheep here")?.middle();
+        let (target, dist) = (Vec3::new(c.x, play.game.world.height(c.x, c.y) + 0.4, c.y), cmd.number(2).unwrap_or(12.0));
+        let mut eye = target + Quat::from_rotation_y(-round) * Vec3::NEG_Z * dist + Vec3::Y * (0.4 + 0.3 * dist);
+        eye.y = eye.y.max(play.game.world.height(eye.x, eye.z) + 0.5);
+        play.shot = Some(Shot { eye, target, fov: 0.8 });
+        return Ok(("Watching the sheep.".into(), 0.5));
+    }
     if name == "rover" {
         // From in front of its nose, as somebody it has driven up to would see it.
         let r = &play.game.rover;
@@ -172,7 +181,7 @@ fn watch(play: &mut Play, cmd: &Cmd) -> Reply {
         eye.y = eye.y.max(play.game.world.height(eye.x, eye.z) + 0.8);
         eye
     };
-    let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("watch takes an item tag, a resident's name, rover, otters, or off")?;
+    let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("watch takes an item tag, a resident's name, rover, otters, sheep, or off")?;
     let out = Quat::from_rotation_y(-round) * p.forward();
     // Up close it is the face that is wanted.
     let (high, at) = if dist < 2.5 { (1.05, 1.0) } else { (0.7, 0.6) };

@@ -157,11 +157,11 @@ commands below are shown in individual code spans.
   wherever the view points, so point it there first (`watch NAME`). `look off` lets go. `keys I 1` is the button itself, and
   picks what is in the middle of the view. The `look` report has the words on the glass.
 - `cinema` enters Cinema Tango. `cinema NAME`,
-  `cinema otters` and
+  `cinema otters`, `cinema sheep` and
   `cinema rover` follow a subject. Use `cinema next`, `cinema prev`, `cinema auto` or `cinema off`.
   The `cinema` report identifies the subject, framing and alternatives.
 - `watch SUBJECT [DISTANCE] [DEGREES]` sets a test camera. Use a resident's
-  name, an item tag (try `watch eskils-engine 1.4 90`), `rover`, or `otters`. Closer than 2.5 m it frames a resident's face; it stays put, so
+  name, an item tag (try `watch eskils-engine 1.4 90`), `rover`, `otters` or `sheep`. Closer than 2.5 m it frames a resident's face; it stays put, so
   follow somebody on the move with `strip`. Some shots choose their own angle. `watch off` clears the shot.
 - `charge NAME [SPEED]` drives the rover into somebody’s back at 6 m/s by default to test their reaction.
 - `strip NAME [FRAMES] [DISTANCE] [DEGREES]` shows how somebody moves: eight pictures on

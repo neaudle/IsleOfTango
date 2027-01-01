@@ -306,6 +306,7 @@ fn asking(game: &Game, who: usize) -> String {
         return match (shown.sense, plea.what) {
             (Sense::Funny, _) => "Cannot keep a straight face.",
             (Sense::NoIdea, _) => "Has no idea what you want done with that.",
+            (_, ItemKind::Lamb) => "Knows whose lamb that is.",
             (_, ItemKind::Ball) => "Knows which green that came off.",
             (_, ItemKind::Timber) => "Knows somebody who is making a table.",
             (_, ItemKind::Engine) => "Knows the boat that belongs to.",
@@ -321,6 +322,7 @@ fn asking(game: &Game, who: usize) -> String {
         .into();
     }
     let (wants, goes) = match plea.what {
+        ItemKind::Lamb => ("Wants a lamb fetched home.", "Showing you where the sheep are."),
         ItemKind::Ball => ("Wants their ball back.", "Showing you the way to the green."),
         ItemKind::Timber => ("Wants a timber, for the table on the grass.", "Showing you where the table is going to be."),
         ItemKind::Engine => ("Wants the engine for the boat.", "Showing you where the engine goes."),
@@ -360,6 +362,7 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::PaintPot => "The lid is long gone. Mind how you go.",
         ItemKind::Umbrella => "Catches the wind, and takes whoever holds it along.",
         ItemKind::Ball => "Wanted on the green.",
+        ItemKind::Lamb => "Biscuit. Belongs with the sheep at Woolgather, and thinks otherwise.",
         ItemKind::Sandbag => "A good weight for throwing. Mind the roofs.",
         ItemKind::GlassFloat => "Came in with a gale. Looks well by a door.",
         ItemKind::Engine => "Goes on the back of a boat, and takes it further.",
@@ -412,6 +415,9 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
         Event::Planked => (Some(Sign::Mend), format!("{} nailed a board on the boat", by("Somebody"))),
         Event::Engine => (Some(Sign::Mend), format!("{} hung an engine on the boat", by("Somebody"))),
         Event::Made => (Some(Sign::Mend), format!("{} nailed a timber on the table", by("Somebody"))),
+        Event::Found => (Some(Sign::Good), "Biscuit the lamb came home".into()),
+        Event::Folded => (Some(Sign::Good), "The whole flock went into the fold".into()),
+        Event::Shorn => (Some(Sign::Good), format!("{} sheared the sheep", by("Somebody"))),
         Event::Broken => (Some(Sign::Break), format!("{} had a board off", by("Something"))),
         Event::TakenIn { kind } => {
             // Whoever lives there only fetched it in off the step, or off the rack.

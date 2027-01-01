@@ -22,6 +22,8 @@ pub enum Subject {
     Person(usize),
     /// The sea otters in the crook of the bay.
     Otters,
+    /// The sheep at Woolgather.
+    Flock,
     /// The player's own rover, seen from outside.
     Rover,
     /// Nobody: a place, for when the island is quiet.
@@ -304,6 +306,35 @@ fn raft(game: &Game) -> Option<Story> {
     })
 }
 
+fn flock(game: &Game) -> Option<Story> {
+    use crate::flock::{Doing, Sort};
+    let f = game.flock.as_ref()?;
+    let score = |s: &crate::flock::Sheep| match s.doing {
+        Doing::Charging => 7,
+        Doing::Pawing => 6,
+        Doing::Running => 5,
+        _ if s.up > 0.0 => 5,
+        Doing::Walking if s.sort == Sort::Bell => 4,
+        Doing::Walking => 3,
+        Doing::Looking => 2,
+        Doing::Grazing => 1,
+        Doing::Lying => 0,
+    };
+    let (_, s) = f.there().max_by_key(|(i, s)| (score(s), std::cmp::Reverse(*i)))?;
+    let y = game.world.height(s.pos.x, s.pos.y);
+    let night = sun_height(game.minute_of_day()) < 0.0;
+    Some(Story {
+        subject: Subject::Flock,
+        pull: if night { 0.1 } else { [0.2, 0.3, 0.36, 0.4, 0.46, 0.66, 0.84, 0.88][score(s) as usize] },
+        scene: if s.vel.length() > 0.5 { Scene::Travel } else { Scene::Still },
+        at: Vec3::new(s.pos.x, y + 0.45, s.pos.y),
+        vel: Vec3::new(s.vel.x, 0.0, s.vel.y),
+        facing: Vec3::new(s.heading.sin(), 0.0, -s.heading.cos()),
+        size: 2.2,
+        with: None,
+    })
+}
+
 fn rover(game: &Game) -> Story {
     let r = &game.rover;
     let moving = r.vel.length() > 0.3;
@@ -349,6 +380,7 @@ pub fn story(game: &Game, subject: Subject) -> Option<Story> {
     match subject {
         Subject::Person(i) => game.people.get(i).map(|p| person(game, i, p)),
         Subject::Otters => raft(game),
+        Subject::Flock => flock(game),
         Subject::Rover => Some(rover(game)),
         Subject::Place(i) => place(game, i),
     }
@@ -359,6 +391,9 @@ pub fn channels(game: &Game) -> Vec<Subject> {
     let mut all: Vec<Subject> = (0..game.people.len()).filter(|&i| game.people[i].outdoors()).map(Subject::Person).collect();
     if game.otters.is_some() {
         all.push(Subject::Otters);
+    }
+    if game.flock.is_some() {
+        all.push(Subject::Flock);
     }
     all.push(Subject::Rover);
     all

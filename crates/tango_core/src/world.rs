@@ -348,6 +348,8 @@ pub enum Look {
     Swing,
     /// The post with the lever on it, where things are thrown from (`island::fling`).
     Fling,
+    /// A length of dry stone wall, round a sheepfold (`island::woolgather`).
+    Drystone,
     /// One post of a goal on a village green, `tint` being which end's.
     GoalPost,
     /// A length of wall of a building that can be driven into (`halls`).

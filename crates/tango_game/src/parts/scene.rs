@@ -107,6 +107,13 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         Look::Hull => {} // boats_view
         Look::Swing => {} // swing_view
         Look::Fling => {} // fling_view
+        Look::Drystone => {
+            // The model is 1.7 m long and its footing goes down 0.4 m. Turned about, it is another wall.
+            let wall = if ob.tint % 2 == 0 { crate::models::model!("drystone-a.glb") } else { crate::models::model!("drystone-b.glb") };
+            let turn = Quat::from_rotation_y(if ob.tint % 4 < 2 { 0.0 } else { std::f32::consts::PI });
+            let at = Transform::from_xyz(0.0, h.y - 0.79, 0.0).with_rotation(turn).with_scale(Vec3::new(1.0, 1.0, h.z * 2.0 / 1.8));
+            commands.spawn((wall, at, Visibility::Inherited, ChildOf(root)));
+        }
         Look::Making => {} // makings_view
         Look::Mast => {} // storm_mast
     }

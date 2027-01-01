@@ -184,6 +184,9 @@ impl Game {
         all.extend(self.boats_want_engines().into_iter().map(|(house, goes)| Lack { what: ItemKind::Engine, item: None, goes, by: By::House(house) }));
         let made = self.makings_want().into_iter().filter(|(_, _, at)| self.sky_at(at.xz()).rain <= DRY);
         all.extend(made.map(|(house, what, goes)| Lack { what, item: None, goes, by: By::House(house) }));
+        if let Some((house, lamb, goes)) = self.lamb_missed() {
+            all.push(Lack { what: ItemKind::Lamb, item: Some(lamb), goes, by: By::House(house) });
+        }
         if self.light() > DUSK {
             all.extend(self.balls_missed().into_iter().map(|(ball, at)| {
                 let goes = Vec3::new(at.x, self.world.height(at.x, at.y), at.y);
@@ -416,6 +419,10 @@ impl Game {
 
     /// Where they last saw one of these: they, or anybody they live with.
     fn recalls(&self, who: usize, lack: &Lack) -> Option<Vec3> {
+        // Somebody has always seen a lamb go by.
+        if lack.what == ItemKind::Lamb {
+            return lack.item.map(|i| self.items[i].pos);
+        }
         let home = self.people[who].house;
         let ours = |s: &&Sight| s.who == who || home.is_some() && self.people[s.who].house == home;
         let such = |s: &&Sight| self.items[s.item].kind == lack.what && lack.item.is_none_or(|it| it == s.item);

@@ -157,3 +157,9 @@ Import the GLBs from [models](../crates/tango_game/assets/models/) in metres. Ke
 - Import `motor-clockwork.glb` and `motor-key.glb` together. The drum face sits at Y 0. Move the key to Y −58 mm for a preview. **Return it to zero and export it separately** so the game can turn it about the shaft and draw it in at the hitch.
 
 Use `fit wind-up-motor`, `cam chase` and `keys S 3` in the [playtester](PLAYTEST.md#typed-commands) to wind the spring. Try `fit rally-motor` or `watch stock-motor 0.6 30` after the swap.
+
+## Sheep and dry stone walls
+
+The `sheep-*.glb` files are one grown sheep in pieces, in metres. `sheep-body.glb` and `sheep-wool.glb` stand on the ground at the origin with the nose towards Blender +Y. The others turn about their own origins: the neck runs along +Y from the shoulders, the head along +Y from the nape, a leg hangs down from the hip and the bell hangs from its loop. To assemble a standing one, put the neck and its wool at (0, 0.25, 0.52) turned 49° up about X, and the legs at X ±0.105, Y 0.21 and −0.24, Z 0.295. Tango shrinks the two wool files after shearing and lets them grow back. Lambs are the same model at half the size with a bigger head.
+
+`drystone-a.glb` and `drystone-b.glb` are 1.7 m lengths of wall along Blender Y, with the ground at Z 0 and the footing down to −0.4. Export the active vertex colours. In the [playtester](PLAYTEST.md#typed-commands), try `watch sheep 6` and `cinema sheep`.

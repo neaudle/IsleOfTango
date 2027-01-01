@@ -195,6 +195,10 @@ impl Item {
         if self.kind == ItemKind::Umbrella {
             return 0.04;
         }
+        // By the scruff of the neck.
+        if self.kind == ItemKind::Lamb {
+            return 0.05;
+        }
         // By a rail, a rung, a spoke or the lip of the pot.
         if self.kind.is_wheel() || matches!(self.kind, ItemKind::LadderFrame | ItemKind::Flatbed | ItemKind::Cookpot) {
             return 0.04;

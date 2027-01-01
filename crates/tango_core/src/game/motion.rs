@@ -26,6 +26,11 @@ impl Game {
         pos + vel * self.carry
     }
 
+    /// Seconds since the last step, for what works out its own place from that.
+    pub fn carried_over(&self) -> f32 {
+        self.carry
+    }
+
     /// Somebody as drawn this frame, wherever in their turn it falls.
     pub fn shown_person(&self, p: &Resident) -> Bearing {
         let now = p.now(self.carry);

@@ -112,6 +112,7 @@ struct Saved<'a> {
     /// The bath kept its own account of who had been, before `sitting`.
     simmer: Piece<'a>,
     swing: Piece<'a>,
+    flock: Piece<'a>,
     boats: Piece<'a>,
     makings: Piece<'a>,
     leaps: Piece<'a>,
@@ -437,6 +438,9 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         for (n, table) in saved.makings.read::<Tables>().into_iter().flat_map(|t| t.all).enumerate() {
             game.sitting.recall(Kind::Table(n), table, &moves);
         }
+    }
+    if let (Some(Some(was)), Some(flock)) = (saved.flock.read::<Option<crate::flock::Flock>>(), &mut game.flock) {
+        flock.follow(was);
     }
     if let Some(swing) = saved.swing.read() {
         game.swing.follow(swing, &moves);

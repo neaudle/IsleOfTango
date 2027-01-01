@@ -53,6 +53,10 @@ pub enum Event {
     Engine,
     /// Another piece on something they are making (`makings.rs`).
     Made,
+    /// Their lamb back with the others, all of them in the fold, and all of them shorn (`flock.rs`).
+    Found,
+    Folded,
+    Shorn,
     /// Taken in.
     TakenIn { kind: ItemKind },
     /// A neighbour round for supper, and how many more came (`supper.rs`).

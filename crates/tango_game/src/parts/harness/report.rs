@@ -27,6 +27,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("trailer", trailer),
     ("face", face),
     ("otters", otters),
+    ("flock", flock),
     ("leaps", leaps),
     ("people", people),
     ("supper", supper),
@@ -286,6 +287,22 @@ fn otters(play: &Play) -> Value {
     json!(play.game.otters.as_ref().map(|o| json!({
         "metres_away": o.cove.middle.distance(bevy::math::Vec2::new(r.pos.x, r.pos.z)),
         "all": o.all.iter().map(|a| json!({"position": [a.pos.x, a.pos.y], "doing": format!("{:?}", a.doing)})).collect::<Vec<_>>(),
+    })))
+}
+
+/// The sheep, whether the lamb is off by itself and how much wool there is.
+fn flock(play: &Play) -> Value {
+    let game = &play.game;
+    json!(game.flock.as_ref().map(|f| json!({
+        "metres_away": f.middle().distance(game.rover.pos.xz()),
+        "in_the_fold": f.inside(),
+        "stray": f.stray,
+        "fleece": f.fleece(game.clock),
+        "of": f.there().count(),
+        "middle": f.middle().to_array(),
+        "running": f.there().filter(|(_, s)| s.doing == tango_core::flock::Doing::Running).count(),
+        "bell_ewe": format!("{:?} {:.1} m from the rover", f.all[0].doing, f.all[0].pos.distance(game.rover.pos.xz())),
+        "ram": format!("{:?} {:.1} m from the rover", f.all[1].doing, f.all[1].pos.distance(game.rover.pos.xz())),
     })))
 }
 

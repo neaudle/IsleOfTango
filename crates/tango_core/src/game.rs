@@ -43,6 +43,9 @@ pub const DAY: f64 = 86_400.0;
 pub struct Game<W = Arc<World>> {
     pub kickabouts: crate::people::kickabout::Kickabouts,
     pub otters: Option<crate::otters::Otters>,
+    /// The sheep above the village.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flock: Option<crate::flock::Flock>,
     /// How far the rover has flown, and what people made of it.
     #[serde(default)]
     pub leaps: crate::leaps::Leaps,
@@ -156,6 +159,7 @@ impl Game {
         let mut game = Game {
             kickabouts: crate::people::kickabout::Kickabouts::new(&world),
             otters: crate::otters::Otters::new(&world),
+            flock: crate::flock::Flock::new(&world),
             leaps: Default::default(),
             builds: Default::default(),
             build_sockets: Default::default(),
@@ -364,6 +368,7 @@ impl Game {
         self.mind_the_hat();
         self.step_community();
         self.step_otters();
+        self.step_flock();
         self.leave_tracks();
         self.step_paint();
 
