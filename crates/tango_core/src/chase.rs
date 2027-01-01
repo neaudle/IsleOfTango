@@ -90,7 +90,7 @@ impl Default for Chase {
         Self {
             held: false,
             orbit: Vec2::ZERO,
-            distance: 2.5,
+            distance: 2.2,
             extension: 1.0,
             perch: 0.0,
             yaw: 0.0,

@@ -107,18 +107,18 @@ pub struct Tyre {
 }
 
 impl Tyre {
-    const ROAD: Self = Self { radius: 0.14, half: 0.065, grip: 1.0, loose: 1.0 };
+    const SWIVEL: Self = Self { radius: 0.14, half: 0.065, grip: 1.0, loose: 1.0 };
 
     /// How well it holds on this when it is dry, as a share of its load.
     pub fn holds(&self, on: Surface) -> f32 {
         on.grip() * if matches!(on, Surface::Asphalt | Surface::Deck) { self.grip } else { self.loose }
     }
 
-    /// Ground pressure relative to one stock tyre on an empty runabout.
+    /// Ground pressure relative to the swivel tyre at nominal load.
     /// For similar tyre deflection as a fraction of radius, the length of
     /// the contact patch scales with radius. Impacts can only pack so far.
     pub(crate) fn pressure(&self, load: f32) -> f32 {
-        const STOCK: f32 = RoverSpec::STOCK_LOAD / (Tyre::ROAD.half * Tyre::ROAD.radius);
+        const STOCK: f32 = RoverSpec::STOCK_LOAD / (Tyre::SWIVEL.half * Tyre::SWIVEL.radius);
         (load / (self.half * self.radius * STOCK)).clamp(0.0, 2.5)
     }
 }
@@ -251,7 +251,7 @@ impl RoverSpec {
         (p.x - o.x).abs() < h.x + 0.05 && (p.z - o.z).abs() < h.z + 0.05 && p.y > 0.0 && p.y < h.y + 0.5
     }
 
-    /// Normal load per wheel of an empty runabout, N.
+    /// Reference load per wheel for ground deformation, N.
     pub(crate) const STOCK_LOAD: f32 = 64.0;
 
     /// The wheels there are.

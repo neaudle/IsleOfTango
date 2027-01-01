@@ -437,7 +437,7 @@ impl Rover {
                     let tread = old * tyre.radius;
                     // Only the casing and rim spin. A swivel's knuckle stays
                     // still, while both casings of a twin turn together.
-                    let rim = 0.52 * tyre.half / Tyre::ROAD.half * tyre.radius / Tyre::ROAD.radius;
+                    let rim = 0.52 * tyre.half / Tyre::SWIVEL.half * tyre.radius / Tyre::SWIVEL.radius;
                     let lever = input.handbrake && !ws.steers;
                     if ws.paddle && self.afloat > 0.02 {
                         // Independent drives can back one drum while the other pulls.
@@ -574,7 +574,7 @@ impl Rover {
             // Where the layer is already packed there is little to move.
             let packing = if foot.loose > 0.0 {
                 let buried = (foot.top - foot.at.y).clamp(0.0, foot.loose);
-                let relative = buried / foot.loose * BOTTOMS * Tyre::ROAD.radius / tyre.radius;
+                let relative = buried / foot.loose * BOTTOMS * Tyre::SWIVEL.radius / tyre.radius;
                 1.0 + (foot.loose / 0.04).min(1.0) * (relative - 1.0).clamp(-0.55, 0.4)
             } else {
                 1.0
