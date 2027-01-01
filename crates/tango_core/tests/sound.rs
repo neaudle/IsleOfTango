@@ -52,3 +52,14 @@ fn nobody_has_any_business_on_the_other_island() {
     assert!(far.is_empty(), "{far:?}");
     assert_eq!(game.world.route(START, place(sound::LANDING)).len(), 1, "a way by road over the sound");
 }
+
+#[test]
+fn bush_tyres_can_cut_across_the_elbow() {
+    let way = [4024.0, 4048.0, 4072.0, 4096.0, 4120.0, 4144.0, 4168.0, 4192.0, 4224.0]
+        .map(|z| Vec2::new(3656.0, z));
+    let road = shared_island().route(way[0], way[8]);
+    let around: f32 = road.windows(2).map(|w| w[0].distance(w[1])).sum();
+    assert!(around > 400.0, "expected the mapped route to follow the coast, got {around} m");
+    let tyres = ["bush-wheel-a", "bush-wheel-b", "bush-wheel-c", "bush-wheel-d"];
+    assert!(drive(&tyres, way.into(), 7.0, around / 7.0).is_some());
+}
