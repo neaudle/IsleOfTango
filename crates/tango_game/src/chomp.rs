@@ -58,6 +58,7 @@ pub struct Chomp {
     pub spot: Option<Vec3>,
     /// Where on the rover it would go, if it is a part that would go on.
     pub slot: Option<Slot>,
+    chosen: Option<(usize, Slot, Vec3)>,
     pressed: Option<f32>,
     /// The button went down on nothing he could fetch, so long ago, s, and
     /// what was out of his reach if that was it.
@@ -195,7 +196,13 @@ pub fn would(play: &Play) -> Vec<(bool, String)> {
     let what = the(held.item);
     let tap = match (play.chomp.slot, play.chomp.spot) {
         (Some(Slot::Hat), _) => Some("put it on".to_owned()),
-        (Some(slot), _) if game.items[held.item].kind.has_a_choice() => Some(format!("fit {what}, {}", slot.name().replace('-', " "))),
+        (Some(slot), _) if game.items[held.item].kind.has_a_choice() => {
+            let where_to = match slot {
+                Slot::Wheel(2 | 3) if game.rover.spec.links > 0 => slot.name().replace("rear-", "middle "),
+                _ => slot.name().replace('-', " "),
+            };
+            Some(format!("fit {what}, {where_to}"))
+        },
         (Some(_), _) => Some(format!("fit {what}")),
         (_, Some(_)) => Some(format!("set down {what}")),
         _ if game.has_umbrella().is_some() => Some("open the umbrella".into()),
@@ -204,13 +211,41 @@ pub fn would(play: &Play) -> Vec<(bool, String)> {
     tap.map(|t| (false, t)).into_iter().chain([(true, "swing it, then let go".into())]).collect()
 }
 
+/// A deliberate choice can swap the part just handed back, even when
+/// there is no empty hub and Chompy would normally wait to set it down.
+pub fn selectable(play: &Play) -> Option<usize> {
+    let game = &play.game;
+    let i = game.arm.held?.item;
+    let kind = game.items[i].kind;
+    let swap_back = kind.comes_off() && game.arm.chompy.took_off;
+    (game.arm.chompy.task == Task::Carry && !game.canopy.open && (kind.has_a_choice() || swap_back) && game.could_fit(i)).then_some(i)
+}
+
+pub fn next_mount(play: &mut Play) {
+    let Some(i) = selectable(play) else { return };
+    let mut mounts = play.game.slots_for(i);
+    let next = if let Some(current) = play.chomp.slot {
+        mounts.find(|&slot| slot == current);
+        mounts.next().or_else(|| play.game.slots_for(i).next())
+    } else {
+        play.game.next_slot(i)
+    };
+    play.chomp.chosen = next.map(|slot| (i, slot, driver(play).1));
+    play.chomp.slot = next;
+    play.chomp.spot = None;
+}
+
 /// Once a frame, before the hands: what is in sight.
 pub fn look(play: &mut Play) {
     let looking = play.chomping() && play.at_the_wheel();
     let view = driver(play);
     play.chomp.item = if looking && play.game.arm.held.is_none() { meant(&play.game, view) } else { None };
     let carries = looking && play.game.arm.chompy.task == Task::Carry && !play.game.canopy.open;
-    let aimed = aimed(&play.game, view).filter(|_| carries);
+    // Ignore tiny camera movements from the suspension or a mouse click.
+    play.chomp.chosen = play.chomp.chosen.filter(|&(item, slot, way)| {
+        carries && way.dot(view.1) > 0.995 && selectable(play) == Some(item) && play.game.slots_for(item).any(|s| s == slot)
+    });
+    let aimed = play.chomp.chosen.map(|(_, slot, _)| slot).or_else(|| aimed(&play.game, view).filter(|_| carries));
     play.chomp.spot = if carries && aimed.is_none() { place(&play.game, view) } else { None };
     let next = play.game.arm.held.filter(|_| carries && play.chomp.spot.is_none() && play.game.arm.chompy.eager);
     play.chomp.slot = aimed.or_else(|| turned(&play.game, view.1).filter(|_| next.is_some())).or_else(|| play.game.next_slot(next?.item));

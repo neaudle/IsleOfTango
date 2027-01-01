@@ -292,6 +292,9 @@ pub fn hands(
                 tapped = false;
             }
             glance(play, turn, scroll, dt);
+            if on.tapped(Act::Handbrake) {
+                chomp::next_mount(play);
+            }
             if on.tapped(Act::Lamps) {
                 play.game.toggle_lights();
             }
@@ -942,6 +945,71 @@ mod tests {
             let (eye, target) = state.chase.view(&state.game, state.frame_dt);
             state.view = (eye, (target - eye).normalize());
         });
+    }
+
+    fn pick_up_part(kind: tango_core::cargo::ItemKind) -> (App, usize) {
+        use tango_core::cargo::Item;
+        let mut app = desk();
+        follow_rover(&mut app);
+        frames(&mut app, 60);
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let i = game.item_of(kind).unwrap();
+        let at = game.rover.pos + game.rover.forward() * 0.9;
+        let it = Item::on_ground(kind, &game.world, at.x, at.z, 0.0);
+        game.items[i].stand(it.pos, it.rot);
+        frames(&mut app, 20);
+        hold(&mut app, "CLICK", 0.1);
+        frames(&mut app, 150);
+        assert_eq!(play(&app).game.arm.held.unwrap().item, i);
+        (app, i)
+    }
+
+    #[test]
+    fn swap_the_motor_back_or_look_away_to_keep_it_loose() {
+        use tango_core::{cargo::ItemKind, rover::parts::Slot};
+        let (mut app, i) = pick_up_part(ItemKind::RallyMotor);
+        hold(&mut app, "CLICK", 0.1);
+        frames(&mut app, 120);
+        assert_eq!(play(&app).game.items[i].fitted, Some(Slot::Motor));
+        assert!(crate::hints::wanted(play(&app), false).iter().any(|h| h.does == "swap back"));
+        hold(&mut app, "SPACE", 0.1);
+        assert_eq!(play(&app).chomp.slot, Some(Slot::Motor));
+        hold(&mut app, "LOOK400x0", 0.3);
+        frames(&mut app, 25);
+        assert!(play(&app).chomp.slot.is_none());
+        hold(&mut app, "SPACE", 0.1);
+        hold(&mut app, "CLICK", 0.1);
+        frames(&mut app, 120);
+        assert_eq!(play(&app).game.arm.held.unwrap().item, i);
+    }
+
+    #[test]
+    fn choose_a_hub_and_swap_again_without_putting_the_wheel_down() {
+        use tango_core::{cargo::ItemKind, rover::parts::Slot};
+        let (mut app, i) = pick_up_part(ItemKind::BushWheel);
+        let check = |app: &App, hub| {
+            let p = play(app);
+            let hints = crate::hints::wanted(p, false);
+            assert_eq!(hints[1].key, if p.by_pad { "A" } else { "SPACE" });
+            assert_eq!(hints[1].does, "next mount");
+            assert_eq!(p.chomp.slot, Some(Slot::Wheel(hub)));
+        };
+        check(&app, 0);
+        hold(&mut app, "SPACE", 0.1);
+        check(&app, 1);
+        pad_with(&mut app, |raw| raw.set(Btn::A, true), 6);
+        frames(&mut app, 20);
+        check(&app, 2);
+        pad_with(&mut app, |raw| raw.set(Btn::X, true), 6);
+        frames(&mut app, 150);
+        assert_eq!(play(&app).game.items[i].fitted, Some(Slot::Wheel(2)));
+        assert!(play(&app).chomp.slot.is_none());
+        hold(&mut app, "SPACE", 0.1);
+        check(&app, 2);
+        hold(&mut app, "CLICK", 0.1);
+        frames(&mut app, 150);
+        assert_eq!(play(&app).game.arm.held.unwrap().item, i);
+        assert!(play(&app).game.items[i].fitted.is_none());
     }
 
     #[test]

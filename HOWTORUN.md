@@ -161,6 +161,11 @@ Orange pennants stand by some of the parts for the rover. Stop anywhere and pick
 bobs with it, click to fit it. If something has to come off for it, that is in Chompy's mouth, to keep or put back.
 To pack one for later instead, look down at the rack or the trailer and click.
 
+With a part ready to fit, the little picture beside the buttons shows the rover from above, nose up.
+Amber marks where the part will go. Tap the handbrake (Space or A) while stopped to cycle through the
+mounts for a wheel, float or jet. Turn the view to aim by hand again. If Chompy is holding the part
+he just took off, tap the handbrake to preview another swap. Click or press X to fit it.
+
 The rover itself is a bare ladder frame with things on it: a wheel on each hub, a motor between the rails and a flatbed on top. Stop,
 turn the view and tilt it down until one of them is in the middle, and click: Chompy takes it off. Click again and it goes back on, or turn
 towards another hub first to put a wheel there. The bed has to be empty to come off. Wheels go on one at a time and need not match. It will limp on three, drive

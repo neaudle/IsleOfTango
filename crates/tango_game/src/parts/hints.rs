@@ -6,6 +6,9 @@
 //! up what is in reach, getting back on four wheels, putting the trailer on. Only what is there just
 //! then, by the keys or buttons as the player has them. The menu can turn them off.
 
+#[path = "hints/fitting.rs"]
+mod fitting;
+use fitting::Plan;
 use crate::binds::Act;
 use crate::chomp;
 use crate::overlay::{AMBER, DARK, HINTS, Lens, PAPER, Sheet};
@@ -68,6 +71,19 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
         return vec![hint(format!("{} {}", key(Act::Ahead), key(Act::Back)), &format!("get closer to the {}", game.items[i].kind.name().to_lowercase()))];
     }
     let mut all = chompy();
+    if let Some(i) = chomp::selectable(play) {
+        let multiple = game.items[i].kind.has_a_choice();
+        let label = match (multiple, play.chomp.slot) {
+            (true, Some(_)) => Some("next mount"),
+            (true, None) => Some("choose mount"),
+            (false, None) => Some("swap back"),
+            (false, Some(_)) => None,
+        };
+        if let Some(label) = label {
+            let tap = play.chomp.slot.is_some() || play.chomp.spot.is_some();
+            all.insert(usize::from(tap).min(all.len()), hint(key(Act::Handbrake), label));
+        }
+    }
     if r.odometer < LEARNING && all.is_empty() && game.arm.held.is_none() {
         let (steer, look) = if play.by_pad { ("L STICK".into(), "R STICK") } else { (format!("{} {}", key(Act::Left), key(Act::Right)), "MOUSE") };
         return vec![hint(format!("{} {}", key(Act::Ahead), key(Act::Back)), "drive"), hint(steer, "steer"), hint(look.into(), "look round")];
@@ -83,12 +99,24 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
 }
 
 /// The first of them, and as many more as there is room for.
-fn draw(all: &[Hint]) -> Sheet {
+fn draw(all: &[Hint], plan: Option<&Plan>) -> Sheet {
     let one = |h: &Hint| width(&h.key) + CAP * 2 + NEXT + width(&h.does) + APART;
-    let wide = |n: usize| all[..n].iter().map(one).sum::<usize>() - APART + IN * 2;
-    let fit = (2..=all.len()).rev().find(|&n| wide(n) < ROOM.x as usize).unwrap_or(1);
-    let mut sheet = Sheet::new(wide(fit), TALL);
-    let mut x = IN;
+    let lines = plan.map(Plan::lines).unwrap_or_default();
+    let mut x = if plan.is_some() { 52 } else { IN };
+    let wide = |n: usize| all[..n].iter().map(one).sum::<usize>() - APART + x + IN;
+    let count = if plan.is_some() { all.len().min(2) } else { all.len() };
+    let fit = (2..=count).rev().find(|&n| wide(n) < ROOM.x as usize).unwrap_or(1);
+    // Keep the diagram still as the wording changes between mounts.
+    let mut sheet = if plan.is_some() {
+        Sheet::new(wide(fit).max(370).max(x + IN + width(&lines[0]).max(width(&lines[1]))), 47)
+    } else {
+        Sheet::new(wide(fit), TALL)
+    };
+    if let Some(plan) = plan {
+        plan.diagram(&mut sheet);
+        write(&mut sheet, &lines[0], x, 19, AMBER);
+        write(&mut sheet, &lines[1], x, 31, PAPER);
+    }
     for h in &all[..fit] {
         let cap = width(&h.key) + CAP * 2;
         sheet.fill(x..x + cap, 5..TALL - 5, AMBER);
@@ -115,6 +143,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
 #[derive(Default)]
 struct Up {
     shown: Vec<Hint>,
+    plan: Option<Plan>,
     size: Vec2,
     /// Seconds since what is up stopped being what is wanted.
     off: f32,
@@ -147,20 +176,21 @@ fn show(
         up.mention = (up.mention - dt).max(0.0);
     }
     let now = wanted(&play, quiet && up.mention > 0.0);
-    if now == up.shown {
+    let plan = if now.is_empty() || !quiet { None } else { Plan::offered(&play) };
+    if now == up.shown && plan == up.plan {
         up.off = 0.0;
     } else {
         up.off += dt;
         let gone = !play.at_the_wheel() || play.menu.no_hints;
-        if gone || up.off > if now.is_empty() { LAG } else { SETTLES } {
+        if gone || plan.is_some() || up.plan.is_some() || up.off > if now.is_empty() { LAG } else { SETTLES } {
             if !now.is_empty() {
-                let sheet = draw(&now);
+                let sheet = draw(&now, plan.as_ref());
                 up.size = Vec2::new(sheet.wide as f32, sheet.tall as f32);
                 if let Some(material) = materials.get_mut(&strip.1.0) {
                     material.base_color_texture = Some(images.add(sheet.image()));
                 }
             }
-            (up.shown, up.off) = (now, 0.0);
+            (up.shown, up.plan, up.off) = (now, plan, 0.0);
         }
     }
     let on = !up.shown.is_empty();
@@ -170,7 +200,7 @@ fn show(
     let (Some(glass), Some(logical)) = (lens.physical_target_size(), lens.logical_target_size()) else { return };
     let (glass, pixel) = (glass.as_vec2(), logical.x / glass.x as f32);
     let size = up.size * (glass / ROOM).min_element().floor().max(1.0);
-    let corner = Vec2::new(((glass.x - size.x) * 0.5).floor(), glass.y - size.y - 9.0 * size.y / TALL as f32);
+    let corner = Vec2::new(((glass.x - size.x) * 0.5).floor(), glass.y - size.y - 9.0 * size.y / up.size.y.max(1.0));
     let middle = (corner + size * 0.5) * pixel;
     let (mut at, _) = strip.into_inner();
     at.set_if_neq(Transform::from_xyz(middle.x - logical.x * 0.5, logical.y * 0.5 - middle.y, 2.0).with_scale((size * pixel).extend(1.0)));
@@ -218,9 +248,9 @@ mod tests {
     #[test]
     fn there_is_room_for_them() {
         let all = |n| vec![Hint { key: "HOLD RIGHT CLICK".into(), does: "set down the wind-up motor".into() }; n];
-        assert!((draw(&all(1)).wide as f32) < ROOM.x);
-        assert_eq!(draw(&all(3)).wide, draw(&all(1)).wide, "off the edge of the picture");
+        assert!((draw(&all(1), None).wide as f32) < ROOM.x);
+        assert_eq!(draw(&all(3), None).wide, draw(&all(1), None).wide, "off the edge of the picture");
         let drive = ["drive", "steer", "look round"].map(|does| Hint { key: "L STICK".into(), does: does.into() });
-        assert!(draw(&drive).wide > draw(&drive[..2]).wide, "room for all three");
+        assert!(draw(&drive, None).wide > draw(&drive[..2], None).wide, "room for all three");
     }
 }
