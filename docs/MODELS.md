@@ -119,6 +119,10 @@ Try [curl-tail.glb](../crates/tango_game/assets/models/curl-tail.glb) for Maro�
 
 Export one mesh with normals and all vertex colours. On the first colour attribute red gives pale fur, green mixes in the paw colour and blue shades the roots of the locks. Check the curl while moving with `strip Maro 8 4 115` and the sweep at speed with `strip Pim 6 3 90`.
 
+## Edit fish fins
+
+Use the ear export settings for `paddle-fin.glb` (Pia and Odde) and `swift-fin.glb` (Kit and Faro). The cheek fin grows along Blender +Z and bends like an ear. Edit `fish-crest.glb` in place over the fish skull. Keep the material names. `Root` takes the body colour, `Web` the lighter membrane, `Ray` and `Edge` the dark ribs and outline, `Flash` the facial marking and `Pearl` the light spots. Check the hair clearance with `strip Pia 8 1.4 35` and the crest from the side with `watch Kit 1.4 80`.
+
 ## Edit a fish tail
 
 Import [paddle-tail.glb](../crates/tango_game/assets/models/paddle-tail.glb) for the short tail or [swift-tail.glb](../crates/tango_game/assets/models/swift-tail.glb) for the long one. Use the same single-mesh export settings as the canine ear. Keep the root inside the seat at the origin. In Blender the tail runs along −Y, with Z up. The last joint ends at Y = −6 or −8 respectively. Keep several loops along the length for bending. The fan beyond that moves with the last bone. Ground clearance assumes a fan extending about 2 units above and below its centre.

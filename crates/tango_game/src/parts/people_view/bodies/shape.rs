@@ -407,7 +407,7 @@ impl<'a> Form<'a> {
         static PADDLE: OnceLock<Part> = OnceLock::new();
         static SWIFT: OnceLock<Part> = OnceLock::new();
         let b = self.b;
-        let (part, length) = if b.tail < 0.7 {
+        let (part, length) = if crate::faces::authored::paddle_tail(b) {
             (PADDLE.get_or_init(|| load(crate::models::model!("paddle-tail.glb"))), 6.0)
         } else {
             (SWIFT.get_or_init(|| load(crate::models::model!("swift-tail.glb"))), 8.0)
@@ -518,7 +518,7 @@ fn fish_fans_clear_the_floor_and_move_with_the_last_joint() {
             assert!((weights[0] - 1.0).abs() < 1e-4);
         }
         assert!(span.iter().all(|h| (1.8..=super::FAN + 0.001).contains(h)));
-        checked[usize::from(b.tail < 0.7)] = true;
+        checked[usize::from(crate::faces::authored::paddle_tail(b))] = true;
     }
     assert_eq!(checked, [true, true]);
 }

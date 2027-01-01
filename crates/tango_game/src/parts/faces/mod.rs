@@ -27,7 +27,7 @@ use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 use mood::{Look, blink, glance, take};
 pub(crate) use mood::{Mood, mood};
-use sculpt::{Rgb, Skin, ball, carve, ease, fin, hex, join};
+use sculpt::{Rgb, Skin, ball, carve, ease, hex, join};
 use tango_core::people::{Build, Extra, Hair, Kind};
 
 const SHADER: Handle<Shader> = bevy::asset::uuid_handle!("0b6b3f4e-8a52-4a57-9b0e-6d2f1c7a9e31");
@@ -144,20 +144,13 @@ type Follows = ([u16; 4], [f32; 4]);
 fn crown(b: &Build, young: bool, grain: f32) -> (Skin, Vec<Follows>) {
     let hair = hex(b.hair);
     let (deep, bright) = (hair * 0.62, lift(hair, 1.45));
-    let (fur, pale) = (hex(b.fur), hex(b.pale));
-    let (mut skin, mut loose) = (Skin::default(), Vec::new());
+    let pale = hex(b.pale);
     let v = Vec3::new;
-    if b.kind == Kind::Fish && b.face.hair == Hair::Crest {
-        // A sail, from the brow over the crown and down the back of the head.
-        let arc = |u: f32, far: f32| {
-            let a = 1.2 + 2.2 * u;
-            v(0.0, 0.15 + 0.92 * far * a.sin(), 0.14 - far * a.cos())
-        };
-        let edge = |u: f32| arc(u, 1.2 + 0.5 * (u * 2.6).sin()) + Vec3::Z * 0.3;
-        skin.add(fin(|u| arc(u, 0.9), edge, Vec3::X, 0.07, 8, fur.lerp(hex(b.paws), 0.6), hex(b.face.mark)));
+    let (mut skin, loose) = if b.kind == Kind::Fish && b.face.hair == Hair::Crest {
+        (authored::fin(b, true), Vec::new())
     } else {
-        (skin, loose) = hair::fit(b, young, deep, hair, bright);
-    }
+        hair::fit(b, young, deep, hair, bright)
+    };
     if b.face.hair != Hair::Bare && b.face.hair != Hair::Crest {
         let edge = v(0.0, -0.75, -0.66);
         let cap = |p: Vec3| -join(-ball(p, v(0.0, 0.2, 0.17), v(1.07, 0.95, 1.06)), -edge.dot(p - v(0.0, 0.64, -0.6)), 0.06);
@@ -225,13 +218,14 @@ fn ear(b: &Build, young: bool) -> (Skin, Transform) {
         Kind::Hare => (Ear::Hare, Vec3::new(0.46, 0.82, 0.16), 0.2, fur * 0.32),
         Kind::Fish => {
             // A fin, swept back from low on the side of the head.
-            let edge = |u: f32| {
-                let s = 2.0 * u - 1.0;
-                Vec3::new(0.78 * s, 1.5 - 0.3 * s - 0.55 * s * s, 0.0)
+            // Leave room for the locks that hang over the temple.
+            let (at, sweep, size) = if matches!(b.face.hair, Hair::Sweep | Hair::Long) {
+                (Vec3::new(0.94, 0.15, 0.0), -0.72, 1.22)
+            } else {
+                (Vec3::new(0.84, 0.18, 0.3), -0.9, 1.0)
             };
-            let web = fin(|u| Vec3::X * 0.2 * (2.0 * u - 1.0), edge, Vec3::Z, 0.05, 6, fur.lerp(hex(b.paws), 0.5), hex(b.face.mark));
-            let turn = Quat::from_rotation_y(-0.65) * Quat::from_rotation_z(-1.2) * Quat::from_rotation_y(-0.3);
-            return (web, Transform::from_xyz(0.84, 0.18, 0.3).with_rotation(turn).with_scale(Vec3::splat(big)));
+            let turn = Quat::from_rotation_y(sweep) * Quat::from_rotation_z(-1.15);
+            return (authored::fin(b, false), Transform::from_translation(at).with_rotation(turn).with_scale(Vec3::splat(big * size)));
         }
     };
     (model.skin(fur, pale, pink, tip), mount(at, out))
@@ -447,6 +441,19 @@ fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cheek_fins_bend_beyond_the_root_and_reach_clear_of_the_head() {
+        for p in crate::test_island::new_game().people.iter().filter(|p| p.build.kind == Kind::Fish) {
+            let (fin, mount) = ear(&p.build, p.young);
+            let (_, weights) = ears::bending(&fin);
+            let points = || fin.points.iter().zip(&weights).map(|(&v, &w)| (mount.transform_point(v), w));
+            let centre = Vec3::new(0.0, 0.15, 0.14);
+            assert!(points().any(|(v, w)| w == 0.0 && v.distance(centre) < 1.0), "{} has a detached fin", p.name);
+            assert!(points().any(|(_, w)| w > 0.0 && w < 1.0));
+            assert!(points().any(|(v, w)| w == 1.0 && v.x > 1.35), "{} has a hidden tip", p.name);
+        }
+    }
 
     #[test]
     fn what_a_face_is_drawn_on_stays_on_the_head() {

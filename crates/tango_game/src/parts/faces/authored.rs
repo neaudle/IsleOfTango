@@ -167,3 +167,32 @@ fn exported_ears_have_a_fixed_root_and_a_mobile_tip() {
         assert!(weights.iter().any(|&w| w > 0.0 && w < 1.0));
     }
 }
+
+/// The two tail shapes carry through to the fins on the cheeks.
+pub(crate) fn paddle_tail(b: &tango_core::people::Build) -> bool {
+    b.tail < 0.7
+}
+
+pub(super) fn fin(b: &tango_core::people::Build, crest: bool) -> Skin {
+    use super::sculpt::hex;
+    use crate::models::model;
+    static PADDLE: OnceLock<Part> = OnceLock::new();
+    static SWIFT: OnceLock<Part> = OnceLock::new();
+    static CREST: OnceLock<Part> = OnceLock::new();
+    let part = if crest {
+        CREST.get_or_init(|| load(model!("fish-crest.glb")))
+    } else if paddle_tail(b) {
+        PADDLE.get_or_init(|| load(model!("paddle-fin.glb")))
+    } else {
+        SWIFT.get_or_init(|| load(model!("swift-fin.glb")))
+    };
+    let (base, pale, dark, mark) = (hex(b.fur), hex(b.pale), hex(b.paws), hex(b.face.mark));
+    part.tint(|slot, _| match slot {
+        "Web" => base.lerp(pale, 0.22),
+        "Ray" => base.lerp(dark, 0.67),
+        "Edge" => dark * 0.72,
+        "Flash" => mark.lerp(pale, 0.24),
+        "Pearl" => pale.lerp(Vec3::ONE, 0.56),
+        _ => base,
+    })
+}

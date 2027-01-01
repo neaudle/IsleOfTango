@@ -271,42 +271,6 @@ pub fn lock(root: Vec3, bend: Vec3, tip: Vec3, wide: f32, flat: f32, face: Vec3,
     skin
 }
 
-/// A fin: a thin web from the line `root` draws to the line `edge` draws, both
-/// from 0 to 1 across it, held out by `rays` bones and scalloped between them.
-pub fn fin(root: impl Fn(f32) -> Vec3, edge: impl Fn(f32) -> Vec3, flat: Vec3, thick: f32, rays: usize, from: Rgb, to: Rgb) -> Skin {
-    const OUT: usize = 9;
-    let across = rays * 4;
-    let mut skin = Skin::default();
-    for side in [1.0f32, -1.0] {
-        let first = skin.points.len() as u32;
-        for i in 0..=across {
-            let u = i as f32 / across as f32;
-            // 1 along a bone, 0 halfway between two.
-            let bone = (u * rays as f32 * std::f32::consts::PI).cos().powi(2);
-            for j in 0..=OUT {
-                let t = j as f32 / OUT as f32;
-                let web = root(u).lerp(edge(u), t * (1.0 - 0.1 * (1.0 - bone) * t));
-                // Both sides meet all the way round.
-                let deep = thick * (1.0 - t * t) * ease(0.0, 0.12, t) * (1.0 - (2.0 * u - 1.0).abs().powi(8)) * (0.45 + 0.55 * bone);
-                skin.points.push(web + flat * side * deep);
-                let tint = from.lerp(to, ease(0.2, 0.85, t));
-                skin.colours.push(tint * (1.0 - 0.32 * ease(0.55, 1.0, bone) * (1.0 - 0.5 * t)));
-            }
-        }
-        let row = OUT as u32 + 1;
-        for i in 0..across as u32 {
-            for j in 0..OUT as u32 {
-                let a = first + i * row + j;
-                let [b, c, d] = [a + 1, a + row + 1, a + row];
-                skin.faces.extend(if side > 0.0 { [a, b, c, a, c, d] } else { [a, c, b, a, d, c] });
-            }
-        }
-    }
-    skin.smooth();
-    facing_out(&mut skin);
-    skin
-}
-
 /// Turn a closed shape the right way out if it was drawn inside out.
 fn facing_out(skin: &mut Skin) {
     let volume: f32 = skin.faces.chunks_exact(3).map(|f| skin.points[f[0] as usize].dot(skin.points[f[1] as usize].cross(skin.points[f[2] as usize]))).sum();
