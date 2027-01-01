@@ -354,6 +354,8 @@ impl Rover {
             let (v_along, v_across) = (v.dot(along), v.dot(across));
             let (slick, heavy) = foot.surface.wet();
             let hold = tyre.holds(foot.surface) * (1.0 - slick * wet) * foot.trod.0;
+            // A wet tread loses purchase in every direction, including under braking.
+            let hold = hold * (1.0 - 0.76 * w.film);
             let limit = load * hold * (1.0 - lets_go(foot.surface) * (1.0 - (-w.slip / 1.2).exp()));
 
             // The lever locks the back wheels, and only those.

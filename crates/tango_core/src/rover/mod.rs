@@ -292,6 +292,9 @@ pub struct Wheel {
     pub load: f32,
     /// How fast the tyre is sliding over the ground, m/s.
     pub slip: f32,
+    /// Wet film between tread and ground, 0..1. The stain lasts longer.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub(crate) film: f32,
     pub skid: Option<Skid>,
     pub grounded: bool,
     pub surface: Surface,
@@ -311,6 +314,7 @@ impl Default for Wheel {
             steer: 0.0,
             load: 0.0,
             slip: 0.0,
+            film: 0.0,
             skid: None,
             grounded: false,
             surface: Surface::Asphalt,

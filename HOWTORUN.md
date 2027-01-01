@@ -208,7 +208,9 @@ look along the beaches for glass floats. Leave one by somebody's door, or keep i
 Hold I or LB over a float to see where it washed up. Try it on a fish to see who caught it,
 or on cargo to see who carried it and where they started.
 
-Tins of paint stand about with the lids off. There is one in the depot yard. Mind how you go with it.
+Tins of paint stand about with the lids off. There is one in the depot yard. Clip a fresh spill
+with one side and the rover pulls that way under power. Ease off and steer into the slide.
+The tyres grip again while they are still leaving coloured tracks.
 If you would rather have the rover its old colour, find some deep water.
 
 Somebody waving at you from their step may be short of something. Stop beside them and watch their hands: what it is,

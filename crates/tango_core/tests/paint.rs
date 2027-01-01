@@ -135,3 +135,37 @@ fn weather_wears_it_off_the_ground() {
     assert!((0.6..0.95).contains(&day), "{day}");
     assert!(after(24.0 * 9.0, 0.5) == 0.0);
 }
+
+#[test]
+fn clipping_paint_pulls_towards_the_wet_side_then_the_tread_bites_again() {
+    for (side, wet, dry) in [(-1.0, 2, 3), (1.0, 3, 2)] {
+        let (mut game, _) = start();
+        let at = ahead(&game, 1.5) + game.rover.rot * Vec3::X * (side * 0.39);
+        game.splash(2, 0.22, at + Vec3::Y * 0.1, Vec3::ZERO);
+        go(&mut game, 0.9, 1.0);
+        assert!(game.paint.on_wheel(0, wet).much > 0.9);
+        assert_eq!(game.paint.on_wheel(0, dry).much, 0.0);
+        assert!(game.rover.wheels[wet].slip > game.rover.wheels[dry].slip + 1.0);
+        assert!(-game.rover.ang.y * side > 0.2);
+        go(&mut game, 0.9, 1.0);
+        assert!(game.paint.on_wheel(0, wet).much > 0.5, "still printing");
+        assert!(game.rover.wheels[wet].slip < 0.2);
+        assert!(game.rover.ang.y.abs() < 0.1);
+    }
+}
+
+#[test]
+fn tyres_can_dig_through_a_spill_on_a_soft_climb() {
+    use tango_core::world::{Surface, World};
+    for surface in [Surface::Mud, Surface::Snow] {
+        let hill = World::bench(surface, 0.0, -0.1);
+        let mut game = Game::in_world(hill.into(), Vec2::splat(1000.0), 0.0);
+        game.force_sky(Some(Sky::FAIR));
+        go(&mut game, 1.0, 0.0);
+        let at = ahead(&game, 1.5);
+        game.splash(1, 1.0, at, Vec3::ZERO);
+        go(&mut game, 5.0, 1.0);
+        assert!(game.paint.on_wheel(0, 0).much > 0.0);
+        assert!(game.rover.pos.z < at.z - 1.0, "{surface:?}");
+    }
+}

@@ -68,6 +68,10 @@ const DRIES: f64 = 5.0 * 3600.0;
 /// How far a tyre goes before what it took along is all on the road, and a foot, m.
 const ROLLS_OUT: f32 = 42.0;
 const WALKS_OUT: f32 = 24.0;
+/// Metres of clean ground or seconds of island time to lose the slippery
+/// outer layer. Scrubbing the tread sheds it even when barely moving.
+const CLEANS: f32 = 7.0;
+const SETS: f32 = 900.0;
 /// How far past its own edge it splashes whoever stands there, m, and how far off it is funny.
 const SPLASHES: f32 = 0.3;
 const FUNNY: f32 = 16.0;
@@ -106,6 +110,15 @@ pub struct Puddle {
     pub hue: u8,
     /// When it was spilt.
     pub when: f64,
+}
+
+impl Puddle {
+    /// Spatter covers only part of the tread. On soft ground the tyre
+    /// pushes through the painted surface into the clean layer underneath.
+    fn film(&self, now: f64, sink: f32) -> f32 {
+        let fresh = (1.0 - (now - self.when) / DRIES).clamp(0.0, 1.0) as f32;
+        fresh * (self.r / 0.35).min(1.0) * (0.012 / (0.012 + sink))
+    }
 }
 
 /// A splash of it on a machine, in that machine's own frame.
@@ -171,8 +184,12 @@ impl Paint {
     }
 
     /// The wet paint at a spot.
-    fn wet(&self, at: Vec2) -> Option<u8> {
-        self.puddles.iter().rev().find(|p| p.at.distance(at) < p.r * edge(at - p.at, seed(p.at)) + 0.04).map(|p| p.hue)
+    fn wet(&self, at: Vec2) -> Option<&Puddle> {
+        self.puddles.iter().rev().find(|p| {
+            let off = at - p.at;
+            let reach = 1.15 * p.r + 0.04;
+            off.length_squared() < reach * reach && off.length() < p.r * edge(off, seed(p.at)) + 0.04
+        })
     }
 
     pub(crate) fn follow(&mut self, was: Paint, to: &crate::game::save::since::Moves) {
@@ -382,39 +399,59 @@ impl Game {
         let puddles = !self.paint.puddles.is_empty();
         let mut thrown = Vec::new();
         let paint = &mut self.paint;
-        for (m, body) in std::iter::once(&self.rover).chain(self.trailer.as_ref().map(|t| &t.body)).enumerate() {
+        for (m, body) in std::iter::once(&mut self.rover).chain(self.trailer.as_mut().map(|t| &mut t.body)).enumerate() {
             paint.wheels[m].resize(body.wheels.len(), Tread::default());
             for i in 0..body.wheels.len() {
                 let was = paint.wheels[m][i];
-                if !puddles && was.has.much <= 0.0 {
+                let w = body.wheels[i];
+                if !puddles && was.has.much <= 0.0 && w.film <= 0.0 {
+                    continue;
+                }
+                if body.spec.wheels[i].tyre.is_none() {
+                    paint.wheels[m][i] = Tread::default();
                     continue;
                 }
                 let at = body.foot(i).xz();
                 let gone = at.distance(was.last);
-                if gone < 0.06 {
+                let pace = body.point_vel(body.hub(i)).length();
+                let scrub = if w.grounded { pace + w.slip } else { 0.0 };
+                body.wheels[i].film = (w.film - STEP * (scrub / CLEANS + TIME_RATE as f32 / SETS)).max(0.0);
+                // Also check a still tyre: someone may have tipped a tin over it.
+                if gone < 0.06 && paint.beat + STEP <= 0.25 {
                     continue;
                 }
-                paint.wheels[m][i].last = at;
-                if !body.wheels[i].grounded {
+                if gone >= 0.06 {
+                    paint.wheels[m][i].last = at;
+                }
+                if !w.grounded {
                     continue;
                 }
-                if let Some(hue) = paint.wet(at) {
-                    paint.wheels[m][i].has = Daub { hue, much: 1.0 };
-                    let pace = body.point_vel(body.hub(i)).length();
-                    if pace > THROWS && rand01((at.x * 50.0) as i32, (at.y * 50.0) as i32, 0x9a2) < 0.3 {
-                        thrown.push((m, i, hue, pace));
+                let pickup = paint.wet(at).map(|p| (p.hue, p.film(self.clock, w.surface.sink())));
+                if let Some((hue, film)) = pickup {
+                    if w.film == 0.0 && film > 0.0 {
+                        body.stir();
                     }
-                    continue;
+                    body.wheels[i].film = body.wheels[i].film.max(film);
+                    paint.wheels[m][i].has = Daub { hue, much: 1.0 };
+                } else if was.has.much > 0.0 {
+                    if self.world.ground(at.x, at.y).water.is_some() {
+                        paint.wheels[m][i].has = Daub::default();
+                        body.wheels[i].film = 0.0;
+                        continue;
+                    }
+                    if (0.06..0.6).contains(&gone) {
+                        roll(&self.world, was.has, was.last, at, body.spec.wheels[i].half());
+                        paint.wheels[m][i].has.much = (was.has.much - gone / ROLLS_OUT).max(0.0);
+                    }
                 }
-                let has = &mut paint.wheels[m][i].has;
-                if has.much <= 0.0 {
-                    continue;
-                }
-                if self.world.ground(at.x, at.y).water.is_some() {
-                    has.much = 0.0;
-                } else if gone < 0.6 {
-                    roll(&self.world, *has, was.last, at, body.spec.wheels[i].half());
-                    has.much = (has.much - gone / ROLLS_OUT).max(0.0);
+                // Even out of the puddle a spinning wheel flings the last wet
+                // paint up its side. The spray dies away as the tread bites.
+                let film = body.wheels[i].film;
+                let spin = w.spin.abs() * body.spec.wheels[i].radius();
+                let chance = if pickup.is_some() { 0.3 } else { 0.14 * film * (w.slip / THROWS).min(1.0) };
+                let hue = paint.wheels[m][i].has.hue;
+                if hue != 0 && spin > THROWS && rand01((at.x * 50.0) as i32, (at.y * 50.0) as i32, 0x9a2) < chance {
+                    thrown.push((m, i, hue, spin));
                 }
             }
         }
@@ -424,7 +461,7 @@ impl Game {
         self.walk_paint(puddles);
     }
 
-    /// A wheel of one machine goes through a puddle fast enough to send it up the side.
+    /// A wet wheel spins fast enough to send paint up the side.
     fn throw_up(&mut self, m: usize, i: usize, hue: u8, pace: f32) {
         let body = if m == 0 { &self.rover } else { &self.trailer.as_ref().expect("its own wheel").body };
         let (hub, side) = (body.hub_local(i), body.spec.wheels[i].attach.x.signum());
@@ -435,7 +472,8 @@ impl Game {
         let at = Vec3::new(o.x + side * h.x, o.y + h.y * (up * 1.7 - 0.8), (hub.z + 0.05 + 0.24 * r(2)).clamp(o.z - h.z, o.z + h.z));
         let blot = Blot { at, r: 0.045 + 0.07 * r(3), hue };
         let from = body.hub(i);
-        let way = body.vel * 0.35 + body.rot * Vec3::X * side * 1.4 + Vec3::Y * 1.2;
+        let slip = body.wheels[i].skid.map_or(Vec3::ZERO, |s| s.velocity);
+        let way = body.vel * 0.35 + slip * 0.65 + body.rot * Vec3::X * side * 1.4 + Vec3::Y * 1.2;
         coat(&mut self.paint.blots[m], blot);
         keep(&mut self.paint.splashes, 16, Splash { at: from, way, hue, size: 0.3, when: self.clock });
         self.splatter(hue, from, (0.35 + pace * 0.1).min(1.4), false);
@@ -455,7 +493,7 @@ impl Game {
                 continue;
             }
             let at = p.at();
-            if let Some(hue) = puddles.then(|| paint.wet(at)).flatten() {
+            if let Some(hue) = puddles.then(|| paint.wet(at)).flatten().map(|p| p.hue) {
                 paint.soles.insert(who, Tread { last: at, right: was.is_some_and(|w| w.right), has: Daub { hue, much: 1.0 } });
                 continue;
             }
