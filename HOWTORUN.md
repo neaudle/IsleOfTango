@@ -347,6 +347,18 @@ set at the Hook Road workbench. The pipes ride high above the spray. Steer
 under power and coast between bursts to cool them. Removing the frame at a
 workshop stores its wheels and high jets with it.
 
+For a **jet turn**, fit a pulsejet on each side, low or high. Try it on
+open water. Light both jets, hold the handbrake (Space or A) and steer
+for about half a second. Straighten the stick or release the steering key
+while holding both thrust and brake. The other pipe catches the spin.
+Let go of the brake to drive out. Your nose comes round before your
+momentum does! Try the same move over a jump.
+
+Each pipe has a green thrust bar above a heat gauge. L and R are the
+sides, HL and HR the high mounts and T the tail. Watch the outside pipe
+in a long turn. If it overheats or dips underwater, the other jet can
+swing you around. Release thrust to coast and cool down.
+
 Two gull wings lie by the workbench on the Mantel. Fit one on each side. They sit
 on raised rails, leaving room underneath for floats, jets or spring legs.
 Try the grass just east of the falls.
@@ -360,7 +372,7 @@ forward (W or right trigger) fires the jet. Ease off forward to glide and cool t
 Keep holding Shift throughout (left stick click on a pad). Try two short burns with a glide
 between them. Start the second while you still have room to dip before you climb again.
 AIR shows forward airspeed in metres per second. Aim for about 11 on the run-up with an empty
-starter rover. The bars beside JET show heat. Cut power before the red bars fill.
+starter rover. Cut power before the red bars fill.
 If HOT appears, glide until the jet is ready again.
 
 For a steeper climb, fit both jets under the wings. For a **floatplane**, fit

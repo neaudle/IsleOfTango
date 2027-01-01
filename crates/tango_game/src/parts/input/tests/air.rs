@@ -260,3 +260,46 @@ fn spring_landings_at_the_mantel() {
         assert!(r.vel.y > 2.0, "{jump}: {:?}", r.vel);
     }
 }
+
+#[test]
+fn catch_a_jet_turn_on_the_water() {
+    use tango_core::{cargo::ItemKind::*, rover::parts::Slot};
+    for pad in [false, true] {
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        game.outfit(&[LadderFrame, Float, Float]);
+        for (tag, slot) in [("jet-a", Slot::HighLeft), ("jet-b", Slot::HighRight)] {
+            let i = tango_core::island::tagged(&game.items, tag).unwrap();
+            assert!(game.fit_at(i, slot).is_none());
+        }
+        assert!(game.rover.spec.twin_jets());
+        game.place_rover(Vec2::new(2620., 2800.), 0.);
+        game.rover.pos.y = game.world.tide() + 0.15;
+        game.rover.rot = Quat::IDENTITY;
+        frames(&mut app, 120);
+        hold(&mut app, "W SHIFT", 1.6);
+        for (key, steer, duration) in [("SHIFT SPACE D", 1., 0.65), ("SHIFT SPACE", 0., 0.7)] {
+            if pad {
+                pad_with(&mut app, |raw| {
+                    raw.set(Btn::L3, true);
+                    raw.set(Btn::A, true);
+                    raw.left.x = -steer;
+                }, (duration * 60.) as usize);
+            } else {
+                hold(&mut app, key, duration);
+            }
+            let r = &play(&app).game.rover;
+            let direction = if pad { -1. } else { 1. };
+            assert!(r.up().y > 0.95 && r.afloat > 0.);
+            if steer != 0. {
+                let left = r.jet(Slot::HighLeft);
+                let right = r.jet(Slot::HighRight);
+                assert!((left.fire - right.fire) * direction > 0.6);
+                assert!(-r.ang.y * direction > 2.);
+            } else {
+                assert!((1.2..1.7).contains(&(direction * r.heading())));
+                assert!(r.ang.y.abs() < 0.5);
+            }
+        }
+    }
+}

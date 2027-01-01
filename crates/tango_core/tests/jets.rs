@@ -241,3 +241,23 @@ fn a_grass_takeoff_and_a_second_burst_before_touchdown() {
     assert!(game.rover.grounded_wheels() >= 2 && game.rover.up().y > 0.95);
     assert_eq!(game.rover.alight(), 0.);
 }
+
+#[test]
+fn split_throttle_catches_a_turn_in_free_fall() {
+    for steer in [-1., 1.] {
+        let mut game = bench();
+        game.rover.pos.y += 12.;
+        let brake = Controls { handbrake: true, ..BURN };
+        run(&mut game, Controls { steer, ..brake }, 0.45);
+        let r = &game.rover;
+        let (inside, outside) = if steer > 0. { (Slot::Right, Slot::Left) } else { (Slot::Left, Slot::Right) };
+        assert!(r.jet(outside).heat > r.jet(inside).heat + 0.05);
+        assert!(r.heading() * steer > 0.8 && -r.ang.y * steer > 3.);
+        run(&mut game, brake, 0.15);
+        assert!(game.rover.jet(inside).fire > game.rover.jet(outside).fire);
+        run(&mut game, brake, 0.5);
+        let r = &game.rover;
+        assert_eq!(r.grounded_wheels(), 0);
+        assert!((1.4..1.8).contains(&(r.heading() * steer)) && r.ang.y.abs() < 0.5);
+    }
+}

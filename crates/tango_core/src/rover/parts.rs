@@ -185,6 +185,11 @@ impl RoverSpec {
         BOLTS.into_iter().zip(self.bolted).filter_map(|(slot, kind)| Some((slot, kind?))).chain(high).chain(wings)
     }
 
+    /// Opposing throttle valves can work together even across frame sections.
+    pub fn twin_jets(&self) -> bool {
+        (0..2).all(|i| self.pylons[i] || self.bolted[i] == Some(ItemKind::PulseJet))
+    }
+
     /// With a swivel on each rear hub the equipment lever can gang the
     /// racks together. Powered attachments take precedence on that lever.
     pub fn can_crab(&self) -> bool {

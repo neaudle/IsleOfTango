@@ -609,6 +609,10 @@ impl Workshop {
             let button = play.key(Act::Jets);
             instruction = format!("Hold {button} and steer to drive diagonally. Release for tight turns.");
             &instruction
+        } else if !remove && preview.twin_jets() && !game.rover.spec.twin_jets() {
+            let brake = play.key(Act::Handbrake);
+            instruction = format!("Under thrust hold {brake} and steer hard. Center to catch the spin.");
+            &instruction
         } else if !remove && preview.bolted[..2] == [Some(ItemKind::SpringLeg); 2]
             && preview.bolted[2] != Some(ItemKind::SpringLeg)
             && (choice.kind == ItemKind::SpringLeg || game.rover.spec.legs_on_lever() && !preview.legs_on_lever())

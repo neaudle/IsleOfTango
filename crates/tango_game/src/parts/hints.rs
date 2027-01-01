@@ -154,7 +154,7 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
     if r.spec.can_crab() && all.is_empty() && (r.vel.length() < 0.5 || play.controls.jets) {
         return if legs { vec![crab(), leap()] } else { vec![crab()] };
     }
-    if r.odometer < LEARNING && !legs && !r.paired_wings() && all.is_empty() && game.arm.held.is_none() {
+    if r.odometer < LEARNING && r.heat() == 0. && !legs && !r.paired_wings() && all.is_empty() && game.arm.held.is_none() {
         let (steer, look) = if play.by_pad { ("L STICK".into(), "R STICK") } else { (format!("{} {}", key(Act::Left), key(Act::Right)), "MOUSE") };
         return vec![hint(format!("{} {}", key(Act::Ahead), key(Act::Back)), "drive"), hint(steer, "steer"), hint(look.into(), "look round")];
     }
@@ -295,7 +295,7 @@ fn show(
                 redraw = Some(flight.draw());
                 up.flight = Some(flight);
             }
-            up.sample_in = 0.12;
+            up.sample_in = if play.game.rover.alight() > 0. { 0.05 } else { 0.12 };
         }
         up.shown.clear();
         up.plan = None;
