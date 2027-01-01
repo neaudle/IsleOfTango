@@ -31,6 +31,7 @@
 mod bellows;
 mod bite;
 mod choir;
+mod fan;
 mod brambles;
 mod bridle;
 mod chimes;
@@ -229,6 +230,7 @@ pub fn layout() -> Layout {
     curl::connect(&mut layout);
     bite::connect(&mut layout);
     choir::connect(&mut layout);
+    fan::connect(&mut layout);
     layout
 }
 
@@ -625,7 +627,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
     .chain(stitch::SEATS)
-    .chain([choir::SEAT, bite::SEAT, west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
+    .chain([fan::SEAT, choir::SEAT, bite::SEAT, west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -780,6 +782,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2574.0, 4397.0, &[bellows::PASS, comb::COMB, sound::LANDING]),
         (2938.0, 4257.0, &[bellows::PASS, sound::CROOK, sound::LANDING]),
         (2556.0, 3812.0, &[sound::BRINK, sound::SLAP, sound::LANDING]),
+        (2474.0, 3827.0, &[fan::FAN, sound::LANDING, sound::SLAP]),
+        (2439.0, 4060.0, &[fan::FAN, sound::BRINK, sound::LANDING]),
         (2236.0, 3890.0, &[sound::SLAP, sound::OCEAN_SIDE, sound::GANNET_END, sound::LANDING]),
         (2006.0, 3901.0, &[curl::CURL, sound::LANDING, sound::GANNET_END]),
         (2216.0, 3986.0, &[curl::CURL, sound::SLAP, sound::LANDING]),

@@ -94,3 +94,19 @@ fn bush_tyres_can_climb_from_the_pond_to_the_curl() {
     let tyres = ["bush-wheel-a", "bush-wheel-b", "bush-wheel-c", "bush-wheel-d"];
     assert!(drive(&tyres, way.into(), 7.0, 60.0).is_some());
 }
+
+#[test]
+fn the_fan_has_a_gentle_approach_and_a_short_climb_from_the_lagoon() {
+    let foot = Vec2::new(2384., 3854.);
+    let lip = place("The Fan");
+    let rise = Vec2::new(2446., 4060.);
+    let world = shared_island();
+    let scenic = world.route(foot, lip);
+    let length: f32 = scenic.windows(2).map(|w| w[0].distance(w[1])).sum();
+    assert!(length > 260., "{length} m");
+    let up = drive(&[], scenic, 7., 75.).expect("stock rover stalled on Fan Road");
+    assert!(drive(&[], world.route(lip, rise), 7., 60.).is_some(), "could not reach Rise Road");
+    let tyres = ["bush-wheel-a", "bush-wheel-b", "bush-wheel-c", "bush-wheel-d"];
+    let cut = drive(&tyres, [3854., 3872., 3896., 3914., 3936.].map(|z| Vec2::new(2384., z)).into(), 7., 30.);
+    assert!(cut.is_some_and(|s| s < up), "road {up}s, shortcut {cut:?}");
+}
