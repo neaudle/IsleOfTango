@@ -12,7 +12,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
         home.person(
             "Nils",
             build(Kind::Bear, 2.04, 1.1, 0.06, 0.2, [0x6a4630, 0xe0c8a0, 0x3a261a, 0x6a4630, 0x3a5f80, 0x54503f], Extra::None)
-                .with_face(face(0x6ab04a, Marking::Blaze, 0xe0c8a0, Hair::Shag, 0.35, 0.3, false))
+                .with_face(face(0x6ab04a, Marking::Blaze, 0xe0c8a0, Hair::Sweep, 0.35, 0.3, false))
                 .wearing(Cut::Vest, 0xd8a850),
         ),
         home.person(

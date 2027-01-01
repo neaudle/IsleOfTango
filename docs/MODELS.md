@@ -47,6 +47,17 @@ Tango colours each material by name. `Coat` also reads three colour attributes, 
 
 Paint in Vertex Paint mode to move a marking. A resident uses the one marking they have. Export as for the ear below, with UVs and **all** vertex colours included, even where a material does not use them. Preview with the original filename. Try `watch Marit 2.2 30`, then `goal Pim` and `strip Pim 14 2 20` for an open mouth.
 
+## Edit hair
+
+Import `hair-sweep.glb`, `hair-shag.glb`, `hair-long.glb`, `hair-crest.glb` or `hair-bare.glb` alongside a head for fit. Each cut is one mesh. In Edit Mode hover over a lock and press L to select it. Keep the object origin at the head origin. Export just the hair with normals, material and **all vertex colours**. Blender may call the two attributes Color and Color.001. Their channels use linear values in the following order.
+
+| Attribute | Red | Green | Blue |
+|---|---|---|---|
+| Dye | Shade to base colour | Highlight strength | Distance from root (0) to tip (1) |
+| Swing | Fringe (1) or back (0) | Freedom to swing | Left (0) to right (1) |
+
+Keep Swing constant along each lock. Tango anchors roots, presses hair under hats and mirrors the parting for some villagers. Try `strip Maro 10 1.8 30` for the shag and `strip Sorrel 10 2 80` for long hair.
+
 ## Edit an animated ear
 
 Import one ear from [models](../crates/tango_game/assets/models/) into a clean Blender scene. Choose `canine-ear.glb`, `dragon-ear.glb`, `hare-ear.glb` or `bear-ear.glb`. Edit the single mesh in Edit Mode. The origin is the ear root. Blender +X points outwards, +Y faces the nose and +Z points to the tip. One unit is half a head width. Leave some geometry below the pivot to meet the scalp and several loops through the middle for bending. Tango mirrors the other ear and fits both to the head and hat.

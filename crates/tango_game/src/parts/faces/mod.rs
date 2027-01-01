@@ -27,7 +27,7 @@ use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 use mood::{Look, blink, glance, take};
 pub(crate) use mood::{Mood, mood};
-use sculpt::{LOCK, Rgb, Skin, ball, carve, ease, fin, hex, join};
+use sculpt::{Rgb, Skin, ball, carve, ease, fin, hex, join};
 use tango_core::people::{Build, Extra, Hair, Kind};
 
 const SHADER: Handle<Shader> = bevy::asset::uuid_handle!("0b6b3f4e-8a52-4a57-9b0e-6d2f1c7a9e31");
@@ -139,31 +139,6 @@ const ENDS: [Vec3; 3] = [Vec3::new(0.0, 0.5, -0.9), Vec3::new(0.0, -0.3, 0.45), 
 /// skull itself, then the three partings, then the three ends.
 type Follows = ([u16; 4], [f32; 4]);
 
-/// What each point of a lock of hair goes with.
-fn swings(b: &Build, tip: Vec3, points: &[Vec3]) -> Vec<Follows> {
-    let fore = tip.z < -0.46;
-    // What stands up, or lies on the crown, stays there.
-    // Short hair hardly stirs, and no two locks of it go quite together.
-    let own = 0.86 + 0.14 * (tip.x * 23.0).sin();
-    let free = own * if fore { 1.0 - ease(0.6, 1.0, tip.y) } else { (1.0 - ease(0.1, 0.8, tip.y)) * ((0.5 - tip.y) / 2.0).clamp(0.3, 1.0) };
-    let each = points.iter().enumerate().map(|(i, p)| {
-        let down = (i / LOCK.1) as f32 / LOCK.0 as f32;
-        // And a hat holds what is under it.
-        let out = hat(b).map_or(1.0, |(_, _, edge, fall)| 1.0 - ease(-0.55, -0.1, p.y - (edge - fall * p.z)));
-        let much = free * out * ease(0.1, 1.0, down);
-        // The end of it comes along after the rest.
-        let end = much * ease(0.45, 1.0, down);
-        let kept = much - end;
-        if fore {
-            return ([0, 1, 4, 0], [1.0 - much, kept, end, 0.0]);
-        }
-        let right = ease(-0.6, 0.6, p.x);
-        let (near, far, share) = if tip.x > 0.0 { (3, 2, right) } else { (2, 3, 1.0 - right) };
-        ([0, near, near + 3, far], [1.0 - much, kept * share, end, kept * (1.0 - share)])
-    });
-    each.collect()
-}
-
 /// What is on top: hair and hats, all fixed to the skull. The
 /// hair comes first, and with it goes how much of each point of it swings.
 fn crown(b: &Build, young: bool, grain: f32) -> (Skin, Vec<Follows>) {
@@ -181,12 +156,7 @@ fn crown(b: &Build, young: bool, grain: f32) -> (Skin, Vec<Follows>) {
         let edge = |u: f32| arc(u, 1.2 + 0.5 * (u * 2.6).sin()) + Vec3::Z * 0.3;
         skin.add(fin(|u| arc(u, 0.9), edge, Vec3::X, 0.07, 8, fur.lerp(hex(b.paws), 0.6), hex(b.face.mark)));
     } else {
-        // No two heads of hair fall quite the same.
-        let own = ((b.fur ^ b.face.iris ^ b.hair) & 0xffff) as i32;
-        hair::grow(b.face.hair, young, own, hair::Dye { deep, hair, bright }, |one, tip| {
-            loose.extend(swings(b, tip, &one.points));
-            skin.add(one);
-        });
+        (skin, loose) = hair::fit(b, young, deep, hair, bright);
     }
     if b.face.hair != Hair::Bare && b.face.hair != Hair::Crest {
         let edge = v(0.0, -0.75, -0.66);
@@ -250,6 +220,7 @@ fn ear(b: &Build, young: bool) -> (Skin, Transform) {
     let (model, at, out, tip) = match b.kind {
         Kind::Canine => (Ear::Canine, Vec3::new(0.62, 0.72, 0.1), 0.44, fur * 0.35),
         Kind::Dragon => (Ear::Dragon, Vec3::new(0.82, 0.46, 0.2), 0.85, hex(b.paws).lerp(hex(b.hair), 0.14) * 0.8),
+        Kind::Bear if !hat && matches!(b.face.hair, Hair::Shag | Hair::Sweep | Hair::Long) => (Ear::Bear, Vec3::new(0.8, 0.73, -0.04), 0.6, fur * 0.72),
         Kind::Bear => (Ear::Bear, Vec3::new(0.72, 0.66, 0.1), 0.6, fur * 0.72),
         Kind::Hare => (Ear::Hare, Vec3::new(0.46, 0.82, 0.16), 0.2, fur * 0.32),
         Kind::Fish => {

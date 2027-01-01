@@ -2,6 +2,8 @@
 
 ## Original models
 
+- The five `hair-*.glb` files in [models](models/) are animated hairstyles made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
+
 - [paint-tin.glb](models/paint-tin.glb) and [basket.glb](models/basket.glb) are the open paint tin and picking basket with their contents, made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 
 - [workbench.glb](models/workbench.glb) is the outdoor rover workshop, made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).

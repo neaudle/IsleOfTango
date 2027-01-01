@@ -67,6 +67,8 @@ impl Part {
         skin
     }
 
+    pub(super) fn layers(&self) -> &[[Vec3; 3]] { &self.paint }
+
     /// Coloured by slot and by what is painted there.
     pub(super) fn painted(&self, colour: impl Fn(&str, [Vec3; 3]) -> Rgb) -> Skin {
         let mut skin = self.shape.copy();
