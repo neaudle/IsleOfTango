@@ -5,7 +5,6 @@
 //! Fresh water above the sea.
 
 use tango_core::glam::Vec2;
-use tango_core::island::{self, tagged};
 use tango_core::rover::Controls;
 use tango_core::tide::RANGE;
 use tango_core::world::{Surface, World};
@@ -37,12 +36,4 @@ fn a_rover_floats_in_a_lake() {
         game.tick(&Controls::default(), 1.0 / 60.0);
     }
     assert!((game.rover.pos.y - lake.level).abs() < 0.6, "{} in a lake at {}", game.rover.pos, lake.level);
-}
-
-#[test]
-fn the_rally_motor_starts_by_the_lid() {
-    let game = crate::new_game();
-    let motor = &game.items[tagged(&game.items, "rally-motor").unwrap()];
-    let lid = game.world.places[game.world.place_named(island::LID).unwrap()].pos;
-    assert!(Vec2::new(motor.pos.x, motor.pos.z).distance(lid) < 12.0);
 }

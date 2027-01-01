@@ -104,9 +104,6 @@ impl Find {
 
 const WHEELS_AT: Vec2 = Vec2::new(2941.6, 2276.8);
 
-/// The bush wheels lie by the road, all four together. The motor is on top of the island, at the end
-/// of snow that wants those wheels: `feel way` with points along the rim says
-/// which parts arrive (see `kettle`). The sombrero is just a long way off.
 const FINDS: &[Find] = &[
     Find { kind: ItemKind::HardHat, tag: "hard-hat", at: Vec2::new(2592.6, 2369.6), yaw: 0.6, pennant: false },
     Find { kind: ItemKind::BushWheel, tag: "bush-wheel-a", at: WHEELS_AT, yaw: 0.4, pennant: true },

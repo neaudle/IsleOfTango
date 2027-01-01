@@ -28,14 +28,14 @@ the repairs and what people know. It can compare older saves with the current bu
 surface, and finds the steepest slope it climbs there. `feel bends` is how soon the nose comes round, how wide it runs, how fast it swaps
 locks and what letting the pedal up does. `feel road NAME [CRUISE]` drives one road both ways and says how fast it
 went, how often it went over and where it stuck. `feel road all` drives every road.
-`feel way X,Z X,Z` plans a way across country for each lot of parts and drives it, to see
-which arrive. `feel line X,Z X,Z ...` drives through the points as given instead, in one go.
+`feel line X,Z X,Z ...` drives through the points as given with each kit.
 `feel pedal X,Z HEADING` holds the pedal down there with nobody steering.
 Put `with BushWheel,RallyMotor` first to do the others on those parts.
 `view` measures how much the outside driving view swings, jerks, bobs and tilts over real roads, among the
 houses and through slides and spins, and explains its columns at the top of the file. `view "Saddle Road" 11` is one road, and `view trace`
 prints the nose, the way it is going and the view through each stunt.
-`ledges` lists every place by a road where the ground drops with no width at all.
+`ledges [METRES] [SEED]` checks for abrupt drops beside roads. It defaults to 14 metres and seed 42.
+Use `ledges 14 7` and `ledges 14 1234` to check two other layouts.
 `lie X0 Z0 X1 Z1 STEP` prints the height of the finished land on a grid. Run it while shaping
 hills: a road more than 4 m off the land pulls the ground near it up or down, and can drain a lake.
 `lie road NAME` goes along a finished road and prints its height, its slope and the land to each side.

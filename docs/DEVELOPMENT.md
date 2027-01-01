@@ -400,7 +400,7 @@ before editing generated registrations.
 - `World::core` shapes the land by rules: road banks, houses' ground, halls.
   One that stops short leaves a drop with no width, which nobody can see
   and a rover rolls off. `World::other_legs` does it for the inside of bends. Check with
-  `cargo test -p tango_core land::` and the `ledges` example, which names the places.
+  the `ledges` example, which names the places.
 - `world/halls.rs` is a building to drive into: a `Hall` is a level slab with
   walls and a roof round it and a doorway the rover fits through. The
   depot is the only one. The hall list is in `island::halls`, its furnishings in `island::furnish` from `Hall::boxes` and its view in `tango_game/src/parts/village/hall.rs`. Walls are `Look::Wall`; the roof is
@@ -556,7 +556,7 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
 - `island/teacups.rs` is what the ice left between Saltgrass and the Hush: the Long Bank with the Hush Road on it (`BANK`),
   the ponds, a ridge between them, and a glen up the mountain (`GLEN`). `world/dunes.rs` makes
   the sand in front of it, gentle on the side the wind comes from and steep on the other, and `World::drift` says how much
-  of the ground is blown sand. Surface, stones, marram and the map go by that. Check with `cargo test -p tango_core teacups::`.
+  of the ground is blown sand. Surface, stones, marram and the map go by that.
 - `island/sound.rs` is the other island, south over the sound: its coast, glens, roads, places and the
   skerries on the way. `world/slab.rs` is the shape of it, a tilted pile of lava flows: a `Slab` has a
   coast, a way it rises (`up`) and `glens` cut into it, and `stair` makes the shelves. Much thinner layers

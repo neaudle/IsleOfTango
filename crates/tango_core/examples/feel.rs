@@ -7,8 +7,8 @@
 //!
 //! `cargo run -p tango_core --example feel`
 //! `cargo run -p tango_core --example feel road "Saddle Road" [CRUISE]` drives one
-//! road, or `road all` every one, and says how that went. `feel way X,Z X,Z [X,Z ...]`
-//! plans a way across country for each lot of parts and drives it.
+//! road, or `road all` every one, and says how that went.
+//! `feel line X,Z X,Z ...` drives through the given points with each kit.
 //! `feel bends` is how eagerly it turns in, swaps locks and lets its tail out.
 //! `feel pedal X,Z HEADING` holds the pedal down there with nobody steering.
 //! Put `with BushWheel,RallyMotor` first to do the others on those (`rover/parts.rs`).
@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use tango_core::cargo::ItemKind;
 use tango_core::game::{Driver, Game};
-use tango_core::glam::{Vec2, Vec3Swizzles};
+use tango_core::glam::Vec2;
 use tango_core::rover::{Controls, Rover, RoverSpec};
 use tango_core::world::{Surface, World};
 
@@ -272,63 +272,6 @@ fn road(name: &str, cruise: f32) {
     }
 }
 
-/// How far apart the squares are that a way across country is planned on, m.
-const SQUARE: f32 = 4.0;
-
-/// The quickest way a sensible driver would pick between two spots on these
-/// parts, never up more than they climb. `None` if there is no such way.
-fn plan(world: &World, from: Vec2, to: Vec2, spec: &RoverSpec) -> Option<Vec<Vec2>> {
-    let low = from.min(to) - 300.0;
-    let (w, h) = (((from.max(to) - low) + 300.0) / SQUARE).as_uvec2().into();
-    let spot = |i: usize| low + Vec2::new((i % w as usize) as f32, (i / w as usize) as f32) * SQUARE;
-    let cell = |p: Vec2| { let q = ((p - low) / SQUARE).round().as_uvec2(); (q.y * w + q.x) as usize };
-    let land: Vec<(f32, f32)> = (0..(w * h) as usize)
-        .map(|i| {
-            let p = spot(i);
-            let g = world.ground(p.x, p.y);
-            // It climbs a little less than what its tyres hold.
-            let most = if g.water.is_some() { 0.0 } else { (spec.holds(g.surface) * 0.75).min(spec.pull / spec.mass / 9.81) * 0.85 };
-            (g.height, if world.solids_near(p.x, p.y).any(|o| o.centre.distance(p.extend(g.height).xzy()) < o.half.length() + 0.8) { 0.0 } else { most })
-        })
-        .collect();
-    let (start, end) = (cell(from), cell(to));
-    let mut best = vec![(f32::INFINITY, usize::MAX); land.len()];
-    let mut open = std::collections::BinaryHeap::from([(std::cmp::Reverse(0u32), start)]);
-    best[start].0 = 0.0;
-    while let Some((_, i)) = open.pop() {
-        if i == end {
-            let mut way = vec![to];
-            let mut k = best[i].1;
-            while k != usize::MAX {
-                way.push(spot(k));
-                k = best[k].1;
-            }
-            way.reverse();
-            return Some(way);
-        }
-        let (x, z) = ((i % w as usize) as i32, (i / w as usize) as i32);
-        for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
-            let (nx, nz) = (x + dx, z + dz);
-            if nx < 0 || nz < 0 || nx >= w as i32 || nz >= h as i32 {
-                continue;
-            }
-            let n = (nz * w as i32 + nx) as usize;
-            let run = SQUARE * ((dx * dx + dz * dz) as f32).sqrt();
-            let grade = (land[n].0 - land[i].0) / run;
-            let most = land[i].1.min(land[n].1);
-            if grade > most || grade < -0.6 || (most == 0.0 && n != end && i != start) {
-                continue;
-            }
-            let cost = best[i].0 + run * (1.0 + 3.0 * (grade.abs() / most.max(0.1)).powi(2));
-            if cost < best[n].0 {
-                best[n] = (cost, i);
-                open.push((std::cmp::Reverse((cost * 16.0) as u32), n));
-            }
-        }
-    }
-    None
-}
-
 const KITS: [&[ItemKind]; 4] = {
     use ItemKind::{BushWheel, RallyMotor};
     [&[], &[RallyMotor], &[BushWheel], &[BushWheel, RallyMotor]]
@@ -351,31 +294,6 @@ fn pedal(at: Vec2, heading: f32) {
     }
 }
 
-/// Whether each lot of parts gets there across country, planned for it and
-/// then driven. Each from the end of the one before.
-/// With `straight`, driven through the points as they are, all in one go.
-fn way(points: &[String], straight: bool) {
-    let world = Arc::new(World::new(42));
-    let corners: Vec<Vec2> = points.iter().map(|p| spot(p)).collect();
-    std::thread::scope(|s| {
-        for leg in corners.windows(if straight { corners.len() } else { 2 }) {
-            for parts in KITS {
-                let world = &world;
-                s.spawn(move || {
-                    let name = format!("{} to {} {parts:?}", leg[0], leg[leg.len() - 1]);
-                    if straight {
-                        return println!("{}", run(world, &name, leg.to_vec(), 7.0, parts));
-                    }
-                    match plan(world, leg[0], leg[1], &RoverSpec::with(parts.iter().copied())) {
-                        Some(way) => println!("{}", run(world, &name, way, 7.0, parts)),
-                        None => println!("{name}: no way up"),
-                    }
-                });
-            }
-        }
-    });
-}
-
 fn spot(text: &str) -> Vec2 {
     let (x, z) = text.split_once(',').expect("X,Z");
     Vec2::new(x.parse().expect("X,Z"), z.parse().expect("X,Z"))
@@ -390,10 +308,23 @@ fn main() {
     }
     match args.first().map(String::as_str) {
         Some("pedal") => pedal(spot(&args[1]), args.get(2).and_then(|a| a.parse().ok()).unwrap_or(0.0)),
-        Some("way") => way(&args[1..], false),
-        Some("line") => way(&args[1..], true),
+        Some("line") => {
+            let world = Arc::new(World::new(42));
+            let way: Vec<_> = args[1..].iter().map(|p| spot(p)).collect();
+            assert!(way.len() >= 2, "line X,Z X,Z ...");
+            std::thread::scope(|s| {
+                for parts in KITS {
+                    let (world, way) = (&world, &way);
+                    s.spawn(move || {
+                        let name = format!("{} to {} {parts:?}", way[0], way[way.len() - 1]);
+                        println!("{}", run(world, &name, way.clone(), 7.0, parts));
+                    });
+                }
+            });
+        }
         Some("road") => road(args.get(1).map_or("all", String::as_str), args.get(2).and_then(|a| a.parse().ok()).unwrap_or(6.0)),
         Some("bends") => bends(),
-        _ => surfaces(),
+        None => surfaces(),
+        Some(other) => panic!("unknown drive {other}, expected bends, pedal, line or road"),
     }
 }
