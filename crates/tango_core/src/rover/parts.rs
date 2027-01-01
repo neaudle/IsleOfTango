@@ -50,11 +50,14 @@ pub enum Slot {
     WingRight,
     /// A matching outer tyre on a fixed hub of the main frame.
     Twin(u8),
+    HighLeft,
+    HighRight,
 }
 
 /// Where things are bolted on, in the order they are filled unless the driver
 /// looks at another.
 pub const WINGS: [Slot; 2] = [Slot::WingLeft, Slot::WingRight];
+pub const PYLONS: [Slot; 2] = [Slot::HighLeft, Slot::HighRight];
 pub const BOLTS: [Slot; 3] = [Slot::Left, Slot::Right, Slot::Tail];
 
 /// Every hub there can be, on however many frames.
@@ -74,6 +77,10 @@ const LEGGY: f32 = 0.1;
 pub const LINK: f32 = 0.46;
 
 impl Slot {
+    pub fn on_extension(self) -> bool {
+        matches!(self, Self::Wheel(4..) | Self::HighLeft | Self::HighRight)
+    }
+
     /// For whoever reads it.
     pub fn name(self) -> &'static str {
         match self {
@@ -89,6 +96,8 @@ impl Slot {
             Slot::Motor => "motor",
             Slot::WingLeft => "left wing",
             Slot::WingRight => "right wing",
+            Slot::HighLeft => "high-left",
+            Slot::HighRight => "high-right",
             Slot::Left => "left",
             Slot::Right => "right",
             Slot::Tail => "tail",
@@ -107,7 +116,8 @@ impl ItemKind {
             ItemKind::SwivelWheel => &[Slot::Wheel(4), Slot::Wheel(5), Slot::Wheel(2), Slot::Wheel(3)],
             ItemKind::Flatbed => &[Slot::Bed],
             ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => &[Slot::Motor],
-            ItemKind::Float | ItemKind::PulseJet | ItemKind::SpringLeg => &BOLTS,
+            ItemKind::Float | ItemKind::SpringLeg => &BOLTS,
+            ItemKind::PulseJet => &[Slot::Left, Slot::Right, Slot::Tail, Slot::HighLeft, Slot::HighRight],
             ItemKind::GullWing => &WINGS,
             ItemKind::LadderFrame => &[Slot::Frame],
             ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => &[Slot::Hat],
@@ -151,7 +161,7 @@ pub(crate) fn made_over(kinds: impl IntoIterator<Item = ItemKind>) -> Vec<(Slot,
             on.extend([(Slot::Frame, kind), (Slot::Wheel(4), ItemKind::RoadWheel), (Slot::Wheel(5), ItemKind::RoadWheel)]);
         } else if kind.is_wheel() {
             on.iter_mut().filter(|(slot, _)| kind.slots().contains(slot)).for_each(|(_, was)| *was = kind);
-        } else if let Some(&slot) = kind.slots().iter().find(|slot| !full.contains(*slot)) {
+        } else if let Some(&slot) = kind.slots().iter().find(|slot| !full.contains(*slot) && (!slot.on_extension() || on.iter().any(|(s, _)| *s == Slot::Frame))) {
             full.push(slot);
             on.retain(|(was, _)| *was != slot);
             on.push((slot, kind));
@@ -168,8 +178,9 @@ impl RoverSpec {
 
     /// What is bolted on, and where.
     pub fn bolts(&self) -> impl Iterator<Item = (Slot, ItemKind)> + use<> {
+        let high = PYLONS.into_iter().zip(self.pylons).filter_map(|(slot, on)| on.then_some((slot, ItemKind::PulseJet)));
         let wings = WINGS.into_iter().zip(self.wings).filter_map(|(slot, on)| on.then_some((slot, ItemKind::GullWing)));
-        BOLTS.into_iter().zip(self.bolted).filter_map(|(slot, kind)| Some((slot, kind?))).chain(wings)
+        BOLTS.into_iter().zip(self.bolted).filter_map(|(slot, kind)| Some((slot, kind?))).chain(high).chain(wings)
     }
 
     /// How many floats are on it.
@@ -181,7 +192,7 @@ impl RoverSpec {
     /// frame, and how it is turned: everything goes by this, and the eye as well.
     pub fn place(&self, slot: Slot, kind: ItemKind) -> (Vec3, Quat) {
         let end = self.tail();
-        let side = if matches!(slot, Slot::Left | Slot::WingLeft) { -1.0 } else { 1.0 };
+        let side = if matches!(slot, Slot::Left | Slot::HighLeft | Slot::WingLeft) { -1.0 } else { 1.0 };
         match (slot, kind) {
             // About where its hub is with the rover standing on it, face outwards.
             (Slot::Wheel(i) | Slot::Twin(i), _) => {
@@ -195,6 +206,10 @@ impl RoverSpec {
             (Slot::Motor, _) => (self.motor_centre(kind), Quat::IDENTITY),
             // The one that is there, or else where it would go.
             (Slot::Frame, _) => (Vec3::new(0.0, 0.03, end + LINK * if self.links > 0 { -0.5 } else { 0.5 }), Quat::IDENTITY),
+            // The raised pipes sit behind the wing slides, canted down
+            // towards the centre of mass so thrust doesn't bury the bow.
+            (Slot::HighLeft | Slot::HighRight, _) =>
+                (Vec3::new(side * OUT, 0.205, end - 0.025), Quat::from_rotation_x(-0.32)),
             // Over the motor, and the key of a wind-up one.
             (Slot::Tail, ItemKind::PulseJet) => (Vec3::new(0.0, 0.27, end + 0.38), Quat::from_rotation_x(-COCKED)),
             // On end, with its foot down and clear of the road. Along a flank it is clamped on

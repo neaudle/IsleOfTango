@@ -1361,6 +1361,54 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn workshop_keeps_both_floats_and_launches_with_high_jets() {
+        use tango_core::{island::tagged, rover::parts::Slot, game::save::{snapshot, reopen_with}};
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        for tag in ["ladder-frame", "frame-wheel-a", "frame-wheel-b", "float-a", "float-b"] {
+            let i = tagged(&game.items, tag).unwrap();
+            assert!(game.fit(i).is_none());
+        }
+        let jets = game.items[tagged(&game.items, "jet-a").unwrap()].pos.xz();
+        game.place_rover(jets + Vec2::new(1.9, -1.4), 0.);
+        frames(&mut app, 120);
+        assert!(play(&app).game.at_workshop());
+        for key in ["H", "ENTER"] { hold(&mut app, key, 0.1); }
+        let p = play(&app);
+        let bench = p.workshop.as_ref().unwrap();
+        let view = bench.view(&p.game);
+        assert_eq!(view.spec.pylons, [true; 2]);
+        assert_ne!(view.point(Slot::HighLeft), view.point(Slot::Left));
+        bench.draw(p);
+        pad_with(&mut app, |raw| raw.set(Btn::A, true), 2);
+        assert_eq!(play(&app).game.rover.spec.pylons, [true; 2]);
+        let built = play(&app).game.current_build();
+        for key in ["F", "ENTER", "ESC"] { hold(&mut app, key, 0.1); }
+        // Remove the extension as a unit, then recall the saved build.
+        fit_selected(&mut app);
+        assert_eq!(play(&app).game.stored_parts().count(), 5);
+        assert_eq!(play(&app).game.rover.spec.links, 0);
+        for key in ["F", "ENTER"] { hold(&mut app, key, 0.1); }
+        assert_eq!(play(&app).game.current_build(), built);
+        hold(&mut app, "ESC", 0.1);
+
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        game.place_rover(Vec2::new(2620., 2800.), 0.);
+        game.rover.pos.y = game.world.tide() + 0.15;
+        game.rover.rot = Quat::IDENTITY;
+        frames(&mut app, 120);
+        hold(&mut app, "W SHIFT", 3.);
+        let game = &play(&app).game;
+        let r = &game.rover;
+        assert!(r.speed() > 8. && r.up().y > 0.9 && r.heat() > 0.3);
+        let (back, exact) = reopen_with(&snapshot(game).unwrap(), |_| crate::test_island::new_world()).unwrap();
+        assert!(exact && back.rover.heat() == r.heat());
+        hold(&mut app, "W SHIFT D", 0.8);
+        let r = &play(&app).game.rover;
+        assert!(r.forward().x > 0.1 && r.up().y > 0.8);
+    }
+
+    #[test]
     fn take_off_from_the_sound_and_splash_down() {
         use tango_core::{island, weather::Sky};
         let mut app = ready_at_the_mantel();

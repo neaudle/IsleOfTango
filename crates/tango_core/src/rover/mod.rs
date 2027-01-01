@@ -152,8 +152,10 @@ pub struct RoverSpec {
     /// What is bolted to it, in the order of `parts::BOLTS`.
     #[serde(default, skip_serializing_if = "bare")]
     pub bolted: [Option<ItemKind>; 3],
-    #[serde(default, skip_serializing_if = "no_wings")]
+    #[serde(default, skip_serializing_if = "neither")]
     pub wings: [bool; 2],
+    #[serde(default, skip_serializing_if = "neither")]
+    pub pylons: [bool; 2],
     /// How far behind the nose the bed starts, with the arm's foot in front of
     /// it if that leaves room for one, and how high the bed's rails are, m.
     pub bed_front: f32,
@@ -168,7 +170,7 @@ fn unlinked(links: &u8) -> bool {
     *links == 0
 }
 
-fn no_wings(wings: &[bool; 2]) -> bool { !wings.contains(&true) }
+fn neither(pair: &[bool; 2]) -> bool { !pair.contains(&true) }
 
 fn bare(bolted: &[Option<ItemKind>; 3]) -> bool {
     bolted.iter().all(Option::is_none)
@@ -381,6 +383,8 @@ pub struct Rover {
     /// One fire per mounting point, in parts::BOLTS order.
     #[serde(default, skip_serializing_if = "jets::cold")]
     pub(crate) engines: [jets::Jet; 3],
+    #[serde(default, skip_serializing_if = "jets::cold")]
+    pub(crate) high_engines: [jets::Jet; 2],
     /// The same for the spring legs.
     #[serde(default, skip_serializing_if = "legs::slack")]
     pub(crate) legs: [legs::Leg; 3],
@@ -421,6 +425,7 @@ impl Rover {
             hauled: false,
             wound: 0.0,
             engines: Default::default(),
+            high_engines: Default::default(),
             legs: Default::default(),
             spread: 0.0,
             push: Vec3::ZERO,

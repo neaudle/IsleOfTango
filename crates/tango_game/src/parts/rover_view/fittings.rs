@@ -5,7 +5,7 @@
 //! The rover's parts (`tango_core/src/rover/parts.rs`), lying about and fitted.
 //! The same castings do for both, so what Chompy picks up is what goes on.
 
-use super::body::{BRASS, CREAM, DARK, IRON, OAK, PINE, STEEL, TEAL, slab};
+use super::body::{AMBER, BRASS, CREAM, DARK, IRON, OAK, PINE, STEEL, TEAL, slab};
 use super::casting::Casting;
 use crate::models::model;
 use bevy::prelude::*;
@@ -255,7 +255,17 @@ pub(super) fn stays(spec: &RoverSpec) -> Casting {
             continue;
         }
         for s in [-1.0, 1.0] {
-            if slot == Slot::Tail {
+            if slot.on_extension() {
+                // Twin struts to the raised engine, landing on the two
+                // iron bands around the intake, clear of the rear wheel.
+                let side = at.x.signum();
+                let foot = Vec3::new(side * w, h * 0.8, l - 212. + s * 102.);
+                let collar = at + turn * Vec3::Z * (-221. + s * 47.);
+                let brace = collar - foot;
+                c.boss(STEEL, ((foot + collar) * 0.5).to_array(), brace.normalize(), 14., brace.length());
+                c.boss(IRON, foot.to_array(), Vec3::X, 22., 22.);
+                c.boss(AMBER, foot.to_array(), Vec3::X, 11., 25.);
+            } else if slot == Slot::Tail {
                 // A stay up from each side of the tail.
                 let foot = Vec3::new(s * 120.0, h * 0.7, l + 6.0);
                 let to = Vec3::new(s * if kind == ItemKind::Float { 120.0 } else { 34.0 }, at.y, at.z) + if kind == ItemKind::Float { Vec3::ZERO } else { turn * Vec3::NEG_Z * 170.0 };

@@ -263,6 +263,10 @@ and they push, on the ground, up banks the tyres cannot hold and in the air. The
 if they get too hot they go out until they have cooled. Driving on cools them faster than standing. Mind who is behind you.
 Each pipe goes out and cools quickly if either end dips underwater. Keep Shift held and it catches again when clear and cool enough.
 For a fast crossing, try a jet on the tail with a float on each side.
+For twin jets, fit the second frame and both floats, then choose the pulsejet
+set at the Hook Road workbench. The pipes ride high above the spray. Steer
+under power and coast between bursts to cool them. Removing the frame at a
+workshop stores its wheels and high jets with it.
 
 Two gull wings lie by the workbench on the Mantel. Fit one on each side. They sit
 on raised rails, leaving room underneath for floats, jets or spring legs.

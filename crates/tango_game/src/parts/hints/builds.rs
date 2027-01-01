@@ -97,6 +97,8 @@ impl Workshop {
                     (Slot::WingRight, 283, y+30, 9, 5),
                     (Slot::Left, 294, y+2, 23, 3),
                     (Slot::Right, 294, y+32, 23, 3),
+                    (Slot::HighLeft, 319, y+2, 13, 3),
+                    (Slot::HighRight, 319, y+32, 13, 3),
                     (Slot::Tail, 332, y+10, 3, 17),
                 ] {
                     if let Some((_, kind)) = parts.iter().find(|(s, _)| *s == slot) {
@@ -136,6 +138,14 @@ impl Workshop {
                 [true, false] => " + L wing",
                 _ => " + R wing",
             });
+        }
+        if view.spec.pylons.contains(&true) {
+            let high = match view.spec.pylons {
+                [true, true] => "Twin high jets",
+                [true, false] => "High jet L",
+                _ => "High jet R",
+            };
+            write(&mut sheet, high, 188, 194, AMBER);
         }
         write(&mut sheet, &mounts, 188, 205, PAPER);
         sheet.fill(12..450, 222..223, DIM);

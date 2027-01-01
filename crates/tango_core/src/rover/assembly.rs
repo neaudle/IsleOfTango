@@ -136,6 +136,7 @@ impl RoverSpec {
             brakes: drive.brakes,
             lock: 0.62,
             bolted: BOLTS.map(at),
+            pylons: super::parts::PYLONS.map(|s| links > 0 && at(s) == Some(ItemKind::PulseJet)),
             wings: super::parts::WINGS.map(|s| at(s).is_some()),
             // Without its own there is still the bed on a frame behind it.
             bed_front: if bed { RACK_FRONT } else { FRAME * 2.0 },

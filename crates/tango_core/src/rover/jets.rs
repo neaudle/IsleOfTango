@@ -17,7 +17,7 @@
 //! What comes out of the back is a gale a few metres long (`Rover::blast`),
 //! and `Game::blow_about` has what that does to whatever is in it.
 
-use super::parts::{BOLTS, Slot};
+use super::parts::{BOLTS, PYLONS, Slot};
 use crate::world::World;
 use super::{Controls, Rover};
 use crate::cargo::ItemKind;
@@ -71,8 +71,8 @@ pub struct Jet {
     pub choked: bool,
 }
 
-pub(super) fn cold(engines: &[Jet; 3]) -> bool {
-    *engines == [Jet::default(); 3]
+pub(super) fn cold<const N: usize>(engines: &[Jet; N]) -> bool {
+    *engines == [Jet::default(); N]
 }
 
 impl Jet {
@@ -99,24 +99,31 @@ impl Jet {
 }
 
 impl Rover {
+    fn fires(&self) -> impl Iterator<Item = &Jet> {
+        self.engines.iter().chain(&self.high_engines)
+    }
+
     pub fn jet(&self, slot: Slot) -> Jet {
+        if let Some(i) = PYLONS.iter().position(|&s| s == slot) {
+            return self.high_engines[i];
+        }
         BOLTS.iter().position(|&s| s == slot).map_or(Jet::default(), |i| self.engines[i])
     }
 
     pub fn heat(&self) -> f32 {
-        self.engines.iter().map(|j| j.heat).fold(0.0, f32::max)
+        self.fires().map(|j| j.heat).fold(0.0, f32::max)
     }
 
     pub fn alight(&self) -> f32 {
-        self.engines.iter().map(|j| j.fire).fold(0.0, f32::max)
+        self.fires().map(|j| j.fire).fold(0.0, f32::max)
     }
 
     pub fn choked(&self) -> bool {
-        self.engines.iter().any(|j| j.choked)
+        self.fires().any(|j| j.choked)
     }
 
     pub fn roars(&self) -> f32 {
-        self.engines.iter().map(Jet::roars).fold(0.0, f32::max)
+        self.fires().map(Jet::roars).fold(0.0, f32::max)
     }
 
     /// How far round the one on the tail is swung, radians, as `Quat::from_rotation_y` has it.
@@ -137,9 +144,13 @@ impl Rover {
 
     pub(super) fn burn(&mut self, world: &World, input: &Controls, wet: f32, dt: f32) {
         let cooling = COOLS + AIRED * self.vel.length() + DAMP * wet;
-        for (i, slot) in BOLTS.into_iter().enumerate() {
-            if self.spec.bolted[i] != Some(ItemKind::PulseJet) {
-                self.engines[i] = Jet::default();
+        let low = BOLTS.into_iter().zip(self.spec.bolted.map(|k| k == Some(ItemKind::PulseJet)));
+        let high = PYLONS.into_iter().zip(self.spec.pylons);
+        // Work on copies so each shove can borrow the whole rover.
+        let (mut engines, mut raised) = (self.engines, self.high_engines);
+        for ((slot, fitted), jet) in low.chain(high).zip(engines.iter_mut().chain(&mut raised)) {
+            if !fitted {
+                *jet = Jet::default();
                 continue;
             }
             let (at, way, open) = self.pipe(slot);
@@ -152,7 +163,7 @@ impl Rover {
             let light = input.jets && (!self.paired_wings() || input.throttle > 0.1);
             // The wake sprays a low pipe even under power. Lose that cooling
             // as soon as the hull lifts clear of the water.
-            let spray = if !under && (light || self.engines[i].fire > 0.) {
+            let spray = if !slot.on_extension() && !under && (light || jet.fire > 0.) {
                 let p = self.pos;
                 world.ground(p.x, p.z).water.map_or(0., |water| {
                     let wet = ((water + 0.18 - p.y) / 0.06).clamp(0., 1.);
@@ -160,12 +171,13 @@ impl Rover {
                     0.82 * wet * (speed / 4.).min(1.)
                 })
             } else { 0. };
-            self.engines[i].burn(light, under, spray, cooling, dt);
-            let push = PUSHES * self.engines[i].roars() * open;
+            jet.burn(light, under, spray, cooling, dt);
+            let push = PUSHES * jet.roars() * open;
             if push > 0.0 {
                 self.shove(centre, axis * push);
             }
         }
+        (self.engines, self.high_engines) = (engines, raised);
     }
 
     /// Exhaust position, direction and strength, including unlit pipes.

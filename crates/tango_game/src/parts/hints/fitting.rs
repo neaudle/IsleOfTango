@@ -45,6 +45,8 @@ impl Plan {
         use ItemKind::*;
         use Slot::*;
         let opposite = match self.mount {
+            HighLeft => self.at(HighRight),
+            HighRight => self.at(HighLeft),
             WingLeft => self.at(WingRight),
             WingRight => self.at(WingLeft),
             Left => self.at(Right),
@@ -53,7 +55,11 @@ impl Plan {
         };
         let wings = [WingLeft, WingRight].iter().all(|&s| self.after(s) == Some(GullWing));
         let both = |k| self.after(Left) == Some(k) && self.after(Right) == Some(k);
+        let raised = [HighLeft, HighRight].iter().all(|&s| self.after(s) == Some(PulseJet));
         match self.part {
+            Float | PulseJet if both(Float) && raised => "Twin water racer! Steer under power. Watch the heat.",
+            PulseJet if raised => "High jets leave both sides free for floats or legs.",
+            PulseJet if matches!(self.mount, HighLeft | HighRight) => "Above the spray. Fit its mate to push straight.",
             Float | PulseJet | GullWing if wings && both(Float) && self.after(Tail) == Some(PulseJet) =>
                 "Floatplane! Hold wings and forward on open water.",
             Float | GullWing if wings && both(Float) => "Add a tail jet to take off from water.",
@@ -88,7 +94,7 @@ impl Plan {
             SpringLeg if self.mount == Tail => "Kicks the tail up over the nose. Takes the trailer's place.",
             SpringLeg if opposite == Some(SpringLeg) => "A pair leaps level. Squash them, then let go at the edge!",
             SpringLeg => "One side leg rolls you over. A pair leaps level.",
-            LadderFrame => "More bed space and two bare hubs. Allow wider turns.",
+            LadderFrame => "Extra bed, two hubs and high mounts for twin jets.",
             Flatbed => "Carries cargo between low rails. Take bends gently.",
             RallyMotor => "Strong pull and high top speed. Brake early.",
             Clockwork => "Back up to wind the spring, then floor it!",
@@ -151,6 +157,12 @@ impl Plan {
                 if part == Some(ItemKind::SwivelWheel) {
                     sheet.fill(x - 1..x + 1, top + 3..top + 5, DARK);
                 }
+            }
+        }
+        for (s, x) in [(HighLeft, 6), (HighRight, 42)] {
+            if at(s).is_some() {
+                sheet.fill(x..x+4, bottom-10..bottom+4, ink(s));
+                sheet.fill(x+1..x+3, bottom-9..bottom+2, DARK);
             }
         }
         for (s, x) in [(WingLeft, 0), (WingRight, 47)] {

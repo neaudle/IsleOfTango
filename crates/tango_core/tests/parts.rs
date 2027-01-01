@@ -391,3 +391,26 @@ fn field_benches_leave_the_road_clear_and_can_be_used_from_the_tool_side() {
         assert!(game.at_workshop(), "cannot use bench at {}", bench.centre);
     }
 }
+
+#[test]
+fn raised_pipes_come_off_with_their_frame() {
+    let mut game = new_game();
+    let frame = tagged(&game.items, "ladder-frame").unwrap();
+    let jet = tagged(&game.items, "jet-a").unwrap();
+    assert!(!game.slots_for(jet).any(Slot::on_extension));
+    game.fit(frame);
+    for (tag, slot) in [("float-a", Slot::Left), ("float-b", Slot::Right),
+                        ("jet-a", Slot::HighLeft), ("jet-b", Slot::HighRight)] {
+        let item = tagged(&game.items, tag).unwrap();
+        assert!(game.slots_for(item).any(|s| s == slot));
+        game.fit_at(item, slot);
+    }
+    assert_eq!(game.rover.mouths().count(), 2);
+    assert!(game.remove(frame));
+    assert_eq!(game.rover.mouths().count(), 0);
+    assert!(!game.items[jet].carried);
+    assert!(!game.slots_for(jet).any(Slot::on_extension));
+    for slot in [Slot::Left, Slot::Right] {
+        assert_eq!(game.items[in_slot(&game.items, slot).unwrap()].kind, ItemKind::Float);
+    }
+}

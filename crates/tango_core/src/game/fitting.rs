@@ -59,6 +59,7 @@ impl Game {
         let backed_up = kind == ItemKind::LadderFrame && (trailer || !self.room_behind());
         kind.slots().iter().copied().filter(move |slot| match slot {
             Slot::Wheel(i) => (*i as usize) < hubs,
+            Slot::HighLeft | Slot::HighRight => hubs > 4,
             Slot::Tail => !trailer,
             Slot::Frame => !backed_up,
             _ => true,
@@ -149,8 +150,8 @@ impl Game {
 
     fn take_off(&mut self, item: usize) {
         if self.items[item].fitted == Some(Slot::Frame) {
-            // Whatever is on its hubs drops off them.
-            for (i, slot, kind) in parts::fitted(&self.items).filter(|(_, slot, _)| matches!(slot, Slot::Wheel(4..))).collect::<Vec<_>>() {
+            // Whatever is on its hubs or pylons drops off them.
+            for (i, slot, kind) in parts::fitted(&self.items).filter(|(_, slot, _)| slot.on_extension()).collect::<Vec<_>>() {
                 let (at, turn) = self.bolted_at(slot, kind);
                 (self.items[i].fitted, self.items[i].carried) = (None, false);
                 self.items[i].stand(at, turn);

@@ -96,6 +96,12 @@ impl Workshop {
                     choices.push(Choice { location: String::new(), name: "Double both sides".into(), kind, order });
                 }
             }
+            // Keep a matched pair together instead of putting one
+            // on the tail and one outboard, or evicting a float.
+            if kind == ItemKind::PulseJet && slots.contains(&Slot::HighLeft) && slots.contains(&Slot::HighRight)
+                && [Slot::Left, Slot::Right].iter().any(|s| !slots.contains(s) || on(*s).is_some()) {
+                slots.sort_by_key(|s| !s.on_extension());
+            }
             let set: Vec<_> = slots.iter().copied().zip(matching.map(Some)).collect();
             if set.len() > 1 {
                 choices.push(Choice { location: String::new(), name: format!("Fit {} x {}", set.len(), kind.name()), kind, order: set });
@@ -114,9 +120,11 @@ impl Workshop {
             let slot = it.fitted.unwrap();
             let mut order = vec![(slot, None)];
             if slot == Slot::Frame {
-                order.extend(fitted.iter().copied().filter(|(_, s, _)| matches!(s, Slot::Wheel(4..))).map(|(_, s, _)| (s, None)));
+                order.extend(fitted.iter().copied().filter(|(_, s, _)| s.on_extension()).map(|(_, s, _)| (s, None)));
             }
-            let name = if order.len() > 1 {
+            let name = if slot == Slot::Frame && order.iter().any(|(s, _)| matches!(s, Slot::HighLeft | Slot::HighRight)) {
+                "Store frame and gear".into()
+            } else if order.len() > 1 {
                 "Store frame with wheels".into()
             } else {
                 format!("Store {}", it.kind.name())
@@ -400,8 +408,8 @@ impl Workshop {
             Ok(exchange) => {
                 let verb = if remove { "Stored" } else { "Fitted" };
                 self.message = if choice.kind == ItemKind::LadderFrame && choice.order.len() > 1 {
-                    let wheels = if choice.order.len() == 3 { "both wheels" } else { "one wheel" };
-                    format!("{verb}   Frame and {wheels}")
+                    let count = choice.order.len() - 1;
+                    format!("{verb}   Frame + {count} part{}", if count == 1 { "" } else { "s" })
                 } else {
                     format!("{verb}   {} x {}", choice.order.len(), choice.kind.name())
                 };
@@ -591,13 +599,14 @@ impl Workshop {
                 _ => "Long bed with a fixed rear axle. Allow wider turns.",
             }
         } else if choice.order.len() == 2 && ((changed(Slot::Left) && changed(Slot::Right))
+            || (changed(Slot::HighLeft) && changed(Slot::HighRight))
             || (changed(Slot::WingLeft) && changed(Slot::WingRight))) {
             // Describe the combination once both sides are fitted.
             Plan { on: proposed, ..plan }.effect()
         } else { plan.effect() };
         let exchange = match old.first() {
             _ if remove => format!("Stores {} part{}",old.len(),if old.len()==1 { "" } else { "s" }),
-            _ if mount == Slot::Frame => "Adds a bed and two hubs".into(),
+            _ if mount == Slot::Frame => "Adds bed, hubs and high jet mounts".into(),
             None => "Goes on empty mounts".into(),
             Some(k) if old.iter().all(|o| o == k) => format!("Stores {} x {}", old.len(), k.name()),
             _ => format!("Stores {} parts", old.len()),

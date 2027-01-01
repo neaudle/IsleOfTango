@@ -146,7 +146,7 @@ impl Game {
                 if (0..self.items.len()).any(|j| self.on_rover(j)) {
                     return Err("Unload the bed before shortening the rover.");
                 }
-                if parts::fitted(&self.items).any(|(_, s, _)| matches!(s, Slot::Wheel(4..)) && !order.contains(&(s, None))) {
+                if parts::fitted(&self.items).any(|(_, s, _)| s.on_extension() && !order.contains(&(s, None))) {
                     return Err(INVALID);
                 }
                 4

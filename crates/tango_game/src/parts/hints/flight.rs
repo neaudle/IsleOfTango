@@ -37,7 +37,7 @@ impl Flight {
         let angle = air.x.atan2(-air.z) - r.heading();
         Self {
             speed: (r.vel - air).dot(r.forward()).max(0.).round() as i32,
-            jet: (r.paired_wings() && r.spec.bolted.contains(&Some(ItemKind::PulseJet))).then(|| {
+            jet: (r.paired_wings() && r.spec.bolts().any(|(_, k)| k == ItemKind::PulseJet)).then(|| {
                 let key = play.menu.binds.first(Act::Ahead, play.by_pad, play.menu.family);
                 JetGauge { key, heat: (r.heat() * 20.).round() as usize, choked: r.choked(), lit: r.alight() > 0. }
             }),
