@@ -23,6 +23,7 @@
 - The eleven `sheep-*.glb` files and the two `drystone-*.glb` files in [models](models/) are the sheep and the walls at Woolgather, made for Isle of Tango 2 in Blender by Claude. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [football.glb](models/football.glb), [sandbag.glb](models/sandbag.glb) and [timber.glb](models/timber.glb) are cargo models made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [trailer.glb](models/trailer.glb), [drawbar.glb](models/drawbar.glb) and [towball.glb](models/towball.glb) are trailer and hitch models made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
+- [flatbed.glb](models/flatbed.glb) and [ladder-frame.glb](models/ladder-frame.glb) are modular cargo beds made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 
 ## Third-party material compiled into the build
 

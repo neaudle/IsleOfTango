@@ -17,7 +17,6 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI};
 use tango_core::cargo::{LOOP, RACK_FRONT};
-use tango_core::rover::parts::LINK;
 use tango_core::rover::{Rover, RoverSpec};
 use tango_core::trailer::{IN, OUT};
 
@@ -30,7 +29,6 @@ pub(super) const DARK: u32 = 0x1b2023;
 pub(super) const RUBBER: u32 = 0x25272a;
 pub(super) const STEEL: u32 = 0x9aa5a3;
 pub(super) const OAK: u32 = 0xa9794a;
-pub(super) const PINE: u32 = 0xbd8d5a;
 pub(super) const RUST: u32 = 0x8b4b2b;
 pub(super) const AMBER: u32 = 0xf39a1f;
 pub(super) const BRASS: u32 = 0xc99a4b;
@@ -65,20 +63,21 @@ pub(super) enum Lamp {
 pub(super) struct Throw;
 
 /// A shape drawn from the side, nose to the right, and this wide.
-pub(super) fn slab(c: &mut Casting, rgb: u32, x: f32, wide: f32, side: &[[f32; 2]]) {
+fn slab(c: &mut Casting, rgb: u32, x: f32, wide: f32, side: &[[f32; 2]]) {
     c.prism(rgb, [x, 0.0, 0.0], Quat::from_rotation_y(FRAC_PI_2), wide, side);
 }
 
 /// The frame it starts with, from the face to the end of the bed, and any linked on behind.
 fn chassis(spec: &RoverSpec) -> Casting {
     let mut c = bare(spec);
-    for k in 1..=spec.links {
-        c.set(fittings::frame(k == spec.links), Quat::IDENTITY, Vec3::Z * (spec.tail_of(k) - LINK * 0.5) * 1000.0);
-    }
-    if spec.has_bed() {
-        let (at, turn) = spec.place(Slot::Bed, ItemKind::Flatbed);
-        // Nothing goes across where another frame takes the bed on.
-        c.set(fittings::flatbed(spec.links == 0), turn, at * 1000.0);
+    for (slot, kind, fitted) in [
+        (Slot::Bed, ItemKind::Flatbed, spec.has_bed()),
+        (Slot::Frame, ItemKind::LadderFrame, spec.links > 0),
+    ] {
+        if fitted {
+            let (at, turn) = spec.place(slot, kind);
+            c.set(fittings::deck(kind, Some(spec)), turn, at * 1000.0);
+        }
     }
 
     c

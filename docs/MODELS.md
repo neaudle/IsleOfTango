@@ -149,6 +149,19 @@ Keep the movable surface as a separate object named `Contents`, with transforms 
 
 Try `watch paint-pink 0.5 15` in the [playtester](PLAYTEST.md#typed-commands). For the basket, follow Hedda on a berry trip using the instructions there.
 
+## Edit the rover's cargo bed
+
+Import [flatbed.glb](../crates/tango_game/assets/models/flatbed.glb) or [ladder-frame.glb](../crates/tango_game/assets/models/ladder-frame.glb). Work in Edit Mode with +Y towards the nose. Keep all object origins at zero and export normals and material base colours.
+
+| Model | Length | Board surface (Blender Z) | Rail top |
+|---|---|---|---|
+| Flatbed | 590 mm | −15 mm | 45 mm |
+| Ladder frame | 460 mm | 80 mm | 140 mm |
+
+Keep the side rails on `Deck`. The rails are 16 mm thick across a 400 mm wide bed. `Front` and `Rear` stand across the ends. Tango leaves them off where two beds meet. Only the loose frame shows `Stubs`.
+
+In the [playtester](PLAYTEST.md#typed-commands), try `watch rover 2 55`, then `fit ladder-frame` to check the join and `unfit flatbed` to see the front rail on the extension.
+
 ## Edit a wheel
 
 Open `wheel-road.glb`, `wheel-bush.glb` or `wheel-swivel.glb` from [models](../crates/tango_game/assets/models/). The axle runs along Blender X with the cap facing +X. Keep the axle centre at the origin, tread radius 1 and sidewalls at X ±0.5. The game scales the same mesh to the dimensions of the loose part, rover or trailer and turns the cap outwards.

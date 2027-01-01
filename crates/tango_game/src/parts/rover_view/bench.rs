@@ -96,8 +96,7 @@ impl View {
             mounts.push((slot, p));
             let pose = Transform::from_translation(p).with_rotation(r);
             match slot {
-                Bed => add(Some(slot), fittings::flatbed(spec.links == 0), pose),
-                Frame => add(Some(slot), fittings::frame(true), Transform::from_translation(p.with_y(0.))),
+                Bed | Frame => add(Some(slot), fittings::deck(kind, Some(&spec)), pose),
                 Motor => {
                     add(Some(slot), fittings::serviced(kind, &spec), Transform::IDENTITY);
                     if kind == ItemKind::Clockwork {

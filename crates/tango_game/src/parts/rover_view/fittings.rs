@@ -5,23 +5,18 @@
 //! The rover's parts (`tango_core/src/rover/parts.rs`), lying about and fitted.
 //! The same castings do for both, so what Chompy picks up is what goes on.
 
-use super::body::{AMBER, BRASS, CREAM, DARK, IRON, OAK, PINE, STEEL, TEAL, slab};
+use super::body::{AMBER, BRASS, CREAM, DARK, IRON, OAK, STEEL, TEAL};
 use super::casting::Casting;
 use crate::models::model;
 use bevy::prelude::*;
-use std::sync::OnceLock;
+use std::collections::HashMap;
+use std::sync::{LazyLock, OnceLock};
 use std::f32::consts::{FRAC_PI_2, TAU};
 use tango_core::rover::RoverSpec;
-use tango_core::rover::parts::{LINK, Slot};
-use tango_core::cargo::{ItemKind, RAIL_H, RAIL_T};
+use tango_core::rover::parts::Slot;
+use tango_core::cargo::ItemKind;
 
 const FLAME: u32 = 0xe2502a;
-/// What is under the paint on everything else.
-const PRIMER: u32 = 0xa4513a;
-/// Boards that have been left out.
-const DRIFT: u32 = 0xb9ab8f;
-/// How far behind the middle of a second frame its wheels are, mm.
-const AXLE: f32 = 110.0;
 
 /// The workshop also needs these triangles for picking. Decode each export
 /// once, then size the unit tyre for its actual axle (including the trailer).
@@ -52,40 +47,34 @@ pub(super) fn hub(side: f32) -> Casting {
     c
 }
 
-/// The bed about its own middle: boards, a cream band round them and rails over that. Another
-/// one goes on from it where it has no `end`.
-pub(super) fn flatbed(end: bool) -> Casting {
-    let mut c = Casting::default();
-    let (w, l) = (200.0, 295.0);
-    let (t, high) = (RAIL_T * 1000.0, RAIL_H * 1000.0);
-    // The top of the boards.
-    let h = 45.0 - high;
-    let boards = 6;
-    let each = (w * 2.0 - t * 2.0) / boards as f32;
-    for k in 0..boards {
-        let x = (k as f32 + 0.5) * each - each * boards as f32 * 0.5;
-        c.case(if k % 2 == 0 { OAK } else { PINE }, [x, h - 5.0, 0.0], [each - 3.0, 10.0, l * 2.0 - 8.0], 1.5);
-        for z in [34.0 - l, l - 34.0] {
-            c.boss(DARK, [x, h, z], Vec3::Y, 3.0, 1.4);
-        }
+/// Loose decks have both end rails. Once mounted, only the outside edges
+/// of the combined rack stop cargo. The extension carries its own axle stubs
+/// until the suspension takes their place.
+pub(super) fn deck(kind: ItemKind, mounted: Option<&RoverSpec>) -> Casting {
+    static BED: LazyLock<HashMap<String, Casting>> = LazyLock::new(|| Casting::pieces(model!("flatbed.glb")));
+    static FRAME: LazyLock<HashMap<String, Casting>> = LazyLock::new(|| Casting::pieces(model!("ladder-frame.glb")));
+    let parts = match kind {
+        ItemKind::Flatbed => &*BED,
+        ItemKind::LadderFrame => &*FRAME,
+        _ => unreachable!(),
+    };
+    let piece = |name: &str| {
+        parts.get(name).cloned().unwrap_or_else(|| {
+            warn!("{kind:?} has no {name}");
+            Casting::default()
+        })
+    };
+    let mut deck = piece("Deck");
+    if kind == ItemKind::Flatbed || mounted.is_none_or(|spec| !spec.has_bed()) {
+        deck.join(piece("Front"));
     }
-    let top = 45.0 - t * 0.5;
-    for s in [-1.0, 1.0] {
-        c.case(CREAM, [s * (w - 6.0), h - 20.0, 0.0], [12.0, 26.0, l * 2.0], 1.0);
-        c.case(CREAM, [0.0, h - 20.0, s * (l - 6.0)], [w * 2.0 - 20.0, 26.0, 12.0], 1.0);
-        // A tube on short posts, worn bright at the corners.
-        let x = s * (w - t * 0.5);
-        c.case(STEEL, [x, top, 0.0], [t, t, l * 2.0], 4.0);
-        c.case(TEAL, [x, h + high * 0.36, 0.0], [t * 0.5, high * 0.42, l * 2.0 - 12.0], 1.0);
-        for k in 0..4 {
-            c.case(IRON, [x, h + high * 0.4, t * 0.5 - l + (l * 2.0 - t) * k as f32 / 3.0], [t + 2.0, high * 0.86, t + 2.0], 3.0);
-        }
+    if kind == ItemKind::LadderFrame || mounted.is_none_or(|spec| spec.links == 0) {
+        deck.join(piece("Rear"));
     }
-    for z in [t * 0.5 - l, l - t * 0.5].into_iter().take(if end { 2 } else { 1 }) {
-        c.case(STEEL, [0.0, top, z], [w * 2.0, t, t], 4.0);
-        c.case(TEAL, [0.0, h + high * 0.36, z], [w * 2.0 - 30.0, high * 0.42, t * 0.5], 1.0);
+    if kind == ItemKind::LadderFrame && mounted.is_none() {
+        deck.join(piece("Stubs"));
     }
-    c
+    deck
 }
 
 /// The wind-up motor mounts by its face. The others mount by their centres.
@@ -127,75 +116,6 @@ pub(super) fn float(long: f32) -> Casting {
         c.boss(DARK, [0.0, 0.0, s * (long - 8.0)], Vec3::Z, 22.0, 14.0);
         c.boss(CREAM, [0.0, 0.0, s * 170.0], Vec3::Z, 64.0, 46.0);
         c.boss(IRON, [0.0, 0.0, s * 60.0], Vec3::Z, 65.0, 20.0);
-    }
-    c
-}
-
-/// A second frame, about the middle of its own length and level with the rover's origin: two
-/// rails and the rungs between them, still in primer, with a bed on top that goes on from the
-/// one in front. The `last` has the end of the bed on it.
-pub(super) fn frame(last: bool) -> Casting {
-    let mut c = Casting::default();
-    let (w, h, l) = (200.0, 110.0, LINK * 500.0);
-    let (t, high) = (RAIL_T * 1000.0, RAIL_H * 1000.0);
-    for s in [-1.0, 1.0] {
-        // The rails: deep channels, with holes for whatever anybody might want to hang there.
-        c.case(PRIMER, [s * (w - 14.0), 22.0, 0.0], [28.0, 96.0, l * 2.0], 3.0);
-        for y in [-24.0, 68.0] {
-            c.case(PRIMER, [s * (w - 6.0), y, 0.0], [16.0, 9.0, l * 2.0], 2.0);
-        }
-        for k in 0..4 {
-            c.boss(DARK, [s * w, 24.0, (k as f32 - 1.1) * 88.0], Vec3::X, 14.0, 4.0);
-        }
-        // A plate over the join, and the pins through it.
-        c.case(STEEL, [s * (w + 1.0), 22.0, 22.0 - l], [8.0, 78.0, 84.0], 2.0);
-        for (y, z) in [(-2.0, 0.0), (46.0, 0.0), (-2.0, 46.0), (46.0, 46.0)] {
-            c.boss(BRASS, [s * (w + 6.0), y, z - l], Vec3::X, 8.0, 7.0);
-        }
-        // What the arm of the wheel hangs on.
-        c.case(IRON, [s * (w - 26.0), -h * 0.5, AXLE - 90.0], [30.0, 74.0, 120.0], 4.0);
-        c.boss(STEEL, [s * (w - 4.0), -h * 0.45, AXLE - 118.0], Vec3::X, 17.0, 34.0);
-    }
-    // The rungs, and what is slung under them.
-    for k in 0..4 {
-        c.case(IRON, [0.0, 26.0, (k as f32 - 1.5) * l * 0.6], [w * 2.0 - 40.0, 40.0, 26.0], 3.0);
-    }
-    slab(&mut c, IRON, 0.0, w * 1.3, &[[-l * 0.5, -h], [l * 0.7, -h], [l * 0.95, -h * 0.35], [-l * 0.95, -h * 0.35]]);
-    // A bed off some other cart.
-    c.case(CREAM, [0.0, h - 20.0, 0.0], [w * 2.0, 26.0, l * 2.0], 2.0);
-    let each = (w * 2.0 - t * 2.0) / 5.0;
-    for k in 0..5 {
-        let x = (k as f32 - 2.0) * each;
-        c.case(if k % 2 == 0 { DRIFT } else { OAK }, [x, h - 5.0, 0.0], [each - 3.0, 10.0, l * 2.0 - 5.0], 1.5);
-        for z in [26.0 - l, l - 26.0] {
-            c.boss(DARK, [x, h, z], Vec3::Y, 3.0, 1.4);
-        }
-    }
-    let top = h + high - t * 0.5;
-    for s in [-1.0, 1.0] {
-        let x = s * (w - t * 0.5);
-        c.case(STEEL, [x, top, 0.0], [t, t, l * 2.0], 4.0);
-        c.case(PRIMER, [x, h + high * 0.36, 0.0], [t * 0.5, high * 0.42, l * 2.0 - 8.0], 1.0);
-        for z in [-l * 0.6, l * 0.1, l - t * 0.5] {
-            c.case(IRON, [x, h + high * 0.4, z], [t + 2.0, high * 0.86, t + 2.0], 3.0);
-        }
-    }
-    if last {
-        c.case(STEEL, [0.0, top, l - t * 0.5], [w * 2.0, t, t], 4.0);
-        c.case(PRIMER, [0.0, h + high * 0.36, l - t * 0.5], [w * 2.0 - 30.0, high * 0.42, t * 0.5], 1.0);
-        c.case(PRIMER, [0.0, 16.0, l - 7.0], [w * 2.0 - 16.0, 92.0, 14.0], 3.0);
-    }
-    c
-}
-
-/// One by itself, on its keel, with a stub each side for a wheel.
-fn unlinked() -> Casting {
-    let mut c = Casting::default();
-    let down = Vec3::Y * -30.0;
-    c.set(frame(true), Quat::IDENTITY, down);
-    for s in [-1.0, 1.0] {
-        c.boss(IRON, [s * 186.0, -70.0, AXLE], Vec3::X, 22.0, 46.0);
-        c.boss(STEEL, [s * 208.0, -70.0, AXLE], Vec3::X, 16.0, 8.0);
     }
     c
 }
@@ -367,14 +287,13 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
     match kind {
         // On its back, with its face up.
         ItemKind::RoadWheel | ItemKind::BushWheel | ItemKind::SwivelWheel => c.set(wheel(kind, half.x, half.y, 1.0), Quat::from_rotation_z(FRAC_PI_2), Vec3::ZERO),
-        ItemKind::Flatbed => c = flatbed(true),
+        ItemKind::Flatbed | ItemKind::LadderFrame => c = deck(kind, None),
         ItemKind::StockMotor | ItemKind::RallyMotor => c = motor(kind),
         ItemKind::Clockwork => {
             c.set(motor(kind), Quat::IDENTITY, Vec3::Z * 30.0);
             c.set(key(), Quat::from_rotation_z(0.5), Vec3::Z * 98.0);
         }
         ItemKind::Float => c = float(half.z * 1000.0),
-        ItemKind::LadderFrame => c = unlinked(),
         ItemKind::PulseJet => c = super::jets::lying(),
         ItemKind::GullWing => c = super::wings::folded(),
         ItemKind::SpringLeg => c = super::legs::lying(),
@@ -386,6 +305,31 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn end_rails_only_where_cargo_stops() {
+        let bed = (Slot::Bed, ItemKind::Flatbed);
+        let frame = (Slot::Frame, ItemKind::LadderFrame);
+        for parts in [&[bed][..], &[frame], &[bed, frame]] {
+            let spec = RoverSpec::fitted(parts.iter().copied());
+            let (front, back) = spec.rack();
+            let mut ends = [false; 2];
+            for &(slot, kind) in parts {
+                let (at, turn) = spec.place(slot, kind);
+                let deck = deck(kind, Some(&spec));
+                assert!(deck.colors.iter().any(|c| c != &deck.colors[0]));
+                for point in deck.points {
+                    let p = at + turn * Vec3::from(point);
+                    if p.x.abs() < 0.17 && p.y > spec.body_half.y + 0.005 {
+                        let end = usize::from(p.z > (front + back) * 0.5);
+                        assert!((p.z - [front, back][end]).abs() <= tango_core::cargo::RAIL_T + 0.002, "{kind:?} blocks rack at {p}");
+                        ends[end] |= (p.y - spec.body_half.y - spec.rails).abs() < 0.001;
+                    }
+                }
+            }
+            assert_eq!(ends, [true, true], "{parts:?}");
+        }
+    }
 
     #[test]
     fn drive_exports_retain_their_material_colours() {

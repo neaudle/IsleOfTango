@@ -156,7 +156,7 @@ impl Casting {
         self
     }
 
-    fn join(&mut self, other: Casting) {
+    pub(super) fn join(&mut self, other: Casting) {
         self.points.extend(other.points);
         self.normals.extend(other.normals);
         self.colors.extend(other.colors);
