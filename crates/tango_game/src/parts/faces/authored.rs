@@ -70,7 +70,7 @@ impl Part {
     pub(super) fn layers(&self) -> &[[Vec3; 3]] { &self.paint }
 
     /// Coloured by slot and by what is painted there.
-    pub(super) fn painted(&self, colour: impl Fn(&str, [Vec3; 3]) -> Rgb) -> Skin {
+    pub(crate) fn painted(&self, colour: impl Fn(&str, [Vec3; 3]) -> Rgb) -> Skin {
         let mut skin = self.shape.copy();
         for (name, end) in &self.slots {
             skin.colours.extend(self.paint[skin.colours.len()..*end].iter().map(|l| colour(name, *l)));

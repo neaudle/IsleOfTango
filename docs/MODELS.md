@@ -113,6 +113,12 @@ In the [playtester](PLAYTEST.md#typed-commands), use `cam chase`, `bring umbrell
 
 For another deforming prop, see [umbrella.rs](../crates/tango_game/src/parts/things/kinds/umbrella.rs). Mark its morph nodes when the scene loads and call `models::shape_keys` with the names and values to change. Key order can differ between parts.
 
+## Edit a canine tail
+
+Try [curl-tail.glb](../crates/tango_game/assets/models/curl-tail.glb) for Maro’s short brush or [plume-tail.glb](../crates/tango_game/assets/models/plume-tail.glb) for Pim’s long one. The root sits at the origin and the last joint ends at Blender Y = −5. Keep loops along the length so it can curl. The tip past the joint swings with it.
+
+Export one mesh with normals and all vertex colours. On the first colour attribute red gives pale fur, green mixes in the paw colour and blue shades the roots of the locks. Check the curl while moving with `strip Maro 8 4 115` and the sweep at speed with `strip Pim 6 3 90`.
+
 ## Edit a fish tail
 
 Import [paddle-tail.glb](../crates/tango_game/assets/models/paddle-tail.glb) for the short tail or [swift-tail.glb](../crates/tango_game/assets/models/swift-tail.glb) for the long one. Use the same single-mesh export settings as the canine ear. Keep the root inside the seat at the origin. In Blender the tail runs along −Y, with Z up. The last joint ends at Y = −6 or −8 respectively. Keep several loops along the length for bending. The fan beyond that moves with the last bone. Ground clearance assumes a fan extending about 2 units above and below its centre.

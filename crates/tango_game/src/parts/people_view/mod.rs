@@ -769,7 +769,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
             // Swing across the body even where the brush points straight up.
             // A step picks up the base first. The crest travels out into the flag.
             let beat = 0.14 * walk * (2.0 * under - 1.45 * f).cos();
-            let pitch = gait.says.brush_pitch(b, f, run, lift) + beat;
+            // Leave room for the shoulders when the torso rocks back.
+            let lean = ((chest.z - spine.z) / (0.29 * h)).max(0.0);
+            let pitch = gait.says.brush_pitch(b, f, run, lift) + beat - lean * f * (1.0 - run);
             let swing = yaw.clamp(-1.1, 1.1);
             Vec3::new(swing.sin(), pitch.sin() * swing.cos(), pitch.cos() * swing.cos())
         } else {

@@ -125,8 +125,13 @@ const FAN: f32 = 2.05;
 /// How far the middle of the tail has to stay off the ground, `f` of the way
 /// down it, m: a fish's rests on the edge of its fan.
 pub fn tail_clear(b: &Build, f: f32) -> f32 {
-    let fan = if b.kind == Kind::Fish { FAN * b.bulk * crate::faces::sculpt::ease(0.45, 1.0, f) } else { 0.0 };
-    tail_radius(b, f).max(fan) * 0.1 * b.height + 0.02
+    // The long hairs below the brush sweep past the narrow end of the core.
+    let fringe = match b.kind {
+        Kind::Canine => 1.4 * ease(0.22, 0.55, f) * (1.0 - 0.32 * ease(0.82, 1.0, f)),
+        Kind::Fish => FAN * ease(0.45, 1.0, f),
+        _ => 0.0,
+    };
+    tail_radius(b, f).max(fringe * b.bulk) * 0.1 * b.height + 0.02
 }
 
 /// The bones that bend a body, in the order its mesh counts them.

@@ -9,7 +9,6 @@ use super::{Follows, NAPE, PELVIS, Rest, SPINE, dress, tail_radius};
 use crate::faces::sculpt::{Rgb, Skin, ball, carve, ease, hex, join, lock, taper};
 use crate::people_view::TAIL;
 use bevy::prelude::*;
-use std::f32::consts::TAU;
 use tango_core::people::{Build, Kind, Marking};
 
 /// The same point on the right-hand side.
@@ -264,9 +263,7 @@ impl<'a> Form<'a> {
         };
         colour = colour.lerp(mark, marked);
         colour = colour.lerp(paws, ease(1.4, 1.7, down + 0.07 * rough));
-        if b.kind == Kind::Canine {
-            colour = colour.lerp(pale, on_tail * ease(0.66, 0.74, self.down_tail(p) + 0.03 * rough));
-        } else if b.kind == Kind::Hare {
+        if b.kind == Kind::Hare {
             colour = colour.lerp(pale, on_tail * ease(0.68, 0.8, self.down_tail(p)));
         }
         colour * self.shade(p, n)
@@ -287,13 +284,14 @@ impl<'a> Form<'a> {
         let coat = |p: Vec3, n: Vec3| self.coat(p, n);
         let wide = r.wrist.x + 0.4;
         // Bury the carved seat inside the imported tail before the crop.
+        let imported = matches!(b.kind, Kind::Fish | Kind::Canine);
         let seat = |p: Vec3| {
-            let inset = if b.kind == Kind::Fish { 0.42 * ease(0.85, 1.55, p.z) } else { 0.0 };
+            let inset = if imported { 0.42 * ease(0.85, 1.55, p.z) } else { 0.0 };
             self.frame(p) + inset
         };
         let mut skin = carve(seat, coat, Vec3::new(-wide, 1.0, -2.1), Vec3::new(wide, 9.35, 1.7), 0.085 * self.grain);
         let end = r.tail + r.along_tail * r.trail;
-        if b.kind != Kind::Fish && end.z + 0.6 * self.k > 1.6 {
+        if !imported && end.z + 0.6 * self.k > 1.6 {
             skin.add(carve(|p| self.frame(p), coat, Vec3::new(-1.3, end.y - 1.1, 1.6), Vec3::new(1.3, r.tail.y + 1.0, end.z + 1.0), 0.09 * self.grain));
         }
         let pad = hex(b.paws).lerp(hex(0xd0787a), 0.62);
@@ -315,9 +313,11 @@ impl<'a> Form<'a> {
         paws.add(self.feathers());
         skin.add(paws.copy().mirrored());
         skin.add(paws);
-        skin.add(self.plume());
-        if b.kind == Kind::Fish {
-            skin.add(self.fish_tail());
+        match b.kind {
+            Kind::Fish => skin.add(self.fish_tail()),
+            Kind::Canine => skin.add(self.brush()),
+            Kind::Dragon => skin.add(self.mane()),
+            _ => {}
         }
         // Whatever is well under the clothes is never seen.
         skin.without(|p| dress::top(self, p).min(dress::trousers(self, p)) < -0.05)
@@ -358,54 +358,44 @@ impl<'a> Form<'a> {
         skin
     }
 
-    /// What grows on the tail.
-    fn plume(&self) -> Skin {
+    fn brush(&self) -> Skin {
+        use crate::faces::authored::{Part, load};
+        use std::sync::OnceLock;
+        static CURL: OnceLock<Part> = OnceLock::new();
+        static PLUME: OnceLock<Part> = OnceLock::new();
+        let b = self.b;
+        // Less room inside a tight curl for long guard hairs.
+        let part = if b.tail / b.bulk < 0.5 {
+            CURL.get_or_init(|| load(crate::models::model!("curl-tail.glb")))
+        } else {
+            PLUME.get_or_init(|| load(crate::models::model!("plume-tail.glb")))
+        };
+        let (fur, pale, dark) = (hex(b.fur), hex(b.pale), hex(b.paws));
+        let skin = part.painted(|_, layers| {
+            let dye = layers[0];
+            fur.lerp(dark, dye.y).lerp(pale, dye.x) * (1.0 - dye.z)
+        });
+        self.fit_tail(skin, 5.0)
+    }
+
+    fn mane(&self) -> Skin {
         let mut skin = Skin::default();
         let (r, b) = (&self.r, self.b);
-        let (fur, pale, hair) = (hex(b.fur), hex(b.pale), hex(b.hair));
+        let hair = hex(b.hair);
         let up = self.ridge();
         let on_tail = |f: f32, a: f32| {
             let out = up * a.cos() + Vec3::X * a.sin();
             (r.tail + r.along_tail * r.trail * f + out * tail_radius(b, f) * 0.86, out)
         };
-        match b.kind {
-            Kind::Canine => {
-                // Broad overlapping sweeps. Keep the inside of the bend
-                // close cropped so the pale flag at the end stays distinct.
-                let along = r.along_tail;
-                for (ring, f) in [0.31, 0.5, 0.68].into_iter().enumerate() {
-                    for j in 0..6 {
-                        let a = (j as f32 + 0.5 * (ring % 2) as f32) * TAU / 6.0;
-                        let (root, out) = on_tail(f, a);
-                        let skirt = 0.5 - 0.5 * a.cos();
-                        let long = (0.24 + 0.055 * ((j + ring) % 3) as f32) * r.trail;
-                        let bend = root + along * long * 0.58 + out * (0.25 + 0.16 * skirt);
-                        let tip = root + along * long + out * (0.06 + 0.34 * skirt - 0.13 * ring as f32);
-                        let shade = fur.lerp(pale, (ease(0.58, 0.95, skirt) * 0.8).max(ease(0.5, 0.73, f)));
-                        skin.add(lock(root, bend, tip, 0.41 * b.bulk, 0.48, out, shade, if ring == 0 { shade } else { pale }));
-                    }
-                }
-                // One hooked point with two shorter wisps parting from it.
-                for (a, length, flare) in [(0.0, 1.21, 0.12), (2.1, 1.13, 0.49), (-2.1, 1.06, 0.59)] {
-                    let (root, out) = on_tail(0.82, a);
-                    let end = r.tail + along * r.trail * length;
-                    let bend = root + along * r.trail * 0.19 + out * 0.12 - up * 0.29;
-                    skin.add(lock(root, bend, end + out * flare + up * 0.46, 0.39 * b.bulk, 0.72, out, pale, pale));
-                }
-            }
-            Kind::Dragon => {
-                // Hair down the ridge of it, and a tuft at the end.
-                for j in 0..7 {
-                    let f = 0.1 + j as f32 * 0.1;
-                    let (root, out) = on_tail(f, 0.0);
-                    skin.add(lock(root, root + out * 0.3 + r.along_tail * 0.16, root + out * 0.3 + r.along_tail * 0.62, 0.17 * (1.1 - 0.5 * f), 0.5, Vec3::X, hair * 0.7, hair));
-                }
-                for (a, w) in [(0.0f32, 0.5), (1.3, 0.34), (-1.3, 0.34), (2.4, 0.24), (-2.4, 0.24)] {
-                    let (root, out) = on_tail(0.9, a);
-                    skin.add(lock(root, root + r.along_tail * 0.45 + out * w * 0.8, root + r.along_tail * 1.15 + out * w * 0.5, 0.2, 0.5, out, hair * 0.7, hair));
-                }
-            }
-            Kind::Bear | Kind::Hare | Kind::Fish => {}
+        // Hair down the ridge of it, and a tuft at the end.
+        for j in 0..7 {
+            let f = 0.1 + j as f32 * 0.1;
+            let (root, out) = on_tail(f, 0.0);
+            skin.add(lock(root, root + out * 0.3 + r.along_tail * 0.16, root + out * 0.3 + r.along_tail * 0.62, 0.17 * (1.1 - 0.5 * f), 0.5, Vec3::X, hair * 0.7, hair));
+        }
+        for (a, w) in [(0.0f32, 0.5), (1.3, 0.34), (-1.3, 0.34), (2.4, 0.24), (-2.4, 0.24)] {
+            let (root, out) = on_tail(0.9, a);
+            skin.add(lock(root, root + r.along_tail * 0.45 + out * w * 0.8, root + r.along_tail * 1.15 + out * w * 0.5, 0.2, 0.5, out, hair * 0.7, hair));
         }
         skin
     }
@@ -416,14 +406,14 @@ impl<'a> Form<'a> {
         use std::sync::OnceLock;
         static PADDLE: OnceLock<Part> = OnceLock::new();
         static SWIFT: OnceLock<Part> = OnceLock::new();
-        let (b, r) = (self.b, &self.r);
+        let b = self.b;
         let (part, length) = if b.tail < 0.7 {
             (PADDLE.get_or_init(|| load(crate::models::model!("paddle-tail.glb"))), 6.0)
         } else {
             (SWIFT.get_or_init(|| load(crate::models::model!("swift-tail.glb"))), 8.0)
         };
         let (back, pale, ink) = (hex(b.fur), hex(b.pale), hex(b.paws));
-        let mut skin = part.tint(|slot, p| match slot {
+        let skin = part.tint(|slot, p| match slot {
             "Belly" => pale,
             "Ink" => ink,
             "Ribbon" => hex(b.face.mark),
@@ -440,6 +430,11 @@ impl<'a> Form<'a> {
             }
             _ => back,
         });
+        self.fit_tail(skin, length)
+    }
+
+    fn fit_tail(&self, mut skin: Skin, length: f32) -> Skin {
+        let (b, r) = (self.b, &self.r);
         let axes = Mat3::from_cols(Vec3::X, self.ridge(), r.along_tail);
         let scale = Vec3::new(b.bulk, b.bulk, r.trail / length);
         for (p, n) in skin.points.iter_mut().zip(&mut skin.normals) {
@@ -526,4 +521,22 @@ fn fish_fans_clear_the_floor_and_move_with_the_last_joint() {
         checked[usize::from(b.tail < 0.7)] = true;
     }
     assert_eq!(checked, [true, true]);
+}
+
+#[test]
+fn canine_brush_tips_keep_their_pale_fur_and_follow_the_last_joint() {
+    let game = crate::test_island::new_game();
+    for person in game.people.iter().filter(|p| p.build.kind == Kind::Canine) {
+        let b = &person.build;
+        let form = Form::new(b, person.young, 1.0);
+        let skin = form.brush();
+        let r = &form.r;
+        let along = |p: Vec3| (p - r.tail).dot(r.along_tail);
+        let (i, &tip) = skin.points.iter().enumerate().max_by(|a, b| along(*a.1).total_cmp(&along(*b.1))).unwrap();
+        assert!(along(tip) > r.trail);
+        assert!(skin.colours[i].distance(hex(b.pale)) < 0.15);
+        let (bones, weights) = form.follows(tip);
+        assert_eq!(bones[0] as usize, 19 + TAIL - 1);
+        assert!((weights[0] - 1.0).abs() < 1e-4);
+    }
 }

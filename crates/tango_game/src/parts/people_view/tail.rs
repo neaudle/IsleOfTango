@@ -125,7 +125,7 @@ impl Says {
         let loose = (1.0 + 2.5 * self.now.up.min(0.0)).max(0.0);
         let curl = (1.0 - run) * loose;
         let base = -0.66 + 0.72 * f + 0.18 * run;
-        let hook = 0.2 + (2.18 + 1.45 * reach) * f * f;
+        let hook = 0.2 + (2.05 + 0.47 * reach) * f * f;
         // On a stretch, lift the root without folding the tip into the mane.
         base + curl * hook + lift - lift.max(0.0) * f * 0.72 * curl
     }
