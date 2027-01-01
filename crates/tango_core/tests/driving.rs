@@ -70,23 +70,67 @@ fn left_alone_it_stays_where_it_was_left() {
 }
 
 #[test]
-fn it_jumps_off_the_line_runs_straight_and_stops_short() {
+fn runabout_accelerates_gently_runs_straight_and_stops_short() {
     let mut game = bench(Surface::Asphalt, 0.0, 0.0);
     let from = game.rover.pos;
     run(&mut game, GO, 1.0);
-    assert!(game.rover.speed() > 4.5, "a second gets it to {} m/s", game.rover.speed());
+    assert!((2.0..4.0).contains(&game.rover.speed()), "a second gets it to {} m/s", game.rover.speed());
     run(&mut game, GO, 6.0);
-    assert!((9.0..10.1).contains(&game.rover.speed()), "flat out is {} m/s", game.rover.speed());
+    assert!((5.25..5.85).contains(&game.rover.speed()), "flat out is {} m/s", game.rover.speed());
     assert!((game.rover.pos.x - from.x).abs() < 0.3, "it wandered off sideways");
     let from = game.rover.pos;
     run(&mut game, Controls { throttle: -1.0, ..IDLE }, 1.6);
     let stopped = game.rover.pos.distance(from);
-    assert!(stopped < 14.0, "it took {stopped} m to stop");
+    assert!(stopped < 4.0, "it took {stopped} m to stop");
     // The same pedal, held, is reverse.
     run(&mut game, STOP, 2.5);
-    assert!((-5.5..-3.5).contains(&game.rover.speed()), "backwards at {} m/s", game.rover.speed());
+    assert!((-2.5..-2.0).contains(&game.rover.speed()), "backwards at {} m/s", game.rover.speed());
     run(&mut game, IDLE, 5.0);
     assert!(game.rover.vel.length() < 0.05, "still rolling at {}", game.rover.vel.length());
+}
+
+#[test]
+fn runabout_cruises_up_a_ten_percent_grade() {
+    let mut game = bench(Surface::Asphalt, 0.0, -0.1);
+    run(&mut game, GO, 10.0);
+    let pace = game.rover.speed() * 3.6;
+    assert!((14.0..16.0).contains(&pace), "climbing at {pace} km/h");
+}
+
+#[test]
+fn the_runabout_crosses_a_sill_off_centre_in_a_ninety_cm_door() {
+    use tango_core::world::{Look, Obstacle};
+
+    let mut world = World::bench(Surface::Deck, 0., 0.);
+    let floor = world.height(1000., 999.);
+    for (x, width, height) in [(-0.55, 0.1, 1.), (0.55, 0.1, 1.), (0., 0.45, 0.018)] {
+        world.add_obstacle(Obstacle {
+            look: Look::FieldBench, centre: Vec3::new(1000. + x, floor + height * 0.5, 999.),
+            half: Vec3::new(width, height * 0.5, 0.08), yaw: 0., tint: 0,
+        });
+    }
+    let mut game = Game::in_world(Arc::new(world), Vec2::new(1000.12, 1000.), 0.);
+    run(&mut game, Controls { throttle: 0.35, ..IDLE }, 2.);
+    assert!(game.rover.pos.z < 998.4 && !game.rover.tipped());
+    assert!((game.rover.pos.x - 1000.12).abs() < 0.03);
+}
+
+#[test]
+fn the_runabout_can_turn_around_in_a_small_room() {
+    for steer in [-1., 1.] {
+        let mut game = bench(Surface::Deck, 0., 0.);
+        let from = game.rover.pos;
+        let nose = game.rover.forward();
+        let turn = Controls { throttle: 0.25, steer, ..IDLE };
+        for _ in 0..240 {
+            game.tick(&turn, 1. / 60.);
+            assert!(game.rover.pos.distance(from) < 1.4, "swung wide at {}", game.rover.pos);
+            if nose.dot(game.rover.forward()) < -0.99 {
+                break;
+            }
+        }
+        assert!(nose.dot(game.rover.forward()) < -0.99);
+    }
 }
 
 #[test]
@@ -195,11 +239,11 @@ fn steering_off_the_edge_of_a_span_is_the_same_on_either_side() {
 #[test]
 fn it_turns_in_at_once_and_does_not_run_wide() {
     for (surface, speed, soon, widest) in [
-        (Surface::Asphalt, 6.0, 14.0, 8.0),
+        (Surface::Asphalt, 5.0, 14.0, 8.0),
         (Surface::Gravel, 3.0, 14.0, 6.0),
         (Surface::Dirt, 3.0, 12.0, 7.0),
-        (Surface::Dirt, 8.5, 8.5, 22.0),
-        (Surface::Grass, 8.5, 7.5, 26.0),
+        (Surface::Dirt, 4.5, 8.5, 10.0),
+        (Surface::Grass, 4.5, 7.5, 12.0),
     ] {
         let mut game = bench(surface, 0.0, 0.0);
         up_to(&mut game, speed);
@@ -219,7 +263,7 @@ fn it_goes_where_it_is_pointed_again_as_soon_as_the_wheel_is_let_go() {
     // Snow is another matter: there it takes a hand on the wheel.
     for surface in [Surface::Asphalt, Surface::Gravel, Surface::Dirt] {
         let mut game = bench(surface, 0.0, 0.0);
-        up_to(&mut game, 5.5);
+        up_to(&mut game, 4.5);
         run(&mut game, Controls { steer: 1.0, throttle: 0.7, ..IDLE }, 1.0);
         run(&mut game, Controls { throttle: 0.5, ..IDLE }, 0.6);
         let heading = game.rover.forward();
@@ -233,6 +277,7 @@ fn it_goes_where_it_is_pointed_again_as_soon_as_the_wheel_is_let_go() {
 fn the_lever_brings_the_tail_round_and_the_pedal_gathers_it_up() {
     for surface in [Surface::Asphalt, Surface::Gravel, Surface::Dirt] {
         let mut game = bench(surface, 0.0, 0.0);
+        game.outfit(&[tango_core::cargo::ItemKind::RallyMotor]);
         up_to(&mut game, 8.0);
         let mut out = 0.0f32;
         for _ in 0..30 {
@@ -249,6 +294,7 @@ fn the_lever_brings_the_tail_round_and_the_pedal_gathers_it_up() {
     }
     // Pulled with the wheel straight, it is only a brake.
     let mut game = bench(Surface::Asphalt, 0.08, 0.0);
+    game.outfit(&[tango_core::cargo::ItemKind::RallyMotor]);
     up_to(&mut game, 8.0);
     let (from, nose) = (game.rover.pos, game.rover.forward());
     run(&mut game, LEVER, 3.0);
@@ -261,6 +307,7 @@ fn opposite_lock_catches_a_fast_slide_without_scrubbing_off_the_run() {
     for surface in [Surface::Gravel, Surface::Dirt] {
         for side in [-1.0, 1.0] {
             let mut game = bench(surface, 0.0, 0.0);
+            game.outfit(&[tango_core::cargo::ItemKind::RallyMotor]);
             up_to(&mut game, 9.0);
             run(&mut game, Controls { steer: side, ..LEVER }, 1.0 / 3.0);
             assert!(slide(&game) > 18.0);
@@ -287,9 +334,9 @@ fn soft_ground_is_slower_and_a_steep_bank_of_it_is_too_much() {
     };
     let (road, mud, snow) = (far(Surface::Asphalt, 0.0), far(Surface::Mud, 0.0), far(Surface::Snow, 0.0));
     assert!(mud.0 < road.0 * 0.5 && snow.0 < road.0 * 0.5, "road {road:?}, mud {mud:?}, snow {snow:?}");
-    assert!(mud.0 > 6.0 && snow.0 > 6.0, "slower, but it gets there: mud {mud:?}, snow {snow:?}");
+    assert!(mud.0 > 3.0 && snow.0 > 3.0, "slower, but it gets there: mud {mud:?}, snow {snow:?}");
     assert!(road.1 < 0.5 && mud.1 > 2.0, "it is grip that runs out: road {road:?}, mud {mud:?}");
-    assert!(far(Surface::Asphalt, 0.4).0 > 12.0 && far(Surface::Dirt, 0.3).0 > 8.0);
+    assert!(far(Surface::Asphalt, 0.2).0 > 7.0 && far(Surface::Dirt, 0.15).0 > 5.0);
     let (mud, snow) = (far(Surface::Mud, 0.35), far(Surface::Snow, 0.35));
     assert!(mud.0 < 2.0 && snow.0 < 2.0, "up a bank: mud {mud:?}, snow {snow:?}");
 }
