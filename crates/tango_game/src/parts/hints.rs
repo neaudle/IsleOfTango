@@ -54,6 +54,9 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
     let game = &play.game;
     let key = |act| play.menu.binds.first(act, play.by_pad, play.menu.family);
     let hint = |key: String, does: &str| Hint { key, does: does.into() };
+    if matches!(game.arm.chompy.task, tango_core::chompy::Task::Swing(_)) {
+        return vec![hint(key(Act::Chompy), "aim up or down - release on green")];
+    }
     let chompy = || {
         chomp::would(play).into_iter().map(|(hold, does)| Hint { key: if hold { format!("HOLD {}", key(Act::Chompy)) } else { key(Act::Chompy) }, does }).collect::<Vec<_>>()
     };

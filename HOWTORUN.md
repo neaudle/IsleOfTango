@@ -155,7 +155,11 @@ Try a quick tug on the handbrake as you turn on gravel. Let go of the brake, giv
 power and steer the way the tail is sliding. Ease off the steering as the nose comes back in line.
 
 With something in Chompy's mouth, hold the button and turn the view to aim. Tilt up for a lob
-or down for a low throw. Watch the arm and let go as it swings out. Driving as you throw changes where it lands.
+or down for a low throw. With Hints on, amber dots show the expected flight and the outer ring
+shrinks as Chompy winds up. When the rings meet and the dots turn green, let go. Hold on
+for another swing if you miss the moment. Try driving as you throw for a longer pass.
+The ring estimates first contact with ground, water or scenery. Loose cargo and moving
+targets can get in the way, and a ball can bounce a long way past the ring.
 To put it on the rack, tilt the view right down onto the rover and click. Boards and boxes stack, and a
 pile stays put until you drive like you want it off.
 

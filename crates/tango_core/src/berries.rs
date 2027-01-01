@@ -751,7 +751,9 @@ impl Game {
         let mut spare = None;
         for b in &self.berries.baskets {
             if self.on_rover(b.item) {
-                return (inside(&self.items[b.item]) < HEAPED - 0.01).then_some(b.item);
+                // As for residents, a little space under the brim keeps a
+                // parked rover on a bank from endlessly topping up spills.
+                return (inside(&self.items[b.item]) <= HEAPED * 0.96).then_some(b.item);
             }
             if self.items[b.item].pos == STOWED && !self.berries.trips.iter().any(|t| t.basket == b.item) {
                 spare = Some(b.item);

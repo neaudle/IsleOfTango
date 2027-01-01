@@ -25,6 +25,8 @@ const WARY: f32 = 1.5;
 const PATIENCE: f32 = 1.6;
 /// One rock of a load being swung, there and back, s.
 pub const ROCK: f32 = 1.15;
+pub const OUTWARD: f32 = 0.45;
+pub const RETURN: f32 = 0.78;
 /// How long it takes over putting a part on, s.
 const FITS: f32 = 0.62;
 /// How long he may be about getting a whole frame over the bed, s.
@@ -687,7 +689,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             // of the rack. The joints alone impart the launch velocity.
             let tucked = (clear / 0.34).min(0.6).asin();
             let loft = arm.chompy.loft;
-            let (elev, len) = if (0.45..0.78).contains(&t) {
+            let (elev, len) = if (OUTWARD..RETURN).contains(&t) {
                 ((0.85 + loft).max(0.2), 0.95)
             } else {
                 (tucked + loft.max(0.0), 0.34)

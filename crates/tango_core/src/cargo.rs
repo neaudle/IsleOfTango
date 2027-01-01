@@ -17,6 +17,8 @@ use glam::{Quat, Vec3};
 
 mod grip;
 mod round;
+mod throw;
+pub use throw::Throw;
 
 use grip::{Grip, Meeting, Other};
 

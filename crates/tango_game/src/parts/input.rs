@@ -421,7 +421,7 @@ pub(crate) mod tests {
         frames(app, (seconds * 60.0).ceil() as usize + 1);
     }
 
-    fn frames(app: &mut App, n: usize) {
+    pub(crate) fn frames(app: &mut App, n: usize) {
         for _ in 0..n {
             app.update();
             app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
@@ -1024,7 +1024,7 @@ pub(crate) mod tests {
         assert!(!play(&app).chart.open && play(&app).menu.binds.first(Act::Chart, false, play(&app).menu.family) == "W");
     }
 
-    fn follow_rover(app: &mut App) {
+    pub(crate) fn follow_rover(app: &mut App) {
         // Give the hands the same view as the chase camera, without a window.
         app.add_systems(PostUpdate, |mut state: ResMut<Play>| {
             let state = &mut *state;
@@ -1068,7 +1068,10 @@ pub(crate) mod tests {
         let mut state = Play::fresh();
         let g = &mut state.game;
         let t = &g.berries.thickets[0];
-        let bush = g.world.obstacles[t.bushes[0]].centre.xz();
+        // Approach the near edge. Starting behind an arbitrary bush can
+        // put the claw in reach of another one before we even drive.
+        let bush = t.bushes.iter().map(|&i| g.world.obstacles[i].centre.xz())
+            .max_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
         let from = bush + Vec2::new(0.38, 2.8);
         g.place_rover(from, 0.0);
         let ripe = g.berries.ripe[0];
@@ -1079,6 +1082,8 @@ pub(crate) mod tests {
         assert!(hints.iter().any(|h| h.does.contains("nose up")), "{hints:?}");
         hold(&mut app, "W", 1.9);
         hold(&mut app, "SPACE", 0.7);
+        // Look up into the leaves, clear of the bed on the slope.
+        hold(&mut app, "LOOK0x-180", 0.3);
         let hints = crate::hints::wanted(play(&app), false);
         let g = &play(&app).game;
         assert!(hints.iter().any(|h| h.does.contains("pick salmonberries")), "{hints:?} {bush} {}", g.rover.pos);
@@ -1102,7 +1107,8 @@ pub(crate) mod tests {
         pad_with(&mut app, |raw| raw.set(Btn::X, true), 900);
         let g = &play(&app).game;
         assert!(inside(&g.items[basket]) > 3.5, "{} kg {:?}", inside(&g.items[basket]), g.arm.chompy.task);
-        assert!(crate::hints::wanted(play(&app), false).iter().any(|h| h.does.contains("door")));
+        let hints = crate::hints::wanted(play(&app), false);
+        assert!(hints.iter().any(|h| h.does.contains("door")), "{hints:?} {:?}", g.arm.chompy.task);
         hold(&mut app, "S", 0.7);
         assert!(play(&app).game.on_rover(basket));
     }

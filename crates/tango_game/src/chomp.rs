@@ -999,17 +999,34 @@ mod tests {
                 play.chase.adjust(true, motion, 0.0);
             }
             // Release on the same outward stroke in every case.
-            for _ in 0..38 {
+            let mut preview = None;
+            for frame in 0..38 {
                 step(&mut play, false, true);
+                if frame == 15 {
+                    let forecast = play.game.throw_guide().unwrap();
+                    assert!(forecast.wait > 0.3);
+                    preview = forecast.contact;
+                }
             }
+            let guide = play.game.throw_guide().unwrap();
+            assert_eq!(guide.wait, 0.);
+            let impact = guide.contact.unwrap().0;
+            let expected = preview.unwrap().0;
             let from = play.game.rover.pos;
             step(&mut play, false, false);
             assert!(play.game.arm.held.is_none());
+            assert!(play.game.throw_guide().is_none());
             let mut peak = 0.0f32;
-            for _ in 0..60 {
+            let mut landed = None;
+            for _ in 0..95 {
                 step(&mut play, false, false);
-                peak = peak.max(play.game.items[ball].pos.y - from.y);
+                let it = &play.game.items[ball];
+                if it.pos.y <= play.game.world.height(it.pos.x, it.pos.z) + it.half.y { landed.get_or_insert(it.pos); }
+                peak = peak.max(it.pos.y - from.y);
             }
+            let actual = landed.unwrap().xz();
+            assert!(impact.xz().distance(actual) < 0.1);
+            assert!(expected.xz().distance(actual) < 0.55);
             (peak, from.z - play.game.items[ball].pos.z)
         };
         for camera in [crate::CamMode::Chase, crate::CamMode::Mount] {
