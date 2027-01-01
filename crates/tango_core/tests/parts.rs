@@ -349,7 +349,7 @@ fn the_tyres_by_the_road_are_what_the_slope_above_it_wants() {
 #[test]
 fn every_find_can_be_had_where_it_lies_and_no_pennant_stands_in_a_road() {
     let mut game = new_game();
-    for tag in ["hard-hat", "bush-wheel-a", "bush-wheel-d", "frame-wheel-a", "rally-motor", "wind-up-motor", "sombrero", "captains-cap", "jet-a", "jet-b", "ladder-frame"] {
+    for tag in ["hard-hat", "bush-wheel-a", "bush-wheel-d", "frame-wheel-a", "swivel-a", "swivel-b", "rally-motor", "wind-up-motor", "sombrero", "captains-cap", "jet-a", "jet-b", "ladder-frame"] {
         let i = tagged(&game.items, tag).unwrap();
         let at = game.items[i].pos.xz();
         let lay = (game.items[i].pos, game.items[i].rot);

@@ -292,13 +292,37 @@ impl Rover {
         let (asked, stopping) = if coasting { (0.0, false) } else { self.asked(self.throttle, speed) };
         self.braking = speed.abs() > 0.2 && (stopping || input.handbrake);
         let parked = !rolls && speed.abs() < PARKS && (input.handbrake || (coasting && input.throttle == 0.0));
+        // With steering at both ends the inside wheels trace a much
+        // smaller circle. Parallel wheels scrub hard enough to stall at
+        // walking pace. Aim all steering hubs about one turn centre.
+        let slow = ((4.5 - speed.abs()) / 2.5).clamp(0.0, 1.0);
+        let assist = slow * slow * (3.0 - 2.0 * slow);
+        let front = spec.wheels[0].attach.z;
+        let swivel = spec.wheels.iter().rev().find(|w| w.swivel);
+        let geometry = swivel.filter(|_| assist > 0.0).map(|last| {
+            // A fixed axle further aft becomes the pivot instead. The
+            // very same pair then follows the nose on a longer frame.
+            let back = spec.wheels.iter().rev().find(|w| w.tyre.is_some() && w.attach.z > last.attach.z);
+            let arm = back.map_or((last.attach.z - front) * 0.5, |w| w.attach.z - front);
+            let slope = self.steer.tan();
+            // Leave enough radius for the inside knuckle at full lock.
+            let radius = arm + 0.7 * last.attach.x.abs() * slope.abs();
+            (front + arm, slope, radius)
+        });
         for (w, ws) in self.wheels.iter_mut().zip(&spec.wheels) {
-            w.steer = if ws.steers { self.steer } else { 0.0 };
+            let straight = if ws.steers { self.steer } else { 0.0 };
+            w.steer = match geometry {
+                Some((pivot, slope, radius)) if ws.steers || ws.swivel => {
+                    let angle = ((pivot - ws.attach.z) * slope).atan2(radius - ws.attach.x * slope);
+                    straight + assist * (angle - straight)
+                }
+                _ => straight,
+            };
             w.tucked = (w.tucked - LETS_DOWN * dt).max(0.0);
         }
         let feet: Vec<Option<Footing>> = (0..spec.wheels.len()).map(|i| self.footing(i, world, near, wet)).collect();
         let shod = spec.tyres().count().max(1) as f32;
-        // The wheels that steer divide what falls to them, and so do those that do not. Where
+        // The front wheels divide their share, and so do the trailing wheels. Where
         // one is missing its shaft is held, and the other has the lot.
         let pairs = |steers: bool| (spec.wheels.iter().filter(|w| w.steers == steers && w.tyre.is_some()).count() as f32 * 0.5).max(0.5);
         let (leading, trailing) = (pairs(true), pairs(false));

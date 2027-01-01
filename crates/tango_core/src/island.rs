@@ -117,6 +117,8 @@ const FINDS: &[Find] = &[
     Find { kind: ItemKind::LadderFrame, tag: "ladder-frame", at: mantel::FRAME_AT, yaw: 0.5, pennant: true },
     Find { kind: ItemKind::RoadWheel, tag: "frame-wheel-a", at: Vec2::new(mantel::FRAME_AT.x + 0.95, mantel::FRAME_AT.y + 0.25), yaw: 0.2, pennant: false },
     Find { kind: ItemKind::RoadWheel, tag: "frame-wheel-b", at: Vec2::new(mantel::FRAME_AT.x + 0.9, mantel::FRAME_AT.y + 0.6), yaw: 1.1, pennant: false },
+    Find { kind: ItemKind::SwivelWheel, tag: "swivel-a", at: Vec2::new(mantel::FRAME_AT.x - 0.8, mantel::FRAME_AT.y + 0.4), yaw: 0.5, pennant: false },
+    Find { kind: ItemKind::SwivelWheel, tag: "swivel-b", at: Vec2::new(mantel::FRAME_AT.x - 0.8, mantel::FRAME_AT.y + 0.85), yaw: 1.1, pennant: false },
     // By the run up to the heap, for whoever wonders how to get further off it.
     Find { kind: ItemKind::Clockwork, tag: "wind-up-motor", at: Vec2::new(2690.0, 2506.0), yaw: 0.5, pennant: true },
     Find { kind: ItemKind::Sombrero, tag: "sombrero", at: Vec2::new(2998.0, 911.0), yaw: 0.0, pennant: true },

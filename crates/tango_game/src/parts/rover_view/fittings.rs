@@ -50,7 +50,8 @@ pub(super) fn wheel(kind: ItemKind, r: f32, half: f32, side: f32) -> Casting {
         c.prism(TREAD, shoulder.to_array(), turn * Quat::from_rotation_z(s * -0.85) * Quat::from_rotation_x(FRAC_PI_2), 13.0, &lug(half * 0.26, thick * 0.8));
     }
     // A rim dished inside it, and a cap over the hub.
-    let (rim, cap) = if bush { (RUST, AMBER) } else { (CREAM, TEAL) };
+    let swivel = kind == ItemKind::SwivelWheel;
+    let (rim, cap) = if swivel { (YELLOW, CRIMSON) } else if bush { (RUST, AMBER) } else { (CREAM, TEAL) };
     let out = |x: f32| [side * x, 0.0, 0.0];
     c.boss(rim, out(half - 5.0), Vec3::X, r * 0.60, 14.0);
     c.boss(DARK, out(half - 1.5), Vec3::X, r * 0.48, 9.0);
@@ -62,6 +63,17 @@ pub(super) fn wheel(kind: ItemKind, r: f32, half: f32, side: f32) -> Casting {
         c.boss(STEEL, nut.to_array(), Vec3::X, 4.0, 4.0);
     }
     c.boss(cap, out(half + 3.0), Vec3::X, r * 0.17, 16.0);
+    if swivel {
+        // Chipped yellow lip and a pair of red index marks opposite one
+        // another, so the steering hubs stand out even under the bed.
+        for k in 0..16 {
+            let turn = Quat::from_rotation_x(TAU * k as f32 / 16.0);
+            let at = turn * Vec3::new(side * (half + 1.5), r * 0.65, 0.0);
+            let colour = match k { 0 | 8 => CRIMSON, 3 | 13 => PRIMER, _ => YELLOW };
+            c.prism(colour, at.to_array(), turn, r * 0.26, &[[-3.0, -9.0], [3.0, -9.0], [3.0, 9.0], [-3.0, 9.0]]);
+        }
+        c.boss(BRASS, out(half + 11.0), Vec3::X, 10.0, 5.0);
+    }
     c.boss(IRON, out(-half + 4.0), Vec3::X, r * 0.5, 14.0);
     c
 }
@@ -461,7 +473,7 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
     let half = half * 1000.0;
     match kind {
         // On its back, with its face up.
-        ItemKind::RoadWheel | ItemKind::BushWheel => c.set(wheel(kind, half.x, half.y, 1.0), Quat::from_rotation_z(FRAC_PI_2), Vec3::ZERO),
+        ItemKind::RoadWheel | ItemKind::BushWheel | ItemKind::SwivelWheel => c.set(wheel(kind, half.x, half.y, 1.0), Quat::from_rotation_z(FRAC_PI_2), Vec3::ZERO),
         ItemKind::Flatbed => c = flatbed(true),
         ItemKind::StockMotor | ItemKind::RallyMotor => c = motor(kind),
         ItemKind::Clockwork => {

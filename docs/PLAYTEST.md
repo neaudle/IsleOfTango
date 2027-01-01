@@ -171,7 +171,7 @@ commands below are shown in individual code spans.
   Compare two builds from the same `at`, camera, hour and distance. Leaves, the rover and things passing close by
   are always bright, so look at the ground.
 - `at X Z [HEADING]` puts the rover there. `bring TAG` lays a tagged item by its nose and
-  `fit TAG` puts a part straight on, wherever it is: `bush-wheel-a` to `-d`, `rally-motor`,
+  `fit TAG` puts a part straight on, wherever it is: `bush-wheel-a` to `-d`, `swivel-a`, `swivel-b`, `rally-motor`,
   `hard-hat`, `sombrero`, `sou-wester`, `road-wheel-a` to `-d`,
   `stock-motor`, `flatbed`, `duck`, `captains-cap`. `unfit TAG` takes it off and lays it alongside. `outfit BushWheel RallyMotor`
   makes a new rover's parts over with those, a wheel like that on every hub, and lays the rest alongside. `outfit` alone is a new one.

@@ -187,7 +187,10 @@ fn it_is_kept() {
     let mut game = new_game();
     let frame = tagged(&game.items, "ladder-frame").unwrap();
     wait(&mut game, 0.5);
-    game.outfit(&[ItemKind::LadderFrame]);
+    game.fit(frame);
+    for tag in ["swivel-a", "swivel-b"] {
+        game.fit(tagged(&game.items, tag).unwrap());
+    }
     assert_eq!(in_slot(&game.items, Slot::Frame), Some(frame));
     run(&mut game, GO, 0.7);
     let mut again = crate::save::resume(&tango_core::game::save::snapshot(&game).unwrap()).unwrap();
@@ -195,6 +198,7 @@ fn it_is_kept() {
         run(game, GO, 0.5);
     }
     assert_eq!(again.rover.wheels.len(), 6);
+    assert!(again.rover.spec.wheels[4..].iter().all(|w| w.swivel));
     assert_eq!((again.rover.pos, again.rover.rot), (game.rover.pos, game.rover.rot));
 }
 
@@ -221,4 +225,52 @@ fn it_goes_on_and_comes_off_on_a_hillside() {
         wait(&mut game, 5.0);
         assert!(game.arm.held.is_some_and(|h| h.item == frame), "facing {head}: {:?}", game.arm.chompy);
     }
+}
+
+#[test]
+fn swivels_tighten_the_turn_at_a_walk_and_centre_at_speed() {
+    use ItemKind::*;
+    for parts in [&[][..], &[LadderFrame]] {
+        let circle = |steering: bool, throttle: f32| {
+            let mut game = bench(Surface::Asphalt, 0.0, parts);
+            if steering {
+                for _ in 0..2 {
+                    let i = game.items.len();
+                    game.items.push(Item::at(SwivelWheel, game.rover.pos, Quat::IDENTITY));
+                    game.fit(i);
+                }
+            }
+            run(&mut game, Controls { throttle, steer: 1.0, ..Default::default() }, 2.0);
+            let r = &game.rover;
+            assert!(r.up().y > 0.95 && r.speed().abs() > 0.4);
+            println!("{parts:?} {steering} speed {} yaw {} steer {}", r.speed(), r.ang.y, r.wheels.last().unwrap().steer);
+            r.vel.length() / r.ang.y.abs()
+        };
+        // The longer rover needs more pedal to overcome scrub on the fixed axles.
+        let pedal = if parts.is_empty() { 0.15 } else { 0.25 };
+        for throttle in [pedal, -pedal] {
+            let (fixed, swivel) = (circle(false, throttle), circle(true, throttle));
+            println!("turn radius {fixed} m, with swivels {swivel} m");
+            assert!(swivel < fixed * 0.85);
+        }
+    }
+    let mut game = bench(Surface::Asphalt, 0.0, &[SwivelWheel]);
+    run(&mut game, GO, 2.0);
+    run(&mut game, Controls { steer: 0.4, ..GO }, 0.2);
+    let r = &game.rover;
+    assert!(r.speed() > 5.0 && r.wheels[0].steer > 0.0 && r.wheels[2].steer == 0.0);
+}
+
+#[test]
+fn a_fixed_axle_behind_the_swivels_turns_them_into_followers() {
+    let mut game = bench(Surface::Asphalt, 0.0, &[ItemKind::SwivelWheel, ItemKind::LadderFrame]);
+    for hub in [4, 5] {
+        let i = game.items.len();
+        game.items.push(Item::at(ItemKind::RoadWheel, game.rover.pos, Quat::IDENTITY));
+        game.fit_at(i, Slot::Wheel(hub));
+    }
+    run(&mut game, Controls { throttle: 0.25, steer: -1.0, ..Default::default() }, 0.6);
+    let w = &game.rover.wheels;
+    assert!(w[0].steer < w[2].steer && w[2].steer < 0.0 && w[4].steer == 0.0);
+    assert!(game.rover.speed() > 0.4);
 }

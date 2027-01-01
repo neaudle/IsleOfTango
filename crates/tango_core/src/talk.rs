@@ -67,12 +67,12 @@ const LEADS: [Lead; 6] = [
     Lead {
         tag: "ladder-frame",
         says: &[
-            "You could carry twice that. There's a ladder frame by the tarn up on the Mantel, and two wheels with it.",
-            "Hooks on behind you, bed and all. The Mantel's the shelf above the village, where the falls come from.",
+            "You could carry twice that. There's a spare frame by the tarn on the Mantel, above the falls.",
+            "Hooks on behind you. Pick the yellow wheels for the new hubs and you can turn in my kitchen.",
         ],
         place: "The Mantel",
         what: "A ladder frame",
-        note: "By the tarn on the Mantel, above the village. A second bed and two more wheels.",
+        note: "By the tarn on the Mantel, above the village. Extra bed. Yellow wheels steer the tail.",
     },
     Lead {
         tag: "wind-up-motor",

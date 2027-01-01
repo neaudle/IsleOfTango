@@ -92,6 +92,8 @@ impl ItemKind {
     pub fn slots(self) -> &'static [Slot] {
         match self {
             ItemKind::RoadWheel | ItemKind::BushWheel => &HUBS,
+            // The nose already has a steering rack. Prefer the longest lever.
+            ItemKind::SwivelWheel => &[Slot::Wheel(4), Slot::Wheel(5), Slot::Wheel(2), Slot::Wheel(3)],
             ItemKind::Flatbed => &[Slot::Bed],
             ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => &[Slot::Motor],
             ItemKind::Float | ItemKind::PulseJet => &BOLTS,
@@ -110,7 +112,7 @@ impl ItemKind {
     }
 
     pub fn is_wheel(self) -> bool {
-        self.slots() == HUBS
+        matches!(self.slots().first(), Some(Slot::Wheel(_)))
     }
 
     /// Chompy can take it off the rover again. A hat he only ever loses.
@@ -136,7 +138,7 @@ pub(crate) fn made_over(kinds: impl IntoIterator<Item = ItemKind>) -> Vec<(Slot,
         if kind == ItemKind::LadderFrame {
             on.extend([(Slot::Frame, kind), (Slot::Wheel(4), ItemKind::RoadWheel), (Slot::Wheel(5), ItemKind::RoadWheel)]);
         } else if kind.is_wheel() {
-            on.iter_mut().filter(|(slot, _)| matches!(slot, Slot::Wheel(_))).for_each(|(_, was)| *was = kind);
+            on.iter_mut().filter(|(slot, _)| kind.slots().contains(slot)).for_each(|(_, was)| *was = kind);
         } else if let Some(&slot) = kind.slots().iter().find(|slot| !full.contains(*slot)) {
             full.push(slot);
             on.retain(|(was, _)| *was != slot);

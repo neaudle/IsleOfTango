@@ -68,7 +68,7 @@ impl Drive {
 impl Tyre {
     fn on(wheel: ItemKind) -> Self {
         match wheel {
-            ItemKind::RoadWheel => Self::ROAD,
+            ItemKind::RoadWheel | ItemKind::SwivelWheel => Self::ROAD,
             ItemKind::BushWheel => Self { radius: 0.165, half: 0.079, grip: 0.9, loose: 1.45 },
             _ => unreachable!("not a wheel"),
         }
@@ -97,9 +97,11 @@ impl RoverSpec {
         let hub = |i: u8| {
             let axle = i / 2;
             let z = if axle == 0 { -HUBS } else { HUBS + LINK * (axle - 1) as f32 };
-            let tyre = at(Slot::Wheel(i)).map(Tyre::on);
+            let wheel = at(Slot::Wheel(i));
+            let swivel = wheel == Some(ItemKind::SwivelWheel);
+            let tyre = wheel.map(Tyre::on);
             let out = TRACK + tyre.map_or(HUB, |t| t.half);
-            WheelSpec { attach: Vec3::new(if i % 2 == 0 { -out } else { out }, 0.0, z), steers: axle == 0, tyre }
+            WheelSpec { attach: Vec3::new(if i % 2 == 0 { -out } else { out }, 0.0, z), steers: axle == 0, swivel, tyre }
         };
 
         let mut spec = Self {

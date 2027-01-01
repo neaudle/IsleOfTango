@@ -163,8 +163,9 @@ get the piece in the middle of the view, with nothing in his mouth, and click.
 Where it goes matters: one float leaves the rover leaning, and one pulsejet on a side sends it round in circles. The trailer
 needs the tail to itself.
 
-On the Mantel, the green shelf above Saltgrass, a pennant near the bench marks a second frame, with a bed of its own. Two wheels for it lie beside it.
+On the Mantel, the green shelf above Saltgrass, a pennant near the bench marks a second frame, with a bed of its own. Beside it are two road wheels and two yellow swivel wheels.
 Chompy links it on behind, if there is room there and no trailer in the way. It holds more, and with a wheel on each of its hubs has six to grip with, but wants wide bends.
+Fit the yellow pair on the very back for tight corners, even on the short rover. At a walk they swing the tail out, so leave clearance on the outside. They straighten as you pick up speed. On the middle axle with road wheels behind, they turn with the nose instead.
 To take it off, look down at the back of the bed and click.
 
 The pulsejets are a long way west, where the Hook Road gives out, two of them. Hold Shift (left stick click)

@@ -35,7 +35,11 @@ pub const STEP: f32 = 1.0 / 240.0;
 pub struct WheelSpec {
     /// Top of the suspension strut, relative to the chassis origin.
     pub attach: Vec3,
+    /// On the front rack, with the front share of drive and braking.
     pub steers: bool,
+    /// A rear wheel with its own steering knuckle.
+    #[serde(default)]
+    pub swivel: bool,
     /// What it runs on. With no wheel on it there is only the hub.
     pub tyre: Option<Tyre>,
 }

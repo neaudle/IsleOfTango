@@ -181,6 +181,7 @@ pub fn would(play: &Play) -> Vec<(bool, String)> {
             _ if game.swing_ahead(eye, forward).is_some() => vec![(false, "push the swing".into())],
             _ if lever(play).is_some() => vec![(true, "wind the Fling, then let go".into())],
             Some((i, _)) if game.items[i].fitted.is_some() => vec![(false, format!("take off {}", the(i)))],
+            Some((i, None)) if game.items[i].kind == ItemKind::SwivelWheel => vec![(false, "pick up a swivel wheel for tighter turns".into())],
             Some((i, None | Some(Balk::Heavy))) => vec![(false, format!("pick up {}", the(i)))],
             _ => Vec::new(),
         };
@@ -555,6 +556,38 @@ mod tests {
         let mut game = game_at(Vec2::new(2951.0, 2268.0), 0.0);
         game.people.clear();
         Play::new(game, true)
+    }
+
+    #[test]
+    fn pick_up_the_yellow_pair_by_the_tarn_and_turn_on_six_wheels() {
+        let mut play = Play::new(game_at(Vec2::new(2758.2, 2062.35), 0.0), true);
+        let frame = tagged(&play.game.items, "ladder-frame").unwrap();
+        play.game.fit(frame);
+        wait(&mut play.game, 0.7, 0.0);
+        let tap = |play: &mut Play, target: Option<Vec3>| {
+            let r = &play.game.rover;
+            let eye = r.pos + Vec3::Y - r.forward() * 2.4;
+            let ahead = r.forward() - Vec3::Y * 0.19;
+            play.view = (eye, target.map_or(ahead, |p| p - eye).normalize());
+            look(play);
+            println!("{:?}", would(play));
+            hands(play, true, true, 1.0 / 60.0);
+            hands(play, false, false, 1.0 / 60.0);
+            wait(&mut play.game, 2.5, 0.0);
+        };
+        for (tag, hub) in [("swivel-b", 4), ("swivel-a", 5)] {
+            let i = tagged(&play.game.items, tag).unwrap();
+            let at = play.game.items[i].pos;
+            tap(&mut play, Some(at));
+            assert_eq!(play.game.arm.held.map(|h| h.item), Some(i), "{tag} {:?}", play.game.arm.chompy);
+            tap(&mut play, None);
+            assert_eq!(play.game.items[i].fitted, Some(Slot::Wheel(hub)));
+        }
+        for _ in 0..35 {
+            play.game.tick(&Controls { steer: 1.0, throttle: 0.2, ..default() }, 1.0 / 60.0);
+        }
+        let wheels = &play.game.rover.wheels;
+        assert!(wheels[0].steer > 0.3 && wheels[2].steer == 0.0 && wheels[4].steer < -0.2 && wheels[5].steer < -0.2);
     }
 
     /// Fitting a part anywhere must not get in the way of packing one for later.
