@@ -5,21 +5,15 @@
 //! The ground houses stand on (`world/plots.rs`) and the houses on it
 //! (`homes.rs`), on more islands than the one everybody plays.
 
-use std::sync::OnceLock;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::people::heading_to;
 use tango_core::rover::Controls;
 use tango_core::world::plots::{Plot, CLIMB, LANDING, STEPS};
-use tango_core::world::{Surface, World};
-
-fn islands() -> &'static [World] {
-    static ALL: OnceLock<Vec<World>> = OnceLock::new();
-    ALL.get_or_init(|| [42, 7, 1234].map(World::new).into())
-}
+use tango_core::world::Surface;
 
 #[test]
 fn a_plot_name_identifies_one_house_across_both_islands() {
-    for world in islands() {
+    for world in crate::islands() {
         let mut names = std::collections::BTreeSet::new();
         for plot in world.plots.all.iter().filter(|p| !p.name.is_empty()) {
             assert!(names.insert(plot.name), "two homes called {}", plot.name);
@@ -29,7 +23,7 @@ fn a_plot_name_identifies_one_house_across_both_islands() {
 
 #[test]
 fn every_front_door_can_be_walked_up_to() {
-    for world in islands() {
+    for world in crate::islands() {
         assert!(world.plots.all.len() > 20, "only {} houses", world.plots.all.len());
         for plot in &world.plots.all {
             let at = |x: f32, z: f32| plot.out(Vec2::new(x, plot.half.y + z));
@@ -56,7 +50,7 @@ fn every_front_door_can_be_walked_up_to() {
 
 #[test]
 fn a_path_is_worn_from_every_door_to_the_road() {
-    for world in islands() {
+    for world in crate::islands() {
         let near_road = |p: Vec2| world.roads.iter().any(|r| r.pts.iter().any(|q| q.xz().distance(p) < r.half_width + 6.0));
         for plot in &world.plots.all {
             let gate = plot.gate();
@@ -81,7 +75,7 @@ fn a_path_is_worn_from_every_door_to_the_road() {
 #[test]
 fn a_porch_is_open_at_its_steps_and_railed_everywhere_else() {
     let mut railed = 0;
-    for world in islands() {
+    for world in crate::islands() {
         for plot in world.plots.all.iter().filter(|p| p.railed()) {
             railed += 1;
             let at = |x: f32, z: f32| plot.out(Vec2::new(x, plot.half.y + z));
@@ -110,7 +104,7 @@ fn a_porch_is_open_at_its_steps_and_railed_everywhere_else() {
 /// Up a low flight and in front of the door, on its wheels.
 #[test]
 fn a_rover_can_be_driven_up_to_a_low_front_door() {
-    let world = &islands()[0];
+    let world = crate::shared_island();
     // Off a street, that is. A house on the steps between is for feet.
     let level = |p: &Plot| [-1.0, 1.0].iter().all(|side| {
         let at = p.out(Vec2::new(side * 1.5, p.half.y + LANDING + p.run + 2.0));
@@ -132,7 +126,7 @@ fn a_rover_can_be_driven_up_to_a_low_front_door() {
 
 #[test]
 fn a_rover_does_not_go_in_under_a_porch_from_the_side() {
-    let world = &islands()[0];
+    let world = crate::shared_island();
     let tall = world.plots.all.iter().max_by(|a, b| a.rise().total_cmp(&b.rise())).expect("a porch");
     for side in [-1.0, 1.0] {
         let mut game = crate::new_game();

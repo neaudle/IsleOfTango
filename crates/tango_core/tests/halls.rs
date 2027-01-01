@@ -4,7 +4,6 @@
 
 //! Buildings to drive into (`world/halls.rs`), and the depot, which is one.
 
-use std::sync::OnceLock;
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
@@ -12,14 +11,9 @@ use tango_core::island::MARO;
 use tango_core::people::{self, Act, Doing, Spot};
 use tango_core::rover::Controls;
 use tango_core::world::halls::{DOOR, SILL};
-use tango_core::world::{Look, World};
+use tango_core::world::Look;
 
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, jets: false };
-
-fn islands() -> &'static [World] {
-    static ALL: OnceLock<Vec<World>> = OnceLock::new();
-    ALL.get_or_init(|| [42, 7, 1234].map(World::new).into())
-}
 
 fn run(game: &mut Game, input: Controls, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {
@@ -48,7 +42,7 @@ fn only_workshops_have_open_interiors() {
 
 #[test]
 fn the_floor_is_level_and_flush_with_the_yard() {
-    for world in islands() {
+    for world in crate::islands() {
         for hall in &world.plots.halls {
             let height = |x: f32, z: f32| {
                 let p = hall.out(Vec2::new(x, z));

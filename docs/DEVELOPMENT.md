@@ -121,7 +121,8 @@ is what an hour will bring, drawn by `parts/almanac.rs`. `Game::call` is what wa
 The files in `tango_core/tests/` are one program that runs them side by side.
 The [test build script](../crates/test_modules/build.rs) picks up new `*.rs` files automatically.
 Core and game tests use [test_island](../crates/test_island.rs)
-to generate terrain once per test binary. Use `new_game()` for the normal start or
+to generate the starting terrain once per test binary. In core tests,
+`crate::islands()` gives isolated worlds across three seeds, generated on demand. Use `new_game()` for the normal start or
 `game_at(position, heading)` to start elsewhere. Both give each game its own tide,
 tracks and construction. For terrain alone, `new_world()` gives an isolated world.
 

@@ -481,10 +481,10 @@ struct RoadHit {
     road: usize,
 }
 
-/// Copying one is cheap: the copies share the shape of the land and
-/// everything that moves on it.
-#[derive(Clone)]
-pub struct World {
+/// The landscape shared by games on the same island. Editing a layout
+/// detaches it from the other games, including its spatial indexes.
+#[derive(Clone, Default)]
+pub struct Landscape {
     pub seed: u32,
     base: Arc<Vec<f32>>,
     slope: Arc<Vec<f32>>,
@@ -495,10 +495,6 @@ pub struct World {
     /// Where water gathers and the wind is kept off (see `habitat`).
     cover: Arc<cover::Cover>,
     pub roads: Vec<Road>,
-    /// How they join, once anybody has asked the way.
-    net: OnceLock<Arc<Net>>,
-    /// The benches worth being taken to, once anybody has thought of it.
-    views: OnceLock<Arc<Vec<crate::outings::View>>>,
     road_hash: Arc<Lines>,
     pub places: Vec<Place>,
     pub obstacles: Vec<Obstacle>,
@@ -513,6 +509,18 @@ pub struct World {
     /// Earth tipped on top of all that.
     pub heaps: Vec<heap::Heap>,
     pub river: Arc<river::River>,
+    /// The ground dug out for the houses, their steps and their paths.
+    pub plots: Arc<plots::Plots>,
+}
+
+/// Clones see the same live changes. Use apart() for an independent game.
+#[derive(Clone)]
+pub struct World {
+    land: Arc<Landscape>,
+    /// How they join, once anybody has asked the way.
+    net: OnceLock<Arc<Net>>,
+    /// The benches worth being taken to, once anybody has thought of it.
+    views: OnceLock<Arc<Vec<crate::outings::View>>>,
     /// How far the river is above its ordinary level (`river::spate`), m.
     risen: Arc<AtomicU32>,
     /// Which of a bridge's missing planks have been put back, a bit to each
@@ -526,8 +534,20 @@ pub struct World {
     tide: Arc<AtomicU32>,
     /// Where wheels and feet have pressed the ground.
     pub marks: Arc<Marks>,
-    /// The ground dug out for the houses, their steps and their paths.
-    pub plots: Arc<plots::Plots>,
+}
+
+impl std::ops::Deref for World {
+    type Target = Landscape;
+
+    fn deref(&self) -> &Landscape {
+        &self.land
+    }
+}
+
+impl std::ops::DerefMut for World {
+    fn deref_mut(&mut self) -> &mut Landscape {
+        Arc::make_mut(&mut self.land)
+    }
 }
 
 impl World {
@@ -550,44 +570,29 @@ impl World {
         }
         let river = river::River::new(&layout.river);
         river.settle(&mut base, &layout.lakes);
-        let mut world = World {
+        let mut world = Self::on(Arc::new(Landscape {
             seed,
-            slope: Arc::default(),
             base: Arc::new(base),
             crust: Arc::new(crust),
             drift: Arc::new(drift),
-            cover: Arc::default(),
-            roads: Vec::new(),
-            net: OnceLock::new(),
-            views: OnceLock::new(),
-            road_hash: Arc::default(),
             places: layout.places,
-            obstacles: Vec::new(),
-            obstacle_hash: vec![Vec::new(); HW * HD],
-            signs: Vec::new(),
             dry: layout.kept,
-            bench: None,
             lakes: layout.lakes,
             heaps: layout.heaps,
             river: Arc::new(river),
-            risen: Arc::default(),
-            tide: Arc::default(),
-            laid: Arc::default(),
-            afloat: Arc::default(),
-            made: Arc::default(),
-            marks: Arc::default(),
-            plots: Arc::default(),
-        };
+            obstacle_hash: vec![Vec::new(); HW * HD],
+            ..Default::default()
+        }));
         // Roads are laid one at a time so a later road meets an earlier one
         // at the height it was actually built.
         for plan in layout.roads {
             world.lay_road(plan);
         }
         // A hill that came up or down to meet a road may have taken the river's banks with it.
-        let river = world.river.clone();
-        river.settle(&mut Arc::make_mut(&mut world.base)[..], &world.lakes);
+        let land = &mut *world;
+        land.river.settle(Arc::make_mut(&mut land.base).as_mut_slice(), &land.lakes);
         // After the roads, which would have laid them back, and before anything asks how steep it is.
-        dyke::stand(&mut Arc::make_mut(&mut world.base)[..], &mut Arc::make_mut(&mut world.crust)[..], &layout.dykes, seed);
+        dyke::stand(&mut Arc::make_mut(&mut land.base)[..], &mut Arc::make_mut(&mut land.crust)[..], &layout.dykes, seed);
         let mut slope = vec![0.0f32; GW * GD];
         for iz in 1..GD - 1 {
             for ix in 1..GW - 1 {
@@ -625,49 +630,31 @@ impl World {
     /// A featureless plane of one surface, rising `grade_x` per metre east
     /// and `grade_z` per metre south, for trying one thing at a time.
     pub fn bench(surface: Surface, grade_x: f32, grade_z: f32) -> World {
-        World {
-            seed: 0,
-            base: Arc::default(),
-            slope: Arc::default(),
-            crust: Arc::default(),
-            drift: Arc::default(),
-            cover: Arc::default(),
-            roads: Vec::new(),
+        Self::on(Arc::new(Landscape {
+            bench: Some((surface, grade_x, grade_z)),
+            obstacle_hash: vec![Vec::new(); HW * HD],
+            ..Default::default()
+        }))
+    }
+
+    /// Start with fresh water, tracks and construction state. Routes and
+    /// viewpoints are derived lazily from this game's surroundings.
+    fn on(land: Arc<Landscape>) -> Self {
+        Self {
+            land,
             net: OnceLock::new(),
             views: OnceLock::new(),
-            road_hash: Arc::default(),
-            places: Vec::new(),
-            obstacles: Vec::new(),
-            obstacle_hash: vec![Vec::new(); HW * HD],
-            signs: Vec::new(),
-            dry: Vec::new(),
-            bench: Some((surface, grade_x, grade_z)),
-            lakes: Vec::new(),
-            heaps: Vec::new(),
-            river: Arc::default(),
             risen: Arc::default(),
             tide: Arc::default(),
             laid: Arc::default(),
             afloat: Arc::default(),
             made: Arc::default(),
             marks: Arc::default(),
-            plots: Arc::default(),
         }
     }
 
-    /// The same land as an island apart: nobody's marks on it, and a sea of its
-    /// own. Nothing that happens on one is seen from
-    /// the other, so any number of games can share the making of it.
     pub fn apart(&self) -> World {
-        World {
-            marks: Arc::default(),
-            tide: Arc::default(),
-            laid: Arc::default(),
-            afloat: Arc::default(),
-            made: Arc::default(),
-            risen: Arc::default(),
-            ..self.clone()
-        }
+        Self::on(self.land.clone())
     }
 
     fn base_at(&self, x: f32, z: f32) -> f32 {
@@ -790,7 +777,8 @@ impl World {
             h[start..].fill(deck);
         }
         let pts: Vec<Vec3> = flat.iter().zip(&h).map(|(p, h)| Vec3::new(p.x, *h, p.y)).collect();
-        landform::meet(&mut Arc::make_mut(&mut self.base)[..], &pts, &self.lakes);
+        let land = &mut **self;
+        landform::meet(&mut Arc::make_mut(&mut land.base)[..], &pts, &land.lakes);
         let road = self.roads.len() as u16;
         Arc::make_mut(&mut self.road_hash).lay(road, &pts, plan.half_width + BANK, LEGS);
         self.net = OnceLock::new();
@@ -807,16 +795,17 @@ impl World {
     }
 
     pub fn add_obstacle(&mut self, o: Obstacle) {
-        let id = self.obstacles.len() as u32;
+        let land = Arc::make_mut(&mut self.land);
+        let id = land.obstacles.len() as u32;
         let r = o.half.x.hypot(o.half.z) + 1.0;
         for cz in ((o.centre.z - r) / HASH_CELL) as usize..=((o.centre.z + r) / HASH_CELL) as usize {
             for cx in ((o.centre.x - r) / HASH_CELL) as usize..=((o.centre.x + r) / HASH_CELL) as usize {
                 if cx < HW && cz < HD {
-                    self.obstacle_hash[cz * HW + cx].push(id);
+                    land.obstacle_hash[cz * HW + cx].push(id);
                 }
             }
         }
-        self.obstacles.push(o);
+        land.obstacles.push(o);
     }
 
     /// What stands on the ground and might touch a point near `(x, z)`.

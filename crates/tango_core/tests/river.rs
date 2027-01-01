@@ -11,7 +11,6 @@ use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::island::{START, spill};
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
-use tango_core::world::World;
 use tango_core::world::river::{SPATE, SPILLS};
 
 const DRY: Sky = Sky::FAIR;
@@ -19,7 +18,7 @@ const WET: Sky = Sky { cover: 1.0, rain: 0.9, fog: 0.2, wet: 1.0, wind: Vec2::ne
 
 #[test]
 fn a_river_runs_downhill_between_banks_that_hold_it_even_in_spate() {
-    for world in [crate::test_island::new_world(), World::new(7)] {
+    for world in crate::islands().take(2) {
         world.set_risen(SPATE);
         let river = &world.river;
         assert!(river.streams().all(|s| river.reaches[s].windows(2).all(|w| w[1].at.y <= w[0].at.y)), "it runs uphill");

@@ -7,11 +7,11 @@
 use tango_core::glam::Vec2;
 use tango_core::rover::Controls;
 use tango_core::tide::RANGE;
-use tango_core::world::{Surface, World};
+use tango_core::world::Surface;
 
 #[test]
 fn a_lake_is_full_and_has_a_shore_all_round_whatever_the_tide_does() {
-    for world in [crate::test_island::new_world(), World::new(7)] {
+    for world in crate::islands().take(2) {
         world.set_tide(-RANGE);
         assert!(!world.lakes.is_empty());
         for lake in &world.lakes {
@@ -21,7 +21,8 @@ fn a_lake_is_full_and_has_a_shore_all_round_whatever_the_tide_does() {
                 let p = lake.centre + Vec2::from_angle(k as f32 * 0.035) * (lake.reach() - 0.5);
                 // Unless a stream is what runs out of it.
                 let out = world.river_at(p.x, p.y).is_some();
-                assert!(out || world.height(p.x, p.y) > lake.level + 0.2, "it runs out at {p}");
+                let bank = world.height(p.x, p.y) - lake.level;
+                assert!(out || bank > 0.2, "seed {} at {p}, bank {bank:.2} m above the water", world.seed);
             }
         }
     }

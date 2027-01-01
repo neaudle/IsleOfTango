@@ -3,14 +3,42 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Every check on the game core, as one program. They run side by side and
-//! share one generated island, so the whole lot takes about as long as the
-//! slowest of them. Run one file's worth with `cargo test tides::`.
+//! share one landscape per seed. Run one file's worth with `cargo test tides::`.
 
 #[path = "../../test_island.rs"]
 mod test_island;
 use test_island::{new_game, shared_island};
 
 test_modules::discover!();
+
+/// Generate only the seeds a check visits. Each copy has its own water,
+/// tracks and construction state, just like a fresh game.
+fn islands() -> impl Iterator<Item = tango_core::world::World> {
+    use std::sync::OnceLock;
+    use tango_core::world::World;
+    static SECOND: OnceLock<World> = OnceLock::new();
+    static THIRD: OnceLock<World> = OnceLock::new();
+    std::iter::once_with(test_island::new_world).chain(
+        [(7, &SECOND), (1234, &THIRD)].into_iter()
+            .map(|(seed, land)| land.get_or_init(|| World::new(seed)).apart())
+    )
+}
+
+#[test]
+fn a_second_game_shares_the_land_but_has_its_own_water_and_tracks() {
+    use tango_core::glam::Vec2;
+    let first = test_island::new_world();
+    let view = first.clone();
+    let at = Vec2::new(2585.0, 2275.0);
+    first.set_tide(-0.7);
+    first.marks.stroke(at, at + Vec2::Y, 0.12, 0.3, 1.0);
+    let second = first.apart();
+    assert!(std::ptr::eq(&*first, &*second));
+    assert_eq!(view.tide(), -0.7);
+    assert!(view.marks.at(at.x, at.y) > 0.0);
+    assert_eq!(second.tide(), 0.0);
+    assert_eq!(second.marks.at(at.x, at.y), 0.0);
+}
 
 /// The short way of asking what is underfoot is the same ground: on a road,
 /// a porch and the sands as on the open hill.

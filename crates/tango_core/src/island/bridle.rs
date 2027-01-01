@@ -20,7 +20,7 @@ pub(super) fn connect(layout: &mut Layout) {
     // The water fills the back of a fracture. Leave a dry apron at
     // its eastern end, under the rock wall.
     layout.clefts.push(Cleft {
-        line: vec![(2386.0, 925.0, 111.0), (2440.0, 909.0, 114.0)],
+        line: vec![(2352.0, 928.0, 112.0), (2386.0, 925.0, 111.0), (2440.0, 909.0, 114.0)],
         half: 26.0, side: 8.0,
     });
     layout.lakes.push(Lake {
@@ -29,7 +29,7 @@ pub(super) fn connect(layout: &mut Layout) {
 
     let crag = |line| Flow { line, side: 30.0, ragged: 12.0, heaps: 3.0, bare: 0.88 };
     layout.flows.extend([
-        crag(vec![(2312.0, 915.0, 20.0, 232.0), (2302.0, 865.0, 11.0, 206.0),
+        crag(vec![(2296.0, 915.0, 20.0, 232.0), (2302.0, 865.0, 11.0, 206.0),
             (2326.0, 807.0, 6.0, 122.0)]),
         crag(vec![(2300.0, 878.0, 6.0, 255.0), (2292.0, 858.0, 4.0, 225.0)]),
         crag(vec![(2480.0, 846.0, 14.0, 178.0), (2472.0, 810.0, 7.0, 169.0),
