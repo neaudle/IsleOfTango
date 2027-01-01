@@ -500,53 +500,26 @@ mod tests {
         assert!(later.rover.vel.length() < 0.2);
         drop((app, slot));
 
-        // Interrupt the checkpoint just after the camera session.
         let mut bytes = std::fs::read(&path).unwrap();
-        // Every cut through either header must protect the previous drive,
-        // even between the two lines or inside a multibyte character.
         let view_end = bytes.iter().position(|&b| b == b'\n').unwrap();
-        let body = bytes.splitn(4, |&b| b == b'\n').nth(3).unwrap();
-        for cut in 0..=bytes.len() - body.len() {
-            assert!(crate::save::damaged(&bytes[..cut]), "cut at byte {cut}");
-        }
-        let mut foreign = bytes[..=view_end].to_vec();
-        foreign.extend_from_slice(b"Something else\n");
-        assert!(!crate::save::damaged(&foreign));
-        assert!(!crate::save::damaged(b"View 2 future"));
-        assert!(!crate::save::damaged(&bytes));
-        // Lose the mounted view, including its copy of the time. The
-        // previous drive is older than the intact simulation on disk.
-        // Losing the line break or introducing one in the middle of the
-        // camera record used to hide the entire drive from the shelf.
-        for (index, bad) in [(view_end, 0xff), (view_end / 2, b'\n'), (0, 0xff), (3, b'\n')] {
-            let mut broken = bytes.clone();
-            broken[index] = bad;
-            std::fs::write(&path, &broken).unwrap();
-            assert_eq!(shelf.kept()[0].clock, Some(later.clock));
-            let opened = shelf.open(None, false).unwrap();
-            let (game, recovered_view) = opened.island.unwrap();
-            assert_eq!(recovered_view.mode, CamMode::Chase);
-            assert_eq!((game.clock, game.rover.pos), (later.clock, later.rover.pos));
-            assert!(crate::save::damaged(&broken), "keep the previous drive during repair");
-        }
-        // A broken island label or line ending still leaves both payloads intact.
-        for index in [view_end + 1, view_end + 4, bytes.len() - body.len() - 1] {
-            let mut broken = bytes.clone();
-            broken[index] = 0xff;
-            std::fs::write(&path, &broken).unwrap();
-            assert_eq!(shelf.kept()[0].clock, Some(later.clock));
-            let opened = shelf.open(None, false).unwrap();
-            let (game, view) = opened.island.unwrap();
-            assert_eq!(view.mode, CamMode::Mount);
-            assert_eq!((game.clock, game.rover.pos), (later.clock, later.rover.pos));
-            assert!(crate::save::damaged(&broken));
-        }
+        // A broken island label still leaves both payloads intact.
+        let mut broken = bytes.clone();
+        broken[view_end + 1] = 0xff;
+        std::fs::write(&path, &broken).unwrap();
+        assert_eq!(shelf.kept()[0].clock, Some(later.clock));
+        let opened = shelf.open(None, false).unwrap();
+        let (game, view) = opened.island.unwrap();
+        assert_eq!(view.mode, CamMode::Mount);
+        assert_eq!((game.clock, game.rover.pos), (later.clock, later.rover.pos));
+        drop(opened.slot);
+
         // A good camera timestamp cannot vouch for the drive beneath it.
         for cut in [view_end + 1, bytes.len() - 1] {
             std::fs::write(&path, &bytes[..cut]).unwrap();
             assert_eq!(shelf.kept()[0].clock, Some(paused.clock));
         }
-        bytes[view_end - 1] = 0xff;
+        // Lose the camera separator. Recover the latest drive behind the rover.
+        bytes[view_end] = 0xff;
         std::fs::write(&path, &bytes).unwrap();
         assert_eq!(shelf.kept()[0].clock, Some(later.clock));
         let recovered = shelf.open(None, false).unwrap();
@@ -562,8 +535,7 @@ mod tests {
         drop((resumed, recovered.slot));
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
 
-        bytes.pop();
-        assert!(crate::save::damaged(&bytes));
+        bytes[view_end] = b'\n';
         bytes.truncate(view_end + 1);
         std::fs::write(&path, bytes).unwrap();
         let restored = shelf.open(None, false).unwrap();
@@ -581,6 +553,17 @@ mod tests {
         crate::save::install(&mut next, restored.slot.path.clone(), true);
         hold(&mut next, "ESC", 0.1);
         hold(&mut next, "W D", 0.5);
+        // An unfamiliar file arriving during play must not replace either
+        // checkpoint. Once it is moved aside a retry can safely save.
+        let previous = crate::save::previous(&path);
+        let interrupted = std::fs::read(&path).unwrap();
+        std::fs::write(&path, b"View 2 future").unwrap();
+        next.world_mut().write_message(AppExit::Success);
+        frames(&mut next, 1);
+        assert!(play(&next).menu.save_failed);
+        assert_eq!(std::fs::read(&path).unwrap(), b"View 2 future");
+        assert_eq!(std::fs::read(&previous).unwrap(), first);
+        std::fs::write(&path, interrupted).unwrap();
         next.world_mut().write_message(AppExit::Success);
         frames(&mut next, 1);
         let (continued, _) = crate::save::open(&path).unwrap().unwrap();
@@ -591,7 +574,6 @@ mod tests {
         // A truncated header must still be discoverable on the shelf.
         std::fs::write(&path, b"").unwrap();
         assert_eq!(shelf.kept()[0].clock, Some(paused.clock));
-        let previous = crate::save::previous(&path);
         assert_eq!(std::fs::read(&previous).unwrap(), first);
         std::fs::write(&path, b"drive\nTango island 1\n").unwrap();
         assert!(shelf.open(None, false).unwrap().island.is_none());

@@ -48,7 +48,9 @@ label can reset the view if the camera version is still recognizable.
 If the current save is missing, empty or fails the island checksum,
 the game tries the previous checkpoint and tells you when it opens an earlier save.
 Progress since that checkpoint is lost. Deleting an island removes all its files.
-Explicit `--save` paths still keep just one checkpoint.
+If an unfamiliar file replaces a menu island during play, saving
+stops before replacing it or the backup. Move that file aside to let
+the game retry. Explicit `--save` paths still keep just one checkpoint.
 
 Only one running game can write each island. Leave its empty `.lock` file
 beside it. The system releases the lock when the game exits or crashes.

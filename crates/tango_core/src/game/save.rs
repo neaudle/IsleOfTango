@@ -161,55 +161,69 @@ pub enum CheckError {
     Damaged,
 }
 
-/// Check raw bytes so a broken UTF-8 sequence cannot hide checksum failure.
-/// Backup rotation uses the same check as resume without rebuilding terrain.
-pub fn checked_body(data: &[u8]) -> Result<&[u8], CheckError> {
-    if !data.starts_with(FIRST.as_bytes()) {
-        return Err(if FIRST.as_bytes().starts_with(data) { CheckError::Incomplete } else { CheckError::Foreign });
+impl CheckError {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::Foreign => "not an island save",
+            Self::Incomplete => "incomplete island save",
+            Self::Damaged => "damaged island save",
+        }
     }
-    let mut lines = data.splitn(3, |&b| b == b'\n').skip(1);
-    let check = lines.next().ok_or(CheckError::Incomplete)?;
-    let body = lines.next().ok_or(CheckError::Incomplete)?;
-    if check != format!("{:08x}", crc32fast::hash(body)).as_bytes() {
-        return Err(CheckError::Damaged);
-    }
-    Ok(body)
 }
 
-/// Recover one overwritten byte of the fixed framing of a current save.
-/// Neither the checksum nor the body can be inferred. Keep both verbatim.
-pub fn repair_frame(data: &[u8]) -> Option<Vec<u8>> {
-    let end = HEADER.len() + 8;
-    let separator = *data.get(end)?;
-    let label = &data[..HEADER.len()];
-    if label == HEADER.as_bytes() && separator == b'\n' {
-        return None;
-    }
-    let differences = label.iter().zip(HEADER.as_bytes()).filter(|(a, b)| a != b).count();
-    if differences + usize::from(separator != b'\n') != 1 {
-        return None;
-    }
-    // Other builds used other numbers. Leave a readable header alone.
-    if std::str::from_utf8(label).is_ok() && checked_body(data).is_ok() {
-        return None;
-    }
-    let mut repaired = data.to_owned();
-    repaired[..HEADER.len()].copy_from_slice(HEADER.as_bytes());
-    repaired[end] = b'\n';
-    checked_body(&repaired).ok()?;
-    Some(repaired)
-}
+/// A borrowed simulation payload. Only the framing checks below can produce
+/// one, so browsing, resuming and backup rotation can share the same verdict.
+pub struct CheckedIsland<'a>(&'a [u8]);
 
-/// Recover the shelf time without generating terrain when the view is lost.
-pub fn island_clock(data: &[u8]) -> Option<f64> {
-    #[derive(Deserialize)]
-    struct Time {
-        clock: f64,
+impl<'a> CheckedIsland<'a> {
+    pub fn check(data: &'a [u8]) -> Result<Self, CheckError> {
+        if !data.starts_with(FIRST.as_bytes()) {
+            return Err(if FIRST.as_bytes().starts_with(data) { CheckError::Incomplete } else { CheckError::Foreign });
+        }
+        let mut lines = data.splitn(3, |&b| b == b'\n');
+        let label = lines.next().unwrap();
+        let check = lines.next().ok_or(CheckError::Incomplete)?;
+        let body = lines.next().ok_or(CheckError::Incomplete)?;
+        if std::str::from_utf8(label).is_err() {
+            return Err(CheckError::Damaged);
+        }
+        Self::verify(check, body)
     }
-    #[derive(Deserialize)]
-    struct Whole(Time);
-    let (_, Whole(time)) = ron::de::from_bytes::<(serde::de::IgnoredAny, Whole)>(checked_body(data).ok()?).ok()?;
-    time.clock.is_finite().then_some(time.clock)
+
+    fn verify(check: &[u8], body: &'a [u8]) -> Result<Self, CheckError> {
+        if check != format!("{:08x}", crc32fast::hash(body)).as_bytes() {
+            return Err(CheckError::Damaged);
+        }
+        Ok(Self(body))
+    }
+
+    /// After a failed check, tolerate one overwritten framing byte of a
+    /// current save. Both checksum and payload must still match verbatim.
+    pub fn recover_frame(data: &'a [u8]) -> Option<Self> {
+        let end = HEADER.len() + 8;
+        let separator = *data.get(end)?;
+        let differences = data.iter().zip(HEADER.as_bytes()).filter(|(a, b)| a != b).count();
+        if differences + usize::from(separator != b'\n') != 1 {
+            return None;
+        }
+        Self::verify(&data[HEADER.len()..end], &data[end + 1..]).ok()
+    }
+
+    /// Read the time without generating terrain when the view is lost.
+    pub fn clock(&self) -> Option<f64> {
+        #[derive(Deserialize)]
+        struct Time {
+            clock: f64,
+        }
+        #[derive(Deserialize)]
+        struct Whole(Time);
+        let (_, Whole(time)) = ron::de::from_bytes::<(serde::de::IgnoredAny, Whole)>(self.0).ok()?;
+        time.clock.is_finite().then_some(time.clock)
+    }
+
+    pub fn reopen(&self) -> Result<(Game, bool), String> {
+        restore(std::str::from_utf8(self.0).map_err(|_| "damaged island save")?, World::new)
+    }
 }
 
 pub fn resume(data: &str) -> Result<Game, String> {
@@ -224,12 +238,11 @@ pub fn reopen(data: &str) -> Result<(Game, bool), String> {
 /// Supply fresh terrain for the saved seed, for instance a shared island's
 /// `World::apart`. Even a migration needs the terrain at most once.
 pub fn reopen_with(data: &str, build: fn(u32) -> World) -> Result<(Game, bool), String> {
-    let body = checked_body(data.as_bytes()).map_err(|e| match e {
-        CheckError::Foreign => "not an island save",
-        CheckError::Incomplete => "incomplete island save",
-        CheckError::Damaged => "damaged island save",
-    })?;
-    let body = &data[data.len() - body.len()..];
+    let body = CheckedIsland::check(data.as_bytes()).map_err(CheckError::message)?;
+    restore(&data[data.len() - body.0.len()..], build)
+}
+
+fn restore(body: &str, build: fn(u32) -> World) -> Result<(Game, bool), String> {
     let terrain = if let Ok((addresses, saved)) = ron::from_str::<(Addresses, In)>(body) {
         let mut game = saved.restore(build);
         if unchanged(body, addresses, &mut game).is_some() {
