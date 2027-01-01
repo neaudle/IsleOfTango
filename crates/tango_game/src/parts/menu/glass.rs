@@ -44,7 +44,7 @@ impl Menu {
         let (tall, shown) = self.grid();
         let wide = match self.page {
             Page::Controls => WIDE,
-            Page::Front => 188,
+            Page::Front => 204,
             _ => 224,
         };
         (wide, HEAD + self.rows().len().min(shown) * tall + FOOT)
@@ -65,12 +65,18 @@ impl Menu {
     }
 }
 
-fn draw(menu: &Menu, clock: f64) -> Sheet {
+fn draw(menu: &Menu, clock: f64, scene: UVec2) -> Sheet {
     let (wide, tall) = menu.size();
     let mut sheet = Sheet::new(wide, tall);
     sheet.write("ISLE OF TANGO", IN, 11, 2, AMBER);
     sheet.write(&menu.heading(clock), IN, 31, 1, DIM);
-    let rows = menu.rows();
+    let mut rows = menu.rows();
+    if let Some(row) = rows.iter_mut().find(|r| r.does == super::Do::Scale) {
+        let detail = format!("{} {}X{}", row.aside, scene.x, scene.y);
+        if row.label.len() + detail.len() < (wide - IN * 2) / 6 {
+            row.aside = detail;
+        }
+    }
     let first = menu.first(rows.len());
     let (step, shown) = menu.grid();
     // On the controls the keys are what is being looked for.
@@ -124,7 +130,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
 }
 
 /// What the glass was last drawn for, so that it is drawn only when it changes.
-type Drawn = Option<(Vec<super::Row>, usize, String, String, Option<Next>, bool)>;
+type Drawn = Option<(Vec<super::Row>, usize, String, String, Option<Next>, bool, UVec2)>;
 
 fn show(
     mut play: ResMut<Play>,
@@ -138,6 +144,7 @@ fn show(
         return;
     }
     let (Some(glass), Some(logical)) = (lens.physical_target_size(), lens.logical_target_size()) else { return };
+    let scene = play.menu.scale.size(glass);
     let (wide, tall) = play.menu.size();
     let (glass, size) = (glass.as_vec2(), Vec2::new(wide as f32, tall as f32));
     let pixels = (glass / ROOM).min_element().floor().max(1.0);
@@ -154,11 +161,11 @@ fn show(
 
     let clock = play.game.clock;
     let menu = &play.menu;
-    let now = (menu.rows(), menu.at, menu.heading(clock), menu.note.clone(), menu.leave.clone(), menu.save_failed);
+    let now = (menu.rows(), menu.at, menu.heading(clock), menu.note.clone(), menu.leave.clone(), menu.save_failed, scene);
     if drawn.as_ref() == Some(&now) {
         return;
     }
-    let sheet = draw(menu, clock);
+    let sheet = draw(menu, clock, scene);
     *drawn = Some(now);
     if let Some(material) = materials.get_mut(&material.0) {
         material.base_color_texture = Some(images.add(sheet.image()));

@@ -5,6 +5,7 @@
 //! The folder islands are kept in when the player has not named a file: one
 //! save each, called after something found on the shore.
 use crate::binds::Binds;
+use crate::resolution::Scale;
 use crate::slots::{Island, Slot};
 use crate::{arg_after, save};
 use std::io::ErrorKind;
@@ -107,6 +108,24 @@ impl Shelf {
         } else {
             std::fs::remove_file(path)
         }
+    }
+
+    pub fn far_shadows(&self) -> bool {
+        self.marked(".tango-far-shadows")
+    }
+
+    pub fn set_far_shadows(&self, far: bool) -> std::io::Result<()> {
+        self.mark(".tango-far-shadows", far)
+    }
+
+    pub fn scale(&self) -> Scale {
+        let saved = std::fs::read_to_string(self.0.join(".tango-scale")).unwrap_or_default();
+        [Scale::Native, Scale::ThreeQuarters, Scale::Half].into_iter()
+            .find(|scale| scale.label() == saved.trim()).unwrap_or_default()
+    }
+
+    pub fn set_scale(&self, scale: Scale) -> std::io::Result<()> {
+        std::fs::write(self.0.join(".tango-scale"), scale.label())
     }
 
     /// What the keys and buttons do, on every island here.

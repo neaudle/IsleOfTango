@@ -918,10 +918,8 @@ mod tests {
     fn giving_out_a_button_does_not_press_it() {
         let mut app = desk();
         hold(&mut app, "ESC", 0.1);
-        // Up from the bottom: quit, the hints, the ring, and the controls.
-        for _ in 0..4 {
-            hold(&mut app, "UP", 0.05);
-        }
+        // A passing visit has Controls just below Continue.
+        hold(&mut app, "DOWN", 0.05);
         hold(&mut app, "ENTER", 0.05);
         hold(&mut app, "ENTER", 0.05);
         assert!(play(&app).menu.listening());

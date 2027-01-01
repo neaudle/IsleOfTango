@@ -30,6 +30,7 @@ pub fn plugin(app: &mut App) {
 fn setup(mut commands: Commands, target: Res<harness::Target>) {
     commands.spawn((
         Camera3d::default(),
+        Camera { order: -1, ..default() },
         harness::camera_target(target.windowless),
         MainCam,
         Projection::Perspective(PerspectiveProjection { fov: 1.05, near: 0.05, far: 30000.0, ..default() }),

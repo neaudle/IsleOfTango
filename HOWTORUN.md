@@ -24,7 +24,13 @@ and look up or change the controls. Going to another island closes the window an
 
 Choose **Center Ring** on the menu for a small, steady circle in the middle of the view.
 It starts off. **Hints** are the buttons along the foot of the picture, shown when there is something for them to do,
-and start on. The game remembers both choices across islands in the same folder.
+and start on. **Render Scale** changes the 3D picture immediately, keeping the window, map and text at full size.
+**Auto** fits the scene to roughly 1440×900 pixels in total, preserving the shape of the window.
+It leaves smaller windows alone. **Native** uses every display pixel in the window.
+Try **75%** or **50%** to draw fewer pixels on each axis if driving feels choppy.
+**Sun Shadows** starts on **Near** for driving. Switch to **Far** for shadows on more distant scenery
+at a higher rendering cost.
+The game remembers these choices across islands in the same folder.
 Passing visits and explicit `--save` files use the setting for that session only.
 
 An island is kept from the moment you begin to play on it. The game saves

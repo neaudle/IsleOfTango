@@ -35,6 +35,8 @@ enum Do {
     Play(Option<CamMode>),
     Go(Page),
     CentreRing,
+    Scale,
+    Shadows,
     Hints,
     /// Listen for what is to do this from now on.
     Bind(Act),
@@ -64,6 +66,8 @@ pub struct Menu {
     /// The game has just been started and nobody has begun to play yet.
     pub title: bool,
     pub save_failed: bool,
+    pub far_shadows: bool,
+    pub scale: crate::resolution::Scale,
     pub centre_ring: bool,
     /// The player would rather not be told which button does what (`hints.rs`).
     pub no_hints: bool,
@@ -120,6 +124,8 @@ pub struct Hands<'a> {
 impl Menu {
     /// Put an island from the shelf under it.
     pub fn set_up(&mut self, shelf: Shelf, path: &str, new: bool, title: bool, trouble: Option<String>) {
+        self.far_shadows = shelf.far_shadows();
+        self.scale = shelf.scale();
         self.centre_ring = shelf.centre_ring();
         self.no_hints = shelf.no_hints();
         self.binds = shelf.controls();
@@ -238,6 +244,12 @@ impl Menu {
                 let mut hints = Row::new("HINTS", Do::Hints);
                 hints.aside = if self.no_hints { "OFF" } else { "ON" }.into();
                 rows.push(hints);
+                let mut scale = Row::new("RENDER SCALE", Do::Scale);
+                scale.aside = self.scale.label().into();
+                rows.push(scale);
+                let mut shadows = Row::new("SUN SHADOWS", Do::Shadows);
+                shadows.aside = if self.far_shadows { "FAR" } else { "NEAR" }.into();
+                rows.push(shadows);
                 rows.push(Row::new("QUIT", Do::Leave(Next::Quit)));
             }
             Page::Islands => {
@@ -406,6 +418,24 @@ pub fn hands(play: &mut Play, h: Hands) -> bool {
                 m.say("SETTING NOT SAVED");
             }
         }
+        Some(Do::Shadows) => {
+            m.far_shadows = !m.far_shadows;
+            if let Some(shelf) = &m.shelf
+                && let Err(why) = shelf.set_far_shadows(m.far_shadows)
+            {
+                eprintln!("Cannot remember shadow range: {why}");
+                m.say("SETTING NOT SAVED");
+            }
+        }
+        Some(Do::Scale) => {
+            m.scale = m.scale.next();
+            if let Some(shelf) = &m.shelf
+                && let Err(why) = shelf.set_scale(m.scale)
+            {
+                eprintln!("Cannot remember render scale: {why}");
+                m.say("SETTING NOT SAVED");
+            }
+        }
         Some(Do::Hints) => {
             m.no_hints = !m.no_hints;
             if let Some(shelf) = &m.shelf
@@ -486,6 +516,15 @@ mod tests {
         assert!(play.menu.no_hints && shelf.no_hints());
         choose(&mut play, "HINTS");
         assert!(!play.menu.no_hints && !shelf.no_hints());
+        choose(&mut play, "SUN SHADOWS");
+        assert!(play.menu.far_shadows && shelf.far_shadows());
+        choose(&mut play, "SUN SHADOWS");
+        assert!(!play.menu.far_shadows && !shelf.far_shadows());
+        for label in ["NATIVE", "75%", "50%", "AUTO"] {
+            choose(&mut play, "RENDER SCALE");
+            assert_eq!(play.menu.scale.label(), label);
+            assert_eq!(play.menu.scale, shelf.scale());
+        }
         choose(&mut play, "TAKE THE WHEEL");
         assert!(!play.menu_up() && play.cam == CamMode::Chase && !play.menu.untouched());
 

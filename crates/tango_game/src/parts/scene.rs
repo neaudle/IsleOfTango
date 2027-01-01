@@ -7,7 +7,7 @@
 //! drawn straight from the world's obstacle list, so a wall the rover can
 //! bump into is exactly the wall on screen.
 
-use bevy::light::CascadeShadowConfigBuilder;
+use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder, Cascades, SimulationLightSystems};
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
 use tango_core::game::sun_height;
@@ -23,9 +23,23 @@ pub fn srgb(hex: u32) -> Color {
 }
 
 
+fn shadow_range(far: bool) -> CascadeShadowConfig {
+    let (num_cascades, first_cascade_far_bound, maximum_distance) = if far { (4, 7., 420.) } else { (2, 16., 110.) };
+    CascadeShadowConfigBuilder { num_cascades, minimum_distance: 0.3, first_cascade_far_bound, maximum_distance, ..default() }.build()
+}
+
+// Bevy builds sun cascades for every active camera. Only the world camera
+// sees the sun's layer. Drop the rest before testing every mesh against them.
+fn world_shadows(main: Single<Entity, With<crate::MainCam>>, mut sun: Single<&mut Cascades, With<Sun>>) {
+    sun.cascades.retain(|view, _| *view == *main);
+}
+
 pub fn plugin(app: &mut App) {
     use crate::Stage;
     app.add_systems(Startup, setup)
+        .add_systems(PostUpdate, world_shadows
+            .after(SimulationLightSystems::UpdateDirectionalLightCascades)
+            .before(SimulationLightSystems::UpdateLightFrusta))
         // The light takes its colour from the sky the camera has just been shown.
         .add_systems(Update, light.after(crate::sky::sync).in_set(Stage::Surroundings));
 }
@@ -41,7 +55,7 @@ pub(crate) fn setup(
         Sun,
         DirectionalLight { illuminance: 9000.0, shadows_enabled: true, ..default() },
         Transform::from_xyz(-400.0, 660.0, 300.0).looking_at(Vec3::ZERO, Vec3::Y),
-        CascadeShadowConfigBuilder { num_cascades: 4, minimum_distance: 0.3, first_cascade_far_bound: 7.0, maximum_distance: 420.0, ..default() }.build(),
+        shadow_range(false),
     ));
     commands.insert_resource(GlobalAmbientLight { color: srgb(0xf2f1ea), brightness: 520.0, ..default() });
 
@@ -175,7 +189,7 @@ impl Going {
 pub fn light(
     play: Res<crate::Play>,
     seen: Res<crate::sky::Seen>,
-    mut sun: Single<(&mut DirectionalLight, &mut Transform), With<Sun>>,
+    mut sun: Single<(&mut DirectionalLight, &mut Transform, &mut CascadeShadowConfig), With<Sun>>,
     mut ambient: ResMut<GlobalAmbientLight>,
     cam: Single<(&mut DistanceFog, &Transform), (With<crate::MainCam>, Without<Sun>)>,
     mut going: Local<Going>,
@@ -184,6 +198,9 @@ pub fn light(
     mut clear: ResMut<ClearColor>,
     soil: Res<crate::terrain::Soil>,
 ) {
+    if (sun.2.bounds.len() == 4) != play.menu.far_shadows {
+        *sun.2 = shadow_range(play.menu.far_shadows);
+    }
     let (mut fog, eye) = cam.into_inner();
     let slide = going.slide(eye.translation, play.fixed_dt.unwrap_or(play.frame_dt));
     let d = daylight(play.game.minute_of_day());
