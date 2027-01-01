@@ -10,10 +10,12 @@ use super::*;
 use glam::Vec2;
 
 /// Side by side on the ground: the first, which way they lie, and their tags.
-const LYING: [(Vec2, f32, &[&str]); 3] = [
+const LYING: [(Vec2, f32, &[&str]); 4] = [
     (Vec2::new(2546.0, 2500.6), 1.2, &["timber-a"]),
     (Vec2::new(2946.6, 2266.0), 0.35, &["timber-b", "timber-c", "timber-d"]),
     (Vec2::new(2912.0, 2553.0), -0.5, &["timber-e", "timber-f", "timber-g"]),
+    // Unloaded on the shore below Hagg End.
+    (Vec2::new(2884.0, 3593.0), -0.18, &["creel-timber", "creel-spare"]),
 ];
 
 pub(super) fn things(world: &World) -> Vec<Item> {
@@ -24,6 +26,9 @@ pub(super) fn things(world: &World) -> Vec<Item> {
             let at = first + across * k as f32;
             all.push(on(world, ItemKind::Timber, at.x, at.y, yaw + 0.06 * k as f32).tagged(tag));
         }
+    }
+    for plan in &crate::island::plans::PLANS {
+        all.extend(plan.started.iter().map(|tag| on(world, plan.wants, plan.at.x, plan.at.y, 0.0).tagged(tag)));
     }
     all
 }

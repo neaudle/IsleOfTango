@@ -25,6 +25,8 @@ pub struct Plan {
     /// Radians, as for an obstacle.
     pub yaw: f32,
     pub wants: ItemKind,
+    /// Tags of pieces already in place at the start.
+    pub(crate) started: &'static [&'static str],
     /// In the order they go on.
     pub pieces: &'static [Piece],
     /// What was there to begin with, for the pieces to lie on: the top of each and its half size.
@@ -59,27 +61,34 @@ const fn seat(x: f32, side: f32) -> Seat {
     Seat { top: Vec3::new(x, SEAT, OUT * side), from: Vec2::new(x, BEHIND * side) }
 }
 
-pub const PLANS: [Plan; 1] = [
-    // Somewhere to put a pot down for more than two. One side looks at the bay and the other at
-    // whoever is coming along the Quay.
+const fn picnic_table(name: &'static str, house: &'static str, at: Vec2, started: &'static [&'static str]) -> Plan {
     Plan {
-        name: "The Long Table",
-        house: "Line House",
-        at: Vec2::new(2541.0, 2498.0),
+        name, house, at, started,
         yaw: 0.0,
         wants: ItemKind::Timber,
         // The top first, while there is nothing round it to climb over.
-        pieces: &[laid(TABLE, 0.0, 0.86), laid(TABLE, 0.285, 0.95), laid(TABLE, -0.285, -0.95), laid(SEAT, OUT, OUT + 0.72), laid(SEAT, -OUT, -OUT - 0.72)],
-        feet: &[
-            (Vec3::new(-0.62, TABLE - 0.06, 0.0), Vec3::new(0.05, 0.0, 0.38)),
-            (Vec3::new(0.62, TABLE - 0.06, 0.0), Vec3::new(0.05, 0.0, 0.38)),
-            (Vec3::new(-0.66, SEAT - 0.06, OUT), Vec3::new(0.12, 0.0, 0.12)),
-            (Vec3::new(0.66, SEAT - 0.06, OUT), Vec3::new(0.12, 0.0, 0.12)),
-            (Vec3::new(-0.66, SEAT - 0.06, -OUT), Vec3::new(0.12, 0.0, 0.12)),
-            (Vec3::new(0.66, SEAT - 0.06, -OUT), Vec3::new(0.12, 0.0, 0.12)),
-        ],
-        seats: &[seat(-0.45, -1.0), seat(0.45, 1.0), seat(0.45, -1.0), seat(-0.45, 1.0)],
-    },
+        pieces: const { &[laid(TABLE, 0.0, 0.86), laid(TABLE, 0.285, 0.95), laid(TABLE, -0.285, -0.95), laid(SEAT, OUT, OUT + 0.72), laid(SEAT, -OUT, -OUT - 0.72)] },
+        feet: &TABLE_FEET,
+        seats: const { &[seat(-0.45, -1.0), seat(0.45, 1.0), seat(0.45, -1.0), seat(-0.45, 1.0)] },
+    }
+}
+
+pub const PLANS: [Plan; 2] = [
+    // Somewhere to put a pot down for more than two. One side looks at the bay and the other at
+    // whoever is coming along the Quay.
+    picnic_table("The Long Table", "Line House", Vec2::new(2541.0, 2498.0), &[]),
+    // Tormod is one bench short. Leave the open end facing the pitch.
+    picnic_table("Touchline Table", "Lintel House", super::moor::TABLE,
+        &["touchline-top", "touchline-edge", "touchline-rim", "touchline-seat"]),
+];
+
+const TABLE_FEET: [(Vec3, Vec3); 6] = [
+    (Vec3::new(-0.62, TABLE - 0.06, 0.0), Vec3::new(0.05, 0.0, 0.38)),
+    (Vec3::new(0.62, TABLE - 0.06, 0.0), Vec3::new(0.05, 0.0, 0.38)),
+    (Vec3::new(-0.66, SEAT - 0.06, OUT), Vec3::new(0.12, 0.0, 0.12)),
+    (Vec3::new(0.66, SEAT - 0.06, OUT), Vec3::new(0.12, 0.0, 0.12)),
+    (Vec3::new(-0.66, SEAT - 0.06, -OUT), Vec3::new(0.12, 0.0, 0.12)),
+    (Vec3::new(0.66, SEAT - 0.06, -OUT), Vec3::new(0.12, 0.0, 0.12)),
 ];
 
 impl Plan {

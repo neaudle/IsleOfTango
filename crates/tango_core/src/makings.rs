@@ -85,11 +85,11 @@ pub struct Makings {
 }
 
 impl Makings {
-    pub(crate) fn new(world: &World) -> Makings {
+    pub(crate) fn new(world: &World, items: &[crate::cargo::Item]) -> Makings {
         let begun = PLANS.iter().enumerate().filter_map(|(plan, p)| {
             Some(Making {
                 name: p.name.into(),
-                pieces: vec![None; p.pieces.len()],
+                pieces: (0..p.pieces.len()).map(|k| crate::island::tagged(items, p.started.get(k)?)).collect(),
                 helped: false,
                 errands: Errands::default(),
                 look: 0.0,

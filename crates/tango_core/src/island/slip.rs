@@ -23,6 +23,9 @@ pub struct Berth {
     pub ground: Vec2,
     /// Where it goes with an engine on it, if there is anywhere.
     pub over: Option<Landfall>,
+    /// Boards already nailed on and how much of the hull has its paint.
+    pub(crate) boards: &'static [&'static str],
+    pub(crate) paint: f32,
 }
 
 /// A place to land on the other side of the sound.
@@ -33,15 +36,27 @@ pub struct Landfall {
     pub by: &'static [Vec2],
 }
 
-pub const BERTHS: [Berth; 1] = [
+pub const BERTHS: [Berth; 2] = [
     // Eskil's, just along from the Jetty. Over the sound it is the beach at the foot of the
     // Landing Slip, and west about the skerries.
     Berth {
         house: "Green Boat",
+        boards: &[],
+        paint: 0.0,
         pad: Vec2::new(2660.0, 2522.5),
         out: Vec2::Y,
         ground: Vec2::new(2712.0, 2612.0),
         over: Some(Landfall { pad: Vec2::new(2959.0, 3569.0), out: Vec2::NEG_Y, by: &[Vec2::new(2700.0, 2600.0), Vec2::new(2800.0, 3000.0), Vec2::new(2885.0, 3430.0), Vec2::new(2945.0, 3500.0)] }),
+    },
+    // A fishing punt, one short board and the last coat to go.
+    Berth {
+        house: "Creel House",
+        pad: super::moor::BOAT,
+        out: Vec2::NEG_Y,
+        ground: Vec2::new(2860.0, 3523.0),
+        over: None,
+        boards: &["creel-port", "creel-bow"],
+        paint: 0.84,
     },
 ];
 /// The `tint` of the first of them where it lies on the far side.

@@ -8,7 +8,6 @@
 //! An island opens whatever has changed in the game since. The same game goes on from the very
 //! step it was at (`continue_game`). Any other takes over what lasts (`since`).
 use super::*;
-use crate::people::kickabout::Kickabouts;
 use crate::marks::{Imprint, Marks};
 use serde::{Deserialize, Serialize};
 
@@ -267,7 +266,7 @@ fn continue_game(body: &str, addresses: Addresses, game: &mut Game) -> Option<Re
     let people = island::people(world);
     let additions = bind_stock(&mut game.items, island::stock(world))?;
     let umbrellas = crate::people::brolly::Umbrellas::new(world, &people).all;
-    let matches = Kickabouts::new(world).all;
+    let matches = island::pitches(world);
     let same = addresses.unchanged(world)
         && people.iter().map(|p| (p.name, p.house)).eq(game.people.iter().map(|p| (p.saved_name.as_ref(), p.lives_at())))
         && (game.umbrellas.empty() || umbrellas.len() == game.umbrellas.all.len())
@@ -282,7 +281,7 @@ fn continue_game(body: &str, addresses: Addresses, game: &mut Game) -> Option<Re
         umbrella.tag = original.tag;
     }
     for (play, original) in game.kickabouts.all.iter_mut().zip(matches) {
-        play.pitch.ball = original.pitch.ball;
+        play.pitch.ball = original.ball;
         if !play.ball_matches(&game.items) {
             return None;
         }

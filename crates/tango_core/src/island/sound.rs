@@ -17,7 +17,7 @@
 //!
 //! It is a long paddle: on floats from the slip on the Nab, by way of two skerries.
 
-use crate::world::{Flow, Lake, Layout, Place, RoadPlan, Slab, Surface};
+use crate::world::{Flow, Hillside, Lake, Layout, Place, RoadPlan, Slab, Surface};
 use glam::Vec2;
 
 pub const LANDING: &str = "Selkie Landing";
@@ -123,7 +123,7 @@ fn roads() -> Vec<RoadPlan> {
             (2230.0, 3884.0), (2120.0, 3876.0), (2000.0, 3896.0), (1880.0, 3942.0), (1790.0, 4020.0), (1712.0, 4116.0), WEST,
         ]),
         // Up off the beach, slantwise, for whoever has come over the water.
-        road("Landing Slip", Surface::Dirt, 1.6, 0.17, vec![(2852.0, 3637.0), (2862.0, 3616.0), (2888.0, 3598.0), (2918.0, 3584.0), PUT_IN.into()]),
+        road("Landing Slip", Surface::Dirt, 1.6, 0.17, vec![(2852.0, 3637.0), (2862.0, 3616.0), (2888.0, 3600.5), (2918.0, 3584.0), PUT_IN.into()]),
         road(RISE_ROAD, Surface::Gravel, 1.9, 0.135, vec![
             LAND, (2990.0, 3650.0), (2996.0, 3730.0), (2950.0, 3800.0), (2968.0, 3872.0), (3060.0, 3900.0), (3130.0, 3950.0),
             (3110.0, 4030.0), (3060.0, 4100.0), (3104.0, 4170.0), (3200.0, 4190.0), (3270.0, 4240.0), (3254.0, 4320.0),
@@ -139,6 +139,13 @@ fn roads() -> Vec<RoadPlan> {
             (2296.0, 4690.0), (2276.0, 4740.0), (2312.0, 4784.0), (2306.0, 4836.0), SAND,
         ]),
         super::moor::lane(),
+        // The easy way round continues up the slip. The cut climbs the bank
+        // in one go, then slips between Lintel House and Slip House.
+        road(super::moor::CREEL, Surface::Gravel, 3.7, 0.005, vec![(2878.0, 3592.0), (2891.0, 3592.0)]),
+        road("Kit's Cut", Surface::Dirt, 1.4, 0.26, vec![
+            (2894.0, 3594.5), (2904.0, 3596.0), (2912.0, 3599.5), (2919.0, 3606.0),
+            (2922.0, 3612.0), (2924.0, 3624.0), (2925.0, 3640.0), (2925.0, 3651.0),
+        ]),
         // Follow the foot of the scarps, crossing the floor where it widens.
         road(TARN_TRACK, Surface::Dirt, 1.45, 0.21, vec![
             (2650.0, 3790.0), (2658.0, 3832.0), (2700.0, 3860.0), (2744.0, 3912.0),
@@ -158,11 +165,25 @@ pub(super) fn connect(layout: &mut Layout) {
     layout.slabs.push(slab());
     layout.lakes.push(TARN);
     layout.flows.extend(flows());
+    // A shallow launch below a level working yard, and a second shelf for the green.
+    // Keep a little fall inland of the pitch without sending every kick down to the sea.
+    layout.hills.extend([
+        Hillside {
+            centre: super::moor::BOAT, reach: 14.0, foot: 32.0, bow: 0.0, ragged: 0.0,
+            up: vec![(3616.0, 9.0), (3600.0, 3.2), (3592.0, 2.5), (3584.0, 1.6), (3568.0, -1.5)],
+        },
+        Hillside {
+            centre: super::moor::GREEN, reach: 16.0, foot: 32.0, bow: 0.0, ragged: 0.0,
+            up: vec![(3688.0, 21.2), (3672.0, 19.5), (3656.0, 19.5), (3640.0, 16.0)],
+        },
+    ]);
     layout.roads.extend(roads());
     bill(layout);
     let place = |name, at: (f32, f32), radius| Place { name, pos: at.into(), radius };
     layout.places.extend([
         place(LANDING, LAND, 16.0),
+        place(super::moor::HAGG, (2925.0, 3656.0), 17.0),
+        place(super::moor::CREEL, (2885.0, 3594.0), 14.0),
         place(PALES, (2430.0, 3596.0), 30.0),
         place(BRINK, TOP, 16.0),
         place(SLAP, GAP, 14.0),

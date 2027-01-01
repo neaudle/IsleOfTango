@@ -46,7 +46,20 @@ struct Plant<'a> {
     ob: &'a Obstacle,
 }
 
-impl Plant<'_> {
+impl<'a> Plant<'a> {
+    fn new(world: &'a World, id: usize) -> Self {
+        let ob = &world.obstacles[id];
+        // The claw goes for individual berries. Keep their original spread
+        // when a signpost or a boat is added elsewhere. Brambles are planted
+        // in one run, formerly starting at obstacle 1281 on the starter island.
+        let seed = if ob.look == Look::Salmonberry {
+            1281 + world.obstacles[..id].iter().rev().take_while(|o| o.look == Look::Salmonberry).count()
+        } else {
+            id
+        };
+        Self { world, id: seed as i32, ob }
+    }
+
     fn r(&self, k: i32, salt: u32) -> f32 {
         self.world.scatter(k, self.id, salt)
     }
@@ -314,7 +327,7 @@ fn bramble(p: &Plant) -> Colour {
 
 /// Where the fruit hangs on this bush, up to so many, and how big each is, 0 to 1.
 pub fn fruiting(world: &World, id: usize, most: usize) -> Vec<(Vec3, f32)> {
-    let p = Plant { world, id: id as i32, ob: &world.obstacles[id] };
+    let p = Plant::new(world, id);
     let all = thicket(&p);
     let hung = |k: i32| {
         let clump = &all[k as usize % all.len()];
@@ -335,7 +348,7 @@ pub fn leaves(world: &World, at: (i32, i32)) -> Option<Mesh> {
         if !matches!(ob.look, Look::Spruce | Look::Alder | Look::Willow | Look::Salmonberry) || ob.centre.x < min.x || ob.centre.z < min.y || ob.centre.x >= min.x + PATCH || ob.centre.z >= min.y + PATCH {
             continue;
         }
-        let p = Plant { world, id: id as i32, ob };
+        let p = Plant::new(world, id);
         match ob.look {
             Look::Spruce => needled(&mut batch, &p),
             Look::Alder => {
@@ -374,7 +387,7 @@ fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<A
     let mut squares: HashMap<(i32, i32), Batch> = HashMap::new();
     for (id, ob) in world.obstacles.iter().enumerate().filter(|(_, ob)| matches!(ob.look, Look::Spruce | Look::Alder | Look::Willow | Look::Salmonberry)) {
         let batch = squares.entry(((ob.centre.x / CHUNK) as i32, (ob.centre.z / CHUNK) as i32)).or_default();
-        let p = Plant { world, id: id as i32, ob };
+        let p = Plant::new(world, id);
         match ob.look {
             Look::Spruce => spruce(batch, &p),
             Look::Alder => {
@@ -408,7 +421,7 @@ mod tests {
     fn a_thicket_on_a_hillside_reaches_the_ground_all_the_way_down() {
         let world = crate::test_island::new_world();
         for (id, ob) in world.obstacles.iter().enumerate().filter(|(_, ob)| ob.look == Look::Willow) {
-            for clump in thicket(&Plant { world: &world, id: id as i32, ob }) {
+            for clump in thicket(&Plant::new(&world, id)) {
                 let under = clump.middle.y - clump.half.y - clump.ground(&world);
                 assert!((-0.6..0.0).contains(&under), "thicket at {}: a lump {under} m off the ground", ob.centre);
             }

@@ -137,7 +137,11 @@ impl Game {
             let (far, at) = tables.min_by(|a, b| a.0.total_cmp(&b.0))?;
             (far < OUT && self.guests(house).next().is_none()).then_some((far, house, at, door))
         };
-        let Some((_, house, at, door)) = self.supper.pots.iter().filter(|(_, pot)| pot.kg > 0.0).filter_map(|(&house, _)| near(house)).min_by(|a, b| a.0.total_cmp(&b.0)) else { return };
+        // One outdoor pot. If both islands have fish and a table, put it out
+        // on this shore first. The other household can still have guests in.
+        let ready = self.supper.pots.iter().filter(|(_, pot)| pot.kg > 0.0).filter_map(|(&house, _)| near(house));
+        let away = |at| !same_shore(at, self.rover.pos.xz());
+        let Some((_, house, at, door)) = ready.min_by(|a, b| away(a.2).cmp(&away(b.2)).then_with(|| a.0.total_cmp(&b.0))) else { return };
         let Some(cook) = self.spare_hands(&self.supper.errands, house, |p| !p.sheltering && !p.outdoors()) else {
             // Sat about with nothing in front of them, and the fish at home.
             for p in self.people.iter_mut().filter(|p| p.house == Some(house) && !p.young && p.drawn.is_some_and(|d| matches!(d.act, Act::Table | Act::Bench))) {

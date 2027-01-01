@@ -469,3 +469,29 @@ fn the_glass_has_room_for_it_all_in_any_window() {
         glass::sheet(&play);
     }
 }
+
+#[test]
+fn the_pair_on_bill_saddle_can_go_straight_on_and_jump() {
+    let mut app = desk();
+    game(&mut app).place_rover(Vec2::new(3376.0, 3828.6), 0.);
+    frames(&mut app, 90);
+    open(&mut app);
+    frames(&mut app, 30);
+    assert_eq!(spares(&app, SpringLeg), 2);
+    let from = shelf(&app, SpringLeg);
+    let to = carry(&mut app, from);
+    to(&mut app, Vec2::new(-0.5, 0.5));
+    let side = mount(&app, To::Mount(Slot::Left));
+    to(&mut app, side);
+    let_go(&mut app);
+    frames(&mut app, 35);
+    for side in [Slot::Left, Slot::Right] {
+        assert_eq!(play(&app).game.current_build().at(side), Some(SpringLeg));
+    }
+    tap(&mut app, "ESC");
+    frames(&mut app, 60);
+    let y = play(&app).game.rover.pos.y;
+    hold(&mut app, "E", 0.9);
+    frames(&mut app, 24);
+    assert!(play(&app).game.rover.pos.y > y + 0.7);
+}

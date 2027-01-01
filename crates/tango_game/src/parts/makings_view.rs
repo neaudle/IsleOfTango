@@ -74,7 +74,6 @@ fn reach(plan: &Plan) -> Vec2 {
 
 fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut kit: ResMut<Kit>) {
     let world = &play.game.world;
-    let glow = materials.add(lens(false));
     let mut paint = |hex: u32| kit.flat(&mut materials, hex);
     let lupin = LUPIN.map(&mut paint);
     let [wood, bark, cut, rings, stake, string, glass, stem, iron] = [POLE, BARK, CUT, RINGS, STAKE, STRING, GLASS, STEM, IRON].map(paint);
@@ -127,7 +126,8 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
                 bag.add(&lupin[(k + ring / 3) % 3], Sphere::new(thin).mesh().ico(1).unwrap(), Transform::from_translation(high + up * (0.019 * ring as f32 - 0.03)));
             }
         }
-        // And a lantern, for whoever is still there at dusk.
+        // Each table has its own light. The other island may be asleep.
+        let glow = materials.add(lens(false));
         let lamp = Vec3::new(0.27, top, -0.27);
         upright(&mut bag, &iron, 0.052, 0.02, lamp + Vec3::Y * 0.01);
         upright(&mut bag, &iron, 0.05, 0.016, lamp + Vec3::Y * 0.158);
