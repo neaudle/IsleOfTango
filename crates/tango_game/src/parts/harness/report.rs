@@ -159,6 +159,7 @@ fn rover(play: &Play) -> Value {
         // Seconds spent spinning its wheels and getting nowhere.
         "bogged": play.game.bogged,
         "lamps_burning": play.game.lamplight.len(),
+        "kolikko": play.game.wallet.balance(),
         "odometer_m": r.odometer,
         // How tight the spring of a wind-up motor is, 0..1.
         "wound": play.game.rover.tightness(),
@@ -179,6 +180,7 @@ fn arm(play: &Play) -> Value {
         "strain": game.arm.strain,
         "chompy": json!({
             "task": format!("{:?}", game.arm.chompy.task), "bend_m": game.arm.bow, "balked": game.arm.chompy.balked,
+            "spotted_coin": game.arm.chompy.spotted_coin,
             "means": play.chomp.item.map(|(i, balk)| json!([game.items[i].kind.name(), balk.map(|b| format!("{b:?}"))])),
             "would_put": play.chomp.spot.map(|s| s.to_array()), "would_fit": play.chomp.slot.map(|s| s.name()),
             "hold": game.arm.plant.map(|p| json!({"at": p.at.to_array(), "firm": p.firm})),

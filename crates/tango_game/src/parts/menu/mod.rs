@@ -742,6 +742,28 @@ mod tests {
     }
 
     #[test]
+    fn kolikko_debug_actions_leave_the_island_untouched() {
+        let mut play = Play::fresh();
+        for (action, expected) in [("ADD 100 KOLIKKO", 100), ("SPEND 1 KOLIKKO", 99), ("EMPTY WALLET", 0)] {
+            play.paused = true;
+            choose(&mut play, "DEBUG MENU");
+            choose(&mut play, "KOLIKKO");
+            choose(&mut play, action);
+            assert_eq!(play.game.wallet.balance(), expected);
+        }
+        play.paused = true;
+        choose(&mut play, "DEBUG MENU");
+        choose(&mut play, "KOLIKKO");
+        choose(&mut play, "SPEND 1 KOLIKKO");
+        assert_eq!(play.menu.note, "NOT ENOUGH KOLIKKO");
+        choose(&mut play, "ADD 100 KOLIKKO");
+        play.paused = true;
+        choose(&mut play, "DEBUG MENU");
+        choose(&mut play, "END TEST AND RESTORE ISLAND");
+        assert_eq!(play.game.wallet.balance(), 0);
+    }
+
+    #[test]
     fn debug_upgrade_arrivals_and_restore() {
         use tango_core::{island::upgrade_sites::SITES, people::heading_to, rover::Rover};
 
