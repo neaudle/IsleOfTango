@@ -523,7 +523,8 @@ fn fit(play: &mut Play, cmd: &Cmd) -> Reply {
         return Err("that does not go on a rover".into());
     }
     let slot = match cmd.word(2) {
-        Some(place) => game.slots_for(item).find(|slot| slot.name() == place),
+        // A wing's "left" is the left wing mount.
+        Some(place) => game.slots_for(item).find(|slot| slot.name().split(' ').next() == Some(place)),
         None => game.next_slot(item),
     };
     let Some(slot) = slot else { return Err("it cannot go there as things are".into()) };

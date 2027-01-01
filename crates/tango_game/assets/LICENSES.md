@@ -2,6 +2,7 @@
 
 ## Original models
 
+- [chompy.glb](models/chompy.glb) is Chompy, the rover’s arm, and [hard-hat.glb](models/hard-hat.glb), [sombrero.glb](models/sombrero.glb), [sou-wester.glb](models/sou-wester.glb), [captains-cap.glb](models/captains-cap.glb) and [duck.glb](models/duck.glb) are what he wears, made for Isle of Tango 2 in Blender by Claude. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - The five `hair-*.glb` files in [models](models/) are animated hairstyles made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 
 - [paint-tin.glb](models/paint-tin.glb) and [basket.glb](models/basket.glb) are the open paint tin and picking basket with their contents, made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).

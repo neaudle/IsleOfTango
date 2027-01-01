@@ -6,7 +6,6 @@
 //! on (`body`), the parts that are on it (`fittings`) and the trailer it can put on (`trailer`).
 
 use crate::rest::Settle;
-use crate::scene::srgb;
 use bevy::prelude::*;
 use body::Piece;
 use tango_core::cargo::ItemKind;
@@ -18,6 +17,8 @@ mod body;
 pub(crate) mod bench;
 #[path = "rover_view/coat.rs"]
 pub(crate) mod coat;
+#[path = "rover_view/casting.rs"]
+mod casting;
 #[path = "rover_view/crane.rs"]
 mod crane;
 #[path = "rover_view/fittings.rs"]
@@ -60,7 +61,7 @@ fn build(
     let spec = &play.game.arm.spec;
     let whole = commands.spawn((Whole, Transform::IDENTITY, Visibility::Inherited)).id();
     let foot = commands.spawn((Pedestal, Transform::from_translation(spec.base), Visibility::Inherited, ChildOf(whole))).id();
-    crane::build(&mut commands, &mut meshes, &mut materials, foot, Some(spec));
+    crane::build(&mut commands, &mut meshes, &mut materials, foot, spec);
 }
 
 /// Build the body round what is on it, at the start and whenever that changes.

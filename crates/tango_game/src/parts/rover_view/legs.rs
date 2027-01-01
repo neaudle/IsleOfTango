@@ -6,7 +6,7 @@
 //! rod comes up out of the cap with its red end showing: that is the gauge.
 
 use super::coat;
-use super::crane::Casting;
+use super::casting::Casting;
 use crate::models::{Model, model};
 use crate::rest::Settle;
 use bevy::prelude::*;
@@ -64,10 +64,7 @@ fn out(leg: Leg) -> f32 {
 pub(super) fn lying() -> Casting {
     let mut c = Casting::default();
     for piece in PIECES {
-        let at = piece.pose(0.0);
-        let mut part = Casting::read(piece.model());
-        part.points.iter_mut().for_each(|p| *p = at.transform_point(Vec3::from(*p)).to_array());
-        c.set(part, Quat::IDENTITY, Vec3::ZERO);
+        c.set(Casting::read(piece.model()).moved(piece.pose(0.0).to_matrix()), Quat::IDENTITY, Vec3::ZERO);
     }
     c
 }

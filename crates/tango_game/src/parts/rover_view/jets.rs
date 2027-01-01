@@ -6,7 +6,7 @@
 //! comes out of them, and how hot they are, which is the only gauge there is.
 
 use super::body::{AMBER, BRASS, CREAM, DARK, IRON, RUST, STEEL};
-use super::crane::Casting;
+use super::casting::Casting;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use tango_core::cargo::ItemKind;

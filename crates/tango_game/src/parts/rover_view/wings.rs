@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use super::{coat, crane::Casting};
+use super::{coat, casting::Casting};
 use crate::{models::model, rest::Settle};
 use bevy::prelude::*;
 use tango_core::{cargo::ItemKind, rover::{RoverSpec, parts::Slot, wings::{PANELS, STEP}}};

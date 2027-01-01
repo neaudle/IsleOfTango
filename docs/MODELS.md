@@ -28,6 +28,17 @@ commands.spawn((
 
 The [loader](../crates/tango_game/src/parts/models.rs) embeds referenced files in the executable and instances scene zero below each attachment. The [rover](../crates/tango_game/src/parts/rover_view/body.rs) combines the panel with generated geometry this way. Collision, attachment points and behaviour are simulation data; the GLB provides the visual model. The preview can be used to check the fit. Rebuild to include the final file and verify with the preview override off.
 
+## Edit Chompy and his hats
+
+Open [chompy.glb](../crates/tango_game/assets/models/chompy.glb). He is posed looking ahead so you can see how he goes together. Work in Edit Mode: Tango takes each object's mesh about its own origin, and ignores where the object stands. Keep the names `Base`, `Yoke`, `Boom`, `Sleeve1` to `Sleeve6`, `Skull`, `Rail`, `UpperJaw` and `LowerJaw`.
+
+- In a jaw's own axes the teeth meet at X 0, its nose points towards −Z and the upper jaw is on +X. Hats sit on the brow, at X 44 mm and Z 62 mm.
+- A sleeve's front edge is at its origin and it runs back 144 mm towards −Y. `Rail` is a metre long and gets squeezed to fit.
+
+`hard-hat.glb`, `sombrero.glb`, `sou-wester.glb`, `captains-cap.glb` and `duck.glb` are one object each, upright with the front towards Blender +Y and centred on the physical size in [cargo kinds](../crates/tango_core/src/cargo/kinds). Chompy's height on each is in `worn` in [fittings.rs](../crates/tango_game/src/parts/rover_view/fittings.rs).
+
+Export with normals. Only the base colour of each material is used. In the [playtester](PLAYTEST.md#typed-commands), try `fit sombrero` and `watch rover 2.2 60`.
+
 ## Edit a head
 
 Each kind of resident has `head-KIND.glb` and `head-KIND-young.glb` in [models](../crates/tango_game/assets/models/), for `dragon`, `canine`, `bear`, `hare` and `fish`. Blender +Y faces the nose, +Z points up and one unit is half a head width. Keep the five object names.

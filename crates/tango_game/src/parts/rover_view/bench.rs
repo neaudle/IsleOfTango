@@ -4,7 +4,7 @@
 
 //! Fit the main camera to the rover. Keep just the frontmost slot at each
 //! instrument pixel for picking and the selection outline, also on a headless desk.
-use super::{body, crane, fittings, jets, legs, ItemKind, Slot};
+use super::{body, casting::Casting, crane, fittings, jets, legs, ItemKind, Slot};
 use crate::overlay::{Ink, Sheet};
 use bevy::prelude::*;
 use tango_core::{arm::Arm, rover::RoverSpec};
@@ -31,7 +31,7 @@ impl View {
         let mut pieces = Vec::new();
         let mut bounds = Vec::new();
         let mut mounts = Vec::new();
-        let mut add = |slot, mesh: crane::Casting, pose: Transform| {
+        let mut add = |slot, mesh: Casting, pose: Transform| {
             pieces.push((slot, mesh, pose));
         };
         add(None, body::bare(&spec), Transform::IDENTITY);
@@ -41,11 +41,8 @@ impl View {
         arm.len = arm.spec.min_len;
         arm.elev = 0.65;
         arm.gaze = 0.;
-        crane::assemble(Transform::from_translation(arm.spec.base), Some(&arm.spec), |parent, mesh, joint, mut local| {
-            if let Some(j) = &joint {
-                local = j.pose(&arm);
-            }
-            let pose = parent * local;
+        crane::assemble(Transform::from_translation(arm.spec.base), &arm.spec, |parent, mesh, joint| {
+            let pose = parent * joint.as_ref().map_or(Transform::IDENTITY, |j| j.pose(&arm));
             add(None, mesh, pose);
             if matches!(joint, Some(crane::Joint::Jaw(side)) if side > 0.) && let Some(hat) = at(Hat) {
                 add(None, fittings::worn(hat), pose);

@@ -9,7 +9,7 @@
 //! does, so the machine on the screen is the one the physics has. A thing on
 //! the bed stands on these boards and leans on these rails.
 
-use super::crane::Casting;
+use super::casting::Casting;
 use super::{Behind, ItemKind, Slot, coat, fittings};
 use crate::rest::Settle;
 use crate::scene::srgb;
