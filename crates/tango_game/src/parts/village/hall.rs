@@ -77,8 +77,8 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle)
     // Along the hall, for one longer than the depot.
     let far = |z: f32| z * long / 5.8;
     let mut bag = Bag::default();
-    let sheet = kit.skin(materials, images, Skin::Tin, 0x7f8a88, 2);
-    let boards = kit.skin(materials, images, Skin::Planks, 0x9c5a3c, 1);
+    let sheet = kit.skin(materials, images, Skin::Tin, 0xe45324, 1);
+    let boards = kit.skin(materials, images, Skin::Planks, 0x23555a, 1);
     let lining = kit.skin(materials, images, Skin::Planks, 0xb7aa8d, 0);
     let leaf = kit.skin(materials, images, Skin::Planks, GREEN, 2);
     let trim = kit.flat(materials, TRIM);
@@ -96,11 +96,21 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle)
     let (back, front) = (-long - 0.22, long + 0.22);
     let lights = [(far(-3.4), far(-1.9)), (far(0.3), far(1.8))];
     let sky = [6..8, BENDS - 8..BENDS - 6];
+    // Two bands of pale sheet wrap right over the barrel. Keep the same
+    // corrugation pitch and phase as the red sheets beside them.
+    let stripe = kit.skin(materials, images, Skin::Tin, TRIM, 1);
     let mut z = back;
     for (from, to) in lights.into_iter().chain([(front, front)]) {
         for (rad, inside) in [(r, false), (r - 0.09, true)] {
             let paint = if inside { &lining } else { &sheet };
-            bag.add(paint, arch(rad, (z, from), 0..BENDS, inside), Transform::IDENTITY);
+            if !inside && (z == back || from == front) {
+                let start = if z == back { back + 0.55 } else { front - 1.45 };
+                for (a, b, coat) in [(z, start, paint), (start, start + 0.9, &stripe), (start + 0.9, from, paint)] {
+                    bag.add(coat, arch(rad, (a, b), 0..BENDS, false), Transform::IDENTITY);
+                }
+            } else {
+                bag.add(paint, arch(rad, (z, from), 0..BENDS, inside), Transform::IDENTITY);
+            }
             if to > from {
                 for solid in [0..sky[0].start, sky[0].end..sky[1].start, sky[1].end..BENDS] {
                     bag.add(paint, arch(rad, (from, to), solid, inside), Transform::IDENTITY);
@@ -129,6 +139,15 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle)
     for (z, door, out) in [(long, true, 1.0), (long - THICK, true, -1.0), (-long, false, -1.0), (THICK - long, false, 1.0)] {
         let paint = if z.abs() < long { &lining } else { &boards };
         bag.add(paint, end(r - 0.05, z, door, out), Transform::IDENTITY);
+    }
+    // The uphill approach sees only the blind end. A painted spanner
+    // between two coach lines marks the workshop on that side too.
+    let badge = Transform::from_xyz(0.0, 2.1, -long - 0.018).with_rotation(Quat::from_rotation_y(PI));
+    bag.add(&trim, spanner(), badge * Transform::from_rotation(Quat::from_rotation_z(-0.72)));
+    for side in [-1.0, 1.0] {
+        for (y, width, height) in [(0.12, 2.1, 0.19), (-0.12, 1.65, 0.09)] {
+            bag.add(&trim, face(-width * 0.5, width * 0.5, height, 0.0, false), badge * Transform::from_xyz(side * (1.38 + width * 0.5), y, 0.0));
+        }
     }
     // The doorway: a frame as deep as the wall, striped where people hit it.
     let deep = THICK + 0.08;
@@ -162,6 +181,16 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle)
     bag.block(&iron, v(0.36, 0.06, 0.3), v(0.0, 4.02, long + 0.6));
     bag.block(&lens, v(0.26, 0.05, 0.2), v(0.0, 3.97, long + 0.6));
     commands.spawn((NightLight(170_000.0), PointLight { color: Color::srgb(1.0, 0.84, 0.62), intensity: 0.0, range: 18.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.0, 3.7, long + 1.0), ChildOf(root)));
+
+    // Backlit enamel on all four faces of the roof ventilator.
+    let lettering = images.add(board_image("DEPOT", 0x12343c, 0xffefba));
+    let sign = materials.add(StandardMaterial {
+        base_color_texture: Some(lettering.clone()),
+        emissive_texture: Some(lettering),
+        emissive: LinearRgba::rgb(2.5, 2.1, 1.6),
+        ..default()
+    });
+    cupola(&mut bag, hall, &boards, &sheet, &trim, &iron, &lens, &sign);
 
     // The bay: where to stop, in what was left of the runway paint.
     let (bw, bl) = (1.25, 2.1);
@@ -302,4 +331,75 @@ pub(super) fn bench(shop: &mut Shop, root: Entity, ob: &Obstacle) {
         bag.block(&steel, v(0.03, 0.08, wide * 1.3), at(0.042) + Vec3::Y * (tall * 0.5 - 0.04));
     }
     bag.spawn(commands, meshes, root);
+}
+
+/// A ring at one end, open jaws at the other. Flat so it casts no
+/// separate shadow like a tool hanging off the wall.
+fn spanner() -> Mesh {
+    let mut s = Shape::default();
+    let mut panel = |xy: [(f32, f32); 4]| {
+        s.face(&xy.map(|(x, y)| v(x, y, 0.0)), Vec3::X, Vec3::Y, TILE);
+    };
+    for i in 0..16 {
+        let point = |k: i32, r: f32| {
+            let (sin, cos) = (k as f32 * PI / 8.0).sin_cos();
+            (r * cos, r * sin - 1.16)
+        };
+        panel([point(i, 0.4), point(i + 1, 0.4), point(i + 1, 0.2), point(i, 0.2)]);
+    }
+    panel([(-0.18, -0.83), (0.18, -0.83), (0.18, 0.65), (-0.18, 0.65)]);
+    panel([(-0.18, 0.65), (0.18, 0.65), (0.54, 1.03), (-0.54, 1.03)]);
+    for side in [-1.0, 1.0] {
+        let mut jaw = [(0.26, 1.03), (0.54, 1.03), (0.50, 1.36), (0.26, 1.55)].map(|(x, y)| (x * side, y));
+        if side < 0.0 {
+            jaw.reverse();
+        }
+        panel(jaw);
+    }
+    s.mesh()
+}
+
+/// Built up from the crown of the arch. The skirt dips into the curve,
+/// with a bank of louvers under the sign and a glazed lantern above it.
+#[allow(clippy::too_many_arguments)]
+fn cupola(bag: &mut Bag, hall: &Hall, siding: &Handle<StandardMaterial>, tin: &Handle<StandardMaterial>, trim: &Handle<StandardMaterial>, iron: &Handle<StandardMaterial>, glass: &Handle<StandardMaterial>, sign: &Handle<StandardMaterial>) {
+    let (centre, half) = hall.cupola();
+    let w = half.x;
+    let top = centre + Vec3::Y * half.y;
+    let at = |below| top - Vec3::Y * below;
+    let eave = w + 0.29;
+    // Seat the skirt on the arch without a box poking through the ceiling.
+    let mut skirt = Shape::default();
+    let bottom = |x: f32| (hall.half.x.powi(2) - x * x).sqrt() - 0.04;
+    for side in [-1.0, 1.0] {
+        let turn = Quat::from_rotation_y(if side < 0.0 { PI } else { 0.0 });
+        let point = |x, y, z| turn * v(x, y, z);
+        let high = top.y - 0.7;
+        skirt.face(&[point(w, bottom(w), w), point(w, bottom(w), -w), point(w, high, -w), point(w, high, w)], Vec3::Z, Vec3::NEG_Y, TILE);
+        for k in -3..3 {
+            let (a, b) = (w * k as f32 / 3.0, w * (k + 1) as f32 / 3.0);
+            skirt.face(&[point(a, bottom(a), w), point(b, bottom(b), w), point(b, high, w), point(a, high, w)], Vec3::X, Vec3::NEG_Y, TILE);
+        }
+    }
+    bag.add(siding, skirt.mesh(), Transform::from_xyz(0.0, 0.0, centre.z));
+    for (drop, radius, thick, paint) in [(3.62, w + 0.09, 0.12, trim), (2.65, w + 0.13, 0.12, trim), (1.36, w + 0.1, 0.12, trim), (0.76, eave, 0.14, iron), (0.67, eave, 0.09, trim)] {
+        bag.block(paint, v(radius * 2.0, thick, radius * 2.0), at(drop));
+    }
+    let mut cap = Shape::default();
+    for side in 0..4 {
+        let yaw = Quat::from_rotation_y(side as f32 * FRAC_PI_2);
+        let wall = |x, drop, depth| Transform::from_translation(at(drop) + yaw * v(x, 0.0, w + depth)).with_rotation(yaw);
+        bag.add(sign, face(0.13 - w, w - 0.13, 1.13, 0.0, false), wall(0.0, 2.0, 0.045));
+        bag.turned(iron, v(2.0 * w - 0.28, 0.84, 0.06), wall(0.0, 3.14, 0.01));
+        for row in 0..4 {
+            bag.turned(siding, v(2.0 * w - 0.28, 0.06, 0.22), wall(0.0, 2.82 + row as f32 * 0.2, 0.08) * Transform::from_rotation(Quat::from_rotation_x(0.55)));
+        }
+        bag.turned(glass, v(2.0 * w - 0.2, 0.5, 0.05), wall(0.0, 1.06, 0.01));
+        for k in -1..=1 {
+            bag.turned(iron, v(0.06, 0.54, 0.08), wall(k as f32 * 0.81, 1.06, 0.04));
+        }
+        bag.turned(trim, v(0.16, 2.84, 0.16), wall(w - 0.03, 2.21, -0.03));
+        cap.face(&[yaw * v(-eave, -0.64, eave), yaw * v(eave, -0.64, eave), Vec3::ZERO], yaw * Vec3::X, yaw * Vec3::Z, TILE);
+    }
+    bag.add(tin, cap.mesh(), Transform::from_translation(top));
 }

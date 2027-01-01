@@ -98,6 +98,12 @@ impl Hall {
         if past > REACH { f32::MAX } else { self.floor - mix(0.03, DRAIN.y, drain) + BANK * past + 0.12 * (past - 3.0).max(0.0).powi(2) }
     }
 
+    /// Centre and half extents of the vent tower above the entrance, from the slab.
+    pub fn cupola(&self) -> (Vec3, Vec3) {
+        let half = Vec3::new(1.72, 2.25, 1.72);
+        (Vec3::new(0.0, self.half.x + half.y - 0.4, self.half.y - 2.05), half)
+    }
+
     /// Everything solid about it, and one `Look::Depot` that is the building
     /// as a whole: what it is called.
     pub fn boxes(&self) -> Vec<Obstacle> {
@@ -125,6 +131,8 @@ impl Hall {
             all.push(put(Look::Vault, Vec3::new(side * at(0.85), at(0.53), 0.0), Vec3::new(at(0.09), at(0.12), long), 0));
             all.push(put(Look::Vault, Vec3::new(side * at(0.65), at(0.75), 0.0), Vec3::new(at(0.12), at(0.1), long), 0));
         }
+        let (centre, half) = self.cupola();
+        all.push(put(Look::Vault, centre, half, 0));
         all
     }
 }
