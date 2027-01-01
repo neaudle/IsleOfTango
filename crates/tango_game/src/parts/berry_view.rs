@@ -11,14 +11,14 @@ use crate::rest::Settle;
 use crate::wild::{Ball, Batch, ball, blend, hex};
 use bevy::prelude::*;
 use std::f32::consts::TAU;
-use tango_core::berries::inside;
+use tango_core::berries::{MOUTHFUL, inside};
 
 /// How big one is across, m. Near twice what they grow to, to be seen from a rover.
 const BERRY: f32 = 0.046;
 /// The fruit of a thicket goes in this many lots, picked one after another.
-const LOTS: usize = 8;
+pub(crate) const LOTS: usize = 8;
 /// On one bush with all of it ripe.
-const EACH: usize = 90;
+pub(crate) const EACH: usize = 90;
 /// From further off than this nobody can tell, m.
 const SEEN: f32 = 90.0;
 /// How many can be in the air, and how many there are in a heap on the ground, by its kg.
@@ -50,7 +50,7 @@ struct Kit {
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, setup).add_systems(Update, (ripen, lie, fall).in_set(crate::Stage::Show));
+    app.add_systems(Startup, setup).add_systems(Update, (ripen, lie, fall, carry).in_set(crate::Stage::Show));
 }
 
 /// Yellow, orange and red, all on the one bush. `luck` from 0 to 1.
@@ -90,6 +90,9 @@ pub fn heap(count: usize, wide: f32, high: f32) -> Mesh {
     batch.mesh()
 }
 
+#[derive(Component)]
+struct Mouthful;
+
 fn setup(mut commands: Commands, play: Res<Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let world = &play.game.world;
     // Wet with juice.
@@ -107,6 +110,7 @@ fn setup(mut commands: Commands, play: Res<Play>, mut meshes: ResMut<Assets<Mesh
             commands.spawn((Fruit { thicket, lot }, Mesh3d(meshes.add(batch.mesh())), MeshMaterial3d(material.clone()), Transform::from_translation(middle), Visibility::Hidden));
         }
     }
+    commands.spawn((Mouthful, Mesh3d(meshes.add(heap(14, 0.075, 0.04))), MeshMaterial3d(material.clone()), Transform::default(), Visibility::Hidden));
     for _ in 0..FALLING {
         commands.spawn((Drop::default(), Mesh3d(meshes.add(heap(1, 0.0, 0.0))), MeshMaterial3d(material.clone()), Transform::default(), Visibility::Hidden));
     }
@@ -114,12 +118,16 @@ fn setup(mut commands: Commands, play: Res<Play>, mut meshes: ResMut<Assets<Mesh
     commands.insert_resource(Kit { heaps, material });
 }
 
+pub fn ripe_lot(share: f32, lot: usize) -> bool {
+    share * LOTS as f32 > lot as f32 + 0.3
+}
+
 /// As much on the bush as there is.
 fn ripen(play: Res<Play>, mut fruit: Query<(&Fruit, &Transform, &mut Visibility)>) {
     let berries = &play.game.berries;
     for (f, t, mut seen) in &mut fruit {
         let (Some(there), Some(ripe)) = (berries.thickets.get(f.thicket), berries.ripe.get(f.thicket)) else { continue };
-        let on = ripe / there.holds() * LOTS as f32 > f.lot as f32 + 0.3;
+        let on = ripe_lot(ripe / there.holds(), f.lot);
         let near = t.translation.distance(play.view.0) < SEEN;
         seen.set_if_neq(if on && near { Visibility::Visible } else { Visibility::Hidden });
     }
@@ -182,5 +190,18 @@ fn fall(play: Res<Play>, mut had: Local<Vec<(f32, f32)>>, mut drops: Query<(&mut
             *t = Transform::from_translation(from);
             seen.set_if_neq(Visibility::Visible);
         }
+    }
+}
+
+fn carry(play: Res<Play>, mut mouth: Single<(&mut Transform, &mut Visibility), With<Mouthful>>) {
+    let game = &play.game;
+    let (t, visible) = &mut *mouth;
+    if let tango_core::chompy::Task::Pour { kg, .. } = game.arm.chompy.task {
+        let (pos, rot) = game.shown_rover();
+        t.translation = pos + rot * game.arm.grip_local() - Vec3::Y * 0.02;
+        t.scale = Vec3::splat((kg / MOUTHFUL).cbrt());
+        visible.set_if_neq(Visibility::Visible);
+    } else {
+        visible.set_if_neq(Visibility::Hidden);
     }
 }

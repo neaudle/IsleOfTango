@@ -30,6 +30,8 @@ use std::sync::Arc;
 /// What a basket weighs with nothing in it, and how much it holds heaped up, kg.
 pub const EMPTY: f32 = 0.7;
 pub const HEAPED: f32 = 3.6;
+/// What Chompy can gather in one bite, kg.
+pub const MOUTHFUL: f32 = HEAPED / 8.0;
 /// Where the baskets are while they hang indoors.
 pub const STOWED: Vec3 = Vec3::new(24.0, -50.0, 24.0);
 /// What there is on one bush with every berry ripe, kg, and how long a bare one takes, days.
@@ -699,5 +701,71 @@ impl Game {
             }
         }
         self.berries.errands = errands;
+    }
+}
+
+impl Game {
+    /// Use what's on the bed first. On an empty bed open a spare from the
+    /// circulating stock. Never borrow one already promised to a picking party.
+    pub fn picking_basket(&self) -> Option<usize> {
+        let mut spare = None;
+        for b in &self.berries.baskets {
+            if self.on_rover(b.item) {
+                return (inside(&self.items[b.item]) < HEAPED - 0.01).then_some(b.item);
+            }
+            if self.items[b.item].pos == STOWED && !self.berries.trips.iter().any(|t| t.basket == b.item) {
+                spare = Some(b.item);
+            }
+        }
+        spare.filter(|_| self.rover.spec.has_bed() && self.rack_free(None))
+    }
+
+    pub fn pick_cluster(&mut self, thicket: usize, at: Vec3) {
+        let Some(basket) = self.picking_basket() else { return };
+        let it = &mut self.items[basket];
+        if self.arm.chompy.task != Task::Rest || self.arm.held.is_some() || self.arm.solve(&self.rover, at).is_none() {
+            return;
+        }
+        let Some(t) = self.berries.thickets.get(thicket) else { return };
+        if self.berries.ripe[thicket] <= 0.0 || !t.bushes.iter().any(|&i| self.world.obstacles[i].centre.distance_squared(at) < 4.0) {
+            return;
+        }
+        if it.pos == STOWED {
+            it.stand(cargo::on_rack(&self.rover, it.half), self.rover.rot);
+            it.carried = false;
+            it.vel = self.rover.vel;
+        }
+        self.arm.chompy.start(Task::Pluck { at, thicket, basket });
+    }
+
+    pub(crate) fn pluck(&mut self) {
+        let Task::Pluck { thicket, basket, .. } = self.arm.chompy.task else { return };
+        self.arm.chompy.start(Task::Rest);
+        let Some(ripe) = self.berries.ripe.get_mut(thicket) else { return };
+        let Some(it) = self.items.get(basket).filter(|it| it.kind == ItemKind::Basket && !it.carried) else { return };
+        let kg = ripe.min(MOUTHFUL).min(HEAPED - inside(it));
+        if kg > 0.0 {
+            *ripe -= kg;
+            self.arm.chompy.start(Task::Pour { basket, kg });
+        }
+    }
+
+    pub(crate) fn pour(&mut self) {
+        let Task::Pour { basket, kg } = self.arm.chompy.task else { return };
+        let at = self.arm.grip(&self.rover);
+        self.arm.chompy.start(Task::Rest);
+        let mut lost = kg;
+        if let Some(it) = self.items.get_mut(basket).filter(|it| it.kind == ItemKind::Basket && !it.carried)
+            && (it.rot * Vec3::Y).y > 0.7
+            && (at - it.pos).xz().length() < it.half.x
+            && at.y > it.pos.y + it.half.y
+        {
+            let add = kg.min((HEAPED - inside(it)).max(0.0));
+            it.mass += add;
+            lost -= add;
+        }
+        if lost > 0.0 {
+            self.berries.spill(at.with_y(self.world.height(at.x, at.z)), lost, self.clock);
+        }
     }
 }

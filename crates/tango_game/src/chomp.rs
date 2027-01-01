@@ -60,6 +60,10 @@ pub struct Chomp {
     pub slot: Option<Slot>,
     chosen: Option<(usize, Slot, Vec3)>,
     pressed: Option<f32>,
+    picking: bool,
+    pub cluster: Option<(usize, Vec3)>,
+    nearby: Option<Patch>,
+    pub approaching_berries: bool,
     /// The button went down on nothing he could fetch, so long ago, s, and
     /// what was out of his reach if that was it.
     reaches: Option<(f32, Option<usize>)>,
@@ -172,12 +176,20 @@ pub fn would(play: &Play) -> Vec<(bool, String)> {
         return vec![(false, "push yourself up".into())];
     }
     let task = game.arm.chompy.task;
+    if let Task::Pluck { basket, .. } | Task::Pour { basket, .. } = task {
+        let kg = tango_core::berries::inside(&game.items[basket]);
+        return vec![(true, format!("pick salmonberries  {kg:.1} kg"))];
+    }
     if !play.chomping() || game.winding() || !matches!(task, Task::Rest | Task::Carry) || game.rover.vel.length() > SLOW {
         return Vec::new();
     }
     let the = |i: usize| format!("the {}", game.items[i].kind.name().to_lowercase());
     let Some(held) = game.arm.held else {
         let (eye, forward) = driver(play);
+        if play.chomp.cluster.is_some() && let Some(i) = game.picking_basket() {
+            let kg = tango_core::berries::inside(&game.items[i]);
+            return vec![(false, "pick salmonberries".into()), (true, format!("fill basket  {kg:.1} kg"))];
+        }
         return match play.chomp.item {
             _ if game.swing_ahead(eye, forward).is_some() => vec![(false, "push the swing".into())],
             _ if lever(play).is_some() => vec![(true, "wind the Fling, then let go".into())],
@@ -235,11 +247,72 @@ pub fn next_mount(play: &mut Play) {
     play.chomp.spot = None;
 }
 
+struct Patch {
+    centre: Vec3,
+    fruit: Vec<(usize, usize, Vec3)>,
+}
+
+/// Aim at the same clusters drawn among the leaves. Cache their positions
+/// while parked, but check ripeness and the path of the arm on every reach.
+fn berry(play: &mut Play, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Vec3)> {
+    use crate::berry_view::{EACH, LOTS, ripe_lot};
+    let g = &play.game;
+    let r = &g.rover;
+    if r.vel.length() > 0.55 || g.arm.chompy.task != Task::Rest {
+        return None;
+    }
+    if play.chomp.nearby.as_ref().is_none_or(|patch| patch.centre.distance_squared(r.pos) > 1.0) {
+        let mut fruit = Vec::new();
+        for (n, t) in g.berries.thickets.iter().enumerate().filter(|(_, t)| t.at.distance_squared(r.pos.xz()) < 100.0) {
+            for &id in &t.bushes {
+                if g.world.obstacles[id].centre.distance_squared(r.pos) < 25.0 {
+                    for (k, (at, _)) in crate::groves::fruiting(&g.world, id, EACH).into_iter().enumerate() {
+                        fruit.push((n, k % LOTS, at));
+                    }
+                }
+            }
+        }
+        play.chomp.nearby = Some(Patch { centre: r.pos, fruit });
+    }
+    let fruit = &play.chomp.nearby.as_ref()?.fruit;
+    let off = |at: Vec3| (at - eye).angle_between(forward);
+    // Aiming down at the basket can take it off the bed. A basket in the
+    // foreground should never steal the rest of a held picking stroke.
+    let limit = play.chomp.item.filter(|(_, why)| why.is_none()).map_or(CONE, |(i, _)| {
+        let angle = off(lies(g, i));
+        if g.items[i].kind == ItemKind::Basket && g.on_rover(i) && (play.chomp.picking || angle > AIM) {
+            CONE
+        } else {
+            angle.min(CONE)
+        }
+    });
+    let mut targets = Vec::new();
+    for &(n, lot, at) in fruit {
+        if !ripe_lot(g.berries.ripe[n] / g.berries.thickets[n].holds(), lot) || at.distance_squared(r.pos) > 6.25 {
+            continue;
+        }
+        let angle = off(at);
+        if angle < limit {
+            play.chomp.approaching_berries = true;
+            if g.arm.solve(r, at).is_some() {
+                // Prefer fruit in the next lot to disappear.
+                targets.push((angle - lot as f32 * 0.012, n, at));
+            }
+        }
+    }
+    targets.sort_by(|a, b| a.0.total_cmp(&b.0));
+    targets.into_iter()
+        .find(|&(_, _, at)| chompy::cannot_reach(&g.arm, &g.world, r, &g.items, None, at).is_none())
+        .map(|(_, n, at)| (n, at))
+}
+
 /// Once a frame, before the hands: what is in sight.
 pub fn look(play: &mut Play) {
     let looking = play.chomping() && play.at_the_wheel();
     let view = driver(play);
     play.chomp.item = if looking && play.game.arm.held.is_none() { meant(&play.game, view) } else { None };
+    play.chomp.approaching_berries = false;
+    play.chomp.cluster = if looking && play.game.arm.held.is_none() { berry(play, view) } else { None };
     let carries = looking && play.game.arm.chompy.task == Task::Carry && !play.game.canopy.open;
     // Ignore tiny camera movements from the suspension or a mouse click.
     play.chomp.chosen = play.chomp.chosen.filter(|&(item, slot, way)| {
@@ -256,7 +329,7 @@ pub fn look(play: &mut Play) {
         let near = game.people.iter().filter(|p| p.outdoors()).map(|p| p.pos + Vec3::Y * p.build.height * 0.9);
         near.filter(|at| at.distance(shoulder) < 3.0).min_by(|a, b| a.distance(shoulder).total_cmp(&b.distance(shoulder)))
     };
-    let notice = play.chomp.item.map(|(i, _)| lies(game, i)).or_else(|| game.fling_lever().filter(|at| at.distance(shoulder) < 3.0)).or_else(|| game.swing_seat().filter(|at| at.distance(shoulder) < 7.0)).or_else(face);
+    let notice = play.chomp.cluster.map(|(_, at)| at).or_else(|| play.chomp.item.map(|(i, _)| lies(game, i))).or_else(|| game.fling_lever().filter(|at| at.distance(shoulder) < 3.0)).or_else(|| game.swing_seat().filter(|at| at.distance(shoulder) < 7.0)).or_else(face);
     play.game.arm.chompy.notice = notice;
     if !play.at_the_wheel() || play.game.rover.tipped() {
         let_go(play);
@@ -278,6 +351,7 @@ fn driver(play: &Play) -> (Vec3, Vec3) {
 
 /// The button is no longer in anybody's hand.
 pub fn let_go(play: &mut Play) {
+    play.chomp.picking = false;
     (play.chomp.pressed, play.chomp.reaches) = (None, None);
     play.game.ease_the_fling();
     match play.game.arm.chompy.task {
@@ -346,6 +420,7 @@ fn haul(play: &mut Play, down: bool, dt: f32) {
 
 /// The one button, as it goes down, stays down and comes up.
 pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
+    play.chomp.picking &= down;
     if play.game.rover.toppled() {
         if tapped {
             play.game.brace();
@@ -372,6 +447,14 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
         return;
     }
     let task = play.game.arm.chompy.task;
+    if matches!(task, Task::Pluck { .. } | Task::Pour { .. }) {
+        return;
+    }
+    if (tapped || play.chomp.picking) && let Some((n, at)) = play.chomp.cluster && play.game.picking_basket().is_some() {
+        play.chomp.picking = down;
+        play.chomp.reaches = None;
+        return play.game.pick_cluster(n, at);
+    }
     if tapped {
         if play.game.arm.held.is_none() {
             let (eye, forward) = driver(play);

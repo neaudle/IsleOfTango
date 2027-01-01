@@ -971,6 +971,52 @@ mod tests {
     }
 
     #[test]
+    fn pick_salmonberries_from_the_drivers_seat() {
+        use tango_core::berries::inside;
+        use tango_core::game::save::{reopen_with, snapshot};
+        let mut state = Play::fresh();
+        let g = &mut state.game;
+        let t = &g.berries.thickets[0];
+        let bush = g.world.obstacles[t.bushes[0]].centre.xz();
+        let from = bush + Vec2::Y * 2.8;
+        g.place_rover(from, 0.0);
+        let ripe = g.berries.ripe[0];
+        let mut app = desk_with(state);
+        follow_rover(&mut app);
+        frames(&mut app, 90);
+        let hints = crate::hints::wanted(play(&app), false);
+        assert!(hints.iter().any(|h| h.does.contains("nose up")), "{hints:?}");
+        hold(&mut app, "W", 1.46);
+        hold(&mut app, "SPACE", 0.7);
+        let hints = crate::hints::wanted(play(&app), false);
+        let g = &play(&app).game;
+        assert!(hints.iter().any(|h| h.does.contains("pick salmonberries")), "{hints:?} {bush} {}", g.rover.pos);
+        let basket = g.picking_basket().unwrap();
+        hold(&mut app, "CLICK", 0.1);
+        // Pause while the berries are in the jaws. They must land exactly once.
+        for _ in 0..60 {
+            if matches!(play(&app).game.arm.chompy.task, tango_core::chompy::Task::Pour { .. }) { break; }
+            frames(&mut app, 1);
+        }
+        let g = &play(&app).game;
+        assert!(g.berries.ripe[0] < ripe && inside(&g.items[basket]) == 0.0);
+        let (restored, exact) = reopen_with(&snapshot(g).unwrap(), |_| crate::test_island::new_world()).unwrap();
+        assert!(exact);
+        let mut app = desk_with(Play::new(restored, true));
+        follow_rover(&mut app);
+        frames(&mut app, 90);
+        let g = &play(&app).game;
+        assert!(g.on_rover(basket) && g.berries.ripe[0] < ripe);
+        assert!((0.4..0.46).contains(&inside(&g.items[basket])));
+        pad_with(&mut app, |raw| raw.set(Btn::X, true), 600);
+        let g = &play(&app).game;
+        assert!(inside(&g.items[basket]) > 3.5, "{} kg {:?}", inside(&g.items[basket]), g.arm.chompy.task);
+        assert!(crate::hints::wanted(play(&app), false).iter().any(|h| h.does.contains("door")));
+        hold(&mut app, "S", 0.7);
+        assert!(play(&app).game.on_rover(basket));
+    }
+
+    #[test]
     fn pennant_workshop_exchanges_real_sets_and_drives_away() {
         use tango_core::{cargo::ItemKind, rover::parts::fitted};
         let mut app = desk();

@@ -76,6 +76,9 @@ pub enum Task {
     Tug(Vec3),
     /// Reaching for what it cannot have, and snapping at the air.
     Miss(Vec3),
+    /// Reach for a ripe cluster, then carry it back over the basket.
+    Pluck { at: Vec3, thicket: usize, basket: usize },
+    Pour { basket: usize, kg: f32 },
 }
 
 #[derive(Clone, Debug, Default)]
@@ -136,6 +139,8 @@ pub enum Does {
     Nothing,
     Close,
     Open,
+    Plucked,
+    Poured,
     Fit(Slot),
     Strip(usize),
 }
@@ -427,7 +432,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
     // The load may be gone, or have come from somewhere else.
     let task = match (arm.chompy.task, arm.held) {
         (Task::Draw | Task::Carry | Task::Lay(_) | Task::Swing(_) | Task::Fit(_), None) => Task::Rest,
-        (Task::Rest | Task::Fetch(_) | Task::Miss(_) | Task::Tug(_) | Task::Strip(_), Some(_)) => Task::Draw,
+        (Task::Rest | Task::Pluck { .. } | Task::Pour { .. } | Task::Fetch(_) | Task::Miss(_) | Task::Tug(_) | Task::Strip(_), Some(_)) => Task::Draw,
         (task, _) => task,
     };
     if task != arm.chompy.task {
@@ -679,6 +684,30 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             };
             arm.aim(swing, elev);
             (arm.want_len, arm.want_bow) = (len, [0.0; 2]);
+        }
+        Task::Pluck { at, .. } => {
+            eyes = Some(at);
+            grasping = true;
+            arm.mouth = 0.16;
+            if head_for(arm, rover, at, None, clear, 0.03).is_none() || since > patience {
+                arm.chompy.start(Task::Miss(at));
+            } else if arm.at(rover, at, 0.055) {
+                does = Does::Plucked;
+            }
+        }
+        Task::Pour { basket, .. } => {
+            grasping = true;
+            arm.mouth = 0.075;
+            let there = items.get(basket).filter(|it| !it.carried).and_then(|it| {
+                let at = it.pos + Vec3::Y * (it.half.y + 0.13);
+                eyes = Some(at);
+                head_for(arm, rover, at, None, 0.25, 0.06)?;
+                Some(arm.at(rover, at, 0.075))
+            });
+            if there != Some(false) || since > patience {
+                arm.mouth = 0.2;
+                does = Does::Poured;
+            }
         }
         Task::Tug(at) => {
             eyes = Some(at);

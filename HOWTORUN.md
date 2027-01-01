@@ -149,6 +149,11 @@ or down for a low throw. Watch the arm and let go as it swings out. Driving as y
 To put it on the rack, tilt the view right down onto the rover and click. Boards and boxes stack, and a
 pile stays put until you drive like you want it off.
 
+Nose up to the orange and red fruit on a salmonberry bush with a clear bed.
+Tap Chompy’s button to pick a mouthful or hold it to fill a basket. A spare basket
+goes on the rack automatically. Take the bends gently and park by a front door
+to share the fruit at supper.
+
 On sand, snow and mud, watch how deep the back wheels sit when you load up. Bush wheels
 ride higher and have less to push through. Try following your own tracks back through the snow.
 

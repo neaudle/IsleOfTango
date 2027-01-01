@@ -65,6 +65,22 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
     if game.bogged > STUCK {
         return vec![hint(format!("HOLD {}", key(Act::Chompy)), "haul yourself along"), home()];
     }
+    if play.chomp.approaching_berries && play.chomp.cluster.is_none() && chompy().is_empty() && game.picking_basket().is_some() {
+        return vec![hint(key(Act::Ahead), "nose up to the salmonberries")];
+    }
+    if play.chomp.cluster.is_some() && game.picking_basket().is_none() {
+        let mut actions = chompy();
+        let basket = game.berries.baskets.iter().find(|b| game.on_rover(b.item));
+        if let Some(b) = basket {
+            let kg = tango_core::berries::inside(&game.items[b.item]);
+            actions.insert(0, hint(key(Act::Chart), &format!("{kg:.1} kg - park by a front door to share")));
+        } else if !r.spec.has_bed() {
+            actions.insert(0, hint(key(Act::Chart), "find a bed for the berry basket"));
+        } else if let Some(action) = actions.first_mut().filter(|_| play.chomp.item.is_some_and(|(i, _)| game.on_rover(i))) {
+            action.does.push_str(" to clear the bed for berries");
+        }
+        return actions;
+    }
     if game.at_workshop() {
         let mut actions = chompy();
         actions.insert(0, hint(key(Act::Hitch), "rover workshop"));

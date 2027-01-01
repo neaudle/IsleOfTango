@@ -101,6 +101,8 @@ impl Game {
             chompy::Does::Open => _ = self.claw_open(),
             chompy::Does::Fit(slot) => self.fit_held(slot),
             chompy::Does::Strip(item) => self.strip(item),
+            chompy::Does::Plucked => self.pluck(),
+            chompy::Does::Poured => self.pour(),
             chompy::Does::Nothing => {}
         }
         let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, Item::unwieldy);
