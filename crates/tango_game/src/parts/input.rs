@@ -186,6 +186,8 @@ pub fn hands(
         let release = mouse.just_released(MouseButton::Left);
         if esc || pad.tapped(Btn::B) || mouse.just_pressed(MouseButton::Right) || on.tapped(Act::Hitch) {
             if !bench.cancel() { return; }
+        } else if keys.just_pressed(KeyCode::KeyF) || pad.tapped(Btn::R3) {
+            bench.toggle_builds(&play.game);
         } else if keys.just_pressed(KeyCode::KeyQ) || pad.tapped(Btn::Lb) {
             bench.turn(-1);
         } else if keys.just_pressed(KeyCode::KeyE) || pad.tapped(Btn::Rb) {
@@ -203,7 +205,7 @@ pub fn hands(
         } else if keys.just_pressed(KeyCode::ArrowDown) || pad.tapped(Btn::Down) {
             bench.navigate(&play.game,0,1);
         } else if scroll != 0.0 || mouse.just_pressed(MouseButton::Middle) {
-            bench.cycle(if scroll > 0.0 { -1 } else { 1 });
+            bench.cycle(&play.game, if scroll > 0.0 { -1 } else { 1 });
         } else if keys.just_pressed(KeyCode::Enter) || pad.tapped(Btn::A) {
             bench.apply(&mut play.game);
         } else if (click || release || motion.delta != Vec2::ZERO) && let Some(w) = window
@@ -1287,6 +1289,106 @@ pub(crate) mod tests {
         hold(&mut app, "ESC", 0.1);
         hold(&mut app, "W", 0.8);
         assert!(play(&app).game.rover.speed() > 1.0);
+    }
+
+    #[test]
+    fn workshop_builds_preview_restore_and_drive_after_reopening() {
+        use tango_core::{cargo::ItemKind, game::save::{snapshot, reopen_with}};
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let frame = game.items[game.item_of(ItemKind::LadderFrame).unwrap()].pos.xz();
+        game.place_rover(frame - Vec2::Y * 1.9, 0.0);
+        frames(&mut app, 60);
+        let window = app.world_mut().spawn((Window { resolution: (960, 600).into(), ..default() }, PrimaryWindow)).id();
+        let click = |app: &mut App, x: f64, y: f64| {
+            app.world_mut().get_mut::<Window>(window).unwrap()
+                .set_physical_cursor_position(Some((x*2.+16., y*2.+14.).into()));
+            hold(app, "CLICK", 0.1);
+            frames(app, 2);
+        };
+        hold(&mut app, "H", 0.1);
+        let short = play(&app).game.current_build();
+        click(&mut app, 400., 15.);
+        click(&mut app, 420., 50.);
+        assert_eq!(play(&app).game.builds[0].as_ref(), Some(&short));
+        click(&mut app, 400., 15.);
+        hold(&mut app, "RIGHT", 0.1);
+        fit_selected(&mut app);
+        let long = play(&app).game.current_build();
+        assert_eq!(long.len(), short.len()+3);
+        let tap = |app: &mut App, btn| pad_with(app, |raw| raw.set(btn, true), 2);
+        for btn in [Btn::R3, Btn::Right, Btn::A, Btn::B, Btn::Down, Btn::A, Btn::Up] {
+            tap(&mut app, btn);
+        }
+        let p = play(&app);
+        assert_eq!(p.game.builds[0].as_ref(), Some(&short));
+        assert_eq!(p.game.builds[1].as_ref(), Some(&long));
+        assert_eq!(p.workshop.as_ref().unwrap().view(&p.game).spec.links, 0);
+        assert_eq!(p.game.rover.spec.links, 1);
+        tap(&mut app, Btn::A);
+        assert_eq!(play(&app).game.current_build(), short);
+        hold(&mut app, "ESC", 0.1);
+        frames(&mut app, 30);
+        let (mut game, exact) = reopen_with(&snapshot(&play(&app).game).unwrap(), |_| crate::test_island::new_world()).unwrap();
+        assert!(exact);
+        game.place_rover(game.world.plots.halls[0].centre, 0.0);
+        let mut app = desk_with(Play::new(game, true));
+        frames(&mut app, 60);
+        for key in ["H", "F", "DOWN", "E"] { hold(&mut app, key, 0.1); }
+        let p = play(&app);
+        let bench = p.workshop.as_ref().unwrap();
+        assert_eq!(bench.view(&p.game).spec.links, 1);
+        let sheet = bench.draw(p);
+        // The proposed extension is outlined over the parked rover.
+        assert!(sheet.dots.chunks_exact(sheet.wide).skip(30).take(172)
+            .any(|line| line[8..180].contains(&crate::overlay::AMBER)));
+        hold(&mut app, "ENTER", 0.1);
+        assert_eq!(play(&app).game.current_build(), long);
+        hold(&mut app, "BACKSPACE", 0.1);
+        assert_eq!(play(&app).game.current_build(), short);
+        for key in ["F", "DOWN", "ENTER", "ESC"] { hold(&mut app, key, 0.1); }
+        hold(&mut app, "W", 0.8);
+        assert_eq!(play(&app).game.current_build(), long);
+        assert!(play(&app).game.rover.speed() > 1.0);
+    }
+
+    #[test]
+    fn workshop_builds_trade_hubs_and_leave_missing_tyres_in_the_field() {
+        use tango_core::{cargo::ItemKind, rover::parts::fitted};
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let bush = game.items[game.item_of(ItemKind::BushWheel).unwrap()].pos.xz();
+        game.place_rover(bush - Vec2::X * 2., 0.);
+        frames(&mut app, 90);
+        let installed = |app: &App| fitted(&play(app).game.items).collect::<Vec<_>>();
+        let keys = |app: &mut App, words: &str| {
+            for word in words.split_whitespace() {
+                hold(app, word, 0.1);
+                frames(app, 2);
+            }
+        };
+        keys(&mut app, "H ENTER RIGHT ENTER");
+        let one = installed(&app);
+        keys(&mut app, "F ENTER ESC BACKSPACE ENTER RIGHT DOWN ENTER");
+        let other = installed(&app);
+        assert_ne!(one, other);
+        keys(&mut app, "F ENTER");
+        // The two fitted wheels trade hubs even with spare tyres nearby.
+        let swapped = installed(&app);
+        assert_eq!(swapped.iter().map(|(i,_,_)| i).collect::<Vec<_>>(), other.iter().map(|(i,_,_)| i).collect::<Vec<_>>());
+        assert!(one.iter().all(|(_,s,k)| swapped.iter().any(|(_,t,l)| (s,k)==(t,l))));
+        keys(&mut app, "BACKSPACE");
+        assert_eq!(installed(&app), other);
+        keys(&mut app, "BACKSPACE ESC");
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        game.place_rover(game.world.plots.halls[0].centre, 0.);
+        frames(&mut app, 60);
+        let road = installed(&app);
+        keys(&mut app, "H F ENTER");
+        let game = &play(&app).game;
+        assert!(game.build_order(game.builds[0].as_ref().unwrap()).unwrap_err().contains(ItemKind::BushWheel.name()));
+        assert_eq!(installed(&app), road);
+        assert_eq!(game.stored_parts().count(), 0);
     }
 
     #[test]

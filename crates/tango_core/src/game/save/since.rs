@@ -115,6 +115,7 @@ struct Saved<'a> {
     boats: Piece<'a>,
     makings: Piece<'a>,
     leaps: Piece<'a>,
+    builds: Piece<'a>,
     umbrellas: Piece<'a>,
     kickabouts: Piece<'a>,
     pasts: Piece<'a>,
@@ -436,6 +437,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     if let Some(swing) = saved.swing.read() {
         game.swing.follow(swing, &moves);
     }
+    game.builds = saved.builds.read().unwrap_or_default();
     if let Some(leaps) = saved.leaps.read::<crate::leaps::Leaps>() {
         game.leaps.stakes = leaps.stakes;
     }

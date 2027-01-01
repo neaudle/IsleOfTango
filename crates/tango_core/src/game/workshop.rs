@@ -5,7 +5,7 @@
 //! The world waits while the driver tries builds. Keep only the parts touched by
 //! each exchange, plus the suspension and drive state lost in a rebuild.
 use super::Game;
-use crate::cargo::{ADRIFT, Item};
+use crate::cargo::{ADRIFT, Item, ItemKind};
 use crate::chompy::Task;
 use crate::rover::{Rover, parts::{self, Slot}};
 use glam::{Quat, Vec3, Vec3Swizzles};
@@ -97,9 +97,43 @@ impl Game {
         (count > 0).then(|| (Exchange { rover: self.rover.clone(), parts }, count))
     }
 
+    pub fn current_build(&self) -> Vec<(Slot, ItemKind)> {
+        parts::fitted(&self.items).filter(|(_, _, k)| k.comes_off()).map(|(_, s, k)| (s, k)).collect()
+    }
+
+    /// Keep matching parts in place. Reuse anything coming off before
+    /// reaching for spares, including when two mounts trade parts.
+    pub fn build_order(&self, build: &[(Slot, ItemKind)]) -> Result<Vec<(Slot, Option<usize>)>, String> {
+        let mut order = Vec::new();
+        let mut available = Vec::new();
+        for (i, slot, kind) in parts::fitted(&self.items) {
+            if kind.comes_off() && !build.contains(&(slot, kind)) {
+                available.push(i);
+                if !build.iter().any(|&(s, _)| s == slot) {
+                    order.push((slot, None));
+                }
+            }
+        }
+        available.extend(self.stored_parts());
+        available.extend(self.nearby_parts());
+        for &(slot, kind) in build {
+            if parts::in_slot(&self.items, slot).is_some_and(|i| self.items[i].kind == kind) {
+                continue;
+            }
+            let Some(n) = available.iter().position(|&i| self.items[i].kind == kind) else {
+                return Err(format!("Bring a {} to the workshop.", kind.name()));
+            };
+            order.push((slot, Some(available.remove(n))));
+        }
+        if !order.is_empty() {
+            self.check_order(&order)?;
+        }
+        Ok(order)
+    }
+
     /// Validate against the finished rover, so wheels can arrive or leave with
     /// their frame. Nothing moves until every displaced part has somewhere to go.
-    pub fn workshop_change(&mut self, order: &[(Slot, Option<usize>)]) -> Result<Exchange, &'static str> {
+    fn check_order(&self, order: &[(Slot, Option<usize>)]) -> Result<Vec<usize>, &'static str> {
         const INVALID: &str = "These parts no longer fit here.";
         if !self.at_workshop() || order.is_empty() {
             return Err(INVALID);
@@ -125,22 +159,35 @@ impl Game {
                 return Err(INVALID);
             }
             if let Some(i) = part {
-                if !loose.contains(&i) || !self.slots_with_hubs(i, hubs).any(|s| s == slot) {
+                let Some(item) = self.items.get(i) else { return Err(INVALID) };
+                let moving = item.fitted.is_some_and(|from| order.iter().any(|&(s, _)| s == from && s != slot));
+                if slot == Slot::Frame && !loose.contains(&i) {
+                    return Err("Leave room behind the rover for the frame.");
+                }
+                if slot == Slot::Bed && !loose.contains(&i) {
+                    return Err("Clear the deck before fitting the bed.");
+                }
+                if (!moving && !loose.contains(&i)) || !self.slots_with_hubs(i, hubs).any(|s| s == slot) {
                     return Err(INVALID);
                 }
             }
             if let Some(i) = parts::in_slot(&self.items, slot) {
                 if !self.could_strip().any(|(j, _)| j == i) {
-                    return Err(INVALID);
+                    return Err(if slot == Slot::Bed { "Unload before removing the bed." } else { INVALID });
                 }
                 old.push(i);
             } else if part.is_none() {
                 return Err(INVALID);
             }
         }
+        Ok(old)
+    }
+
+    pub fn workshop_change(&mut self, order: &[(Slot, Option<usize>)]) -> Result<Exchange, &'static str> {
+        let old = self.check_order(order)?;
         let exchange = Exchange {
             rover: self.rover.clone(),
-            parts: old.iter().copied().chain(order.iter().filter_map(|&(_, i)| i))
+            parts: old.iter().copied().chain(order.iter().filter_map(|&(_, i)| i).filter(|i| !old.contains(i)))
                 .map(|i| (i, self.items[i].clone())).collect(),
         };
         for i in old {

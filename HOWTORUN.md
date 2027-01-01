@@ -197,6 +197,17 @@ Removed and replaced parts go into storage shared by all workshops. Press Tab
 or X on the controller undoes one change
 at a time until you leave with Esc, right click or B.
 
+Click **Builds** or press F (right stick click) to keep up to four setups
+per island. Choose an empty row to save the parked rover. On a filled row,
+choose Fit to preview the saved setup and press Enter (A) to fit it, or
+click Fit directly. Choose Replace twice to save over it. The wheel diagrams
+point left. Wide tyres are bush wheels, yellow ones steer, blue bars are
+floats and coral bars are jets.
+
+The workshop reuses parts already fitted, in storage or within reach.
+A missing part stops the whole swap. Backspace (X) undoes a refit in one go
+and leaves the saved setup intact. Chompy keeps his hat across swaps.
+
 Chompy can also change parts anywhere. Stop and pick one up. When Chompy
 bobs with it, click to fit it. If something has to come off for it, that is in Chompy's mouth, to keep or put back.
 To pack one for later instead, look down at the rack or the trailer and click.

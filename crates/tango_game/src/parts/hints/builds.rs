@@ -1,0 +1,152 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Workshop build cards. The picture can show a design even when a part is missing.
+use super::*;
+
+#[derive(Clone, Copy)]
+pub(super) struct Selection {
+    pub index: usize,
+    pub save: bool,
+    pub confirm: bool,
+}
+
+impl Workshop {
+    pub fn toggle_builds(&mut self, game: &Game) {
+        self.select_build(self.book.is_none().then_some(Selection {
+            index: 0, save: game.builds[0].is_none(), confirm: false,
+        }));
+    }
+
+    pub(super) fn select_build(&mut self, book: Option<Selection>) {
+        self.select(self.row, 0, false);
+        self.view.take();
+        self.book = book;
+    }
+
+    pub(super) fn choose_build(&mut self, game: &mut Game, sel: Selection) {
+        let n = sel.index + 1;
+        let saved = &game.builds[sel.index];
+        self.revision += 1;
+        if sel.save {
+            if saved.is_some() && !sel.confirm {
+                self.select_build(Some(Selection { confirm: true, ..sel }));
+                return;
+            }
+            game.builds[sel.index] = Some(game.current_build());
+            self.select_build(Some(Selection { save: false, confirm: false, ..sel }));
+            self.message = format!("Saved build {n} for this island.");
+        } else if let Some(build) = saved {
+            match game.build_order(build) {
+                Ok(order) if order.is_empty() => self.message = "Already fitted.".into(),
+                Ok(order) => match game.workshop_change(&order) {
+                    Ok(exchange) => {
+                        self.refresh(game, exchange);
+                        self.message = format!("Fitted build {n}");
+                    }
+                    Err(reason) => self.message = reason.into(),
+                },
+                Err(reason) => self.message = reason,
+            }
+        }
+    }
+
+    pub(super) fn draw_builds(&self, play: &Play, mut sheet: Sheet, sel: Selection) -> Sheet {
+        let game = &play.game;
+        let key = |btn: Btn, k: &'static str| if play.by_pad { btn.name(play.menu.family) } else { k };
+        sheet.write("BUILDS", 12, 10, 2, AMBER);
+        write(&mut sheet, if sel.save { "Your rover" } else { "Preview" }, 112, 14, PAPER);
+        write(&mut sheet, "Island workshop", 188, 14, DIM);
+        let cyan = [102, 211, 218, 255];
+        for (i, build) in game.builds.iter().enumerate() {
+            let y = 34+i*40;
+            let here = sel.index == i;
+            let ink = if here { AMBER } else { DIM };
+            sheet.fill(188..452, y..y+37, ink);
+            sheet.fill(189..451, y+1..y+36, DARK);
+            sheet.write(&(i+1).to_string(), 196, y+11, 2, ink);
+            if let Some(parts) = build {
+                let motor = parts.iter().find(|(s,_)| *s == Slot::Motor).map_or("No motor", |(_, k)| k.name());
+                write(&mut sheet, motor, 216, y+8, PAPER);
+                let long = parts.iter().any(|(s,_)| *s == Slot::Frame);
+                // Two rows of tyres, nose to the left. Distinguish mixed axles.
+                for hub in 0..if long { 6 } else { 4 } {
+                    let x = 294+13*(hub as usize/2);
+                    let v = y+8+12*(hub as usize%2);
+                    let tyre = parts.iter().find(|(s,_)| *s == Slot::Wheel(hub)).map(|(_, k)| *k);
+                    sheet.fill(x..x+10, v+2..v+5, DIM);
+                    if let Some(k) = tyre {
+                        let h = if k == ItemKind::BushWheel {4} else {2};
+                        sheet.fill(x+1..x+9, v+3-h..v+4+h, if k == ItemKind::SwivelWheel {AMBER} else {PAPER});
+                    }
+                }
+                // Side pontoons and jets hug the tyre rows. Tail is at the right.
+                for (slot, x, v, w, h) in [
+                    (Slot::Left, 294, y+2, 23, 3),
+                    (Slot::Right, 294, y+32, 23, 3),
+                    (Slot::Tail, 332, y+10, 3, 17),
+                ] {
+                    if let Some((_, kind)) = parts.iter().find(|(s, _)| *s == slot) {
+                        let ink = if *kind == ItemKind::Float { cyan } else { [255, 128, 94, 255] };
+                        sheet.fill(x..x+w, v..v+h, ink);
+                    }
+                }
+                let deck = match (long, parts.iter().any(|(s, _)| *s == Slot::Bed)) {
+                    (true, true) => "Long bed", (false, true) => "Flatbed", (true, false) => "Rear bed",_ => "Bare",
+                };
+                write(&mut sheet, deck, 216, y+22, DIM);
+                if here && !sel.save { sheet.fill(337..387, y+2..y+35, AMBER); }
+                write(&mut sheet, "Fit", 355, y+15, if here && !sel.save {DARK} else {AMBER});
+            } else {
+                write(&mut sheet, "Empty", 216, y+15, DIM);
+            }
+            if here && sel.save { sheet.fill(388..450, y+2..y+35, cyan); }
+            let word = if build.is_none() {"Save"} else if here && sel.confirm {"Sure?"} else {"Replace"};
+            write(&mut sheet, word, 419-width(word)/2, y+15, if here && sel.save {DARK} else {cyan});
+        }
+        let view = self.view(game);
+        let before = game.rover.spec.mass;
+        let after = view.spec.mass;
+        let mass = if before == after { format!("{before:.1} kg") } else { format!("{before:.1} kg   to   {after:.1} kg") };
+        write(&mut sheet, &mass, 94-width(&mass)/2, 205, DIM);
+        let mount = |slot| view.parts.iter().find(|(s,_)| *s == slot).map_or("-", |(_, k)| k.name());
+        let mounts = if view.parts.iter().any(|(s, _)| matches!(s, Slot::Left | Slot::Tail | Slot::Right)) {
+            format!("Left {}   Tail {}   Right {}", mount(Slot::Left), mount(Slot::Tail), mount(Slot::Right))
+        } else {
+            "Sides and tail clear".into()
+        };
+        write(&mut sheet, &mounts, 188, 205, PAPER);
+        sheet.fill(12..450, 222..223, DIM);
+        let help = if sel.confirm {
+            format!("Replace build {} with the rover on the left?", sel.index+1)
+        } else if sel.save {
+            "Save the current rover here. Chompy keeps his hat.".into()
+        } else {
+            let build = game.builds[sel.index].as_ref().unwrap();
+            match game.build_order(build) {
+                Err(reason) => reason,
+                Ok(order) if order.is_empty() => "Already fitted.".into(),
+                Ok(order) => {
+                    view.highlight(&mut sheet, |slot| order.iter().any(|(s, i)| *s == slot && i.is_some()), AMBER);
+                    let n = order.len();
+                    let plural = if n == 1 { "" } else { "s" };
+                    format!("Change {n} mount{plural} using parts on hand. Store any extras.")
+                }
+            }
+        };
+        write(&mut sheet, &help, 12, 233, PAPER);
+        let info = if !self.message.is_empty() {
+            &self.message
+        } else if sel.save {
+            "Return to any workshop with the parts to fit this build."
+        } else {
+            "Wide tyres for soft ground. Yellow wheels steer."
+        };
+        write(&mut sheet, info, 12, 250, AMBER);
+        let keys = format!("{} move    {} select    {} back    {} {} turn",
+            if play.by_pad {"D-pad"} else {"Arrows"}, key(Btn::A, "Enter"), key(Btn::B, "Esc"), key(Btn::Lb, "Q"), key(Btn::Rb, "E"));
+        write(&mut sheet, &keys, 12, 267, PAPER);
+        sheet
+    }
+}

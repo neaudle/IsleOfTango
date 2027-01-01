@@ -11,6 +11,9 @@ use std::sync::OnceLock;
 use tango_core::game::{Exchange, Game};
 use tango_core::rover::parts::Slot;
 
+#[path = "builds.rs"]
+mod builds;
+
 struct Choice {
     name: String,
     location: String,
@@ -20,6 +23,7 @@ struct Choice {
 
 pub struct Workshop {
     pub(super) revision: usize,
+    book: Option<builds::Selection>,
     angle: i32,
     view: OnceLock<View>,
     history: Vec<(Exchange, usize)>,
@@ -34,7 +38,7 @@ pub struct Workshop {
 impl Workshop {
     pub fn open(game: &Game) -> Self {
         Self {
-            revision: 0, angle: 0, view: OnceLock::new(), history: Vec::new(), choices: Self::choices(game), row: 0, mount: 0, placing: false,
+            revision: 0, book: None, angle: 0, view: OnceLock::new(), history: Vec::new(), choices: Self::choices(game), row: 0, mount: 0, placing: false,
             dragging: false, message: String::new(),
         }
     }
@@ -111,6 +115,11 @@ impl Workshop {
 
     pub(crate) fn view(&self, game: &Game) -> &View {
         self.view.get_or_init(|| {
+            if let Some(sel) = self.book && !sel.save && let Some(parts) = &game.builds[sel.index] {
+                let mut preview = parts.clone();
+                preview.extend(fitted(&game.items).filter(|(_, _, k)| !k.comes_off()).map(|(_, s, k)| (s, k)));
+                return View::new(preview, game.arm.clone(), self.angle, None, CENTRE);
+            }
             let choice = self.placing.then(|| &self.choices[self.row][self.mount]).filter(|c| !c.removing());
             let parts = choice.map_or_else(
                 || fitted(&game.items).map(|(_, s, k)| (s, k)).collect(),
@@ -135,12 +144,17 @@ impl Workshop {
     }
 
     pub fn cancel(&mut self) -> bool {
+        if let Some(sel) = self.book {
+            self.select_build(sel.confirm.then_some(builds::Selection { confirm: false, ..sel }));
+            return true;
+        }
         if !self.placing { return false }
         self.select(self.row, 0, false);
         true
     }
 
-    pub fn cycle(&mut self, step: isize) {
+    pub fn cycle(&mut self, game: &Game, step: isize) {
+        if self.book.is_some() { return self.navigate(game, 0, step as i32); }
         let Some(group) = self.choices.get(self.row) else { return };
         let wrap = |i: usize, len: usize| (i as isize + step).rem_euclid(len as isize) as usize;
         if self.placing {
@@ -151,10 +165,15 @@ impl Workshop {
     }
 
     pub fn navigate(&mut self, game: &Game, dx: i32, dy: i32) {
+        if let Some(sel) = self.book {
+            let index = (sel.index as i32 + dy).rem_euclid(game.builds.len() as i32) as usize;
+            let save = game.builds[index].is_none() || (dx != 0 && !sel.save);
+            return self.select_build(Some(builds::Selection { index, save, confirm: false }));
+        }
         let Some(group) = self.choices.get(self.row) else { return };
         if !self.placing {
             if dx != 0 || self.choices.len() <= 3 {
-                self.cycle((dx+dy) as isize);
+                self.cycle(game, (dx+dy) as isize);
             } else {
                 let n = self.choices.len();
                 let r = (self.row as i32 / 3 + dy).rem_euclid(n.div_ceil(3) as i32) as usize;
@@ -191,6 +210,21 @@ impl Workshop {
 
     fn point_at(&mut self, game: &Game, pos: IVec2, click: bool) -> bool {
         let (x,y) = (pos.x,pos.y);
+        if click && (376..453).contains(&x) && (6..28).contains(&y) {
+            self.toggle_builds(game);
+            return false;
+        }
+        if let Some(sel) = self.book {
+            if (188..452).contains(&x) && (34..194).contains(&y) {
+                let index = ((y-34)/40) as usize;
+                let save = x >= 388 || game.builds[index].is_none();
+                if (index, save) != (sel.index, sel.save) {
+                    self.select_build(Some(builds::Selection { index, save, confirm: false }));
+                }
+                return click;
+            }
+            return false;
+        }
         if (188..452).contains(&x) && (34..154).contains(&y) {
             let row = self.first() + ((y-34)/40*3 + (x-188)/88) as usize;
             if row < self.choices.len() && (click || (!self.placing && (row != self.row || !self.message.is_empty()))) {
@@ -236,6 +270,7 @@ impl Workshop {
     }
 
     fn refresh(&mut self, game: &Game, exchange: Exchange) {
+        self.book = None;
         self.history.push((exchange, self.row));
         self.view.take();
         self.choices = Self::choices(game);
@@ -256,6 +291,7 @@ impl Workshop {
     }
 
     pub fn apply(&mut self, game: &mut Game) {
+        if let Some(sel) = self.book { return self.choose_build(game, sel); }
         let Some(group) = self.choices.get(self.row) else { return };
         if !self.placing {
             self.select(self.row, self.mount, true);
@@ -281,6 +317,7 @@ impl Workshop {
 
     pub fn undo(&mut self, game: &mut Game) {
         if let Some((exchange, row)) = self.history.pop() {
+            self.book = None;
             exchange.undo(game);
             self.view.take();
             self.choices = Self::choices(game);
@@ -296,14 +333,19 @@ impl Workshop {
     pub(crate) fn draw(&self, play: &Play) -> Sheet {
         let mut sheet = Sheet::new(W,H);
         sheet.fill(1..184,28..203,[0; 4]);
-        sheet.write("WORKSHOP", 12, 10, 2, AMBER);
+
         let game = &play.game;
         let nearby = game.nearby_parts().count();
         let stored = game.stored_parts().count();
         let key = |btn: Btn, k: &'static str| if play.by_pad { btn.name(play.menu.family) } else { k };
+        sheet.fill(376..453,7..27,AMBER);
+        let tab = if self.book.is_some() { "Parts" } else { "Builds" };
+        write(&mut sheet, &format!("{}  {tab}", key(Btn::R3,"F")), 385, 14, DARK);
+        if let Some(sel) = self.book { return self.draw_builds(play, sheet, sel); }
+        sheet.write("WORKSHOP", 12, 10, 2, AMBER);
         write(&mut sheet, &format!("{stored} stored"), 190, 14, PAPER);
         if nearby > 0 {
-            write(&mut sheet, &format!("{}  Store {nearby} nearby", key(Btn::Y,"Tab")), 271, 14, AMBER);
+            write(&mut sheet, &format!("{}  Store {nearby} nearby", key(Btn::Y,"Tab")), 258, 14, AMBER);
         }
         let mut keys = format!("{} move    {} {}    {} {}",
             if play.by_pad { "D-pad" } else { "Arrows" }, key(Btn::A,"Enter"),
@@ -363,10 +405,11 @@ impl Workshop {
             sheet.fill(x+1..x+84,y+1..y+36,if selected { [65,49,30,255] } else { DARK });
             g[0].tile(&mut sheet,game,x,y,if selected { AMBER } else { PAPER });
         }
-        if self.choices.len() > 9 {
-            write(&mut sheet,&format!("{} of {}",self.row+1,self.choices.len()),390,14,DIM);
-        }
         sheet.fill(188..449,159..160,DIM);
+        if self.choices.len() > 9 {
+            sheet.fill(389..452,152..162,DARK);
+            write(&mut sheet,&format!("{} of {}",self.row+1,self.choices.len()),394,153,DIM);
+        }
         if receipt {
             sheet.write(&self.message,188,166,if self.message.len() <= 21 { 2 } else { 1 },AMBER);
             write(&mut sheet,&format!("Next   {}",choice.name),188,196,PAPER);
