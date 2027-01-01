@@ -68,3 +68,32 @@ fn the_chimes_bar_joins_two_islets_to_the_track_at_low_water() {
     }
     panic!("stranded at {}", game.rover.pos);
 }
+
+#[test]
+fn herring_bar_drains_between_the_posts_and_the_lagoon_stays_wet() {
+    use tango_core::{game::Driver, tide};
+
+    let mut game = crate::new_game();
+    let bar = game.world.roads.iter().find(|r| r.name == "Herring Bar").unwrap();
+    let way: Vec<_> = bar.pts.iter().map(|p| p.xz()).collect();
+    let middle = way[way.len() / 2];
+    game.world.set_tide(0.0);
+    assert!(game.world.height(middle.x, middle.y) < -0.7);
+    assert!(game.world.obstacles.iter().any(|o| o.look == Look::Withy && o.centre.xz().distance(middle) < 16.0));
+
+    game.clock = tide::next_low(game.clock);
+    let start = way[1] - way[0];
+    game.place_rover(way[0], start.x.atan2(-start.y));
+    let mut driver = Driver::along(way, 7.0);
+    for _ in 0..55 * 60 {
+        let input = driver.controls(&game.rover);
+        game.tick(&input, 1.0 / 60.0);
+        assert!(!game.rover.swimming() && !game.rover.tipped(), "at {}", game.rover.pos);
+        if driver.arrived() {
+            assert!(game.world.ground(middle.x, middle.y).water.is_none());
+            assert!(game.world.ground(1080.0, 2512.0).water.is_some());
+            return;
+        }
+    }
+    panic!("stranded at {}", game.rover.pos);
+}

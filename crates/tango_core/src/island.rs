@@ -29,6 +29,7 @@
 //! East of Rise Road the track round the Elbow links Bill Saddle to the Brink (`elbow`).
 
 mod bellows;
+mod bite;
 mod brambles;
 mod bridle;
 mod chimes;
@@ -225,6 +226,7 @@ pub fn layout() -> Layout {
     chimes::connect(&mut layout);
     west::wick(&mut layout);
     curl::connect(&mut layout);
+    bite::connect(&mut layout);
     layout
 }
 
@@ -621,7 +623,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
     .chain(stitch::SEATS)
-    .chain([west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
+    .chain([bite::SEAT, west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -751,6 +753,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         // Up the west side: off the Brow Track, at Long Bight, at the foot of the
         // Clinker, and at the far end of the Back Road.
         (1363.0, 2717.0, &[lee::LONG_BIGHT, lee::WINDY_HEAD, west::BROW, west::HOOK]),
+        (1333.0, 2686.0, &[bite::BITE, lee::WINDY_HEAD, west::HOOK]),
+        (1258.0, 2436.0, &[bite::BAR, lee::WINDY_HEAD, west::BROW]),
         (1399.0, 1898.0, &[spill::THE_WARM, lee::CLINKER_COVE, lee::WINDY_HEAD]),
         (1436.0, 1143.0, &[lee::CLINKER, lee::CLINKER_COVE, lee::LONG_BIGHT]),
         (2951.0, 901.0, &[lee::SLIP, KETTLE_LAKE]),

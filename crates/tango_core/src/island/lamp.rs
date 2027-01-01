@@ -88,9 +88,6 @@ fn view() -> Vec2 {
 
 /// The tower and what else stands out there: look, where, half its size, turn, tint.
 pub(super) fn things(world: &World) -> Vec<(Look, Vec2, Vec3, f32, u8)> {
-    let Some(strand) = world.roads.iter().find(|r| r.name == STRAND) else {
-        return Vec::new();
-    };
     // Round, near enough: one square across the corners of another. The
     // first of them is the one that is drawn.
     let half = Vec3::new(STOUT * 0.89, GALLERY * 0.5, STOUT * 0.89);
@@ -100,14 +97,15 @@ pub(super) fn things(world: &World) -> Vec<(Look, Vec2, Vec3, f32, u8)> {
         (Look::Lighthouse, TOWER, half, turn + FRAC_PI_4, 1),
         (Look::Bench, BENCH, Vec3::new(1.05, 0.5 * SEAT, 0.21), view().x.atan2(view().y), 1),
     ];
-    // Posts down the Strand in pairs, one sort to each side, tall enough to
-    // show at high water. Drive between them.
-    for i in (3..strand.pts.len() - 2).step_by(6) {
-        let (a, b) = (strand.pts[i], strand.pts[i + 1]);
-        let along = Vec2::new(b.x - a.x, b.z - a.z).normalize_or_zero();
-        for (tint, side) in [(0, 1.0), (1, -1.0)] {
-            let at = Vec2::new(a.x, a.z) + along.perp() * side * (strand.half_width + 0.8);
-            all.push((Look::Withy, at, Vec3::new(0.06, 1.35, 0.06), along.x.atan2(along.y), tint));
+    // Mark both edges of every tidal crossing even when the sea covers it.
+    for strand in world.roads.iter().filter(|road| road.kind == Surface::Sand) {
+        for i in (3..strand.pts.len() - 2).step_by(6) {
+            let (a, b) = (strand.pts[i], strand.pts[i + 1]);
+            let along = Vec2::new(b.x - a.x, b.z - a.z).normalize_or_zero();
+            for (tint, side) in [(0, 1.0), (1, -1.0)] {
+                let at = Vec2::new(a.x, a.z) + along.perp() * side * (strand.half_width + 0.8);
+                all.push((Look::Withy, at, Vec3::new(0.06, 1.35, 0.06), along.x.atan2(along.y), tint));
+            }
         }
     }
     all
