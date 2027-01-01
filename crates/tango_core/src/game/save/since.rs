@@ -107,6 +107,7 @@ struct Saved<'a> {
     items: Vec<Piece<'a>>,
     people: Vec<Piece<'a>>,
     siding: Piece<'a>,
+    berries: Piece<'a>,
     sitting: Piece<'a>,
     /// The bath kept its own account of who had been, before `sitting`.
     simmer: Piece<'a>,
@@ -406,6 +407,9 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         (trailer.body, trailer.hitched, trailer.bar) = (body, hitched, bar);
     }
 
+    if let Some(berries) = saved.berries.read() {
+        game.berries.follow(berries, &moves);
+    }
     if let Some(sitting) = saved.sitting.read() {
         game.sitting.follow(sitting, &moves);
     } else {
@@ -479,6 +483,7 @@ impl Game {
                 }
             }
             // One in somebody's arms went home with them.
+            ItemKind::Basket if was.carried => return,
             ItemKind::Fish if was.carried => return,
             _ => {}
         }

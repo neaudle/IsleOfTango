@@ -48,12 +48,17 @@ const LOOK: f32 = 2.0;
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Pot {
     pub kg: f32,
+    /// Salmonberries to share after the meal.
+    #[serde(default, skip_serializing_if = "no_fruit")]
+    pub fruit: f32,
     /// It is on the table. What comes in after that is for tomorrow.
     pub(crate) served: bool,
     /// The rover had something to do with it.
     #[serde(default)]
     pub(crate) brought: bool,
 }
+
+fn no_fruit(kg: &f32) -> bool { *kg == 0.0 }
 
 impl Pot {
     pub fn of(kg: f32) -> Pot {
@@ -62,7 +67,7 @@ impl Pot {
 
     /// How many there is enough for, besides whoever lives there.
     pub fn seats(&self) -> usize {
-        (self.kg * EACH).round().clamp(1.0, ROOM) as usize
+        ((self.kg + self.fruit) * EACH).round().clamp(1.0, ROOM) as usize
     }
 }
 
@@ -94,7 +99,7 @@ impl Kitchen {
 #[serde(default)]
 pub struct Supper {
     pub(crate) errands: Errands,
-    /// Which houses have fish in.
+    /// Which houses have enough to share.
     pub pots: BTreeMap<usize, Pot>,
     /// The one that is eaten out of doors, if any is.
     pub feast: Option<Feast>,
@@ -117,7 +122,7 @@ impl Supper {
 
     /// What lasts of it since the game changed. Whoever was out is at home.
     pub(crate) fn follow(&mut self, was: Supper, to: &crate::game::save::since::Moves) {
-        let pots = was.pots.into_iter().filter(|(_, pot)| pot.kg.is_finite());
+        let pots = was.pots.into_iter().filter(|(_, pot)| pot.kg.is_finite() && pot.fruit.is_finite());
         self.pots = pots.filter_map(|(house, pot)| Some((to.house(house)?, pot))).collect();
     }
 

@@ -15,6 +15,7 @@ pub mod arm;
 pub mod asking;
 pub mod boats;
 pub mod atlas;
+pub mod berries;
 pub mod canopy;
 pub mod crossing;
 pub mod cargo;

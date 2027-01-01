@@ -137,7 +137,7 @@ impl Game {
             let (far, at) = tables.min_by(|a, b| a.0.total_cmp(&b.0))?;
             (far < OUT && self.guests(house).next().is_none()).then_some((far, house, at, door))
         };
-        let Some((_, house, at, door)) = self.supper.pots.keys().filter_map(|&house| near(house)).min_by(|a, b| a.0.total_cmp(&b.0)) else { return };
+        let Some((_, house, at, door)) = self.supper.pots.iter().filter(|(_, pot)| pot.kg > 0.0).filter_map(|(&house, _)| near(house)).min_by(|a, b| a.0.total_cmp(&b.0)) else { return };
         let Some(cook) = self.spare_hands(&self.supper.errands, house, |p| !p.sheltering && !p.outdoors()) else {
             // Sat about with nothing in front of them, and the fish at home.
             for p in self.people.iter_mut().filter(|p| p.house == Some(house) && !p.young && p.drawn.is_some_and(|d| matches!(d.act, Act::Table | Act::Bench))) {
@@ -148,7 +148,7 @@ impl Game {
         let Some(put) = self.table_end(at, door) else { return };
         let Some(pot) = self.supper.pots.get_mut(&house) else { return };
         pot.served = true;
-        let (bowls, helped) = ((pot.kg * EACH).round().clamp(2.0, HOLDS) as u8, pot.brought);
+        let (bowls, helped) = (((pot.kg + pot.fruit) * EACH).round().clamp(2.0, HOLDS) as u8, pot.brought);
         let mut errands = Errands::default();
         errands.all.push(Errand::new(cook, item, put));
         self.people[cook].take_up(&self.world, cook, item, put);

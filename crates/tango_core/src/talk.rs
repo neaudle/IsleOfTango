@@ -294,6 +294,7 @@ impl Game {
             ItemKind::Engine => "the boat on the shore by the Jetty".into(),
             ItemKind::Ball => "the green. They'll be missing it".into(),
             ItemKind::GlassFloat => "a hook by somebody's door".into(),
+            ItemKind::Basket => "salmonberries to share at supper".into(),
             ItemKind::Fish => "supper, if you leave it at a door".into(),
             ItemKind::Cookpot => "the table, before it's cold".into(),
             _ => "the depot yard".into(),
@@ -388,6 +389,27 @@ impl Game {
         Some((out.who, format!("Is that seat free? I've always wanted to see {}.", spoken(view.name))))
     }
 
+    // One invitation, then let the driver follow by sight. Wait for a gap in conversation.
+    fn hear_picker(&mut self) {
+        use crate::berries::Leg;
+        for (i, trip) in self.berries.trips.iter().copied().enumerate() {
+            let p = &self.people[trip.who];
+            if trip.heard == Some(trip.leg) || p.body.is_some() || !p.outdoors() || p.pos.distance(self.rover.pos) > EARSHOT {
+                continue;
+            }
+            let words = match trip.leg {
+                Leg::Out if p.carrying == Some(trip.basket) => "Coming, rover? Follow my basket. I'll show you the salmonberry patch.",
+                Leg::Picking if p.news.rover() != Some(false) && self.rack_free(None) && p.door.distance(p.at()) > 65.0 =>
+                    "Park close to the basket and I'll load you up when it's full.",
+                Leg::Rack => "Hold still! Take these back to a village doorstep. Easy on the bends!",
+                _ => continue,
+            };
+            self.berries.trips[i].heard = Some(trip.leg);
+            self.talk.line(trip.who, words.into());
+            return;
+        }
+    }
+
     /// Ten times a second, after everybody has made up their minds.
     pub(crate) fn step_talk(&mut self, dt: f32) {
         self.keep_the_notebook();
@@ -429,6 +451,8 @@ impl Game {
             let ways: &[&str] = if p.young { &["Thank you!", "You're the best rover!", "Again! Again!"] } else { &["Thank you, little one.", "That's kind of you.", "Much obliged, rover.", "You're a good neighbour."] };
             let text = ways[(who + (self.clock / 600.0) as usize) % ways.len()].to_owned();
             self.talk.line(who, text);
+        } else {
+            self.hear_picker();
         }
     }
 

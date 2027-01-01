@@ -131,7 +131,7 @@ macro_rules! checkpoint_fields {
 checkpoint_fields! {
     kickabouts, otters, leaps, tracks, canopy, lit, rover, arm, trailer,
     items, people, clock, atlas, body, chores, works_timer, lamplight, siding,
-    supper, sitting, swing, fling, asking, boats, makings, pasts, weather, sky, carry,
+    supper, berries, sitting, swing, fling, asking, boats, makings, pasts, weather, sky, carry,
     survey_timer, over, bogged,
     outings, wrack, paint, talk,
 }
@@ -284,6 +284,7 @@ fn continue_game(body: &str, addresses: Addresses, game: &mut Game, legacy: bool
     // Compare the original checkpoint before introducing anything new.
     let how = if additions.is_empty() { Resume::Same } else { Resume::AddedStock };
     game.items.extend(additions);
+    game.berries.see(world, &people, &game.items, &game.supper.kitchens);
     // The parts are what is saved. What they come to is up to this build.
     game.rover.spec = crate::rover::parts::made_of(&game.items);
     game.see_what_is_laid();

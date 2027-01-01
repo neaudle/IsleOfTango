@@ -176,6 +176,7 @@ impl Game {
         }
         self.fetch_ball(BEAT);
         self.step_supper(minute, BEAT);
+        self.step_berries(minute, BEAT);
         self.step_sitting(minute, BEAT);
         self.mind_the_swing(minute, BEAT);
         self.step_asking(BEAT);

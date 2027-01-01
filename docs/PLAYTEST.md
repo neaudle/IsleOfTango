@@ -9,6 +9,7 @@ Run from the workspace root. These tools use the simulation without a renderer.
 
 ```sh
 cargo run -p tango_core --example cost
+cargo run -p tango_core --example berries -- 5
 cargo run --release -p tango_core --example lapse -- 8
 cargo run -p tango_core --example reopen -- old-island.save
 cargo run --release -p tango_core --example feel
@@ -18,6 +19,8 @@ cargo run --release -p tango_core --example view
 cargo run --release -p tango_core --example view -- trace
 ```
 
+`berries 5` follows the next five island hours of picking on seed 42.
+`berries drive` compares losses from a loaded rack on different roads.
 `cost` times making the island, asking about the ground and a minute of play in
 several places, for before-and-after comparisons.
 `lapse HOURS` runs the island on with the rover parked, and prints how long the island hours
@@ -234,6 +237,10 @@ commands below are shown in individual code spans.
   with NAME along: `cinema Eskil` goes with them, and at `MAX` they are ashore in about 65 s.
   The `boats` report has where it is, what is on it, who has it and how far they have got. The boards are taken
   from anywhere on the island, so do not trust board counts elsewhere afterwards.
+- On a fresh seed 42 at the default hour, try `outside Hedda` and `cinema Hedda`.
+  Follow her out past the houses for about 30 seconds at MAX. For a handoff,
+  park at `at 2796 2465 90` before she finishes picking and use `cinema off`.
+  Leave the rack clear. The `berries` report shows the crop, basket and spills.
 - `outside NAME` parks the rover in front of the house somebody lives in. `fish here 2` after it is a delivery.
 - `short NAME` takes a board off the house somebody lives in and parks outside. After
   `weather fair`, by day, somebody comes out and asks for one: `short Greta`, `cam chase`, `strip Greta 30 3.2 20`. The

@@ -5,13 +5,13 @@
 //! Hands on what somebody is picking up, carrying or putting down, and what
 //! the rest of them does about it. The island says where the thing is and how
 //! they have hold of it (`tango_core::people::Hold`). This finds what there is
-//! to hold on to there: the bottom edge, the underside or the sides.
+//! to hold on to there: the hoop, the bottom edge, the underside or the sides.
 //! Whoever nails a thing up has a hammer for as long as that takes.
 
 use super::{Bone, Grip, Puppet};
 use bevy::prelude::*;
 use tango_core::cargo::Item;
-use tango_core::people::{BLOWS, Doing, GROUP, Hold, READY, Resident};
+use tango_core::people::{BLOWS, Doing, GROUP, HOOP, Hold, READY, Resident};
 
 /// How much of a blow is spent on the way up, and on the way down.
 const UP: f32 = 0.6;
@@ -39,9 +39,10 @@ impl Load {
         Load { at: to_local * (it.pos - pos), rot: to_local * it.rot, half: it.half, hold: it.hold(), theirs }
     }
 
-    /// Under one arm.
+    /// Hanging from one hand, or under one arm.
     pub fn one_handed(&self, h: f32) -> bool {
         match self.hold {
+            Hold::Swung => true,
             Hold::Tucked => self.theirs && (self.rot * Vec3::Z).z.abs() > 0.75 && self.at.x > 0.1 * h,
             Hold::Hugged => false,
         }
@@ -57,8 +58,11 @@ impl Load {
     pub fn hand(&self, sf: f32, h: f32) -> Option<(Vec3, Grip)> {
         let inwards = Vec3::X * -sf;
         if self.one_handed(h) {
-            // Fingers round the bottom edge, and the board against the arm.
-            let at = self.at + Vec3::new(0.012 * h, 0.012 * h - self.reaches().y, 0.0);
+            let at = match self.hold {
+                Hold::Swung => self.at + self.rot * Vec3::Y * HOOP,
+                // Fingers round the bottom edge, and the board against the arm.
+                _ => self.at + Vec3::new(0.012 * h, 0.012 * h - self.reaches().y, 0.0),
+            };
             return (sf > 0.0).then_some((at, Grip::new(inwards, 1.25)));
         }
         let out = self.reaches();
@@ -237,6 +241,11 @@ mod tests {
     #[test]
     fn a_hand_goes_to_what_there_is_to_hold() {
         let h = 2.0;
+        // A basket by the hoop, wherever it has swung to, and the other hand is free.
+        let tipped = seen(ItemKind::Basket, Vec3::new(0.4, 0.7, 0.0), Quat::from_rotation_x(0.3));
+        let (at, _) = tipped.hand(1.0, h).unwrap();
+        assert!((at.distance(Vec3::new(0.4, 0.7, 0.0)) - HOOP).abs() < 1e-4 && at.z > 0.05);
+        assert!(tipped.hand(-1.0, h).is_none());
         // A board under one arm by its bottom edge. Across them, from below with both.
         let under = seen(ItemKind::Plank, Vec3::new(0.35, 1.0, 0.0), Quat::from_rotation_z(-1.57));
         assert!((under.hand(1.0, h).unwrap().0.y - 0.88).abs() < 0.02 && under.hand(-1.0, h).is_none());

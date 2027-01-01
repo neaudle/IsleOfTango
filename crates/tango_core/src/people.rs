@@ -48,7 +48,7 @@ use way::path;
 pub(crate) use balance::undercarriage;
 pub use build::{Build, Cut, Extra, Features, Hair, Kind, Marking};
 pub use carry::{Chore, Put};
-pub use load::{BLOWS, GROUP, Hold, READY};
+pub use load::{BLOWS, GROUP, HOOP, Hold, READY};
 pub use company::Talk;
 pub use help::{BOGGED, PUSH, PUSH_RANGE};
 pub use pace::Bearing;
@@ -64,6 +64,8 @@ pub enum Act {
     Stand,
     /// On a pitch, for a game: standing about until there is one (see `kickabout`).
     Football,
+    /// In among the salmonberries (see `berries`).
+    Pick,
     /// To one side of where the rover flies, in case it does (see `leaps`).
     Watch,
     /// Where it left the ground, about to pace it out to where it came down.
@@ -143,6 +145,8 @@ pub enum Doing {
     Boating,
     /// On a swing, or behind it with both hands out (see `aswing`).
     Swinging,
+    /// Something of theirs is on the rover: seconds of showing it where that goes.
+    Showing(f32),
     /// It has stopped for them: seconds of showing it what they are after (see `ask`).
     Asking(f32),
     /// It went in, and they were the one who should have stopped it (see `glee`).
@@ -212,7 +216,7 @@ pub struct Resident {
     called_out: bool,
     /// Something is going on out there that they would sooner be at than at
     /// home, and where they mean to be for it. Whatever draws them sets it and
-    /// clears it: `sitting`, `kickabout`. With nothing, home it is.
+    /// clears it: `berries`, `kickabout`. With nothing, home it is.
     pub drawn: Option<Spot>,
     /// Seconds before they try again to reach a rover they could not get round.
     put_off: f32,
@@ -248,6 +252,9 @@ pub struct Resident {
     walks_until: f64,
     /// Where all of them has got to, while they are not in charge of it.
     pub body: Option<balance::Body>,
+    /// Where that is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    show: Option<Vec3>,
     /// What they would like the rover to fetch, while they are out asking it.
     #[serde(default)]
     pub plea: Option<ask::Plea>,
@@ -332,6 +339,7 @@ impl Resident {
             ride: None,
             walks_until: 0.0,
             body: None,
+            show: None,
             plea: None,
             perch: None,
             bowl: None,
@@ -381,6 +389,27 @@ impl Resident {
         self.pos = Vec3::new(step.x, world.height(step.x, step.y), step.y);
         self.doing = Doing::Walking;
         self.target = None;
+    }
+
+    /// Out at the door with this in their hands. Where to is up to their errand.
+    pub(crate) fn bring_out(&mut self, world: &World, item: usize) {
+        self.come_out(world);
+        self.path.clear();
+        self.carrying = Some(item);
+        self.doing = Doing::Carrying;
+    }
+
+    /// What they have in their hands goes there.
+    pub(crate) fn see_to(&mut self, chore: Chore) {
+        self.job = Some(chore);
+        self.path.clear();
+    }
+
+    /// Stop and point it out to the rover.
+    pub(crate) fn show_way(&mut self, to: Vec3) {
+        self.path.clear();
+        (self.target, self.job, self.show) = (None, None, Some(to));
+        self.doing = Doing::Showing(0.0);
     }
 
     /// Out on their feet here, with all the way home still to walk (tools and tests, not play).
@@ -666,6 +695,23 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 ask::step(p, face, t, dt);
                 0.0
             }
+            Doing::Showing(t) => {
+                // To it, over there, and back to see whether it has got that.
+                p.speed = 0.0;
+                let there = p.show.filter(|_| (SHOWS.0 - 0.3..SHOWS.1).contains(&t));
+                p.gaze = Some(there.unwrap_or(face));
+                p.turn(heading_to(there.unwrap_or(face).xz() - p.at()), dt * 0.7);
+                if t < SHOWS.1 && t + dt >= SHOWS.1 {
+                    p.nod = 1.4;
+                }
+                if t > SHOWS.1 + 1.6 {
+                    p.wave = 1.6;
+                    (p.doing, p.show, p.target) = (Doing::Walking, None, None);
+                } else {
+                    p.doing = Doing::Showing(t + dt);
+                }
+                0.0
+            }
             Doing::Pause(t) => {
                 p.speed = 0.0;
                 p.gaze = Some(face);
@@ -709,6 +755,9 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     news::spread(people, a.world, a.clock);
     pace::note(people);
 }
+
+/// When somebody showing the way has an arm out, seconds from the start.
+const SHOWS: (f32, f32) = (0.9, 3.6);
 
 /// How near their place on a pitch somebody has to be to be there, m.
 const ON_THE_GREEN: f32 = 2.5;

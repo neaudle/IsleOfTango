@@ -99,6 +99,7 @@ impl Game {
             ItemKind::GlassFloat => self.bare_hook(p.at(), LOCAL).filter(ashore),
             // Any door will do, and theirs is a door.
             ItemKind::Fish => Some(ground(p.door) + Vec3::Y),
+            ItemKind::Basket => self.berries.baskets.iter().find(|b| b.item == item).and_then(|b| self.supper.kitchens.iter().find(|k| k.house == b.house)).map(|k| ground(k.door) + Vec3::Y).filter(ashore),
             ItemKind::Umbrella => depot,
             // Back on the table with it.
             ItemKind::Cookpot => self.supper.feast.as_ref().map(|f| ground(f.at) + Vec3::Y).filter(local),

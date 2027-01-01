@@ -103,6 +103,7 @@ fn thing(game: &Game, i: usize) -> Card {
     let kg = if it.mass < 10.0 { format!("{:.1} kg.", it.mass) } else { format!("{:.0} kg.", it.mass) };
     let under = [&kg, use_of(it.kind)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
     let lines = game.pasts.of_item(i).rev().take(TOLD).map(|p| line(game, p, "it")).collect();
+    let now = if it.kind == ItemKind::Basket { format!("{now} {:.1} kg of salmonberries.", tango_core::berries::inside(it)) } else { now };
     Card { title: it.kind.name().into(), under, now, lines, ..Card::default() }
 }
 
@@ -113,7 +114,7 @@ fn home(game: &Game, house: usize) -> Card {
     match (round.len(), game.supper.pots.get(&house)) {
         (0, None) => {}
         _ if game.eats_out(house) => now.push("Having supper out at the table.".into()),
-        (0, Some(pot)) => now.push(format!("Fish for supper, and enough for {}.", if pot.seats() == 1 { "one more" } else { "company" })),
+        (0, Some(pot)) => now.push(format!("{}, and enough for {}.", if pot.fruit == 0.0 { "Fish for supper" } else if pot.kg > 0.0 { "Fish and salmonberries for supper" } else { "Salmonberries for dessert" }, if pot.seats() == 1 { "one more" } else { "company" })),
         (1, _) => now.push(format!("{} is round for supper.", round[0])),
         _ => now.push(format!("{} are round for supper.", list(&round))),
     }
@@ -200,6 +201,7 @@ pub fn about(game: &Game, who: usize) -> String {
         Doing::Boating => return boating(game, who).into(),
         Doing::Swinging => return if p.body.is_some() { "On the swing." } else { "Pushing the swing." }.into(),
         _ if p.plea.is_some() => return asking(game, who),
+        Doing::Showing(_) => return "Showing you which way it goes.".into(),
         _ => {}
     }
     if let Some(o) = game.outings.of(who) {
@@ -219,6 +221,8 @@ pub fn about(game: &Game, who: usize) -> String {
     if let Some(i) = p.carrying.or(p.after()) {
         let (kind, got) = (game.items[i].kind, p.carrying.is_some());
         return match (kind, got) {
+            (ItemKind::Basket, _) if game.berries.trips.iter().any(|t| t.who == who && t.leg == tango_core::berries::Leg::Out) => "Off to pick salmonberries. Follow along!".into(),
+            (ItemKind::Basket, _) => "Taking the basket back.".into(),
             (ItemKind::Fish, true) => "Taking a fish home.".into(),
             (ItemKind::Fish, false) => "Going to fetch a fish in.".into(),
             (ItemKind::Ball, _) => "Seeing to the ball.".into(),
@@ -244,6 +248,7 @@ pub fn about(game: &Game, who: usize) -> String {
     }
     let act = p.act().or(p.bound_for().and_then(|(_, act)| act));
     match act {
+        Some(Act::Pick) => format!("{} salmonberries.", if p.act().is_some() { "Picking" } else { "Off to pick" }),
         Some(Act::Paint) => if p.act().is_some() { "Painting the bottom of the boat." } else { "Going down to see to the boat." }.into(),
         Some(Act::Crew) if game.boats.of(who).is_some_and(|b| b.mate.is_some_and(|m| m.who == who)) => "Going along in the boat.".into(),
         Some(Act::Crew) if game.boats.of(who).is_some_and(|b| b.abroad) => "Taking the boat home.".into(),
@@ -344,6 +349,7 @@ fn boating(game: &Game, who: usize) -> &'static str {
 fn use_of(kind: ItemKind) -> &'static str {
     match kind {
         ItemKind::Fish => "Supper, by any door. The bigger it is, the more come round for it.",
+        ItemKind::Basket => "Park by a front door to share the berries. Take corners gently.",
         ItemKind::Cookpot => "For a whole table. It has to stay the right way up.",
         ItemKind::Plank => "Mends a bridge, a wall or a boat.",
         ItemKind::Timber => "Thick enough to sit on, or to eat off. Heavy.",

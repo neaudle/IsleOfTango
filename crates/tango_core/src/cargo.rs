@@ -191,6 +191,7 @@ impl Item {
     /// in its own frame.
     pub fn width(&self, across: Vec3) -> f32 {
         // By the shaft, or a fold of the cloth.
+        if self.kind == ItemKind::Basket { return 0.05; }
         if self.kind == ItemKind::Umbrella {
             return 0.04;
         }

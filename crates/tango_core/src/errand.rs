@@ -103,6 +103,6 @@ impl Game {
 
     /// Whether somebody has something to see to already.
     pub fn engaged(&self, who: usize) -> bool {
-        self.chores.iter().any(|c| c.who == who) || self.supper.busy(who) || self.siding.errands.busy(who) || self.sitting.busy(who) || self.swing.busy(who) || self.boats.busy(who) || self.asking.busy(who) || self.makings.busy(who) || self.outings.busy(who) || self.wrack.busy(who)
+        self.chores.iter().any(|c| c.who == who) || self.supper.busy(who) || self.berries.busy(who) || self.siding.errands.busy(who) || self.sitting.busy(who) || self.swing.busy(who) || self.boats.busy(who) || self.asking.busy(who) || self.makings.busy(who) || self.outings.busy(who) || self.wrack.busy(who)
     }
 }
