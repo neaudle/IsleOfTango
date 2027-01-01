@@ -179,8 +179,9 @@ impl Game {
         self.step_berries(minute, BEAT);
         self.step_sitting(minute, BEAT);
         self.mind_the_swing(minute, BEAT);
-        self.step_asking(BEAT);
+        // An empty hitched trailer invites a passenger first.
         self.step_outings(minute, BEAT);
+        self.step_asking(BEAT);
         self.step_talk(BEAT);
         self.step_wrack(minute, BEAT);
         self.step_pasts();

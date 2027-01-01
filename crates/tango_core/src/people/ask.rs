@@ -47,6 +47,7 @@ pub enum Sense {
 
 /// What they are showing.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Beat {
     /// Nothing yet: having a good look at what they are being shown.
     Look,

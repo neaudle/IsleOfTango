@@ -72,3 +72,30 @@ fn a_mended_wall_is_worth_thanks_and_something_to_go_and_find() {
     let (again, exact) = crate::save::reopen(&saved).unwrap();
     assert!(exact && again.notebook() == game.notebook());
 }
+
+#[test]
+fn pulling_away_does_not_restart_the_directions_mid_sentence() {
+    use tango_core::people::ask::Beat;
+    use tango_core::rover::Controls;
+
+    let mut game = new_game();
+    game.talk.attended = true;
+    assert!(until(&mut game, 60.0, |g| g.asking.now.is_some_and(|a| {
+        matches!(g.people[a.who].beat(), Some(Beat::Shape(progress)) if progress > 0.58)
+    })));
+    let who = game.asking.now.unwrap().who;
+    let drive = Controls { throttle: 0.65, ..Default::default() };
+    let request = game.talk.now.as_ref().unwrap().text.clone();
+    let mut directions = None;
+    let start = game.rover.pos;
+    for _ in 0..300 {
+        game.tick(&drive, 1.0 / 60.0);
+        if let Some(line) = &game.talk.now
+            && line.text != request
+        {
+            assert_eq!(line.who, who);
+            assert_eq!(&line.text, directions.get_or_insert_with(|| line.text.clone()));
+        }
+    }
+    assert!(directions.is_some() && start.distance(game.rover.pos) > 15.0);
+}

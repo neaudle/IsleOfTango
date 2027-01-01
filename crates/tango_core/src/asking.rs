@@ -48,8 +48,7 @@ const WAVES: f32 = 26.0;
 /// Before they ask for the same thing again, having told it and having missed it, island seconds.
 const TOLD: f64 = 6.0 * 3600.0;
 const MISSED: f64 = 1200.0;
-/// Seconds between one of them and the next, and between one look round and the next.
-const BREATH: f32 = 12.0;
+/// Seconds between looks round.
 const LOOK: f32 = 0.4;
 const NOTES: f32 = 1.0;
 /// Minutes of the day when anybody asks, and the rain they do it in.
@@ -90,7 +89,7 @@ pub struct Ask {
     stood: f32,
     /// They want nothing, and are being shown this.
     #[serde(default)]
-    shown: Option<usize>,
+    pub(crate) shown: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -219,17 +218,18 @@ impl Game {
                 let p = &mut self.people[ask.who];
                 p.drawn = p.drawn.filter(|s| s.act != Act::Ask);
                 p.plea = None;
-                self.asking.look = BREATH;
+                self.asking.look = LOOK;
             }
             return;
         }
+        // A deliberate question from the driver gets first refusal, even after a conversation.
+        self.somebody_is_shown();
         self.asking.look -= dt;
         if self.asking.look <= 0.0 {
             self.asking.look = LOOK;
-            self.somebody_asks();
-        }
-        if self.asking.now.is_none() {
-            self.somebody_is_shown();
+            if self.open_to_invitation() {
+                self.somebody_asks();
+            }
         }
     }
 

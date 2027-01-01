@@ -41,7 +41,7 @@ fn outside(game: &mut Game, who: usize, trailer: bool) {
     }
 }
 
-fn until(game: &mut Game, seconds: f32, what: &str, done: impl Fn(&Game) -> bool) {
+fn until(game: &mut Game, seconds: f32, what: &str, mut done: impl FnMut(&Game) -> bool) {
     for _ in 0..(seconds * 30.0) as usize {
         if done(game) {
             return;
@@ -87,7 +87,16 @@ fn somebody_comes_out_to_an_empty_trailer_and_is_taken_there() {
     outside(&mut game, greta, true);
     until(&mut game, 20.0, "hailed", |g| g.outings.now.is_some());
     let who = game.outings.now.unwrap().who;
-    until(&mut game, 40.0, "aboard", |g| g.people[who].doing == Doing::Riding);
+    let mut heard = false;
+    until(&mut game, 40.0, "aboard", |g| {
+        assert!(g.asking.now.is_none(), "another request while collecting a passenger");
+        if let Some(line) = &g.talk.now {
+            assert_eq!(line.who, who);
+            heard = true;
+        }
+        g.people[who].doing == Doing::Riding
+    });
+    assert!(heard, "the passenger got on without asking");
     let view = game.view_at(game.outings.now.unwrap().to).unwrap();
     assert!(game.atlas.knows(view.name));
     let mut driver = Driver::to(&game.world, &game.rover, view.stand, 7.0);

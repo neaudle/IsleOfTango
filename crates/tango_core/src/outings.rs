@@ -233,7 +233,7 @@ impl Game {
             return;
         }
         self.outings.look = LOOK;
-        if self.asking.now.is_none() && HOURS.contains(&minute) && room(self).is_some() {
+        if HOURS.contains(&minute) && room(self).is_some() && self.open_to_invitation() {
             self.somebody_sets_off();
         }
     }
@@ -344,7 +344,13 @@ impl Game {
         if !p.outdoors() {
             return true;
         }
+        // Even at the doorstep give the driver time to hear the destination
+        // and drive on before the passenger starts climbing aboard.
+        o.t += dt;
         if stopped && gap < GETS_ON {
+            if o.t < 2.5 {
+                return true;
+            }
             // It has a name on the map now, if it had none.
             self.atlas.learn(view.name);
             let p = &mut self.people[o.who];

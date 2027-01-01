@@ -258,6 +258,8 @@ before editing generated registrations.
   wants what: `words_for` goes with the gesture somebody is making, `calls` with a wave, and `pays_its_thanks` with something having
   been nailed on that the rover brought. Whoever it was for then `passes_on` a part for the rover from `LEADS`, or a neighbour
   who is short of something, turn about. Something new to ask for needs a line in `words_for`, `wanted_for`, `short_of` and `notebook`.
+  New invitations use `Game::open_to_invitation` so a wave, the walk over and the gaps between gestures belong to one speaker.
+  At a stop, `Talk::rest` spaces out new requests. Showing an object and finishing a delivery can still get a response.
   Notes are crossed off in `keep_the_notebook`. Places are told by name and by what is near them, never marked, but a name
   somebody has told is on the map from then on (`Atlas::learn`). It is drawn by `parts/speech.rs`, whose lettering `parts/hints.rs`
   shares, and `parts/chart/margin.rs`. Check with `cargo test -p tango_core talk::`.

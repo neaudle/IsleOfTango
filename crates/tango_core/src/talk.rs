@@ -26,6 +26,10 @@ const NOTICE: f32 = 1.5;
 const LETTER: f32 = 0.05;
 /// How long one that goes with a gesture outlasts it, s.
 const LINGERS: f32 = 1.0;
+/// A gap after a call, and a longer respite at the same stop after a conversation.
+const BREATH: f32 = 12.0;
+const STOP: f32 = 24.0;
+const REST: f32 = 90.0;
 /// How near the rover has to be to be spoken to, m.
 const EARSHOT: f32 = 20.0;
 /// Waving from further off than this is only waving, m.
@@ -124,6 +128,9 @@ pub struct Said {
     pub text: String,
     /// Seconds of it left.
     left: f32,
+    /// Keep the words fixed while the same gesture plays out.
+    #[serde(default)]
+    gesture: Option<Beat>,
 }
 
 /// What a line in the notebook is about.
@@ -160,6 +167,13 @@ struct Owed {
 
 #[derive(Clone, Debug, Default)]
 #[derive(serde::Serialize, serde::Deserialize)]
+struct Quiet {
+    seconds: f32,
+    stop: Option<Vec2>,
+}
+
+#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Talk {
     pub now: Option<Said>,
     /// What they will say after that.
@@ -170,6 +184,9 @@ pub struct Talk {
     /// Whoever has called out to the rover, and does not need to say it twice.
     #[serde(default)]
     called: Option<usize>,
+    /// Where the driver last heard someone, and seconds of quiet since.
+    #[serde(default)]
+    quiet: Option<Quiet>,
     /// How many times somebody has passed something on.
     told: u32,
     /// Somebody is at the wheel. The first neighbour only crosses the road for a rover that will hear them.
@@ -178,6 +195,20 @@ pub struct Talk {
 }
 
 impl Talk {
+    /// Passing a wave buys a short break. After stopping for a conversation
+    /// let the driver move on, or stay parked a while without starting another.
+    fn rest(&mut self, dt: f32, at: Vec2) {
+        if let Some(line) = &self.now {
+            let hail = self.called == Some(line.who) && line.gesture.is_none();
+            self.quiet = Some(Quiet { seconds: 0.0, stop: (!hail).then_some(at) });
+        } else if let Some(q) = &mut self.quiet {
+            q.seconds += dt;
+            if q.seconds >= REST || (q.seconds >= BREATH && q.stop.is_none_or(|p| p.distance(at) > STOP)) {
+                self.quiet = None;
+            }
+        }
+    }
+
     /// Nobody has told the driver anything yet.
     pub(crate) fn stranger(&self) -> bool {
         self.attended && self.notes.is_empty()
@@ -185,7 +216,7 @@ impl Talk {
 
     fn line(&mut self, who: usize, text: String) {
         let left = NOTICE + text.chars().count() as f32 * LETTER;
-        self.now = Some(Said { who, text, left });
+        self.now = Some(Said { who, text, left, gesture: None });
     }
 
     /// One after another.
@@ -371,29 +402,51 @@ impl Game {
         }
     }
 
-    /// What goes with what somebody is showing the rover.
-    fn goes_with_it(&self) -> Option<(usize, String)> {
-        let who = self.asking.now.filter(|a| a.telling)?.who;
+    /// Favors, rides and invitations share the same opening, including the time
+    /// somebody spends walking over and the pauses between gestures.
+    pub(crate) fn open_to_invitation(&self) -> bool {
+        self.asking.now.is_none() && self.hailing().is_none()
+            && self.talk.now.is_none() && self.talk.quiet.is_none()
+    }
+
+    fn hailing(&self) -> Option<usize> {
+        self.outings.now.filter(|o| o.stage == crate::outings::Stage::Hailing).map(|o| o.who)
+    }
+
+    fn say_gesture(&mut self) -> bool {
+        let Some(ask) = self.asking.now.filter(|a| a.telling) else { return false };
+        let who = ask.who;
         let p = &self.people[who];
-        let plea = p.plea.as_ref()?;
-        // Laughing is not a thing they show with their hands.
+        let Some(plea) = p.plea.as_ref() else { return false };
         let laughs = plea.shown.is_some_and(|s| s.sense == Sense::Funny) && matches!(p.doing, Doing::Asking(t) if t > 1.0);
-        let beat = p.beat().or(laughs.then_some(Beat::Unknown))?;
-        Some((who, self.words_for(who, plea, beat))).filter(|(_, text)| !text.is_empty())
+        let Some(beat) = p.beat().or(laughs.then_some(Beat::Unknown)) else { return false };
+        if let Some(said) = &mut self.talk.now
+            && said.who == who
+            && said.gesture.is_some_and(|was| std::mem::discriminant(&was) == std::mem::discriminant(&beat))
+        {
+            said.left = LINGERS;
+        } else {
+            let text = self.words_for(who, plea, beat);
+            self.talk.next.clear();
+            self.talk.now = Some(Said { who, text, left: LINGERS, gesture: Some(beat) });
+            self.note_what_is_asked(who);
+        }
+        true
     }
 
     /// Somebody would like the rover to stop.
-    fn calls(&self) -> Option<(usize, String)> {
-        let near = |who: usize, far: f32| self.people[who].outdoors() && self.people[who].pos.distance(self.rover.pos) < far;
-        if let Some(ask) = self.asking.now.filter(|a| !a.telling) {
-            let p = &self.people[ask.who];
-            let wants = p.plea.is_some_and(|plea| plea.shown.is_none());
-            let words = if self.talk.stranger() { "Oh! There's somebody in there. Hold on, I'm coming over!" } else if p.young { "Hey! Rover! Over here!" } else { "Hello, rover! Have you got a minute?" };
-            return (wants && near(ask.who, CALLS)).then(|| (ask.who, words.into()));
+    fn calls(&self, who: usize) -> Option<String> {
+        let p = &self.people[who];
+        if !p.outdoors() || p.pos.distance(self.rover.pos) >= CALLS {
+            return None;
         }
-        let out = self.outings.now.filter(|o| o.stage == crate::outings::Stage::Hailing && near(o.who, CALLS))?;
+        if self.asking.busy(who) {
+            let words = if self.talk.stranger() { "Oh! There's somebody in there. Hold on, I'm coming over!" } else if p.young { "Hey! Rover! Over here!" } else { "Hello, rover! Have you got a minute?" };
+            return Some(words.into());
+        }
+        let out = self.outings.now?;
         let view = self.view_at(out.to)?;
-        Some((out.who, format!("Is that seat free? I've always wanted to see {}.", spoken(view.name))))
+        Some(format!("Is that seat free? I've always wanted to see {}.", spoken(view.name)))
     }
 
     // One invitation per leg. Wait for a gap in conversation.
@@ -405,7 +458,7 @@ impl Game {
                 continue;
             }
             let words = match trip.leg {
-                Leg::Out if p.carrying == Some(trip.basket) && p.news.rover() != Some(false) && p.at().distance(self.berries.thickets[trip.thicket].at) > crate::people::lift::NEAR =>
+                Leg::Out if self.open_to_invitation() && p.carrying == Some(trip.basket) && p.news.rover() != Some(false) && p.at().distance(self.berries.thickets[trip.thicket].at) > crate::people::lift::NEAR =>
                     "Going for salmonberries! Pull up beside me with an empty bed and I'll show you the patch.",
                 Leg::Picking if p.news.rover() != Some(false) && self.rack_free(None) && p.door.distance(p.at()) > 65.0 =>
                     "Park close to the basket and I'll load you up when it's full.",
@@ -421,22 +474,18 @@ impl Game {
     /// Ten times a second, after everybody has made up their minds.
     pub(crate) fn step_talk(&mut self, dt: f32) {
         self.keep_the_notebook();
-        let thanked: Vec<usize> = (0..self.people.len()).filter(|&i| self.people[i].news.take_word()).collect();
-        if let Some((who, text)) = self.goes_with_it() {
-            self.talk.next.clear();
-            match &mut self.talk.now {
-                Some(said) if said.who == who && said.text == text => said.left = said.left.max(LINGERS),
-                now => *now = Some(Said { who, text, left: LINGERS }),
+        let mut thanked = None;
+        for (who, p) in self.people.iter_mut().enumerate() {
+            if p.news.take_word() && p.pos.distance(self.rover.pos) < EARSHOT {
+                thanked.get_or_insert(who);
             }
-            self.note_what_is_asked(who);
+        }
+        self.talk.rest(dt, self.rover.pos.xz());
+        if self.say_gesture() {
             return;
         }
-        let calls = self.calls();
-        let called = std::mem::replace(&mut self.talk.called, calls.as_ref().map(|(who, _)| *who));
-        if let Some((who, text)) = calls.filter(|(who, _)| called != Some(*who)) {
-            self.talk.next.clear();
-            return self.talk.line(who, text);
-        }
+        let caller = self.asking.now.filter(|a| !a.telling && a.shown.is_none()).map(|a| a.who).or_else(|| self.hailing());
+        self.talk.called = self.talk.called.filter(|&who| Some(who) == caller);
         if let Some(said) = &mut self.talk.now {
             said.left -= dt;
             let who = said.who;
@@ -451,10 +500,20 @@ impl Game {
                 None => self.talk.next.clear(),
             }
         }
+        if let Some(who) = caller
+            && self.talk.called.is_none()
+            && let Some(text) = self.calls(who)
+        {
+            self.talk.called = Some(who);
+            return self.talk.line(who, text);
+        }
+        if self.asking.now.is_some() || self.hailing().is_some() {
+            return;
+        }
         if self.pays_its_thanks() {
             return;
         }
-        if let Some(&who) = thanked.iter().find(|&&i| self.people[i].pos.distance(self.rover.pos) < EARSHOT) {
+        if let Some(who) = thanked {
             let p = &self.people[who];
             let ways: &[&str] = if p.young { &["Thank you!", "You're the best rover!", "Again! Again!"] } else { &["Thank you, little one.", "That's kind of you.", "Much obliged, rover.", "You're a good neighbour."] };
             let text = ways[(who + (self.clock / 600.0) as usize) % ways.len()].to_owned();
