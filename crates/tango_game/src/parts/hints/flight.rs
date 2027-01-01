@@ -13,6 +13,16 @@ pub(super) struct Flight {
     wind: i32,
     lift: i32,
     climb: i32,
+    speed: i32,
+    jet: Option<JetGauge>,
+}
+
+#[derive(PartialEq)]
+struct JetGauge {
+    key: String,
+    heat: usize,
+    choked: bool,
+    lit: bool,
 }
 
 impl Flight {
@@ -26,6 +36,11 @@ impl Flight {
         let air = airflow(&game.world, r.pos, game.sky.wind);
         let angle = air.x.atan2(-air.z) - r.heading();
         Self {
+            speed: (r.vel - air).dot(r.forward()).max(0.).round() as i32,
+            jet: (r.paired_wings() && r.spec.bolted[2] == Some(ItemKind::PulseJet)).then(|| {
+                let key = play.menu.binds.first(Act::Ahead, play.by_pad, play.menu.family);
+                JetGauge { key, heat: (r.heat() * 20.).round() as usize, choked: r.choked(), lit: r.alight() > 0. }
+            }),
             direction: ((angle / std::f32::consts::TAU * 32.).round() as i32).rem_euclid(32),
             wind: air.xz().length().round() as i32,
             lift: (air.y * 10.).round() as i32,
@@ -34,7 +49,20 @@ impl Flight {
     }
 
     pub(super) fn draw(&self) -> Sheet {
-        let mut s = Sheet::new(209, TALL);
+        let mut s = Sheet::new(255 + self.jet.as_ref().map_or(0, |g| 78 + g.key.len() * 6), TALL);
+        s.write(&format!("AIR {:2}", self.speed), 212, 7, 1, PAPER);
+        if let Some(JetGauge { key, heat, choked, lit }) = &self.jet {
+            let hot = [255, 126, 92, 255];
+            let ink = if *choked { hot } else if *lit { AMBER } else { PAPER };
+            let label = if *choked { "HOT".to_owned() } else { format!("{key} JET") };
+            s.write(&label, 258, 7, 1, ink);
+            let x = s.wide - 47;
+            for i in 0..20 {
+                let color = if i >= *heat { crate::overlay::DIM } else if i >= 16 { hot } else { AMBER };
+                let top = if i >= *heat { 12 } else { 7 };
+                s.fill(x + 2 * i..x + 2 * i + 1, top..14, color);
+            }
+        }
         s.write(&format!("WIND {:2}", self.wind), 7, 7, 1, PAPER);
         if self.wind > 0 {
             let (x, y) = (self.direction as f32 * std::f32::consts::TAU / 32.).sin_cos();

@@ -245,7 +245,16 @@ For a fast crossing, try a jet on the tail with a float on each side.
 Two gull wings lie by the workbench on the Mantel. Fit one on each side. Try the grass just east of the falls.
 Get a good run downhill and hold Shift (left stick click) at the edge. Keep holding to glide. Steer to bank
 and tap reverse to lift the nose and slow down for landing. Release Shift to fold up. A wingtip brushing
-a bank pulls both wings in. Leave room to turn. A tail jet works on the same button.
+a bank pulls both wings in. Leave room to turn.
+
+With both wings and a tail jet you can take off from a stretch of level grass. Build speed on the
+wheels for three seconds, then hold Shift as you keep driving forward. With the wings out,
+forward (W or right trigger) fires the jet. Ease off forward to glide and cool the pipe.
+Keep holding Shift throughout (left stick click on a pad). Try two short burns with a glide
+between them. Start the second while you still have room to dip before you climb again.
+AIR shows forward airspeed in metres per second. Aim for about 11 on the run-up with an empty
+starter rover. The bars beside JET show heat. Cut power before the red bars fill.
+If HOT appears, glide until the jet is ready again.
 
 Try a ridge with the wind blowing into its face. Take off into the wind, then bank along the edge
 to stay in the rising air. The wind arrow points where the air is going, with the rover's nose up.

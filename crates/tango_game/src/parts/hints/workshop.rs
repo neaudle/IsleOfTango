@@ -453,7 +453,9 @@ impl Workshop {
         } else if choice.order.len() == 2 && changed(Slot::Left) && changed(Slot::Right) {
             match choice.kind {
                 ItemKind::PulseJet => "Matched jets push straight ahead. Mind the exhaust!",
-                ItemKind::GullWing => "Glide at speed. Ride wind up a cliff face.",
+                ItemKind::GullWing if plan.at(Slot::Tail) == Some(ItemKind::PulseJet) =>
+                    "Wings out? Drive forward to fire, coast to glide.",
+                ItemKind::GullWing => "Ride the wind. Try a tail jet for takeoff.",
                 ItemKind::SpringLeg => "A pair leaps level. Squash them, then let go at the edge!",
                 _ => "A float on each side keeps you level in water.",
             }

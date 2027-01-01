@@ -68,10 +68,13 @@ impl Plan {
             Float if self.mount == Tail => "Lifts the tail in water. Takes the trailer's place.",
             Float if opposite == Some(Float) => "A float on each side keeps you level in water.",
             Float => "Lifts this side in water. Balance it with another float.",
+            PulseJet | GullWing if self.after(Tail) == Some(PulseJet)
+                && self.after(Left) == Some(GullWing) && self.after(Right) == Some(GullWing) =>
+                "Wings out? Drive forward to fire, coast to glide.",
             PulseJet if self.mount == Tail => "Steers with you. Takes the trailer's place.",
             PulseJet if opposite == Some(PulseJet) => "Matched jets push straight ahead. Mind the exhaust!",
             PulseJet => "One side jet spins you round. Try the tail to steer.",
-            GullWing if opposite == Some(GullWing) => "Spread at speed. Steer to bank, brake to flare.",
+            GullWing if opposite == Some(GullWing) => "Brake to flare. Try a tail jet for takeoff.",
             GullWing => "Lifts one side. Fit both wings to glide.",
             SpringLeg if self.mount == Tail && self.at(Left) == Some(SpringLeg) && self.at(Right) == Some(SpringLeg) => "Three legs! Squash them tight for a front flip.",
             SpringLeg if self.mount == Tail => "Kicks the tail up over the nose. Takes the trailer's place.",

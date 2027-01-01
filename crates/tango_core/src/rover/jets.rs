@@ -149,7 +149,8 @@ impl Rover {
                 let p = centre + axis * end;
                 world.ground(p.x, p.z).water.is_some_and(|level| p.y < level)
             });
-            self.engines[i].burn(input.jets, under, cooling, dt);
+            let light = input.jets && (!self.paired_wings() || input.throttle > 0.1);
+            self.engines[i].burn(light, under, cooling, dt);
             let push = PUSHES * self.engines[i].roars() * open;
             if push > 0.0 {
                 self.shove(centre, axis * push);

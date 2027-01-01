@@ -133,7 +133,7 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
             all.insert(usize::from(tap).min(all.len()), hint(key(Act::Handbrake), label));
         }
     }
-    if r.odometer < LEARNING && all.is_empty() && game.arm.held.is_none() {
+    if r.odometer < LEARNING && !r.paired_wings() && all.is_empty() && game.arm.held.is_none() {
         let (steer, look) = if play.by_pad { ("L STICK".into(), "R STICK") } else { (format!("{} {}", key(Act::Left), key(Act::Right)), "MOUSE") };
         return vec![hint(format!("{} {}", key(Act::Ahead), key(Act::Back)), "drive"), hint(steer, "steer"), hint(look.into(), "look round")];
     }
@@ -143,8 +143,10 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
     let on = |part| fitted(&game.items).any(|(_, _, kind)| kind == part);
     if all.is_empty() && r.spread == 0.0 && r.heat() == 0.0 && r.vel.length() < 0.5 {
         let jets = on(ItemKind::PulseJet);
-        if r.spec.bolted[..2] == [Some(ItemKind::GullWing); 2] {
-            let mut action = if jets { "spread wings and light the jet" } else { "spread wings at speed" }.to_owned();
+        if r.paired_wings() {
+            let mut action = if jets {
+                format!("wings - add {} for jet", key(Act::Ahead))
+            } else { "spread wings at speed".to_owned() };
             let wind = game.sky.wind;
             if wind.length() >= 2. {
                 let from = (-wind.x).atan2(wind.y);

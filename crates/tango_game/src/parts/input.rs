@@ -1267,6 +1267,39 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_tail_jet_over_the_falls() {
+        use tango_core::{cargo::ItemKind, rover::parts::Slot, weather::Sky};
+        let mut app = ready_at_the_mantel();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let jet = game.item_of(ItemKind::PulseJet).unwrap();
+        game.fit_at(jet, Slot::Tail);
+        game.weather.forced = Some(Sky { wind: Vec2::ZERO, ..Sky::FAIR });
+        let launch = game.rover.pos.y;
+        hold(&mut app, "W", 3.5);
+        hold(&mut app, "W SHIFT", 2.);
+        let r = &play(&app).game.rover;
+        assert!(r.vel.y > 2. && r.heat() > 0.4);
+        let heat = r.heat();
+        hold(&mut app, "SHIFT", 1.);
+        let r = &play(&app).game.rover;
+        assert!(r.pos.y > launch && r.spread > 0.9 && r.alight() == 0. && r.heat() < heat);
+        assert!(crate::hints::wanted(play(&app), false).is_empty(), "leave room for the instruments");
+
+        hold(&mut app, "SHIFT D", 1.);
+        let r = &play(&app).game.rover;
+        assert!(r.forward().x < -0.3 && r.vel.y < 0.);
+        pad_with(&mut app, |raw| {
+            raw.set(Btn::L3, true);
+            raw.rt = 1.;
+        }, 90);
+        let r = &play(&app).game.rover;
+        assert!(r.vel.y > 0. && r.alight() > 0.5);
+        pad_with(&mut app, |raw| raw.set(Btn::L3, true), 30);
+        let r = &play(&app).game.rover;
+        assert!(r.spread > 0.9 && r.alight() == 0.);
+    }
+
+    #[test]
     fn a_headwind_over_the_falls_carries_the_rover_above_the_launch() {
         use tango_core::weather::Sky;
         let mut app = ready_at_the_mantel();

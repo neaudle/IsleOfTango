@@ -31,6 +31,10 @@ pub const PANELS: usize = 6;
 pub const STEP: f32 = 0.26;
 
 impl Rover {
+    pub fn paired_wings(&self) -> bool {
+        self.spec.bolted[..2] == [Some(ItemKind::GullWing); 2]
+    }
+
     pub(super) fn glide(&mut self, world: &World, input: &Controls, dt: f32, wind: Vec2) {
         let [left, right, _] = self.spec.bolted.map(|k| k == Some(ItemKind::GullWing));
         if !left && !right {
@@ -77,8 +81,8 @@ impl Rover {
         let air = (forward * v.dot(forward) - up * sink).normalize();
         let flare = (-input.throttle).max(0.);
         let lift = (0.81 + 2.1 * incidence + flare * 0.25).clamp(-0.55, 1.28);
-        let drag = 0.09 + 0.10 * lift * lift + flare * 0.25;
-        let force = (across.cross(air) * lift - air * drag) * (2.0 * reach * speed * speed);
+        let drag = 0.075 + 0.065 * lift * lift + flare * 0.25;
+        let force = (across.cross(air) * (1.8 * lift) - air * drag) * (2.0 * reach * speed * speed);
         let centre = self.centre_of_mass();
         if left != right {
             let at = centre + across * (if left { -1. } else { 1. }) * (ROOT + span * reach * 0.5);
@@ -87,7 +91,12 @@ impl Rover {
         }
         self.shove(centre, force - across * (slip * speed * reach * 0.55));
         let rate = self.rot.inverse() * self.ang;
-        let pitch = 0.066 + flare * 0.13 - incidence;
+        // Ease the nose down as the climb steepens. Without damping a
+        // burst of power pitches the rover up until it stalls, then
+        // sends it diving through the next landing spot.
+        let path = -0.17 + 0.28 * self.roars();
+        let ease = ((air.y - path) * 0.32).clamp(-0.09, 0.16);
+        let pitch = 0.066 + flare * 0.13 - incidence - ease;
         let roll = -steer * 0.48 - across.y;
         let yaw = across.y * 0.85 - slip / speed * 3.;
         let trim = Vec3::new(56. * pitch - 12. * rate.x, 7. * (yaw - rate.y), 42. * roll - 10. * rate.z);
