@@ -31,6 +31,7 @@
 mod bellows;
 mod brambles;
 mod bridle;
+mod chimes;
 mod comb;
 mod clasp;
 mod elbow;
@@ -218,6 +219,7 @@ pub fn layout() -> Layout {
     elbow::connect(&mut layout);
     clasp::connect(&mut layout);
     bellows::connect(&mut layout);
+    chimes::connect(&mut layout);
     west::wick(&mut layout);
     layout
 }
@@ -615,7 +617,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
     .chain(stitch::SEATS)
-    .chain([west::SEAT, comb::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT])
+    .chain([west::SEAT, comb::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -721,6 +723,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (3050.0, 2234.0, &[teacups::TEACUPS, STILE, SHOULDER]),
         (3326.0, 2058.0, &[teacups::COLD_SHOULDER, STILE, SHOULDER]),
         (3692.0, 2212.0, &[HUSH, STILE, "Saltgrass Depot"]),
+        (3720.0, 2136.0, &[chimes::CHIMES, HUSH, STILE]),
+        (3596.0, 2338.0, &[chimes::CHIMES, HUSH, "Saltgrass Depot"]),
         (3200.0, 918.0, &[HUSH, whaleback::COVE, FARSIDE]),
         (2977.0, 1174.0, &[clasp::POOL, FARSIDE, WIND_GAP]),
         (3218.0, 1220.0, &[clasp::POOL, sleeve::CUFF, sleeve::PLUNGE]),
