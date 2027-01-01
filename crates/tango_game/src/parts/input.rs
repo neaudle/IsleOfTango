@@ -379,12 +379,12 @@ fn take_off(play: &Play, rig: &mut Rig) -> CamMode {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::pad::Raw;
 
     /// The real systems with nobody's window: keys in, rover out.
-    fn desk() -> App {
+    pub(crate) fn desk() -> App {
         desk_with(Play::fresh())
     }
 
@@ -406,7 +406,7 @@ mod tests {
         app
     }
 
-    fn hold(app: &mut App, words: &str, seconds: f32) {
+    pub(crate) fn hold(app: &mut App, words: &str, seconds: f32) {
         let held = words.split_whitespace().map(|w| Finger::named(w).unwrap()).collect();
         app.world_mut().resource_mut::<Fingers>().queue.push_back((held, seconds));
         frames(app, (seconds * 60.0).ceil() as usize + 1);
