@@ -10,6 +10,8 @@ use crate::chompy::Task;
 use crate::rover::{Rover, parts::{self, Slot}};
 use glam::{Quat, Vec3, Vec3Swizzles};
 
+const FIT_RANGE: f32 = 4.0;
+
 pub struct Exchange {
     rover: Rover,
     parts: Vec<(usize, Item)>,
@@ -30,19 +32,28 @@ impl Game {
             && !self.trailer.as_ref().is_some_and(|t| t.hitched || t.could_hitch(&self.rover))
     }
 
-    /// A pennant marks a patch of ground where parts can be laid out together.
-    fn by_pennant(&self, within: impl Fn(Vec3) -> bool) -> bool {
+    fn by_workbench(&self, within: impl Fn(Vec3) -> bool) -> bool {
         let p = self.rover.pos;
-        self.world.obstacles_near(p.x, p.z).any(|o| o.look == crate::world::Look::Pennant && within(o.centre - Vec3::Y * o.half.y - p))
+        self.world.obstacles_near(p.x, p.z).any(|o| o.look == crate::world::Look::FieldBench && within(o.centre - p))
     }
 
     pub fn approaching_workshop(&self) -> bool {
-        self.hands_free() && self.by_pennant(|to| to.length() < crate::world::PENNANT_NOTICE && to.dot(self.rover.vel) > 0.0)
+        // Allow a short lead for braking. At a crawl, wait until a stop
+        // will actually put the driver within reach of the tools.
+        let v = self.rover.vel;
+        v.length_squared() >= 0.25 && self.hands_free() && self.by_workbench(|to| {
+            let closing = to.dot(v);
+            if closing <= 0.0 || to.length() >= crate::world::WORKBENCH_NOTICE {
+                return false;
+            }
+            let ahead = (closing / v.length_squared()).min(0.8);
+            (to - v * ahead).length() < FIT_RANGE
+        })
     }
 
     pub fn at_workshop(&self) -> bool {
         self.stands_for_it() && self.hands_free()
-            && (self.world.hall_at(self.rover.pos.xz()).is_some() || self.by_pennant(|to| to.length() < 4.0))
+            && (self.world.hall_at(self.rover.pos.xz()).is_some() || self.by_workbench(|to| to.length() < FIT_RANGE))
     }
 
     fn same_floor(&self, p: Vec3) -> bool {

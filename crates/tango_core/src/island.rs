@@ -95,42 +95,39 @@ struct Find {
     tag: &'static str,
     at: Vec2,
     yaw: f32,
-    /// It lies under a pennant on a whip, to be seen from a long way below.
-    pennant: bool,
 }
 
-impl Find {
-    /// Where it lies: beside the foot of its pennant.
-    fn lies(&self) -> Vec2 {
-        self.at + if self.pennant { Vec2::new(0.45, 0.35) } else { Vec2::ZERO }
-    }
-}
+const WORKBENCH_HALF: Vec3 = Vec3::new(0.68, 1.0, 0.36);
 
 const WHEELS_AT: Vec2 = Vec2::new(2941.6, 2276.8);
 
+const fn beside(site: Vec2) -> Vec2 {
+    Vec2::new(site.x + 0.45, site.y + 0.35)
+}
+
 const FINDS: &[Find] = &[
-    Find { kind: ItemKind::HardHat, tag: "hard-hat", at: Vec2::new(2592.6, 2369.6), yaw: 0.6, pennant: false },
-    Find { kind: ItemKind::BushWheel, tag: "bush-wheel-a", at: WHEELS_AT, yaw: 0.4, pennant: true },
-    Find { kind: ItemKind::BushWheel, tag: "bush-wheel-b", at: Vec2::new(WHEELS_AT.x + 0.85, WHEELS_AT.y + 0.2), yaw: 1.3, pennant: false },
-    Find { kind: ItemKind::BushWheel, tag: "bush-wheel-c", at: Vec2::new(WHEELS_AT.x + 0.3, WHEELS_AT.y + 0.75), yaw: 2.2, pennant: false },
-    Find { kind: ItemKind::BushWheel, tag: "bush-wheel-d", at: Vec2::new(WHEELS_AT.x + 0.75, WHEELS_AT.y + 0.6), yaw: 0.1, pennant: false },
-    Find { kind: ItemKind::RallyMotor, tag: "rally-motor", at: LID_AT, yaw: 0.9, pennant: true },
+    Find { kind: ItemKind::HardHat, tag: "hard-hat", at: Vec2::new(2592.6, 2369.6), yaw: 0.6 },
+    Find { kind: ItemKind::BushWheel, tag: "bush-wheel-a", at: beside(WHEELS_AT), yaw: 0.4 },
+    Find { kind: ItemKind::BushWheel, tag: "bush-wheel-b", at: Vec2::new(WHEELS_AT.x + 0.85, WHEELS_AT.y + 0.2), yaw: 1.3 },
+    Find { kind: ItemKind::BushWheel, tag: "bush-wheel-c", at: Vec2::new(WHEELS_AT.x + 0.3, WHEELS_AT.y + 0.75), yaw: 2.2 },
+    Find { kind: ItemKind::BushWheel, tag: "bush-wheel-d", at: Vec2::new(WHEELS_AT.x + 0.75, WHEELS_AT.y + 0.6), yaw: 0.1 },
+    Find { kind: ItemKind::RallyMotor, tag: "rally-motor", at: beside(LID_AT), yaw: 0.9 },
     // On the shelf over the village, by the bench, as far up as any rover can haul a load.
-    Find { kind: ItemKind::LadderFrame, tag: "ladder-frame", at: mantel::FRAME_AT, yaw: 0.5, pennant: true },
-    Find { kind: ItemKind::RoadWheel, tag: "frame-wheel-a", at: Vec2::new(mantel::FRAME_AT.x + 0.95, mantel::FRAME_AT.y + 0.25), yaw: 0.2, pennant: false },
-    Find { kind: ItemKind::RoadWheel, tag: "frame-wheel-b", at: Vec2::new(mantel::FRAME_AT.x + 0.9, mantel::FRAME_AT.y + 0.6), yaw: 1.1, pennant: false },
-    Find { kind: ItemKind::SwivelWheel, tag: "swivel-a", at: Vec2::new(mantel::FRAME_AT.x - 0.8, mantel::FRAME_AT.y + 0.4), yaw: 0.5, pennant: false },
-    Find { kind: ItemKind::SwivelWheel, tag: "swivel-b", at: Vec2::new(mantel::FRAME_AT.x - 0.8, mantel::FRAME_AT.y + 0.85), yaw: 1.1, pennant: false },
+    Find { kind: ItemKind::LadderFrame, tag: "ladder-frame", at: beside(mantel::FRAME_AT), yaw: 0.5 },
+    Find { kind: ItemKind::RoadWheel, tag: "frame-wheel-a", at: Vec2::new(mantel::FRAME_AT.x + 0.95, mantel::FRAME_AT.y + 0.25), yaw: 0.2 },
+    Find { kind: ItemKind::RoadWheel, tag: "frame-wheel-b", at: Vec2::new(mantel::FRAME_AT.x + 0.9, mantel::FRAME_AT.y + 0.6), yaw: 1.1 },
+    Find { kind: ItemKind::SwivelWheel, tag: "swivel-a", at: Vec2::new(mantel::FRAME_AT.x - 0.8, mantel::FRAME_AT.y + 0.4), yaw: 0.5 },
+    Find { kind: ItemKind::SwivelWheel, tag: "swivel-b", at: Vec2::new(mantel::FRAME_AT.x - 0.8, mantel::FRAME_AT.y + 0.85), yaw: 1.1 },
     // By the run up to the heap, for whoever wonders how to get further off it.
-    Find { kind: ItemKind::Clockwork, tag: "wind-up-motor", at: Vec2::new(2690.0, 2506.0), yaw: 0.5, pennant: true },
-    Find { kind: ItemKind::Sombrero, tag: "sombrero", at: Vec2::new(2998.0, 911.0), yaw: 0.0, pennant: true },
+    Find { kind: ItemKind::Clockwork, tag: "wind-up-motor", at: beside(Vec2::new(2690.0, 2506.0)), yaw: 0.5 },
+    Find { kind: ItemKind::Sombrero, tag: "sombrero", at: beside(Vec2::new(2998.0, 911.0)), yaw: 0.0 },
     // At the far end of the longest road there is, with nobody within earshot.
-    Find { kind: ItemKind::PulseJet, tag: "jet-a", at: west::JETS_AT, yaw: 0.35, pennant: true },
-    Find { kind: ItemKind::PulseJet, tag: "jet-b", at: Vec2::new(west::JETS_AT.x + 0.85, west::JETS_AT.y + 0.5), yaw: 0.6, pennant: false },
+    Find { kind: ItemKind::PulseJet, tag: "jet-a", at: beside(west::JETS_AT), yaw: 0.35 },
+    Find { kind: ItemKind::PulseJet, tag: "jet-b", at: Vec2::new(west::JETS_AT.x + 0.85, west::JETS_AT.y + 0.5), yaw: 0.6 },
     // Over the Gut, and what they are for: the rock that shows from there.
-    Find { kind: ItemKind::Float, tag: "float-a", at: nab::FLOATS_AT, yaw: 0.5, pennant: false },
-    Find { kind: ItemKind::Float, tag: "float-b", at: Vec2::new(nab::FLOATS_AT.x + 0.35, nab::FLOATS_AT.y + 0.12), yaw: 0.35, pennant: false },
-    Find { kind: ItemKind::CaptainsCap, tag: "captains-cap", at: nab::BUTTON_AT, yaw: 0.9, pennant: true },
+    Find { kind: ItemKind::Float, tag: "float-a", at: nab::FLOATS_AT, yaw: 0.5 },
+    Find { kind: ItemKind::Float, tag: "float-b", at: Vec2::new(nab::FLOATS_AT.x + 0.35, nab::FLOATS_AT.y + 0.12), yaw: 0.35 },
+    Find { kind: ItemKind::CaptainsCap, tag: "captains-cap", at: beside(nab::BUTTON_AT), yaw: 0.9 },
 ];
 
 /// How high a bench's seat is off the ground, m.
@@ -573,8 +570,17 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     if !world.places.is_empty() {
         stand(Look::Mast, MAST.x, MAST.y, Vec3::new(0.1, 3.6, 0.1), -2.45, 0);
     }
-    for find in FINDS.iter().filter(|f| f.pennant) {
-        stand(Look::Pennant, find.at.x, find.at.y, Vec3::new(0.02, 1.7, 0.02), find.yaw, 0);
+    // Leave an open apron for manoeuvring and picking up loose parts.
+    for (at, yaw) in [
+        (WHEELS_AT + Vec2::new(0.6, -1.55), 0.15),
+        (LID_AT + Vec2::new(0.3, -1.6), 0.0),
+        (mantel::FRAME_AT + Vec2::new(2.8, 0.5), -PI / 2.0),
+        (Vec2::new(2690.5, 2504.4), 0.1),
+        (Vec2::new(2998.4, 909.4), 0.0),
+        (west::JETS_AT + Vec2::new(0.6, -1.6), -0.15),
+        (nab::BUTTON_AT + Vec2::new(0.5, -1.6), 0.2),
+    ] {
+        stand(Look::FieldBench, at.x, at.y, WORKBENCH_HALF, yaw, 0);
     }
     for (look, at, half, yaw, tint) in lamp::things(world).into_iter().chain(nab::things()).chain(simmer::things()) {
         stand(look, at.x, at.y, half, yaw, tint);

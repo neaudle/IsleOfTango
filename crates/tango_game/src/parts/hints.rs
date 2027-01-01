@@ -106,8 +106,8 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
             return vec![hint(key(Act::Handbrake), "stop beside the picker to offer a lift")];
         }
     }
-    if game.approaching_workshop() && r.vel.length() >= 0.5 && chomp::would(play).is_empty() {
-        return vec![hint(key(Act::Handbrake), "stop by the pennant for the workshop")];
+    if game.approaching_workshop() && chomp::would(play).is_empty() {
+        return vec![hint(key(Act::Handbrake), "stop by the bench to fit parts")];
     }
     if noted && chomp::would(play).is_empty() {
         return vec![hint(key(Act::Chart), "map and notebook")];

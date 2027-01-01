@@ -16,7 +16,6 @@ mod skin;
 pub(crate) use shape::Bag;
 
 use crate::scene::srgb;
-use crate::rest::{Settle, in_detail};
 use bevy::prelude::*;
 use shape::{Shape, shell};
 use skin::texture;
@@ -60,20 +59,6 @@ pub struct Kit {
 /// A light that burns from dusk to dawn, and how bright.
 #[derive(Component)]
 pub struct NightLight(pub(crate) f32);
-
-/// Cloth that the wind keeps moving.
-#[derive(Component)]
-pub struct Sway {
-    phase: f32,
-    rest: Transform,
-}
-
-impl Sway {
-    /// Cloth that hangs from its top edge.
-    pub(crate) fn cloth(phase: f32, rest: Transform) -> Sway {
-        Sway { phase, rest }
-    }
-}
 
 impl Kit {
     pub(crate) fn flat(&mut self, materials: &mut Assets<StandardMaterial>, hex: u32) -> Handle<StandardMaterial> {
@@ -220,7 +205,7 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, (lights, windows, breeze).in_set(crate::Stage::Surroundings));
+    app.add_systems(Update, (lights, windows).in_set(crate::Stage::Surroundings));
 }
 
 /// A house with somebody living in it, as far as the street can tell.
@@ -266,28 +251,5 @@ fn lights(play: Res<crate::Play>, mut kit: ResMut<Kit>, mut lamps: Query<(&Night
             lens.base_color = srgb(if dark { 0xffe2a8 } else { 0x6a6250 });
             lens.emissive = if dark { LinearRgba::rgb(9.0, 5.6, 2.2) } else { LinearRgba::BLACK };
         }
-    }
-}
-
-/// Pennants lift and fall.
-pub fn breeze(
-    time: Res<Time>,
-    play: Res<crate::Play>,
-    mut things: Query<(&Sway, &mut Transform, &GlobalTransform)>,
-    cam: Single<(&Transform, &Projection), (With<crate::MainCam>, Without<Sway>)>,
-) {
-    let everything = play.cam == crate::CamMode::Cinema || play.shot.is_some();
-    let t = time.elapsed_secs();
-    // A stiff wind stands them out from the pole.
-    let blow = (play.game.sky.wind.length() / 5.5).clamp(0.25, 2.2);
-    for (sway, mut at, place) in &mut things {
-        // One across the bay hangs still for all anyone can tell.
-        if !everything && !in_detail(cam.0, cam.1, place.translation(), 3.0) {
-            continue;
-        }
-        let quick = 0.7 + 0.3 * blow;
-        let lift = (0.22 + 0.16 * (t * 1.7 * quick + sway.phase).sin() + 0.06 * (t * 4.3 * quick + sway.phase * 2.0).sin()) * blow;
-        let to = sway.rest * Transform::from_rotation(Quat::from_rotation_x(lift));
-        at.settle(to);
     }
 }

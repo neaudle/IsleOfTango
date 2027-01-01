@@ -1151,7 +1151,7 @@ mod tests {
     }
 
     #[test]
-    fn pennant_workshop_exchanges_real_sets_and_drives_away() {
+    fn field_workshop_exchanges_real_sets_and_drives_away() {
         use tango_core::{cargo::ItemKind, rover::parts::fitted};
         let mut app = desk();
         let game = &mut app.world_mut().resource_mut::<Play>().game;
@@ -1192,7 +1192,7 @@ mod tests {
     }
 
     #[test]
-    fn pennant_workshop_tries_both_rear_axles_and_drives_away() {
+    fn field_workshop_tries_both_rear_axles_and_drives_away() {
         use tango_core::cargo::ItemKind;
         let mut app = desk();
         let game = &mut app.world_mut().resource_mut::<Play>().game;

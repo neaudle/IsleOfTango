@@ -176,7 +176,7 @@ reach, the ground or a rock or a post, and hauls the rover the way you are looki
 to help him. In reverse he shoves it off backwards. Turf holds best. Mud, snow and sand tear, and paving
 gives him nothing. It works in water too, wherever he can touch the bottom.
 
-Stop inside the depot or beside an orange pennant with the claw empty and the trailer unhitched.
+Stop inside the depot or beside a red-roofed workbench with the claw empty and the trailer unhitched.
 Press H (B) to open the workshop. The tray shows assemblies you can make from
 stored parts and parts within five metres. Use the arrows or D-pad to pick a
 tile and press Enter (A). Move to a marked mount on the rover and press again
@@ -218,7 +218,7 @@ get the piece in the middle of the view, with nothing in his mouth, and click.
 Where it goes matters: one float leaves the rover leaning, and one pulsejet on a side sends it round in circles. The trailer
 needs the tail to itself.
 
-On the Mantel, the green shelf above Saltgrass, a pennant near the bench marks a second frame, with a bed of its own. Beside it are two road wheels and two yellow swivel wheels.
+On the Mantel, the green shelf above Saltgrass, you can find a second frame by the workbench, with a bed of its own. Beside it are two road wheels and two yellow swivel wheels.
 Chompy links it on behind, if there is room there and no trailer in the way. It holds more, and with a wheel on each of its hubs has six to grip with, but wants wide bends.
 Fit the yellow pair on the very back for tight corners, even on the short rover. At a walk they swing the tail out, so leave clearance on the outside. They straighten as you pick up speed. On the middle axle with road wheels behind, they turn with the nose instead.
 To take it off, look down at the back of the bed and click.

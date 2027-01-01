@@ -347,7 +347,7 @@ fn the_tyres_by_the_road_are_what_the_slope_above_it_wants() {
 
 /// Drive up to one from nearly anywhere, stop, and have it.
 #[test]
-fn every_find_can_be_had_where_it_lies_and_no_pennant_stands_in_a_road() {
+fn every_find_can_be_had_where_it_lies() {
     let mut game = new_game();
     for tag in ["hard-hat", "bush-wheel-a", "bush-wheel-d", "frame-wheel-a", "swivel-a", "swivel-b", "rally-motor", "wind-up-motor", "sombrero", "captains-cap", "jet-a", "jet-b", "ladder-frame"] {
         let i = tagged(&game.items, tag).unwrap();
@@ -370,9 +370,24 @@ fn every_find_can_be_had_where_it_lies_and_no_pennant_stands_in_a_road() {
             .collect();
         assert!(tries.iter().filter(|t| t.0).count() >= 9, "{tag} {tries:?}");
     }
-    let poles: Vec<_> = game.world.obstacles.iter().filter(|o| o.look == Look::Pennant).collect();
-    for pole in poles {
-        let ground = game.world.ground(pole.centre.x, pole.centre.z).surface;
-        assert!(!matches!(ground, Surface::Asphalt | Surface::Gravel | Surface::Dirt), "{ground:?} at {}", pole.centre);
+}
+
+#[test]
+fn field_benches_leave_the_road_clear_and_can_be_used_from_the_tool_side() {
+    let mut game = new_game();
+    let benches: Vec<_> = game.world.obstacles.iter().filter(|o| o.look == Look::FieldBench).cloned().collect();
+    assert!(!benches.is_empty());
+    for bench in benches {
+        for x in [-bench.half.x, 0.0, bench.half.x] {
+            for z in [-bench.half.z, 0.0, bench.half.z] {
+                let p = bench.centre + bench.dir_to_world(Vec3::new(x, 0.0, z));
+                let ground = game.world.ground(p.x, p.z).surface;
+                assert!(!matches!(ground, Surface::Asphalt | Surface::Gravel | Surface::Dirt), "{ground:?} at {p}");
+            }
+        }
+        let apron = bench.centre + bench.dir_to_world(Vec3::Z * 1.25);
+        game.place_rover(apron.xz(), -bench.yaw);
+        wait(&mut game, 0.5);
+        assert!(game.at_workshop(), "cannot use bench at {}", bench.centre);
     }
 }

@@ -291,7 +291,7 @@ pub(super) fn things() -> Vec<(Look, Vec2, Vec3, f32, u8)> {
         (Look::Withy, mark(18.0, -2.6), Vec3::new(0.06, 1.35, 0.06), yaw, 1),
         (Look::Bench, LOOKOUT + side * 6.4 + ahead, Vec3::new(1.05, 0.5 * SEAT, 0.21), ahead.x.atan2(ahead.y), 1),
         // By the hut and off the gravel, to be seen from the road.
-        (Look::Pennant, LOOKOUT - side * 6.2 + ahead * 2.0, Vec3::new(0.02, 1.7, 0.02), 0.8, 0),
+        (Look::FieldBench, LOOKOUT - side * 6.2 + ahead * 2.0, super::WORKBENCH_HALF, 0.8, 0),
     ]
 }
 

@@ -9,7 +9,7 @@ use crate::island::FINDS;
 
 pub(super) fn things(world: &World) -> Vec<Item> {
     FINDS.iter().map(|f| {
-        let at = f.lies();
+        let at = f.at;
         on(world, f.kind, at.x, at.y, f.yaw).tagged(f.tag)
     }).collect()
 }
