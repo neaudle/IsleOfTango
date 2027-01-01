@@ -32,6 +32,8 @@ pub struct Supping {
     pub over: f32,
     /// The spoon, from in the bowl to in their mouth.
     pub spoon: f32,
+    /// Loaded on the way up, empty on the way back.
+    pub loaded: bool,
     /// The bowl, up to their mouth and tipped.
     pub tip: f32,
     /// How full it is.
@@ -70,6 +72,7 @@ impl Bowl {
         Supping {
             over,
             spoon,
+            loaded: self.mouthful().is_some_and(|u| (DIPS..DIPS + 0.4 * (1.0 - DIPS)).contains(&u)),
             tip,
             full: 1.0 - 0.85 * eaten - 0.15 * ease((self.t - EMPTY) / (DRINKS * 0.6)),
             out: self.t > FILLS * 0.5 && self.t < DRUNK + RETURNS * 0.5,
@@ -110,6 +113,10 @@ fn a_bowl_comes_full_out_of_the_pot_and_goes_back_into_it_empty() {
     for w in all.windows(2).filter(|w| w[0].out != w[1].out) {
         assert!(w[0].over > 0.95, "it changes hands {} of the way to the pot", w[0].over);
     }
+    let bites = all.windows(2).filter(|w| w[0].loaded && !w[1].loaded);
+    assert_eq!(bites.clone().count(), MOUTHFULS as usize);
+    assert!(bites.into_iter().all(|w| w[0].spoon > 0.99), "each bite reaches the mouth");
+    assert!(all.windows(2).all(|w| w[1].spoon >= w[0].spoon || !w[1].loaded), "the spoon comes back empty");
     let last = all.iter().rposition(|s| s.out).unwrap();
     assert!(all[last].full < 0.01);
     // Never two things at once.

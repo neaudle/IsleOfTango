@@ -97,7 +97,7 @@ impl Rest {
             Bone::Tail(i) => self.tail + self.along_tail * self.trail * i as f32 / TAIL as f32,
             Bone::Scarf(..) | Bone::Hem(_) => loose::pivot(bone),
             Bone::Ruff(_) => ruff::PIVOT,
-            Bone::Head | Bone::Hammer | Bone::Bowl | Bone::Broth | Bone::Spoon => Vec3::ZERO,
+            Bone::Head | Bone::Hammer | Bone::Bowl | Bone::Broth | Bone::Spoon | Bone::Spoonful => Vec3::ZERO,
         }
     }
 }

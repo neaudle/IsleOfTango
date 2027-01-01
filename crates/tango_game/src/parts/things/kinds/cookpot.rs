@@ -6,8 +6,8 @@
 //! much stew in it as there is. It steams for as long as there is any.
 
 use super::*;
+use crate::models::model;
 use bevy::light::NotShadowCaster;
-use std::f32::consts::PI;
 use tango_core::cargo::ADRIFT;
 
 pub struct View;
@@ -28,35 +28,9 @@ const LIP: f32 = 0.055;
 const FLOOR: f32 = -0.095;
 
 impl Drawn for View {
-    fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, thing: &Thing) {
-        let iron = materials.add(StandardMaterial { base_color: srgb(0x35343a), perceptual_roughness: 0.62, metallic: 0.25, double_sided: true, cull_mode: None, ..default() });
-        let bright = materials.add(StandardMaterial { base_color: srgb(0x8f8878), perceptual_roughness: 0.4, metallic: 0.6, ..default() });
-        let body = [(0.001, -0.12), (0.095, -0.12), (0.142, -0.092), (0.163, -0.045), (0.16, 0.002), (0.143, 0.036), (0.152, LIP), (0.166, LIP + 0.006), (0.16, LIP + 0.013), (0.136, 0.04), (0.146, 0.0), (0.148, -0.045), (0.128, -0.085), (0.085, -0.107), (0.001, -0.108)];
-        part(commands, meshes, root, turned(&body, 36), iron.clone(), Transform::IDENTITY);
-        part(commands, meshes, root, Mesh::from(Torus { minor_radius: 0.0045, major_radius: 0.161 }), bright, Transform::from_xyz(0.0, LIP + 0.011, 0.0));
-        // An ear on either side, and the hoop through them.
-        for side in [-1.0, 1.0] {
-            part(commands, meshes, root, Mesh::from(Torus { minor_radius: 0.007, major_radius: 0.018 }), iron.clone(), Transform::from_xyz(side * 0.168, 0.034, 0.0).with_rotation(Quat::from_rotation_x(PI * 0.5)));
-        }
-        let hoop = Torus { minor_radius: 0.006, major_radius: 0.17 }.mesh().angle_range(0.0..=PI).build();
-        part(commands, meshes, root, hoop, iron, Transform::from_xyz(0.0, 0.036, 0.0).with_rotation(Quat::from_rotation_x(-PI * 0.5 + 0.22)));
-        let wood = paint(materials, 0x9a6b3e, 0.8);
-        part(commands, meshes, root, Mesh::from(Cylinder::new(0.0115, 0.11)), wood.clone(), Transform::from_xyz(0.0, 0.036 + 0.17 * f32::cos(0.22), 0.17 * f32::sin(0.22)).with_rotation(Quat::from_rotation_z(PI * 0.5)));
-        // The ladle stays in it.
-        part(commands, meshes, root, Mesh::from(Cylinder::new(0.0065, 0.27)), wood, Transform::from_xyz(-0.075, 0.045, -0.085).with_rotation(Quat::from_euler(EulerRot::XYZ, -0.42, 0.0, 0.36)));
-
-        let stew = commands.spawn((Stew(thing.index), Transform::IDENTITY, Visibility::Hidden)).id();
-        commands.entity(root).add_child(stew);
-        let broth = materials.add(StandardMaterial { base_color: srgb(0xd8932f), perceptual_roughness: 0.28, reflectance: 0.5, ..default() });
-        part(commands, meshes, stew, Mesh::from(Cylinder::new(1.0, 0.004).mesh().resolution(32).build()), broth, Transform::from_scale(Vec3::new(0.142, 1.0, 0.142)));
-        // Fish, something green and something orange, half under.
-        let bits = [0xf0e3cb, 0x6f8f3f, 0xd5622b].map(|hex| paint(materials, hex, 0.55));
-        for k in 0..11 {
-            let (turn, off) = (k as f32 * 2.4, 0.118 * ((k as f32 + 0.6) / 11.0).sqrt());
-            let size = [Vec3::new(0.038, 0.016, 0.028), Vec3::new(0.024, 0.008, 0.009), Vec3::new(0.018, 0.013, 0.018)][k % 3];
-            let at = Transform::from_xyz(off * turn.cos(), 0.003, off * turn.sin()).with_rotation(Quat::from_euler(EulerRot::YXZ, turn * 1.7, 0.16, 0.1));
-            part(commands, meshes, stew, block(size.x, size.y, size.z), bits[k % 3].clone(), at);
-        }
+    fn build(commands: &mut Commands, _: &mut Assets<Mesh>, _: &mut Assets<StandardMaterial>, root: Entity, thing: &Thing) {
+        commands.spawn((model!("cookpot.glb"), Transform::IDENTITY, ChildOf(root)));
+        commands.spawn((Stew(thing.index), model!("stew.glb"), Transform::IDENTITY, Visibility::Hidden, ChildOf(root)));
     }
 
     fn plugin(app: &mut App) {
@@ -75,7 +49,7 @@ fn stew(play: Res<crate::Play>, mut all: Query<(&Stew, &mut Transform, &mut Visi
         let full = full(it);
         seen.set_if_neq(if full > 0.0 { Visibility::Inherited } else { Visibility::Hidden });
         // It draws in towards the bottom.
-        let wide = 0.8 + 0.2 * (full * 2.0).min(1.0);
+        let wide = (0.89 + 0.70 * full).min(1.07).min(1.30 - 0.30 * full);
         t.settle(Transform::from_xyz(0.0, FLOOR + (LIP - 0.02 - FLOOR) * full, 0.0).with_scale(Vec3::new(wide, 1.0, wide)));
     }
 }

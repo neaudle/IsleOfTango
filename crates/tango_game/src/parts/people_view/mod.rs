@@ -90,6 +90,7 @@ pub enum Bone {
     Bowl,
     Broth,
     Spoon,
+    Spoonful,
 }
 
 /// How big the head is drawn for the body: a child's is most of them.

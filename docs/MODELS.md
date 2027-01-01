@@ -50,3 +50,13 @@ Import the four GLBs from [models](../crates/tango_game/assets/models/) separate
 The clamps and tiller hinge around Blender X. The screw spins around Z. Keep the origins in place as you edit. **Clear the assembly locations before exporting** each selected part to its own GLB. Tango supplies those offsets in [the engine view](../crates/tango_game/src/parts/things/kinds/engine.rs).
 
 In the [playtester](PLAYTEST.md#typed-commands), try `watch eskils-engine 1.4 90` to check the loose motor. Then use `boat over` and `watch eskils-engine 1.7 -80` to see it tipped up on the stern before launch.
+
+## Edit supper
+
+Import each [model](../crates/tango_game/assets/models/) separately and use the GLB settings above. The cookpot uses metres. The hand-held dishes scale with the diner, so one Blender unit is one resident height.
+
+- Keep the foot of `cookpot.glb` at Z −0.120 and the middle of its grip near Z 0.10. The stew rises from −0.095 to 0.035.
+- `bowl.glb` rests on the palm at the origin, with the rim at Z 0.034. `spoon.glb` pivots in the other palm and extends towards −Y. To check the fit, place `spoonful.glb` at Y −0.100 and reset its location before exporting.
+- `stew.glb` serves both pot and bowl. Keep the surface at Z 0 with radius 0.140. If changing the inner wall profiles, adjust the fill widths in [cookpot.rs](../crates/tango_game/src/parts/things/kinds/cookpot.rs) and [bowl.rs](../crates/tango_game/src/parts/people_view/bowl.rs).
+
+Use the [outdoor supper playtest](PLAYTEST.md#typed-commands) and try `watch cookpot 0.78 65` once the pot reaches the table.
