@@ -92,6 +92,9 @@ pub struct Game<W = Arc<World>> {
     /// Who is out waving the rover down, and what everybody has seen lying about.
     #[serde(default)]
     pub asking: crate::asking::Asking,
+    /// What is being said to the rover, and what its driver has written down of it.
+    #[serde(default)]
+    pub talk: crate::talk::Talk,
     /// Whose boats there are, and where they have got to.
     #[serde(default)]
     pub boats: crate::boats::Boats,
@@ -158,6 +161,7 @@ impl Game {
             swing: crate::swing::Swing::new(&world),
             fling: crate::fling::Fling::new(&world),
             asking: Default::default(),
+            talk: Default::default(),
             boats: crate::boats::Boats::new(&world),
             makings: crate::makings::Makings::new(&world),
             pasts: Default::default(),

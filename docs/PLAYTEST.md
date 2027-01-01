@@ -229,7 +229,7 @@ commands below are shown in individual code spans.
 - `boat [BOARDS [PAINT]]` puts that many boards (0 to 3) and that much paint (0 to 1) on Eskil's boat. `boat go` mends it and
   sends Eskil out in it. After `weather fair` and `boat go`, observe for about 13 s at `MAX` and then `strip Eskil 18 4 50` is the rowing.
   `boat sound` has it mended and out once already, and wanting its engine. After that `outside Eskil` has
-  him ask within a few seconds; let him finish (about 9 s), then `at 2655 2522 0` and `load eskils-engine` brings him down to hang it on,
+  him ask within a few seconds; let him finish (about 13 s), then `at 2655 2522 0` and `load eskils-engine` brings him down to hang it on,
   in under a minute at `1x`. Load it last: `at` leaves whatever is on the rack behind. `boat over [NAME]` has the engine on and sets off for the other island,
   with NAME along: `cinema Eskil` goes with them, and at `MAX` they are ashore in about 65 s.
   The `boats` report has where it is, what is on it, who has it and how far they have got. The boards are taken
@@ -238,6 +238,8 @@ commands below are shown in individual code spans.
 - `short NAME` takes a board off the house somebody lives in and parks outside. After
   `weather fair`, by day, somebody comes out and asks for one: `short Greta`, `cam chase`, `strip Greta 30 3.2 20`. The
   `asking` report has who, what they want, where it goes, where they saw one and what they are showing.
+  The `talk` report has what is being said, the notebook as it reads and the hints that are up. For the thanks and what she
+  passes on, let Greta finish, `load board-a` close to the wall and observe for 6 s at `MAX`.
 - Showing somebody a thing: `weather fair`, `outside Orla`, `cam chase`, `bring saltgrass-ball`, then `keys CLICK 0.2 F 11.8` has Chompy
   pick it up and Orla out in front and pointing by the end of it. `bring sombrero` gets a laugh, and parts for the rover get nothing. `makes_of_it` in the `asking` report is what
   they think. Greta wants a board of her own on a new island and asks for that first. `keys` takes 12 s at most.

@@ -168,8 +168,8 @@ as lists of rows, each with what it `Do`es, and `glass.rs` draws whatever rows t
 Scenery is built once from its `World`, so going to another island is another run of the program
 (`shelf::go`, after the window has closed and the island is saved). The island is first saved after
 somebody begins to play (`Menu::untouched`). Check with `cargo test -p tango_game menu::` and `shelf::`.
-The menu, inspection cards and center ring share the camera in `parts/overlay.rs`.
-It selects visible layers after inspection checks the camera view. The ring preference belongs
+The menu, inspection cards, center ring, speech and hints share the camera in `parts/overlay.rs`.
+It selects visible layers after inspection checks the camera view. The ring and hint preferences belong
 to the shelf and can change even while the title is up.
 Islands cannot be named, and swapping islands requires closing the window.
 
@@ -241,11 +241,22 @@ before editing generated registrations.
   wants it and notices the rover comes out and waves. If it stops they show with their hands what they want, where it
   goes and where they last saw one (`people/ask.rs`), from a clear spot out in front of the driver (`in_view`), because
   beside the rover the whole of it happened out of the picture. If it has one with it they only show where it goes, and
-  it stays the driver's to give: only somebody it was asked by with none aboard comes further than `HANDED` for it. Nothing
-  counts, rewards or marks it: whatever wanted the thing deals with it when it turns up, as it would anyway. Wants are represented in `lacks`; the related gestures are in `people_view`.
+  it stays the driver's to give: only somebody it was asked by with none aboard comes further than `HANDED` for it. Whatever
+  wanted the thing deals with it when it turns up, as it would anyway. Until the driver has been told something, the first
+  to ask notices the rover from `WELCOME` and crosses the yard to it, but only with somebody at the wheel (`Talk::attended`). Wants are represented in `lacks`; the related gestures are in `people_view`.
   They point only to what they or their household have seen (`Sight`), so it may have gone since. Nobody asks a rover
   that has done them harm, or further than `LOCAL` from where the thing goes. Check with `cargo test -p tango_core asking::`.
   Nobody asks another neighbour, and what they are told by others does not get into `Sight`.
+- [`talk.rs`](../crates/tango_core/src/talk.rs) is the words for all of that, and the driver's notebook. It decides nothing about who
+  wants what: `words_for` goes with the gesture somebody is making, `calls` with a wave, and `pays_its_thanks` with something having
+  been nailed on that the rover brought. Whoever it was for then `passes_on` a part for the rover from `LEADS`, or a neighbour
+  who is short of something, turn about. Something new to ask for needs a line in `words_for`, `wanted_for`, `short_of` and `notebook`.
+  Notes are crossed off in `keep_the_notebook`. Places are told by name and by what is near them, never marked, but a name
+  somebody has told is on the map from then on (`Atlas::learn`). It is drawn by `parts/speech.rs`, whose lettering `parts/hints.rs`
+  shares, and `parts/chart/margin.rs`. Check with `cargo test -p tango_core talk::`.
+  Islanders use no words with each other, the driver cannot answer, and Cinema shows none of it.
+- `parts/hints.rs` is which button does what just now. `wanted` is the only place that decides, and `chomp::would` says what a press of
+  Chompy's button would do. Check with `cargo test -p tango_game hints::`.
 - [`showing.rs`](../crates/tango_core/src/showing.rs) is the other way about: the rover stops by somebody, or by their door, with a thing
   in Chompy's mouth, and they come and look at it. `makes_of_it` is the only place that says what anybody thinks of a thing: they
   point to where it would be of use or whose door it belongs by, laugh (hats) or shrug. The walk over and the hands are those of `asking.rs`, so whoever

@@ -21,6 +21,10 @@ const OLDER: &str = "The game has been updated";
 /// Flags that start a passing visit, which is not kept unless it says so.
 const PASSING: [&str; 4] = ["--save", "--from", "--at", "--minute"];
 
+/// Empty files that stand for a preference.
+const RING: &str = ".tango-center-ring";
+const NO_HINTS: &str = ".tango-no-hints";
+
 #[derive(Clone, Debug)]
 pub struct Shelf(PathBuf);
 
@@ -73,14 +77,31 @@ impl Shelf {
 
     // A player preference shared by all the islands in this folder.
     pub fn centre_ring(&self) -> bool {
-        self.0.join(".tango-center-ring").is_file()
+        self.marked(RING)
     }
 
     pub fn set_centre_ring(&self, on: bool) -> std::io::Result<()> {
-        if self.centre_ring() == on {
+        self.mark(RING, on)
+    }
+
+    /// Hints come on by themselves, so it is only written down when they are not wanted.
+    pub fn no_hints(&self) -> bool {
+        self.marked(NO_HINTS)
+    }
+
+    pub fn set_no_hints(&self, off: bool) -> std::io::Result<()> {
+        self.mark(NO_HINTS, off)
+    }
+
+    fn marked(&self, name: &str) -> bool {
+        self.0.join(name).is_file()
+    }
+
+    fn mark(&self, name: &str, on: bool) -> std::io::Result<()> {
+        if self.marked(name) == on {
             return Ok(());
         }
-        let path = self.0.join(".tango-center-ring");
+        let path = self.0.join(name);
         if on {
             std::fs::File::create_new(path).map(drop)
         } else {

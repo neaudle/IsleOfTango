@@ -48,6 +48,7 @@ pub mod siding;
 pub mod sitting;
 pub mod supper;
 pub mod swing;
+pub mod talk;
 pub mod tide;
 pub mod touch;
 pub mod trailer;

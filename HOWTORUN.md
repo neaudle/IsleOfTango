@@ -23,7 +23,8 @@ D-pad and A. From there you can start another island, go to or delete one you ha
 and look up or change the controls. Going to another island closes the window and opens it again.
 
 Choose **Center Ring** on the menu for a small, steady circle in the middle of the view.
-It starts off. The game remembers your choice across islands in the same folder.
+It starts off. **Hints** are the buttons along the foot of the picture, shown when there is something for them to do,
+and start on. The game remembers both choices across islands in the same folder.
 Passing visits and explicit `--save` files use the setting for that session only.
 
 An island is kept from the moment you begin to play on it. The game saves
@@ -213,8 +214,10 @@ with one side and the rover pulls that way under power. Ease off and steer into 
 The tyres grip again while they are still leaving coloured tracks.
 If you would rather have the rover its old colour, find some deep water.
 
-Somebody waving at you from their step may be short of something. Stop beside them and watch their hands: what it is,
-where it goes, and where they last saw one. Bring it or don't.
+Somebody waving at you from their step may be short of something. Stop beside them and they tell you, in words and
+with their hands, what it is, where it goes and where they last saw one. On a new island a neighbour comes over to you first.
+What people have asked for or told you of is in your notebook, on the map (M). Bring it or don't. Somebody whose wall or boat
+you have helped put right may know where a part for the rover was left.
 
 Found something and no idea what it is for? Unless it is a part for the rover, stop by a neighbour, or outside their door, with it in Chompy's mouth, and
 see what they make of it.

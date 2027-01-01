@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! One screen-space camera for the menu, inspection and fixed centre ring.
+//! One screen-space camera for the menu, inspection, what people say, the hints and the fixed centre ring.
 use crate::{Play, Stage, harness, roadside::glyph};
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::{ScalingMode, visibility::RenderLayers};
@@ -77,10 +77,14 @@ impl Sheet {
 pub const MENU: RenderLayers = RenderLayers::layer(1);
 pub const LOOK: RenderLayers = RenderLayers::layer(4);
 const RING: RenderLayers = RenderLayers::layer(5);
+pub const SPEECH: RenderLayers = RenderLayers::layer(6);
+pub const HINTS: RenderLayers = RenderLayers::layer(7);
 
 #[derive(Component, Default)]
 pub struct Lens {
     pub inspecting: bool,
+    pub speaking: bool,
+    pub hinting: bool,
 }
 
 pub fn plugin(app: &mut App) {
@@ -117,12 +121,8 @@ fn show(play: Res<Play>, lens: Single<(&Lens, &mut Camera, &mut RenderLayers)>) 
     } else if play.menu_up() {
         MENU
     } else {
-        match (lens.inspecting, play.menu.centre_ring) {
-            (true, true) => LOOK.union(&RING),
-            (true, false) => LOOK,
-            (false, true) => RING,
-            _ => RenderLayers::none(),
-        }
+        let all = [(lens.inspecting, LOOK), (play.menu.centre_ring, RING), (lens.speaking, SPEECH), (lens.hinting, HINTS)];
+        all.into_iter().filter(|(on, _)| *on).fold(RenderLayers::none(), |sum, (_, layer)| sum.union(&layer))
     };
     let active = visible != RenderLayers::none();
     if camera.is_active != active {

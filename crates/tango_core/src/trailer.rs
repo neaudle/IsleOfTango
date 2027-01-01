@@ -195,14 +195,19 @@ impl Trailer {
         (f.x.atan2(-f.z), f.y.clamp(-1.0, 1.0).asin())
     }
 
-    /// On to the ball, if it is near enough. Lying on its side it will do as
-    /// well: the coupling heaves it up again.
-    pub fn hitch(&mut self, rover: &Rover) -> bool {
+    /// Near enough to the ball to go on, and the right way round.
+    pub fn could_hitch(&self, rover: &Rover) -> bool {
         let ball = ball(rover);
         let near = self.cup().distance(ball) < REACH && rover.point_vel(ball).distance(self.body.vel) < GENTLY;
         // Nose to nose the bar would have to go through the rover, and through anything on its tail.
         let clear = rover.spec.bolts().all(|(slot, _)| slot != crate::rover::parts::Slot::Tail);
-        if !self.hitched && near && clear && self.body.forward().dot(rover.forward()) > 0.3 && !rover.tipped() {
+        !self.hitched && near && clear && self.body.forward().dot(rover.forward()) > 0.3 && !rover.tipped()
+    }
+
+    /// On to the ball, if it is near enough. Lying on its side it will do as
+    /// well: the coupling heaves it up again.
+    pub fn hitch(&mut self, rover: &Rover) -> bool {
+        if self.could_hitch(rover) {
             (self.hitched, self.strain, self.still) = (true, 0.0, 0.0);
             self.body.stir();
         }

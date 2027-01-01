@@ -106,6 +106,9 @@ pub struct Known {
     now: Option<Deed>,
     /// The rover has just done something for them.
     pub(super) thankful: bool,
+    /// And they have not said so yet (`talk.rs`).
+    #[serde(default)]
+    pub(super) word: bool,
     /// The longest they have seen the rover fly, m.
     #[serde(default)]
     pub(super) flown: f32,
@@ -141,6 +144,11 @@ const MOST: usize = 10;
 impl Known {
     pub fn iter(&self) -> impl Iterator<Item = &News> {
         self.all.iter()
+    }
+
+    /// Whether they have just thanked the rover, once.
+    pub(crate) fn take_word(&mut self) -> bool {
+        std::mem::take(&mut self.word)
     }
 
     /// To the people there are since the game changed. Nobody talks of somebody who is not here.

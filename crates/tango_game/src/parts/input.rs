@@ -141,6 +141,7 @@ pub fn hands(
     play.frame_dt = time.delta_secs();
     let dt = play.fixed_dt.unwrap_or(play.frame_dt).min(0.1);
     play.controls = Controls::default();
+    play.game.talk.attended = play.at_the_wheel();
     if play.waiting || play.still.is_some() {
         if play.paused {
             habit.was_paused = true;
@@ -158,6 +159,11 @@ pub fn hands(
         return;
     }
     play.menu.family = pad.family();
+    if pad.look() != Vec2::ZERO || pad.walk() != Vec2::ZERO || Btn::ALL.iter().any(|b| pad.tapped(*b)) {
+        play.by_pad = true;
+    } else if motion.delta != Vec2::ZERO || keys.get_just_pressed().next().is_some() || mouse.get_just_pressed().next().is_some() {
+        play.by_pad = false;
+    }
     let binds = play.menu.binds;
     let held = |play: &Play| {
         let place = match play.cam {
@@ -912,8 +918,8 @@ mod tests {
     fn giving_out_a_button_does_not_press_it() {
         let mut app = desk();
         hold(&mut app, "ESC", 0.1);
-        // Up from the bottom: quit, the ring, and the controls.
-        for _ in 0..3 {
+        // Up from the bottom: quit, the hints, the ring, and the controls.
+        for _ in 0..4 {
             hold(&mut app, "UP", 0.05);
         }
         hold(&mut app, "ENTER", 0.05);

@@ -1,0 +1,226 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Which button does what, at the foot of the picture, when there is something for it to do: picking
+//! up what is in reach, getting back on four wheels, putting the trailer on. Only what is there just
+//! then, by the keys or buttons as the player has them. The menu can turn them off.
+
+use crate::binds::Act;
+use crate::chomp;
+use crate::overlay::{AMBER, DARK, HINTS, Lens, PAPER, Sheet};
+use crate::speech::{ROOM, width, write};
+use crate::{Play, Stage};
+use bevy::prelude::*;
+use tango_core::cargo::ItemKind;
+use tango_core::chompy::Balk;
+use tango_core::rover::parts::fitted;
+
+/// How far a new rover goes before its driver is taken to know how, m.
+const LEARNING: f32 = 25.0;
+/// Seconds of getting nowhere.
+const STUCK: f32 = 2.5;
+/// How long the map is mentioned for after something has been written down, s, or a reach that fell short.
+const MENTIONED: f32 = 9.0;
+/// One has to be gone for this long before it is taken down, s, and a new one there for so long.
+const LAG: f32 = 0.35;
+const SETTLES: f32 = 0.12;
+/// Dots: round a key, between a key and what it does, and from one to the next.
+const CAP: usize = 3;
+const NEXT: usize = 4;
+const APART: usize = 11;
+const IN: usize = 7;
+const TALL: usize = 21;
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Hint {
+    pub key: String,
+    pub does: String,
+}
+
+/// What is worth saying just now. `noted` if something has just been written in the notebook.
+pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
+    if play.menu.no_hints || !play.at_the_wheel() || play.hurry.asked() {
+        return Vec::new();
+    }
+    let game = &play.game;
+    let key = |act| play.menu.binds.first(act, play.by_pad, play.menu.family);
+    let hint = |key: String, does: &str| Hint { key, does: does.into() };
+    let chompy = || {
+        chomp::would(play).into_iter().map(|(hold, does)| Hint { key: if hold { format!("HOLD {}", key(Act::Chompy)) } else { key(Act::Chompy) }, does }).collect::<Vec<_>>()
+    };
+    let home = || hint(format!("HOLD {}", key(Act::Tow)), "tow home");
+    let r = &game.rover;
+    if r.toppled() {
+        let mut all = chompy();
+        all.push(home());
+        return all;
+    }
+    if game.bogged > STUCK {
+        return vec![hint(format!("HOLD {}", key(Act::Chompy)), "haul yourself along"), home()];
+    }
+    if noted && chomp::would(play).is_empty() {
+        return vec![hint(key(Act::Chart), "map and notebook")];
+    }
+    // Just now reached for, and too far off.
+    let tried = game.arm.chompy.balked && game.arm.chompy.since < MENTIONED;
+    if let (true, Some((i, Some(Balk::Far)))) = (tried, play.chomp.item) {
+        return vec![hint(format!("{} {}", key(Act::Ahead), key(Act::Back)), &format!("get closer to the {}", game.items[i].kind.name().to_lowercase()))];
+    }
+    let mut all = chompy();
+    if r.odometer < LEARNING && all.is_empty() && game.arm.held.is_none() {
+        let (steer, look) = if play.by_pad { ("L STICK".into(), "R STICK") } else { (format!("{} {}", key(Act::Left), key(Act::Right)), "MOUSE") };
+        return vec![hint(format!("{} {}", key(Act::Ahead), key(Act::Back)), "drive"), hint(steer, "steer"), hint(look.into(), "look round")];
+    }
+    if game.trailer.as_ref().is_some_and(|t| t.could_hitch(r)) {
+        all.push(hint(key(Act::Hitch), "hitch the trailer"));
+    }
+    let jets = || fitted(&game.items).any(|(_, _, kind)| kind == ItemKind::PulseJet);
+    if all.is_empty() && r.heat() == 0.0 && r.vel.length() < 0.5 && jets() {
+        all.push(hint(format!("HOLD {}", key(Act::Jets)), "light the pulsejets"));
+    }
+    all
+}
+
+/// The first of them, and as many more as there is room for.
+fn draw(all: &[Hint]) -> Sheet {
+    let one = |h: &Hint| width(&h.key) + CAP * 2 + NEXT + width(&h.does) + APART;
+    let wide = |n: usize| all[..n].iter().map(one).sum::<usize>() - APART + IN * 2;
+    let fit = (2..=all.len()).rev().find(|&n| wide(n) < ROOM.x as usize).unwrap_or(1);
+    let mut sheet = Sheet::new(wide(fit), TALL);
+    let mut x = IN;
+    for h in &all[..fit] {
+        let cap = width(&h.key) + CAP * 2;
+        sheet.fill(x..x + cap, 5..TALL - 5, AMBER);
+        write(&mut sheet, &h.key, x + CAP, 7, DARK);
+        x += cap + NEXT;
+        write(&mut sheet, &h.does, x, 7, PAPER);
+        x += width(&h.does) + APART;
+    }
+    sheet
+}
+
+#[derive(Component)]
+struct Strip;
+
+pub fn plugin(app: &mut App) {
+    app.add_systems(Startup, setup).add_systems(Update, show.in_set(Stage::Surroundings));
+}
+
+fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+    let sheer = StandardMaterial { unlit: true, alpha_mode: AlphaMode::Blend, ..default() };
+    commands.spawn((Strip, HINTS, Mesh3d(meshes.add(Rectangle::new(1.0, 1.0))), MeshMaterial3d(materials.add(sheer)), Transform::default()));
+}
+
+#[derive(Default)]
+struct Up {
+    shown: Vec<Hint>,
+    size: Vec2,
+    /// Seconds since what is up stopped being what is wanted.
+    off: f32,
+    /// How many things were in the notebook, and how long there is left to mention it.
+    notes: Option<usize>,
+    mention: f32,
+}
+
+fn show(
+    play: Res<Play>,
+    lens: Single<(&Camera, &mut Lens)>,
+    strip: Single<(&mut Transform, &MeshMaterial3d<StandardMaterial>), With<Strip>>,
+    mut images: ResMut<Assets<Image>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut up: Local<Up>,
+) {
+    let (lens, mut overlay) = lens.into_inner();
+    let dt = if play.waiting { 0.0 } else { play.fixed_dt.unwrap_or(play.frame_dt) };
+    let notes = play.game.talk.notes.iter().filter(|n| n.done.is_none()).count();
+    if up.notes.is_some_and(|was| notes > was) {
+        up.mention = MENTIONED;
+    }
+    up.notes = Some(notes);
+    if play.chart.open {
+        up.mention = 0.0;
+    }
+    // Once they have finished talking.
+    let quiet = play.game.talk.now.is_none();
+    if quiet && play.at_the_wheel() {
+        up.mention = (up.mention - dt).max(0.0);
+    }
+    let now = wanted(&play, quiet && up.mention > 0.0);
+    if now == up.shown {
+        up.off = 0.0;
+    } else {
+        up.off += dt;
+        let gone = !play.at_the_wheel() || play.menu.no_hints;
+        if gone || up.off > if now.is_empty() { LAG } else { SETTLES } {
+            if !now.is_empty() {
+                let sheet = draw(&now);
+                up.size = Vec2::new(sheet.wide as f32, sheet.tall as f32);
+                if let Some(material) = materials.get_mut(&strip.1.0) {
+                    material.base_color_texture = Some(images.add(sheet.image()));
+                }
+            }
+            (up.shown, up.off) = (now, 0.0);
+        }
+    }
+    let on = !up.shown.is_empty();
+    if overlay.hinting != on {
+        overlay.hinting = on;
+    }
+    let (Some(glass), Some(logical)) = (lens.physical_target_size(), lens.logical_target_size()) else { return };
+    let (glass, pixel) = (glass.as_vec2(), logical.x / glass.x as f32);
+    let size = up.size * (glass / ROOM).min_element().floor().max(1.0);
+    let corner = Vec2::new(((glass.x - size.x) * 0.5).floor(), glass.y - size.y - 9.0 * size.y / TALL as f32);
+    let middle = (corner + size * 0.5) * pixel;
+    let (mut at, _) = strip.into_inner();
+    at.set_if_neq(Transform::from_xyz(middle.x - logical.x * 0.5, logical.y * 0.5 - middle.y, 2.0).with_scale((size * pixel).extend(1.0)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn said(play: &Play) -> Vec<String> {
+        wanted(play, false).into_iter().map(|h| format!("{}: {}", h.key, h.does)).collect()
+    }
+
+    #[test]
+    fn they_say_what_can_be_done_here_and_go_when_they_are_not_wanted() {
+        let mut play = Play::fresh();
+        assert!(said(&play)[0].ends_with("drive") && said(&play).len() == 3, "{:?}", said(&play));
+        play.game.rover.odometer = 500.0;
+        // Something lying just ahead of the claw.
+        let i = play.game.item_of(ItemKind::Plank).unwrap();
+        let r = &play.game.rover;
+        let by = r.pos + r.forward() * 0.85 + r.rot * Vec3::X * 0.35;
+        let laid = tango_core::cargo::Item::on_ground(ItemKind::Plank, &play.game.world, by.x, by.z, 0.0);
+        play.game.items[i].stand(laid.pos, laid.rot);
+        let eye = r.pos + Vec3::Y - r.forward();
+        play.view = (eye, (laid.pos - eye).normalize());
+        chomp::look(&mut play);
+        assert_eq!(said(&play), ["CLICK: pick up the board"]);
+        // Out of reach it says nothing, until it has been tried.
+        play.chomp.item = Some((i, Some(Balk::Far)));
+        assert!(said(&play).is_empty());
+        play.game.arm.chompy.balked = true;
+        assert_eq!(said(&play), ["W S: get closer to the board"]);
+        play.game.arm.chompy.balked = false;
+        chomp::look(&mut play);
+        play.by_pad = true;
+        assert_eq!(said(&play), ["X: pick up the board"]);
+        play.menu.no_hints = true;
+        assert!(said(&play).is_empty());
+        play.menu.no_hints = false;
+        play.chart.open = true;
+        assert!(said(&play).is_empty(), "the map has its own");
+    }
+
+    #[test]
+    fn there_is_room_for_them() {
+        let all = |n| vec![Hint { key: "HOLD RIGHT CLICK".into(), does: "set down the wind-up motor".into() }; n];
+        assert!((draw(&all(1)).wide as f32) < ROOM.x);
+        assert_eq!(draw(&all(3)).wide, draw(&all(1)).wide, "off the edge of the picture");
+        let drive = ["drive", "steer", "look round"].map(|does| Hint { key: "L STICK".into(), does: does.into() });
+        assert!(draw(&drive).wide > draw(&drive[..2]).wide, "room for all three");
+    }
+}

@@ -4,8 +4,8 @@
 
 //! What goes on the map after it is printed: roads that come and go with the
 //! tide and with the boards somebody lays, what the driver has learned, the
-//! stops they have marked, the rover, and round the edge the scale, north and
-//! which button does what.
+//! stops they have marked, the rover, and round the edge the scale, north,
+//! which button does what and the notebook.
 //!
 //! Each says what it was drawn for, so that it is only drawn again when that
 //! is no longer so.
@@ -264,6 +264,59 @@ fn hints(play: &Play, planned: bool) -> Vec<(String, &'static str)> {
     };
     if planned {
         all.insert(4, (key(Act::Rub), "rub out"));
+    }
+    all
+}
+
+/// What the driver has been told, on a page of its own beside the map. What is seen to is crossed off.
+pub fn notebook(play: &Play) -> Drawn {
+    /// As many as there is room for under the title.
+    const MOST: usize = 7;
+    const WIDE: f32 = 330.0;
+    const LEFT: f32 = 48.0;
+    const TOP: f32 = -98.0;
+    const LINE: f32 = 17.0;
+    let notes = play.game.notebook();
+    if !play.chart.open || notes.is_empty() {
+        return None;
+    }
+    let what = format!("{notes:?}");
+    let corner = On::Glass(Vec2::new(-1.0, 1.0));
+    let (head, body, faint) = (Hand::plain(9.0, 0xb4531f), Hand::plain(8.2, INK), Hand::plain(8.2, 0x8d8370));
+    let mut rows: Vec<(f32, String, Hand, bool)> = Vec::new();
+    let mut y = TOP;
+    for (title, rest, done) in notes.into_iter().take(MOST) {
+        rows.push((y, title, if done { Hand { ink: faint.ink, ..head } } else { head }, done));
+        y -= LINE;
+        for line in broken(&rest, body, WIDE) {
+            rows.push((y, line, if done { faint } else { body }, false));
+            y -= LINE;
+        }
+        y -= 8.0;
+    }
+    let mut ink = Ink::default();
+    card(&mut ink, corner, Vec2::new(LEFT - 12.0, y + 11.0), Vec2::new(LEFT + WIDE + 12.0, TOP + 18.0));
+    for (y, text, hand, over) in rows {
+        ink.write(corner, Vec2::new(LEFT, y), &text, hand);
+        if over {
+            let mid = y + hand.cap * 0.5;
+            ink.stroke(corner, Vec2::new(LEFT - 3.0, mid), Vec2::new(LEFT + hand.width(&text) + 3.0, mid), 1.4, colour(hand.ink), ALWAYS);
+        }
+    }
+    Some((what, ink))
+}
+
+/// Broken between words where the page ends.
+fn broken(text: &str, hand: Hand, room: f32) -> Vec<String> {
+    let mut all: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        match all.last_mut() {
+            Some(line) if hand.width(&format!("{line} {word}")) <= room => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => all.push(word.to_owned()),
+        }
     }
     all
 }

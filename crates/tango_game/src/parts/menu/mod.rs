@@ -35,6 +35,7 @@ enum Do {
     Play(Option<CamMode>),
     Go(Page),
     CentreRing,
+    Hints,
     /// Listen for what is to do this from now on.
     Bind(Act),
     /// Every key back to what it came as.
@@ -64,6 +65,8 @@ pub struct Menu {
     pub title: bool,
     pub save_failed: bool,
     pub centre_ring: bool,
+    /// The player would rather not be told which button does what (`hints.rs`).
+    pub no_hints: bool,
     pub binds: Binds,
     /// Whose letters are on the controller.
     pub family: Family,
@@ -118,6 +121,7 @@ impl Menu {
     /// Put an island from the shelf under it.
     pub fn set_up(&mut self, shelf: Shelf, path: &str, new: bool, title: bool, trouble: Option<String>) {
         self.centre_ring = shelf.centre_ring();
+        self.no_hints = shelf.no_hints();
         self.binds = shelf.controls();
         self.shelf = Some(shelf);
         self.name = std::path::Path::new(path).file_stem().and_then(|n| n.to_str()).unwrap_or_default().into();
@@ -231,6 +235,9 @@ impl Menu {
                 let mut ring = Row::new("CENTER RING", Do::CentreRing);
                 ring.aside = if self.centre_ring { "ON" } else { "OFF" }.into();
                 rows.push(ring);
+                let mut hints = Row::new("HINTS", Do::Hints);
+                hints.aside = if self.no_hints { "OFF" } else { "ON" }.into();
+                rows.push(hints);
                 rows.push(Row::new("QUIT", Do::Leave(Next::Quit)));
             }
             Page::Islands => {
@@ -399,6 +406,15 @@ pub fn hands(play: &mut Play, h: Hands) -> bool {
                 m.say("SETTING NOT SAVED");
             }
         }
+        Some(Do::Hints) => {
+            m.no_hints = !m.no_hints;
+            if let Some(shelf) = &m.shelf
+                && let Err(why) = shelf.set_no_hints(m.no_hints)
+            {
+                eprintln!("Cannot remember hints: {why}");
+                m.say("SETTING NOT SAVED");
+            }
+        }
         Some(Do::Bind(act)) => {
             m.listening = Some(act);
             let note = format!("{} LEAVES IT AS IT IS", m.way_out());
@@ -466,6 +482,10 @@ mod tests {
         assert!(!play.menu.centre_ring);
         choose(&mut play, "CENTER RING");
         assert!(play.menu.centre_ring && shelf.centre_ring() && play.menu.untouched());
+        choose(&mut play, "HINTS");
+        assert!(play.menu.no_hints && shelf.no_hints());
+        choose(&mut play, "HINTS");
+        assert!(!play.menu.no_hints && !shelf.no_hints());
         choose(&mut play, "TAKE THE WHEEL");
         assert!(!play.menu_up() && play.cam == CamMode::Chase && !play.menu.untouched());
 

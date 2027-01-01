@@ -121,6 +121,7 @@ struct Saved<'a> {
     wrack: Piece<'a>,
     supper: Piece<'a>,
     asking: Piece<'a>,
+    talk: Piece<'a>,
 }
 
 /// Where a machine is stood.
@@ -430,6 +431,9 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     }
     if let Some(memories) = saved.asking.read() {
         game.asking.follow(memories, &moves, game.clock);
+    }
+    if let Some(talk) = saved.talk.read() {
+        game.talk.follow(talk);
     }
     for (was, piece) in saved.people.iter().enumerate() {
         if let (Some(i), Some(mut mind)) = (moves.person(was), piece.read::<Knowing>()) {

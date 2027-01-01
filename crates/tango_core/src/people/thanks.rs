@@ -54,7 +54,7 @@ pub(super) fn wave(p: &mut Resident) {
 /// Thank it, and remember it (`news`).
 pub(super) fn say(p: &mut Resident) {
     wave(p);
-    p.news.thankful = true;
+    (p.news.thankful, p.news.word) = (true, true);
 }
 
 /// Whatever they have in their hands now, was that the rover's doing?

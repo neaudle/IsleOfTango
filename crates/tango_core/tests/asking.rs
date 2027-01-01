@@ -14,13 +14,13 @@ use tango_core::people::{Doing, heading_to};
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
 
-fn wait(game: &mut Game, seconds: f32) {
+pub(super) fn wait(game: &mut Game, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {
         game.tick(&Controls::default(), 1.0 / 60.0);
     }
 }
 
-fn until(game: &mut Game, seconds: f32, done: impl Fn(&Game) -> bool) -> bool {
+pub(super) fn until(game: &mut Game, seconds: f32, done: impl Fn(&Game) -> bool) -> bool {
     (0..(seconds * 10.0) as usize).any(|_| {
         wait(game, 0.1);
         done(game)
@@ -29,7 +29,7 @@ fn until(game: &mut Game, seconds: f32, done: impl Fn(&Game) -> bool) -> bool {
 
 /// Mid morning on a dry day with every wall sound but one of this person's, and the board from it
 /// lying somewhere down the road. Which board, and where the hole is.
-fn short(name: &str) -> (Game, usize, usize, Vec3) {
+pub(super) fn short(name: &str) -> (Game, usize, usize, Vec3) {
     let mut game = new_game();
     game.force_sky(Some(Sky::FAIR));
     // Nobody is away at the swing, or sitting down somewhere.
@@ -56,7 +56,7 @@ fn short(name: &str) -> (Game, usize, usize, Vec3) {
 }
 
 /// Stood out in front of somebody's gate, looking at the door.
-fn call_by(game: &mut Game, who: usize) {
+pub(super) fn call_by(game: &mut Game, who: usize) {
     let house = game.people[who].house.unwrap();
     let (door, by) = (game.people[who].door, game.waits_at(house));
     let at = by + (by - door).normalize() * 3.0;

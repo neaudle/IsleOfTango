@@ -669,6 +669,10 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             Doing::Pause(t) => {
                 p.speed = 0.0;
                 p.gaze = Some(face);
+                // Stopping for as long as that is for saying something to it.
+                if t < -1.0 {
+                    p.turn(heading_to(face.xz() - p.at()), dt);
+                }
                 p.doing = if t > 1.4 { Doing::Walking } else { Doing::Pause(t + dt) };
                 p.target = None;
                 0.0

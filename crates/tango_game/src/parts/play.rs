@@ -57,6 +57,8 @@ pub struct Play {
     pub controls: Controls,
     /// Frame duration shared by the controls, simulation and camera.
     pub frame_dt: f32,
+    /// The hands were last on a controller.
+    pub by_pad: bool,
     pub shot: Option<Shot>,
     /// A playtest is between requests: the island waits for the next one.
     pub waiting: bool,
@@ -97,6 +99,7 @@ impl Play {
             rate: 1,
             controls: Controls::default(),
             frame_dt: 1.0 / 60.0,
+            by_pad: false,
             fixed_dt: windowless.then_some(1.0 / 60.0),
             shot: None,
             waiting: false,

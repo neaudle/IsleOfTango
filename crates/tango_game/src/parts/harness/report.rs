@@ -35,6 +35,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("sitting", sitting),
     ("makings", makings),
     ("asking", asking),
+    ("talk", talk),
     ("boats", boats),
     ("sky", sky),
     ("cinema", cinema),
@@ -63,6 +64,16 @@ fn asking(play: &Play) -> Value {
         json!({"who": p.name, "telling": a.telling, "showing": format!("{:?}", p.beat()), "plea": plea, "position": p.pos.to_array()})
     };
     game.asking.now.map_or(Value::Null, one)
+}
+
+/// What is being said to the rover, what is in the notebook and which hints there are.
+fn talk(play: &Play) -> Value {
+    let game = &play.game;
+    json!({
+        "now": game.talk.now.as_ref().map(|s| json!({"who": game.people[s.who].name, "says": s.text})),
+        "notebook": game.notebook().iter().map(|(head, rest, done)| format!("{head}: {rest}{}", if *done { " (crossed off)" } else { "" })).collect::<Vec<_>>(),
+        "hints": crate::hints::wanted(play, false).iter().map(|h| format!("{}: {}", h.key, h.does)).collect::<Vec<_>>(),
+    })
 }
 
 /// What the glass says about whatever is being looked at.

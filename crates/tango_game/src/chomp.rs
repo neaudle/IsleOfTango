@@ -163,6 +163,46 @@ fn place(game: &Game, view: (Vec3, Vec3)) -> Option<Vec3> {
     sight(game, view).filter(|&point| reachable(point))
 }
 
+/// What the button would do if it went down now, for the hints: whether it is to be held, and what
+/// comes of it. In the order `hands` goes by.
+pub fn would(play: &Play) -> Vec<(bool, String)> {
+    let game = &play.game;
+    if game.rover.toppled() {
+        return vec![(false, "push yourself up".into())];
+    }
+    let task = game.arm.chompy.task;
+    if !play.chomping() || game.winding() || !matches!(task, Task::Rest | Task::Carry) || game.rover.vel.length() > SLOW {
+        return Vec::new();
+    }
+    let the = |i: usize| format!("the {}", game.items[i].kind.name().to_lowercase());
+    let Some(held) = game.arm.held else {
+        let (eye, forward) = driver(play);
+        return match play.chomp.item {
+            _ if game.swing_ahead(eye, forward).is_some() => vec![(false, "push the swing".into())],
+            _ if lever(play).is_some() => vec![(true, "wind the Fling, then let go".into())],
+            Some((i, _)) if game.items[i].fitted.is_some() => vec![(false, format!("take off {}", the(i)))],
+            Some((i, None | Some(Balk::Heavy))) => vec![(false, format!("pick up {}", the(i)))],
+            _ => Vec::new(),
+        };
+    };
+    if task != Task::Carry {
+        return Vec::new();
+    }
+    if game.canopy.open {
+        return vec![(false, "fold the umbrella".into())];
+    }
+    let what = the(held.item);
+    let tap = match (play.chomp.slot, play.chomp.spot) {
+        (Some(Slot::Hat), _) => Some("put it on".to_owned()),
+        (Some(slot), _) if game.items[held.item].kind.has_a_choice() => Some(format!("fit {what}, {}", slot.name().replace('-', " "))),
+        (Some(_), _) => Some(format!("fit {what}")),
+        (_, Some(_)) => Some(format!("set down {what}")),
+        _ if game.has_umbrella().is_some() => Some("open the umbrella".into()),
+        _ => None,
+    };
+    tap.map(|t| (false, t)).into_iter().chain([(true, "swing it, then let go".into())]).collect()
+}
+
 /// Once a frame, before the hands: what is in sight.
 pub fn look(play: &mut Play) {
     let looking = play.chomping() && play.at_the_wheel();

@@ -3,12 +3,12 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Asking the rover. Somebody who lacks a thing they cannot lay hands on, and sees or
-//! hears a rover go by, comes out and waves to it. If it stops they show it what
-//! they are after, where that goes and where they last saw one (`people::ask`).
+//! hears a rover go by, comes out and waves to it. If it stops they show it and tell it what
+//! they are after, where that goes and where they last saw one (`people::ask`, `talk.rs`).
 //!
 //! What anybody lacks is only what the island is short of (`Game::lacks`): a board for a hole in
-//! a wall or in a boat, a ball for the green. Requests are not currently counted as jobs. What happens when the thing turns up is up to whatever wanted it, and is the same
-//! whoever brings it.
+//! a wall or in a boat, a ball for the green. What happens when the thing turns up is up to
+//! whatever wanted it, and is the same whoever brings it.
 //!
 //! It goes the other way as well: hold something up to somebody, or to their door, and they show
 //! what they make of it (`showing.rs`).
@@ -35,6 +35,10 @@ pub(crate) const STANDS: f32 = 0.5;
 /// They come this far to one that has, m, and take no longer over it than this, s.
 const COMES: f32 = 16.0;
 const COMING: f32 = 9.0;
+/// A driver nobody has spoken to yet is worth crossing the yard for, from this far off, m, and
+/// taking this long over it, s.
+const WELCOME: f32 = 48.0;
+const CROSSING: f32 = 45.0;
 /// Within this much of straight ahead of it, across for every metre along, the driver can see them.
 const AHEAD: f32 = 0.55;
 /// And no further off than this, or their hands are too small to follow, m.
@@ -43,7 +47,7 @@ const CLOSE: f32 = 6.2;
 const WAVES: f32 = 26.0;
 /// Before they ask for the same thing again, having told it and having missed it, island seconds.
 const TOLD: f64 = 6.0 * 3600.0;
-const MISSED: f64 = 1.5 * 3600.0;
+const MISSED: f64 = 1200.0;
 /// Seconds between one of them and the next, and between one look round and the next.
 const BREATH: f32 = 12.0;
 const LOOK: f32 = 0.4;
@@ -207,7 +211,8 @@ impl Game {
         }
         self.mind_what_is_held(dt);
         if let Some(mut ask) = self.asking.now {
-            let stopped = self.rover.vel.length() < STANDS && self.people[ask.who].pos.distance(self.rover.pos) < COMES;
+            let comes = if self.talk.stranger() { WELCOME } else { COMES };
+            let stopped = self.rover.vel.length() < STANDS && self.people[ask.who].pos.distance(self.rover.pos) < comes;
             (ask.t, ask.stood) = if stopped { (ask.t, ask.stood + dt) } else { (ask.t + dt, 0.0) };
             self.asking.now = self.carry_on_asking(&mut ask).then_some(ask);
             if self.asking.now.is_none() {
@@ -258,7 +263,8 @@ impl Game {
         }
         let near = p.pos.distance(self.rover.pos);
         let brought = lack.is_some_and(|l| self.has_one(&l));
-        if near > GONE || ask.t > WAVES || ask.stood > COMING * 2.0 {
+        let (gone, coming) = if self.talk.stranger() { (WELCOME + 10.0, CROSSING) } else { (GONE, COMING) };
+        if near > gone || ask.t > WAVES || ask.stood > coming + COMING {
             self.people[ask.who].shrug = 1.9;
             if lack.is_some() {
                 self.has_asked(ask.goes, brought, MISSED);
@@ -267,7 +273,7 @@ impl Game {
         }
         // Round to where whoever is driving can see their hands.
         let come = if ask.stood > 0.0 && p.outdoors() && !self.in_view(p.at()) { self.out_in_front(ask.who) } else { None };
-        if let Some(at) = come.filter(|_| ask.stood < COMING) {
+        if let Some(at) = come.filter(|_| ask.stood < coming) {
             let p = &mut self.people[ask.who];
             // One place, however the rover rocks on its springs.
             if p.drawn.is_none_or(|s| s.act != Act::Ask || s.at.distance(at) > 0.8) {
@@ -331,6 +337,7 @@ impl Game {
         if self.rover.tipped() || self.rover.swimming() {
             return;
         }
+        let passing = if self.talk.stranger() { WELCOME } else { PASSING };
         let mut best: Option<(f32, usize, Lack, bool)> = None;
         for lack in self.lacks() {
             let brought = self.has_one(&lack);
@@ -346,7 +353,7 @@ impl Game {
                 let far = p.pos.distance(self.rover.pos);
                 // A long way from home they have other things on their mind.
                 let theirs = theirs && p.at().distance(lack.goes.xz()) < LOCAL;
-                if theirs && far < PASSING && best.is_none_or(|b| far < b.0) && self.minds_the_rover(who, far) {
+                if theirs && far < passing && best.is_none_or(|b| far < b.0) && self.minds_the_rover(who, far) {
                     best = Some((far, who, lack, brought));
                 }
             }

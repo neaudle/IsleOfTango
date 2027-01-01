@@ -180,6 +180,7 @@ impl Game {
         self.mind_the_swing(minute, BEAT);
         self.step_asking(BEAT);
         self.step_outings(minute, BEAT);
+        self.step_talk(BEAT);
         self.step_wrack(minute, BEAT);
         self.step_pasts();
     }

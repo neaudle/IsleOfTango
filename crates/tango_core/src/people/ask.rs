@@ -2,8 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Asking a rover for something, with hands and no words: how big it is, where it
-//! goes and where there was one. Who asks for what, and when, is `asking.rs`.
+//! Asking a rover for something: how big it is, where it goes and where there was one. This is what
+//! their hands do. The words that go with each of them are in `talk.rs`, and who asks for what, and
+//! when, in `asking.rs`.
 
 use super::*;
 use crate::cargo::ItemKind;
@@ -57,15 +58,15 @@ pub enum Beat {
     Unknown,
 }
 
-/// Seconds from the start at which each begins and ends.
-const SHAPE: (f32, f32) = (0.5, 3.1);
-const GOES: (f32, f32) = (3.3, 5.3);
-const SEEN: (f32, f32) = (5.6, 8.4);
+/// Seconds from the start at which each begins and ends: long enough to read what is said with it.
+const SHAPE: (f32, f32) = (0.3, 4.7);
+const GOES: (f32, f32) = (4.8, 8.6);
+const SEEN: (f32, f32) = (8.8, 12.4);
 /// With one there already.
-const THERE: (f32, f32) = (0.5, 3.0);
+const THERE: (f32, f32) = (0.3, 4.0);
 /// Being shown something: a look at it, and then what they think.
-const EYES: (f32, f32) = (0.3, 1.7);
-const SAYS: (f32, f32) = (1.9, 4.6);
+const EYES: (f32, f32) = (0.3, 1.8);
+const SAYS: (f32, f32) = (1.9, 5.2);
 /// Seconds of looking to see whether it has got that.
 const AFTER: f32 = 1.2;
 /// How far round from the rover they turn to point, and how much of it is left to the arm, radians.
