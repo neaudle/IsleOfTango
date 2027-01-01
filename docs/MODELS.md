@@ -172,12 +172,11 @@ Open `wheel-road.glb`, `wheel-bush.glb`, `wheel-paddle.glb` or `wheel-swivel.glb
 
 Export unparented meshes with flat material base colours. Tango computes face normals and uses the triangles for workshop picking. Preview with `TANGO_MODELS` as above and relaunch after editing. In the [playtest mailbox](PLAYTEST.md#mailbox), use `outfit BushWheel` to try the big tyres or `fit swivel-a` for a steering hub.
 
-## Edit a rover motor
+## Edit a rover powertrain
 
-Import the GLBs from [models](../crates/tango_game/assets/models/) in metres. Keep the shaft along Blender Y and the top at +Z. Export the unparented meshes together with their base colours and normals. Tango uses the same surfaces for workshop selection.
+Import `runabout.glb` in metres. The opening between the rails and crossmembers takes a 240 × 250 × 160 mm module. Place the origin of `motor-stock.glb`, `motor-rally.glb` or `motor-clockwork.glb` at Blender (0, 0, −0.010) for a fit check. Both large faces need to be grabbable. Check that the module slides straight through the opening along Z in either direction.
 
-- Centre `motor-stock.glb` and `motor-rally.glb` at the origin. The stock motor measures 150 × 200 × 140 mm including clearance, with the vented end towards −Y. The rally motor fits 190 × 280 × 170 mm. Its −X side faces back once mounted.
-- Import `motor-clockwork.glb` and `motor-key.glb` together. The drum face sits at Y 0. Move the key to Y −58 mm for a preview. **Return it to zero and export it separately** so the game can turn it about the shaft and draw it in at the hitch.
+Import `motor-key.glb` at the same position as the clockwork case. The key spins about Blender Z inside the underside bezel. Return each origin to zero before exporting each file separately with normals, unparented meshes and material base colours. The workshop picks the same surfaces the game draws.
 
 Use `fit wind-up-motor`, `cam chase` and `keys S 3` in the [playtester](PLAYTEST.md#typed-commands) to wind the spring. Try `fit rally-motor` or `watch stock-motor 0.6 30` after the swap.
 

@@ -5,7 +5,7 @@
 //! The rover's parts (`tango_core/src/rover/parts.rs`), lying about and fitted.
 //! The same castings do for both, so what Chompy picks up is what goes on.
 
-use super::body::{AMBER, BRASS, DARK, IRON, OAK, STEEL, TEAL};
+use super::body::{AMBER, BRASS, IRON, OAK, STEEL};
 use super::casting::Casting;
 use crate::models::model;
 use bevy::prelude::*;
@@ -79,8 +79,8 @@ pub(super) fn deck(kind: ItemKind, mounted: Option<&RoverSpec>) -> Casting {
     deck
 }
 
-/// The wind-up motor mounts by its face. The others mount by their centres.
-fn motor(kind: ItemKind) -> Casting {
+/// The same central mounting point for all powertrain modules.
+pub(super) fn motor(kind: ItemKind) -> Casting {
     static STOCK: OnceLock<Casting> = OnceLock::new();
     static RALLY: OnceLock<Casting> = OnceLock::new();
     static DRUM: OnceLock<Casting> = OnceLock::new();
@@ -100,12 +100,10 @@ pub(super) fn key() -> Casting {
 /// How often the key goes round between slack and tight.
 const TURNS: f32 = 4.0;
 
-/// Where the key is on the back of a rover, for how tight the spring is and
-/// how much room there is behind, 0..1. It goes in as a trailer draws up.
-pub(super) fn turned(spec: &RoverSpec, tight: f32, room: f32) -> Transform {
-    let stem = 27.0 + 31.0 * room.clamp(0.0, 1.0);
-    let pivot = spec.motor_centre(ItemKind::Clockwork) + Vec3::Z * (stem * 0.001);
-    Transform::from_translation(pivot).with_rotation(Quat::from_rotation_z(-tight * TURNS * TAU))
+/// The recessed key turns in the underside of the module.
+pub(super) fn turned(spec: &RoverSpec, tight: f32) -> Transform {
+    let (at, turn) = spec.place(Slot::Motor, ItemKind::Clockwork);
+    Transform::from_translation(at).with_rotation(turn * Quat::from_rotation_y(-tight * TURNS * TAU))
 }
 
 /// Loose parts and the workshop share the resting pose and picking surface.
@@ -199,60 +197,6 @@ pub(super) fn stays(spec: &RoverSpec) -> Casting {
     c
 }
 
-/// Slide the recessed stock motor out for service. The bench draws and picks
-/// this same assembly, including the brackets.
-pub(super) fn serviced(kind: ItemKind, spec: &RoverSpec) -> Casting {
-    let mut c = tail(Some(kind), spec);
-    if kind == ItemKind::StockMotor && spec.has_bed() {
-        c.set(motor(kind), Quat::IDENTITY, service_point(spec) * 1000.0);
-    }
-    c
-}
-
-pub(super) fn service_point(spec: &RoverSpec) -> Vec3 {
-    Vec3::new(0., -0.04, spec.tail() + 0.055)
-}
-
-/// The motor where it hangs on the tail, under the lamps. The little one is
-/// inside, and with the bed over it only its cap shows.
-pub(super) fn tail(kind: Option<ItemKind>, spec: &RoverSpec) -> Casting {
-    let mut c = Casting::default();
-    let (h, l) = (spec.body_half.y * 1000.0, spec.tail() * 1000.0);
-    if kind == Some(ItemKind::Clockwork) {
-        c.set(motor(ItemKind::Clockwork), Quat::IDENTITY, spec.motor_centre(ItemKind::Clockwork) * 1000.0);
-        for s in [-1.0, 1.0] {
-            c.case(IRON, [s * 78.0, -h * 0.72, l + 9.0], [16.0, 34.0, 18.0], 3.0);
-        }
-        return c;
-    }
-    if kind != Some(ItemKind::RallyMotor) {
-        c.boss(IRON, [0.0, -h * 0.55, l + 2.0], Vec3::Z, 34.0, 14.0);
-        if kind.is_none() {
-            // Daylight, very nearly.
-            c.boss(DARK, [0.0, -h * 0.55, l + 8.0], Vec3::Z, 27.0, 4.0);
-            return c;
-        }
-        c.boss(TEAL, [0.0, -h * 0.55, l + 10.0], Vec3::Z, 26.0, 8.0);
-        if !spec.has_bed() {
-            c.set(motor(ItemKind::StockMotor), Quat::IDENTITY, spec.motor_centre(ItemKind::StockMotor) * 1000.0 + Vec3::Y * 58.0);
-        }
-        return c;
-    }
-    let (at, turn) = spec.place(Slot::Motor, ItemKind::RallyMotor);
-    c.set(motor(ItemKind::RallyMotor), turn, at * 1000.0);
-    for s in [-1.0, 1.0] {
-        // What it hangs by, and a pipe up each side with a lip on it.
-        c.case(IRON, [s * 70.0, -h * 0.35, l + 14.0], [14.0, 90.0, 40.0], 3.0);
-        let pipe = Quat::from_rotation_x(0.5) * Vec3::Y;
-        let foot = Vec3::new(s * 172.0, -h * 0.6, l + 34.0);
-        c.boss(STEEL, (foot + pipe * 60.0).to_array(), pipe, 15.0, 150.0);
-        c.boss(BRASS, (foot + pipe * 138.0).to_array(), pipe, 21.0, 14.0);
-        c.boss(DARK, (foot + pipe * 144.0).to_array(), pipe, 14.0, 6.0);
-        c.boss(STEEL, [s * 140.0, foot.y, foot.z], Vec3::X, 12.0, 70.0);
-    }
-    c
-}
-
 /// Something for Chompy's head, the right way up on the ground, its front to -Z.
 fn hat(kind: ItemKind) -> Option<Casting> {
     Some(Casting::read(match kind {
@@ -293,8 +237,8 @@ pub(super) fn loose(kind: ItemKind, half: Vec3) -> Option<Casting> {
         ItemKind::Flatbed | ItemKind::LadderFrame => c = deck(kind, None),
         ItemKind::StockMotor | ItemKind::RallyMotor => c = motor(kind),
         ItemKind::Clockwork => {
-            c.set(motor(kind), Quat::IDENTITY, Vec3::Z * 30.0);
-            c.set(key(), Quat::from_rotation_z(0.5), Vec3::Z * 98.0);
+            c = motor(kind);
+            c.set(key(), Quat::IDENTITY, Vec3::ZERO);
         }
         _ => c = attachment(kind).or_else(|| hat(kind))?,
     }

@@ -101,11 +101,11 @@ const LEADS: [Lead; 9] = [
     Lead {
         tag: "wind-up-motor",
         says: &[
-            "Do you like a toy? There's a wind-up motor lying past the Jetty, by the heap of earth.",
+            "Do you like a toy? There's a wind-up powertrain lying past the Jetty, by the heap of earth.",
             "Roll backwards and it winds. Then hang on to your hat.",
         ],
         place: "Saltgrass Jetty",
-        what: "A wind-up motor",
+        what: "A wind-up powertrain",
         note: "East of the Jetty, by the heap of earth. Rolling back winds it up.",
     },
     Lead {
@@ -131,11 +131,11 @@ const LEADS: [Lead; 9] = [
     Lead {
         tag: "rally-motor",
         says: &[
-            "Somebody hauled a rally motor to the top of the old volcano and never brought it down. The Lid, we call it.",
+            "Somebody hauled a rally powertrain to the top of the old volcano and never brought it down. The Lid, we call it.",
             "There's snow on the rim. You'll want bush wheels for that, or a great deal of patience.",
         ],
         place: "The Lid",
-        what: "A rally motor",
+        what: "A rally powertrain",
         note: "On the Lid, the top of the volcano. Snow on the way: take bush wheels.",
     },
     Lead {

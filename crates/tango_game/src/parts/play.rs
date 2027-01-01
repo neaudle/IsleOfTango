@@ -85,7 +85,12 @@ pub struct Play {
 impl Play {
     /// Service lift travels with the displayed chassis. Leave physics at the parking spot.
     pub fn hoist(&self) -> Vec3 {
-        Vec3::Y * (0.52 * self.lift * self.lift * (3. - 2. * self.lift))
+        // Keep the eye above ground as the player looks up under the frame.
+        let height = self.workshop.as_ref().map_or(0.52, |bench| {
+            let (_, facing) = self.game.shown_rover();
+            (0.28 - (facing * bench.lens().eye().translation).y).max(0.52)
+        });
+        Vec3::Y * (height * self.lift * self.lift * (3. - 2. * self.lift))
     }
 
     /// Run on a fixed step.

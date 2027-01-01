@@ -38,6 +38,7 @@ fn towards(arm: &Arm, rover: &Rover, slot: Slot) -> (f32, f32) {
     let at = match slot {
         Slot::Wheel(_) | Slot::Twin(_) => rover.spec.place(slot, cargo::ItemKind::RoadWheel).0,
         Slot::HighLeft | Slot::HighRight => rover.spec.place(slot, cargo::ItemKind::PulseJet).0,
+        Slot::Motor => rover.spec.place(slot, cargo::ItemKind::StockMotor).0,
         Slot::Bed => rover.spec.place(slot, cargo::ItemKind::Flatbed).0,
         Slot::WingLeft => return (-0.9, 0.52),
         Slot::WingRight => return (0.9, 0.52),

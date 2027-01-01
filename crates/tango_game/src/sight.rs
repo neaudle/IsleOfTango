@@ -150,7 +150,18 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Vec3> {
     // An existing load can be aimed through to the bed it lies on.
     let there = |i: usize| if behind { game.on_trailer(i) } else { game.on_rover(i) };
     let load: Vec<usize> = if deck.is_some() { (0..game.items.len()).filter(|&i| i != held.item && there(i)).collect() } else { Vec::new() };
-    let mut aim = deck.and_then(|d| place(game, held, d, eye + dir * best, &load));
+    let mut aim = deck.and_then(|d| {
+        // The trailer hit box reaches the rail tops. Aim through that space
+        // to the deck so looking at its centre doesn't land a wide load on the near rail.
+        let hit = eye + dir * best;
+        let normal = d.rot * Vec3::Y;
+        let at = if d.behind && dir.dot(normal) < -0.001 {
+            hit + dir * ((d.centre - hit).dot(normal) / dir.dot(normal))
+        } else {
+            hit
+        };
+        place(game, held, d, at, &load)
+    });
     for (i, item) in game.items.iter().enumerate() {
         if held.item == i || load.contains(&i) {
             continue;

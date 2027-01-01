@@ -48,6 +48,7 @@ impl View {
             solids.push(Solid { grip, shape, lo, hi });
         };
         add(None, body::bare(&spec), Transform::IDENTITY);
+        add(None, body::hitch(&spec), Transform::IDENTITY);
         add(None, fittings::stays(&spec), Transform::IDENTITY);
         // Folded away over the nose, clear of the work.
         (arm.swing, arm.wrist, arm.gaze, arm.bow) = (0., 0., 0., [0.; 2]);
@@ -78,7 +79,7 @@ impl View {
                 Slot::Wheel(_) | Slot::Twin(_) | Slot::Hat => {}
                 Slot::Bed | Slot::Frame => add(grip, fittings::deck(kind, Some(&spec)), pose),
                 Slot::Motor => {
-                    add(grip, fittings::serviced(kind, &spec), Transform::IDENTITY);
+                    add(grip, fittings::motor(kind), pose);
                     if kind == ItemKind::Clockwork {
                         add(grip, fittings::key(), Piece::Key.service(&spec));
                     }
@@ -159,11 +160,9 @@ impl View {
     /// How one of these sits when it is fitted there, ready for the loose part's own mesh.
     pub fn mount(&self, slot: Slot, kind: ItemKind) -> Transform {
         let (mut at, turn) = self.spec.place(slot, kind);
-        match slot {
-            Slot::Motor if kind == ItemKind::StockMotor && self.spec.has_bed() => at = fittings::service_point(&self.spec),
-            // A wheel stands out by its own width, and not by that of whatever is there.
-            Slot::Wheel(_) => at.x = at.x.signum() * (0.215 + kind.build().0.y),
-            _ => {}
+        // A wheel stands out by its own width, and not by that of whatever is there.
+        if matches!(slot, Slot::Wheel(_)) {
+            at.x = at.x.signum() * (0.215 + kind.build().0.y);
         }
         Transform::from_translation(at).with_rotation(turn)
     }

@@ -18,9 +18,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use crate::models::model;
 use std::sync::LazyLock;
 use tango_core::rover::{Rover, RoverSpec};
-use tango_core::trailer::{IN, OUT};
 
-pub(super) const TEAL: u32 = 0x1f7f7c;
 pub(super) const CREAM: u32 = 0xf1e3c0;
 pub(super) const IRON: u32 = 0x343c40;
 pub(super) const DARK: u32 = 0x1b2023;
@@ -74,6 +72,12 @@ fn chassis(spec: &RoverSpec) -> Casting {
     c
 }
 
+/// The hitch projects beyond the chassis to meet the trailer drawbar.
+pub(super) fn hitch(spec: &RoverSpec) -> Casting {
+    static HITCH: LazyLock<Casting> = LazyLock::new(|| Casting::read(model!("towball.glb")));
+    HITCH.clone().moved(Mat4::from_translation(Vec3::Z * spec.tail()))
+}
+
 pub(super) fn bare(spec: &RoverSpec) -> Casting {
     static FRAME: LazyLock<Casting> = LazyLock::new(|| Casting::read(model!("runabout.glb")));
     static LIGHTS: LazyLock<Casting> = LazyLock::new(|| Casting::read(model!("tail-lamps.glb")));
@@ -117,8 +121,7 @@ pub(super) fn between(a: Vec3, b: Vec3) -> Transform {
 
 impl Piece {
     /// Where it is, in the rover's own frame.
-    /// `room` is how much there is behind it, 0 with a trailer drawn right up.
-    pub(super) fn pose(&self, r: &Rover, room: f32) -> Transform {
+    pub(super) fn pose(&self, r: &Rover) -> Transform {
         let spec = &r.spec;
         let hub = |i: usize| {
             // Up against the stop, the tyre has gone as far as it can.
@@ -126,7 +129,7 @@ impl Piece {
             at.y = at.y.min(spec.wheels[i].attach.y);
             at
         };
-        let mut pose = self.assembled(spec, hub, r.tightness(), room);
+        let mut pose = self.assembled(spec, hub, r.tightness());
         if let Piece::Wheel(i) | Piece::Twin(i) = *self {
             let w = &r.wheels[i];
             pose.rotation = Quat::from_rotation_y(-w.steer) * Quat::from_rotation_x(-w.angle);
@@ -135,10 +138,10 @@ impl Piece {
     }
 
     pub(super) fn service(&self, spec: &RoverSpec) -> Transform {
-        self.assembled(spec, |i| spec.wheels[i].attach - Vec3::Y * (spec.ride.strut() - 0.04), 0., 1.)
+        self.assembled(spec, |i| spec.wheels[i].attach - Vec3::Y * (spec.ride.strut() - 0.04), 0.)
     }
 
-    fn assembled(&self, spec: &RoverSpec, hub: impl Fn(usize) -> Vec3, tightness: f32, room: f32) -> Transform {
+    fn assembled(&self, spec: &RoverSpec, hub: impl Fn(usize) -> Vec3, tightness: f32) -> Transform {
         let inside = |i: usize| hub(i) - Vec3::X * spec.wheels[i].attach.x.signum() * (spec.wheels[i].half() + 0.006);
         match *self {
             Piece::Body => Transform::IDENTITY,
@@ -151,7 +154,7 @@ impl Piece {
                 let at = spec.wheels[i].attach;
                 between(Vec3::new(at.x.signum() * (spec.body_half.x + 0.006), spec.body_half.y * 0.36, at.z), inside(i))
             }
-            Piece::Key => fittings::turned(spec, tightness, room),
+            Piece::Key => fittings::turned(spec, tightness),
         }
     }
 }
@@ -192,16 +195,15 @@ pub(super) fn lamp(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials
     commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(glass), Transform::from_translation(at), lamp, NotShadowCaster, ChildOf(root))).id()
 }
 
-pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, coats: &mut Assets<coat::Coated>, root: Entity, spec: &RoverSpec, on: &[(Slot, ItemKind)], servicing: bool) {
+pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, coats: &mut Assets<coat::Coated>, root: Entity, spec: &RoverSpec, on: &[(Slot, ItemKind)]) {
     let there = |slot: Slot| on.iter().find(|(s, _)| *s == slot).map(|(_, kind)| *kind);
     let motor = there(Slot::Motor);
     let mut whole = chassis(spec);
-    let drive = match motor {
-        Some(kind) if servicing => fittings::serviced(kind, spec),
-        _ => fittings::tail(motor, spec),
-    };
-    whole.set(drive, Quat::IDENTITY, Vec3::ZERO);
-    whole.set(Casting::read(crate::models::model!("towball.glb")), Quat::IDENTITY, Vec3::Z * (spec.tail() * 1000.0));
+    whole.join(hitch(spec));
+    if let Some(kind) = motor {
+        let (at, turn) = spec.place(Slot::Motor, kind);
+        whole.set(fittings::motor(kind), turn, at * 1000.0);
+    }
     whole.set(fittings::bolted(spec), Quat::IDENTITY, Vec3::ZERO);
     let gear = fitted_gear(spec, there);
     let key = (motor == Some(ItemKind::Clockwork)).then(|| (fittings::key(), Piece::Key));
@@ -209,7 +211,7 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
         let chassis = matches!(piece, Piece::Body);
         let part = commands.spawn((Mesh3d(meshes.add(casting.mesh())), coat::finish(coats, 0.62, 0.05), coat::Takes(0), Transform::IDENTITY, piece, ChildOf(root))).id();
         if chassis {
-            commands.spawn((crate::models::model!("gull.glb"), Transform::from_xyz(0.0, 0.002, spec.tail()), ChildOf(part)));
+            commands.spawn((crate::models::model!("gull.glb"), Transform::from_xyz(0.0, 0.016, spec.tail()), ChildOf(part)));
         }
     }
 
@@ -272,11 +274,10 @@ pub(super) fn shine(
 }
 
 pub(super) fn sync(play: Res<crate::Play>, mut pieces: Query<(&mut Transform, &Piece), Without<Behind>>) {
-    let room = play.game.trailer.as_ref().filter(|t| t.hitched).map_or(1.0, |t| (t.bar - IN) / (OUT - IN));
     for (mut at, piece) in &mut pieces {
         let pose = match &play.workshop {
             Some(bench) => piece.service(&bench.view.spec),
-            None => piece.pose(&play.game.rover, room),
+            None => piece.pose(&play.game.rover),
         };
         at.settle(pose);
     }
@@ -303,12 +304,12 @@ mod tests {
         let r = &game.rover;
         assert_eq!(r.wheels.len(), 6);
         for i in 0..6 {
-            let hub = r.pos + r.rot * Piece::Wheel(i).pose(r, 1.0).translation;
+            let hub = r.pos + r.rot * Piece::Wheel(i).pose(r).translation;
             let road = game.world.height(hub.x, hub.z);
             assert!((hub.y - road - r.spec.wheels[i].radius()).abs() < 0.01, "wheel {i} is {} off", hub.y - road);
-            let link = Piece::Link(i).pose(r, 1.0);
+            let link = Piece::Link(i).pose(r);
             let end = link.transform_point(Vec3::NEG_Z);
-            assert!(end.distance(Piece::Wheel(i).pose(r, 1.0).translation) < r.spec.wheels[i].half() + 0.02);
+            assert!(end.distance(Piece::Wheel(i).pose(r).translation) < r.spec.wheels[i].half() + 0.02);
         }
     }
 

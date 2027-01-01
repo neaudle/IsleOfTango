@@ -67,7 +67,7 @@ impl Workshop {
         if on.mouse.just_pressed(right) { self.turning = true; }
         if self.turning {
             if on.mouse.pressed(left) || on.mouse.pressed(right) {
-                self.lens.orbit(h.moved * 0.007);
+                self.lens.orbit(h.moved * Vec2::new(-0.007, 0.007));
             } else {
                 self.turning = false;
             }

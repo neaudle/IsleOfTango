@@ -39,7 +39,7 @@ impl Lens {
 
     pub fn orbit(&mut self, by: Vec2) {
         self.turn.x += by.x;
-        self.turn.y = (self.turn.y + by.y).clamp(-0.12, 1.5);
+        self.turn.y = (self.turn.y + by.y).clamp(-1.5, 1.5);
     }
 
     pub fn nearer(&mut self, by: f32) {
