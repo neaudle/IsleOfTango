@@ -110,3 +110,14 @@ fn the_fan_has_a_gentle_approach_and_a_short_climb_from_the_lagoon() {
     let cut = drive(&tyres, [3854., 3872., 3896., 3914., 3936.].map(|z| Vec2::new(2384., z)).into(), 7., 30.);
     assert!(cut.is_some_and(|s| s < up), "road {up}s, shortcut {cut:?}");
 }
+
+#[test]
+fn cockle_crest_from_the_spit() {
+    let way = [3632., 3616., 3600., 3584., 3568., 3544.].map(|z| Vec2::new(2144., z));
+    let around = shared_island().route(way[0], way[5]);
+    let metres: f32 = around.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let tyres = ["bush-wheel-a", "bush-wheel-b", "bush-wheel-c", "bush-wheel-d"];
+    assert!(metres > 300.);
+    assert!(drive(&[], around, 7., 80.).is_some(), "stock rover stalled on the long climb");
+    assert!(drive(&tyres, way.into(), 6., 32.).is_some());
+}

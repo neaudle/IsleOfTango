@@ -97,3 +97,31 @@ fn herring_bar_drains_between_the_posts_and_the_lagoon_stays_wet() {
     }
     panic!("stranded at {}", game.rover.pos);
 }
+
+#[test]
+fn cockle_run_has_two_channels_and_a_dry_refuge() {
+    use tango_core::{game::Driver, tide};
+
+    let mut game = crate::new_game();
+    let road = game.world.roads.iter().find(|r| r.name == "Cockle Run").unwrap();
+    let way: Vec<_> = road.pts.iter().map(|p| p.xz()).collect();
+    game.world.set_tide(0.0);
+    for (x, z) in [(1972., 3688.), (1972., 3780.)] {
+        assert!(game.world.height(x, z) < -0.45, "channel at {x},{z}");
+    }
+    assert!(game.world.dry(1904., 3736.));
+    game.clock = tide::next_low(game.clock);
+    let start = way[1] - way[0];
+    game.place_rover(way[0], start.x.atan2(-start.y));
+    let mut driver = Driver::along(way, 6.);
+    for _ in 0..75 * 60 {
+        let input = driver.controls(&game.rover);
+        game.tick(&input, 1.0 / 60.0);
+        assert!(!game.rover.swimming() && !game.rover.tipped(), "at {}", game.rover.pos);
+        if driver.arrived() {
+            assert!(game.world.ground(2200., 3712.).water.is_some());
+            return;
+        }
+    }
+    panic!("stranded at {}", game.rover.pos);
+}

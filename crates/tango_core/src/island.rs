@@ -53,6 +53,7 @@ pub mod lee;
 mod lots;
 pub mod mantel;
 mod mirror;
+mod pales;
 pub mod moor;
 pub mod nab;
 mod residents;
@@ -241,6 +242,7 @@ pub fn layout() -> Layout {
     cornice::connect(&mut layout);
     fan::connect(&mut layout);
     mirror::connect(&mut layout);
+    pales::connect(&mut layout);
     woolgather::connect(&mut layout);
     layout
 }
@@ -639,7 +641,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
     .chain(stitch::SEATS)
-    .chain([mirror::SEAT, cornice::SEAT, collar::SEAT, fan::SEAT, choir::SEAT, bite::SEAT, west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
+    .chain([pales::SEAT, mirror::SEAT, cornice::SEAT, collar::SEAT, fan::SEAT, choir::SEAT, bite::SEAT, west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -793,6 +795,9 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (1596.0, 1966.0, &[latch::LATCH, latch::SAUCER, spill::THE_WARM, lee::LONG_BIGHT]),
         // Over the sound: at the landing, and where the other roads leave the lagoon.
         (2952.0, 3612.0, &[sound::BRINK, sound::SLAP, sound::GANNET_END]),
+        (2741.0, 3726.0, &[sound::PALES, sound::LANDING, sound::SLAP]),
+        (2303.0, 3593.0, &[pales::CREST, pales::FORD, sound::LANDING]),
+        (2046.0, 3886.0, &[pales::FORD, sound::LANDING, sound::GANNET_END]),
         (2656.0, 3794.0, &[sound::CROOK, sound::LANDING, sound::SLAP]),
         (2866.0, 4692.0, &[sound::CROOK, sound::BRINK, sound::LANDING]),
         (3136.0, 3956.0, &[elbow::ELBOW, sound::LANDING, sound::BRINK]),
