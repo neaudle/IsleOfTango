@@ -22,7 +22,7 @@ impl Workshop {
 
     pub(super) fn select_build(&mut self, book: Option<Selection>) {
         self.moves = None;
-        self.socket = None;
+        self.setup = None;
         self.select(self.row, 0, false);
         self.view.take();
         self.book = book;
@@ -39,13 +39,14 @@ impl Workshop {
                 return;
             }
             game.build_sockets[sel.index] = game.rover.socket;
+            game.build_rides[sel.index] = game.rover.spec.ride;
             game.builds[sel.index] = Some(game.current_build());
             self.select_build(Some(Selection { save: false, confirm: false, ..sel }));
             self.message = format!("Saved build {n} for this island.");
         } else if let Some(build) = saved {
             match game.build_order(build) {
-                Ok(order) if order.is_empty() && socket == game.rover.socket => self.message = "Already fitted.".into(),
-                Ok(order) => match game.workshop_build(&order, socket) {
+                Ok(order) if order.is_empty() && socket == game.rover.socket && game.build_rides[sel.index] == game.rover.spec.ride => self.message = "Already fitted.".into(),
+                Ok(order) => match game.workshop_build(&order, socket, game.build_rides[sel.index]) {
                     Ok(exchange) => {
                         self.refresh(game, exchange);
                         self.message = format!("Fitted build {n}");
@@ -61,7 +62,7 @@ impl Workshop {
         let game = &play.game;
         sheet.write("BUILDS", 12, 10, 2, AMBER);
         write(&mut sheet, if sel.save { "Your rover" } else { "Preview" }, 112, 14, PAPER);
-        write(&mut sheet, "Island workshop", 188, 14, DIM);
+        write(&mut sheet, &format!("Ride   {}", ride_name(self.view(game).spec.ride)), 188, 14, PAPER);
         let cyan = [102, 211, 218, 255];
         for (i, build) in game.builds.iter().enumerate() {
             let y = 34+i*40;
@@ -160,8 +161,8 @@ impl Workshop {
             let build = game.builds[sel.index].as_ref().unwrap();
             match game.build_order(build) {
                 Err(reason) => reason,
-                Ok(order) if order.is_empty() && socket == game.rover.socket => "Already fitted.".into(),
-                Ok(order) if order.is_empty() => format!("Move Chompy to the {} socket.", socket_name(socket)),
+                Ok(order) if order.is_empty() && socket == game.rover.socket && game.build_rides[sel.index] == game.rover.spec.ride => "Already fitted.".into(),
+                Ok(order) if order.is_empty() => format!("Chompy {}   Ride {}", socket_name(socket), ride_name(view.spec.ride)),
                 Ok(order) => {
                     view.highlight(&mut sheet, |slot| order.iter().any(|(s, i)| *s == slot && i.is_some()), AMBER);
                     let n = order.len() + usize::from(socket != game.rover.socket);

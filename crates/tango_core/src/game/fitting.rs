@@ -163,7 +163,7 @@ impl Game {
     /// The rover rises or settles on what it has now.
     pub(super) fn refit(&mut self) {
         // The spring stays as it is unless it was that which came off.
-        self.rover.rebuild(parts::made_of(&self.items));
+        self.rover.rebuild(parts::made_of(&self.items, self.rover.spec.ride));
         self.rover.wound = self.rover.wound.min(self.rover.spec.winds);
     }
 
@@ -241,7 +241,7 @@ impl Game {
             let laid = Item::on_ground(self.items[i].kind, &self.world, at.x, at.z, 0.0);
             self.items[i].stand(laid.pos, laid.rot);
         }
-        self.rover.rebuild(parts::made_of(&self.items));
+        self.rover.rebuild(parts::made_of(&self.items, self.rover.spec.ride));
     }
 
     /// A hat stays on as long as the head it is on stays up and dry.

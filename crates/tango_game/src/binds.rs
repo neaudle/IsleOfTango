@@ -77,7 +77,7 @@ acts! {
     Builds "WORKSHOP: BUILDS",
     Trade "WORKSHOP: MOVE PARTS",
     Pack "WORKSHOP: PACK",
-    Socket "WORKSHOP: CHOMPY",
+    Socket "WORKSHOP: SETUP",
     DebugMenu "DEBUG MENU",
 }
 

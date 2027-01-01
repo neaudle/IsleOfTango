@@ -24,9 +24,9 @@ pub(crate) struct View {
 }
 
 impl View {
-    pub fn new(parts: Vec<(Slot, ItemKind)>, mut arm: Arm, angle: i32, fitting: Option<ItemKind>, sheet_centre: Vec2) -> Self {
+    pub fn new(parts: Vec<(Slot, ItemKind)>, mut arm: Arm, ride: tango_core::rover::Ride, angle: i32, fitting: Option<ItemKind>, sheet_centre: Vec2) -> Self {
         use Slot::*;
-        let spec = RoverSpec::fitted(parts.iter().copied());
+        let spec = RoverSpec::fitted_at(parts.iter().copied(), ride);
         let at = |slot| parts.iter().find(|(s, _)| *s == slot).map(|(_, k)| *k);
         let mut pieces = Vec::new();
         let mut bounds = Vec::new();

@@ -216,7 +216,7 @@ impl RoverSpec {
                 let at = self.wheels.get(i as usize).map_or(Vec3::ZERO, |w| {
                     w.attach + Vec3::X * w.casing_offset(matches!(slot, Slot::Twin(_)))
                 });
-                (at - Vec3::Y * 0.06, Quat::from_rotation_z(-FRAC_PI_2 * at.x.signum()))
+                (at - Vec3::Y * (self.ride.strut() - 0.04), Quat::from_rotation_z(-FRAC_PI_2 * at.x.signum()))
             }
             (Slot::Bed, _) => (Vec3::new(0.0, self.body_half.y + 0.015, RACK_FRONT * 0.5), Quat::IDENTITY),
             (Slot::Motor, ItemKind::RallyMotor) => (self.motor_centre(kind), Quat::from_rotation_y(FRAC_PI_2)),
@@ -266,6 +266,6 @@ pub fn in_slot(items: &[Item], slot: Slot) -> Option<usize> {
 }
 
 /// The rover with whatever of these is on it.
-pub fn made_of(items: &[Item]) -> RoverSpec {
-    RoverSpec::fitted(fitted(items).map(|(_, slot, kind)| (slot, kind)))
+pub fn made_of(items: &[Item], ride: super::Ride) -> RoverSpec {
+    RoverSpec::fitted_at(fitted(items).map(|(_, slot, kind)| (slot, kind)), ride)
 }

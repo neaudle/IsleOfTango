@@ -239,7 +239,7 @@ impl Rover {
         let hub = |t: f32| top - up * (t - radius);
         let mut hit = ground.map(|t| (t, None));
         for ob in near {
-            let (high, low) = (reach - spec.travel, hit.map_or(reach, |h| h.0));
+            let (high, low) = (reach - spec.ride.strut(), hit.map_or(reach, |h| h.0));
             if low > high
                 && let Some((t, n)) = round.rests(ob, hub(high), hub(low))
                 && n.dot(up) > CLIMBABLE
@@ -249,7 +249,7 @@ impl Rover {
         }
         let (t, on) = hit?;
         let squeeze = reach - t;
-        let comp = squeeze.min(spec.travel);
+        let comp = squeeze.min(spec.ride.strut());
         let at = on.map_or(top - up * t, |(n, _)| hub(t) - n * round.reach(n));
         let ground = world.ground(at.x, at.z);
         let (trod, worn) = (ground.footing(), ground.surface.worn(ground.worn, wet));
@@ -383,7 +383,7 @@ impl Rover {
             } else {
                 w.steer = normal;
             }
-            w.tucked = (w.tucked - LETS_DOWN * dt).max(0.0);
+            w.tucked = towards(w.tucked, 0.0, LETS_DOWN * dt);
         }
         let feet: Vec<Option<Footing>> = (0..spec.wheels.len()).map(|i| self.footing(i, world, near, wet)).collect();
         // Keep a steady pedal through a jump without suddenly spinning

@@ -843,3 +843,74 @@ fn workshop_pack_build_takes_both_floats_without_refitting() {
         assert_eq!(play(&app).game.items[i].fitted, Some(side));
     }
 }
+
+#[test]
+fn ride_height_preview_undo_and_drive_a_saved_setup() {
+    use tango_core::{game::save::{snapshot, reopen_with}, rover::Ride};
+    let mut app = desk();
+    let game = &mut app.world_mut().resource_mut::<Play>().game;
+    game.place_rover(game.world.plots.halls[0].centre, 0.);
+    frames(&mut app, 100);
+    let stock = play(&app).game.rover.pos.y;
+    for key in ["H", "C", "UP"] { hold(&mut app, key, 0.1); }
+    let p = play(&app);
+    let bench = p.workshop.as_ref().unwrap();
+    let high = bench.draw(p).dots;
+    hold(&mut app, "DOWN", 0.1);
+    let p = play(&app);
+    let bench = p.workshop.as_ref().unwrap();
+    assert!(bench.draw(p).dots != high);
+    assert_eq!(bench.view(&p.game).spec.ride, Ride::Stock);
+    hold(&mut app, "UP", 0.1);
+    let p = play(&app);
+    let bench = p.workshop.as_ref().unwrap();
+    assert_eq!(bench.view(&p.game).spec.ride, Ride::High);
+    assert_eq!(p.game.rover.spec.ride, Ride::Stock);
+    for key in ["ENTER", "F", "ENTER", "ESC"] { hold(&mut app, key, 0.1); }
+    pad_with(&mut app, |raw| raw.set(Btn::X, true), 2);
+    assert_eq!(play(&app).game.rover.spec.ride, Ride::Stock);
+    pad_with(&mut app, |raw| raw.lt = 1., 2);
+    for btn in [Btn::Down, Btn::A, Btn::B] {
+        pad_with(&mut app, |raw| raw.set(btn, true), 2);
+    }
+    frames(&mut app, 90);
+    let game = &play(&app).game;
+    assert_eq!(game.rover.spec.ride, Ride::Low);
+    assert!((game.rover.pos.y - stock + 0.03).abs() < 0.005);
+    let (game, exact) = reopen_with(&snapshot(game).unwrap(), |_| crate::test_island::new_world()).unwrap();
+    assert!(exact);
+    assert_eq!(game.rover.spec.ride, Ride::Low);
+    assert_eq!(game.build_rides[0], Ride::High);
+    let mut app = desk_with(Play::new(game, true));
+    frames(&mut app, 30);
+    for key in ["H", "F", "ENTER", "ESC"] { hold(&mut app, key, 0.1); }
+    for _ in 0..60 {
+        frames(&mut app, 1);
+        assert_eq!(play(&app).game.rover.grounded_wheels(), 4);
+    }
+    let r = &play(&app).game.rover;
+    assert_eq!(r.spec.ride, Ride::High);
+    assert!((r.pos.y - stock - 0.07).abs() < 0.005);
+    hold(&mut app, "W", 0.7);
+    assert!(play(&app).game.rover.speed() > 2.);
+}
+
+#[test]
+fn crossing_chompy_to_click_a_lift_keeps_his_socket() {
+    use tango_core::{arm::Socket, rover::Ride};
+    let mut app = desk();
+    let game = &mut app.world_mut().resource_mut::<Play>().game;
+    game.place_rover(game.world.plots.halls[0].centre, 0.);
+    frames(&mut app, 90);
+    for key in ["H", "C"] { hold(&mut app, key, 0.1); }
+    let window = app.world_mut().spawn((Window { resolution: (960, 600).into(), ..default() }, PrimaryWindow)).id();
+    for y in [90., 180.] {
+        app.world_mut().get_mut::<Window>(window).unwrap()
+            .set_physical_cursor_position(Some((824., y*2.+14.).into()));
+        frames(&mut app, 2);
+    }
+    hold(&mut app, "CLICK", 0.1);
+    let r = &play(&app).game.rover;
+    assert_eq!(r.spec.ride, Ride::High);
+    assert_eq!(r.socket, Socket::Centre);
+}

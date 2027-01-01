@@ -396,3 +396,45 @@ fn climb_on_bush_tyres(at: Vec2, heading: f32, destination: &str) {
     }
     panic!("lost grip at {}", game.rover.pos);
 }
+
+#[test]
+fn raising_a_loaded_rover_frees_its_belly_but_costs_it_stability() {
+    use tango_core::cargo::{Item, ItemKind, rack_centre};
+    use tango_core::rover::Ride;
+    use tango_core::world::{Look, Obstacle};
+
+    let loaded = |surface, grade: f32, ride| {
+        let mut world = World::bench(surface, 0., -grade);
+        world.add_obstacle(Obstacle {
+            look: Look::FieldBench, centre: Vec3::new(1002., 50., 1000.),
+            half: Vec3::splat(0.4), yaw: 0., tint: 0,
+        });
+        let mut game = Game::in_world(Arc::new(world), Vec2::splat(1000.), 0.);
+        let kind = ItemKind::StockMotor;
+        let at = rack_centre(&game.rover) + Vec3::Y * (kind.build().0.y + 0.01);
+        let mut parcel = Item::at(kind, at, game.rover.rot);
+        parcel.mass = 12.;
+        game.items.push(parcel);
+        run(&mut game, IDLE, 1.5);
+        game.workshop_build(&[], game.rover.socket, ride).unwrap();
+        run(&mut game, IDLE, 1.);
+        run(&mut game, GO, 5.);
+        assert!(game.on_rover(game.items.len() - 1));
+        game
+    };
+    let climb = |ride| 1000. - loaded(Surface::Snow, 0.1, ride).rover.pos.z;
+    let (low, high) = (climb(Ride::Low), climb(Ride::High));
+    assert!(high > low + 2., "snow climb low {low}, high {high}");
+
+    let lean = |ride| {
+        let mut game = loaded(Surface::Asphalt, 0., ride);
+        let mut peak = 0f32;
+        for _ in 0..90 {
+            game.tick(&Controls { steer: 1., ..GO }, 1. / 60.);
+            peak = peak.max(game.rover.up().angle_between(Vec3::Y).to_degrees());
+        }
+        peak
+    };
+    let (low, high) = (lean(Ride::Low), lean(Ride::High));
+    assert!(low < 10. && high > low + 5., "lean low {low}, high {high}");
+}

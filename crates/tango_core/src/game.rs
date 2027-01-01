@@ -53,6 +53,8 @@ pub struct Game<W = Arc<World>> {
     pub builds: [Option<Vec<(crate::rover::parts::Slot, crate::cargo::ItemKind)>>; 4],
     #[serde(default, skip_serializing_if = "crate::arm::Socket::all_centred")]
     pub build_sockets: [crate::arm::Socket; 4],
+    #[serde(default, skip_serializing_if = "crate::rover::Ride::all_stock")]
+    pub build_rides: [crate::rover::Ride; 4],
     pub tracks: tracks::Tracks,
     #[serde(default, skip_serializing_if = "crate::people::brolly::Umbrellas::empty")]
     pub umbrellas: crate::people::brolly::Umbrellas,
@@ -163,6 +165,7 @@ impl Game {
             leaps: Default::default(),
             builds: Default::default(),
             build_sockets: Default::default(),
+            build_rides: Default::default(),
             tracks: tracks::Tracks::new(),
             umbrellas: crate::people::brolly::Umbrellas::new(&world, &people),
             canopy: Default::default(),

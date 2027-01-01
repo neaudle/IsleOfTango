@@ -118,6 +118,7 @@ struct Saved<'a> {
     leaps: Piece<'a>,
     builds: Piece<'a>,
     build_sockets: Piece<'a>,
+    build_rides: Piece<'a>,
     umbrellas: Piece<'a>,
     kickabouts: Piece<'a>,
     pasts: Piece<'a>,
@@ -129,9 +130,17 @@ struct Saved<'a> {
     talk: Piece<'a>,
 }
 
+#[derive(Default, Deserialize)]
+struct Suspension {
+    #[serde(default)]
+    ride: crate::rover::Ride,
+}
+
 /// Where a machine is stood.
 #[derive(Deserialize)]
 struct Stood {
+    #[serde(default)]
+    spec: Suspension,
     #[serde(default)]
     socket: crate::arm::Socket,
     pos: Vec3,
@@ -260,6 +269,8 @@ fn stood(world: &World, was: &Stood, spec: RoverSpec) -> Option<(Rover, f32)> {
         return None;
     }
     let ahead = was.rot * Vec3::NEG_Z;
+    let mut spec = spec;
+    spec.ride = was.spec.ride;
     let mut now = Rover::parked(spec, world, was.pos.xz(), people::heading_to(ahead.xz()));
     // Less than this over the ground, it is in it.
     if was.pos.y > world.height(was.pos.x, was.pos.z) + 0.08 {
@@ -410,7 +421,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     if let Some((_, (now, _))) = rover {
         game.rover = now;
     }
-    game.rover.rebuild(parts::made_of(&game.items));
+    game.rover.rebuild(parts::made_of(&game.items, game.rover.spec.ride));
     game.arm = pose.zip(load)
         .and_then(|(pose, h)| Arm::loaded(&game.rover, pose, h, &game.items[h.item]))
         .unwrap_or_else(|| Arm::stock(&game.rover));
@@ -446,6 +457,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         game.swing.follow(swing, &moves);
     }
     game.build_sockets = saved.build_sockets.read().unwrap_or_default();
+    game.build_rides = saved.build_rides.read().unwrap_or_default();
     game.builds = saved.builds.read().unwrap_or_default();
     for (slot, kind) in game.builds.iter_mut().flatten().flatten() {
         *slot = current_slot(*slot, *kind);

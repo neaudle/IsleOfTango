@@ -88,6 +88,11 @@ impl RoverSpec {
 
     /// The bare frame with exactly these on it.
     pub fn fitted(parts: impl IntoIterator<Item = (Slot, ItemKind)>) -> Self {
+        Self::fitted_at(parts, super::Ride::Stock)
+    }
+
+    /// Weigh the wheels at their chosen height along with the rest of the frame.
+    pub fn fitted_at(parts: impl IntoIterator<Item = (Slot, ItemKind)>, ride: super::Ride) -> Self {
         let on: Vec<_> = parts.into_iter().filter(|(slot, kind)| kind.slots().contains(slot)).collect();
         let at = |slot: Slot| on.iter().find(|(s, _)| *s == slot).map(|(_, kind)| *kind);
         // With no motor there are still the brakes.
@@ -121,8 +126,7 @@ impl RoverSpec {
             body_offset: Vec3::Z * offset,
             wheels: (0..4 + 2 * links).map(hub).collect(),
             links,
-            strut: 0.1,
-            travel: 0.1,
+            ride,
             spring: 1750.0,
             bump: 78.0,
             rebound: 125.0,

@@ -29,6 +29,29 @@ use crate::world::{Surface, World};
 use glam::{Quat, Vec2, Vec3};
 
 pub const GRAVITY: f32 = 9.81;
+/// Adjustable stops on the suspension. The upper stop stays at the frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Ride {
+    Low,
+    #[default]
+    Stock,
+    High,
+}
+
+impl Ride {
+    pub fn strut(self) -> f32 {
+        match self {
+            Self::Low => 0.07,
+            Self::Stock => 0.10,
+            Self::High => 0.17,
+        }
+    }
+
+    pub(crate) fn all_stock(settings: &[Self; 4]) -> bool {
+        *settings == [Self::Stock; 4]
+    }
+}
+
 /// Physics step. The game runs four of these per 60 Hz frame.
 pub const STEP: f32 = 1.0 / 240.0;
 
@@ -118,10 +141,8 @@ pub struct RoverSpec {
     /// How many lengths of frame are linked on behind its own (`parts::Slot::Frame`).
     #[serde(default, skip_serializing_if = "unlinked")]
     pub links: u8,
-    /// From the top of the strut to the hub with the wheel hanging, and how
-    /// far up from there it can go, m.
-    pub strut: f32,
-    pub travel: f32,
+    #[serde(default)]
+    pub ride: Ride,
     /// N/m, and N s/m going up and coming back down.
     pub spring: f32,
     pub bump: f32,
@@ -271,8 +292,8 @@ impl RoverSpec {
     pub fn ride_height(&self) -> f32 {
         match self.tyres().count() {
             // Down on its hubs.
-            0 => self.strut + HUB,
-            n => self.strut + self.wheel_radius() - self.mass * GRAVITY / n as f32 / self.spring,
+            0 => self.ride.strut() + HUB,
+            n => self.ride.strut() + self.wheel_radius() - self.mass * GRAVITY / n as f32 / self.spring,
         }
     }
 }
@@ -317,7 +338,7 @@ pub struct Wheel {
     /// Accumulated rotation, for drawing.
     pub angle: f32,
     pub compression: f32,
-    /// How far its strut is still drawn up from being put on, m.
+    /// Remaining strut adjustment, m. Negative when lowering the body.
     #[serde(default, skip_serializing_if = "is_none")]
     tucked: f32,
     pub steer: f32,
@@ -449,7 +470,10 @@ impl Rover {
     /// Made to another plan where it stands. Wheels it had already go on turning. One put on
     /// a bare hub goes on with its strut drawn up, and lifts that corner as it is let down.
     pub(crate) fn rebuild(&mut self, spec: RoverSpec) {
+        // Keep the hubs still until the adjusters run when play resumes.
+        let delta = spec.ride.strut() - self.spec.ride.strut();
         for ((w, was), now) in self.wheels.iter_mut().zip(&self.spec.wheels).zip(&spec.wheels) {
+            w.tucked += delta;
             if was.tyre.is_some() != now.tyre.is_some() {
                 *w = Wheel { tucked: if now.tyre.is_some() { TUCKS } else { 0.0 }, ..Wheel::default() };
             }
@@ -516,7 +540,7 @@ impl Rover {
     }
     /// How far down a wheel hangs with nothing under it, m.
     fn hangs(&self, i: usize) -> f32 {
-        self.spec.strut - self.wheels[i].tucked
+        self.spec.ride.strut() - self.wheels[i].tucked
     }
     /// A wheel hub, in the rover's own frame.
     pub fn hub_local(&self, i: usize) -> Vec3 {

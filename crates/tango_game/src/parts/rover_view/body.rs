@@ -124,7 +124,7 @@ pub(super) fn bare(spec: &RoverSpec) -> Casting {
     for (ws, hub) in spec.wheels.iter().zip([0, 1, 2, 3]) {
         let s = ws.attach.x.signum();
         let well = ws.tyre.map_or(0.14, |t| t.radius) * 1000.0 + 20.0;
-        let y = -(spec.strut - spec.mass * 9.81 / spec.wheels.len() as f32 / spec.spring) * 1000.0;
+        let y = -(tango_core::rover::Ride::Stock.strut() - spec.mass * 9.81 / spec.wheels.len() as f32 / spec.spring) * 1000.0;
         let arch = |r: f32| std::array::from_fn::<[f32; 2], 11, _>(|k| {
             let a = PI * k as f32 / 10.0;
             [r * a.cos(), (y + r * a.sin()).min(h * 0.44)]
@@ -228,7 +228,7 @@ impl Piece {
     }
 
     pub(super) fn service(&self, spec: &RoverSpec) -> Transform {
-        self.assembled(spec, |i| spec.wheels[i].attach - Vec3::Y * 0.06, 0., 1.)
+        self.assembled(spec, |i| spec.wheels[i].attach - Vec3::Y * (spec.ride.strut() - 0.04), 0., 1.)
     }
 
     fn assembled(&self, spec: &RoverSpec, hub: impl Fn(usize) -> Vec3, tightness: f32, room: f32) -> Transform {

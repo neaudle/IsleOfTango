@@ -37,7 +37,7 @@ impl Workshop {
         } else if on.tapped(Act::Pack) {
             self.toggle_pack(game);
         } else if on.tapped(Act::Socket) {
-            self.toggle_arm(game);
+            self.toggle_setup(game);
         } else if on.tapped(Act::TurnLeft) {
             self.turn(-1);
         } else if on.tapped(Act::TurnRight) {

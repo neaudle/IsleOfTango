@@ -201,12 +201,15 @@ impl Game {
     }
 
     /// Apply a complete build (including a change of arm alone) in one undo step.
-    pub fn workshop_build(&mut self, order: &[(Slot, Option<usize>)], socket: crate::arm::Socket) -> Result<Exchange, &'static str> {
+    pub fn workshop_build(&mut self, order: &[(Slot, Option<usize>)], socket: crate::arm::Socket, ride: crate::rover::Ride) -> Result<Exchange, &'static str> {
         let exchange = if order.is_empty() && self.at_workshop() {
             Exchange { rover: self.rover.clone(), parts: Vec::new() }
         } else {
             self.workshop_change(order)?
         };
+        if self.rover.spec.ride != ride {
+            self.rover.rebuild(parts::made_of(&self.items, ride));
+        }
         self.rover.socket = socket;
         self.arm.spec.base.x = socket.x();
         Ok(exchange)

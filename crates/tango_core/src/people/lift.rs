@@ -487,7 +487,7 @@ fn seated(p: &Resident, r: &Ride, b: &Rover) -> [Vec3; 7] {
         hands[n] = hands[n].lerp(shoulder + (way * 0.36 + Vec3::Y * 0.08) * h, up * up * (3.0 - 2.0 * up));
     }
     // Their feet hang, and trail a little, kept up off the road.
-    let road = b.wheels[2].compression - b.spec.strut - b.spec.wheels[2].radius();
+    let road = b.wheels[2].compression - b.spec.ride.strut() - b.spec.wheels[2].radius();
     let foot = |out: f32| Vec3::new(across + out * 0.08 * h * k, (hips.y - 0.4 * h).max(road + 0.07), hips.z + 0.43 * h) + r.sway * 0.25 * h;
     [hips, chest, head, hands[0], hands[1], foot(1.0), foot(-1.0)]
 }

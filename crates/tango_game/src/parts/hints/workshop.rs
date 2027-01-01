@@ -9,6 +9,17 @@ use crate::rover_view::bench::View;
 use std::sync::OnceLock;
 use tango_core::game::{Exchange, Game};
 use tango_core::arm::Socket;
+use tango_core::rover::Ride;
+
+const RIDES: [Ride; 3] = [Ride::Low, Ride::Stock, Ride::High];
+
+fn ride_name(ride: Ride) -> &'static str {
+    match ride {
+        Ride::Low => "Low -3 cm",
+        Ride::Stock => "Stock",
+        Ride::High => "High +7 cm",
+    }
+}
 use tango_core::rover::parts::Slot;
 
 #[path = "builds.rs"]
@@ -33,7 +44,7 @@ struct Choice {
 
 pub struct Workshop {
     pub(super) revision: usize,
-    socket: Option<Socket>,
+    setup: Option<(Socket, Ride)>,
     moves: Option<moves::Moves>,
     pack: Option<packing::Tray>,
     book: Option<builds::Selection>,
@@ -51,7 +62,7 @@ pub struct Workshop {
 impl Workshop {
     pub fn open(game: &Game) -> Self {
         Self {
-            revision: 0, moves: None, socket: None, pack: None, book: None, angle: 0, view: OnceLock::new(), history: Vec::new(), choices: Self::choices(game), row: 0, mount: 0, placing: false,
+            revision: 0, moves: None, setup: None, pack: None, book: None, angle: 0, view: OnceLock::new(), history: Vec::new(), choices: Self::choices(game), row: 0, mount: 0, placing: false,
             dragging: false, message: String::new(),
         }
     }
@@ -63,7 +74,7 @@ impl Workshop {
                 preview.extend(fitted(&game.items).filter(|(_, _, k)| !k.comes_off()).map(|(_, s, k)| (s, k)));
                 let mut arm = game.arm.clone();
                 arm.spec.base.x = game.build_sockets[sel.index].x();
-                return View::new(preview, arm, self.angle, None, CENTRE);
+                return View::new(preview, arm, game.build_rides[sel.index], self.angle, None, CENTRE);
             }
             let choice = self.move_choice().or_else(|| self.placing.then(|| &self.choices[self.row][self.mount])).filter(|c| !c.removing());
             let parts = choice.map_or_else(
@@ -71,8 +82,9 @@ impl Workshop {
                 |c| c.proposed(game),
             );
             let mut arm = game.arm.clone();
-            if let Some(s) = self.socket { arm.spec.base.x = s.x(); }
-            View::new(parts, arm, self.angle, choice.map(|c| c.kind), CENTRE)
+            let (socket, ride) = self.setup.unwrap_or((game.rover.socket, game.rover.spec.ride));
+            arm.spec.base.x = socket.x();
+            View::new(parts, arm, ride, self.angle, choice.map(|c| c.kind), CENTRE)
         })
     }
 
@@ -90,21 +102,22 @@ impl Workshop {
         self.revision += 1;
     }
 
-    pub fn toggle_arm(&mut self, game: &Game) {
-        let open = self.socket.is_none();
+    pub fn toggle_setup(&mut self, game: &Game) {
+        let open = self.setup.is_none();
         self.pack = None;
         self.select_build(None);
-        self.socket = open.then_some(game.rover.socket);
+        self.setup = open.then_some((game.rover.socket, game.rover.spec.ride));
     }
 
-    fn preview_arm(&mut self, socket: Socket) {
-        self.socket = Some(socket);
+    fn preview_setup(&mut self, socket: Socket, ride: Ride) {
+        if self.setup == Some((socket, ride)) { return; }
+        self.setup = Some((socket, ride));
         self.view.take();
         self.revision += 1;
     }
 
     pub fn cancel(&mut self) -> bool {
-        if self.moves.is_some() || self.socket.take().is_some() {
+        if self.moves.is_some() || self.setup.take().is_some() {
             self.select_build(None);
             return true;
         }
@@ -122,7 +135,7 @@ impl Workshop {
     }
 
     pub fn cycle(&mut self, game: &Game, step: isize) {
-        if self.moves.is_some() || self.socket.is_some() || self.pack.is_some() || self.book.is_some() { return self.navigate(game, 0, step as i32); }
+        if self.moves.is_some() || self.setup.is_some() || self.pack.is_some() || self.book.is_some() { return self.navigate(game, 0, step as i32); }
         let Some(group) = self.choices.get(self.row) else { return };
         let wrap = |i: usize, len: usize| (i as isize + step).rem_euclid(len as isize) as usize;
         if self.placing {
@@ -134,9 +147,11 @@ impl Workshop {
 
     pub fn navigate(&mut self, game: &Game, dx: i32, dy: i32) {
         if self.moves.is_some() { return self.step_move(dx + dy); }
-        if let Some(s) = self.socket {
+        if let Some((s, ride)) = self.setup {
             let index = Socket::ALL.iter().position(|&v| v == s).unwrap() as i32;
-            return self.preview_arm(Socket::ALL[(index + dx + dy).rem_euclid(3) as usize]);
+            let height = RIDES.iter().position(|&v| v == ride).unwrap() as i32;
+            return self.preview_setup(Socket::ALL[(index + dx).rem_euclid(3) as usize],
+                RIDES[(height - dy).clamp(0, 2) as usize]);
         }
         if let Some(pack) = &mut self.pack {
             pack.navigate(game, dx, dy);
@@ -213,7 +228,7 @@ impl Workshop {
             self.toggle_builds(game);
             return false;
         }
-        if click && self.pack.is_none() && self.book.is_none() && self.socket.is_none() && (188..255).contains(&x) && (6..28).contains(&y) {
+        if click && self.pack.is_none() && self.book.is_none() && self.setup.is_none() && (188..255).contains(&x) && (6..28).contains(&y) {
             self.toggle_moves(game);
             return false;
         }
@@ -223,13 +238,18 @@ impl Workshop {
             return false;
         }
         if self.pack.is_none() && self.book.is_none() && !self.placing && click && (9..109).contains(&x) && (6..28).contains(&y) {
-            self.toggle_arm(game);
+            self.toggle_setup(game);
             return false;
         }
-        if let Some(s) = self.socket {
-            if (188..452).contains(&x) && (57..153).contains(&y) {
-                let socket = Socket::ALL[((x-188)/88) as usize];
-                if socket != s { self.preview_arm(socket); }
+        if self.setup.is_some() {
+            // Crossing another row with the pointer must not silently fit it.
+            if (188..452).contains(&x) {
+                let col = ((x-188)/88) as usize;
+                match y {
+                    53..120 => self.preview_setup(Socket::ALL[col], game.rover.spec.ride),
+                    159..202 => self.preview_setup(game.rover.socket, RIDES[col]),
+                    _ => return false,
+                }
                 return click;
             }
             return false;
@@ -309,7 +329,7 @@ impl Workshop {
     }
 
     fn refresh(&mut self, game: &Game, exchange: Exchange) {
-        self.socket = None;
+        self.setup = None;
         self.book = None;
         self.moves = None;
         self.history.push((exchange, self.row));
@@ -322,7 +342,7 @@ impl Workshop {
     }
 
     pub fn store(&mut self, game: &mut Game) {
-        if self.moves.is_some() || self.pack.is_some() || self.socket.is_some() { return; }
+        if self.moves.is_some() || self.pack.is_some() || self.setup.is_some() { return; }
         self.revision += 1;
         if let Some((exchange, count)) = game.store_nearby() {
             self.refresh(game, exchange);
@@ -334,12 +354,12 @@ impl Workshop {
 
     pub fn apply(&mut self, game: &mut Game) {
         if self.moves.is_some() { return self.apply_move(game); }
-        if let Some(socket) = self.socket {
-            if socket == game.rover.socket {
+        if let Some((socket, ride)) = self.setup {
+            if socket == game.rover.socket && ride == game.rover.spec.ride {
                 self.cancel();
-            } else if let Ok(exchange) = game.workshop_build(&[], socket) {
+            } else if let Ok(exchange) = game.workshop_build(&[], socket, ride) {
                 self.refresh(game, exchange);
-                self.message = format!("Chompy   {}", socket_name(socket));
+                self.message = format!("Chompy {}   Ride {}", socket_name(socket), ride_name(ride));
                 self.revision += 1;
             }
             return;
@@ -371,7 +391,7 @@ impl Workshop {
 
     pub fn undo(&mut self, game: &mut Game) {
         if let Some((exchange, row)) = self.history.pop() {
-            self.socket = None;
+            self.setup = None;
             self.book = None;
             self.moves = None;
             exchange.undo(game);
@@ -398,7 +418,7 @@ impl Workshop {
         chip(&mut sheet, play, 376..453, Act::Builds, tab);
         if let Some(sel) = self.book { return self.draw_builds(play, sheet, sel); }
         if let Some(pack) = &self.pack { return self.draw_pack(play, sheet, pack); }
-        if self.socket.is_none() {
+        if self.setup.is_none() {
             let tab = if self.moves.is_some() { "Parts" } else { "Move" };
             chip(&mut sheet, play, 188..255, Act::Trade, tab);
         }
@@ -408,38 +428,62 @@ impl Workshop {
                 sheet.write("WORKSHOP", 12, 10, 2, AMBER);
             }
         } else {
-            let tab = if self.socket.is_some() { "Parts" } else { "Chompy" };
+            let tab = if self.setup.is_some() { "Parts" } else { "Setup" };
             chip(&mut sheet, play, 9..109, Act::Socket, tab);
             chip(&mut sheet, play, PACK, Act::Pack, "Pack");
         }
-        if let Some(s) = self.socket {
-            sheet.write("Chompy",188,34,2,AMBER);
+        if let Some((s, ride)) = self.setup {
+            sheet.write("Chompy",188,32,2,AMBER);
+            write(&mut sheet,"Left / right",358,37,DIM);
+            sheet.write("Ride height",188,137,2,AMBER);
+            write(&mut sheet,"Up / down",377,142,DIM);
             for (i, socket) in Socket::ALL.into_iter().enumerate() {
                 let x = 188 + i * 88;
                 let ink = if s == socket { AMBER } else { DIM };
-                sheet.fill(x..x+85,57..153,ink);
-                sheet.fill(x+1..x+84,58..152,DARK);
-                // Plan view, with the jaws pointing up and the bed below.
-                sheet.fill(x+22..x+63,86..115,DIM);
-                sheet.fill(x+24..x+61,96..113,DARK);
-                for a in [14,64] { sheet.fill(x+a..x+a+7,89..107,PAPER); }
-                for a in [26,40,54] { sheet.fill(x+a..x+a+5,88..93,DARK); }
+                sheet.fill(x..x+85,53..120,ink);
+                sheet.fill(x+1..x+84,54..119,DARK);
+                sheet.fill(x+22..x+63,70..92,DIM);
+                sheet.fill(x+24..x+61,80..90,DARK);
+                for a in [14,64] { sheet.fill(x+a..x+a+7,72..90,PAPER); }
                 let u = x+28+i*14;
-                sheet.fill(u-4..u+5,79..94,ink);
-                sheet.fill(u-8..u+9,72..81,ink);
-                sheet.fill(u-5..u+6,72..77,DARK);
+                sheet.fill(u-4..u+5,64..78,ink);
+                sheet.fill(u-8..u+9,59..67,ink);
+                sheet.fill(u-5..u+6,59..63,DARK);
                 let name = socket_name(socket);
-                write(&mut sheet,name,x+42-width(name)/2,123,ink);
-                if socket == game.rover.socket { write(&mut sheet,"Fitted",x+25,138,PAPER); }
+                write(&mut sheet,name,x+42-width(name)/2,97,ink);
+                if socket == game.rover.socket { write(&mut sheet,"Fitted",x+25,108,PAPER); }
+
+                let setting = RIDES[i];
+                let ink = if ride == setting { AMBER } else { DIM };
+                sheet.fill(x..x+85,159..202,ink);
+                sheet.fill(x+1..x+84,160..201,DARK);
+                let name = ride_name(setting);
+                write(&mut sheet,name,x+42-width(name)/2,169,ink);
+                if setting == game.rover.spec.ride { write(&mut sheet,"Fitted",x+25,185,PAPER); }
             }
             write(&mut sheet,match s {
                 Socket::Centre => "Equal reach on either side.",
                 Socket::Left => "14 cm more reach on the left.",
                 Socket::Right => "14 cm more reach on the right.",
-            },188,170,PAPER);
-            if s != Socket::Centre { write(&mut sheet,"14 cm less on the other side.",188,185,DIM); }
+            },188,124,PAPER);
+            let spec = &self.view(game).spec;
+            let tyres = spec.wheels.iter().filter(|w| w.tyre.is_some()).count();
+            if tyres == spec.wheels.len() {
+                let cargo: f32 = game.items.iter().enumerate().filter(|(i, _)| game.on_rover(*i))
+                    .fold(0.0, |kg, (_, item)| kg + item.mass);
+                let sag = cargo * tango_core::rover::GRAVITY / (tyres as f32 * spec.spring);
+                let gap = (spec.ride_height() - spec.body_half.y - sag).max(0.) * 100.;
+                write(&mut sheet, &format!("Est. belly clearance   {gap:.0} cm"), 188, 209, PAPER);
+                write(&mut sheet, &format!("Cargo   {cargo:.1} kg"), 12, 209, DIM);
+            } else {
+                write(&mut sheet, "Missing wheels can leave the frame tilted.", 188, 209, DIM);
+            }
             sheet.fill(12..450,222..223,DIM);
-            write(&mut sheet,"Park alongside a load with Chompy on the near side.",12,234,PAPER);
+            write(&mut sheet,match ride {
+                Ride::Low => "Less lean in bends. A heavy load can scrape the belly.",
+                Ride::Stock => "For everyday loads. Try raising the frame for deep ruts.",
+                Ride::High => "More room under the belly. Take bends gently with a load.",
+            },12,234,PAPER);
             foot(&mut sheet, &[(steps(play), "choose"), (keyed(play, &[Act::Fit]), "fit"), (leaving(play), "back"), turning(play)]);
             return sheet;
         }

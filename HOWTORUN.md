@@ -213,11 +213,16 @@ fitted wheels to preview just that swap. Backspace or X undoes the whole
 change. Try swapping the yellow rear pair with the middle pair on a long
 rover, or lifting both side jets to the high mounts to make room for floats.
 
-Choose **Chompy** in the workshop (C or left trigger). Preview a socket
-with the arrows or D-pad and press Enter (A), or click its picture.
-The outside sockets shift the arm 14 cm. Park with that side next to
-the load to reach farther across a ditch. The far side gets harder to
-reach. Saved builds remember the socket, and workshop undo moves him back.
+Choose **Setup** in the workshop (C or left trigger). Left and right
+preview Chompy's socket. The outside sockets shift the arm 14 cm. Park
+with that side next to the load to reach farther across a ditch.
+
+Up and down adjust **ride height**. Low drops the frame 3 cm to keep a
+load steady in bends. High lifts it 7 cm for ruts and rough ground.
+Ease off before turning with a full bed up high. Try packing a spare
+motor and check the clearance again. The estimate assumes level ground
+and an even load. Press Enter (A) to fit both choices together, or click
+a setting to fit it alone. Saved builds and undo remember both.
 
 Try **Bush twins** with the four bush wheels. Choose **Both** to put all four on
 the back of the short rover and keep the narrow front wheels. Or try **Road
