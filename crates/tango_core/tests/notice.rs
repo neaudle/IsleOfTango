@@ -141,3 +141,43 @@ fn crept_up_against_they_give_ground_a_step_at_a_time() {
     assert!(tale.slid < 0.05, "{tale:?}");
     assert!(game.people[0].at().distance(game.rover.pos.xz()) > 0.35, "it went through him");
 }
+
+#[test]
+fn at_walking_speed_they_make_room_and_go_on_with_their_day() {
+    // At work, coming the other way, and crossing our path.
+    for goal in [Vec2::ZERO, AHEAD * 7.0, Vec2::X * 7.0] {
+        for speed in [0.65, 1.5, 2.25] {
+            let mut game = meet("Maro", AHEAD * 4.0, speed);
+            game.people[0].drawn.as_mut().unwrap().at += goal;
+            if goal.x > 0.0 {
+                game.people[0].pos.x -= 3.0;
+                game.people[0].heading = heading_to(goal);
+            }
+            let mut nearest = f32::MAX;
+            for _ in 0..60 * 12 {
+                // Feather the pedal to hold a steady speed.
+                let throttle = ((speed - game.rover.vel.z) * 0.6 + 0.04).clamp(0.0, 0.5);
+                game.tick(&Controls { throttle, ..IDLE }, 1.0 / 60.0);
+                let p = &game.people[0];
+                let gap = p.at().distance(game.rover.pos.xz());
+                nearest = nearest.min(gap);
+                assert!(!balance::loose(p), "towards {goal} at {speed}: {:?}", p.doing);
+                if goal.y < 0.0 && gap < 0.9 {
+                    assert!(p.speed > 0.5, "stopped head-on at {speed}");
+                }
+            }
+            assert!(nearest > 0.63 && game.rover.pos.z > HERE.y + 2.0, "towards {goal} at {speed}: {nearest}");
+            let p = &game.people[0];
+            assert!(p.at().distance(HERE + goal) < 0.2 && p.doing == Doing::At(Act::Stand), "{goal} at {speed}: {p:?}");
+        }
+    }
+}
+
+#[test]
+fn passing_close_but_clear_does_not_interrupt_work() {
+    let mut game = meet("Maro", AHEAD * 3.0, 1.5);
+    game.rover.pos.x += 0.84;
+    let tale = watch(&mut game, Controls { throttle: 0.04, ..IDLE }, 4.0);
+    assert!(game.rover.pos.z > HERE.y && tale.looked.is_some());
+    assert!(!tale.stepped && tale.moved < 0.02, "{tale:?}");
+}

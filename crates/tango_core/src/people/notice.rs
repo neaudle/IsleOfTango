@@ -11,8 +11,8 @@
 //! as far as their ankles.
 //!
 //! What they have noticed they can get out of the way of, and they do it on
-//! their feet: their weight goes over to one side and a foot goes down under
-//! it, by the same rules that catch them when they are shoved (`balance`).
+//! their feet. They walk round slow traffic and scramble out of the way
+//! of a fast approach (`balance`).
 
 use super::*;
 use crate::hearing;
@@ -123,8 +123,81 @@ pub(super) fn reach(rover: &Rover) -> f32 {
     4.0 + 1.5 * rover.vel.length()
 }
 
-/// Slower than this it is something to walk round, and not out of the way of, m/s.
-const STANDING: f32 = 0.8;
+/// Below this speed walk round the current footprint, m/s.
+const STANDING: f32 = 0.25;
+/// Above a brisk walk, getting clear takes precedence over keeping one's stride.
+const BRISK: f32 = 2.6;
+
+/// A slow vehicle. Project the footprint along its actual motion, including
+/// reversing and sliding sideways. Only the wheels' path needs to be clear.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Pass {
+    at: Vec2,
+    along: Vec2,
+    speed: f32,
+    width: f32,
+    length: f32,
+}
+
+impl Pass {
+    pub(super) fn new(r: &Rover) -> Option<Self> {
+        let speed = r.vel.xz().length();
+        if !(STANDING..BRISK).contains(&speed) {
+            return None;
+        }
+        let along = r.vel.xz() / speed;
+        let (at, fwd, side, half) = balance::footprint(r);
+        let extent = |v: Vec2| v.dot(side).abs() * half.x + v.dot(fwd).abs() * half.y;
+        Some(Self { at, along, speed, width: extent(along.perp()), length: extent(along) })
+    }
+
+    /// Where to put the next step. Somebody crossing the lane can let the
+    /// rover pass. Somebody already in it takes the nearer open shoulder.
+    pub(super) fn avoid(self, p: &Resident, world: &World, walk: Vec2) -> Option<Vec2> {
+        let rel = p.at() - self.at;
+        let side = self.along.perp();
+        let across = rel.dot(side);
+        let room = self.width + p.radius() + 0.17 + if p.wary() { WARY } else { 0.0 };
+        let closing = self.along * self.speed - walk;
+        let t = (rel.dot(closing) / closing.length_squared().max(0.001)).clamp(0.0, 1.65);
+        let miss = rel - closing * t;
+        if miss.dot(side).abs() >= room || miss.dot(self.along).abs() >= self.length + p.radius() + 0.15 {
+            return None;
+        }
+        // Crossers ease up at the edge. Those going along the road keep
+        // moving parallel to the wheels until they can turn back in.
+        let along = walk.dot(self.along);
+        if across.abs() >= room && along.abs() < walk.dot(side).abs() {
+            let left = (across.abs() - room - 0.22).max(0.0);
+            return Some(p.at() - side * across.signum() * left);
+        }
+        let near = if across.abs() < 0.04 { 1.0 } else { across.signum() };
+        for sign in [near, -near] {
+            let out = side * (sign * (room + 0.09) - across);
+            // Turn more sharply when time is short. Ease back into a
+            // parallel stride as soon as both feet have room.
+            let clear = ((across.abs() - room + 0.22) / 0.22).clamp(0.0, 1.0);
+            let forward = self.along * along * (t * 0.48).max(0.6 * clear);
+            for dest in [p.at() + out + forward, p.at() + out] {
+                if p.can_stand(world, dest) && way::clear(world, p.at(), dest, p.radius()) {
+                    return Some(dest);
+                }
+            }
+        }
+        None
+    }
+}
+
+/// Keep their place at work while taking a couple of ordinary steps.
+pub(super) fn make_room(p: &mut Resident, world: &World, dt: f32) -> bool {
+    for it in p.passing.into_iter().flatten() {
+        if let Some(to) = it.avoid(p, world, Vec2::ZERO) {
+            p.step_toward(world, to, dt);
+            return true;
+        }
+    }
+    false
+}
 
 /// The rover and the trailer, if they are standing: the middle of each and how
 /// far out it reaches. Hitched up they are one thing, with no way between.
@@ -133,7 +206,7 @@ pub(super) fn parked(a: &Around) -> [Option<(Vec2, f32)>; 2] {
         let (middle, _, _, half) = balance::footprint(r);
         (middle, half.length())
     };
-    let still = |r: &Rover| r.vel.length() < STANDING;
+    let still = |r: &Rover| r.vel.xz().length() < STANDING;
     let rover = still(a.rover).then(|| size(a.rover));
     let Some(t) = a.trailer.as_deref() else { return [rover, None] };
     let trailer = still(&t.body).then(|| size(&t.body));
@@ -153,7 +226,7 @@ pub(super) fn mind(p: &mut Resident, world: &World, rover: &mut Rover, ready: bo
     // As it looks to them: one keeping pace behind is not coming at them.
     let v = rover.vel.xz() - dir(p.heading) * p.speed;
     // Nor does anybody give ground who is after it.
-    if on_foot && ready && rover.vel.length() > STANDING && v.length() > 0.8 {
+    if on_foot && ready && rover.vel.xz().length() >= BRISK && v.length() > 0.8 {
         let t = rel.dot(v) / v.length_squared();
         let miss = rel - v * t;
         let short = ROOM + (rover.spec.body_half.x - 0.2).max(0.0) + if p.wary() { WARY } else { 0.0 } + p.radius() - miss.length();

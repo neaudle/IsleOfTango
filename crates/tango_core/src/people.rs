@@ -240,6 +240,8 @@ pub struct Resident {
     /// reaches, m. Looked up afresh every step.
     #[serde(skip)]
     parked: [Option<(Vec2, f32)>; 2],
+    #[serde(skip)]
+    passing: [Option<notice::Pass>; 2],
     /// Their part in a game of football, while they are in one.
     pub game: Option<kickabout::Go>,
     /// How hard it is raining where they are.
@@ -337,6 +339,7 @@ impl Resident {
             behind: None,
             gives: Vec2::ZERO,
             parked: [None; 2],
+            passing: [None; 2],
             game: None,
             rain: 0.0,
             rod: None,
@@ -525,6 +528,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     let mut came_in = Vec::new();
     let mut seats = lift::taken(people);
     let parked = notice::parked(&a);
+    let passing = [notice::Pass::new(a.rover), a.trailer.as_ref().and_then(|t| notice::Pass::new(&t.body))];
     let flying = a.items.iter().any(|it| !it.carried && !it.asleep);
     for i in 0..people.len() {
         let dt = people[i].turn.lives;
@@ -546,6 +550,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         let at_it = p.ride.is_some() || matches!(p.doing, Doing::Fetching | Doing::Lifting(_)) && p.after().is_some_and(|item| {
             let on = a.items[item].pos.xz();
             parked.iter().flatten().any(|(middle, far)| on.distance(*middle) < *far)
+                || carry::riding(item, &a)
         });
         let at_it = at_it || help::hands_on(p) || matches!(p.doing, Doing::ToRover | Doing::ToPush);
         p.parked = if near < 24.0 && level && !at_it { parked } else { [None; 2] };
@@ -595,6 +600,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             continue;
         }
         notice::listen(p, &a, dt);
+        p.passing = if near < 24.0 && level && !at_it && notice::ready(p) { passing } else { [None; 2] };
         p.skip_covered(a.world);
         // A look, and then back to their own affairs, unless it has something for them.
         // Fire is another matter, for as long as there is any.
@@ -671,6 +677,8 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                     p.job = Some(job);
                     p.path.clear();
                     p.doing = Doing::Fetching;
+                    0.0
+                } else if matches!(p.doing, Doing::At(_)) && notice::make_room(p, a.world, dt) {
                     0.0
                 } else if p.doing == Doing::Walking {
                     go(p, a.world, p.wanted(), other, &mut planned, dt);

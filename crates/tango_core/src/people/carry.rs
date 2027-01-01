@@ -32,7 +32,7 @@ pub struct Chore {
 const SIGHT: f32 = 20.0;
 
 /// On the rover, or in its claw.
-fn riding(item: usize, a: &Around) -> bool {
+pub(super) fn riding(item: usize, a: &Around) -> bool {
     let it = &a.items[item];
     a.arm.held.is_some_and(|h| h.item == item)
         || it.pos.distance(a.rover.pos) < 0.9

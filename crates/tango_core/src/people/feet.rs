@@ -53,9 +53,25 @@ impl Resident {
             self.speed = (self.speed - 6.0 * dt).max(0.0);
             return true;
         }
-        // The next step is round whatever is parked in the way, not into it.
+        let walk = gap.normalize_or_zero() * self.pace();
+        for it in self.passing.into_iter().flatten() {
+            if let Some(next) = it.avoid(self, world, walk) {
+                self.step_toward(world, next, dt);
+                return false;
+            }
+        }
         let to = self.skirt(world, to);
+        self.step_toward(world, to, dt);
+        false
+    }
+
+    pub(super) fn step_toward(&mut self, world: &World, to: Vec2, dt: f32) {
         let gap = to - self.at();
+        let d = gap.length();
+        if d < 0.03 {
+            self.speed = (self.speed - 6.0 * dt).max(0.0);
+            return;
+        }
         // And past whoever is coming the other way.
         let aside = self.gives.clamp_length_max(0.6 * self.pace()) * (d / 0.8).min(1.0);
         let gap = (gap.normalize_or_zero() * self.pace() + aside).normalize_or(gap) * gap.length();
@@ -78,7 +94,6 @@ impl Resident {
         } else {
             self.stuck = (self.stuck - dt).max(0.0);
         }
-        false
     }
 
     /// Where to head for to get to `to`: past the side of anything parked
