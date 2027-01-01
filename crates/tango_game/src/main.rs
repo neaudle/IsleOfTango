@@ -159,7 +159,8 @@ fn main() {
     }
     println!("Isle of Tango seed {seed},minute {:.0}", play.game.clock / 60.0);
 
-    let mut plugins = DefaultPlugins.set(WindowPlugin {
+    let mut app = App::new();
+    let mut windows = WindowPlugin {
         primary_window: (!windowless).then(|| Window {
             title: "Isle of Tango".into(),
             resolution: size.into(),
@@ -167,7 +168,11 @@ fn main() {
         }),
         exit_condition: if windowless { bevy::window::ExitCondition::DontExit } else { bevy::window::ExitCondition::OnAllClosed },
         ..default()
-    });
+    };
+    if playing && slot.is_some() {
+        save::protect_window(&mut app, &mut windows);
+    }
+    let mut plugins = DefaultPlugins.set(windows);
     if windowless {
         // No display server: a paced loop ticks the app and cameras draw to an image.
         plugins = plugins
@@ -175,7 +180,6 @@ fn main() {
             .set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
             .disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
     }
-    let mut app = App::new();
     app.insert_resource(ClearColor(Color::srgb(0.7, 0.8, 0.9)))
         .add_plugins(plugins)
         .configure_sets(Update, (Stage::Input, Stage::Simulate, Stage::Show, Stage::Camera, Stage::Surroundings, Stage::Report).chain())

@@ -134,7 +134,10 @@ everything.
 remainder and ongoing actions. The [session](../crates/tango_game/src/save.rs)
 captures a frame on pause and every minute of active simulation. Disk writes
 run in the background. Normal exit waits for any pending write before saving
-the final frame. Check recovery without an exit with
+the final frame. A playable window with a save path handles the close
+request before Bevy tears down the window. The menu can then offer recovery
+if the write fails. Run `cargo test -p tango_game window_close` to exercise
+that path with storage missing. Check recovery without an exit with
 `cargo test -p tango_game recover_a_drive_without_closing`.
 Use `cargo test --test all save::` to check that a resumed drive stays in step
 and `cargo test -p tango_game close_and_resume_a_drive` for controls through exit.

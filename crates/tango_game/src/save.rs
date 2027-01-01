@@ -314,7 +314,29 @@ fn store(path: &Path, data: &[u8]) -> Result<(), String> {
     })
 }
 
-type WriteTask = std::thread::JoinHandle<Result<(), String>>;
+struct WriteTask {
+    worker: std::thread::JoinHandle<Result<(), String>>,
+    leaving: bool,
+}
+
+// Keep the actual window alive for recovery. AppExit is already too late
+// to cancel a close. Captures and passing visits keep Bevy's normal policy.
+pub fn protect_window(app: &mut App, windows: &mut WindowPlugin) {
+    windows.close_when_requested = false;
+    app.add_systems(PreUpdate, request_quit);
+}
+
+fn request_quit(
+    mut requests: MessageReader<bevy::window::WindowCloseRequested>,
+    primary: Query<(), With<bevy::window::PrimaryWindow>>,
+    mut play: ResMut<Play>,
+) {
+    if requests.read().any(|event| primary.contains(event.window)) && play.menu.leave.is_none() {
+        play.chart.put_away();
+        play.paused = true;
+        play.menu.leave = Some(Next::Quit);
+    }
+}
 
 // Use app time for retries so a paused island can recover too.
 fn report(result: Result<(), String>, path: &str, elapsed: f64) -> Option<f64> {
@@ -324,8 +346,8 @@ fn report(result: Result<(), String>, path: &str, elapsed: f64) -> Option<f64> {
     })
 }
 
-// Give the menu a few frames to show the request. Only publish the next
-// island and signal exit once the final checkpoint has succeeded.
+// Passing visits have no writer to wait for. Give the menu a few
+// frames to show the request.
 fn leaving(play: Res<Play>, mut frames: Local<u32>) -> Option<Next> {
     let next = play.menu.leave.as_ref()?;
     *frames = (*frames + 1) % 4;
@@ -355,39 +377,51 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64, managed: bo
     let mut pending: Option<WriteTask> = None;
     let mut pause_requested = false;
     let mut retry = None;
-    let checkpoint = move |In(next): In<Option<Next>>, time: Res<Time>, mut exit: MessageReader<AppExit>, mut play: ResMut<Play>, rig: Res<Rig>| {
-        let closing = exit.read().any(|event| matches!(event, AppExit::Success)) || next.is_some();
+    let checkpoint = move |time: Res<Time>, mut exit: MessageReader<AppExit>, mut play: ResMut<Play>, rig: Res<Rig>| {
+        let forced = exit.read().any(|event| matches!(event, AppExit::Success));
         let now = play.game.clock;
         pause_requested |= play.paused && now > last;
-        // One writer per session. Never let an earlier checkpoint replace
-        // the last frame, even if the player closes while the disk is busy.
-        if pending.as_ref().is_some_and(|task| closing || task.is_finished()) {
-            let result = pending.take().unwrap().join().unwrap_or_else(|_| Err("save thread stopped".into()));
+
+        // A requested exit can wait for the writer without blocking the
+        // window. Only an irrevocable AppExit needs to drain it synchronously.
+        if let Some(task) = &pending {
+            if !forced && !task.worker.is_finished() {
+                return None;
+            }
+            let task = pending.take().unwrap();
+            let result = task.worker.join().unwrap_or_else(|_| Err("save thread stopped".into()));
             retry = report(result, &path, time.elapsed_secs_f64());
+            if task.leaving && !forced {
+                if retry.is_none() {
+                    return play.menu.leave.clone();
+                }
+                play.menu.failed_to_leave();
+                return None;
+            }
         }
+        let leaving = play.menu.leave.is_some();
         if play.menu.untouched() {
             // Nobody has begun to play, or it is being thrown away.
             (last, pause_requested, retry) = (now, false, None);
-        } else if closing {
-            let result = Save::capture(&play, &rig).write(&path, managed);
-            if result.is_ok() {
-                println!("Saved island to {path}");
-            }
-            retry = report(result, &path, time.elapsed_secs_f64());
-        } else if pending.is_none() {
+            return play.menu.leave.clone();
+        } else if forced {
+            retry = report(Save::capture(&play, &rig).write(&path, managed), &path, time.elapsed_secs_f64());
+        } else {
             let due = match retry {
                 Some(deadline) => time.elapsed_secs_f64() >= deadline,
                 None => pause_requested || !play.hurry.on() && now - last >= seconds * tango_core::game::TIME_RATE,
             };
-            if due {
+            if leaving || due {
                 last = now;
                 pause_requested = false;
-                // Freeze one coherent frame before releasing the simulation.
                 let save = Save::capture(&play, &rig);
                 let target = path.clone();
                 match std::thread::Builder::new().spawn(move || save.write(&target, managed)) {
-                    Ok(task) => pending = Some(task),
-                    Err(e) => retry = report(Err(e.to_string()), &path, time.elapsed_secs_f64()),
+                    Ok(worker) => pending = Some(WriteTask { worker, leaving }),
+                    Err(e) => {
+                        retry = report(Err(e.to_string()), &path, time.elapsed_secs_f64());
+                        play.menu.failed_to_leave();
+                    }
                 }
             }
         }
@@ -397,14 +431,9 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64, managed: bo
         if play.menu.save_failed != retry.is_some() {
             play.menu.save_failed = retry.is_some();
         }
-        if retry.is_some() && let Some(next) = next {
-            // Keep the drive paused and the menu usable during retries.
-            play.menu.failed_to_leave(next);
-            return None;
-        }
-        next
+        None
     };
-    app.add_systems(Last, leaving.pipe(checkpoint).pipe(finish));
+    app.add_systems(Last, checkpoint.pipe(finish));
 }
 
 #[cfg(test)]

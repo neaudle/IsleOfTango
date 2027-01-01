@@ -142,9 +142,12 @@ impl Menu {
         self.title || self.leave == Some(Next::Discard) || self.quit_unsaved
     }
 
-    pub fn failed_to_leave(&mut self, next: Next) {
-        self.leave = None;
-        self.go(Page::Unsaved(next));
+    pub fn failed_to_leave(&mut self) {
+        self.save_failed = true;
+        if let Some(next) = self.leave.take() {
+            self.pressed = false;
+            self.go(Page::Unsaved(next));
+        }
     }
 
     pub fn saved(&mut self) {

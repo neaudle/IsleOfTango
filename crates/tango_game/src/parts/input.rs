@@ -149,6 +149,14 @@ pub fn hands(
         }
         return;
     }
+    // A map shortcut must not cover the recovery menu during a save.
+    if play.menu.leave.is_some() {
+        habit.was_paused = true;
+        habit.map = None;
+        habit.tow = 0.0;
+        crate::hurry::ask(play, false, dt.max(1.0));
+        return;
+    }
     play.menu.family = pad.family();
     let binds = play.menu.binds;
     let held = |play: &Play| {
@@ -382,6 +390,56 @@ mod tests {
         assert!(play(&app).game.rover.speed() < -1.0);
     }
 
+    fn protected_window(app: &mut App) -> Entity {
+        let mut windows = WindowPlugin::default();
+        crate::save::protect_window(app, &mut windows);
+        app.add_plugins(windows);
+        app.world_mut().query_filtered::<Entity, With<PrimaryWindow>>().single(app.world()).unwrap()
+    }
+
+    fn close_window(app: &mut App, window: Entity) {
+        app.world_mut().write_message(bevy::window::WindowCloseRequested { window });
+        frames(app, 1);
+        assert!(play(app).paused && app.should_exit().is_none());
+        await_departure(app);
+    }
+
+    fn await_departure(app: &mut App) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while play(app).menu.leave.is_some() && app.should_exit().is_none() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            frames(app, 1);
+        }
+    }
+
+    #[test]
+    fn window_close_keeps_the_drive_until_storage_returns() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/close-{}", std::process::id()));
+        let path = folder.join("drive.save");
+        let mut app = desk();
+        let window = protected_window(&mut app);
+        crate::save::install(&mut app, path.to_str().unwrap().to_owned(), true);
+        hold(&mut app, "W", 1.0);
+        let here = play(&app).game.rover.pos;
+        let clock = play(&app).game.clock;
+        assert!(play(&app).game.rover.speed() > 3.0);
+        hold(&mut app, "M", 0.1);
+        assert!(play(&app).chart.open);
+        close_window(&mut app, window);
+        assert!(play(&app).paused && play(&app).menu.save_failed && !play(&app).chart.open);
+        close_window(&mut app, window);
+        assert!(app.should_exit().is_none() && app.world().get::<Window>(window).is_some());
+        assert_eq!(play(&app).game.clock, clock);
+        std::fs::create_dir(&folder).unwrap();
+        hold(&mut app, "ENTER", 0.05);
+        await_departure(&mut app);
+        assert_eq!(app.should_exit(), Some(AppExit::Success));
+        let (saved, _) = crate::save::open(&path).unwrap().unwrap();
+        assert_eq!((saved.clock, saved.rover.pos), (clock, here));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
     #[test]
     fn quit_waits_for_the_drive_to_be_saved() {
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/quit-{}", std::process::id()));
@@ -393,12 +451,14 @@ mod tests {
         let here = play(&app).game.rover.pos;
         hold(&mut app, "UP", 0.05);
         hold(&mut app, "ENTER", 0.05);
+        await_departure(&mut app);
         assert!(app.should_exit().is_none());
         assert!(play(&app).paused && play(&app).menu.save_failed && play(&app).menu.leave.is_none());
 
         // The same selection works again immediately, before the timed retry.
         std::fs::create_dir(&folder).unwrap();
         hold(&mut app, "ENTER", 0.05);
+        await_departure(&mut app);
         assert_eq!(app.should_exit(), Some(AppExit::Success));
         assert_eq!(crate::save::open(&path).unwrap().unwrap().0.rover.pos, here);
         std::fs::remove_dir_all(folder).unwrap();
@@ -413,10 +473,13 @@ mod tests {
         hold(&mut app, "ESC", 0.1);
         hold(&mut app, "UP", 0.05);
         hold(&mut app, "ENTER", 0.05);
+        await_departure(&mut app);
         hold(&mut app, "ENTER", 0.05);
+        await_departure(&mut app);
         assert!(app.should_exit().is_none());
         hold(&mut app, "DOWN", 0.05);
         hold(&mut app, "ENTER", 0.05);
+        await_departure(&mut app);
         assert_eq!(app.should_exit(), Some(AppExit::Success));
     }
 
@@ -448,6 +511,7 @@ mod tests {
         // driver in control instead of switching islands unexpectedly.
         hold(&mut app, "DOWN", 0.05);
         hold(&mut app, "ENTER", 0.05);
+        await_departure(&mut app);
         assert!(app.should_exit().is_none() && play(&app).menu.leave.is_none());
         std::fs::create_dir(&folder).unwrap();
         app.world_mut().resource_mut::<Time>().advance_by(Duration::from_secs(5));
@@ -722,12 +786,13 @@ mod tests {
     fn close_and_resume_a_drive() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/drive-{}.save", std::process::id()));
         let mut app = desk();
+        let window = protected_window(&mut app);
         crate::save::install(&mut app, path.to_str().unwrap().to_owned(), false);
         hold(&mut app, "C", 0.1);
         hold(&mut app, "F", 0.1);
         hold(&mut app, "W", 1.0);
-        app.world_mut().write_message(AppExit::Success);
-        frames(&mut app, 1);
+        close_window(&mut app, window);
+        assert_eq!(app.should_exit(), Some(AppExit::Success));
 
         let (game, session) = crate::save::open(&path).unwrap().unwrap();
         std::fs::remove_file(path).unwrap();
