@@ -200,3 +200,18 @@ Import [float.glb](../crates/tango_game/assets/models/float.glb) in metres. Keep
 Import [pulsejet.glb](../crates/tango_game/assets/models/pulsejet.glb) and [pulsejet-exhaust.glb](../crates/tango_game/assets/models/pulsejet-exhaust.glb) together at the origin. The intake faces +Y. The two shells meet at Y 0.138 with a 53 mm radius. The raised mounts land at Y 0.268 and 0.174. Keep the nozzle centred at Y −0.4 so the flame comes out of the mouth.
 
 Export each file separately with unparented meshes and Principled BSDF base colours. Only the exhaust glows with heat. In the [playtester](PLAYTEST.md#typed-commands), try `fit float-a left`, `fit float-b right`, `fit jet-a tail`, then `watch rover 2 55`. Use `cam chase` and `keys W SHIFT 2` to fire it.
+
+## Edit the runabout body
+
+Import [runabout.glb](../crates/tango_game/assets/models/runabout.glb) in metres. Blender +Y faces forward. The frame is 400 mm wide and 720 mm long. Keep these points aligned when reshaping it. Coordinates below are Blender millimetres.
+
+| Fitting | X | Y | Z |
+| --- | ---: | ---: | ---: |
+| Chompy socket centres | −140, 0, 140 | 300 | 110 |
+| Driver camera | 162 | 423 | 65 |
+| Headlamp discs, radius 33 | ±122 | 379 | 8 |
+| Bottom of bumper loop | ±166 | 354 | −125 |
+
+Place [tail-lamps.glb](../crates/tango_game/assets/models/tail-lamps.glb) at Y −360 mm to check the fit. Its origin travels with the last frame. The brake and reverse lights sit at local X ±148 mm, Y −9 mm and Z 18 and −8 mm respectively. Reset the offset before exporting it separately.
+
+Export unparented meshes with normals and Principled BSDF base colours. Tango supplies the illuminated surfaces, wheel arches, removable steps and suspension. Preview both files with `TANGO_MODELS` above. Try `watch rover 1.3 25` and `outfit LadderFrame` in the [playtester](PLAYTEST.md#typed-commands).

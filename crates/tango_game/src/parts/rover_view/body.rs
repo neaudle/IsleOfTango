@@ -5,9 +5,8 @@
 //! The rover under Chompy: a ladder frame in work-van teal with a nose on it, a cream bed
 //! laid over it, and fat wheels that stand clear of it on arms of their own.
 //!
-//! Every size comes from the `RoverSpec`, or is measured off something that
-//! does, so the machine on the screen is the one the physics has. A thing on
-//! the bed stands on these boards and leans on these rails.
+//! The base frame has a fixed size. Wheel wells follow the tyres and the
+//! rear lights move out to the last frame extension.
 
 use super::casting::Casting;
 use super::{Behind, ItemKind, Slot, coat, fittings};
@@ -16,20 +15,17 @@ use crate::scene::srgb;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI};
-use tango_core::cargo::{LOOP, RACK_FRONT};
+use crate::models::model;
+use std::sync::LazyLock;
 use tango_core::rover::{Rover, RoverSpec};
 use tango_core::trailer::{IN, OUT};
 
 pub(super) const TEAL: u32 = 0x1f7f7c;
-pub(super) const DEEP: u32 = 0x145a5c;
 pub(super) const CREAM: u32 = 0xf1e3c0;
-pub(super) const WORN: u32 = 0xc9b990;
 pub(super) const IRON: u32 = 0x343c40;
 pub(super) const DARK: u32 = 0x1b2023;
-pub(super) const RUBBER: u32 = 0x25272a;
 pub(super) const STEEL: u32 = 0x9aa5a3;
 pub(super) const OAK: u32 = 0xa9794a;
-pub(super) const RUST: u32 = 0x8b4b2b;
 pub(super) const AMBER: u32 = 0xf39a1f;
 pub(super) const BRASS: u32 = 0xc99a4b;
 
@@ -62,11 +58,6 @@ pub(super) enum Lamp {
 #[derive(Component)]
 pub(super) struct Throw;
 
-/// A shape drawn from the side, nose to the right, and this wide.
-fn slab(c: &mut Casting, rgb: u32, x: f32, wide: f32, side: &[[f32; 2]]) {
-    c.prism(rgb, [x, 0.0, 0.0], Quat::from_rotation_y(FRAC_PI_2), wide, side);
-}
-
 /// The frame it starts with, from the face to the end of the bed, and any linked on behind.
 fn chassis(spec: &RoverSpec) -> Casting {
     let mut c = bare(spec);
@@ -84,42 +75,12 @@ fn chassis(spec: &RoverSpec) -> Casting {
 }
 
 pub(super) fn bare(spec: &RoverSpec) -> Casting {
-    let mut c = Casting::default();
-    let (w, h, l) = (spec.body_half * 1000.0).with_z(spec.tail_of(0) * 1000.0).into();
-    let (front, back) = ((RACK_FRONT - spec.tail_of(0)) * 1000.0, l);
-    let tuck = l * 0.7;
+    static FRAME: LazyLock<Casting> = LazyLock::new(|| Casting::read(model!("runabout.glb")));
+    static LIGHTS: LazyLock<Casting> = LazyLock::new(|| Casting::read(model!("tail-lamps.glb")));
+    let mut c = FRAME.clone();
+    c.set(LIGHTS.clone(), Quat::IDENTITY, Vec3::Z * spec.tail() * 1000.0);
+    let (w, h) = (spec.body_half.x * 1000.0, spec.body_half.y * 1000.0);
 
-    // An iron tray, and over it two deep rails with bearers across them. The bed hides all of
-    // that, and the motor in among it.
-    slab(&mut c, IRON, 0.0, w * 1.5, &[[-tuck, -h], [tuck, -h], [l * 0.93, -h * 0.35], [-l * 0.93, -h * 0.35]]);
-    for s in [-1.0, 1.0] {
-        slab(&mut c, TEAL, s * (w - 21.0), 32.0, &[[-tuck - 22.0, -h * 0.62], [tuck + 22.0, -h * 0.62], [l - 4.0, -h * 0.05], [l, h * 0.68], [-l, h * 0.68], [-l + 4.0, -h * 0.05]]);
-        c.case(WORN, [s * w, h * 0.49, 0.0], [3.0, h * 0.06, l * 2.0 + 2.0], 0.5);
-        c.case(DARK, [s * (w - 38.0), h * 0.2, (front + back) * 0.5], [4.0, 34.0, back - front - 60.0], 1.0);
-    }
-    for k in 0..4 {
-        c.case(IRON, [0.0, h * 0.68, front + 30.0 + (back - front - 60.0) * k as f32 / 3.0], [w * 2.0 - 24.0, h * 0.46, 26.0], 3.0);
-    }
-    c.case(TEAL, [0.0, h * 0.3, l - 11.0], [w * 2.0 - 60.0, h * 0.76, 20.0], 2.0);
-
-    // The nose, where Chompy stands, is boxed in under a plate.
-    c.case(TEAL, [0.0, h * 0.2, (front - l) * 0.5], [w * 2.0 - 60.0, h * 0.9, l + front - 6.0], 3.0);
-    c.case(CREAM, [0.0, h * 0.72, (front - l) * 0.5], [w * 2.0, h * 0.42, l + front], 1.0);
-    c.case(DEEP, [0.0, h - 4.5, (front - l) * 0.5], [w * 2.0 - 16.0, 9.0, l + front - 10.0], 3.0);
-    for x in [-1.0, 1.0] {
-        for z in [-l + 24.0, front - 16.0] {
-            c.boss(BRASS, [x * (w - 24.0), h, z], Vec3::Y, 6.0, 3.0);
-        }
-    }
-    // Recessed bolt rings on the two unused arm sockets.
-    for socket in tango_core::arm::Socket::ALL {
-        let x = socket.x() * 1000.;
-        c.boss(STEEL, [x, h, -l + 60.], Vec3::Y, 41., 2.);
-        c.boss(DARK, [x, h + 1., -l + 60.], Vec3::Y, 33., 2.);
-        for side in [-1., 1.] {
-            c.boss(BRASS, [x + side * 36., h + 2., -l + 60.], Vec3::Y, 4., 2.);
-        }
-    }
     // Dark wells behind the wheels, with a lip, so that they have somewhere to go.
     for (ws, hub) in spec.wheels.iter().zip([0, 1, 2, 3]) {
         let s = ws.attach.x.signum();
@@ -138,60 +99,6 @@ pub(super) fn bare(spec: &RoverSpec) -> Casting {
         c.boss(STEEL, [s * (w - 4.0), pivot(spec, hub).y * 1000.0, z + back * 118.0], Vec3::X, 17.0, 34.0);
     }
 
-    // Between the wheels: a step to stand on, a hatch with its catch, and vents.
-    for s in [-1.0, 1.0] {
-        c.case(OAK, [s * (w + 13.0), -h * 0.66, 0.0], [44.0, 10.0, 150.0], 2.0);
-        for z in [-60.0, 60.0] {
-            c.case(IRON, [s * (w + 2.0), -h * 0.74, z], [40.0, 10.0, 12.0], 2.0);
-        }
-        c.case(CREAM, [s * (w - 4.0), 6.0, 0.0], [6.0, 62.0, 84.0], 2.0);
-        c.case(DEEP, [s * (w - 3.0), 6.0, 0.0], [6.0, 50.0, 72.0], 2.0);
-        c.case(BRASS, [s * (w + 1.0), 6.0, 26.0], [4.0, 14.0, 6.0], 1.5);
-        for k in 0..3 {
-            c.case(DARK, [s * (w + 0.5), 20.0 - 12.0 * k as f32, -10.0], [2.0, 4.0, 40.0], 0.8);
-        }
-    }
-
-    // The face: a grille with the lamps either side of it, over a bumper bar.
-    c.case(DARK, [0.0, 8.0, -l - 1.0], [150.0, 62.0, 8.0], 2.0);
-    for k in 0..4 {
-        c.case(STEEL, [0.0, 30.0 - 15.0 * k as f32, -l - 6.0], [138.0, 5.0, 5.0], 1.5);
-    }
-    for s in [-1.0, 1.0] {
-        c.boss(CREAM, [s * 122.0, 8.0, -l - 7.0], Vec3::Z, 43.0, 18.0);
-        c.boss(STEEL, [s * 122.0, 8.0, -l - 15.0], Vec3::Z, 38.0, 6.0);
-        c.case(IRON, [s * 122.0, h * 0.62, -l - 2.0], [34.0, 12.0, 10.0], 2.0);
-        c.case(AMBER, [s * 122.0, h * 0.62, -l - 8.0], [26.0, 8.0, 6.0], 2.0);
-        // Bump stops, and an iron out to each end of the bar.
-        c.case(IRON, [s * 92.0, -h * 0.7, -l + 14.0], [18.0, 18.0, 60.0], 3.0);
-        c.boss(RUBBER, [s * 92.0, -h * 0.8, -l - 26.0], Vec3::Z, 13.0, 8.0);
-    }
-    c.case(CREAM, [0.0, -h * 0.8, -l - 12.0], [w * 2.0 - 20.0, 30.0, 18.0], 6.0);
-    // The loop under it, that catches what lies in the road.
-    let hang = LOOP * 1000.0;
-    c.case(STEEL, [0.0, -h - hang + 5.0, -l + 6.0], [w * 1.7, 9.0, 9.0], 3.0);
-    for s in [-1.0, 1.0] {
-        c.case(STEEL, [s * w * 0.84, -h - hang * 0.5 + 8.0, -l + 6.0], [9.0, hang + 24.0, 9.0], 3.0);
-    }
-
-    // The housing for the driver's lens stands off the right cheek.
-    let eye = spec.lens() * 1000.0;
-    c.case(IRON, [eye.x, eye.y - 4.0, (eye.z - l) * 0.5 + 8.0], [20.0, 16.0, -l - eye.z - 8.0], 3.0);
-    c.case(DEEP, [eye.x, eye.y, eye.z + 24.0], [44.0, 38.0, 34.0], 8.0);
-    c.boss(DARK, [eye.x, eye.y, eye.z + 5.0], Vec3::Z, 15.0, 6.0);
-
-    // Rear lamp housings and bump stops.
-    let tail = spec.tail() * 1000.0;
-    for s in [-1.0, 1.0] {
-        c.case(IRON, [s * 148.0, 6.0, tail + 2.0], [52.0, 60.0, 10.0], 3.0);
-        c.boss(RUBBER, [s * 150.0, -h * 0.72, tail + 4.0], Vec3::Z, 13.0, 14.0);
-    }
-
-    // Where paint has met gatepost.
-    for (x, y, z, long, tall) in [(1.0, 42.0, -300.0, 46.0, 7.0), (1.0, -30.0, 74.0, 30.0, 12.0), (-1.0, 50.0, 268.0, 60.0, 6.0), (-1.0, -34.0, -86.0, 22.0, 14.0), (-1.0, 88.0, -330.0, 34.0, 9.0)] {
-        let out = if y > h * 0.5 { w } else { w - 5.0 };
-        c.case(RUST, [x * out, y, z], [1.6, tall, long], 0.5);
-    }
     c
 }
 
@@ -406,6 +313,20 @@ mod tests {
     }
 
     #[test]
+    fn frame_export_keeps_the_camera_clear_and_the_loop_at_contact_height() {
+        let spec = RoverSpec::runabout();
+        let frame = Casting::read(model!("runabout.glb"));
+        assert!(frame.colors.iter().any(|c| *c != frame.colors[0]), "lost the material colours");
+        let lens = spec.lens();
+        let front = frame.points.iter().map(|p| p[2]).fold(f32::MAX, f32::min);
+        assert!((0.0..0.005).contains(&(front - lens.z)), "lens at {lens}, nose at {front}");
+        for side in [-1.0, 1.0] {
+            let end = Vec3::new(side * spec.body_half.x * 0.83, -spec.body_half.y - tango_core::cargo::LOOP, -spec.tail_of(0));
+            assert!(frame.points.iter().any(|p| Vec3::from(*p).distance(end) < 0.01), "missing bumper loop near {end}");
+        }
+    }
+
+    #[test]
     fn nothing_of_the_body_hangs_below_what_the_physics_knows() {
         for spec in [RoverSpec::runabout(), RoverSpec::fitted([]), RoverSpec::with([ItemKind::LadderFrame])] {
             let mesh = chassis(&spec).mesh();
@@ -413,7 +334,7 @@ mod tests {
             let low = points.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
             let most = |axis: usize| points.iter().map(|p| p[axis]).fold(f32::MIN, f32::max);
             let (high, back) = (most(1), most(2));
-            assert!(low > -spec.body_half.y - LOOP - 0.03, "down to {low}");
+            assert!(low > -spec.body_half.y - tango_core::cargo::LOOP - 0.03, "down to {low}");
             assert!((high - spec.body_half.y - spec.rails).abs() < 0.005, "the rails come up to {high}");
             assert!((0.0..0.06).contains(&(back - spec.tail())), "the back is at {back}");
         }
