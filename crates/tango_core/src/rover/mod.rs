@@ -42,6 +42,8 @@ pub struct WheelSpec {
     /// A rear wheel with its own steering knuckle.
     #[serde(default)]
     pub swivel: bool,
+    #[serde(default)]
+    pub twin: bool,
     /// What it runs on. With no wheel on it there is only the hub.
     pub tyre: Option<Tyre>,
 }
@@ -53,7 +55,18 @@ impl WheelSpec {
     pub fn radius(&self) -> f32 {
         self.tyre.map_or(HUB, |t| t.radius)
     }
-    /// Half the width of it.
+    /// Width from the tread centre to the edge of one casing.
+    pub fn casing_half(&self) -> f32 {
+        if self.twin { self.half() * 0.5 } else { self.half() }
+    }
+
+    /// Offset of the individual casing from the shared contact centre.
+    pub fn casing_offset(&self, outer: bool) -> f32 {
+        let from_inner_edge = if outer { 3.0 } else { 1.0 } * self.casing_half();
+        self.attach.x.signum() * (from_inner_edge - self.half())
+    }
+
+    /// Half the width of the whole contact patch.
     pub fn half(&self) -> f32 {
         self.tyre.map_or(HUB, |t| t.half)
     }

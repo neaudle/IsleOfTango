@@ -57,8 +57,20 @@ impl View {
                 let slot = Wheel(i as u8);
                 mounts.push((slot, pose.translation));
                 Some(slot)
+            } else if let Piece::Twin(i) = piece {
+                let slot = Twin(i as u8);
+                mounts.push((slot, pose.translation));
+                Some(slot)
             } else { None };
             add(slot, mesh, pose);
+        }
+        for i in [2, 3] {
+            if let Some(k) = fitting.filter(|k| k.slots().contains(&Twin(i)))
+                && at(Twin(5-i)).is_some() && at(Twin(i)).is_none() {
+                // The other choice may replace the inner tyre too.
+                let opposite = spec.place(Twin(5-i), k).0;
+                mounts.push((Twin(i), opposite.with_x(-opposite.x)));
+            }
         }
         for slot in [Bed, Frame, Motor, Left, Right, Tail, WingLeft, WingRight] {
             // Keep all potential pontoons or pipes in frame, so moving

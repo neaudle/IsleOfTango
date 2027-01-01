@@ -152,7 +152,17 @@ impl Game {
             }
             None => self.rover.wheels.len(),
         };
-        let loose: Vec<_> = self.workshop_parts().collect();
+        let after = |slot| match order.iter().find(|(s, _)| *s == slot) {
+            Some((_, part)) => part.and_then(|i| self.items.get(i)).map(|it| it.kind),
+            None => parts::in_slot(&self.items, slot).map(|i| self.items[i].kind),
+        };
+        for (i, side) in [(2, Slot::Left), (3, Slot::Right)] {
+            if let Some(kind) = after(Slot::Twin(i))
+                && (after(Slot::Wheel(i)) != Some(kind) || after(side).is_some()) {
+                return Err("Outer tyres need matching wheels and clear sides.");
+            }
+        }
+        let loose: Vec<_> = self.nearby_parts().chain(self.stored_parts()).collect();
         let mut old = Vec::new();
         for (n, &(slot, part)) in order.iter().enumerate() {
             if order[..n].iter().any(|&(s, i)| s == slot || (part.is_some() && i == part)) {
@@ -161,10 +171,10 @@ impl Game {
             if let Some(i) = part {
                 let Some(item) = self.items.get(i) else { return Err(INVALID) };
                 let moving = item.fitted.is_some_and(|from| order.iter().any(|&(s, _)| s == from && s != slot));
-                if slot == Slot::Frame && !loose.contains(&i) {
+                if slot == Slot::Frame && !self.could_fit(i) {
                     return Err("Leave room behind the rover for the frame.");
                 }
-                if slot == Slot::Bed && !loose.contains(&i) {
+                if slot == Slot::Bed && !self.could_fit(i) {
                     return Err("Clear the deck before fitting the bed.");
                 }
                 if (!moving && !loose.contains(&i)) || !self.slots_with_hubs(i, hubs).any(|s| s == slot) {
@@ -172,7 +182,8 @@ impl Game {
                 }
             }
             if let Some(i) = parts::in_slot(&self.items, slot) {
-                if !self.could_strip().any(|(j, _)| j == i) {
+                if !self.could_strip().any(|(j, _)| j == i)
+                    && !matches!(slot, Slot::Wheel(n) if order.iter().any(|(s, _)| *s == Slot::Twin(n))) {
                     return Err(if slot == Slot::Bed { "Unload before removing the bed." } else { INVALID });
                 }
                 old.push(i);

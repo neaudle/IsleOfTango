@@ -37,7 +37,20 @@ impl Game {
     /// The places this can go as things are. With a trailer on there is no getting at the tail
     /// or behind it, and a frame wants room to stand.
     pub fn slots_for(&self, item: usize) -> impl Iterator<Item = Slot> + use<> {
-        self.slots_with_hubs(item, self.rover.wheels.len())
+        let kind = self.items[item].kind;
+        let spec = &self.rover.spec;
+        let outer = [spec.wheels[2].twin, spec.wheels[3].twin];
+        let free = [2, 3].map(|i| {
+            kind.is_wheel() && spec.bolted[i-2].is_none()
+                && parts::in_slot(&self.items, Slot::Wheel(i as u8)).is_some_and(|j| self.items[j].kind == kind)
+        });
+        self.slots_with_hubs(item, self.rover.wheels.len()).filter(move |&slot| match slot {
+            Slot::Twin(i) => free[i as usize - 2],
+            Slot::Wheel(i @ 2..=3) => !outer[i as usize - 2],
+            Slot::Left => !outer[0],
+            Slot::Right => !outer[1],
+            _ => true,
+        })
     }
 
     pub(super) fn slots_with_hubs(&self, item: usize, hubs: usize) -> impl Iterator<Item = Slot> + use<> {
@@ -71,13 +84,15 @@ impl Game {
     pub fn next_slot(&self, item: usize) -> Option<Slot> {
         let there = |slot: &Slot| parts::in_slot(&self.items, *slot).map(|i| self.items[i].kind);
         let kind = self.items[item].kind;
-        let empty = self.slots_for(item).find(|slot| there(slot).is_none());
+        // Offer to put a displaced tyre back before suggesting doubles.
+        let empty = self.slots_for(item).find(|slot| !matches!(slot, Slot::Twin(_)) && there(slot).is_none());
         empty.or_else(|| self.slots_for(item).find(|slot| there(slot) != Some(kind))).or_else(|| self.slots_for(item).next())
     }
 
-    /// There is a place for it with nothing in it.
+    /// An optional twin mount must not turn a wheel just removed by
+    /// Chompy into a suggestion to immediately bolt it on again.
     pub(super) fn room_for(&self, item: usize) -> bool {
-        self.items[item].kind.comes_off() && self.slots_for(item).any(|slot| parts::in_slot(&self.items, slot).is_none())
+        self.items[item].kind.comes_off() && self.slots_for(item).any(|slot| !matches!(slot, Slot::Twin(_)) && parts::in_slot(&self.items, slot).is_none())
     }
 
     /// What could be taken off here and now, and where each is in the world.
@@ -86,6 +101,7 @@ impl Game {
         let trailer = self.trailer.as_ref().is_some_and(|t| t.hitched);
         let off = move |&(i, slot, kind): &(usize, Slot, ItemKind)| {
             let free = match slot {
+                Slot::Wheel(n @ 2..=3) => parts::in_slot(&self.items, Slot::Twin(n)).is_none(),
                 Slot::Frame => !trailer,
                 Slot::Bed => self.clear_to_swap_bed(i),
                 _ => true,
@@ -170,6 +186,10 @@ impl Game {
 
     /// Take this off, wherever it is, and lay it beside the rover. False if it was not on.
     pub fn remove(&mut self, item: usize) -> bool {
+        if let Some(Slot::Wheel(i)) = self.items[item].fitted
+            && parts::in_slot(&self.items, Slot::Twin(i)).is_some() {
+            return false;
+        }
         if self.items[item].fitted.is_none() {
             return false;
         }

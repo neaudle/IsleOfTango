@@ -44,6 +44,7 @@ const LUMENS: f32 = 1_500_000.0;
 pub(super) enum Piece {
     Body,
     Wheel(usize),
+    Twin(usize),
     /// The arm a wheel swings on, from the body out to the hub.
     Link(usize),
     /// The spring over it.
@@ -210,22 +211,26 @@ impl Piece {
             at.y = at.y.min(spec.wheels[i].attach.y);
             at
         };
-        if let Piece::Wheel(i) = *self {
+        let mut pose = self.assembled(spec, hub, r.tightness(), room);
+        if let Piece::Wheel(i) | Piece::Twin(i) = *self {
             let w = &r.wheels[i];
-            return Transform::from_translation(hub(i)).with_rotation(Quat::from_rotation_y(-w.steer) * Quat::from_rotation_x(-w.angle));
+            pose.rotation = Quat::from_rotation_y(-w.steer) * Quat::from_rotation_x(-w.angle);
         }
-        self.assembled(spec, hub, r.tightness(), room)
+        pose
     }
 
     pub(super) fn service(&self, spec: &RoverSpec) -> Transform {
-        self.assembled(spec, |i| spec.place(Slot::Wheel(i as u8), ItemKind::RoadWheel).0, 0., 1.)
+        self.assembled(spec, |i| spec.wheels[i].attach - Vec3::Y * 0.06, 0., 1.)
     }
 
     fn assembled(&self, spec: &RoverSpec, hub: impl Fn(usize) -> Vec3, tightness: f32, room: f32) -> Transform {
         let inside = |i: usize| hub(i) - Vec3::X * spec.wheels[i].attach.x.signum() * (spec.wheels[i].half() + 0.006);
         match *self {
             Piece::Body => Transform::IDENTITY,
-            Piece::Wheel(i) => Transform::from_translation(hub(i)),
+            Piece::Wheel(i) | Piece::Twin(i) => {
+                let offset = spec.wheels[i].casing_offset(matches!(self, Piece::Twin(_)));
+                Transform::from_translation(hub(i) + Vec3::X * offset)
+            }
             Piece::Link(i) => between(pivot(spec, i), inside(i)),
             Piece::Coil(i) => {
                 let at = spec.wheels[i].attach;
@@ -237,10 +242,16 @@ impl Piece {
 }
 
 pub(super) fn fitted_gear(spec: &RoverSpec, there: impl Fn(Slot) -> Option<ItemKind>) -> Vec<(Casting, Piece)> {
-    running_gear(spec, |i| {
+    let mut gear = running_gear(spec, |i| {
         let (fit, side) = (&spec.wheels[i], spec.wheels[i].attach.x.signum());
-        there(Slot::Wheel(i as u8)).map_or_else(|| fittings::hub(side), |kind| fittings::wheel(kind, fit.radius(), fit.half(), side))
-    })
+        there(Slot::Wheel(i as u8)).map_or_else(|| fittings::hub(side), |kind| fittings::wheel(kind, fit.radius(), fit.casing_half(), side))
+    });
+    for (i, fit) in spec.wheels.iter().enumerate() {
+        if fit.twin && let Some(kind) = there(Slot::Twin(i as u8)) {
+            gear.push((fittings::wheel(kind, fit.radius(), fit.casing_half(), fit.attach.x.signum()), Piece::Twin(i)));
+        }
+    }
+    gear
 }
 
 /// Its wheels, with the arm each is on and the spring over that.

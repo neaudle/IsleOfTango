@@ -77,6 +77,10 @@ impl Workshop {
                     let v = y+8+12*(hub as usize%2);
                     let tyre = parts.iter().find(|(s,_)| *s == Slot::Wheel(hub)).map(|(_, k)| *k);
                     sheet.fill(x..x+10, v+2..v+5, DIM);
+                    if parts.iter().any(|(s,_)| *s == Slot::Twin(hub)) {
+                        let outer = if hub == 2 { y+2 } else { y+30 };
+                        sheet.fill(x+1..x+9, outer..outer+5, PAPER);
+                    }
                     if let Some(k) = tyre {
                         let h = if k == ItemKind::BushWheel {4} else {2};
                         sheet.fill(x+1..x+9, v+3-h..v+4+h, if k == ItemKind::SwivelWheel {AMBER} else {PAPER});

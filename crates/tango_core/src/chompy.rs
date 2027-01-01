@@ -34,7 +34,7 @@ const HEAVES: f32 = 4.0;
 /// what goes over the tail whichever way he already faces.
 fn towards(arm: &Arm, rover: &Rover, slot: Slot) -> (f32, f32) {
     let at = match slot {
-        Slot::Wheel(_) => rover.spec.place(slot, cargo::ItemKind::RoadWheel).0,
+        Slot::Wheel(_) | Slot::Twin(_) => rover.spec.place(slot, cargo::ItemKind::RoadWheel).0,
         Slot::Bed => rover.spec.place(slot, cargo::ItemKind::Flatbed).0,
         Slot::WingLeft => return (-0.9, 0.52),
         Slot::WingRight => return (0.9, 0.52),
@@ -657,7 +657,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             };
             let (swing, out) = towards(arm, rover, slot);
             // Over the rails and down to it, a waggle, and up with it far enough to clear them.
-            let (loose, takes) = if matches!(slot, Slot::Wheel(_) | Slot::Bed) { (FITS * 1.1, FITS * 1.4) } else { (FITS, FITS) };
+            let (loose, takes) = if matches!(slot, Slot::Wheel(_) | Slot::Twin(_) | Slot::Bed) { (FITS * 1.1, FITS * 1.4) } else { (FITS, FITS) };
             let up = since > loose || wrap(swing - arm.swing).abs() > 0.3;
             arm.aim(swing, if up { 0.45 } else { 0.05 });
             (arm.want_len, arm.want_bow) = (out, [0.0; 2]);

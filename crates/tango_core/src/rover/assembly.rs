@@ -99,9 +99,18 @@ impl RoverSpec {
             let z = if axle == 0 { -HUBS } else { HUBS + LINK * (axle - 1) as f32 };
             let wheel = at(Slot::Wheel(i));
             let swivel = wheel == Some(ItemKind::SwivelWheel);
-            let tyre = wheel.map(Tyre::on);
+            // Two tyres share one spring and drive. Use their combined
+            // contact patch for sink, obstacle contact, track width and roll.
+            let twin = wheel.is_some() && at(Slot::Twin(i)) == wheel;
+            let tyre = wheel.map(|kind| {
+                let mut tyre = Tyre::on(kind);
+                if twin {
+                    tyre.half *= 2.0;
+                }
+                tyre
+            });
             let out = TRACK + tyre.map_or(HUB, |t| t.half);
-            WheelSpec { attach: Vec3::new(if i % 2 == 0 { -out } else { out }, 0.0, z), steers: axle == 0, swivel, tyre }
+            WheelSpec { attach: Vec3::new(if i % 2 == 0 { -out } else { out }, 0.0, z), steers: axle == 0, swivel, twin, tyre }
         };
 
         let mut spec = Self {

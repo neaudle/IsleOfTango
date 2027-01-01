@@ -227,3 +227,34 @@ fn a_load_settles_into_snow_and_wide_tyres_carry_it_higher() {
     let (empty, laden) = depth(Surface::Asphalt, false);
     assert!(empty.abs() < 0.001 && laden.abs() < 0.001);
 }
+
+#[test]
+fn paired_rears_carry_the_load_higher_and_leave_a_wider_trail() {
+    use tango_core::rover::parts::Slot;
+    let haul = |twins| {
+        let mut game = bench(Surface::Snow, 0.0);
+        if twins {
+            for hub in [2, 3] {
+                let i = game.items.len();
+                game.items.push(Item::at(ItemKind::RoadWheel, game.rover.pos, game.rover.rot));
+                assert!(game.slots_for(i).any(|slot| slot == Slot::Twin(hub)));
+                game.fit_at(i, Slot::Twin(hub));
+            }
+        }
+        let kind = ItemKind::StockMotor;
+        let pos = rack_centre(&game.rover) + game.rover.up() * (kind.build().0.y + 0.01);
+        let mut parcel = Item::at(kind, pos, game.rover.rot);
+        parcel.mass = 10.0;
+        game.items.push(parcel);
+        drive(&mut game, 0.0, 1.0);
+        let height = game.rover.foot(2).y;
+        drive(&mut game, 0.45, 3.0);
+        let trail = game.world.marks.at(HERE.x + 0.42, HERE.y - 1.);
+        (height, trail, HERE.y - game.rover.pos.z)
+    };
+    let single = haul(false);
+    let pair = haul(true);
+    println!("single {single:?} double {pair:?}");
+    assert!(pair.0 > single.0 + 0.01);
+    assert!(pair.1 > single.1 + 0.05);
+}

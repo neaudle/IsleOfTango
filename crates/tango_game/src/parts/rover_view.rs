@@ -139,7 +139,7 @@ fn offer(
     // A wheel is the size of the thing in his mouth, and its place goes by how wide that is.
     let place = |slot: Slot, kind: ItemKind| {
         let (at, turn) = play.game.rover.spec.place(slot, kind);
-        (if kind.is_wheel() { at.with_x(at.x.signum() * (0.215 + kind.facts().half.y)) } else { at }, turn)
+        (if matches!(slot, Slot::Wheel(_)) { at.with_x(at.x.signum() * (0.215 + kind.facts().half.y)) } else { at }, turn)
     };
     for (entity, shown, mut at) in &mut old {
         if let Some((kind, slot)) = goes.filter(|(kind, _)| *kind == shown.0) {

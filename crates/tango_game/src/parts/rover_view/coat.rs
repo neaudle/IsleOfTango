@@ -71,7 +71,7 @@ fn wear(play: Res<crate::Play>, pieces: Query<(&Piece, &Takes, &MeshMaterial3d<C
                 }
                 on.many.x = blots.len().min(BLOTS) as f32;
             }
-            Piece::Wheel(i) => {
+            Piece::Wheel(i) | Piece::Twin(i) => {
                 let Daub { hue, much } = game.paint.on_wheel(takes.0, i);
                 if much > 0.0 {
                     // Steps nobody can see, so as not to send it again every frame.

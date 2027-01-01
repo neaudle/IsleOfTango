@@ -189,6 +189,13 @@ To remove a part directly, click it on the rover. Check the coral highlight
 and click again to store it. The stock motor slides out for a better look.
 Esc, right click or B returns to the tray without changing anything.
 
+Try **Bush twins** with the four bush wheels. Choose SET to put all four on
+the back of the short rover and keep the narrow front wheels. Or try **Road
+twins** with the two spare road wheels on the Mantel. The extra tyres spread
+a heavy load over soft ground. Watch the width at gates! Each outer wheel
+needs a matching fixed wheel and takes the space of a float, leg or jet.
+Remove the outside wheel first to free up that side.
+
 With a frame and a matching pair of wheels you can fit all three together.
 Try Road axle for a fixed rear axle or Swivel axle for rear steering. To shorten
 the rover, unload it, select Remove and choose the rear frame on the rover.

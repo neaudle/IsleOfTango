@@ -73,6 +73,27 @@ impl Workshop {
                     order: vec![(Slot::Frame, Some(frame)), (Slot::Wheel(4), Some(i)), (Slot::Wheel(5), Some(other))],
                 });
             }
+            // Build each side from what is already there, then offer both
+            // together if the loose wheels stretch that far.
+            slots.retain(|s| !matches!(s, Slot::Twin(_)));
+            if matches!(kind, ItemKind::RoadWheel | ItemKind::BushWheel) {
+                let mut both = Vec::new();
+                for (hub, side) in [(2, Slot::Left), (3, Slot::Right)] {
+                    let outer = Slot::Twin(hub);
+                    if on(side).is_some() || on(outer).is_some() { continue; }
+                    let mut order = vec![(outer, Some(i))];
+                    if on(Slot::Wheel(hub)) != Some(kind) {
+                        let Some(other) = matching.clone().nth(1) else { continue };
+                        order.push((Slot::Wheel(hub), Some(other)));
+                    }
+                    both.extend(order.iter().map(|&(s, _)| s));
+                    choices.push(Choice { location: label(outer), name: format!("Double {}", kind.name()), kind, order });
+                }
+                if both.contains(&Slot::Twin(2)) && both.contains(&Slot::Twin(3)) && matching.clone().count() >= both.len() {
+                    let order = both.into_iter().zip(matching.clone().map(Some)).collect();
+                    choices.push(Choice { location: String::new(), name: "Double both sides".into(), kind, order });
+                }
+            }
             let set: Vec<_> = slots.iter().copied().zip(matching.map(Some)).collect();
             if set.len() > 1 {
                 choices.push(Choice { location: String::new(), name: format!("Fit {} x {}", set.len(), kind.name()), kind, order: set });
@@ -83,7 +104,7 @@ impl Workshop {
             }
         }
         // Offer the extension before its wheels, and sets before singles.
-        choices.sort_by_key(|c| (c.kind != ItemKind::LadderFrame, std::cmp::Reverse(c.order.len())));
+        choices.sort_by_key(|c| (c.kind != ItemKind::LadderFrame, c.twin(), std::cmp::Reverse(c.order.len())));
         let mut removable: Vec<_> = game.could_strip().map(|(i, _)| i).collect();
         removable.sort_by_key(|&i| game.items[i].fitted != Some(Slot::Frame));
         for i in removable {
@@ -105,7 +126,7 @@ impl Workshop {
             let remove = choice.removing();
             let same = |g: &[Choice]| {
                 if remove { g[0].removing() }
-                else { choice.kind != ItemKind::LadderFrame && g[0].kind == choice.kind && !g[0].removing() }
+                else { choice.kind != ItemKind::LadderFrame && g[0].kind == choice.kind && !g[0].removing() && g[0].twin() == choice.twin() }
             };
             if let Some(group) = groups.iter_mut().find(|g| same(g)) {
                 group.push(choice);
@@ -466,6 +487,7 @@ impl Workshop {
                 Slot::Motor => "Chompy will have to pull you along.",
                 Slot::Bed if plan.at(Slot::Frame).is_some() => "Only the bed on the rear frame remains.",
                 Slot::Bed => "Leaves the frame bare. No room for cargo.",
+                Slot::Twin(_) => "Narrower. Frees the side mount and the inner wheel.",
                 Slot::Wheel(_) => "This corner will ride on its hub.",
                 Slot::Frame if plan.at(Slot::Bed).is_none() => "Unload first. This takes off your only bed.",
                 Slot::Frame => "Unload first. Shorter rover with less room for cargo.",
@@ -523,8 +545,12 @@ impl Choice {
         kept.map(|(_, s, k)| (s, k)).chain(added).collect()
     }
 
+    fn twin(&self) -> bool { matches!(self.order[0].0, Slot::Twin(_)) }
     fn removing(&self) -> bool { self.order[0].1.is_none() }
-    fn set(&self) -> bool { self.order.len()>1 && self.kind != ItemKind::LadderFrame }
+    fn set(&self) -> bool {
+        if self.twin() { return self.order.iter().filter(|(s, _)| matches!(s, Slot::Twin(_))).count() == 2; }
+        self.order.len()>1 && self.kind != ItemKind::LadderFrame
+    }
 
     fn point(&self, view: &View) -> (i32,i32) {
         if self.set() { return (94,116) }
@@ -536,6 +562,7 @@ impl Choice {
         let kit = self.kind==LadderFrame && self.order.len()>1;
         let kind = if kit && !self.removing() { game.items[self.order[1].1.unwrap()].kind } else { self.kind };
         let label = if self.removing() { "Remove" }
+            else if self.twin() { if kind == BushWheel { "Bush twins" } else { "Road twins" } }
             else if kit { match kind { BushWheel=>"Bush axle",SwivelWheel=>"Swivel axle",_=>"Road axle" } }
             else { kind.name() };
         write(s,label,x+42-width(label)/2,y+25,ink);
@@ -550,7 +577,7 @@ impl Choice {
             RoadWheel|BushWheel|SwivelWheel => {
                 let w = if kind==BushWheel { 7 } else { 5 };
                 if kit { block(28,12,28,3); }
-                for t in if kit { &[28,56][..] } else { &[42][..] } {
+                for t in if kit { &[28,56][..] } else if self.twin() { &[34,50][..] } else { &[42][..] } {
                     s.fill(t+x-w..t+x+w,v-7..v+7,ink);
                     s.fill(t+x-w+2..t+x+w-2,v-9..v+9,ink);
                     for d in [5,9,13,17] { s.fill(t+x-w+2..t+x+w-2,y+d..y+d+1,DARK); }

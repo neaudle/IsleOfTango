@@ -1209,6 +1209,41 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn workshop_turns_the_same_four_tyres_into_duals_or_all_round_bush_wheels() {
+        use tango_core::{cargo::ItemKind, game::save::{snapshot, reopen_with}, rover::parts::Slot};
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let bush = game.items[game.item_of(ItemKind::BushWheel).unwrap()].pos.xz();
+        game.place_rover(bush - Vec2::X * 2., 0.);
+        frames(&mut app, 90);
+        for key in ["H", "RIGHT", "ENTER"] { hold(&mut app, key, 0.1); }
+        let p = play(&app);
+        let bench = p.workshop.as_ref().unwrap();
+        let view = bench.view(&p.game);
+        assert!(view.spec.wheels[2..].iter().all(|w| w.twin));
+        assert_ne!(view.point(Slot::Twin(2)), view.point(Slot::Wheel(2)));
+        assert!(!p.game.rover.spec.wheels[2].twin);
+        bench.draw(p);
+        let tap = |app: &mut App, btn| pad_with(app, |raw| raw.set(btn, true), 2);
+        tap(&mut app, Btn::A);
+        let game = &play(&app).game;
+        let wide = game.current_build();
+        assert!(wide.contains(&(Slot::Twin(3), ItemKind::BushWheel)));
+        assert_eq!(game.stored_parts().count(), 2);
+        assert_eq!(game.nearby_parts().count(), 0);
+        for key in ["F", "ENTER", "ESC", "BACKSPACE", "LEFT"] { hold(&mut app, key, 0.1); }
+        fit_selected(&mut app);
+        assert!(play(&app).game.rover.spec.wheels.iter().all(|w| !w.twin && w.radius() > 0.16));
+        for key in ["F", "ENTER", "ESC"] { hold(&mut app, key, 0.1); }
+        hold(&mut app, "W", 1.);
+        let game = &play(&app).game;
+        assert!(game.rover.speed() > 1.);
+        assert!(wide.iter().all(|part| game.current_build().contains(part)));
+        let (resumed, exact) = reopen_with(&snapshot(game).unwrap(), |_| crate::test_island::new_world()).unwrap();
+        assert!(exact && resumed.rover.spec.wheels[2..].iter().all(|w| w.twin));
+    }
+
+    #[test]
     fn field_workshop_exchanges_real_sets_and_drives_away() {
         use tango_core::{cargo::ItemKind, rover::parts::fitted};
         let mut app = desk();
@@ -1677,7 +1712,7 @@ pub(crate) mod tests {
         follow_rover(&mut app);
         frames(&mut app, 60);
         let game = &mut app.world_mut().resource_mut::<Play>().game;
-        let i = game.item_of(kind).unwrap();
+        let i = game.items.iter().position(|it| it.kind == kind && !it.carried).unwrap();
         let at = game.rover.pos + game.rover.forward() * 0.9;
         let it = Item::on_ground(kind, &game.world, at.x, at.z, 0.0);
         game.items[i].stand(it.pos, it.rot);
@@ -1686,6 +1721,24 @@ pub(crate) mod tests {
         frames(&mut app, 150);
         assert_eq!(play(&app).game.arm.held.unwrap().item, i);
         (app, i)
+    }
+
+    #[test]
+    fn chompy_pairs_a_spare_with_one_wheel_and_leaves_the_other_side_free() {
+        use tango_core::{cargo::ItemKind, rover::parts::{Slot, in_slot}};
+        let (mut app, spare) = pick_up_part(ItemKind::RoadWheel);
+        assert_eq!(play(&app).chomp.slot, Some(Slot::Twin(2)));
+        hold(&mut app, "SPACE", 0.1);
+        assert_eq!(play(&app).chomp.slot, Some(Slot::Twin(3)));
+        hold(&mut app, "CLICK", 0.1);
+        frames(&mut app, 150);
+        let game = &play(&app).game;
+        assert_eq!(game.items[spare].fitted, Some(Slot::Twin(3)));
+        let inner = in_slot(&game.items, Slot::Wheel(3)).unwrap();
+        assert!(!game.could_strip().any(|(i, _)| i == inner));
+        assert!(game.could_strip().any(|(i, _)| i == spare));
+        let jet = game.item_of(ItemKind::PulseJet).unwrap();
+        assert_eq!(game.slots_for(jet).collect::<Vec<_>>(), [Slot::Left, Slot::Tail]);
     }
 
     #[test]

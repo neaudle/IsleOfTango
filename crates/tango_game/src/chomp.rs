@@ -110,7 +110,7 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
 
 /// It is a wheel, the motor or the bed, and not something extra.
 fn own(game: &Game, i: usize) -> bool {
-    matches!(game.items[i].fitted, Some(Slot::Wheel(_) | Slot::Motor | Slot::Bed))
+    matches!(game.items[i].fitted, Some(Slot::Wheel(_) | Slot::Twin(_) | Slot::Motor | Slot::Bed))
 }
 
 /// Where a thing is, on the rover or off it.

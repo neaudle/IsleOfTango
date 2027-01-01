@@ -48,6 +48,8 @@ pub enum Slot {
     Hat,
     WingLeft,
     WingRight,
+    /// A matching outer tyre on a fixed hub of the main frame.
+    Twin(u8),
 }
 
 /// Where things are bolted on, in the order they are filled unless the driver
@@ -56,7 +58,7 @@ pub const WINGS: [Slot; 2] = [Slot::WingLeft, Slot::WingRight];
 pub const BOLTS: [Slot; 3] = [Slot::Left, Slot::Right, Slot::Tail];
 
 /// Every hub there can be, on however many frames.
-const HUBS: [Slot; 6] = [Slot::Wheel(0), Slot::Wheel(1), Slot::Wheel(2), Slot::Wheel(3), Slot::Wheel(4), Slot::Wheel(5)];
+const HUBS: [Slot; 8] = [Slot::Wheel(0), Slot::Wheel(1), Slot::Wheel(2), Slot::Wheel(3), Slot::Wheel(4), Slot::Wheel(5), Slot::Twin(2), Slot::Twin(3)];
 
 /// How far out along the flanks things are, m.
 const OUT: f32 = 0.425;
@@ -81,6 +83,8 @@ impl Slot {
             Slot::Wheel(3) => "rear-right",
             Slot::Wheel(4) => "last-left",
             Slot::Wheel(_) => "last-right",
+            Slot::Twin(2) => "outer-left",
+            Slot::Twin(_) => "outer-right",
             Slot::Bed => "bed",
             Slot::Motor => "motor",
             Slot::WingLeft => "left wing",
@@ -180,8 +184,10 @@ impl RoverSpec {
         let side = if matches!(slot, Slot::Left | Slot::WingLeft) { -1.0 } else { 1.0 };
         match (slot, kind) {
             // About where its hub is with the rover standing on it, face outwards.
-            (Slot::Wheel(i), _) => {
-                let at = self.wheels.get(i as usize).map_or(Vec3::ZERO, |w| w.attach);
+            (Slot::Wheel(i) | Slot::Twin(i), _) => {
+                let at = self.wheels.get(i as usize).map_or(Vec3::ZERO, |w| {
+                    w.attach + Vec3::X * w.casing_offset(matches!(slot, Slot::Twin(_)))
+                });
                 (at - Vec3::Y * 0.06, Quat::from_rotation_z(-FRAC_PI_2 * at.x.signum()))
             }
             (Slot::Bed, _) => (Vec3::new(0.0, self.body_half.y + 0.015, RACK_FRONT * 0.5), Quat::IDENTITY),

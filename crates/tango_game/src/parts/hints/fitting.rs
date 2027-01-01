@@ -58,6 +58,7 @@ impl Plan {
                 "Floatplane! Hold wings and forward on open water.",
             Float | GullWing if wings && both(Float) => "Add a tail jet to take off from water.",
             PulseJet | GullWing if wings && both(PulseJet) => "Twin jets! Drive with wings out to climb.",
+            _ if matches!(self.mount, Twin(_)) => "Wider stance. Spreads heavy loads over sand, snow and mud.",
             BushWheel => "Sinks less in sand, mud and snow. Less grip on pavement.",
             RoadWheel => "Good grip on hard roads. Sinks deeper in soft ground.",
             SwivelWheel => {
@@ -135,6 +136,10 @@ impl Plan {
             let w = if part == Some(ItemKind::BushWheel) { 3 } else { 2 };
             let axle = if i % 2 == 0 { x - 2..19 } else { 33..x + 2 };
             sheet.fill(axle, top + 3..top + 5, DIM);
+            if at(Twin(i)).is_some() {
+                let u = if i == 2 { x-2*w-1 } else { x+2*w+1 };
+                sheet.fill(u-w..u+w, top+1..top+7, ink(Twin(i)));
+            }
             if part.is_some() {
                 sheet.fill(x - w..x + w, top + 1..top + 7, ink(s));
                 sheet.fill(x - w + 1..x + w - 1, top..top + 8, ink(s));
