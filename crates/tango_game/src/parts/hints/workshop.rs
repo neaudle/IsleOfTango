@@ -655,6 +655,8 @@ impl Workshop {
         sheet.fill(12..450,222..223,DIM);
         let help = if !preview.can_crab() && game.rover.spec.can_crab() {
             "This change takes away crab steering."
+        } else if !self.placing && self.row == 0 && game.away_parts().next().is_some() {
+            "Left a part behind? Open Pack and choose Away to recover it."
         } else if !self.placing && !play.by_pad { "Drag a tile to fit, drag between parts to swap, click to store." }
             else if !self.placing { "Choose a part to fit, or Remove to pick one on the rover." }
             else if remove && !play.by_pad { "Click again to store, choose Move or pick a replacement." }

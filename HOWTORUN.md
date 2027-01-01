@@ -258,6 +258,13 @@ go through with either. Forgetting a card loses no parts. The wheel diagrams
 point left. Wide tyres are bush wheels, yellow ones steer, cyan wheels paddle, blue bars are
 floats, cream bars are wings and coral bars are jets or legs.
 
+Lost a spare? Open **Pack** at a workshop. Click **Away** or move up from
+the first row to see parts you left behind. Each shows its distance and
+direction. Choose **Recover** (Enter or A) to bring it into storage, then
+press again to pack it. Undo puts it back where it was. Only parts you've
+picked up with Chompy, taken off, stored or packed can be recovered.
+Parts left on a trailer stay with it.
+
 To take a second setup on the road, click **Pack** on its build card or
 highlight Fit and press P (left stick click). The rack preview shows the
 extra parts in amber. Anything already fitted or aboard counts. Enter (A)

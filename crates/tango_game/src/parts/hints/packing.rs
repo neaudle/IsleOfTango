@@ -7,10 +7,13 @@ use super::*;
 
 const OVERHANG: &str = "Overhang! Ease off early. Hard stops and turns can spill the load.";
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Source { Spare, Aboard, Away }
+
 struct Row {
     item: usize,
     count: usize,
-    unpack: bool,
+    source: Source,
 }
 
 pub(super) struct Tray {
@@ -25,13 +28,14 @@ impl Tray {
         let mut rows: Vec<Row> = Vec::new();
         for item in game.stored_parts().chain(game.nearby_parts()) {
             let unpack = game.on_rover(item);
-            if !unpack && let Some(row) = rows.iter_mut().find(|r| !r.unpack && game.items[r.item].kind == game.items[item].kind) {
+            if !unpack && let Some(row) = rows.iter_mut().find(|r| r.source == Source::Spare && game.items[r.item].kind == game.items[item].kind) {
                 row.count += 1;
             } else {
-                rows.push(Row { item, count: 1, unpack });
+                rows.push(Row { item, count: 1, source: if unpack { Source::Aboard } else { Source::Spare } });
             }
         }
-        rows.sort_by_key(|r| (r.unpack, game.items[r.item].kind.name()));
+        rows.extend(game.away_parts().map(|item| Row { item, count: 1, source: Source::Away }));
+        rows.sort_by_key(|r| (r.source, game.items[r.item].kind.name()));
         Self { kit: None, rows, selected: 0, spot: 0 }
     }
 
@@ -39,21 +43,28 @@ impl Tray {
         self.kit.as_ref().map_or(Tab::Parts, |(index, _)| Tab::Builds(builds::Selection::fitting(*index)))
     }
 
-    fn first(&self) -> usize { self.selected.saturating_sub(6) }
+    fn first(&self) -> usize {
+        self.selected.saturating_sub(3).min(self.rows.len().saturating_sub(7))
+    }
 
     pub(super) fn navigate(&mut self, game: &Game, dx: i32, dy: i32) {
         let Some(row) = self.rows.get(self.selected) else { return };
         if dy != 0 {
             self.selected = (self.selected as i32 + dy).rem_euclid(self.rows.len() as i32) as usize;
             self.spot = 0;
-        } else if !row.unpack && let Ok(places) = game.packing_places(row.item) {
+        } else if row.source == Source::Spare && let Ok(places) = game.packing_places(row.item) {
             self.spot = (self.spot as i32 + dx).rem_euclid(places.len() as i32) as usize;
         }
     }
 
     pub(super) fn click(&mut self, game: &Game, x: i32, y: i32) -> bool {
         if self.kit.is_some() { return (188..452).contains(&x) && (204..226).contains(&y); }
-        if (188..452).contains(&x) && (36..197).contains(&y) {
+        if (302..370).contains(&x) && (6..28).contains(&y) {
+            if let Some(first) = self.rows.iter().position(|r| r.source == Source::Away) {
+                self.selected = first;
+                self.spot = 0;
+            }
+        } else if (188..452).contains(&x) && (36..197).contains(&y) {
             let row = self.first() + ((y-36)/23) as usize;
             if row < self.rows.len() {
                 self.selected = row;
@@ -104,18 +115,30 @@ impl Workshop {
             return;
         }
         let Some(row) = tray.rows.get(tray.selected) else { return };
-        let kind = game.items[row.item].kind;
-        let unpack = row.unpack;
+        let item = row.item;
+        let kind = game.items[item].kind;
+        let source = row.source;
         let selected = tray.selected;
         self.revision += 1;
-        match game.workshop_cargo(row.item, (!unpack).then_some(tray.spot)) {
+        let (verb, result) = match source {
+            Source::Spare => ("Packed", game.workshop_cargo(row.item, Some(tray.spot))),
+            Source::Aboard => ("Stored", game.workshop_cargo(row.item, None)),
+            Source::Away => ("Recovered", game.recover_part(row.item)),
+        };
+        match result {
             Ok(exchange) => {
                 self.refresh(game, exchange);
                 let mut next = Tray::new(game);
-                next.selected = next.rows.iter().position(|r| r.unpack == unpack && game.items[r.item].kind == kind)
+                let focus = if source == Source::Away { Source::Spare } else { source };
+                next.selected = next.rows.iter().position(|r| r.source == focus && game.items[r.item].kind == kind)
                     .unwrap_or(selected.min(next.rows.len().saturating_sub(1)));
+                // The tray groups identical spares. Offer the one just recovered
+                // first, even when another of its kind was already in storage.
+                if source == Source::Away {
+                    next.rows[next.selected].item = item;
+                }
                 self.tab = Tab::Pack(next);
-                self.message = format!("{} {}", if unpack { "Stored" } else { "Packed" }, kind.name());
+                self.message = format!("{verb} {}", kind.name());
             }
             Err(reason) => self.message = reason.into(),
         }
@@ -127,9 +150,15 @@ impl Workshop {
         let coral = [255,128,94,255];
         s.write("RACK",12,10,2,AMBER);
         chip(&mut s, play, PACK, Act::Pack, if tray.kit.is_some() { "Back" } else { "Parts" });
+        let away = tray.rows.iter().filter(|r| r.source == Source::Away).count();
+        if away > 0 {
+            s.fill(302..370,6..28,coral);
+            let label = format!("Away   {away}");
+            write(&mut s,&label,336-width(&label)/2,14,DARK);
+        }
         write(&mut s,"Loose spares",188,14,PAPER);
         if !tray.rows.is_empty() {
-            write(&mut s,&format!("{} of {}",tray.selected+1,tray.rows.len()),308,14,DIM);
+            write(&mut s,&format!("{} of {}",tray.selected+1,tray.rows.len()),251,14,DIM);
         }
         let choice = tray.rows.get(tray.selected);
         let (front, back) = game.rover.spec.rack();
@@ -209,19 +238,35 @@ impl Workshop {
             let it = &game.items[r.item];
             let y = 36+(n-tray.first())*23;
             let selected = n == tray.selected;
-            let ink = if selected { AMBER } else if r.unpack { teal } else { PAPER };
+            let (label, color) = match r.source {
+                Source::Spare => ("Spare", PAPER),
+                Source::Aboard => ("Aboard", teal),
+                Source::Away => ("Away", coral),
+            };
+            let ink = if selected { AMBER } else { color };
             s.fill(188..452,y..y+21,if selected { [78,55,31,255] } else { DARK });
-            write(&mut s,if r.unpack { "Aboard" } else { "Spare" },195,y+7,ink);
+            write(&mut s,label,195,y+7,ink);
             write(&mut s,it.kind.name(),251,y+7,ink);
-            write(&mut s,&format!("x{}",r.count),352,y+7,ink);
+            let qty = if r.source == Source::Away {
+                format!("{:.0}m", it.pos.distance(game.rover.pos))
+            } else { format!("x{}",r.count) };
+            write(&mut s,&qty,352,y+7,ink);
             write(&mut s,&format!("{:.2} kg",it.mass),393,y+7,ink);
         }
+        let location;
         let mut note = "Bring parts close or remove one from the rover.";
         if let Some(row) = choice {
             let it = &game.items[row.item];
             let mut action = "Store";
             note = "Return this part to workshop storage.";
-            if !row.unpack {
+            if row.source == Source::Away {
+                let d = it.pos - game.rover.pos;
+                let sector = (d.x.atan2(-d.z) / std::f32::consts::FRAC_PI_4).round().rem_euclid(8.) as usize;
+                let dir = ["N","NE","E","SE","S","SW","W","NW"][sector % 8];
+                location = format!("{:.0} m {dir} of here. Recover this part into workshop storage.", d.length());
+                note = &location;
+                action = "Recover";
+            } else if row.source == Source::Spare {
                 match game.packing_places(row.item) {
                     Ok(places) => {
                         let p = places[tray.spot];

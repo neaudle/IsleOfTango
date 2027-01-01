@@ -1030,3 +1030,37 @@ fn roadside_builds_leave_the_raft_intact_when_cargo_is_in_the_way() {
     assert!(floats.iter().all(|&i| game.items[i].fitted.is_some()));
     assert!(game.on_rover(spare));
 }
+
+#[test]
+fn workshop_recovers_only_the_spare_we_took_and_can_undo_it() {
+    use tango_core::game::save;
+    let (mut app, floats) = depot_with_floats();
+    keys(&mut app, "H P ENTER ESC ESC");
+    let game = &mut app.world_mut().resource_mut::<Play>().game;
+    let i = floats.into_iter().find(|&i| game.on_rover(i)).unwrap();
+    // Leave the packed float behind at the depot and visit another workshop.
+    let bush = game.items[game.item_of(tango_core::cargo::ItemKind::BushWheel).unwrap()].pos.xz();
+    game.place_rover(bush - Vec2::X * 2., 0.);
+    frames(&mut app, 120);
+    let game = &mut app.world_mut().resource_mut::<Play>().game;
+    *game = save::resume(&save::snapshot(game).unwrap()).unwrap();
+    assert_eq!(game.away_parts().collect::<Vec<_>>(), [i]);
+    keys(&mut app, "H P UP");
+    let p = play(&app);
+    let old = p.game.items[i].pos;
+    let before = p.workshop.as_ref().unwrap().draw(p).dots;
+    pad_with(&mut app, |r| r.set(Btn::A,true), 2);
+    let p = play(&app);
+    assert!(p.game.stored_parts().any(|j| j == i));
+    assert_ne!(p.game.items[i].pos, old);
+    assert!(before != p.workshop.as_ref().unwrap().draw(p).dots);
+    keys(&mut app, "BACKSPACE");
+    assert_eq!(play(&app).game.items[i].pos, old);
+    let window = app.world_mut().spawn((Window { resolution: (960, 600).into(), ..default() }, PrimaryWindow)).id();
+    for (x,y) in [(336.,14.),(390.,213.),(390.,213.)] {
+        app.world_mut().get_mut::<Window>(window).unwrap()
+            .set_physical_cursor_position(Some((x*2.+16., y*2.+14.).into()));
+        keys(&mut app, "CLICK");
+    }
+    assert!(play(&app).game.on_rover(i));
+}

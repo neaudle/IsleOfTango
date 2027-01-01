@@ -469,6 +469,7 @@ impl Arm {
             };
             let anchor = q.clamp(-it.half, it.half);
             it.wake();
+            it.acquired |= it.kind.comes_off();
             self.grasp = width;
             self.held = Some(Held { item: i, anchor: anchor.to_array(), rel: (claw.inverse() * it.rot).to_array() });
             return Some(i);

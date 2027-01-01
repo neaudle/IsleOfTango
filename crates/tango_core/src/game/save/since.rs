@@ -181,6 +181,8 @@ struct Thing<'a> {
     fitted: On,
     #[serde(default)]
     favour: f32,
+    #[serde(default)]
+    acquired: bool,
 }
 
 /// Whether a part was on the rover, and where.
@@ -247,6 +249,7 @@ impl Set {
             carried: false,
             fitted: if self.fitted { On::There(slot) } else { On::Off },
             favour: 0.0,
+            acquired: false,
         }).collect()
     }
 
@@ -397,6 +400,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
             carried: false,
             fitted: if on { On::There(Slot::Wheel(hub)) } else { On::Off },
             favour: 0.0,
+            acquired: false,
         }));
     }
     for thing in &parted {
@@ -539,6 +543,7 @@ impl Game {
             _ => {}
         }
         let mut it = Item::at(was.kind, was.pos, was.rot);
+        it.acquired = was.acquired;
         (it.tag, it.half, it.mass, it.favour) = (fresh.tag.clone(), was.half, was.mass, was.favour);
         let up = self.siding.has(i) || self.boats.has(i) || self.makings.has(i) || self.hooks_up(was.kind, was.pos) || self.works.iter().any(|w| w.wants == was.kind && w.takes(was.pos));
         let on = match was.fitted {

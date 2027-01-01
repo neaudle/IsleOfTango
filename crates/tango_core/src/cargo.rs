@@ -109,6 +109,9 @@ pub struct Item {
     /// It came on the rover, and has been in somebody's hands since: until it is taken in.
     #[serde(default)]
     pub brought: bool,
+    /// This particular spare has passed through the player's hands or workshop.
+    #[serde(default)]
+    pub acquired: bool,
     /// How far each corner's footing has been dragged from where it gripped.
     stick: [Vec3; 8],
     /// What else it lies on, and how it holds on to that.
@@ -146,6 +149,7 @@ impl Item {
             fitted: None,
             favour: 0.0,
             brought: false,
+            acquired: false,
             stick: [Vec3::ZERO; 8],
             grips: Vec::new(),
             quiet: 0.0,

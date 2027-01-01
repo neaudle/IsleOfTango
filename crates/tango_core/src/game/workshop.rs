@@ -92,8 +92,29 @@ impl Game {
         self.nearby_parts().chain(self.stored_parts()).filter(|&i| self.could_fit(i))
     }
 
+    /// Only loose spares the driver has actually acquired. Leave other people's
+    /// loads alone and keep the local tray responsible for anything in reach.
+    pub fn away_parts(&self) -> impl Iterator<Item = usize> {
+        self.items.iter().enumerate().filter_map(|(i, it)| {
+            (it.acquired && !it.carried && it.kind.comes_off()
+                && !self.on_rover(i) && !self.on_trailer(i)
+                && (it.pos.distance(self.rover.pos) >= 5.0 || !self.same_floor(it.pos)))
+                .then_some(i)
+        })
+    }
+
+    pub fn recover_part(&mut self, i: usize) -> Result<Exchange, &'static str> {
+        if !self.at_workshop() || !self.away_parts().any(|j| j == i) {
+            return Err("Part unavailable.");
+        }
+        let exchange = Exchange { rover: self.rover.clone(), parts: vec![(i, self.items[i].clone())] };
+        self.store_part(i);
+        Ok(exchange)
+    }
+
     fn store_part(&mut self, i: usize) {
         let it = &mut self.items[i];
+        it.acquired = true;
         (it.fitted, it.carried) = (None, true);
         it.stand(ADRIFT, Quat::IDENTITY);
     }
@@ -166,6 +187,9 @@ impl Game {
             }
             let Some(n) = available.iter().position(|&i| self.items[i].kind == kind) else {
                 if roadside { return Err(format!("Missing {}. Pack it on the rack first.", kind.name())); }
+                if self.away_parts().any(|i| self.items[i].kind == kind) {
+                    return Err(format!("Missing {}. Recover it in Pack.", kind.name()));
+                }
                 return Err(format!("Bring a {} to the workshop.", kind.name()));
             };
             order.push((slot, Some(available.remove(n))));
@@ -391,6 +415,9 @@ impl Game {
         }
         if let Some(k) = need.first() {
             let count = need.iter().filter(|&kind| kind == k).count();
+            if self.away_parts().any(|i| self.items[i].kind == *k) {
+                return Err(format!("Missing {} x {count}. Recover in Pack from the parts tray.", k.name()));
+            }
             return Err(format!("Missing {} x {count}. Bring to the workshop.", k.name()));
         }
         if stock.is_empty() {
@@ -444,6 +471,7 @@ impl Game {
     }
 
     fn load_spare(&mut self, i: usize, p: Vec3) {
+        self.items[i].acquired = true;
         self.items[i].carried = false;
         self.items[i].stand(self.rover.pos + self.rover.rot * p, self.rover.rot);
     }

@@ -153,10 +153,12 @@ impl Game {
             // Whatever is on its hubs or pylons drops off them.
             for (i, slot, kind) in parts::fitted(&self.items).filter(|(_, slot, _)| slot.on_extension()).collect::<Vec<_>>() {
                 let (at, turn) = self.bolted_at(slot, kind);
+                self.items[i].acquired = true;
                 (self.items[i].fitted, self.items[i].carried) = (None, false);
                 self.items[i].stand(at, turn);
             }
         }
+        self.items[item].acquired = true;
         (self.items[item].fitted, self.items[item].carried) = (None, false);
     }
 
