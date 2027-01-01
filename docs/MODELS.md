@@ -28,6 +28,25 @@ commands.spawn((
 
 The [loader](../crates/tango_game/src/parts/models.rs) embeds referenced files in the executable and instances scene zero below each attachment. The [rover](../crates/tango_game/src/parts/rover_view/body.rs) combines the panel with generated geometry this way. Collision, attachment points and behaviour are simulation data; the GLB provides the visual model. The preview can be used to check the fit. Rebuild to include the final file and verify with the preview override off.
 
+## Edit a head
+
+Each kind of resident has `head-KIND.glb` and `head-KIND-young.glb` in [models](../crates/tango_game/assets/models/), for `dragon`, `canine`, `bear`, `hare` and `fish`. Blender +Y faces the nose, +Z points up and one unit is half a head width. Keep the five object names.
+
+- `Skull` holds the upper head with its teeth, nose, cheek tufts and horns. Hair, hats and ears fit a cranium of radius 1 centred at (0, −0.14, 0.15), so reshape the face in front of it freely.
+- `Jaw` turns about its own origin. Leave the back of it tucked inside the cheek so no gap opens.
+- `Fang` appears on residents who show one tooth.
+- `Eye` is the patch the right eye is drawn on, and Tango mirrors it. `Mouth` carries the lip line. After moving a feature, move its patch to lie just clear of the skin, and leave the UVs alone.
+
+Tango colours each material by name. `Coat` also reads three colour attributes, in this order. Blender may rename them on import.
+
+| Attribute | Red | Green | Blue |
+|---|---|---|---|
+| 1 | Pale fur | Mask | Blaze |
+| 2 | Stripes | Spots | Blush |
+| 3 | Gills | | |
+
+Paint in Vertex Paint mode to move a marking. A resident uses the one marking they have. Export as for the ear below, with UVs and **all** vertex colours included, even where a material does not use them. Preview with the original filename. Try `watch Marit 2.2 30`, then `goal Pim` and `strip Pim 14 2 20` for an open mouth.
+
 ## Edit an animated ear
 
 Import [canine-ear.glb](../crates/tango_game/assets/models/canine-ear.glb) into a clean Blender scene. Edit the single mesh in Edit Mode. The origin is the ear root. Blender +X points outwards, +Y faces the nose and +Z points to the tip. One unit is half a head width. Leave some geometry below the pivot to meet the scalp and several loops through the middle for bending. Tango mirrors the other ear and fits both to the head and hat.

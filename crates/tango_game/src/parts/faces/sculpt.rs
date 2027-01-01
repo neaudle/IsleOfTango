@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Shapes that grow into each other. A head is a handful of soft lumps
+//! Shapes that grow into each other. A body is a handful of soft lumps
 //! described by how far any point is from their joined surface; `carve`
 //! turns that into a mesh. Ears, horns and locks of hair are drawn out
 //! along a curve instead.
@@ -28,11 +28,6 @@ pub fn ease(a: f32, b: f32, x: f32) -> f32 {
 pub fn join(a: f32, b: f32, k: f32) -> f32 {
     let h = (k - (a - b).abs()).max(0.0) / k;
     a.min(b) - h * h * k * 0.25
-}
-
-/// The first with the second scooped out of it.
-pub fn scoop(a: f32, b: f32, k: f32) -> f32 {
-    -join(-a, b, k)
 }
 
 pub fn ball(p: Vec3, at: Vec3, r: Vec3) -> f32 {
@@ -238,25 +233,6 @@ pub fn carve(shape: impl Fn(Vec3) -> f32, colour: impl Fn(Vec3, Vec3) -> Rgb, lo
         }
     }
     skin
-}
-
-/// Where a straight line first meets the shape.
-/// Where it only passes the shape by, the place it came nearest.
-pub fn meet(shape: &impl Fn(Vec3) -> f32, from: Vec3, along: Vec3) -> Vec3 {
-    let mut p = from;
-    let mut nearest = (f32::MAX, from);
-    for _ in 0..48 {
-        let d = shape(p);
-        if d.abs() < nearest.0 {
-            nearest = (d.abs(), p);
-        }
-        // Nothing is as far across as this, so it has gone by.
-        if d.abs() < 5e-4 || p.distance(from) > 4.0 {
-            break;
-        }
-        p += along * d * 0.8;
-    }
-    nearest.1
 }
 
 /// How many times a lock is cut across below its root, and how many points

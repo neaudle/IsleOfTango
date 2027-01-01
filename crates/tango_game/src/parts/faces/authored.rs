@@ -2,24 +2,38 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A single mesh in local units, with material slots for the sitter's colours.
+//! Meshes in local units, with material slots for the sitter's colours.
 //! Read once before fitting, mirroring and weighting the part like any other Skin.
 use super::sculpt::{Rgb, Skin};
+use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use std::sync::OnceLock;
 
 pub(crate) struct Part {
     shape: Skin,
     slots: Vec<(String, usize)>,
+    /// What is painted on each point, as red, green and blue in up to three layers.
+    paint: Vec<[Vec3; 3]>,
+    uvs: Vec<Vec2>,
 }
 
 impl Part {
     fn read(bytes: &[u8]) -> Option<Self> {
+        let mut all = Part::read_all(bytes)?;
+        let (.., part) = all.pop()?;
+        all.is_empty().then_some(part)
+    }
+
+    /// Every mesh in a file, with its name and where its origin is.
+    pub(super) fn read_all(bytes: &[u8]) -> Option<Vec<(String, Vec3, Self)>> {
         let file = gltf::Gltf::from_slice(bytes).ok()?;
         let data = file.blob.as_deref()?;
-        let mut meshes = file.meshes();
-        let mesh = meshes.next()?;
-        if meshes.next().is_some() { return None; }
+        let named = file.nodes().filter_map(|node| Some((node.name()?.to_owned(), Vec3::from(node.transform().decomposed().0), node.mesh()?)));
+        named.map(|(name, at, mesh)| Some((name, at, Part::mesh(&mesh, data)?))).collect()
+    }
+
+    fn mesh(mesh: &gltf::Mesh, data: &[u8]) -> Option<Self> {
+        let (mut paint, mut uvs) = (Vec::new(), Vec::new());
         let mut shape = Skin::default();
         let mut slots = Vec::new();
         for p in mesh.primitives() {
@@ -31,10 +45,18 @@ impl Part {
             if points.len() != normals.len() || faces.is_empty() || faces.iter().any(|&i| i as usize >= points.len()) {
                 return None;
             }
+            let mut layers = vec![[Vec3::ZERO; 3]; points.len()];
+            for n in 0..3 {
+                if let Some(colours) = reader.read_colors(n) {
+                    layers.iter_mut().zip(colours.into_rgb_f32()).for_each(|(l, c)| l[n as usize] = Vec3::from(c));
+                }
+            }
+            paint.extend(layers);
+            uvs.extend(reader.read_tex_coords(0).into_iter().flat_map(|t| t.into_f32()).map(Vec2::from));
             shape.add(Skin { points, normals, faces, colours: Vec::new() });
             slots.push((p.material().name()?.to_owned(), shape.points.len()));
         }
-        (!slots.is_empty()).then_some(Self { shape, slots })
+        (!slots.is_empty()).then_some(Self { shape, slots, paint, uvs })
     }
 
     pub(crate) fn tint(&self, colour: impl Fn(&str, Vec3) -> Rgb) -> Skin {
@@ -43,6 +65,39 @@ impl Part {
             skin.colours.extend(skin.points[skin.colours.len()..*end].iter().map(|p| colour(name, *p)));
         }
         skin
+    }
+
+    /// Coloured by slot and by what is painted there.
+    pub(super) fn painted(&self, colour: impl Fn(&str, [Vec3; 3]) -> Rgb) -> Skin {
+        let mut skin = self.shape.copy();
+        for (name, end) in &self.slots {
+            skin.colours.extend(self.paint[skin.colours.len()..*end].iter().map(|l| colour(name, *l)));
+        }
+        skin
+    }
+
+    pub(super) fn is_mapped(&self) -> bool {
+        self.uvs.len() == self.shape.points.len()
+    }
+
+    pub(super) fn mapped(&self) -> impl Iterator<Item = (Vec3, Vec2)> {
+        self.shape.points.iter().copied().zip(self.uvs.iter().copied())
+    }
+
+    #[cfg(test)]
+    pub(super) fn points(&self) -> impl Iterator<Item = Vec3> {
+        self.shape.points.iter().copied()
+    }
+
+    /// A surface for ink, on this side of the face or the other.
+    pub(super) fn sheet(&self, other: bool, scale: f32) -> Mesh {
+        let skin = self.shape.copy();
+        let skin = if other { skin.mirrored() } else { skin };
+        Mesh::new(PrimitiveTopology::TriangleList, bevy::asset::RenderAssetUsages::RENDER_WORLD)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, skin.points.iter().map(|p| (*p * scale).to_array()).collect::<Vec<_>>())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, skin.normals.iter().map(|n| n.to_array()).collect::<Vec<_>>())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs.iter().map(|uv| uv.to_array()).collect::<Vec<_>>())
+            .with_inserted_indices(Indices::U32(skin.faces))
     }
 }
 

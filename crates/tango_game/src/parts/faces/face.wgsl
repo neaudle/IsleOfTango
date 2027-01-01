@@ -15,7 +15,7 @@
 
 struct Ink {
     // open, squint, slant, joy; for a mouth curl, weight, how much more it
-    // curls on the right than on the left
+    // curls on the right than on the left, how far the jaw is down
     lids: vec4<f32>,
     // where the iris sits x y, pupil size, brow lift
     gaze: vec4<f32>,
@@ -47,8 +47,8 @@ fn lid_shut(x: f32) -> f32 {
 fn upper(x: f32) -> f32 {
     let open = ink.lids.x;
     // Wide open is a round arch. A heavy lid comes down as a nearly straight edge.
-    let p = mix(5.0, 2.3, clamp(open, 0.0, 1.0));
-    let arch = 0.8 * (1.0 - pow(min(abs(x), 1.0), p)) * mix(0.75, 1.0, clamp(open, 0.0, 1.2));
+    let p = mix(5.0, 2.9, clamp(open, 0.0, 1.0));
+    let arch = 0.76 * (1.0 - pow(min(abs(x), 1.0), p)) * mix(0.75, 1.0, clamp(open, 0.0, 1.2));
     let lean = ink.lids.z * x * 0.42 * (1.0 - x * x * 0.55);
     return ink.form.x * x + mix(lid_shut(x), arch, clamp(open, 0.0, 1.35)) + lean * clamp(open * 2.0, 0.0, 1.0);
 }
@@ -91,6 +91,11 @@ fn eye(e: vec2<f32>, px: f32) -> vec4<f32> {
     let inside = min((up - e.y) / steep, e.y - lo);
     let ends = 1.0 - abs(x);
 
+    // A soft shade of the coat's own over the lid, deepest against the lashes.
+    let over_lid = e.y - up;
+    let hood = smoothstep(0.62, 0.0, over_lid) * smoothstep(-0.12, 0.02, over_lid) * (1.0 - smoothstep(0.55, 1.12, abs(x - 0.08)));
+    c = over(c, line, 0.34 * hood);
+
     // White, in the shade of the lid near the top.
     let shade = smoothstep(0.42, 0.02, up - e.y);
     c = over(c, mix(ink.white.rgb, ink.white.rgb * vec3<f32>(0.5, 0.52, 0.66), shade), cover(min(inside, ends), px));
@@ -98,7 +103,7 @@ fn eye(e: vec2<f32>, px: f32) -> vec4<f32> {
     // Iris: dark rim, light pooled at the bottom, a tall pupil. A real
     // fright leaves it a bead in the middle of the white.
     let start = mix(0.42, 1.0, smoothstep(0.15, 0.75, ink.gaze.z));
-    let q = (e - ink.gaze.xy - vec2<f32>(0.0, ink.form.x * ink.gaze.x)) / (vec2<f32>(0.58, 0.7) * start);
+    let q = (e - ink.gaze.xy - vec2<f32>(0.0, ink.form.x * ink.gaze.x)) / (vec2<f32>(0.64, 0.80) * start);
     let r = length(q);
     let seen = cover(min(inside, ends), px);
     var tone = mix(ink.iris.rgb * 0.3, ink.iris.rgb * 1.15, smoothstep(0.75, -0.75, q.y));
@@ -121,7 +126,7 @@ fn eye(e: vec2<f32>, px: f32) -> vec4<f32> {
     let reach = 1.24;
     let along = clamp((x + 1.0) / (1.0 + reach), 0.0, 1.0);
     let lid = select(up, up + (x - 1.0) * 0.55, x > 1.0);
-    let fat = w * (0.35 + 1.05 * along) * (1.0 - smoothstep(0.84, 1.0, along));
+    let fat = w * (0.42 + 1.25 * along) * (1.0 - smoothstep(0.84, 1.0, along));
     let stroke = fat - abs(e.y - lid - fat * 0.55) / steep;
     c = over(c, line, cover(min(stroke, min(x + 1.03, reach - x)), px));
     // Lower lid: a thin line, only from the middle outwards.
@@ -137,21 +142,20 @@ fn eye(e: vec2<f32>, px: f32) -> vec4<f32> {
 
 fn mouth(e: vec2<f32>, px: f32) -> vec4<f32> {
     // From under the nose, a small peak each side of the middle, then along
-    // the lip, then up or down into the cheek.
+    // the lip, then up or down into the cheek. At rest it is only the front of
+    // it and a tick at the corner; a feeling or a word draws the rest.
     let s = abs(e.x);
     let curl = clamp(ink.lids.x + ink.lids.z * sign(e.x), -1.0, 1.0);
     let cat = 0.10 * exp(-pow(s / 0.035, 2.0)) - 0.07 * exp(-pow((s - 0.15) / 0.09, 2.0));
     let end = 0.80 + 0.12 * abs(curl);
+    let whole = max(smoothstep(0.3, 0.75, abs(curl)), smoothstep(0.03, 0.14, ink.lids.w));
+    let quiet = smoothstep(0.20, 0.42, s) * (1.0 - smoothstep(0.58, 0.76, s)) * (1.0 - whole);
     let t = smoothstep(0.52, 1.0, s);
     let y = cat + curl * 0.62 * t * t + 0.03 * sin(s * 9.0) * (1.0 - t);
     let slope = curl * 1.24 * t;
-    let w = ink.lids.y * (0.55 + 0.45 * smoothstep(0.35, 0.75, s)) * (1.0 - 0.6 * smoothstep(end - 0.12, end, s));
+    let w = ink.lids.y * (1.0 - quiet) * (0.55 + 0.45 * smoothstep(0.35, 0.75, s)) * (1.0 - 0.6 * smoothstep(end - 0.12, end, s));
     var a = cover(min((w - abs(e.y - y)) / sqrt(1.0 + slope * slope * 0.2), (end - s) * 1.5), px);
-    // The tuck at the corner.
-    let ey = curl * 0.62 * pow(smoothstep(0.52, 1.0, end), 2.0);
-    let tuck = 1.0 - length((vec2<f32>(s, e.y) - vec2<f32>(end, ey)) / vec2<f32>(0.028, 0.10 + 0.05 * abs(curl)));
-    a = max(a, cover(tuck * 0.05, px));
-    return vec4<f32>(ink.line.rgb, a);
+    return vec4<f32>(ink.line.rgb, a * (1.0 - smoothstep(0.7, 1.0, quiet)));
 }
 
 @fragment

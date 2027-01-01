@@ -161,7 +161,7 @@ pub struct Look {
 impl Look {
     /// How this person looks with nothing going on.
     pub fn own(b: &Build) -> Look {
-        Look { open: 1.0 - 0.72 * b.lids, squint: 0.2 * b.lids, slant: 0.0, joy: 0.0, brow: 0.0, wry: b.face.wry, pupil: 1.0, jaw: 0.0, curl: b.face.rest, ears: 0.15 - 0.3 * b.lids }
+        Look { open: 0.94 - 0.68 * b.lids, squint: 0.2 * b.lids, slant: 0.0, joy: 0.0, brow: 0.0, wry: b.face.wry, pupil: 1.0, jaw: 0.0, curl: b.face.rest, ears: 0.15 - 0.3 * b.lids }
     }
 
     pub fn wearing(b: &Build, mood: Mood) -> Look {

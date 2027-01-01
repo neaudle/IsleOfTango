@@ -625,8 +625,8 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   the layer, or the tops come out sliced flat. A ray that only just misses counts for part of a pixel, which
   is what keeps the edges smooth.
 - To find out what draws a stray line, have one shader after another return a blinding colour. Hair-thin dashes
-  right across the sky turned out to be brows: the corner of the sheet an eye is drawn on missed the head, and
-  `meet` in `faces/sculpt.rs` followed it out for thousands of kilometres.
+  right across the sky turned out to be brows: a corner of the sheet an eye is drawn on had missed the head
+  and was thousands of kilometres away. Sheets are now part of the head models, and a test checks that they lie on them.
 - Anything drawn on the ground that is narrower than a pixel somewhere, such as a crack, a painted line or
   the edge of a patch, flickers when driven over unless it fades to its share of the pixel. In `soil.wgsl`, `band` uses `reach` and `textureSampleGrad` uses `dragged`. Both allow for
   `slide`, how far the ground goes by while a frame is taken (`Going` in `scene.rs`). Check it with
@@ -643,8 +643,8 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   What the driver knows is `Game::atlas` (`tango_core/src/atlas.rs`): names from signposts and visits.
   `net.rs` is for residents and signposts.
   Check with `cargo test -p tango_core atlas::` and `cargo test -p tango_game chart`.
-- Animals are carved, not put together from balls: see `carve`, `join` and
-  `tuft` in `faces/sculpt.rs`. Hair is rows of locks laid over a skull (`faces/hair.rs`). Ears bend at a second joint (`faces/ears.rs`).
+- Heads are Blender models read by `faces/heads.rs`; [Models](MODELS.md) says how to edit one. Bodies are
+  carved, not put together from balls: see `carve`, `join` and `tuft` in `faces/sculpt.rs`. Hair is rows of locks laid over a skull (`faces/hair.rs`). Ears bend at a second joint (`faces/ears.rs`).
 - Everybody walks their own way, worked out from their body and face in
   `people_view/gait.rs`. Hip height and stride share one leg's reach: raise
   one and the other has to shorten, or the back foot leaves the ground early.
