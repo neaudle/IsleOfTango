@@ -411,7 +411,7 @@ fn porch(shop: &mut Shop, bag: &mut Bag, plot: &Plot, home: &Home, hz: f32, floo
     let v = Vec3::new;
     let (rise, run, wide) = (plot.rise(), plot.run, plot.wide);
     let foot = floor - rise;
-    let steps = (rise / 0.18).ceil().max(1.0) as usize;
+    let steps = plot.step_count();
     let deep = run / steps as f32;
     let mid = hz + LANDING * 0.5;
     let wood = plot.railed() || home.skirt == Skirt::Boarded;

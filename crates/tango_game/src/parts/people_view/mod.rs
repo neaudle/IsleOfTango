@@ -466,15 +466,6 @@ fn hop(at: f32, h: f32) -> f32 {
     }
 }
 
-/// Where a foot off the ground is between toe-off and landing, from 1
-/// furthest back to -1 furthest forward. It leaves and lands going back
-/// with the ground, so it trails on behind first and then reaches out past
-/// where it will come down.
-fn swing(v: f32) -> f32 {
-    let (v2, v3) = (v * v, v * v * v);
-    (4.0 * v3 - 6.0 * v2 + 1.0) + 1.3 * (2.0 * v3 - 3.0 * v2 + v)
-}
-
 /// Young hares run with their arms straight out behind them, like their ears.
 /// It is faster.
 fn arms_back(p: &Resident) -> bool {
@@ -588,7 +579,7 @@ fn picking(p: &Resident, t: f32) -> (f32, Picked) {
 
 /// Where every bone is, in the figure's own space: feet at the origin,
 /// facing -z.
-fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentum, dt: f32, out: &mut Vec<(Bone, Transform)>) {
+fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentum, dt: f32, floor: impl Fn(Vec2) -> Option<(f32, bool)>, out: &mut Vec<(Bone, Transform)>) {
     gait.says.follow(p, dt);
     if let Some(body) = p.body.or_else(|| p.sat(t)) {
         gait.let_go();
@@ -642,7 +633,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     let drawn = yawn.reach * big_yawn;
 
     // Vaulting over a stiff leg at a walk; at a run, down into it and off again.
-    let bob = walk * ((vault(under) - 1.0) * 0.014 * own.bounce * (1.0 - run) - (2.0 * under).cos() * 0.038 * run) - 0.02 * run - 0.012 * slouch.abs();
+    let bob = walk * ((vault(under - 0.13) - 1.0) * 0.012 * own.bounce * (1.0 - run) - (2.0 * under).cos() * 0.038 * run) - 0.02 * run - 0.012 * slouch.abs();
     // Stood up, there is only a little bend left in their knees, and none to
     // spare over the leg they are on.
     let tall = if braced { 0.0 } else { (1.0 - c) * (0.036 + (0.008 - 0.006 * own.sway) * walk) * (1.0 - run) };
@@ -663,24 +654,28 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     let bend = gait.bend.to(Vec3::new(lean, cock, 0.0), 0.12, (15.0, 0.55), dt);
     let (lean, cock) = (bend.x, bend.y);
     let torso = Quat::from_rotation_y(twist) * Quat::from_rotation_z(-1.2 * tilt.x - 0.07 * onto + heft.aside) * Quat::from_rotation_x(-lean);
-    let hips = Quat::from_rotation_z(0.11 * onto - 0.7 * tilt.x) * Quat::from_rotation_y(-0.6 * twist * run + gait.says.hips(b) * (1.0 - walk)) * Quat::from_rotation_x(-lean * 0.35);
+    let hips = Quat::from_rotation_z(0.11 * onto - 0.7 * tilt.x) * Quat::from_rotation_y(-0.65 * twist * walk + gait.says.hips(b) * (1.0 - walk)) * Quat::from_rotation_x(-lean * 0.35);
     // Drawn out on the way up and squashed on the way down.
     let stretch = 1.0 + 0.07 * hop + 0.045 * drawn - 0.03 * yawn.slump * big_yawn;
-    let spine = pelvis + Vec3::Y * 0.03 * h;
-    let chest = spine + torso * Vec3::Y * 0.29 * h * stretch;
-    out.push((Bone::Pelvis, Transform::from_translation(pelvis).with_rotation(hips)));
-    out.push((Bone::Torso, Transform::from_translation(spine).with_rotation(torso).with_scale(Vec3::new(1.0, stretch, 1.0))));
-
     // Each foot is on the ground where it is, not where they are.
-    let slope = gait.slope(now.heading);
+    let slope = gait.slope(gait.facing);
     let sole = Quat::from_rotation_z(slope.x.atan()) * Quat::from_rotation_x(-slope.y.atan());
-    for s in [-1i8, 1] {
+    struct Step {
+        side: i8,
+        socket: Vec3,
+        toe: Vec3,
+        shank: Vec3,
+        foot: Quat,
+        splay: f32,
+    }
+    let mut lower = 0.0_f32;
+    let steps = [-1i8, 1].map(|s| {
         let sf = s as f32;
         let u = (ph / TAU + if s < 0 { 0.0 } else { 0.5 }).rem_euclid(1.0);
         // As far as the ground goes by while it is down, so that it never slips.
         let step = 0.5 * duty * own.cycle(h, run);
         let v = ((u - duty) / (1.0 - duty)).max(0.0);
-        let along = if u < duty { -step + 2.0 * step * u / duty } else { step * swing(v) };
+        let along = if u < duty { -step + 2.0 * step * u / duty } else { step * gait::swing(v, duty) };
         let lift = (v * PI).sin() * walk.max(shuffle) * (own.lift + (1.0 - own.lift) * run);
         // Heels up behind at a run.
         let heel = (v * 1.6 * PI).sin().max(0.0) * run * walk;
@@ -689,19 +684,58 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
         // The leg with nothing on it goes out a little in front, picked up on the way.
         let idle = (-sf * slouch).clamp(0.0, 1.0);
         let narrow = 1.0 - 0.45 * run;
+        let stroll = walk * (1.0 - run);
+        let (clear, fold) = gait::recovery(v, own.lift);
         let toe = Vec3::new(
-            sf * (0.085 * k * narrow + 0.02 * idle + act_out.map_or(0.0, |g| g.wide)) * h,
-            (0.09 * lift + 0.05 * run * lift + 0.09 * heel + 0.025 * (idle * PI).sin()) * h,
+            sf * (0.085 * k * narrow + 0.013 * lift * stroll + 0.02 * idle + act_out.map_or(0.0, |g| g.wide)) * h,
+            (clear * stroll + 0.09 * lift * (1.0 - walk + walk * run) + 0.05 * run * lift + 0.09 * heel + 0.025 * (idle * PI).sin()) * h,
             (-0.03 - sf * 0.025 * (1.0 - walk) - 0.05 * idle + 0.05 * hop.max(0.0)) * h + along * walk + brace,
         );
         let boot = boot.filter(|_| s > 0);
         let toe = toe + Vec3::Y * up + boot.map_or(Vec3::ZERO, |b| Vec3::new(-0.03 * b.on, b.lift, -0.3 * b.out) * h);
-        let toe = toe + Vec3::Y * slope.dot(toe.xz());
+        let hold = if braced { 0.0 } else { walk.max(shuffle) };
+        let (pad, yaw) = gait.feet[usize::from(s > 0)].place(toe.xz(), gait.facing, v, hold, h);
+        let plane = slope.dot(pad);
+        // A stair or a road edge can put the two paws on different levels.
+        let (ground, level) = if hold > 0.0 {
+            floor(Vec2::from_angle(gait.facing).rotate(pad)).unwrap_or((plane, false))
+        } else {
+            (plane, false)
+        };
+        // Clear the edges on the way through instead of tracing each riser.
+        let airborne = (v * PI).sin();
+        let contact = hold * (1.0 - airborne * airborne);
+        let sole = if level { sole.slerp(Quat::IDENTITY, contact) } else { sole };
+        let rise = plane + contact * (ground - plane).clamp(-0.12 * h, 0.12 * h);
+        let toe = Vec3::new(pad.x, toe.y + rise, pad.y);
         let toe = act_out.map_or(toe, |g| toe.lerp(pelvis + Vec3::new(sf * 0.1 * k, -0.24, -0.17) * h, g.tuck));
         // Left behind, a foot rolls up onto its toes: the leg would not reach otherwise.
         let roll = 0.55 * (along / h).max(0.0) * walk;
         let shank = Vec3::new(0.0, 0.125 + 0.03 * lift - 0.1 * heel, 0.08 - 0.03 * c + 0.1 * heel - roll).normalize() * META * h;
-        let hip = pelvis + hips * Vec3::new(sf * 0.075 * h * k, 0.0, 0.0);
+        let socket = hips * Vec3::new(sf * 0.075 * h * k, 0.0, 0.0);
+        // Let the supporting leg set the height of the hips, especially
+        // stepping down. Leave a little bend even at full extension.
+        let span = pelvis + socket - toe - shank;
+        let reach = ((THIGH + SHIN) * 0.993 * h).powi(2);
+        let drop = span.y - (reach - span.xz().length_squared()).max(0.0).sqrt();
+        lower = lower.max(drop.min(0.10 * h) * stroll);
+        let pitch = fold * stroll - 0.5 * lift * (1.0 - stroll) - 0.8 * heel - 0.7 * hop.max(0.0) + boot.map_or(0.0, |b| 0.7 * b.out);
+        let foot = sole * Quat::from_rotation_y(yaw - sf * own.toes * (1.0 - run)) * Quat::from_rotation_x(pitch);
+        // A paw spreads under them the moment it takes the weight, and closes
+        // up again in the air.
+        let taken = if u < duty { (u / 0.09).min((duty - u) / 0.14).min(1.0) } else { -(v * PI).sin() };
+        let splay = (0.12 + 0.08 * run) * taken * walk + 0.05 * sf * onto * (1.0 - walk) - 0.14 * hop;
+        Step { side: s, socket, toe, shank, foot, splay }
+    });
+    let pelvis = pelvis - Vec3::Y * lower;
+    let spine = pelvis + Vec3::Y * 0.03 * h;
+    let chest = spine + torso * Vec3::Y * 0.29 * h * stretch;
+    out.push((Bone::Pelvis, Transform::from_translation(pelvis).with_rotation(hips)));
+    out.push((Bone::Torso, Transform::from_translation(spine).with_rotation(torso).with_scale(Vec3::new(1.0, stretch, 1.0))));
+
+    for Step { side: s, socket, toe, shank, foot, splay } in steps {
+        let sf = s as f32;
+        let hip = pelvis + socket;
         let (knee, hock) = reach(hip, toe + shank, THIGH * h, SHIN * h, Vec3::new(sf * 0.25, 0.0, -1.0));
         let toe = hock - shank;
         if let Some(kneel) = act_out.map(|g| g.kneel).filter(|k| *k > 0.0) {
@@ -709,11 +743,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
             leg(&rest, s, joints, sole * Quat::from_rotation_x(-2.75 * kneel), out);
             continue;
         }
-        leg(&rest, s, [hip, knee, hock, toe], sole * Quat::from_rotation_y(-sf * own.toes * (1.0 - run)) * Quat::from_rotation_x(-0.5 * lift * (1.0 - 1.7 * v * (1.0 - run)) - 0.8 * heel - 0.7 * hop.max(0.0) + boot.map_or(0.0, |b| 0.7 * b.out)), out);
-        // A paw spreads under them the moment it takes the weight, and closes
-        // up again in the air.
-        let taken = if u < duty { (u / 0.09).min((duty - u) / 0.14).min(1.0) } else { -(v * PI).sin() };
-        let splay = (0.12 + 0.08 * run) * taken * walk + 0.05 * sf * onto * (1.0 - walk) - 0.14 * hop;
+        leg(&rest, s, [hip, knee, hock, toe], foot, out);
         if let Some((_, foot)) = out.last_mut() {
             foot.scale = Vec3::new(1.0 + splay, 1.0 - 0.8 * splay, 1.0 + 0.4 * splay);
         }
@@ -792,14 +822,18 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
         // forwards than back, and bends as it comes.
         let late = sf * (ph - 0.3).cos() * walk * own.arms;
         let ahead = late.max(0.0);
-        let easy = Vec3::new(sf * (0.05 + own.wide - 0.035 * ahead), -0.345 + 0.045 * ahead, 0.015 - 0.12 * late - 0.05 * ahead + 0.3 * tilt.y.min(0.0)) * h;
+        // A pendulum rises at both ends. The elbow softens out front.
+        let arc = 0.026 * late * late;
+        // Swing around the flared hem instead of through it.
+        let hem = if bodies::skirted(b) { 0.063 * k * (1.0 - 0.55 * ahead) } else { 0.0 };
+        let easy = Vec3::new(sf * (0.055 + hem + own.wide - 0.026 * ahead), -0.338 + arc + 0.037 * ahead, 0.015 - 0.12 * late - 0.05 * ahead + 0.3 * tilt.y.min(0.0)) * h;
         let pump = if arms_back(p) {
             Vec3::new(sf * (0.07 + 0.01 * (t * 19.0 + sf).sin()), -0.06 + 0.015 * (t * 23.0 + sf).sin(), 0.31) * h
         } else {
             Vec3::new(sf * (0.05 - 0.05 * fore.max(0.0)), -0.19 + 0.1 * fore, -0.07 - 0.17 * fore) * h
         };
         let hang = shoulder + easy.lerp(pump, run);
-        let mut pole = Vec3::new(sf * 0.95, -0.6, 0.6);
+        let mut pole = Vec3::new(sf * (0.95 - 0.48 * walk), -0.6, 0.6 + 0.48 * walk);
         // At ease: palm to the thigh, fingers half curled.
         let inwards = Vec3::X * -sf;
         let mut grip = Grip::new(inwards, if arms_back(p) { 0.5 - 0.5 * run } else { 0.85 + 0.35 * run });
@@ -1103,7 +1137,11 @@ pub fn sync(
         let (weather, clock) = (&play.game.weather, play.game.clock);
         let blows = weather.wind(clock) * (0.5 + 0.8 * weather.gust(clock, now.pos.xz()));
         gait.wind = Vec3::new(blows.x, 0.0, blows.y);
-        pose(p, puppet.clock, puppet.head, load, gait, lived, &mut scratch);
+        let floor = |at: Vec2| feet.then(|| {
+            let board = play.game.world.plots.tread_height(now.pos.xz() + at);
+            (board.unwrap_or_else(|| ground(at.x, at.y)) - now.pos.y, board.is_some())
+        });
+        pose(p, puppet.clock, puppet.head, load, gait, lived, floor, &mut scratch);
         // A long tail can reach another surface entirely, e.g. the lip of a
         // road behind a bench. Correct the plane under the feet in close views.
         let plane = gait.slope(0.0);
@@ -1163,7 +1201,7 @@ mod tests {
                 p.pos += p.forward() * speed * DT;
                 gait.follow(&p, &p.now(0.0), Vec2::ZERO, DT);
                 out.clear();
-                pose(&p, 0.0, Vec2::ZERO, None, &mut gait, DT, &mut out);
+                pose(&p, 0.0, Vec2::ZERO, None, &mut gait, DT, |_| None, &mut out);
                 settle_ends(&p, &mut gait, Quat::IDENTITY, DT, |_| 0.0, &mut out);
                 let joint = |i| out.iter().find(|(bone, _)| *bone == Bone::Tail(i)).unwrap().1;
                 let last = joint(TAIL - 1);
@@ -1205,7 +1243,7 @@ mod tests {
         let mut out = Vec::new();
         let mut sample = |p: &Resident| {
             out.clear();
-            pose(p, 0.0, Vec2::ZERO, None, &mut gait, DT, &mut out);
+            pose(p, 0.0, Vec2::ZERO, None, &mut gait, DT, |_| None, &mut out);
             [Bone::Pelvis, Bone::Foot(1), Bone::Hand(1), Bone::Head].map(|b| out.iter().find(|(bone, _)| *bone == b).unwrap().1)
         };
         for _ in 0..420 {
@@ -1252,6 +1290,35 @@ mod tests {
     }
 
     #[test]
+    fn a_planted_paw_stays_on_its_step_as_the_walker_turns() {
+        let game = crate::test_island::new_game();
+        let mut p = game.people[0].clone();
+        let h = p.build.height;
+        (p.doing, p.heading, p.speed, p.crouch) = (Doing::Walking, 0.0, 0.66 * h, 0.0);
+        (p.talk, p.gaze, p.stride, p.pos) = (None, None, 0.0, Vec3::ZERO);
+        let (mut gait, mut out) = (Momentum::default(), Vec::new());
+        let mut first = None;
+        // One foot on a lower tread. Follow it from touchdown to mid stance.
+        for frame in 0..19 {
+            let now = p.now(0.0);
+            gait.follow(&p, &now, Vec2::ZERO, DT);
+            out.clear();
+            let floor = |at: Vec2| Some((if p.pos.x + at.x < 0.0 { -0.055 * h } else { 0.0 }, true));
+            pose(&p, frame as f32 * DT, Vec2::ZERO, None, &mut gait, DT, floor, &mut out);
+            let paw = out.iter().find(|(b, _)| *b == Bone::Foot(-1)).unwrap().1;
+            let turn = Quat::from_rotation_y(-now.heading);
+            let pad = now.pos + turn * paw.translation;
+            let tip = pad + turn * paw.rotation * Vec3::NEG_Z * 0.1 * h;
+            let (from, end) = *first.get_or_insert((pad, tip));
+            assert!((pad.y + 0.055 * h).abs() < 0.001);
+            assert!(pad.distance(from) < 0.001 && tip.distance(end) < 0.001);
+            p.heading += 0.55 * DT;
+            p.pos += p.forward() * p.speed * DT;
+            p.stride += p.speed * DT;
+        }
+    }
+
+    #[test]
     fn a_foot_that_is_down_stays_where_it_was_put_and_only_a_run_leaves_the_ground() {
         let game = crate::test_island::new_game();
         // Everybody has a walk of their own. Up a hill.
@@ -1272,7 +1339,7 @@ mod tests {
                     out.clear();
                     let now = p.now(0.0);
                     gait.follow(&p, &now, slope, DT);
-                    pose(&p, n as f32 * DT, Vec2::ZERO, None, &mut gait, DT, &mut out);
+                    pose(&p, n as f32 * DT, Vec2::ZERO, None, &mut gait, DT, |_| None, &mut out);
                     assert!(out.iter().all(|(_, t)| t.is_finite()), "{}", p.name);
                     // Settled into it.
                     if n < 120 {

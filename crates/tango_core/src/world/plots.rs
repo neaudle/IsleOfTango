@@ -122,6 +122,10 @@ impl Plot {
         if past > REACH { f32::MAX } else { self.floor - LIP + BANK * past + 0.25 * (past - STEEPENS).max(0.0).powi(2) }
     }
 
+    pub fn step_count(&self) -> usize {
+        (self.rise() / 0.18).ceil().max(1.0) as usize
+    }
+
     /// The landing or the steps here, if they are here.
     fn deck(&self, p: Vec2) -> Option<f32> {
         let q = self.local(p);
@@ -238,6 +242,22 @@ impl Plots {
     /// The landing or the step somebody stands on here.
     pub(super) fn deck(&self, p: Vec2) -> Option<f32> {
         self.slab(p).or_else(|| self.near.at(p).iter().find_map(|&k| self.all[k as usize].deck(p)))
+    }
+
+    /// The boards are level even though wheels and the walker's centre
+    /// travel on a ramp through their midpoints.
+    pub fn tread_height(&self, p: Vec2) -> Option<f32> {
+        self.near.at(p).iter().find_map(|&k| {
+            let plot = &self.all[k as usize];
+            let ramp = plot.deck(p)?;
+            if ramp >= plot.floor {
+                return Some(plot.floor);
+            }
+            let n = plot.step_count() as f32;
+            let rise = plot.rise() / n;
+            let step = ((plot.floor - ramp) / rise).floor().min(n - 1.0);
+            Some(plot.floor - (step + 0.5) * rise)
+        })
     }
 
     /// The floor of a hall, if this is on one.

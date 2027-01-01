@@ -12,7 +12,7 @@
 //! place with or without it.
 
 use super::fur::Fur;
-use super::gait::Gait;
+use super::gait::{Gait, Plant};
 use super::loose::Loose;
 use super::stand::Poise;
 use super::tail::Says;
@@ -108,6 +108,8 @@ pub struct Momentum {
     slope: Vec2,
     pub hands: [Slide; 2],
     pub hips: Slide,
+    pub feet: [Plant; 2],
+    pub facing: f32,
     /// How far the back is bent and the head is on one side.
     pub bend: Slide,
     /// How they stand about.
@@ -134,6 +136,7 @@ impl Momentum {
 
     /// Thrown about, only what trails is worked out here.
     pub fn let_go(&mut self) {
+        self.feet = default();
         (self.hands, self.hips, self.bend, self.tilt) = default();
     }
 
@@ -155,6 +158,10 @@ impl Momentum {
             *self = Momentum { known: true, pos: now.pos, stride: now.stride, speed: p.speed, heading: now.heading, phase: now.stride / gait.cycle(h, run), run, slope, ..default() };
         }
         let by = now.pos - self.pos;
+        self.facing = now.heading;
+        for foot in &mut self.feet {
+            foot.travel(by.xz());
+        }
         self.pos = now.pos;
         for t in self.tail.iter_mut().flatten().chain(&mut self.ear) {
             t.at -= by;
