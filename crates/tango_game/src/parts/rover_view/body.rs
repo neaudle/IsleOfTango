@@ -236,7 +236,7 @@ impl Piece {
                 let at = spec.wheels[i].attach;
                 between(Vec3::new(at.x.signum() * (spec.body_half.x + 0.006), spec.body_half.y * 0.36, at.z), inside(i))
             }
-            Piece::Key => fittings::turned(spec.tail(), tightness, room),
+            Piece::Key => fittings::turned(spec, tightness, room),
         }
     }
 }
@@ -277,12 +277,16 @@ pub(super) fn lamp(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials
     commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(glass), Transform::from_translation(at), lamp, NotShadowCaster, ChildOf(root))).id()
 }
 
-pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, coats: &mut Assets<coat::Coated>, root: Entity, spec: &RoverSpec, on: &[(Slot, ItemKind)]) {
+pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, coats: &mut Assets<coat::Coated>, root: Entity, spec: &RoverSpec, on: &[(Slot, ItemKind)], servicing: bool) {
     let there = |slot: Slot| on.iter().find(|(s, _)| *s == slot).map(|(_, kind)| *kind);
     let motor = there(Slot::Motor);
     let mut whole = chassis(spec);
     let half = spec.body_half.with_z(spec.tail());
-    whole.set(fittings::tail(motor, spec), Quat::IDENTITY, Vec3::ZERO);
+    let drive = match motor {
+        Some(kind) if servicing => fittings::serviced(kind, spec),
+        _ => fittings::tail(motor, spec),
+    };
+    whole.set(drive, Quat::IDENTITY, Vec3::ZERO);
     whole.set(super::trailer::ball(half), Quat::IDENTITY, Vec3::ZERO);
     whole.set(fittings::bolted(spec), Quat::IDENTITY, Vec3::ZERO);
     let gear = fitted_gear(spec, there);

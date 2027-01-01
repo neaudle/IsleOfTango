@@ -148,3 +148,12 @@ Try `watch paint-pink 0.5 15` in the [playtester](PLAYTEST.md#typed-commands). F
 Open `wheel-road.glb`, `wheel-bush.glb` or `wheel-swivel.glb` from [models](../crates/tango_game/assets/models/). The axle runs along Blender X with the cap facing +X. Keep the axle centre at the origin, tread radius 1 and sidewalls at X ±0.5. The game scales the same mesh to the dimensions of the loose part, rover or trailer and turns the cap outwards.
 
 Export unparented meshes with flat material base colours. Tango computes face normals and uses the triangles for workshop picking. Preview with `TANGO_MODELS` as above and relaunch after editing. In the [playtest mailbox](PLAYTEST.md#mailbox), use `outfit BushWheel` to try the big tyres or `fit swivel-a` for a steering hub.
+
+## Edit a rover motor
+
+Import the GLBs from [models](../crates/tango_game/assets/models/) in metres. Keep the shaft along Blender Y and the top at +Z. Export the unparented meshes together with their base colours and normals. Tango uses the same surfaces for workshop selection.
+
+- Centre `motor-stock.glb` and `motor-rally.glb` at the origin. The stock motor measures 150 × 200 × 140 mm including clearance, with the vented end towards −Y. The rally motor fits 190 × 280 × 170 mm. Its −X side faces back once mounted.
+- Import `motor-clockwork.glb` and `motor-key.glb` together. The drum face sits at Y 0. Move the key to Y −58 mm for a preview. **Return it to zero and export it separately** so the game can turn it about the shaft and draw it in at the hitch.
+
+Use `fit wind-up-motor`, `cam chase` and `keys S 3` in the [playtester](PLAYTEST.md#typed-commands) to wind the spring. Try `fit rally-motor` or `watch stock-motor 0.6 30` after the swap.

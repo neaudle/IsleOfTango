@@ -1109,6 +1109,38 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn workshop_click_the_visible_motor_to_store_it_and_undo() {
+        use tango_core::{cargo::ItemKind, rover::parts::Slot};
+        for kind in [ItemKind::StockMotor, ItemKind::RallyMotor, ItemKind::Clockwork] {
+            let mut app = desk();
+            let game = &mut app.world_mut().resource_mut::<Play>().game;
+            let bush = game.items[game.item_of(ItemKind::BushWheel).unwrap()].pos.xz();
+            game.place_rover(bush - Vec2::X * 2.0, 0.0);
+            let motor = game.item_of(kind).unwrap();
+            if kind != ItemKind::StockMotor {
+                game.fit(motor);
+            }
+            frames(&mut app, 90);
+            let window = app.world_mut().spawn((Window { resolution: (960, 600).into(), ..default() }, PrimaryWindow)).id();
+            hold(&mut app, "H", 0.1);
+            let p = play(&app);
+            let view = p.workshop.as_ref().unwrap().view(&p.game);
+            let pixel = (30..202).flat_map(|y| (8..180).map(move |x| IVec2::new(x,y)))
+                .find(|&p| view.pick(p) == Some(Slot::Motor) && (p - view.point(Slot::Motor)).length_squared() > 81)
+                .expect("motor hidden outside the socket");
+            app.world_mut().get_mut::<Window>(window).unwrap()
+                .set_physical_cursor_position(Some((pixel.x as f64*2.+16., pixel.y as f64*2.+14.).into()));
+            for _ in 0..2 {
+                hold(&mut app, "CLICK", 0.1);
+                frames(&mut app, 2);
+            }
+            assert!(play(&app).game.stored_parts().any(|i| i == motor), "{kind:?}");
+            hold(&mut app, "BACKSPACE", 0.1);
+            assert_eq!(play(&app).game.items[motor].fitted, Some(Slot::Motor));
+        }
+    }
+
+    #[test]
     fn workshop_clicks_snap_to_the_visible_hub() {
         use tango_core::{cargo::ItemKind, rover::parts::Slot};
         let mut app = desk();

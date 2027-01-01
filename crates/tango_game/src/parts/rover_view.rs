@@ -92,7 +92,7 @@ fn refit(
         commands.entity(entity).despawn();
     }
     let root = commands.spawn((Bodywork, Transform::IDENTITY, Visibility::Inherited, ChildOf(*whole))).id();
-    body::build(&mut commands, &mut meshes, &mut materials, &mut coats, root, spec, &fitted);
+    body::build(&mut commands, &mut meshes, &mut materials, &mut coats, root, spec, &fitted, view.is_some());
     // The headlights illuminate the verge ahead. Give the fitter a
     // pool of warm light over the chassis while the bench is open.
     if view.is_some() && play.game.rover.dusk(play.game.light()) {
@@ -107,11 +107,6 @@ fn refit(
             Transform::from_xyz(-0.25, 1.15, spec.tail() * 0.65),
             ChildOf(root),
         ));
-    }
-    if view.is_some() && spec.has_bed() && kinds.contains(&ItemKind::StockMotor) {
-        let motor = fittings::motor(ItemKind::StockMotor);
-        commands.spawn((Mesh3d(meshes.add(motor.mesh())), MeshMaterial3d(materials.add(StandardMaterial::default())),
-            Transform::from_xyz(0., -0.04, spec.tail()+0.055), ChildOf(root)));
     }
     let brow = joints.iter().find(|(_, joint)| matches!(joint, crane::Joint::Jaw(side) if *side > 0.0));
     if let (Some(hat), Some((brow, _))) = (kinds.iter().find(|k| k.is_hat()), brow) {

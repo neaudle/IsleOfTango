@@ -5,16 +5,16 @@
 //! The rover's parts (`tango_core/src/rover/parts.rs`), lying about and fitted.
 //! The same castings do for both, so what Chompy picks up is what goes on.
 
-use super::body::{AMBER, BRASS, CREAM, DARK, IRON, OAK, PINE, RUST, STEEL, TEAL, slab};
+use super::body::{BRASS, CREAM, DARK, IRON, OAK, PINE, STEEL, TEAL, slab};
 use super::casting::Casting;
 use crate::models::model;
 use bevy::prelude::*;
+use std::sync::OnceLock;
 use std::f32::consts::{FRAC_PI_2, TAU};
 use tango_core::rover::RoverSpec;
 use tango_core::rover::parts::{LINK, Slot};
 use tango_core::cargo::{ItemKind, RAIL_H, RAIL_T};
 
-const CRIMSON: u32 = 0xb7322c;
 const FLAME: u32 = 0xe2502a;
 /// What is under the paint on everything else.
 const PRIMER: u32 = 0xa4513a;
@@ -26,8 +26,6 @@ const AXLE: f32 = 110.0;
 /// The workshop also needs these triangles for picking. Decode each export
 /// once, then size the unit tyre for its actual axle (including the trailer).
 pub(super) fn wheel(kind: ItemKind, radius: f32, half: f32, side: f32) -> Casting {
-    use std::sync::OnceLock;
-
     static ROAD: OnceLock<Casting> = OnceLock::new();
     static BUSH: OnceLock<Casting> = OnceLock::new();
     static SWIVEL: OnceLock<Casting> = OnceLock::new();
@@ -90,89 +88,34 @@ pub(super) fn flatbed(end: bool) -> Casting {
     c
 }
 
-/// A motor, its shaft along Z.
-pub(super) fn motor(kind: ItemKind) -> Casting {
-    let mut c = Casting::default();
-    if kind == ItemKind::StockMotor {
-        c.boss(IRON, [0.0; 3], Vec3::Z, 62.0, 150.0);
-        c.boss(TEAL, [0.0, 0.0, 78.0], Vec3::Z, 58.0, 24.0);
-        c.case(CREAM, [0.0, 60.0, 0.0], [54.0, 14.0, 80.0], 4.0);
-        c.case(IRON, [0.0, -58.0, 0.0], [120.0, 14.0, 90.0], 3.0);
-        c.boss(STEEL, [0.0, 0.0, -88.0], Vec3::Z, 13.0, 24.0);
-        return c;
-    }
-    // Ribbed from end to end to keep it cool, with a pair of trumpets.
-    c.boss(DARK, [0.0; 3], Vec3::Z, 58.0, 226.0);
-    for k in 0..9 {
-        c.boss(if k % 4 == 0 { CRIMSON } else { STEEL }, [0.0, 0.0, -96.0 + 24.0 * k as f32], Vec3::Z, 78.0, 10.0);
-    }
-    c.case(CRIMSON, [0.0, 74.0, 0.0], [70.0, 20.0, 190.0], 6.0);
-    for z in [-60.0, 0.0, 60.0] {
-        c.boss(BRASS, [0.0, 84.0, z], Vec3::Y, 9.0, 4.0);
-    }
-    c.boss(BRASS, [0.0, 0.0, 124.0], Vec3::Z, 34.0, 20.0);
-    c.boss(BRASS, [0.0, 0.0, -124.0], Vec3::Z, 34.0, 20.0);
-    c
+/// The wind-up motor mounts by its face. The others mount by their centres.
+fn motor(kind: ItemKind) -> Casting {
+    static STOCK: OnceLock<Casting> = OnceLock::new();
+    static RALLY: OnceLock<Casting> = OnceLock::new();
+    static DRUM: OnceLock<Casting> = OnceLock::new();
+    match kind {
+        ItemKind::StockMotor => STOCK.get_or_init(|| Casting::read(model!("motor-stock.glb"))),
+        ItemKind::RallyMotor => RALLY.get_or_init(|| Casting::read(model!("motor-rally.glb"))),
+        ItemKind::Clockwork => DRUM.get_or_init(|| Casting::read(model!("motor-clockwork.glb"))),
+        _ => unreachable!("expected a motor"),
+    }.clone()
 }
 
-/// How far the drum of a wind-up motor is across, and how much of it stands
-/// off the tail: little enough for a trailer to draw up to.
-const DRUM: f32 = 94.0;
-const PROUD: f32 = 32.0;
-/// How far out its key is with nothing close behind.
-const STEM: f32 = 58.0;
+pub(super) fn key() -> Casting {
+    static KEY: OnceLock<Casting> = OnceLock::new();
+    KEY.get_or_init(|| Casting::read(model!("motor-key.glb"))).clone()
+}
+
 /// How often the key goes round between slack and tight.
 const TURNS: f32 = 4.0;
 
-/// The drum, its face at +Z and the edge of its face at 0. The end of the
-/// spring shows, coiled on it.
-fn drum(deep: f32) -> Casting {
-    let mut c = Casting::default();
-    c.boss(CREAM, [0.0, 0.0, -deep * 0.5], Vec3::Z, DRUM - 4.0, deep);
-    c.boss(AMBER, [0.0, 0.0, -7.0], Vec3::Z, DRUM, 14.0);
-    c.boss(DARK, [0.0, 0.0, -1.0], Vec3::Z, DRUM - 12.0, 6.0);
-    const LINKS: usize = 40;
-    let at = |k: usize| {
-        let share = k as f32 / LINKS as f32;
-        Vec2::from_angle(share * TAU * 2.5) * (26.0 + share * (DRUM - 46.0))
-    };
-    for k in 0..LINKS {
-        let (a, b) = (at(k), at(k + 1));
-        let middle = (a + b) * 0.5;
-        let long = a.distance(b) * 0.5 + 1.5;
-        c.prism(STEEL, [middle.x, middle.y, 3.0], Quat::from_rotation_z((b - a).to_angle()), 6.0, &[[-long, -2.6], [long, -2.6], [long, 2.6], [-long, 2.6]]);
-    }
-    for k in 0..4 {
-        let out = Vec2::from_angle(TAU * (k as f32 + 0.5) / 4.0) * (DRUM - 7.0);
-        c.boss(BRASS, [out.x, out.y, 1.0], Vec3::Z, 5.0, 5.0);
-    }
-    // It has been about a bit.
-    c.case(RUST, [DRUM * 0.62, -DRUM * 0.66, -9.0], [26.0, 20.0, 13.0], 4.0);
-    c
-}
-
-/// The key to it: a pair of loops on a stem, given a twist like a propeller so
-/// that they show from above as well as from behind.
-pub(super) fn key() -> Casting {
-    let mut c = Casting::default();
-    c.boss(STEEL, [0.0, 0.0, -34.0], Vec3::Z, 11.0, 76.0);
-    c.boss(BRASS, [0.0, 0.0, 0.0], Vec3::Z, 19.0, 20.0);
-    for s in [-1.0, 1.0] {
-        let bow = Casting::round(BRASS, &[(20.0, -6.0), (39.0, -6.0), (42.0, 0.0), (39.0, 6.0), (20.0, 6.0), (17.0, 0.0), (20.0, -6.0)]);
-        c.set(bow, Quat::from_rotation_x(FRAC_PI_2 + s * 0.45), Vec3::new(s * 54.0, 0.0, 0.0));
-    }
-    c
-}
-
 /// Where the key is on the back of a rover, for how tight the spring is and
 /// how much room there is behind, 0..1. It goes in as a trailer draws up.
-pub(super) fn turned(tail: f32, tight: f32, room: f32) -> Transform {
-    let out = PROUD + 14.0 + (STEM - 14.0) * room.clamp(0.0, 1.0);
-    Transform::from_xyz(0.0, HIGH * 0.001, tail + out * 0.001).with_rotation(Quat::from_rotation_z(-tight * TURNS * TAU))
+pub(super) fn turned(spec: &RoverSpec, tight: f32, room: f32) -> Transform {
+    let stem = 27.0 + 31.0 * room.clamp(0.0, 1.0);
+    let pivot = spec.motor_centre(ItemKind::Clockwork) + Vec3::Z * (stem * 0.001);
+    Transform::from_translation(pivot).with_rotation(Quat::from_rotation_z(-tight * TURNS * TAU))
 }
-
-/// How high the middle of the drum is on the tail, clear of the ball below it.
-const HIGH: f32 = 2.0;
 
 /// One float, along Z: orange, with a white band, and blunt at both ends.
 pub(super) fn float(long: f32) -> Casting {
@@ -327,13 +270,27 @@ pub(super) fn stays(spec: &RoverSpec) -> Casting {
     c
 }
 
+/// Slide the recessed stock motor out for service. The bench draws and picks
+/// this same assembly, including the brackets.
+pub(super) fn serviced(kind: ItemKind, spec: &RoverSpec) -> Casting {
+    let mut c = tail(Some(kind), spec);
+    if kind == ItemKind::StockMotor && spec.has_bed() {
+        c.set(motor(kind), Quat::IDENTITY, service_point(spec) * 1000.0);
+    }
+    c
+}
+
+pub(super) fn service_point(spec: &RoverSpec) -> Vec3 {
+    Vec3::new(0., -0.04, spec.tail() + 0.055)
+}
+
 /// The motor where it hangs on the tail, under the lamps. The little one is
 /// inside, and with the bed over it only its cap shows.
 pub(super) fn tail(kind: Option<ItemKind>, spec: &RoverSpec) -> Casting {
     let mut c = Casting::default();
     let (h, l) = (spec.body_half.y * 1000.0, spec.tail() * 1000.0);
     if kind == Some(ItemKind::Clockwork) {
-        c.set(drum(PROUD + 16.0), Quat::IDENTITY, spec.motor_centre(ItemKind::Clockwork) * 1000.0);
+        c.set(motor(ItemKind::Clockwork), Quat::IDENTITY, spec.motor_centre(ItemKind::Clockwork) * 1000.0);
         for s in [-1.0, 1.0] {
             c.case(IRON, [s * 78.0, -h * 0.72, l + 9.0], [16.0, 34.0, 18.0], 3.0);
         }
@@ -403,9 +360,8 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
         ItemKind::Flatbed => c = flatbed(true),
         ItemKind::StockMotor | ItemKind::RallyMotor => c = motor(kind),
         ItemKind::Clockwork => {
-            c.set(drum(150.0), Quat::IDENTITY, Vec3::Z * 30.0);
+            c.set(motor(kind), Quat::IDENTITY, Vec3::Z * 30.0);
             c.set(key(), Quat::from_rotation_z(0.5), Vec3::Z * 98.0);
-            c.case(IRON, [0.0, -DRUM + 2.0, -60.0], [110.0, 12.0, 60.0], 3.0);
         }
         ItemKind::Float => c = float(half.z * 1000.0),
         ItemKind::LadderFrame => c = unlinked(),
@@ -420,6 +376,13 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drive_exports_retain_their_material_colours() {
+        for part in [motor(ItemKind::StockMotor), motor(ItemKind::RallyMotor), motor(ItemKind::Clockwork), key()] {
+            assert!(part.colors.iter().any(|c| c != &part.colors[0]), "flat grey Blender export");
+        }
+    }
 
     #[test]
     fn wheel_exports_keep_the_rim_visible_and_tread_on_the_contact_circle() {

@@ -18,6 +18,7 @@
 - [gull-wing.glb](models/gull-wing.glb) and [gull-tip.glb](models/gull-tip.glb) are sliding wing panels made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [spring-leg.glb](models/spring-leg.glb), [spring-leg-coil.glb](models/spring-leg-coil.glb), [spring-leg-slide.glb](models/spring-leg-slide.glb) and [spring-leg-foot.glb](models/spring-leg-foot.glb) are the rover’s spring leg and its moving parts, made for Isle of Tango 2 in Blender by Claude. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [wheel-road.glb](models/wheel-road.glb), [wheel-bush.glb](models/wheel-bush.glb) and [wheel-swivel.glb](models/wheel-swivel.glb) are rover wheels made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
+- [motor-stock.glb](models/motor-stock.glb), [motor-rally.glb](models/motor-rally.glb), [motor-clockwork.glb](models/motor-clockwork.glb) and [motor-key.glb](models/motor-key.glb) are rover drives made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [football.glb](models/football.glb), [sandbag.glb](models/sandbag.glb) and [timber.glb](models/timber.glb) are cargo models made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 
 ## Third-party material compiled into the build

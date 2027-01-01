@@ -90,7 +90,7 @@ impl View {
             let Some(kind) = at(slot) else { continue };
             let (mut p, r) = spec.place(slot, kind);
             if slot == Motor {
-                p = Vec3::new(0., -0.04, spec.tail() + 0.055);
+                p = fittings::service_point(&spec);
             }
             mounts.push((slot, p));
             let pose = Transform::from_translation(p).with_rotation(r);
@@ -98,12 +98,9 @@ impl View {
                 Bed => add(Some(slot), fittings::flatbed(spec.links == 0), pose),
                 Frame => add(Some(slot), fittings::frame(true), Transform::from_translation(p.with_y(0.))),
                 Motor => {
-                    add(Some(slot), fittings::tail(Some(kind), &spec), Transform::IDENTITY);
-                    if kind == ItemKind::StockMotor && spec.has_bed() {
-                        // Slide the recessed motor partway out of its socket for service.
-                        add(Some(slot), fittings::motor(kind), pose);
-                    } else if kind == ItemKind::Clockwork {
-                        add(Some(slot), fittings::key(), fittings::turned(spec.tail(), 0., 1.));
+                    add(Some(slot), fittings::serviced(kind, &spec), Transform::IDENTITY);
+                    if kind == ItemKind::Clockwork {
+                        add(Some(slot), fittings::key(), body::Piece::Key.service(&spec));
                     }
                 }
                 _ => add(Some(slot), match kind {
