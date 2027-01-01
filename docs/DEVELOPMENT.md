@@ -380,7 +380,7 @@ before editing generated registrations.
   hardly anybody has a reason to be out in the rain. They were taken out. In a shower people go in.
 - `canopy.rs` is the umbrella in the depot yard, the only one there is. Open in Chompy's mouth it pushes on the rover
   through `Rover::shove`, by the wind and by how the rover is going: a brake, a sail on floats, a softer fall.
-  Too much turns it inside out, and slowing down rights it. Let go of, it blows away, and far off it is put back in the yard.
+  Too much turns it inside out. Close it and reopen it to set it right. Let go of, it blows away, and far off it is put back in the yard.
   Check with `cargo test -p tango_core canopy::`.
 - Calling people out of a house or across the village for a job was taken out.
 - `people/thanks.rs` is thanking the rover. `Item::favour` remembers that it carried or stopped a

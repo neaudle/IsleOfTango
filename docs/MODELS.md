@@ -60,3 +60,13 @@ Import each [model](../crates/tango_game/assets/models/) separately and use the 
 - `stew.glb` serves both pot and bowl. Keep the surface at Z 0 with radius 0.140. If changing the inner wall profiles, adjust the fill widths in [cookpot.rs](../crates/tango_game/src/parts/things/kinds/cookpot.rs) and [bowl.rs](../crates/tango_game/src/parts/people_view/bowl.rs).
 
 Use the [outdoor supper playtest](PLAYTEST.md#typed-commands) and try `watch cookpot 0.78 65` once the pot reaches the table.
+
+## Edit a folding umbrella
+
+Import [umbrella.glb](../crates/tango_game/assets/models/umbrella.glb) into an empty Blender scene. Set **Furled** to zero on both the cloth and the frame to see the open umbrella. The crown sits at Z 0.38 m, the open tips at radius 0.62 m and the crook reaches Z −0.64 m. Keep the shaft along Z through the origin.
+
+Edit the relative shape keys in Edit Mode. Check each pose with just that key at one on both objects. **Opening** is halfway up, **Inverted** is wind damage and **Furled** must fit inside a 55 mm radius along the shaft. Reset to Furled before exporting. Enable **Shape Keys** and **Shape Key Normals**, with **Apply Modifiers** off. Material names starting with `Wax ` fade when the cloth blocks the driver's view.
+
+In the [playtester](PLAYTEST.md#typed-commands), use `cam chase`, `bring umbrella-rover`, `watch umbrella-rover 1.6 80`, then `keys CLICK 0.2 SPACE 2` to fetch it. Repeat the keys to open it and use `watch umbrella-rover 2 80` to see the canopy. Use `watch off` before driving.
+
+For another deforming prop, see [umbrella.rs](../crates/tango_game/src/parts/things/kinds/umbrella.rs). Mark its morph nodes when the scene loads and call `models::shape_keys` with the names and values to change. Key order can differ between parts.

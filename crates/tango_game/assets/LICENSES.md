@@ -2,6 +2,7 @@
 
 ## Original models
 
+- [umbrella.glb](models/umbrella.glb) is the rover’s folding umbrella, made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [cookpot.glb](models/cookpot.glb), [bowl.glb](models/bowl.glb), [spoon.glb](models/spoon.glb), [stew.glb](models/stew.glb) and [spoonful.glb](models/spoonful.glb) are the supper dishes and food, made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [outboard.glb](models/outboard.glb), [clamps.glb](models/clamps.glb), [tiller.glb](models/tiller.glb) and [propeller.glb](models/propeller.glb) are the boat motor and its moving parts, made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [gull.glb](models/gull.glb) is the rover’s enamel rear panel, made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).

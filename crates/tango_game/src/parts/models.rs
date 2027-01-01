@@ -6,6 +6,7 @@
 //! including the transforms, meshes and materials shared by its instances.
 use bevy::asset::io::embedded::EmbeddedAssetRegistry;
 use bevy::prelude::*;
+use bevy::mesh::morph::MorphWeights;
 use std::path::Path;
 
 #[derive(Component, Clone, Copy)]
@@ -71,6 +72,21 @@ fn instantiate(
         }
         let scene = GltfAssetLabel::Scene(0).from_asset(format!("embedded://{}", model.name));
         commands.entity(entity).insert(SceneRoot(assets.load(scene)));
+    }
+}
+
+/// Drive Blender shape keys by name across meshes with different key orders.
+/// Leave unrelated keys and unchanged components alone.
+pub fn shape_keys(meshes: &Assets<Mesh>, mut shape: Mut<MorphWeights>, values: &[(&str, f32)]) {
+    let Some(names) = shape.first_mesh().and_then(|mesh| meshes.get(mesh)).and_then(Mesh::morph_target_names) else {
+        return;
+    };
+    for (name, value) in values {
+        if let Some(i) = names.iter().position(|n| n == name)
+            && shape.weights().get(i).is_some_and(|old| old != value)
+        {
+            shape.weights_mut()[i] = *value;
+        }
     }
 }
 
