@@ -7,7 +7,7 @@
 use crate::new_game;
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::chompy::{Task, would_balk};
-use tango_core::game::Game;
+use tango_core::game::{Driver, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::tagged;
 use tango_core::rover::Controls;
@@ -349,9 +349,16 @@ fn the_tyres_by_the_road_are_what_the_slope_above_it_wants() {
 #[test]
 fn every_find_can_be_had_where_it_lies() {
     let mut game = new_game();
-    for tag in ["hard-hat", "bush-wheel-a", "bush-wheel-d", "frame-wheel-a", "swivel-a", "swivel-b", "rally-motor", "wind-up-motor", "sombrero", "captains-cap", "jet-a", "jet-b", "leg-a", "leg-b", "leg-c", "ladder-frame"] {
+    for tag in [
+        "hard-hat", "bush-wheel-a", "bush-wheel-b", "bush-wheel-c", "bush-wheel-d",
+        "frame-wheel-a", "frame-wheel-b", "float-a", "float-b", "paddle-a", "paddle-b",
+        "wing-a", "wing-b", "swivel-a", "swivel-b", "rally-motor", "wind-up-motor",
+        "sombrero", "captains-cap", "jet-a", "jet-b", "leg-a", "leg-b", "leg-c", "ladder-frame",
+    ] {
         let i = tagged(&game.items, tag).unwrap();
         let at = game.items[i].pos.xz();
+        assert!(!game.world.obstacles.iter().any(|o| matches!(o.look, Look::FieldBench | Look::Workbench)
+            && o.centre.xz().distance(at) < 10.0), "workbench next to {tag}");
         let lay = (game.items[i].pos, game.items[i].rot);
         let tries: Vec<_> = (0..12)
             .map(|k| {
@@ -372,23 +379,43 @@ fn every_find_can_be_had_where_it_lies() {
     }
 }
 
+/// Drive the last stretch from the road, slip or rim. No part found on
+/// this leg of the trip may be needed to make it to the pickup.
 #[test]
-fn field_benches_leave_the_road_clear_and_can_be_used_from_the_tool_side() {
-    let mut game = new_game();
-    let benches: Vec<_> = game.world.obstacles.iter().filter(|o| o.look == Look::FieldBench).cloned().collect();
-    assert!(!benches.is_empty());
-    for bench in benches {
-        for x in [-bench.half.x, 0.0, bench.half.x] {
-            for z in [-bench.half.z, 0.0, bench.half.z] {
-                let p = bench.centre + bench.dir_to_world(Vec3::new(x, 0.0, z));
-                let ground = game.world.ground(p.x, p.z).surface;
-                assert!(!matches!(ground, Surface::Asphalt | Surface::Gravel | Surface::Dirt), "{ground:?} at {p}");
-            }
+fn approach_spares_without_the_part_being_sought() {
+    for (tag, approach) in [
+        ("bush-wheel-a", &[(2946., 2269.), (2941., 2274.), (2939., 2279.)][..]),
+        ("rally-motor", &[(2123., 1231.), (2144., 1222.), (2165., 1217.), (2180., 1214.)]),
+        ("jet-a", &[(1432., 2899.), (1451., 2933.), (1456., 2937.)]),
+        ("wind-up-motor", &[(2657., 2512.), (2667., 2507.), (2677., 2504.5), (2685., 2505.5)]),
+        ("leg-a", &[(2474., 2320.), (2469., 2319.)]),
+        ("leg-c", &[(3101., 2920.), (3101., 2933.)]),
+        ("ladder-frame", &[(2772., 2038.), (2765., 2053.)]),
+        ("float-a", &[(3104., 3167.), (3100., 3161.)]),
+        ("paddle-a", &[(3065., 3042.), (3032., 3064.), (3007., 3083.)]),
+        ("sombrero", &[(2989., 911.), (2994., 911.)]),
+        ("hard-hat", &[(2596., 2372.)]),
+    ] {
+        let mut game = new_game();
+        match tag {
+            "rally-motor" => game.outfit(&[ItemKind::BushWheel]),
+            "paddle-a" => for float in ["float-a", "float-b"] {
+                game.fit(tagged(&game.items, float).unwrap());
+            },
+            _ => {}
         }
-        let apron = bench.centre + bench.dir_to_world(Vec3::Z * 1.25);
-        game.place_rover(apron.xz(), -bench.yaw);
-        wait(&mut game, 0.5);
-        assert!(game.at_workshop(), "cannot use bench at {}", bench.centre);
+        let i = tagged(&game.items, tag).unwrap();
+        let mut path: Vec<Vec2> = approach.iter().copied().map(Vec2::from).collect();
+        path.push(game.items[i].pos.xz());
+        let d = path[1] - path[0];
+        game.place_rover(path[0], d.x.atan2(-d.y));
+        let mut driver = Driver::along(path, 4.0);
+        for _ in 0..60 * 60 {
+            let input = driver.controls(&game.rover);
+            game.tick(&input, 1.0 / 60.0);
+            if driver.arrived() { break; }
+        }
+        assert!(game.rover.pos.xz().distance(game.items[i].pos.xz()) < 1.6, "{tag} from {}", game.rover.pos);
     }
 }
 

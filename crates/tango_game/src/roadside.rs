@@ -171,6 +171,23 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
             part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0xd8d2c4, 0.7), Transform::IDENTITY);
             part(commands, meshes, root, block(h.x * 2.0 + 0.012, 0.16, h.z * 2.0 + 0.012), paint(materials, if ob.tint == 0 { 0xeb792a } else { 0x23262b }, 0.5), Transform::from_xyz(0.0, h.y - 0.14, 0.0));
         }
+        Look::Equipment(gear) => {
+            use crate::models::model;
+            use tango_core::world::Equipment::*;
+            let model = match gear {
+                Jack => model!("screw-jack.glb"),
+                Timbers => model!("timber-bundle.glb"),
+                Ramp => model!("launch-ramp.glb"),
+                Sledge => model!("motor-sledge.glb"),
+                Cans => model!("fuel-cans.glb"),
+                TestRig => model!("thrust-rig.glb"),
+                Cradle => model!("boat-cradle.glb"),
+                LifeRing => model!("life-ring.glb"),
+                Springs => model!("spring-block.glb"),
+                Winch => model!("haul-winch.glb"),
+            };
+            commands.spawn((model, Transform::from_xyz(0.0, h.y - gear.size().y, 0.0), ChildOf(root)));
+        }
         Look::FieldBench => {
             // The canopy sits at the top of the box. Its foot extends into sloping ground.
             commands.spawn((crate::models::model!("workbench.glb"), Transform::from_xyz(0.0, h.y - 2.0, 0.0), ChildOf(root)));

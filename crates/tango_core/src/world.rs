@@ -299,7 +299,31 @@ pub struct Place {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Equipment {
+    Jack, Ramp, Timbers, Sledge, Cans, TestRig, Cradle, LifeRing, Springs, Winch,
+}
+
+impl Equipment {
+    /// Full dimensions of each model above ground, in metres.
+    pub fn size(self) -> Vec3 {
+        match self {
+            Self::Jack => Vec3::new(0.68, 0.83, 0.54),
+            Self::Ramp => Vec3::new(1.35, 0.95, 2.7),
+            Self::Timbers => Vec3::new(1.53, 0.75, 0.76),
+            Self::Sledge => Vec3::new(1.14, 0.54, 2.4),
+            Self::Cans => Vec3::new(0.82, 0.62, 0.36),
+            Self::TestRig => Vec3::new(1.25, 1.26, 1.85),
+            Self::Cradle => Vec3::new(1.39, 0.78, 1.8),
+            Self::LifeRing => Vec3::new(0.98, 1.1, 0.57),
+            Self::Springs => Vec3::new(1.19, 0.75, 0.68),
+            Self::Winch => Vec3::new(1.5, 1.02, 0.9),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Look {
+    Equipment(Equipment),
     House,
     Depot,
     /// A boulder or a rib of bedrock standing out of the turf.
@@ -1108,8 +1132,11 @@ impl World {
         if core.river.is_some_and(|r| h < r.level + (0.1 + 0.25 * noise(x / 6.0, z / 6.0, self.seed ^ 36)) * (r.half / 2.4).min(1.0)) {
             return Surface::Sand;
         }
+        if let Some((surface, _)) = crate::island::wheel_marks(x, z) {
+            return surface;
+        }
         // Turf has crept up the foot of what was tipped, and no further.
-        if self.bare_earth(x, z) {
+        if self.bare_earth(x, z) || crate::island::scorch(x, z) > 0.0 {
             return Surface::Dirt;
         }
         let slope = self.slope_at(x, z);
@@ -1164,6 +1191,12 @@ impl World {
         if crust < -0.5 || self.drift(x, z) > 0.15 {
             return 0.0;
         }
+        // Wind scours a broken rib of stone on the snowy approach to the Lid.
+        if (x - 2155.0).abs() < 28.0 && (z - 1220.0).abs() < 18.0 {
+            let cross = z - 1220.0 + 0.28 * (x - 2155.0) - 3.0 * n;
+            let edge = cross.abs() + (x - 2155.0).abs() * 0.23;
+            return smoothstep(5.0, 2.0, edge + 1.8 * noise(x / 4.0, z / 4.0, self.seed ^ 37));
+        }
         let cliff = smoothstep(-0.05, 0.05, slope - 0.78 - n * 0.14);
         if cliff >= 1.0 || slope < 0.16 && core.h < 110.0 || core.blend > 0.35 || core.h < 3.5 {
             return cliff;
@@ -1212,6 +1245,9 @@ impl World {
                     d += stone * crust * (1.0 - blend).powi(2) * (0.15 * noise(x / 2.9, z / 2.9, s ^ 50) + 0.05 * noise(x / 0.9, z / 1.5, s ^ 60));
                 }
             }
+        }
+        if road.is_none() && let Some((_, depth)) = crate::island::wheel_marks(x, z) {
+            d -= depth;
         }
         // (While the roads are still being laid none of them has aged.)
         if let Some(On { road: r, lateral, seg, t }) = road.filter(|on| !self.roads[on.road].worn.is_empty()) {

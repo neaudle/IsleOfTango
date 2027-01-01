@@ -78,6 +78,10 @@ impl World {
                 .map(|(i, p)| {
                     let bad = smoothstep(-0.28, 0.32, fbm(i as f32 * 4.0 / 95.0, r as f32 * 7.3, 2, self.seed ^ 81));
                     let kept = self.dry.iter().map(|(c, reach)| 1.0 - smoothstep(reach * 0.35, reach * 0.85, c.distance(*p))).fold(0.0, f32::max);
+                    // The exposed last bend on the Hook gets little maintenance.
+                    if road.name == "Hook Road" && p.distance(*flat.last().unwrap()) < 95.0 {
+                        return 0.94;
+                    }
                     if yard { 0.5 } else { (0.1 + 0.85 * bad) * (1.0 - 0.7 * kept) * if landing { 0.4 } else { 1.0 } }
                 })
                 .collect();

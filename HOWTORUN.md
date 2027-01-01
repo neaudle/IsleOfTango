@@ -189,7 +189,7 @@ reach, the ground or a rock or a post, and hauls the rover the way you are looki
 to help him. In reverse he shoves it off backwards. Turf holds best. Mud, snow and sand tear, and paving
 gives him nothing. It works in water too, wherever he can touch the bottom.
 
-Stop inside the depot or beside a red-roofed workbench with the claw empty and the trailer unhitched.
+Stop inside the depot with the claw empty and the trailer unhitched.
 Press H (B) and the rover goes up on the lift, with the shelf of spares in front of it. Loose parts
 within five metres go on the shelf by themselves. All the workshops share it.
 
@@ -271,13 +271,12 @@ get the piece in the middle of the view, with nothing in his mouth, and click.
 Where it goes matters: one float leaves the rover leaning, and one pulsejet on a side sends it round in circles. The trailer
 needs the tail to itself.
 
-On the Mantel, the green shelf above Saltgrass, you can find a second frame by the workbench, with a bed of its own. Beside it are two road wheels and two yellow swivel wheels.
+On the Mantel, the green shelf above Saltgrass, you can find a second frame, with a bed of its own. Beside it are two road wheels and two yellow swivel wheels.
 Chompy links it on behind, if there is room there and no trailer in the way. It holds more, and with a wheel on each of its hubs has six to grip with, but wants wide bends.
 Fit the yellow pair on the very back for tight corners, even on the short rover. At a walk they swing the tail out, so leave clearance on the outside. They straighten as you pick up speed. On the middle axle with road wheels behind, they turn with the nose instead.
 To take the frame off, look down at the back of the bed and click.
 
-For a **crab walk**, drag a swivel wheel to a rear hub at the Mantel
-workbench, with both sides on and the short rover. Leave jets and
+For a **crab walk**, drag a swivel wheel to a rear hub at the depot, with both sides on and the short rover. Leave jets and
 wings in storage so the equipment control is free. Hold Shift (left stick
 click) and drive at a walk. The yellow wheels now turn the same way as the
 front pair. Try forward-right then reverse-left to step right without
@@ -301,7 +300,7 @@ if they get too hot they go out until they have cooled. Driving on cools them fa
 Each pipe goes out and cools quickly if either end dips underwater. Keep Shift held and it catches again when clear and cool enough.
 For a fast crossing, try a jet on the tail with a float on each side.
 For twin jets, fit the second frame and both floats, then drag a pulsejet
-to a high mount at the Hook Road workbench. The pipes ride high above the spray. Steer
+to a high mount at the depot. The pipes ride high above the spray. Steer
 under power and coast between bursts to cool them. Removing the frame at a
 workshop stores its wheels and high jets with it.
 
@@ -317,7 +316,7 @@ sides, HL and HR the high mounts and T the tail. Watch the outside pipe
 in a long turn. If it overheats or dips underwater, the other jet can
 swing you around. Release thrust to coast and cool down.
 
-Two gull wings lie by the workbench on the Mantel. Fit one on each side. They sit
+Two gull wings lie on the Mantel. Fit one on each side. They sit
 on raised rails, leaving room underneath for floats, jets or spring legs.
 Try the grass just east of the falls.
 Get a good run downhill and hold Shift (left stick click) at the edge. Keep holding to glide. Steer to bank
