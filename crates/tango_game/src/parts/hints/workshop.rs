@@ -14,6 +14,8 @@ use tango_core::rover::parts::Slot;
 
 #[path = "builds.rs"]
 mod builds;
+#[path = "assemblies.rs"]
+mod assemblies;
 #[path = "packing.rs"]
 mod packing;
 
@@ -46,105 +48,6 @@ impl Workshop {
             revision: 0, socket: None, pack: None, book: None, angle: 0, view: OnceLock::new(), history: Vec::new(), choices: Self::choices(game), row: 0, mount: 0, placing: false,
             dragging: false, message: String::new(),
         }
-    }
-
-    fn choices(game: &Game) -> Vec<Vec<Choice>> {
-        let mut choices = Vec::new();
-        let fitted: Vec<_> = fitted(&game.items).collect();
-        let on = |slot| fitted.iter().find(|(_, s, _)| *s == slot).map(|(_, _, k)| *k);
-        let label = |slot: Slot| match slot {
-            Slot::Wheel(2 | 3) if game.rover.spec.links > 0 => slot.name().replace("rear-", "middle "),
-            _ => slot.name().replace('-', " "),
-        };
-        let loose: Vec<_> = game.workshop_parts().collect();
-        let frame = loose.iter().copied().find(|&j| game.items[j].kind == ItemKind::LadderFrame && on(Slot::Frame).is_none());
-        for (n, &i) in loose.iter().enumerate() {
-            let kind = game.items[i].kind;
-            if loose[..n].iter().any(|&j| game.items[j].kind == kind) {
-                continue;
-            }
-            let mut slots: Vec<_> = game.slots_for(i).filter(|&s| on(s) != Some(kind)).collect();
-            slots.sort_by_key(|&s| on(s).is_some());
-            let matching = loose.iter().copied().filter(|&j| game.items[j].kind == kind);
-            // Offer each complete rear assembly the available hardware can make.
-            if kind.is_wheel() && let (Some(frame), Some(other)) = (frame, matching.clone().nth(1)) {
-                choices.push(Choice {
-                    location: String::new(),
-                    name: format!("Frame with 2 {}S", kind.name()),
-                    kind: ItemKind::LadderFrame,
-                    order: vec![(Slot::Frame, Some(frame)), (Slot::Wheel(4), Some(i)), (Slot::Wheel(5), Some(other))],
-                });
-            }
-            // Build each side from what is already there, then offer both
-            // together if the loose wheels stretch that far.
-            slots.retain(|s| !matches!(s, Slot::Twin(_)));
-            if matches!(kind, ItemKind::RoadWheel | ItemKind::BushWheel) {
-                let mut both = Vec::new();
-                for (hub, side) in [(2, Slot::Left), (3, Slot::Right)] {
-                    let outer = Slot::Twin(hub);
-                    if on(side).is_some() || on(outer).is_some() { continue; }
-                    let mut order = vec![(outer, Some(i))];
-                    if on(Slot::Wheel(hub)) != Some(kind) {
-                        let Some(other) = matching.clone().nth(1) else { continue };
-                        order.push((Slot::Wheel(hub), Some(other)));
-                    }
-                    both.extend(order.iter().map(|&(s, _)| s));
-                    choices.push(Choice { location: label(outer), name: format!("Double {}", kind.name()), kind, order });
-                }
-                if both.contains(&Slot::Twin(2)) && both.contains(&Slot::Twin(3)) && matching.clone().count() >= both.len() {
-                    let order = both.into_iter().zip(matching.clone().map(Some)).collect();
-                    choices.push(Choice { location: String::new(), name: "Double both sides".into(), kind, order });
-                }
-            }
-            // Keep a matched pair together instead of putting one
-            // on the tail and one outboard, or evicting a float.
-            if kind == ItemKind::PulseJet && slots.contains(&Slot::HighLeft) && slots.contains(&Slot::HighRight)
-                && [Slot::Left, Slot::Right].iter().any(|s| !slots.contains(s) || on(*s).is_some()) {
-                slots.sort_by_key(|s| !s.on_extension());
-            }
-            let set: Vec<_> = slots.iter().copied().zip(matching.map(Some)).collect();
-            if set.len() > 1 {
-                choices.push(Choice { location: String::new(), name: format!("Fit {} x {}", set.len(), kind.name()), kind, order: set });
-            }
-            for slot in slots {
-                let name = format!("Fit {}", kind.name());
-                choices.push(Choice { name, location: label(slot), kind, order: vec![(slot, Some(i))] });
-            }
-        }
-        // Offer the extension before its wheels, and sets before singles.
-        choices.sort_by_key(|c| (c.kind != ItemKind::LadderFrame, c.twin(), std::cmp::Reverse(c.order.len())));
-        let mut removable: Vec<_> = game.could_strip().map(|(i, _)| i).collect();
-        removable.sort_by_key(|&i| game.items[i].fitted != Some(Slot::Frame));
-        for i in removable {
-            let it = &game.items[i];
-            let slot = it.fitted.unwrap();
-            let mut order = vec![(slot, None)];
-            if slot == Slot::Frame {
-                order.extend(fitted.iter().copied().filter(|(_, s, _)| s.on_extension()).map(|(_, s, _)| (s, None)));
-            }
-            let name = if slot == Slot::Frame && order.iter().any(|(s, _)| matches!(s, Slot::HighLeft | Slot::HighRight)) {
-                "Store frame and gear".into()
-            } else if order.len() > 1 {
-                "Store frame with wheels".into()
-            } else {
-                format!("Store {}", it.kind.name())
-            };
-            choices.push(Choice { name, location: label(slot), kind: it.kind, order });
-        }
-        let mut groups: Vec<Vec<Choice>> = Vec::new();
-        for choice in choices {
-            let remove = choice.removing();
-            let same = |g: &[Choice]| {
-                if remove { g[0].removing() }
-                else { choice.kind != ItemKind::LadderFrame && g[0].kind == choice.kind && !g[0].removing() && g[0].twin() == choice.twin() }
-            };
-            if let Some(group) = groups.iter_mut().find(|g| same(g)) {
-                group.push(choice);
-            } else {
-                groups.push(vec![choice]);
-            }
-        }
-        groups
     }
 
     pub(crate) fn view(&self, game: &Game) -> &View {
@@ -251,10 +154,21 @@ impl Workshop {
             return;
         }
         let view = self.view(game);
-        let (x,y) = group[self.mount].point(view);
+        let sets = set_count(group);
+        if self.mount < sets && dx != 0 {
+            let next = (self.mount as i32 + dx).rem_euclid(sets as i32);
+            return self.select(self.row, next as usize, true);
+        }
+        let (x,y) = mount_point(group, self.mount, view);
         // Prefer a mount straight ahead over a shorter diagonal.
-        let next = group.iter().enumerate().filter_map(|(i,c)| {
-            let (u,v) = c.point(view);
+        let next = group.iter().enumerate().filter_map(|(i,_)| {
+            // Down from an axle or pair goes to one of its own sockets.
+            // Only Up can take us from a socket back to the group buttons.
+            if i < sets && dy >= 0 { return None; }
+            if self.mount < sets && !group[self.mount].order.iter().any(|&(s, _)| s == group[i].order[0].0) {
+                return None;
+            }
+            let (u,v) = mount_point(group, i, view);
             let (a,b) = (u-x,v-y);
             let ahead = a*dx + b*dy;
             let across = (a*dy - b*dx).abs();
@@ -273,7 +187,7 @@ impl Workshop {
         let size = window.physical_size().as_vec2();
         let scale = super::bench_scale(size);
         let pos = ((cursor - size*0.5)/scale + CENTRE).floor().as_ivec2();
-        let over_rover = (6..184).contains(&pos.x) && (28..203).contains(&pos.y);
+        let over_rover = (6..184).contains(&pos.x) && (6..203).contains(&pos.y);
         self.point_at(game, pos, click || (drop && over_rover && self.placing))
     }
 
@@ -316,6 +230,13 @@ impl Workshop {
             }
             return false;
         }
+        if self.placing && (7..27).contains(&y) && (8..180).contains(&x) {
+            let sets = set_count(&self.choices[self.row]);
+            if let Some(i) = (0..sets).find(|&i| set_button(i, sets).contains(&(x as usize))) {
+                if self.mount != i { self.select(self.row, i, true); }
+                return click;
+            }
+        }
         if (188..452).contains(&x) && (34..154).contains(&y) {
             let row = self.first() + ((y-34)/40*3 + (x-188)/88) as usize;
             if row < self.choices.len() && (click || (!self.placing && (row != self.row || !self.message.is_empty()))) {
@@ -339,9 +260,9 @@ impl Workshop {
             // Small targets also have a clickable centre. Honour a visible
             // triangle before falling back to a nearby empty socket.
             let nearest = group.iter().enumerate().filter_map(|(i,c)| {
+                if c.set() { return None; }
                 let (u,v) = c.point(view);
                 let d = (x-u).pow(2)+(y-v).pow(2);
-                if c.set() { return ((x-u).abs()<=13 && (y-v).abs()<=7).then_some((-3,i)) }
                 if (self.placing || self.row==row) && d<=5*5 { return Some((-2,i)) }
                 if hit==Some(c.order[0].0) {return Some((-1,i))}
                 if hit.is_some_and(|slot| c.order.iter().any(|&(s,_)| s==slot)) {
@@ -450,7 +371,9 @@ impl Workshop {
         if let Some(sel) = self.book { return self.draw_builds(play, sheet, sel); }
         if let Some(pack) = &self.pack { return self.draw_pack(play, sheet, pack); }
         if self.placing {
-            sheet.write("WORKSHOP", 12, 10, 2, AMBER);
+            if set_count(&self.choices[self.row]) == 0 {
+                sheet.write("WORKSHOP", 12, 10, 2, AMBER);
+            }
         } else {
             sheet.fill(9..109,7..27,AMBER);
             let tab = if self.socket.is_some() { "Parts" } else { "Chompy" };
@@ -525,14 +448,15 @@ impl Workshop {
         if marking {
             view.highlight(&mut sheet, changed, accent);
             for (i,c) in group.iter().enumerate() {
-                let (x,y) = c.point(view);
+                let (x,y) = mount_point(group, i, view);
                 let (x,y) = (x as usize,y as usize);
                 let active = self.mount == i;
                 let ink = if active { accent } else { [102,211,218,255] };
                 if c.set() {
-                    sheet.fill(x-13..x+14,y-7..y+8,ink);
-                    sheet.fill(x-12..x+13,y-6..y+7,DARK);
-                    write(&mut sheet,"SET",x-7,y-3,ink);
+                    let button = set_button(i, set_count(group));
+                    sheet.fill(button.clone(),7..27,ink);
+                    if !active { sheet.fill(button.start+1..button.end-1,8..26,DARK); }
+                    write(&mut sheet,&c.location,x-width(&c.location)/2,14,if active { DARK } else { ink });
                 } else {
                     for r in 0..=4 {
                         let len = 4-r;
@@ -598,10 +522,7 @@ impl Workshop {
                 Some(ItemKind::BushWheel) => "Long bed with wide rear tyres for soft ground.",
                 _ => "Long bed with a fixed rear axle. Allow wider turns.",
             }
-        } else if choice.order.len() == 2 && ((changed(Slot::Left) && changed(Slot::Right))
-            || (changed(Slot::HighLeft) && changed(Slot::HighRight))
-            || (changed(Slot::WingLeft) && changed(Slot::WingRight))) {
-            // Describe the combination once both sides are fitted.
+        } else if choice.set() {
             Plan { on: proposed, ..plan }.effect()
         } else { plan.effect() };
         let exchange = match old.first() {
@@ -616,12 +537,12 @@ impl Workshop {
         let help = if !self.placing && !play.by_pad { "Drag a tile to a mount, or click a part to swap or store it." }
             else if !self.placing { "Choose a part to fit, or Remove to pick one on the rover." }
             else if remove && !play.by_pad { "Click again to store, or pick a replacement from the tray." }
-            else if group[0].set() { "Choose SET for the group or move to a single mount." }
+            else if group[0].set() { "Choose a group above the rover or move down to a single mount." }
             else if remove || group.len()>1 { "Move between the marked mounts." }
             else { "Ready to fit." };
         if self.message.is_empty() { write(&mut sheet,help,12,250,AMBER); }
         write(&mut sheet, effect, 12, 233, PAPER);
-        if self.placing {
+        if self.placing && set_count(group) == 0 {
             let prompt = if remove { "Store" } else { "Preview" };
             write(&mut sheet,prompt,178-width(prompt),14,accent);
         }
@@ -642,6 +563,23 @@ const W: usize = 464;
 const H: usize = 286;
 const CENTRE: Vec2 = Vec2::new(W as f32 * 0.5, H as f32 * 0.5);
 
+fn set_count(group: &[Choice]) -> usize {
+    group.iter().take_while(|c| c.set()).count()
+}
+
+fn set_button(i: usize, count: usize) -> std::ops::Range<usize> {
+    12 + i*172/count .. 4 + (i+1)*172/count
+}
+
+fn mount_point(group: &[Choice], i: usize, view: &View) -> (i32, i32) {
+    if group[i].set() {
+        let button = set_button(i, set_count(group));
+        (((button.start + button.end)/2) as i32, 17)
+    } else {
+        group[i].point(view)
+    }
+}
+
 impl Choice {
     fn proposed(&self, game: &Game) -> Vec<(Slot, ItemKind)> {
         let kept = fitted(&game.items).filter(|(_, s, _)| !self.order.iter().any(|(slot, _)| slot == s));
@@ -657,7 +595,6 @@ impl Choice {
     }
 
     fn point(&self, view: &View) -> (i32,i32) {
-        if self.set() { return (94,116) }
         view.point(self.order[0].0).into()
     }
 

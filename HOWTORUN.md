@@ -180,7 +180,10 @@ Stop inside the depot or beside a red-roofed workbench with the claw empty and t
 Press H (B) to open the workshop. The tray shows assemblies you can make from
 stored parts and parts within five metres. Use the arrows or D-pad to pick a
 tile and press Enter (A). Move to a marked mount on the rover and press again
-to fit the amber preview. Choose SET in the middle for a whole group at once.
+to fit the amber preview. When groups appear above the rover, move left or
+right to choose one, or down to fit a single part. Click a group to fit it
+directly. Try **Rear** to change just the back tyres, or **High** to keep
+the sides free when fitting a pair of jets on a long frame.
 Orbit the parked rover with Q and E or the controller bumpers. With the mouse,
 drag a tile onto the rover, click a tile and then a socket, or scroll to cycle
 choices. You can also click one wheel first, pick a replacement from the tray
@@ -195,7 +198,7 @@ The outside sockets shift the arm 14 cm. Park with that side next to
 the load to reach farther across a ditch. The far side gets harder to
 reach. Saved builds remember the socket, and workshop undo moves him back.
 
-Try **Bush twins** with the four bush wheels. Choose SET to put all four on
+Try **Bush twins** with the four bush wheels. Choose **Both** to put all four on
 the back of the short rover and keep the narrow front wheels. Or try **Road
 twins** with the two spare road wheels on the Mantel. The extra tyres spread
 a heavy load over soft ground. Watch the width at gates! Each outer wheel

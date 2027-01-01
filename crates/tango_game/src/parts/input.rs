@@ -1166,7 +1166,7 @@ pub(crate) mod tests {
             p.workshop.as_ref().unwrap().draw(p)
         };
         let preview = picture(&app);
-        assert_eq!(preview.dots[116*preview.wide+81], crate::overlay::AMBER);
+        assert_eq!(preview.dots[10*preview.wide+32], crate::overlay::AMBER);
         // The actual camera must put the hub under its clickable socket.
         let p = play(&app);
         let view = p.workshop.as_ref().unwrap().view(&p.game);
@@ -1243,6 +1243,40 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn workshop_previews_and_swaps_just_one_axle() {
+        use tango_core::cargo::ItemKind;
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let bush = game.items[game.item_of(ItemKind::BushWheel).unwrap()].pos.xz();
+        game.place_rover(bush - Vec2::X * 2., 0.);
+        frames(&mut app, 90);
+        let window = app.world_mut().spawn((Window { resolution: (960, 600).into(), ..default() }, PrimaryWindow)).id();
+        for key in ["H", "ENTER"] { hold(&mut app, key, 0.1); }
+        let tap = |app: &mut App, btn| pad_with(app, |raw| raw.set(btn, true), 2);
+        let wide = |spec: &tango_core::rover::RoverSpec| spec.wheels.iter().map(|w| w.radius() > 0.16).collect::<Vec<_>>();
+        tap(&mut app, Btn::Right);
+        let p = play(&app);
+        let bench = p.workshop.as_ref().unwrap();
+        assert_eq!(wide(&bench.view(&p.game).spec), [true, true, false, false]);
+        assert_eq!(wide(&p.game.rover.spec), [false; 4]);
+        bench.draw(p);
+        tap(&mut app, Btn::Right);
+        tap(&mut app, Btn::A);
+        assert_eq!(wide(&play(&app).game.rover.spec), [false, false, true, true]);
+        assert_eq!(play(&app).game.nearby_parts().count(), 2);
+        tap(&mut app, Btn::X);
+        assert_eq!(play(&app).game.nearby_parts().count(), 4);
+        hold(&mut app, "ENTER", 0.1);
+        app.world_mut().get_mut::<Window>(window).unwrap()
+            .set_physical_cursor_position(Some((204., 48.).into()));
+        hold(&mut app, "CLICK", 0.1);
+        assert_eq!(wide(&play(&app).game.rover.spec), [true, true, false, false]);
+        hold(&mut app, "ESC", 0.1);
+        hold(&mut app, "W", 1.);
+        assert!(play(&app).game.rover.speed() > 1.);
+    }
+
+    #[test]
     fn workshop_turns_the_same_four_tyres_into_duals_or_all_round_bush_wheels() {
         use tango_core::{cargo::ItemKind, game::save::{snapshot, reopen_with}, rover::parts::Slot};
         let mut app = desk();
@@ -1300,12 +1334,12 @@ pub(crate) mod tests {
         assert_eq!(count(&app, ItemKind::RoadWheel), 4);
         // Browse past the set to just one front wheel.
         pad_with(&mut app, |r| r.set(Btn::A, true), 2);
-        pad_with(&mut app, |r| r.set(Btn::Right, true), 2);
+        pad_with(&mut app, |r| r.set(Btn::Down, true), 2);
         pad_with(&mut app, |r| r.set(Btn::B, true), 2);
         assert_eq!(count(&app, ItemKind::BushWheel), 0);
         assert!(play(&app).workshop.is_some());
         pad_with(&mut app, |r| r.set(Btn::A, true), 2);
-        pad_with(&mut app, |r| r.set(Btn::Right, true), 2);
+        pad_with(&mut app, |r| r.set(Btn::Down, true), 2);
         pad_with(&mut app, |r| r.set(Btn::A, true), 2);
         assert_eq!(count(&app, ItemKind::BushWheel), 1);
         pad_with(&mut app, |r| r.set(Btn::B, true), 2);
@@ -1358,6 +1392,29 @@ pub(crate) mod tests {
         hold(&mut app, "SHIFT", 0.5);
         let r = &play(&app).game.rover;
         assert!(r.alight() == 0. && r.spread > 0.9);
+    }
+
+    #[test]
+    fn workshop_can_choose_high_jets_even_with_both_sides_free() {
+        use tango_core::island::tagged;
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        for tag in ["ladder-frame", "frame-wheel-a", "frame-wheel-b"] {
+            let i = tagged(&game.items, tag).unwrap();
+            assert!(game.fit(i).is_none());
+        }
+        let jets = game.items[tagged(&game.items, "jet-a").unwrap()].pos.xz();
+        game.place_rover(jets + Vec2::new(1.9, -1.4), 0.);
+        frames(&mut app, 120);
+        for key in ["H", "ENTER"] { hold(&mut app, key, 0.1); }
+        let p = play(&app);
+        let spec = &p.workshop.as_ref().unwrap().view(&p.game).spec;
+        assert!(spec.bolted[..2].iter().all(Option::is_some));
+        assert_eq!(spec.pylons, [false; 2]);
+        for key in ["RIGHT", "ENTER"] { hold(&mut app, key, 0.1); }
+        let spec = &play(&app).game.rover.spec;
+        assert_eq!(spec.pylons, [true; 2]);
+        assert_eq!(spec.bolted, [None; 3]);
     }
 
     #[test]
@@ -1682,9 +1739,9 @@ pub(crate) mod tests {
                 frames(app, 2);
             }
         };
-        keys(&mut app, "H ENTER RIGHT ENTER");
+        keys(&mut app, "H ENTER DOWN ENTER");
         let one = installed(&app);
-        keys(&mut app, "F ENTER ESC BACKSPACE ENTER RIGHT DOWN ENTER");
+        keys(&mut app, "F ENTER ESC BACKSPACE ENTER DOWN RIGHT ENTER");
         let other = installed(&app);
         assert_ne!(one, other);
         keys(&mut app, "F ENTER");
@@ -1814,8 +1871,10 @@ pub(crate) mod tests {
         frames(&mut app, 60);
         hold(&mut app, "H", 0.1);
         hold(&mut app, "ENTER", 0.1);
-        hold(&mut app, "RIGHT", 0.1);
+        // Enter the rear pair from the rightmost button, then its right socket.
+        hold(&mut app, "LEFT", 0.1);
         hold(&mut app, "DOWN", 0.1);
+        hold(&mut app, "RIGHT", 0.1);
         hold(&mut app, "ENTER", 0.1);
         assert!(spares.iter().any(|&(i, _)| play(&app).game.items[i].fitted == Some(tango_core::rover::parts::Slot::Wheel(3))));
         hold(&mut app, "BACKSPACE", 0.1);
