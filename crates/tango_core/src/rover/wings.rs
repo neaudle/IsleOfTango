@@ -6,14 +6,32 @@
 //! and trim to follow the flight path, trading height for speed.
 use super::{Controls, Rover};
 use crate::{cargo::ItemKind, world::World};
-use glam::Vec3;
+use glam::{Vec2, Vec3, Vec3Swizzles};
+use crate::noise::smoothstep;
+
+/// Sample a whole hillside along the wind. The air starts turning up
+/// before the foot of a cliff and spills over the lip. Water covers
+/// submerged slopes, and well above a ridge the flow levels out again.
+pub fn airflow(world: &World, at: Vec3, wind: Vec2) -> Vec3 {
+    let speed = wind.length();
+    if speed < 0.01 { return Vec3::ZERO; }
+    let surface = |p: Vec2| world.height(p.x, p.y).max(world.water_level(p.x, p.y));
+    let p = at.xz();
+    let height = at.y - surface(p);
+    let run = wind / speed * 24.;
+    let rise = surface(p + run) - surface(p - run);
+    let slope = (rise / 48.).clamp(-0.32, 1.) * (1. - smoothstep(6., 48., height));
+    // Boundary layer keeps the wheels in charge on the run-up.
+    let exposed = 0.24 + 0.76 * smoothstep(0.4, 7., height);
+    Vec3::new(wind.x, speed * slope, wind.y) * (exposed / (1. + slope * slope).sqrt())
+}
 
 pub(super) const ROOT: f32 = 0.46;
 pub const PANELS: usize = 6;
 pub const STEP: f32 = 0.26;
 
 impl Rover {
-    pub(super) fn glide(&mut self, world: &World, input: &Controls, dt: f32) {
+    pub(super) fn glide(&mut self, world: &World, input: &Controls, dt: f32, wind: Vec2) {
         let [left, right, _] = self.spec.bolted.map(|k| k == Some(ItemKind::GullWing));
         if !left && !right {
             self.spread = 0.;
@@ -47,7 +65,7 @@ impl Rover {
             }
         }
         self.spread = reach;
-        let v = self.vel;
+        let v = self.vel - airflow(world, self.pos, wind);
         let speed = v.dot(forward).clamp(0., 30.);
         if speed < 1. || reach == 0. || self.swimming() { return; }
         let steer = input.steer.clamp(-1., 1.);

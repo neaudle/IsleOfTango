@@ -6,6 +6,8 @@
 //! up what is in reach, getting back on four wheels, putting the trailer on. Only what is there just
 //! then, by the keys or buttons as the player has them. The menu can turn them off.
 
+#[path = "hints/flight.rs"]
+mod flight;
 #[path = "hints/fitting.rs"]
 mod fitting;
 use fitting::Plan;
@@ -139,10 +141,21 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
         all.push(hint(key(Act::Hitch), "hitch the trailer"));
     }
     let on = |part| fitted(&game.items).any(|(_, _, kind)| kind == part);
-    if all.is_empty() && r.heat() == 0.0 && r.vel.length() < 0.5 {
-        let does = match (on(ItemKind::PulseJet), on(ItemKind::SpringLeg)) {
-            (true, _) if on(ItemKind::GullWing) => Some("spread wings and light the jet"),
-            (false, _) if on(ItemKind::GullWing) => Some("spread wings at speed to glide"),
+    if all.is_empty() && r.spread == 0.0 && r.heat() == 0.0 && r.vel.length() < 0.5 {
+        let jets = on(ItemKind::PulseJet);
+        if r.spec.bolted[..2] == [Some(ItemKind::GullWing); 2] {
+            let mut action = if jets { "spread wings and light the jet" } else { "spread wings at speed" }.to_owned();
+            let wind = game.sky.wind;
+            if wind.length() >= 2. {
+                let from = (-wind.x).atan2(wind.y);
+                let sector = ((from / std::f32::consts::FRAC_PI_4).round() as i32).rem_euclid(8);
+                let compass = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][sector as usize];
+                action.push_str(&format!(" - wind from {compass}"));
+            }
+            return vec![hint(format!("HOLD {}", key(Act::Jets)), &action)];
+        }
+        let does = match (jets, on(ItemKind::SpringLeg)) {
+            (false, false) if on(ItemKind::GullWing) => Some("lift one side - fit a pair to glide"),
             (true, true) => Some("light the jets and squash the springs"),
             (true, false) => Some("light the pulsejets"),
             (false, true) => Some("squash the springs, then let go to leap"),
@@ -198,6 +211,8 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
 #[derive(Default)]
 struct Up {
     bench: Option<(usize, bool)>,
+    flight: Option<flight::Flight>,
+    sample_in: f32,
     shown: Vec<Hint>,
     plan: Option<Plan>,
     size: Vec2,
@@ -237,37 +252,52 @@ fn show(
     }
     let now = wanted(&play, quiet && up.mention > 0.0);
     let plan = if now.is_empty() || !quiet { None } else { Plan::offered(&play) };
+    let mut redraw = None;
     if let Some(workshop) = &play.workshop {
         if up.bench != Some((workshop.revision, play.by_pad)) {
-            let sheet = workshop.draw(&play);
-            up.size = Vec2::new(sheet.wide as f32, sheet.tall as f32);
-            if let Some(material) = materials.get_mut(&strip.1.0) {
-                material.base_color_texture = Some(images.add(sheet.image()));
-            }
+            redraw = Some(workshop.draw(&play));
             up.bench = Some((workshop.revision, play.by_pad));
             up.shown.clear();
             up.plan = None;
         }
+        up.flight = None;
+    } else if now.is_empty() && quiet && flight::Flight::visible(&play) {
+        up.sample_in -= dt;
+        if up.flight.is_none() || up.sample_in <= 0. {
+            let flight = flight::Flight::reading(&play);
+            if up.flight.as_ref() != Some(&flight) {
+                redraw = Some(flight.draw());
+                up.flight = Some(flight);
+            }
+            up.sample_in = 0.12;
+        }
+        up.shown.clear();
+        up.plan = None;
+        up.off = 0.;
     } else if now == up.shown && plan == up.plan {
+        up.flight = None;
         up.off = 0.0;
     } else {
         up.off += dt;
         let gone = !play.at_the_wheel() || play.menu.no_hints;
         if gone || plan.is_some() || up.plan.is_some() || up.off > if now.is_empty() { LAG } else { SETTLES } {
             if !now.is_empty() {
-                let sheet = draw(&now, plan.as_ref());
-                up.size = Vec2::new(sheet.wide as f32, sheet.tall as f32);
-                if let Some(material) = materials.get_mut(&strip.1.0) {
-                    material.base_color_texture = Some(images.add(sheet.image()));
-                }
+                redraw = Some(draw(&now, plan.as_ref()));
             }
+            up.flight = None;
             (up.shown, up.plan, up.off) = (now, plan, 0.0);
+        }
+    }
+    if let Some(sheet) = redraw {
+        up.size = Vec2::new(sheet.wide as f32, sheet.tall as f32);
+        if let Some(material) = materials.get_mut(&strip.1.0) {
+            material.base_color_texture = Some(images.add(sheet.image()));
         }
     }
     if play.workshop.is_none() {
         up.bench = None;
     }
-    let on = !up.shown.is_empty() || play.workshop.is_some();
+    let on = up.flight.is_some() || !up.shown.is_empty() || play.workshop.is_some();
     if overlay.hinting != on {
         overlay.hinting = on;
     }

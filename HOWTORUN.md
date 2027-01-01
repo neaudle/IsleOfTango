@@ -247,6 +247,13 @@ Get a good run downhill and hold Shift (left stick click) at the edge. Keep hold
 and tap reverse to lift the nose and slow down for landing. Release Shift to fold up. A wingtip brushing
 a bank pulls both wings in. Leave room to turn. A tail jet works on the same button.
 
+Try a ridge with the wind blowing into its face. Take off into the wind, then bank along the edge
+to stay in the rising air. The wind arrow points where the air is going, with the rover's nose up.
+WIND gives horizontal wind speed, LIFT tells how fast the air is rising and CLIMB tells how fast
+you are rising, all in metres per second. A negative number means down. With a strong headwind
+you can hang almost still over the edge. Bank away to spend that height on a long glide.
+The instruments appear with the wings out and Hints on.
+
 Two spring legs lie in the grass behind the Fling, and a third by the near end of the broken bridge at the Gut. Hold Shift (left stick click) and
 they squash, with a red rod rising out of the cap as they tighten. Let go and they kick. One on each side makes the rover leap, and at speed it
 leaps a long way: let go just before the edge. A tap is a hop. One leg by itself rolls you over, one on the tail throws the tail over the nose,

@@ -15,6 +15,7 @@
 
 use super::body::{Bump, Forces};
 use super::{Controls, GRAVITY, Rover, Skid, Tyre};
+use crate::weather::Sky;
 use crate::world::{Look, Obstacle, Surface, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
@@ -108,7 +109,11 @@ fn towards(from: f32, to: f32, most: f32) -> f32 {
 impl Rover {
     /// Advance one physics step of `dt` seconds on ground this wet, 0..1.
     pub fn step(&mut self, world: &World, input: &Controls, dt: f32, wet: f32) {
-        if self.gather(world, input, dt, wet) {
+        self.step_in_weather(world, input, dt, Sky { wet, wind: Vec2::ZERO, ..Sky::FAIR });
+    }
+
+    pub(crate) fn step_in_weather(&mut self, world: &World, input: &Controls, dt: f32, sky: Sky) {
+        if self.gather(world, input, dt, sky) {
             self.drift(dt);
         }
     }
@@ -116,12 +121,13 @@ impl Rover {
     /// The first half of a step: how fast it is going by the end of it, but
     /// not yet anywhere else. What it is coupled to has its say in between.
     /// False if it is at rest, and is to be left there.
-    pub(crate) fn gather(&mut self, world: &World, input: &Controls, dt: f32, wet: f32) -> bool {
+    pub(crate) fn gather(&mut self, world: &World, input: &Controls, dt: f32, sky: Sky) -> bool {
+        let wet = sky.wet;
         self.throttle = towards(self.throttle, input.throttle.clamp(-1.0, 1.0), PEDAL * dt);
         self.turn_rack(input, dt);
         self.burn(world, input, wet, dt);
         self.spring(world, input, dt);
-        self.glide(world, input, dt);
+        self.glide(world, input, dt, sky.wind);
         if self.rests(world, input, dt) {
             return false;
         }

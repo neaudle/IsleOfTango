@@ -1247,8 +1247,7 @@ pub(crate) mod tests {
         assert!(play(&app).game.rover.speed() > 1.0);
     }
 
-    #[test]
-    fn spread_the_mantel_wings_and_bank_over_the_natter() {
+    fn ready_at_the_mantel() -> App {
         use tango_core::cargo::ItemKind;
         let mut app = desk();
         let game = &mut app.world_mut().resource_mut::<Play>().game;
@@ -1264,6 +1263,27 @@ pub(crate) mod tests {
         play(&app).workshop.as_ref().unwrap().view(game);
         hold(&mut app, "ESC", 0.1);
         app.world_mut().resource_mut::<Play>().game.place_rover(Vec2::new(2745., 2060.), std::f32::consts::PI);
+        app
+    }
+
+    #[test]
+    fn a_headwind_over_the_falls_carries_the_rover_above_the_launch() {
+        use tango_core::weather::Sky;
+        let mut app = ready_at_the_mantel();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let launch = game.rover.pos.y;
+        game.weather.forced = Some(Sky { wind: Vec2::new(0., -9.), ..Sky::FAIR });
+        hold(&mut app, "W", 3.5);
+        hold(&mut app, "W SHIFT", 3.5);
+        let play = play(&app);
+        let r = &play.game.rover;
+        assert!(r.pos.y > launch + 3. && r.vel.y > 0., "{launch} {:?} {:?}", r.pos, r.vel);
+        assert!(tango_core::rover::wings::airflow(&play.game.world, r.pos, play.game.sky.wind).y > 0.);
+    }
+
+    #[test]
+    fn spread_the_mantel_wings_and_bank_over_the_natter() {
+        let mut app = ready_at_the_mantel();
         hold(&mut app, "W", 3.5);
         hold(&mut app, "W SHIFT", 3.1);
         let game = &play(&app).game;
