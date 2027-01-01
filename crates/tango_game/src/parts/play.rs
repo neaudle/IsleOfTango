@@ -72,6 +72,7 @@ pub struct Play {
     pub cinema: Option<tango_core::cinema::Director>,
     /// Where the camera stood and which way it faced on the last frame.
     pub view: (Vec3, Vec3),
+    pub workshop: Option<crate::hints::Workshop>,
     /// The map, spread out or folded away.
     pub chart: crate::chart::Chart,
     /// The main menu, up or not.
@@ -108,6 +109,7 @@ impl Play {
             chomp: Default::default(),
             cinema: None,
             view: (Vec3::ZERO, Vec3::NEG_Z),
+            workshop: None,
             chart: Default::default(),
             menu: Default::default(),
             look: Default::default(),
@@ -121,7 +123,7 @@ impl Play {
     }
 
     pub fn at_the_wheel(&self) -> bool {
-        !self.paused && !self.menu.title &&!self.chart.open && matches!(self.cam, CamMode::Chase | CamMode::Mount)
+        !self.paused && !self.menu.title && self.workshop.is_none() && !self.chart.open && matches!(self.cam, CamMode::Chase | CamMode::Mount)
     }
 
     /// Switch Cinema Tango on or off. The rover stays where it is, hands off.
@@ -151,7 +153,7 @@ pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) 
         play.chart.settle(dt.min(0.1));
         return;
     }
-    if play.paused || play.waiting {
+    if play.paused || play.waiting || play.workshop.is_some() {
         return;
     }
     if !crate::hurry::run(&mut play, dt) {

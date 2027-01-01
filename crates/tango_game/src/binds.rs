@@ -46,7 +46,7 @@ acts! {
     Chompy "CHOMPY FETCHES OR HAULS",
     Closer "LOOK CLOSER",
     Lamps "HEADLAMPS",
-    Hitch "TRAILER ON OR OFF",
+    Hitch "TRAILER OR WORKSHOP",
     Tow "HOLD TO TOW HOME",
     Time "TIME. HOLD TO SKIP",
     Watch "WATCH OR DRIVE",

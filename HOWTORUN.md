@@ -112,7 +112,7 @@ in the same way as the ring. The sticks, the wheel and the menu's own keys stay 
 | Swing a load, then release to throw | Hold left click | Hold X or RB |
 | Back on its wheels | Left click | X or RB |
 | Headlamps | F | Up |
-| Let go of the trailer, or hitch it | H | B |
+| Hitch or release the trailer, or open a workshop | H | B |
 | Chase or driver's view | C | Right stick click |
 | Free camera, and back | V | Left |
 | Open or close the map | M | Right |
@@ -157,7 +157,14 @@ reach, the ground or a rock or a post, and hauls the rover the way you are looki
 to help him. In reverse he shoves it off backwards. Turf holds best. Mud, snow and sand tear, and paving
 gives him nothing. It works in water too, wherever he can touch the bottom.
 
-Orange pennants stand by some of the parts for the rover. Stop anywhere and pick one up: when Chompy
+Stop inside the depot or beside an orange pennant with the claw empty and the trailer unhitched.
+Press H (B) to open the workshop. Up and Down, the mouse wheel or the D-pad browse
+parts lying within five metres of the rover. Compare the rover with the preview.
+Amber shows what will go on or come off. Enter, left click or A makes the change.
+Look for a set at the top of the list to fit several matching parts at once.
+Old parts stay beside you. Esc, right click or B returns to the road.
+
+Chompy can also change parts anywhere. Stop and pick one up. When Chompy
 bobs with it, click to fit it. If something has to come off for it, that is in Chompy's mouth, to keep or put back.
 To pack one for later instead, look down at the rack or the trailer and click.
 

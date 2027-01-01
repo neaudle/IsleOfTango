@@ -241,6 +241,7 @@ fn request_quit(
 ) {
     if requests.read().any(|event| primary.contains(event.window)) && play.menu.leave.is_none() {
         play.chart.put_away();
+        play.workshop = None;
         play.paused = true;
         play.menu.leave = Some(Next::Quit);
     }

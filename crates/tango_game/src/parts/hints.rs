@@ -9,6 +9,9 @@
 #[path = "hints/fitting.rs"]
 mod fitting;
 use fitting::Plan;
+#[path = "hints/workshop.rs"]
+mod workshop;
+pub use workshop::Workshop;
 use crate::binds::Act;
 use crate::chomp;
 use crate::overlay::{AMBER, DARK, HINTS, Lens, PAPER, Sheet};
@@ -61,6 +64,14 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
     }
     if game.bogged > STUCK {
         return vec![hint(format!("HOLD {}", key(Act::Chompy)), "haul yourself along"), home()];
+    }
+    if game.at_workshop() {
+        let mut actions = chompy();
+        actions.insert(0, hint(key(Act::Hitch), "rover workshop"));
+        return actions;
+    }
+    if game.approaching_workshop() && r.vel.length() >= 0.5 && chomp::would(play).is_empty() {
+        return vec![hint(key(Act::Handbrake), "stop by the pennant for the workshop")];
     }
     if noted && chomp::would(play).is_empty() {
         return vec![hint(key(Act::Chart), "map and notebook")];
@@ -142,6 +153,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
 
 #[derive(Default)]
 struct Up {
+    bench: Option<(Workshop, bool)>,
     shown: Vec<Hint>,
     plan: Option<Plan>,
     size: Vec2,
@@ -177,7 +189,18 @@ fn show(
     }
     let now = wanted(&play, quiet && up.mention > 0.0);
     let plan = if now.is_empty() || !quiet { None } else { Plan::offered(&play) };
-    if now == up.shown && plan == up.plan {
+    if let Some(workshop) = &play.workshop {
+        if !up.bench.as_ref().is_some_and(|(last, pad)| last == workshop && *pad == play.by_pad) {
+            let sheet = workshop.draw(&play);
+            up.size = Vec2::new(sheet.wide as f32, sheet.tall as f32);
+            if let Some(material) = materials.get_mut(&strip.1.0) {
+                material.base_color_texture = Some(images.add(sheet.image()));
+            }
+            up.bench = Some((workshop.clone(), play.by_pad));
+            up.shown.clear();
+            up.plan = None;
+        }
+    } else if now == up.shown && plan == up.plan {
         up.off = 0.0;
     } else {
         up.off += dt;
@@ -193,7 +216,10 @@ fn show(
             (up.shown, up.plan, up.off) = (now, plan, 0.0);
         }
     }
-    let on = !up.shown.is_empty();
+    if play.workshop.is_none() {
+        up.bench = None;
+    }
+    let on = !up.shown.is_empty() || play.workshop.is_some();
     if overlay.hinting != on {
         overlay.hinting = on;
     }
@@ -201,7 +227,7 @@ fn show(
     let (glass, pixel) = (glass.as_vec2(), logical.x / glass.x as f32);
     let size = up.size * (glass / ROOM).min_element().floor().max(1.0);
     let corner = Vec2::new(((glass.x - size.x) * 0.5).floor(), glass.y - size.y - 9.0 * size.y / up.size.y.max(1.0));
-    let middle = (corner + size * 0.5) * pixel;
+    let middle = if play.workshop.is_some() { logical * 0.5 } else { (corner + size * 0.5) * pixel };
     let (mut at, _) = strip.into_inner();
     at.set_if_neq(Transform::from_xyz(middle.x - logical.x * 0.5, logical.y * 0.5 - middle.y, 2.0).with_scale((size * pixel).extend(1.0)));
 }

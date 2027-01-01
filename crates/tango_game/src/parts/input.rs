@@ -181,6 +181,27 @@ pub fn hands(
         MouseScrollUnit::Line => wheel.delta.y,
         MouseScrollUnit::Pixel => wheel.delta.y / 40.0,
     };
+    if let Some(mut bench) = play.workshop.take() {
+        if esc || pad.tapped(Btn::B) || mouse.just_pressed(MouseButton::Right) || on.tapped(Act::Hitch) {
+            return;
+        }
+        if keys.just_pressed(KeyCode::ArrowUp) || pad.tapped(Btn::Up) || scroll > 0.0 {
+            bench.turn(true);
+        } else if keys.just_pressed(KeyCode::ArrowDown) || pad.tapped(Btn::Down) || scroll < 0.0 {
+            bench.turn(false);
+        } else if keys.just_pressed(KeyCode::Enter) || pad.tapped(Btn::A) || mouse.just_pressed(MouseButton::Left) {
+            bench.apply(&mut play.game);
+        }
+        play.workshop = Some(bench);
+        return;
+    }
+    if !esc && play.at_the_wheel() && on.tapped(Act::Hitch) && play.game.at_workshop() {
+        habit.was_paused = true;
+        (habit.tow, habit.map) = (0.0, None);
+        crate::hurry::cancel(play);
+        play.workshop = Some(crate::hints::Workshop::open(&play.game));
+        return;
+    }
     // The map can be spread out at any time, and the island waits for it.
     if play.chart.open {
         let fold = on.tapped(Act::Corner) || pad.tapped(Btn::Y);
@@ -945,6 +966,75 @@ mod tests {
             let (eye, target) = state.chase.view(&state.game, state.frame_dt);
             state.view = (eye, (target - eye).normalize());
         });
+    }
+
+    #[test]
+    fn pennant_workshop_exchanges_real_sets_and_drives_away() {
+        use tango_core::{cargo::ItemKind, rover::parts::fitted};
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let bush = game.items[game.item_of(ItemKind::BushWheel).unwrap()].pos.xz();
+        game.place_rover(bush - Vec2::X * 2.0, 0.0);
+        frames(&mut app, 90);
+        let hints = crate::hints::wanted(play(&app), false);
+        assert!(hints.iter().any(|h| h.does.contains("workshop")), "{hints:?}");
+        hold(&mut app, "H", 0.1);
+        let clock = play(&app).game.clock;
+        hold(&mut app, "DOWN", 0.1);
+        hold(&mut app, "UP", 0.1);
+        hold(&mut app, "ENTER", 0.1);
+        let count = |app: &App, kind| fitted(&play(app).game.items).filter(|(_, _, k)| *k == kind).count();
+        assert_eq!(count(&app, ItemKind::BushWheel), 4);
+        assert_eq!(play(&app).game.clock, clock);
+        pad_with(&mut app, |r| r.set(Btn::A, true), 2);
+        assert_eq!(count(&app, ItemKind::RoadWheel), 4);
+        // Browse past the set to just one front wheel.
+        pad_with(&mut app, |r| r.set(Btn::Down, true), 2);
+        pad_with(&mut app, |r| r.set(Btn::A, true), 2);
+        assert_eq!(count(&app, ItemKind::BushWheel), 1);
+        pad_with(&mut app, |r| r.set(Btn::B, true), 2);
+        frames(&mut app, 60);
+        pad_with(&mut app, |r| r.set(Btn::B, true), 2);
+        hold(&mut app, "CLICK", 0.1);
+        assert_eq!(count(&app, ItemKind::BushWheel), 4);
+        hold(&mut app, "ESC", 0.1);
+        hold(&mut app, "W", 1.0);
+        assert!(play(&app).game.rover.speed() > 1.0);
+    }
+
+    #[test]
+    fn pennant_workshop_adds_a_frame_then_fills_its_two_new_hubs() {
+        use tango_core::cargo::ItemKind;
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let frame = game.items[game.item_of(ItemKind::LadderFrame).unwrap()].pos.xz();
+        game.place_rover(frame - Vec2::Y * 1.9, 0.0);
+        frames(&mut app, 60);
+        hold(&mut app, "H", 0.1);
+        hold(&mut app, "ENTER", 0.1);
+        assert_eq!(play(&app).game.rover.spec.links, 1);
+        frames(&mut app, 2);
+        hold(&mut app, "ENTER", 0.1);
+        assert_eq!(play(&app).game.rover.spec.tyres().count(), 6);
+        hold(&mut app, "ESC", 0.1);
+        hold(&mut app, "W", 0.8);
+        assert!(play(&app).game.rover.speed() > 1.0);
+    }
+
+    #[test]
+    fn depot_workshop_lays_a_part_out_and_refits_the_same_one() {
+        use tango_core::rover::parts::fitted;
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        game.place_rover(game.world.plots.halls[0].centre, 0.0);
+        frames(&mut app, 60);
+        let before: Vec<_> = fitted(&play(&app).game.items).collect();
+        hold(&mut app, "H", 0.1);
+        hold(&mut app, "UP", 0.1);
+        hold(&mut app, "ENTER", 0.1);
+        assert_eq!(fitted(&play(&app).game.items).count(), before.len() - 1);
+        hold(&mut app, "CLICK", 0.1);
+        assert_eq!(fitted(&play(&app).game.items).collect::<Vec<_>>(), before);
     }
 
     fn pick_up_part(kind: tango_core::cargo::ItemKind) -> (App, usize) {

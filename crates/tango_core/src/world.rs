@@ -42,6 +42,7 @@ pub const WORLD_D: f32 = 5632.0;
 const CELL: f32 = 8.0;
 const GW: usize = (WORLD_W / CELL) as usize + 1;
 const GD: usize = (WORLD_D / CELL) as usize + 1;
+pub(crate) const PENNANT_NOTICE: f32 = 10.0;
 const HASH_CELL: f32 = 32.0;
 const HW: usize = (WORLD_W / HASH_CELL) as usize;
 const HD: usize = (WORLD_D / HASH_CELL) as usize;
@@ -797,7 +798,8 @@ impl World {
     pub fn add_obstacle(&mut self, o: Obstacle) {
         let land = Arc::make_mut(&mut self.land);
         let id = land.obstacles.len() as u32;
-        let r = o.half.x.hypot(o.half.z) + 1.0;
+        // A workshop can be noticed across a cell boundary.
+        let r = o.half.x.hypot(o.half.z) + if o.look == Look::Pennant { PENNANT_NOTICE } else { 1.0 };
         for cz in ((o.centre.z - r) / HASH_CELL) as usize..=((o.centre.z + r) / HASH_CELL) as usize {
             for cx in ((o.centre.x - r) / HASH_CELL) as usize..=((o.centre.x + r) / HASH_CELL) as usize {
                 if cx < HW && cz < HD {

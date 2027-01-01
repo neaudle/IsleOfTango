@@ -120,6 +120,8 @@ fn show(play: Res<Play>, lens: Single<(&Lens, &mut Camera, &mut RenderLayers)>) 
         RenderLayers::none()
     } else if play.menu_up() {
         MENU
+    } else if play.workshop.is_some() {
+        HINTS
     } else {
         let all = [(lens.inspecting, LOOK), (play.menu.centre_ring, RING), (lens.speaking, SPEECH), (lens.hinting, HINTS)];
         all.into_iter().filter(|(on, _)| *on).fold(RenderLayers::none(), |sum, (_, layer)| sum.union(&layer))

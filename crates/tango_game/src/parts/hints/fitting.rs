@@ -9,9 +9,9 @@ use tango_core::rover::parts::Slot;
 
 #[derive(PartialEq)]
 pub(super) struct Plan {
-    mount: Slot,
-    part: ItemKind,
-    on: Vec<(Slot, ItemKind)>,
+    pub(super) mount: Slot,
+    pub(super) part: ItemKind,
+    pub(super) on: Vec<(Slot, ItemKind)>,
 }
 
 impl Plan {
@@ -25,7 +25,7 @@ impl Plan {
         Some(Self { mount, part, on })
     }
 
-    fn at(&self, slot: Slot) -> Option<ItemKind> {
+    pub(super) fn at(&self, slot: Slot) -> Option<ItemKind> {
         self.on.iter().find(|(s, _)| *s == slot).map(|(_, k)| *k)
     }
 
@@ -41,7 +41,7 @@ impl Plan {
         }
     }
 
-    fn effect(&self) -> &'static str {
+    pub(super) fn effect(&self) -> &'static str {
         use ItemKind::*;
         use Slot::*;
         let opposite = match self.mount {
@@ -85,11 +85,15 @@ impl Plan {
     }
 
     pub(super) fn diagram(&self, sheet: &mut Sheet) {
+        Self::picture(sheet, |s| self.after(s), |s| self.mount == s);
+    }
+
+    pub(super) fn picture(sheet: &mut Sheet, at: impl Fn(Slot) -> Option<ItemKind>, marked: impl Fn(Slot) -> bool) {
         use Slot::*;
-        let long = self.after(Frame).is_some();
+        let long = at(Frame).is_some();
         let y = if long { 6 } else { 12 };
         let bottom = y + if long { 30 } else { 18 };
-        let ink = |s| if self.mount == s { AMBER } else if self.after(s).is_some() { PAPER } else { DIM };
+        let ink = |s| if marked(s) { AMBER } else if at(s).is_some() { PAPER } else { DIM };
         // Rails, lamps and Chompy's eyes.
         sheet.fill(19..33, y..bottom, DIM);
         sheet.fill(20..32, y + 1..bottom - 1, DARK);
@@ -100,7 +104,7 @@ impl Plan {
             sheet.fill(x..x + 1, y - 1..y + 1, DARK);
         }
         for (s, start, end) in [(Bed, y + 5, y + 11), (Frame, y + 18, bottom - 1), (Motor, bottom - 6, bottom - 2)] {
-            if self.after(s).is_some() {
+            if at(s).is_some() {
                 sheet.fill(21..31, start..end, ink(s));
                 for row in (start + 1..end).step_by(2) {
                     sheet.fill(22..30, row..row + 1, DARK);
@@ -111,7 +115,7 @@ impl Plan {
             let s = Wheel(i);
             let x = if i % 2 == 0 { 15 } else { 37 };
             let top = y + i as usize / 2 * 11;
-            let part = self.after(s);
+            let part = at(s);
             let w = if part == Some(ItemKind::BushWheel) { 3 } else { 2 };
             sheet.fill(x - 2..x + 2, top + 3..top + 5, DIM);
             if part.is_some() {
@@ -123,14 +127,14 @@ impl Plan {
             }
         }
         for (s, x) in [(Left, 6), (Right, 42)] {
-            if self.after(s).is_some() {
+            if at(s).is_some() {
                 sheet.fill(x..x + 4, y + 1..y + 17, ink(s));
-                let line = if self.after(s) == Some(ItemKind::PulseJet) { 15 } else { 5 };
+                let line = if at(s) == Some(ItemKind::PulseJet) { 15 } else { 5 };
                 sheet.fill(x + 1..x + 3, y + 2..y + line, DARK);
             }
         }
-        if self.after(Tail).is_some() {
-            let w = if self.after(Tail) == Some(ItemKind::Float) { 10 } else { 3 };
+        if at(Tail).is_some() {
+            let w = if at(Tail) == Some(ItemKind::Float) { 10 } else { 3 };
             sheet.fill(26 - w..26 + w, bottom + 1..bottom + 5, ink(Tail));
         }
     }
