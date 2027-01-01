@@ -31,6 +31,7 @@
 mod brambles;
 mod bridle;
 mod comb;
+mod clasp;
 mod elbow;
 pub mod fling;
 mod gannet;
@@ -209,6 +210,7 @@ pub fn layout() -> Layout {
     mantel::connect(&mut layout);
     bridle::connect(&mut layout);
     elbow::connect(&mut layout);
+    clasp::connect(&mut layout);
     west::wick(&mut layout);
     layout
 }
@@ -606,7 +608,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
     .chain(stitch::SEATS)
-    .chain([west::SEAT, comb::SEAT, elbow::SEAT])
+    .chain([west::SEAT, comb::SEAT, elbow::SEAT, clasp::SEAT])
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -713,6 +715,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (3326.0, 2058.0, &[teacups::COLD_SHOULDER, STILE, SHOULDER]),
         (3692.0, 2212.0, &[HUSH, STILE, "Saltgrass Depot"]),
         (3200.0, 918.0, &[HUSH, whaleback::COVE, FARSIDE]),
+        (2977.0, 1174.0, &[clasp::POOL, FARSIDE, WIND_GAP]),
+        (3218.0, 1220.0, &[clasp::POOL, sleeve::CUFF, sleeve::PLUNGE]),
         // Either end of the way through the Sleeve, and where the Hem joins it.
         (3230.0, 1118.0, &[sleeve::PLUNGE, sleeve::YOKE, whaleback::COVE, HUSH]),
         (2996.0, 1396.0, &[sleeve::ELBOW, WIND_GAP, FARSIDE]),
