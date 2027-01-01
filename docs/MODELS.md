@@ -163,3 +163,9 @@ Use `fit wind-up-motor`, `cam chase` and `keys S 3` in the [playtester](PLAYTEST
 The `sheep-*.glb` files are one grown sheep in pieces, in metres. `sheep-body.glb` and `sheep-wool.glb` stand on the ground at the origin with the nose towards Blender +Y. The others turn about their own origins: the neck runs along +Y from the shoulders, the head along +Y from the nape, a leg hangs down from the hip and the bell hangs from its loop. To assemble a standing one, put the neck and its wool at (0, 0.25, 0.52) turned 49° up about X, and the legs at X ±0.105, Y 0.21 and −0.24, Z 0.295. Tango shrinks the two wool files after shearing and lets them grow back. Lambs are the same model at half the size with a bigger head.
 
 `drystone-a.glb` and `drystone-b.glb` are 1.7 m lengths of wall along Blender Y, with the ground at Z 0 and the footing down to −0.4. Export the active vertex colours. In the [playtester](PLAYTEST.md#typed-commands), try `watch sheep 6` and `cinema sheep`.
+
+## Edit the trailer and hitch
+
+Import [trailer.glb](../crates/tango_game/assets/models/trailer.glb) in metres. Blender +Y faces the rover. Keep the deck at Z 0.085 and the rail tops at Z 0.235. The lamp lenses sit at X ±0.172, Y −0.369, Z 0.008 and −0.018. The game adds the lights, suspension, wheels and cable.
+
+For a fit check, slide `drawbar.glb` from (0, 0.31, −0.14) to (0, 0.68, −0.14). Its origin is the ball centre. Put `towball.glb` 80 mm ahead of that point and 115 mm above it. Return each model to the origin before exporting each file separately with unparented meshes, material base colours and normals. Try `trailer empty`, `cam chase` and `keys W 2` in the [playtester](PLAYTEST.md#typed-commands).

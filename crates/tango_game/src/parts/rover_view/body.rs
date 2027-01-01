@@ -290,13 +290,12 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
     let there = |slot: Slot| on.iter().find(|(s, _)| *s == slot).map(|(_, kind)| *kind);
     let motor = there(Slot::Motor);
     let mut whole = chassis(spec);
-    let half = spec.body_half.with_z(spec.tail());
     let drive = match motor {
         Some(kind) if servicing => fittings::serviced(kind, spec),
         _ => fittings::tail(motor, spec),
     };
     whole.set(drive, Quat::IDENTITY, Vec3::ZERO);
-    whole.set(super::trailer::ball(half), Quat::IDENTITY, Vec3::ZERO);
+    whole.set(Casting::read(crate::models::model!("towball.glb")), Quat::IDENTITY, Vec3::Z * (spec.tail() * 1000.0));
     whole.set(fittings::bolted(spec), Quat::IDENTITY, Vec3::ZERO);
     let gear = fitted_gear(spec, there);
     let key = (motor == Some(ItemKind::Clockwork)).then(|| (fittings::key(), Piece::Key));

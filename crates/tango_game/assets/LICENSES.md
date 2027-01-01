@@ -21,6 +21,7 @@
 - [motor-stock.glb](models/motor-stock.glb), [motor-rally.glb](models/motor-rally.glb), [motor-clockwork.glb](models/motor-clockwork.glb) and [motor-key.glb](models/motor-key.glb) are rover drives made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - The eleven `sheep-*.glb` files and the two `drystone-*.glb` files in [models](models/) are the sheep and the walls at Woolgather, made for Isle of Tango 2 in Blender by Claude. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [football.glb](models/football.glb), [sandbag.glb](models/sandbag.glb) and [timber.glb](models/timber.glb) are cargo models made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
+- [trailer.glb](models/trailer.glb), [drawbar.glb](models/drawbar.glb) and [towball.glb](models/towball.glb) are trailer and hitch models made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 
 ## Third-party material compiled into the build
 
