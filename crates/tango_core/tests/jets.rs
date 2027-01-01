@@ -218,7 +218,7 @@ fn a_dunking_puts_out_only_the_wet_pipe() {
 #[test]
 fn a_grass_takeoff_and_a_second_burst_before_touchdown() {
     let mut game = bolted(&[Slot::Tail]);
-    for slot in PAIR {
+    for slot in tango_core::rover::parts::WINGS {
         game.items.push(Item::on_ground(ItemKind::GullWing, &game.world, 900., 900., 0.));
         game.fit_at(game.items.len() - 1, slot);
     }

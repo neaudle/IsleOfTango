@@ -438,6 +438,9 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         game.swing.follow(swing, &moves);
     }
     game.builds = saved.builds.read().unwrap_or_default();
+    for (slot, kind) in game.builds.iter_mut().flatten().flatten() {
+        *slot = current_slot(*slot, *kind);
+    }
     if let Some(leaps) = saved.leaps.read::<crate::leaps::Leaps>() {
         game.leaps.stakes = leaps.stakes;
     }
@@ -478,6 +481,15 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     Ok(game)
 }
 
+// Wings used to take up the lower accessory mounts.
+pub(super) fn current_slot(slot: Slot, kind: ItemKind) -> Slot {
+    match (slot, kind) {
+        (Slot::Left, ItemKind::GullWing) => Slot::WingLeft,
+        (Slot::Right, ItemKind::GullWing) => Slot::WingRight,
+        _ => slot,
+    }
+}
+
 impl Game {
     /// One thing where it was left. `risen` is how far whatever it was on has come up.
     fn put_back(&mut self, i: usize, was: &Thing<'_>, risen: f32) {
@@ -503,7 +515,7 @@ impl Game {
         let on = match was.fitted {
             On::Off => None,
             On::Its => was.kind.slots().first().copied(),
-            On::There(slot) => Some(slot).filter(|slot| was.kind.slots().contains(slot)),
+            On::There(slot) => Some(current_slot(slot, was.kind)).filter(|slot| was.kind.slots().contains(slot)),
         };
         if on.is_some() {
             (it.fitted, it.carried) = (on, true);

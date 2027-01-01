@@ -25,6 +25,28 @@ pub(super) fn resume(data: &str) -> Result<Game, String> {
 }
 
 #[test]
+fn old_wings_leave_both_lower_mounts_free_on_resume_and_refit() {
+    use tango_core::rover::parts::Slot;
+    let mut game = super::new_game();
+    for (tag, slot) in [("wing-a", Slot::Left), ("wing-b", Slot::Right)] {
+        let i = tagged(&game.items, tag).unwrap();
+        game.fit_at(i, slot);
+    }
+    game.builds[0] = Some(game.current_build());
+    let saved = snapshot(&game).unwrap();
+    let (mut back, exact) = reopen(&saved).unwrap();
+    assert!(exact && back.rover.paired_wings());
+    assert_eq!(back.builds[0], Some(back.current_build()));
+    for tag in ["float-a", "float-b", "jet-a"] {
+        let i = tagged(&back.items, tag).unwrap();
+        assert!(back.fit(i).is_none());
+    }
+    let flying = resume(&snapshot(&back).unwrap()).unwrap();
+    assert!(flying.rover.paired_wings());
+    assert_eq!(flying.rover.spec.bolted, [Some(ItemKind::Float), Some(ItemKind::Float), Some(ItemKind::PulseJet)]);
+}
+
+#[test]
 fn a_delayed_checkpoint_keeps_even_overwritten_tracks() {
     let mut game = super::new_game();
     let drive = Controls { throttle: 1.0, ..Default::default() };

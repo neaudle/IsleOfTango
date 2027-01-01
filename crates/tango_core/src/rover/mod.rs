@@ -139,6 +139,8 @@ pub struct RoverSpec {
     /// What is bolted to it, in the order of `parts::BOLTS`.
     #[serde(default, skip_serializing_if = "bare")]
     pub bolted: [Option<ItemKind>; 3],
+    #[serde(default, skip_serializing_if = "no_wings")]
+    pub wings: [bool; 2],
     /// How far behind the nose the bed starts, with the arm's foot in front of
     /// it if that leaves room for one, and how high the bed's rails are, m.
     pub bed_front: f32,
@@ -152,6 +154,8 @@ fn is_none(it: &f32) -> bool {
 fn unlinked(links: &u8) -> bool {
     *links == 0
 }
+
+fn no_wings(wings: &[bool; 2]) -> bool { !wings.contains(&true) }
 
 fn bare(bolted: &[Option<ItemKind>; 3]) -> bool {
     bolted.iter().all(Option::is_none)

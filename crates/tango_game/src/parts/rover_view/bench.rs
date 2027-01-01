@@ -63,12 +63,12 @@ impl View {
             } else { None };
             add(slot, mesh, pose);
         }
-        for slot in [Bed, Frame, Motor, Left, Right, Tail] {
+        for slot in [Bed, Frame, Motor, Left, Right, Tail, WingLeft, WingRight] {
             // Keep all potential pontoons or pipes in frame, so moving
             // between a flank and the tail doesn't move the target away.
             if let Some(k) = fitting.filter(|k| k.slots().contains(&slot)) {
                 let (p, r) = spec.place(slot, k);
-                if matches!(slot, Left | Right | Tail) {
+                if matches!(slot, Left | Right | Tail | WingLeft | WingRight) {
                     let half = k.build().0;
                     for sign in [-1., 1.] {
                         bounds.push(p + r * Vec3::Z * sign * half.z);

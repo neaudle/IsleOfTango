@@ -76,7 +76,7 @@ pub(super) fn cold(engines: &[Jet; 3]) -> bool {
 }
 
 impl Jet {
-    fn burn(&mut self, asked: bool, under: bool, cooling: f32, dt: f32) {
+    fn burn(&mut self, asked: bool, under: bool, spray: f32, cooling: f32, dt: f32) {
         self.fire = if under {
             0.0
         } else if asked && !self.choked {
@@ -85,7 +85,7 @@ impl Jet {
             (self.fire - DIES * dt).max(0.0)
         };
         let loses = cooling + if under { QUENCHED } else { 0.0 };
-        self.heat = (self.heat + (self.fire / HEATS - loses * (1.0 - self.fire)) * dt).clamp(0.0, 1.0);
+        self.heat = (self.heat + (self.fire * (1.0 - spray) / HEATS - loses * (1.0 - self.fire)) * dt).clamp(0.0, 1.0);
         self.choked = if self.choked { self.heat > RELIGHTS } else { self.heat >= 1.0 };
     }
 
@@ -150,7 +150,17 @@ impl Rover {
                 world.ground(p.x, p.z).water.is_some_and(|level| p.y < level)
             });
             let light = input.jets && (!self.paired_wings() || input.throttle > 0.1);
-            self.engines[i].burn(light, under, cooling, dt);
+            // The wake sprays a low pipe even under power. Lose that cooling
+            // as soon as the hull lifts clear of the water.
+            let spray = if !under && (light || self.engines[i].fire > 0.) {
+                let p = self.pos;
+                world.ground(p.x, p.z).water.map_or(0., |water| {
+                    let wet = ((water + 0.18 - p.y) / 0.06).clamp(0., 1.);
+                    let speed = (self.vel - world.current(p.x, p.z)).xz().length();
+                    0.82 * wet * (speed / 4.).min(1.)
+                })
+            } else { 0. };
+            self.engines[i].burn(light, under, spray, cooling, dt);
             let push = PUSHES * self.engines[i].roars() * open;
             if push > 0.0 {
                 self.shove(centre, axis * push);

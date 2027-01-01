@@ -315,6 +315,15 @@ fn continue_game(body: &str, addresses: Addresses, game: &mut Game, legacy: bool
     }
     game.berries.see(world, &people, &game.items, &game.supper.kitchens);
     // The parts are what is saved. What they come to is up to this build.
+    if let (crate::chompy::Task::Fit(slot), Some(held)) = (&mut game.arm.chompy.task, game.arm.held) {
+        *slot = since::current_slot(*slot, game.items.get(held.item)?.kind);
+    }
+    for it in &mut game.items {
+        it.fitted = it.fitted.map(|slot| since::current_slot(slot, it.kind));
+    }
+    for (slot, kind) in game.builds.iter_mut().flatten().flatten() {
+        *slot = since::current_slot(*slot, *kind);
+    }
     game.rover.spec = crate::rover::parts::made_of(&game.items);
     game.see_what_is_laid();
     game.see_what_is_afloat();

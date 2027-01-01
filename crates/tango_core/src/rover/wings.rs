@@ -32,11 +32,11 @@ pub const STEP: f32 = 0.26;
 
 impl Rover {
     pub fn paired_wings(&self) -> bool {
-        self.spec.bolted[..2] == [Some(ItemKind::GullWing); 2]
+        self.spec.wings == [true; 2]
     }
 
     pub(super) fn glide(&mut self, world: &World, input: &Controls, dt: f32, wind: Vec2) {
-        let [left, right, _] = self.spec.bolted.map(|k| k == Some(ItemKind::GullWing));
+        let [left, right] = self.spec.wings;
         if !left && !right {
             self.spread = 0.;
             return;

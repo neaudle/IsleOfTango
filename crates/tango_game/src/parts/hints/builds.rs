@@ -83,6 +83,8 @@ impl Workshop {
                 }
                 // Side pontoons and jets hug the tyre rows. Tail is at the right.
                 for (slot, x, v, w, h) in [
+                    (Slot::WingLeft, 283, y+2, 9, 5),
+                    (Slot::WingRight, 283, y+30, 9, 5),
                     (Slot::Left, 294, y+2, 23, 3),
                     (Slot::Right, 294, y+32, 23, 3),
                     (Slot::Tail, 332, y+10, 3, 17),
@@ -111,11 +113,20 @@ impl Workshop {
         let mass = if before == after { format!("{before:.1} kg") } else { format!("{before:.1} kg   to   {after:.1} kg") };
         write(&mut sheet, &mass, 94-width(&mass)/2, 205, DIM);
         let mount = |slot| view.parts.iter().find(|(s,_)| *s == slot).map_or("-", |(_, k)| k.name());
-        let mounts = if view.parts.iter().any(|(s, _)| matches!(s, Slot::Left | Slot::Tail | Slot::Right)) {
+        let mut mounts = if view.parts.iter().any(|(s, _)| matches!(s, Slot::Left | Slot::Tail | Slot::Right)) {
             format!("Left {}   Tail {}   Right {}", mount(Slot::Left), mount(Slot::Tail), mount(Slot::Right))
         } else {
             "Sides and tail clear".into()
         };
+        if view.spec.wings.contains(&true) {
+            let side = |s| mount(s).to_lowercase();
+            mounts = format!("{} / {} / {}", side(Slot::Left), side(Slot::Tail), side(Slot::Right));
+            mounts.push_str(match view.spec.wings {
+                [true, true] => " + wings",
+                [true, false] => " + L wing",
+                _ => " + R wing",
+            });
+        }
         write(&mut sheet, &mounts, 188, 205, PAPER);
         sheet.fill(12..450, 222..223, DIM);
         let help = if sel.confirm {

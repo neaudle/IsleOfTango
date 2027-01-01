@@ -242,7 +242,9 @@ if they get too hot they go out until they have cooled. Driving on cools them fa
 Each pipe goes out and cools quickly if either end dips underwater. Keep Shift held and it catches again when clear and cool enough.
 For a fast crossing, try a jet on the tail with a float on each side.
 
-Two gull wings lie by the workbench on the Mantel. Fit one on each side. Try the grass just east of the falls.
+Two gull wings lie by the workbench on the Mantel. Fit one on each side. They sit
+on raised rails, leaving room underneath for floats, jets or spring legs.
+Try the grass just east of the falls.
 Get a good run downhill and hold Shift (left stick click) at the edge. Keep holding to glide. Steer to bank
 and tap reverse to lift the nose and slow down for landing. Release Shift to fold up. A wingtip brushing
 a bank pulls both wings in. Leave room to turn.
@@ -255,6 +257,13 @@ between them. Start the second while you still have room to dip before you climb
 AIR shows forward airspeed in metres per second. Aim for about 11 on the run-up with an empty
 starter rover. The bars beside JET show heat. Cut power before the red bars fill.
 If HOT appears, glide until the jet is ready again.
+
+For a steeper climb, fit both jets under the wings. For a **floatplane**, fit
+a float under each wing and one jet on the tail. Paddle out past the rocks
+and line up a long stretch of clear water. Hold forward and Shift together
+(right trigger and left stick click). The floats skim higher as speed builds.
+Spray keeps the pipe cool until you lift clear. Watch the heat then, ease off
+forward to glide and keep the wings level as you touch down.
 
 Try a ridge with the wind blowing into its face. Take off into the wind, then bank along the edge
 to stay in the rising air. The wind arrow points where the air is going, with the rover's nose up.

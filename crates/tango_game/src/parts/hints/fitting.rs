@@ -45,11 +45,19 @@ impl Plan {
         use ItemKind::*;
         use Slot::*;
         let opposite = match self.mount {
+            WingLeft => self.at(WingRight),
+            WingRight => self.at(WingLeft),
             Left => self.at(Right),
             Right => self.at(Left),
             _ => None,
         };
+        let wings = [WingLeft, WingRight].iter().all(|&s| self.after(s) == Some(GullWing));
+        let both = |k| self.after(Left) == Some(k) && self.after(Right) == Some(k);
         match self.part {
+            Float | PulseJet | GullWing if wings && both(Float) && self.after(Tail) == Some(PulseJet) =>
+                "Floatplane! Hold wings and forward on open water.",
+            Float | GullWing if wings && both(Float) => "Add a tail jet to take off from water.",
+            PulseJet | GullWing if wings && both(PulseJet) => "Twin jets! Drive with wings out to climb.",
             BushWheel => "Sinks less in sand, mud and snow. Less grip on pavement.",
             RoadWheel => "Good grip on hard roads. Sinks deeper in soft ground.",
             SwivelWheel => {
@@ -68,13 +76,12 @@ impl Plan {
             Float if self.mount == Tail => "Lifts the tail in water. Takes the trailer's place.",
             Float if opposite == Some(Float) => "A float on each side keeps you level in water.",
             Float => "Lifts this side in water. Balance it with another float.",
-            PulseJet | GullWing if self.after(Tail) == Some(PulseJet)
-                && self.after(Left) == Some(GullWing) && self.after(Right) == Some(GullWing) =>
+            PulseJet | GullWing if wings && self.after(Tail) == Some(PulseJet) =>
                 "Wings out? Drive forward to fire, coast to glide.",
             PulseJet if self.mount == Tail => "Steers with you. Takes the trailer's place.",
             PulseJet if opposite == Some(PulseJet) => "Matched jets push straight ahead. Mind the exhaust!",
             PulseJet => "One side jet spins you round. Try the tail to steer.",
-            GullWing if opposite == Some(GullWing) => "Brake to flare. Try a tail jet for takeoff.",
+            GullWing if opposite == Some(GullWing) => "Brake to flare. Fit floats or jets below the wings.",
             GullWing => "Lifts one side. Fit both wings to glide.",
             SpringLeg if self.mount == Tail && self.at(Left) == Some(SpringLeg) && self.at(Right) == Some(SpringLeg) => "Three legs! Squash them tight for a front flip.",
             SpringLeg if self.mount == Tail => "Kicks the tail up over the nose. Takes the trailer's place.",
@@ -139,6 +146,12 @@ impl Plan {
                 if part == Some(ItemKind::SwivelWheel) {
                     sheet.fill(x - 1..x + 1, top + 3..top + 5, DARK);
                 }
+            }
+        }
+        for (s, x) in [(WingLeft, 0), (WingRight, 47)] {
+            if at(s).is_some() {
+                sheet.fill(x..x+5, y+5..y+13, ink(s));
+                sheet.fill(x+1..x+4, y+6..y+7, DARK);
             }
         }
         for (s, x) in [(Left, 6), (Right, 42)] {

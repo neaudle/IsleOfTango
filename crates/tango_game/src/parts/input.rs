@@ -1259,11 +1259,64 @@ pub(crate) mod tests {
         }
         fit_selected(&mut app);
         let game = &play(&app).game;
-        assert_eq!(game.rover.spec.bolted, [Some(ItemKind::GullWing), Some(ItemKind::GullWing), None]);
+        assert!(game.rover.paired_wings());
         play(&app).workshop.as_ref().unwrap().view(game);
         hold(&mut app, "ESC", 0.1);
         app.world_mut().resource_mut::<Play>().game.place_rover(Vec2::new(2745., 2060.), std::f32::consts::PI);
         app
+    }
+
+    #[test]
+    fn twin_jets_under_the_mantel_wings() {
+        use tango_core::{island, weather::Sky};
+        let mut app = ready_at_the_mantel();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        for tag in ["jet-a", "jet-b"] {
+            let i = island::tagged(&game.items, tag).unwrap();
+            assert!(game.fit(i).is_none());
+        }
+        game.weather.forced = Some(Sky { wind: Vec2::ZERO, ..Sky::FAIR });
+        let launch = game.rover.pos.y;
+        hold(&mut app, "W", 2.5);
+        pad_with(&mut app, |raw| {
+            raw.set(Btn::L3, true);
+            raw.rt = 1.;
+        }, 150);
+        let r = &play(&app).game.rover;
+        assert!(r.pos.y > launch && r.vel.y > 1. && r.up().y > 0.6, "{:?} {:?}", r.pos, r.vel);
+        hold(&mut app, "SHIFT", 0.5);
+        let r = &play(&app).game.rover;
+        assert!(r.alight() == 0. && r.spread > 0.9);
+    }
+
+    #[test]
+    fn take_off_from_the_sound_and_splash_down() {
+        use tango_core::{island, weather::Sky};
+        let mut app = ready_at_the_mantel();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        for tag in ["float-a", "float-b", "jet-a"] {
+            let i = island::tagged(&game.items, tag).unwrap();
+            assert!(game.fit(i).is_none());
+        }
+        // Aim southwest to leave room to land clear of the first skerry.
+        let heading = -2.6;
+        game.place_rover(island::sound::FROM[2], heading);
+        game.rover.pos.y = game.world.tide() + 0.15;
+        game.rover.rot = Quat::from_rotation_y(-heading);
+        game.weather.forced = Some(Sky { wind: Vec2::ZERO, ..Sky::FAIR });
+        hold(&mut app, "W", 2.5);
+        assert!(play(&app).game.rover.afloat > 0.1);
+        hold(&mut app, "W SHIFT", 8.);
+        let game = &play(&app).game;
+        let r = &game.rover;
+        assert!(r.pos.y > game.world.tide() + 0.5 && r.vel.y > 0.,
+            "pos {:?} speed {:?} heat {}", r.pos, r.vel, r.heat());
+        let heat = r.heat();
+        pad_with(&mut app, |raw| raw.set(Btn::L3, true), 180);
+        frames(&mut app, 240);
+        let r = &play(&app).game.rover;
+        assert!(r.afloat > 0.1 && r.up().y > 0.95 && r.alight() == 0. && r.heat() < heat,
+            "pos {:?} speed {:?} wet {} up {}", r.pos, r.vel, r.afloat, r.up().y);
     }
 
     #[test]

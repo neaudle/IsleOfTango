@@ -46,10 +46,13 @@ pub enum Slot {
     Frame,
     /// On Chompy's head.
     Hat,
+    WingLeft,
+    WingRight,
 }
 
 /// Where things are bolted on, in the order they are filled unless the driver
 /// looks at another.
+pub const WINGS: [Slot; 2] = [Slot::WingLeft, Slot::WingRight];
 pub const BOLTS: [Slot; 3] = [Slot::Left, Slot::Right, Slot::Tail];
 
 /// Every hub there can be, on however many frames.
@@ -80,6 +83,8 @@ impl Slot {
             Slot::Wheel(_) => "last-right",
             Slot::Bed => "bed",
             Slot::Motor => "motor",
+            Slot::WingLeft => "left wing",
+            Slot::WingRight => "right wing",
             Slot::Left => "left",
             Slot::Right => "right",
             Slot::Tail => "tail",
@@ -99,7 +104,7 @@ impl ItemKind {
             ItemKind::Flatbed => &[Slot::Bed],
             ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => &[Slot::Motor],
             ItemKind::Float | ItemKind::PulseJet | ItemKind::SpringLeg => &BOLTS,
-            ItemKind::GullWing => &[Slot::Left, Slot::Right],
+            ItemKind::GullWing => &WINGS,
             ItemKind::LadderFrame => &[Slot::Frame],
             ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => &[Slot::Hat],
             _ => &[],
@@ -159,7 +164,8 @@ impl RoverSpec {
 
     /// What is bolted on, and where.
     pub fn bolts(&self) -> impl Iterator<Item = (Slot, ItemKind)> + use<> {
-        BOLTS.into_iter().zip(self.bolted).filter_map(|(slot, kind)| Some((slot, kind?)))
+        let wings = WINGS.into_iter().zip(self.wings).filter_map(|(slot, on)| on.then_some((slot, ItemKind::GullWing)));
+        BOLTS.into_iter().zip(self.bolted).filter_map(|(slot, kind)| Some((slot, kind?))).chain(wings)
     }
 
     /// How many floats are on it.
@@ -171,7 +177,7 @@ impl RoverSpec {
     /// frame, and how it is turned: everything goes by this, and the eye as well.
     pub fn place(&self, slot: Slot, kind: ItemKind) -> (Vec3, Quat) {
         let end = self.tail();
-        let side = if slot == Slot::Left { -1.0 } else { 1.0 };
+        let side = if matches!(slot, Slot::Left | Slot::WingLeft) { -1.0 } else { 1.0 };
         match (slot, kind) {
             // About where its hub is with the rover standing on it, face outwards.
             (Slot::Wheel(i), _) => {
@@ -189,7 +195,11 @@ impl RoverSpec {
             // where the rest of the rover balances, or even a pair would stand it on its tail.
             (Slot::Tail, ItemKind::SpringLeg) => (Vec3::new(0.0, LEGGY, end + 0.13), Quat::from_rotation_x(FRAC_PI_2)),
             (_, ItemKind::SpringLeg) => (Vec3::new(side * (OUT + 0.015), LEGGY, self.balance.z), Quat::from_rotation_x(FRAC_PI_2)),
-            (_, ItemKind::GullWing) => (Vec3::new(side * super::wings::ROOT, 0.066, self.balance.z), Quat::IDENTITY),
+            (_, ItemKind::GullWing) => {
+                // Raise both rails together to clear even a fully wound leg.
+                let high = self.bolted[..2].contains(&Some(ItemKind::SpringLeg));
+                (Vec3::new(side * super::wings::ROOT, if high { 0.50 } else { 0.20 }, self.balance.z), Quat::IDENTITY)
+            }
             (Slot::Tail, _) => (Vec3::new(0.0, 0.17, end + 0.1), Quat::from_rotation_y(FRAC_PI_2)),
             (_, ItemKind::PulseJet) => (Vec3::new(side * OUT, -0.057, 0.07), Quat::from_rotation_x(TILT)),
             _ => (Vec3::new(side * OUT, -0.02, 0.0), Quat::IDENTITY),

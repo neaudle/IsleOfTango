@@ -145,7 +145,20 @@ impl Rover {
                 }
                 if kind == ItemKind::Float {
                     for y in [-h.y, h.y] {
-                        self.bob(world, local + Vec3::Y * y, LIFTS / 4.0, DRAGS * 0.5, sum);
+                        let keel = local + Vec3::Y * y;
+                        let depth = self.bob(world, keel, LIFTS / 4.0, DRAGS * 0.5, sum);
+                        if depth > 0. && y < 0. {
+                            // Pressure on the planing surface lifts each end independently.
+                            // A float across the tail skims sideways, not forward.
+                            let r = self.rot * keel;
+                            let p = self.pos + r;
+                            let flow = self.point_vel(p) - world.current(p.x, p.z);
+                            let speed = flow.dot(self.rot * turn * Vec3::Z);
+                            let pressure = (speed.abs() - 2.).clamp(0., 8.).powi(2);
+                            let damping = 85. * flow.y * (depth * 30.).min(1.) * pressure.min(1.);
+                            let skim = (20. * pressure * depth - damping).clamp(0., 180.);
+                            sum.push(r, Vec3::Y * skim * self.up().y.max(0.));
+                        }
                     }
                 }
             }

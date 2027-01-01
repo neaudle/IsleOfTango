@@ -450,15 +450,10 @@ impl Workshop {
                 Some(ItemKind::BushWheel) => "Long bed with wide rear tyres for soft ground.",
                 _ => "Long bed with a fixed rear axle. Allow wider turns.",
             }
-        } else if choice.order.len() == 2 && changed(Slot::Left) && changed(Slot::Right) {
-            match choice.kind {
-                ItemKind::PulseJet => "Matched jets push straight ahead. Mind the exhaust!",
-                ItemKind::GullWing if plan.at(Slot::Tail) == Some(ItemKind::PulseJet) =>
-                    "Wings out? Drive forward to fire, coast to glide.",
-                ItemKind::GullWing => "Ride the wind. Try a tail jet for takeoff.",
-                ItemKind::SpringLeg => "A pair leaps level. Squash them, then let go at the edge!",
-                _ => "A float on each side keeps you level in water.",
-            }
+        } else if choice.order.len() == 2 && ((changed(Slot::Left) && changed(Slot::Right))
+            || (changed(Slot::WingLeft) && changed(Slot::WingRight))) {
+            // Describe the combination once both sides are fitted.
+            Plan { on: proposed, ..plan }.effect()
         } else { plan.effect() };
         let exchange = match old.first() {
             _ if remove => format!("Stores {} part{}",old.len(),if old.len()==1 { "" } else { "s" }),

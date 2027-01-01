@@ -34,7 +34,7 @@ impl Feather {
 }
 
 pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, coats: &mut Assets<coat::Coated>, root: Entity, spec: &RoverSpec) {
-    if !spec.bolted.contains(&Some(ItemKind::GullWing)) { return; }
+    if !spec.wings.contains(&true) { return; }
     let blades = [0, PANELS - 1].map(|i| meshes.add(panel(i).mesh()));
     for (slot, _) in spec.bolts().filter(|(_, k)| *k == ItemKind::GullWing) {
         for i in 0..PANELS {
