@@ -39,11 +39,6 @@ fn nobody_out_for_a_reason_of_their_own_walks_through_anything() {
     let mut game = Game::in_world(crate::shared_island(), Vec2::new(2300.0, 2500.0), 0.0);
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = 8.5 * 3600.0;
-    // Exercise both teams' walks. The far ball normally needs bringing back first.
-    let ball = island::tagged(&game.items, "hagg-end-ball").unwrap();
-    let at = island::moor::GREEN;
-    let centre = at.extend(game.world.height(at.x, at.y) + game.items[ball].half.y).xzy();
-    game.items[ball].stand(centre, Quat::IDENTITY);
     game.gather();
     assert!(game.people.iter().all(|p| p.doing == Doing::Indoors), "everyone is at home before there is anything to go out for");
     let mut played = vec![false; game.people.len()];

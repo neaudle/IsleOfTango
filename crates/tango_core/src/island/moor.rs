@@ -15,15 +15,8 @@ use crate::people::{Build, Cut, Extra, Features, Hair, Kind, Marking, Resident};
 use crate::world::{Look, RoadPlan, Surface, World};
 use glam::Vec2;
 
-pub const HAGG: &str = "Hagg End";
-pub const CREEL: &str = "Creel Yard";
-/// The boat lies below the Landing Slip, away from the ferry's beach.
-pub const BOAT: Vec2 = Vec2::new(2881.0, 3592.0);
-pub const BALL: Vec2 = Vec2::new(2886.4, 3590.29);
-pub const TABLE: Vec2 = Vec2::new(2923.0, 3675.0);
-
 /// The mown grass between the houses.
-pub const GREEN: Vec2 = Vec2::new(2925.0, 3666.0);
+pub(super) const GREEN: Vec2 = Vec2::new(2925.0, 3666.0);
 /// The ground round the houses is drained: centre, radius. Not as far as the moss.
 pub(super) const KEPT: (Vec2, f32) = (Vec2::new(2925.0, 3650.0), 36.0);
 

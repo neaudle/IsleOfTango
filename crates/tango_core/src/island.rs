@@ -152,9 +152,6 @@ const FINDS: &[Find] = &[
     Find { kind: ItemKind::PaddleWheel, tag: "paddle-a", at: Vec2::new(nab::BUTTON_AT.x + 1.45, nab::BUTTON_AT.y + 0.45), yaw: 0.4 },
     Find { kind: ItemKind::PaddleWheel, tag: "paddle-b", at: Vec2::new(nab::BUTTON_AT.x + 1.95, nab::BUTTON_AT.y + 0.55), yaw: 0.65 },
     Find { kind: ItemKind::CaptainsCap, tag: "captains-cap", at: beside(nab::BUTTON_AT), yaw: 0.9 },
-    // The end of Bill Track. Enough room under the ridge to try a jump.
-    Find { kind: ItemKind::SpringLeg, tag: "bill-leg-a", at: Vec2::new(3375.4, 3827.6), yaw: -0.4 },
-    Find { kind: ItemKind::SpringLeg, tag: "bill-leg-b", at: Vec2::new(3376.5, 3827.6), yaw: 0.4 },
 ];
 
 /// How high a bench's seat is off the ground, m.
@@ -610,11 +607,6 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         stand(Look::StreetLamp, lamp.x, lamp.y, Vec3::new(0.08, 2.3, 0.08), across.x.atan2(across.y), 0);
     }
     if !world.places.is_empty() {
-        // Light to play by, and the two bollards on the shoulders of the launch.
-        stand(Look::StreetLamp, 2927.5, 3675.6, Vec3::new(0.08, 2.3, 0.08), PI, 0);
-        for x in [2876.0, 2886.4] {
-            stand(Look::Bollard, x, 3590.0, Vec3::new(0.16, 0.28, 0.16), 0.0, 0);
-        }
         stand(Look::Mast, MAST.x, MAST.y, Vec3::new(0.1, 3.6, 0.1), -2.45, 0);
     }
     // Leave an open apron for manoeuvring and picking up loose parts.
@@ -623,7 +615,6 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         (LID_AT + Vec2::new(0.3, -1.6), 0.0),
         (mantel::FRAME_AT + Vec2::new(2.8, 0.5), -PI / 2.0),
         (Vec2::new(2690.5, 2504.4), 0.1),
-        (Vec2::new(3376.0, 3826.0), 0.0),
         (Vec2::new(2998.4, 909.4), 0.0),
         (west::JETS_AT + Vec2::new(0.6, -1.6), -0.15),
         (nab::BUTTON_AT + Vec2::new(0.5, -1.6), 0.2),
@@ -810,17 +801,13 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (1915.0, 2110.0, &[latch::SQUEEZE, spill::THE_WARM, lee::LONG_BIGHT]),
         (1596.0, 1966.0, &[latch::LATCH, latch::SAUCER, spill::THE_WARM, lee::LONG_BIGHT]),
         // Over the sound: at the landing, and where the other roads leave the lagoon.
-        (2941.0, 3572.0, &[moor::CREEL, moor::HAGG, sound::LANDING]),
-        (2952.0, 3612.0, &[moor::HAGG, sound::BRINK, sound::SLAP, sound::GANNET_END]),
-        (2896.0, 3591.0, &[moor::HAGG, sound::LANDING]),
-        (2928.0, 3648.0, &[moor::CREEL, sound::LANDING, "Bill Saddle"]),
-        (2851.0, 3643.0, &[moor::CREEL, moor::HAGG, sound::PALES]),
+        (2952.0, 3612.0, &[sound::BRINK, sound::SLAP, sound::GANNET_END]),
         (2741.0, 3726.0, &[sound::PALES, sound::LANDING, sound::SLAP]),
         (2303.0, 3593.0, &[pales::CREST, pales::FORD, sound::LANDING]),
         (2046.0, 3886.0, &[pales::FORD, sound::LANDING, sound::GANNET_END]),
         (2656.0, 3794.0, &[sound::CROOK, sound::LANDING, sound::SLAP]),
         (2866.0, 4692.0, &[sound::CROOK, sound::BRINK, sound::LANDING]),
-        (3136.0, 3956.0, &["Bill Saddle", elbow::ELBOW, sound::LANDING, sound::BRINK]),
+        (3136.0, 3956.0, &[elbow::ELBOW, sound::LANDING, sound::BRINK]),
         (3426.0, 4516.0, &[elbow::ELBOW, sound::BRINK, sound::LANDING]),
         (2606.0, 4566.0, &[comb::COMB, sound::BRINK, sound::LANDING]),
         (2574.0, 4397.0, &[bellows::PASS, comb::COMB, sound::LANDING]),

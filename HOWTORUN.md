@@ -437,26 +437,11 @@ heavy, and a trailer takes several. Put them down there and see what it turns in
 By the Jetty a boat lies upside down with three boards gone from its bottom. It is Eskil's. Put boards down
 beside it, or park there with some on the rack, and see what comes of it.
 
-Eskil takes home what he catches, unless Chompy gets to it first. Left by any
+Nobody has fish until that boat goes out. Eskil takes home what he catches, unless Chompy gets to it first. Left by any
 door, it is taken in there, and a good big one is more than one house can eat. Be about at dusk to see who comes round. Paddle about near his float and nothing will bite.
 
 There was an engine on that boat once. Whoever has the boat back in the water will miss it, and can show you where it was left.
 With it on, there are people on two islands who might like to meet.
-
-### Match day at Hagg End
-
-Follow the skerries south from the Nab to Selkie Landing. Take the slip west to Creel Yard.
-Look for a football by the mooring posts. Kit and Nessa play up the hill. Try a pass from the lane.
-
-Kit's Cut is a short, steep climb to the green. With a load, you can also go the long way round
-by the Lagoon Road and Hagg Lane. Check the lengths of wood beside the boat and the table.
-Once you put a piece down, back up a little to give its new owner room to work.
-If the boat goes out and the table has both benches, come back around five on a dry evening.
-
-For a passing visit at the foot of the slip in the morning, run
-```sh
-cargo run --locked -p tango_game -- 42 --at 2948 3573 -110 --minute 4890
-```
 
 ## Test
 

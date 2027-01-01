@@ -285,7 +285,7 @@ impl Game {
             return true;
         }
         if p.outdoors() && near < STOPS && ask.stood > 0.0 && p.noticed() {
-            let plea = lack.map(|l| Plea { what: l.what, goes: l.goes, seen: self.recalls(ask.who, l.what, l.item, l.goes), brought, shown: None });
+            let plea = lack.map(|l| Plea { what: l.what, goes: l.goes, seen: self.recalls(ask.who, &l), brought, shown: None });
             let p = &mut self.people[ask.who];
             p.drawn = p.drawn.filter(|s| s.act != Act::Ask);
             p.plea = plea.or(p.plea);
@@ -369,7 +369,7 @@ impl Game {
             }
         }
         let Some((_, who, lack, brought)) = best else { return };
-        let seen = self.recalls(who, lack.what, lack.item, lack.goes);
+        let seen = self.recalls(who, &lack);
         self.goes_over(who, Plea { what: lack.what, goes: lack.goes, seen, brought, shown: None }, None);
     }
 
@@ -418,25 +418,25 @@ impl Game {
     }
 
     /// Where they last saw one of these: they, or anybody they live with.
-    pub(crate) fn recalls(&self, who: usize, what: ItemKind, item: Option<usize>, goes: Vec3) -> Option<Vec3> {
+    fn recalls(&self, who: usize, lack: &Lack) -> Option<Vec3> {
         // Somebody has always seen a lamb go by.
-        if what == ItemKind::Lamb {
-            return item.map(|i| self.items[i].pos);
+        if lack.what == ItemKind::Lamb {
+            return lack.item.map(|i| self.items[i].pos);
         }
         let home = self.people[who].house;
         let ours = |s: &&Sight| s.who == who || home.is_some() && self.people[s.who].house == home;
-        let such = |s: &&Sight| self.items[s.item].kind == what && item.is_none_or(|it| it == s.item);
+        let such = |s: &&Sight| self.items[s.item].kind == lack.what && lack.item.is_none_or(|it| it == s.item);
         // What they have nailed on to something themselves is not lying about where it was.
         let told = self.asking.sights.iter().filter(ours).filter(such).filter(|s| !self.makings.has(s.item));
-        if item.is_some() {
+        if lack.item.is_some() {
             return told.last().map(|s| s.at);
         }
         // Not what is lying there for somebody else's wall or boat.
-        let spare = told.filter(|s| what != ItemKind::Plank || (
-            !self.bespoke(s.at, goes) && !self.siding.errands.spoken(s.item)
+        let spare = told.filter(|s| lack.what != ItemKind::Plank || (
+            !self.bespoke(s.at, lack.goes) && !self.siding.errands.spoken(s.item)
                 && !self.siding.has(s.item) && !self.boats.has(s.item) && !self.in_a_work(s.item)
         ));
-        spare.min_by(|a, b| a.at.distance(goes).total_cmp(&b.at.distance(goes))).map(|s| s.at)
+        spare.min_by(|a, b| a.at.distance(lack.goes).total_cmp(&b.at.distance(lack.goes))).map(|s| s.at)
     }
 
     /// Everybody out of doors takes in what there is lying about, and what is not where it was.
@@ -456,7 +456,7 @@ impl Game {
                 let at = self.items[item].pos;
                 // Whoever has something on the go knows where there is more of what it wants.
                 let kind = self.items[item].kind;
-                let theirs = first && same_shore(at.xz(), from) && (self.makes_of(who, kind)
+                let theirs = first && (self.makes_of(who, kind)
                     || kind == ItemKind::Engine && self.boats.all.iter().any(|b| b.house.is_some() && b.house == p.lives_at()));
                 if !theirs && at.xz().distance_squared(from) > far * far || sights.iter().any(|s| s.who == who && s.item == item && s.at.distance(at) < 1.0) {
                     continue;

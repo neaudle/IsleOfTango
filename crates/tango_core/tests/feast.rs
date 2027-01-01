@@ -147,15 +147,3 @@ fn chompy_takes_a_full_pot_by_the_lip_and_sets_it_down_without_spilling_any() {
     assert!(level(&game) > 0.97 && game.items[pot].pos.distance(at) < 0.15, "it stands: {} {}", level(&game), game.items[pot].pos - at);
     assert_eq!(game.items[pot].mass, full, "with everything in it");
 }
-
-#[test]
-fn when_both_tables_are_ready_the_outdoor_supper_is_local() {
-    use tango_core::island::moor;
-    let (mut game, _) = dusk(6.0);
-    game.place_rover(moor::GREEN, 0.0);
-    game.get_made(1, PLANS[1].pieces.len());
-    let creel = game.boats.all[1].house.unwrap();
-    game.supper.pots.insert(creel, Pot::of(3.0));
-    until(&mut game, 120.0, "supper by the pitch", |g| g.served(moor::TABLE).is_some());
-    assert!(game.eats_out(creel));
-}

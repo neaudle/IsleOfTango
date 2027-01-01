@@ -94,7 +94,7 @@ impl Game {
                 near.or_else(|| gaps.into_iter().find(ashore))
             }
             ItemKind::Timber => self.makings.all.iter().filter(|m| !m.done() && m.plan().wants == it.kind).map(|m| m.goes(&self.world)).find(local),
-            ItemKind::Engine => self.boats.all.iter().filter(|b| b.engine.is_none() && b.at_berth().over.is_some()).map(|b| b.pos).find(local),
+            ItemKind::Engine => self.boats.all.iter().filter(|b| b.engine.is_none()).map(|b| b.pos).find(local),
             ItemKind::Ball => self.kickabouts.all.iter().filter(|m| m.pitch.ball == it.tag).map(|m| ground(m.pitch.centre)).find(ashore),
             ItemKind::Lamb => self.lamb_belongs().filter(ashore),
             // Up by a door that has none.

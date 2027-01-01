@@ -156,7 +156,7 @@ impl Game {
         let lived_in = !world.places.is_empty();
         let items = if lived_in { island::stock(&world) } else { crate::rover::parts::own(rover.pos).collect() };
         let mut game = Game {
-            kickabouts: crate::people::kickabout::Kickabouts::new(&world, &items),
+            kickabouts: crate::people::kickabout::Kickabouts::new(&world),
             otters: crate::otters::Otters::new(&world),
             flock: crate::flock::Flock::new(&world),
             leaps: Default::default(),
@@ -179,8 +179,8 @@ impl Game {
             fling: crate::fling::Fling::new(&world),
             asking: Default::default(),
             talk: Default::default(),
-            boats: crate::boats::Boats::new(&world, &items),
-            makings: crate::makings::Makings::new(&world, &items),
+            boats: crate::boats::Boats::new(&world),
+            makings: crate::makings::Makings::new(&world),
             pasts: Default::default(),
             outings: Default::default(),
             wrack: Default::default(),
@@ -204,7 +204,6 @@ impl Game {
             game.weather.forced = Some(Sky::FAIR);
         }
         game.berries = crate::berries::Berries::new(&game.world, &game.people, &game.items, &game.supper.kitchens);
-        game.pin_makings();
         game.after_the_gale();
         game.look_up();
         game.gather();

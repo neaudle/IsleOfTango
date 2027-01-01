@@ -101,18 +101,7 @@ fn thing(game: &Game, i: usize) -> Card {
     };
     // The weight first, where it cannot be cut in two at the end of a line.
     let kg = if it.mass < 10.0 { format!("{:.1} kg.", it.mass) } else { format!("{:.0} kg.", it.mass) };
-    // The two sizes of wood trade places on the way down the cut.
-    // Once fitted, the history and the work itself tell the rest.
-    use tango_core::island::moor;
-    let use_here = match it.tag.as_ref() {
-        "hagg-end-ball" => "Kit and Nessa's ball. Hagg End green, up Kit's Cut from Creel Yard.",
-        "creel-timber" | "creel-spare" if !it.carried && game.makings.all.iter().any(|m| m.plan().at == moor::TABLE && !m.done()) =>
-            "A whole bench for the table beside the pitch at Hagg End.",
-        "green-board" | "green-spare" if !it.carried && game.boats.all.iter().any(|b| b.strand().0 == moor::BOAT && b.boards.contains(&None)) =>
-            "Just long enough to patch the boat at Creel Yard, down Kit's Cut.",
-        _ => use_of(it.kind),
-    };
-    let under = [&kg, use_here].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let under = [&kg, use_of(it.kind)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
     let lines = game.pasts.of_item(i).rev().take(TOLD).map(|p| line(game, p, "it")).collect();
     let now = if it.kind == ItemKind::Basket { format!("{now} {:.1} kg of salmonberries.", tango_core::berries::inside(it)) } else { now };
     Card { title: it.kind.name().into(), under, now, lines, ..Card::default() }
@@ -384,7 +373,7 @@ fn use_of(kind: ItemKind) -> &'static str {
         ItemKind::RallyMotor => "Pulls like mad, and mostly at the back.",
         ItemKind::Clockwork => "Rolling backwards winds it up. The pedal lets it go.",
         ItemKind::StockMotor => "Mild, and easy to live with.",
-        ItemKind::Float => "Holds up the end or side it's on. With a pair, follow the skerries south from the Nab to Selkie Landing.",
+        ItemKind::Float => "Holds up whichever end or side it is bolted to.",
         ItemKind::LadderFrame => "Links on behind. More bed, two more hubs, and wide on bends.",
         ItemKind::Flatbed => "Lies over the frame, and keeps what is on it there.",
         ItemKind::PulseJet => "Pushes from wherever it is bolted. Dull red is fine. White is not.",

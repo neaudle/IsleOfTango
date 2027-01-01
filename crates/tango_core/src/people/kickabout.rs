@@ -198,17 +198,8 @@ impl Kickabouts {
         }
     }
 
-    pub fn new(world: &World, items: &[Item]) -> Kickabouts {
-        // Some greens are waiting for a ball when the island first wakes up.
-        let fresh = |pitch: Pitch| {
-            let ball = items.iter().position(|it| it.tag == pitch.ball && it.kind == ItemKind::Ball);
-            let here = ball.is_some_and(|i| items[i].pos.xz().distance(pitch.centre) < FAR);
-            Match {
-                pitch, ball, score: [0; 2], day: 0, rover_goals: 0, sides: Vec::new(),
-                last: None, was: (Vec3::ZERO, Vec3::ZERO), quiet: 0.0, fuss: 0.0,
-                restart: true, missing: if here { 0.0 } else { MISSED }, tired: 0.0, goals: 0,
-            }
-        };
+    pub fn new(world: &World) -> Kickabouts {
+        let fresh = |pitch| Match { pitch, ball: None, score: [0; 2], day: 0, rover_goals: 0, sides: Vec::new(), last: None, was: (Vec3::ZERO, Vec3::ZERO), quiet: 0.0, fuss: 0.0, restart: true, missing: 0.0, tired: 0.0, goals: 0 };
         Kickabouts { all: crate::island::pitches(world).into_iter().map(fresh).collect(), fetching: Default::default() }
     }
 

@@ -245,13 +245,13 @@ pub fn oars(stroke: f32, out: f32) -> [(Vec3, Vec3); 2] {
 }
 
 impl Boat {
-    fn new(berth: usize, world: &World, items: &[Item]) -> Boat {
+    fn new(berth: usize, world: &World) -> Boat {
         let mut boat = Boat {
             berth,
             upright: false,
-            boards: std::array::from_fn(|k| crate::island::tagged(items, BERTHS[berth].boards.get(k)?)),
+            boards: [None; HOLES.len()],
             helped: false,
-            paint: BERTHS[berth].paint,
+            paint: 0.0,
             trips: 0,
             pos: Vec3::ZERO,
             heading: 0.0,
@@ -515,9 +515,9 @@ pub struct Boats {
 }
 
 impl Boats {
-    pub(crate) fn new(world: &World, items: &[Item]) -> Boats {
+    pub(crate) fn new(world: &World) -> Boats {
         let kept = (0..BERTHS.len()).filter(|&k| slip::house(world, &BERTHS[k]).is_some());
-        Boats { all: kept.map(|k| Boat::new(k, world, items)).collect(), been: Vec::new() }
+        Boats { all: kept.map(|k| Boat::new(k, world)).collect(), been: Vec::new() }
     }
 
     /// What follows from the island.
@@ -931,7 +931,7 @@ impl Game {
             let Some(house) = self.boats.all[k].house else { continue };
             if !self.boats.all[k].upright {
                 self.nail_boards(k, house, minute, dt);
-            } else if self.boats.all[k].engine.is_none() && self.boats.all[k].at_berth().over.is_some() {
+            } else if self.boats.all[k].engine.is_none() {
                 self.hang_engine(k, house, minute, dt);
             }
             self.see_to_shift(k, minute, dt);

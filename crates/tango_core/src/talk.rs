@@ -14,7 +14,7 @@
 
 use crate::cargo::{Item, ItemKind};
 use crate::game::{DAY, Game};
-use crate::island::{self, moor};
+use crate::island;
 use crate::pasts::{Event, Hand};
 use crate::people::Doing;
 use crate::people::ask::{Beat, Plea, Sense};
@@ -57,17 +57,7 @@ struct Lead {
     note: &'static str,
 }
 
-const LEADS: [Lead; 10] = [
-    Lead {
-        tag: "bill-leg-a",
-        says: &[
-            "Kit wants to see a rover head the ball. There's a pair of spring legs at Bill Saddle.",
-            "Take Rise Road to Bill Track. There's a bench at the top to fit them on.",
-        ],
-        place: "Bill Saddle",
-        what: "Spring legs on Bill Saddle",
-        note: "Above Hagg End. Take Rise Road to Bill Track. Fit a pair at the bench to jump.",
-    },
+const LEADS: [Lead; 9] = [
     Lead {
         tag: "leg-a",
         says: &[
@@ -132,11 +122,11 @@ const LEADS: [Lead; 10] = [
         tag: "paddle-a",
         says: &[
             "See that rock off the Nab? The Button. There’s a pair of paddle wheels up there.",
-            "With floats you could paddle south to Selkie Landing. They play football just up the hill.",
+            "Take floats. The trip back’s the fun bit. I got dizzy just watching.",
         ],
         place: "The Button",
         what: "Paddle wheels",
-        note: "On the Button. Launch from Button Brae with floats. Follow the skerries south to Selkie Landing.",
+        note: "On top of the Button. Launch from Button Brae with floats on both sides.",
     },
     Lead {
         tag: "rally-motor",
@@ -338,12 +328,6 @@ impl Game {
         if home.is_some_and(|h| self.world.obstacles[h].centre.xz().distance(at) < DOORSTEP) {
             return OWN_DOOR.into();
         }
-        if at.distance(moor::TABLE) < 6.0 {
-            return "by the table at Hagg End".into();
-        }
-        if at.distance(moor::BOAT) < 7.0 {
-            return "by the boat at Creel Yard".into();
-        }
         if at.distance(island::START) < 30.0 {
             return "in the depot yard".into();
         }
@@ -365,7 +349,6 @@ impl Game {
                 let boat = self.boats.all.iter().find(|b| b.pos.distance(goes) < 1.0);
                 match (bay.and_then(|b| self.owner(b.house)), boat.and_then(|b| self.owner(b.house?))) {
                     (Some(name), _) => format!("{name}'s wall"),
-                    (_, Some(name)) if goes.xz() == moor::BOAT => format!("{name}'s boat at Creel Yard"),
                     (_, Some(name)) => format!("{name}'s boat, on the shore by the Jetty"),
                     _ => match nearest(&self.world, goes.xz()) {
                         Some((name, _)) => format!("the bridge at {}", spoken(name)),
@@ -373,10 +356,8 @@ impl Game {
                     },
                 }
             }
-            ItemKind::Timber if goes.xz() == moor::TABLE => "the last bench at the Hagg End green".into(),
             ItemKind::Timber => "the long table they're making on the Quay".into(),
             ItemKind::Engine => "the boat on the shore by the Jetty".into(),
-            ItemKind::Ball if goes.xz() == moor::GREEN => "the green at Hagg End, up Kit's Cut".into(),
             ItemKind::Ball => "the green. They'll be missing it".into(),
             ItemKind::Lamb => "Hedda's flock, at Woolgather. That's Biscuit, that is".into(),
             ItemKind::GlassFloat => "a hook by somebody's door".into(),
@@ -396,7 +377,7 @@ impl Game {
                 None => self.siding.open().filter(|g| self.siding.bays[g.bay].put.at.distance(goes) < 0.1).count(),
             },
             ItemKind::Timber => self.makings.all.iter().filter(|m| m.goes(&self.world).distance(goes) < 0.5).map(|m| none(&m.pieces)).sum(),
-            ItemKind::Engine => self.boats.all.iter().filter(|b| b.at_berth().pad == goes.xz() && b.engine.is_none()).count(),
+            ItemKind::Engine => self.boats.all.iter().filter(|b| b.engine.is_none()).count(),
             ItemKind::Lamb => self.stray_lamb().is_some() as usize,
             ItemKind::Ball => self.balls_missed().iter().filter(|(_, at)| at.distance(goes.xz()) < 1.0).count(),
             _ => 0,
@@ -417,9 +398,6 @@ impl Game {
         }
         match beat {
             Beat::Shape(_) => match plea.what {
-                ItemKind::Plank if plea.goes.xz() == moor::BOAT => "One board short of a fishing boat. I've been eating potatoes all week.".into(),
-                ItemKind::Timber if plea.goes.xz() == moor::TABLE => "I made a table to watch the match from. Bit hard to see through it sitting on the grass.".into(),
-                ItemKind::Ball if plea.goes.xz() == moor::GREEN => "I said boot it. I didn't mean off the hill! Can you fetch our ball?".into(),
                 ItemKind::Plank if boat => format!("Three summers I've meant to get this boat back in the water. She wants {} more {}.", count(n), if n == 1 { "board" } else { "boards" }),
                 ItemKind::Plank => "I can feel the wind round my ankles in the kitchen. Could you fetch a board?".into(),
                 ItemKind::Timber => format!("I'm making a long table, for anybody who's hungry. I need {} more {}.", count(n), if n == 1 { "timber" } else { "timbers" }),
@@ -430,16 +408,10 @@ impl Game {
             },
             Beat::Goes if plea.brought => match plea.what {
                 ItemKind::Lamb => "There's my Biscuit! Up to Woolgather with you both, and go easy on the bends.".into(),
-                ItemKind::Ball if plea.goes.xz() == moor::GREEN => "You got it! Pass it in between the posts at Hagg End!".into(),
                 ItemKind::Ball => "You've got it! Put it on the green!".into(),
-                ItemKind::Plank if plea.goes.xz() == moor::BOAT => "Perfect! Down by the boat at Creel Yard, please.".into(),
-                ItemKind::Timber if plea.goes.xz() == moor::TABLE => "That's the bench! Leave it by the table on the green.".into(),
                 _ => "Oh, you've got one! It goes just there. Set it down and I'll do the nailing.".into(),
             },
             Beat::Goes => match plea.what {
-                ItemKind::Plank if plea.goes.xz() == moor::BOAT => "Leave a short board by the hull at Creel Yard. I'll nail it on.".into(),
-                ItemKind::Timber if plea.goes.xz() == moor::TABLE => "Bring a long timber to the table at Hagg End. I'll make us a bench.".into(),
-                ItemKind::Ball if plea.goes.xz() == moor::GREEN => "Right here on the Hagg End green. You can play too!".into(),
                 ItemKind::Plank if boat => "Any old boards will do. Leave them by the hull and I'll nail them on.".into(),
                 ItemKind::Plank => {
                     let way = plea.goes.xz() - self.rover.pos.xz();
@@ -457,8 +429,6 @@ impl Game {
             Beat::Seen => {
                 let at = self.where_is(who, plea.seen.unwrap_or_default().xz());
                 match plea.what {
-                    ItemKind::Plank if plea.goes.xz() == moor::BOAT => format!("I saw a good offcut {at}."),
-                    ItemKind::Timber if plea.goes.xz() == moor::TABLE => format!("I left a length {at}."),
                     ItemKind::Ball => format!("It went {at}."),
                     ItemKind::Lamb => format!("Somebody saw a lamb {at}, looking pleased with itself."),
                     ItemKind::Engine => format!("Last I saw it, it was lying {at}. Mind the tide."),
@@ -610,11 +580,6 @@ impl Game {
         {
             self.atlas.learn(name);
         }
-        if plea.goes.xz() == moor::GREEN || plea.goes.xz() == moor::TABLE {
-            self.atlas.learn(moor::HAGG);
-        } else if plea.goes.xz() == moor::BOAT {
-            self.atlas.learn(moor::CREEL);
-        }
         let who = self.people[who].name.to_owned();
         self.talk.write_down(Note { who, about, seen, done: None });
     }
@@ -656,20 +621,12 @@ impl Game {
             Event::Mended => "Look at that. Even the paint matches! My ankles thank you.".into(),
             Event::Found => "Biscuit's home! And smelling of rover. If you've the patience, see the whole flock into the fold. They need shearing.".into(),
             Event::Folded => "All of them in the fold, and nobody up a tree! I'll get the shears. Come and see them after, you'll laugh.".into(),
-            Event::Planked if done && self.boats.all.iter().any(|b| b.house == Some(house) && b.at_berth().pad == moor::BOAT) =>
-                "No more bailing with my boots! Soon as it's calm I'll try for a fish for supper.".into(),
-            Event::Made if done && self.makings.all.iter().any(|m| m.is_of(Some(house)) && m.plan().at == moor::TABLE) =>
-                "Room for four! Five if you park underneath. If there's fish we'll eat here at five.".into(),
             Event::Planked if done => "That's her whole again! A coat of paint, a dry day, and she's going in the water.".into(),
             Event::Made if done => "That's the last of it. Come by at supper time and see who's sitting here!".into(),
             Event::Planked | Event::Made => format!("That's another one on. {} to go, if you come across any.", capital(&count(left))),
             _ => "Listen to that! We could go right over the sound. Thank you!".into(),
         }];
-        if event == Event::Engine {
-            self.atlas.learn(island::sound::LANDING);
-            self.atlas.learn(moor::HAGG);
-            lines.push("Fancy a game at Hagg End? Take floats south from the Nab to Selkie Landing.".into());
-        } else if done {
+        if done {
             lines.extend(self.passes_on(who));
         }
         // Long enough to say it to the rover's face.
@@ -690,51 +647,26 @@ impl Game {
             let there = |l: &&Lead| {
                 let about = About::Part(l.tag.into());
                 let lies = |it: &Item| it.fitted.is_none() && it.favour == 0.0 && !it.brought && it.pos.y > game.world.tide();
-                let local = game.world.place_named(l.place).is_some_and(|k| moor::same_shore(game.world.places[k].pos, game.people[who].door));
-                local && !game.talk.knows(&about) && island::tagged(&game.items, l.tag).is_some_and(|i| lies(&game.items[i]) && !game.aboard(i))
+                !game.talk.knows(&about) && island::tagged(&game.items, l.tag).is_some_and(|i| lies(&game.items[i]) && !game.aboard(i))
             };
             let lead = LEADS.iter().find(there)?;
             let name = game.people[who].name.to_owned();
             game.atlas.learn(lead.place);
-            if lead.tag == "paddle-a" {
-                game.atlas.learn(island::sound::LANDING);
-            }
             game.talk.write_down(Note { who: name, about: About::Part(lead.tag.into()), seen: String::new(), done: None });
             Some(lead.says.iter().map(|s| (*s).to_owned()).collect())
         };
         let neighbour = |game: &mut Game| {
             let (name, what, goes) = game.somebody_short(who)?;
             let text = match what {
-                ItemKind::Timber if goes.xz() == moor::TABLE => {
-                    game.atlas.learn(moor::HAGG);
-                    format!("{name} needs one long timber for the table on Hagg End green.")
-                }
-                ItemKind::Plank if goes.xz() == moor::BOAT => {
-                    game.atlas.learn(moor::CREEL);
-                    format!("{name} needs a short board for the boat at Creel Yard. We could have fresh fish here!")
-                }
                 ItemKind::Timber => format!("If you've a while, {name} is making a long table on the Quay and can't shift the timbers alone."),
                 ItemKind::Engine => format!("{name} could do with a hand, down by the Jetty. That boat's engine is lying out past the Strand."),
                 _ if game.boats.all.iter().any(|b| b.pos.distance(goes) < 1.0) => format!("You should call on {name}, down by the Jetty. There's a boat there that's wanted boards for three summers."),
                 _ => format!("The gale was at {name}'s wall too. I expect a board would be welcome."),
             };
-            let mut lines = vec![text];
-            let mut seen = String::new();
-            if (goes.xz() == moor::TABLE || goes.xz() == moor::BOAT)
-                && let Some(at) = game.recalls(who, what, None, goes)
-            {
-                seen = game.where_is(who, at.xz()).replace(OWN_DOOR, THEIR_DOOR);
-                lines.push(format!("I saw one {seen}."));
-            }
-            game.talk.write_down(Note { who: name.into(), about: About::Want { what, goes }, seen, done: None });
-            Some(lines)
+            game.talk.write_down(Note { who: name.into(), about: About::Want { what, goes }, seen: String::new(), done: None });
+            Some(vec![text])
         };
-        // Over the sound it's a short round trip with a load each way.
-        let found = if told % 2 == 0 && self.people[who].door.y <= island::sound::SHORE {
-            part(self).or_else(|| neighbour(self))
-        } else {
-            neighbour(self).or_else(|| part(self))
-        };
+        let found = if told % 2 == 0 { part(self).or_else(|| neighbour(self)) } else { neighbour(self).or_else(|| part(self)) };
         found.unwrap_or_default()
     }
 
@@ -780,9 +712,6 @@ impl Game {
                     let left = self.short_of(*what, *goes);
                     let boat = self.boats.all.iter().any(|b| b.pos.distance(*goes) < 1.0);
                     let (wants, after) = match what {
-                        ItemKind::Plank if goes.xz() == moor::BOAT => ("A board for the boat at Creel Yard.".into(), "The fishing boat is patched."),
-                        ItemKind::Timber if goes.xz() == moor::TABLE => ("A timber for the bench on Hagg End green.".into(), "The seats are on. Supper on the green if there's fish."),
-                        ItemKind::Ball if goes.xz() == moor::GREEN => ("Return the ball to Hagg End green.".into(), "The ball's back in play."),
                         ItemKind::Plank if boat => (format!("{} board{} for the boat by the Jetty.", capital(&count(left)), if left == 1 { "" } else { "s" }), "The boat is whole."),
                         ItemKind::Plank => ("A board for the wall.".into(), "The wall is mended."),
                         ItemKind::Timber => (format!("{} timber{} for the long table on the Quay.", capital(&count(left)), if left == 1 { "" } else { "s" }), "The long table is finished."),
