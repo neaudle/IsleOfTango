@@ -183,3 +183,18 @@ fn the_curl_bench_looks_between_the_crags_to_the_lagoon() {
     assert!((water - eye).xz().normalize().dot(seat.dir_to_world(Vec3::Z).xz()) > 0.95);
     assert!(tango_core::cinema::sees(&world, eye, water));
 }
+
+#[test]
+fn pocket_mirror_has_a_clear_view_of_the_water_from_the_bench() {
+    use tango_core::world::Look;
+
+    for world in crate::islands() {
+        let stop = &world.places[world.place_named("Pocket Mirror").unwrap()];
+        let seat = world.obstacles.iter().find(|o| o.look == Look::Bench && o.centre.xz().distance(stop.pos) < stop.radius).unwrap();
+        let lake = world.lakes.iter().min_by_key(|l| l.centre.distance(stop.pos) as u32).unwrap();
+        let eye = seat.centre + Vec3::Y;
+        let water = Vec3::new(lake.centre.x, lake.level + 0.1, lake.centre.y);
+        assert!((water - eye).xz().normalize().dot(seat.dir_to_world(Vec3::Z).xz()) > 0.95);
+        assert!(tango_core::cinema::sees(&world, eye, water), "seed {}", world.seed);
+    }
+}

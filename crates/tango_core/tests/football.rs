@@ -256,7 +256,7 @@ fn a_ball_at_sea_stays_afloat_across_high_water() {
 #[test]
 fn one_left_out_of_sight_stays_where_it_was_left() {
     let (mut game, ball) = green(11.0);
-    let there = Vec3::new(2400.0, game.world.height(2400.0, 2400.0) + 0.12, 2400.0);
+    let there = Vec3::new(2350.0, game.world.height(2350.0, 2310.0) + 0.12, 2310.0);
     assert!(there.y > 1.0, "that is in the sea");
     game.items[ball].stand(there, Default::default());
     // It has a hill to roll down first.

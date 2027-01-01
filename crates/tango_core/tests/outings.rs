@@ -106,7 +106,7 @@ fn somebody_comes_out_to_an_empty_trailer_and_is_taken_there() {
         }
         let input = driver.controls(&game.rover);
         game.tick(&input, 1.0 / 60.0);
-        assert!(game.people[who].lift().is_some(), "{} came off on the way to {}: {:?}", game.people[who].name, view.name, game.people[who].doing);
+        assert!(game.people[who].lift().is_some(), "{} came off at {} on the way to {}: {:?}", game.people[who].name, game.rover.pos, view.name, game.people[who].doing);
     }
     until(&mut game, 90.0, "sat down", |g| g.people[who].act() == Some(Act::View) && g.people[who].crouch > 0.95);
     let body = game.people[who].sat(0.0).unwrap();

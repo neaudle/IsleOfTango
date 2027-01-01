@@ -52,6 +52,7 @@ pub mod latch;
 pub mod lee;
 mod lots;
 pub mod mantel;
+mod mirror;
 pub mod moor;
 pub mod nab;
 mod residents;
@@ -237,6 +238,7 @@ pub fn layout() -> Layout {
     collar::connect(&mut layout);
     cornice::connect(&mut layout);
     fan::connect(&mut layout);
+    mirror::connect(&mut layout);
     woolgather::connect(&mut layout);
     layout
 }
@@ -635,7 +637,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
     .chain(stitch::SEATS)
-    .chain([cornice::SEAT, collar::SEAT, fan::SEAT, choir::SEAT, bite::SEAT, west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
+    .chain([mirror::SEAT, cornice::SEAT, collar::SEAT, fan::SEAT, choir::SEAT, bite::SEAT, west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -765,7 +767,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2899.0, 2272.0, &[mantel::NATTER, mantel::MANTEL, SHOULDER, "Saltgrass Depot"]),
         (2801.0, 2010.0, &[mantel::MANTEL, mantel::NATTER, KETTLE_LAKE]),
         // The west end of the village, where the road leaves for the headland.
-        (2432.0, 2440.0, &[lamp::LAMP, lamp::STRAND_END, spill::SPILL_POOL, "Saltgrass Depot"]),
+        (2440.0, 2434.0, &[lamp::LAMP, mirror::MIRROR, spill::SPILL_POOL, "Saltgrass Depot"]),
+        (2223., 2243., &[mirror::MIRROR, spill::THE_WARM, spill::SPILL_POOL]),
         // Where the Spill Track leaves the Bay Road.
         (2146.0, 2770.0, &[spill::SPILL_POOL, "Saltgrass Depot", lamp::LAMP]),
         // Where the Hook Road leaves for the west, and both ends of the Brow Track.

@@ -73,6 +73,8 @@ pub struct View {
     /// Where the stones go, and where to stand to add one.
     pub stones: Vec2,
     pub beside: Vec2,
+    /// A sustained climb on loose ground on the way from the village.
+    steep: bool,
 }
 
 impl View {
@@ -90,7 +92,7 @@ impl View {
         let mut ends = [0.75, 1.05].into_iter().flat_map(|out| [1.0, -1.0].map(|side| at + way.perp() * side * (bench.half.x + out)));
         let beside = ends.find(|&p| fits(p) && fits(p + way * 0.6))?;
         let seat = Vec3::new(at.x, bench.centre.y + bench.half.y, at.y);
-        Some(View { name: place.name, seat, way, stand, stones: beside + way * 0.6, beside })
+        Some(View { name: place.name, seat, way, stand, steep: false, stones: beside + way * 0.6, beside })
     }
 
     fn sit(&self) -> Spot {
@@ -105,13 +107,22 @@ impl View {
 /// Every bench there is a dry road to from the village. Those in it are for stopping at on the way by.
 pub(crate) fn survey(world: &World) -> Vec<View> {
     let from = crate::island::START;
-    let reached = |v: &View| {
+    let reached = |mut v: View| {
         let way = if same_shore(from, v.stand) { world.route(from, v.stand) } else { Vec::new() };
         let close = way.last().is_some_and(|end| end.distance(v.stand) < ROADSIDE);
-        close && way.iter().step_by(3).all(|p| world.dry(p.x, p.y))
+        if !close || !way.iter().step_by(3).all(|p| world.dry(p.x, p.y)) {
+            return None;
+        }
+        // Look across several wheelbases so a pothole or a kerb doesn't count.
+        v.steep = way.iter().enumerate().step_by(3).any(|(i, a)| {
+            let Some(b) = way[i..].iter().find(|p| a.distance(**p) >= 12.0) else { return false };
+            let ground = world.ground(a.x, a.y);
+            ground.surface.grip() < 0.8 && world.height(b.x, b.y) - ground.height > 0.23 * a.distance(*b)
+        });
+        Some(v)
     };
     let benches = world.obstacles.iter().filter(|o| o.look == Look::Bench && !SEATS.iter().any(|s| s.0 == o.centre.xz()));
-    benches.filter_map(|b| View::of(world, b)).filter(reached).collect()
+    benches.filter_map(|b| View::of(world, b)).filter_map(reached).collect()
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -206,10 +217,13 @@ impl Game {
         let mut heard: Vec<_> = p.news.iter().filter(|n| n.deed == Deed::Viewed && n.who != who).collect();
         heard.sort_by(|a, b| b.when.total_cmp(&a.when));
         let told = heard.into_iter().find_map(|n| self.world.views().iter().filter(new).find(|v| v.stand.distance(n.at.xz()) < 6.0));
+        // A passenger with no particular recommendation prefers a gentler
+        // trip if the rover pulling the trailer is still on road tyres.
+        let bush = self.rover.spec.wheels.iter().all(|w| w.tyre.is_some_and(|t| t.loose > 1.0));
         let wonders = |v: &View| {
             // Nearer ones come up more often.
             let own = self.world.scatter((v.seat.x + p.door.x * 3.0) as i32, (v.seat.z + p.build.height * 500.0) as i32, 5101);
-            own + v.stand.distance(p.door) / 1400.0
+            own + v.stand.distance(p.door) / 1400.0 + if v.steep && !bush { 1.0 } else { 0.0 }
         };
         told.or_else(|| self.world.views().iter().filter(new).min_by(|a, b| wonders(a).total_cmp(&wonders(b)))).copied()
     }
