@@ -338,9 +338,13 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, says: &Says, out: &mut 
             let sway = (t * 1.7 - f * 2.4).sin() * 0.12;
             hips * Vec3::new(1.0, 0.75 - 1.5 * f + sway * f, 0.55 - 0.9 * f + sway)
         } else if p.perched() {
-            // Out over the back of the stones, and down behind them to the ground.
+            // Clear the rim, drop the heavy middle, then sweep the tip out
+            // along the ground. Only the root follows the lean of the spine.
+            let side = if p.door.x.fract() < 0.5 { 1.0 } else { -1.0 };
             let sway = (t * 1.1 - f * 2.2).sin() * 0.16 * f;
-            hips * Vec3::new(sway, 0.12 - 2.6 * f * f, 1.0 - 0.45 * f)
+            let curl = side * p.crouch * (b.tail * 2.0).min(1.0) * crate::faces::sculpt::ease(0.12, 0.9, f);
+            let dip = 1.08 * (f * PI * 1.14).sin() - 0.08;
+            hips.slerp(Quat::IDENTITY, (3.0 * f).min(1.0)) * Quat::from_rotation_y(curl + sway) * Quat::from_rotation_x(dip) * Vec3::Z
         } else if p.doing == Doing::Swinging {
             // Over the back of the seat, and left behind whichever way they are going.
             let sway = (t * 1.3 - f * 2.2).sin() * 0.1 * f;
@@ -354,8 +358,7 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, says: &Says, out: &mut 
         };
         // Sat down, there is still room to say something with the end of it.
         let away = if upright { away } else { away + hips * Vec3::X * (0.7 * f * says.yaw(f)) + Vec3::Y * says.thump(f) };
-        let mut next = at + away.normalize_or(Vec3::Z) * (b.tail * h / TAIL as f32);
-        next.y = next.y.max(tail_clear(b, (i + 1) as f32 / TAIL as f32));
+        let next = at + away.normalize_or(Vec3::Z) * (b.tail * h / TAIL as f32);
         out.push((Bone::Tail(i), Transform::from_translation(at).with_rotation(turned(rest.along_tail, next - at))));
         at = next;
     }
@@ -690,8 +693,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
         let pitch = root + curl * f + 0.55 * c + drawn * (0.35 + 0.5 * f + 0.05 * yawn.shiver) + 0.1 * walk + 0.04 * (t * 0.6 + f).sin() + act_out.map_or(0.0, |g| g.tail) + gait.says.pitch(f) * free;
         let yaw = (ph - i as f32 * 0.7).sin() * scull * (own.tail + (1.0 - own.tail) * run) * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist - 0.12 * onto + gait.says.yaw(f) * free;
         let along = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
-        let mut next = at + along * (b.tail * h / TAIL as f32);
-        next.y = next.y.max(tail_clear(b, (i + 1) as f32 / TAIL as f32));
+        let next = at + along * (b.tail * h / TAIL as f32);
         out.push((Bone::Tail(i), Transform::from_translation(at).with_rotation(turned(rest.along_tail, next - at))));
         at = next;
     }
@@ -898,7 +900,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
 
 /// The tail, the ears and all that hangs loose go where the finished pose
 /// has thrown them.
-fn settle_ends(p: &Resident, gait: &mut Momentum, turn: Quat, dt: f32, out: &mut Vec<(Bone, Transform)>) {
+fn settle_ends(p: &Resident, gait: &mut Momentum, turn: Quat, dt: f32, bank: impl Fn(Vec2) -> f32, out: &mut Vec<(Bone, Transform)>) {
     let b = &p.build;
     let mut tail = [Transform::IDENTITY; TAIL];
     for (bone, at) in out.iter() {
@@ -908,9 +910,9 @@ fn settle_ends(p: &Resident, gait: &mut Momentum, turn: Quat, dt: f32, out: &mut
             _ => {}
         }
     }
-    let thick = |i: usize| tail_clear(b, i as f32 / TAIL as f32);
+    let clearance = |i: usize, at: Vec2| tail_clear(b, i as f32 / TAIL as f32) + bank(at);
     let heavy = if matches!(b.kind, Kind::Dragon | Kind::Fish) { 1.18 } else { 1.0 };
-    gait.trail(&mut tail, turn, Rest::new(b).along_tail, b.tail * b.height / TAIL as f32, heavy, thick, dt);
+    gait.trail(&mut tail, turn, Rest::new(b).along_tail, b.tail * b.height / TAIL as f32, heavy, clearance, dt);
     gait.fur.bristle(crate::faces::bristling(p), dt);
     for (bone, at) in out.iter_mut() {
         if let Bone::Tail(i) = bone {
@@ -1010,7 +1012,17 @@ pub fn sync(
         let blows = weather.wind(clock) * (0.5 + 0.8 * weather.gust(clock, now.pos.xz()));
         gait.wind = Vec3::new(blows.x, 0.0, blows.y);
         pose(p, puppet.clock, puppet.head, load, gait, lived, &mut scratch);
-        settle_ends(p, gait, Quat::from_rotation_y(-now.heading), lived, &mut scratch);
+        // A long tail can reach another surface entirely, e.g. the lip of a
+        // road behind a bench. Correct the plane under the feet in close views.
+        let plane = gait.slope(0.0);
+        let bank = |at: Vec2| {
+            if feet && at.length_squared() > 0.25 {
+                (ground(at.x, at.y) - now.pos.y - plane.dot(at)).max(0.0)
+            } else {
+                0.0
+            }
+        };
+        settle_ends(p, gait, Quat::from_rotation_y(-now.heading), lived, bank, &mut scratch);
         let loose = p.body.is_some() || p.sat(0.0).is_some();
         if puppet.loose != loose {
             puppet.loose = loose;
