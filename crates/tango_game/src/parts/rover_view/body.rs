@@ -28,7 +28,6 @@ pub(super) const WORN: u32 = 0xc9b990;
 pub(super) const IRON: u32 = 0x343c40;
 pub(super) const DARK: u32 = 0x1b2023;
 pub(super) const RUBBER: u32 = 0x25272a;
-pub(super) const TREAD: u32 = 0x303338;
 pub(super) const STEEL: u32 = 0x9aa5a3;
 pub(super) const OAK: u32 = 0xa9794a;
 pub(super) const PINE: u32 = 0xbd8d5a;
@@ -240,7 +239,7 @@ impl Piece {
 pub(super) fn fitted_gear(spec: &RoverSpec, there: impl Fn(Slot) -> Option<ItemKind>) -> Vec<(Casting, Piece)> {
     running_gear(spec, |i| {
         let (fit, side) = (&spec.wheels[i], spec.wheels[i].attach.x.signum());
-        there(Slot::Wheel(i as u8)).map_or_else(|| fittings::hub(side), |kind| fittings::wheel(kind, fit.radius() * 1000.0, fit.half() * 1000.0, side))
+        there(Slot::Wheel(i as u8)).map_or_else(|| fittings::hub(side), |kind| fittings::wheel(kind, fit.radius(), fit.half(), side))
     })
 }
 

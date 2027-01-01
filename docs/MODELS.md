@@ -120,3 +120,9 @@ Import `paint-tin.glb` or `basket.glb` separately. Keep the shell centred at the
 Keep the movable surface as a separate object named `Contents`, with transforms applied and its origin at zero. Tango moves it according to the weight inside. To preview full, move the paint to Z 67 mm or the berries to Z 95 mm. **Reset the location before exporting**. Keep the material name `Tint` on the handle wrap or on the paint, including the drips and whale. Each instance gets its own colour in the game.
 
 Try `watch paint-pink 0.5 15` in the [playtester](PLAYTEST.md#typed-commands). For the basket, follow Hedda on a berry trip using the instructions there.
+
+## Edit a wheel
+
+Open `wheel-road.glb`, `wheel-bush.glb` or `wheel-swivel.glb` from [models](../crates/tango_game/assets/models/). The axle runs along Blender X with the cap facing +X. Keep the axle centre at the origin, tread radius 1 and sidewalls at X ±0.5. The game scales the same mesh to the dimensions of the loose part, rover or trailer and turns the cap outwards.
+
+Export unparented meshes with flat material base colours. Tango computes face normals and uses the triangles for workshop picking. Preview with `TANGO_MODELS` as above and relaunch after editing. In the [playtest mailbox](PLAYTEST.md#mailbox), use `outfit BushWheel` to try the big tyres or `fit swivel-a` for a steering hub.

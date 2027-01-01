@@ -5,7 +5,7 @@
 //! The rover's parts (`tango_core/src/rover/parts.rs`), lying about and fitted.
 //! The same castings do for both, so what Chompy picks up is what goes on.
 
-use super::body::{AMBER, BRASS, CREAM, DARK, IRON, OAK, PINE, RUBBER, RUST, STEEL, TEAL, TREAD, slab};
+use super::body::{AMBER, BRASS, CREAM, DARK, IRON, OAK, PINE, RUST, STEEL, TEAL, slab};
 use super::crane::Casting;
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -29,53 +29,27 @@ const DRIFT: u32 = 0xb9ab8f;
 /// How far behind the middle of a second frame its wheels are, mm.
 const AXLE: f32 = 110.0;
 
-/// A tyre on its rim, axle along X and its outside to `side`. Millimetres.
-pub(super) fn wheel(kind: ItemKind, r: f32, half: f32, side: f32) -> Casting {
-    let mut c = Casting::default();
-    let bush = kind == ItemKind::BushWheel;
-    // Round shoulders on a fat tyre.
-    c.boss(RUBBER, [0.0; 3], Vec3::X, r - 7.0, half * 1.5);
-    c.boss(RUBBER, [0.0; 3], Vec3::X, r - 22.0, half * 2.0);
-    // Lugs that run in from both edges: a neat row of them for the road, and
-    // great paddles with daylight between for the hill.
-    let (lugs, tall, thick, lean) = if bush { (8, 26.0, 9.0, 0.42) } else { (13, 15.0, 5.0, 0.3) };
-    let sink = tall * 0.5 - 2.5;
-    for k in 0..lugs * 2 {
-        let s = if k % 2 == 0 { 1.0 } else { -1.0 };
-        let turn = Quat::from_rotation_x(TAU * k as f32 / (lugs * 2) as f32);
-        let lug = |x: f32, y: f32| [[-x, -y], [x, -y], [x, y], [-x, y]];
-        let at = turn * Vec3::new(s * half * 0.44, r - sink, 0.0);
-        c.prism(TREAD, at.to_array(), turn * Quat::from_rotation_y(s * lean) * Quat::from_rotation_x(FRAC_PI_2), tall, &lug(half * 0.52, thick));
-        let shoulder = turn * Vec3::new(s * half * 0.9, r - 17.0, 0.0);
-        c.prism(TREAD, shoulder.to_array(), turn * Quat::from_rotation_z(s * -0.85) * Quat::from_rotation_x(FRAC_PI_2), 13.0, &lug(half * 0.26, thick * 0.8));
+/// The workshop also needs these triangles for picking. Decode each export
+/// once, then size the unit tyre for its actual axle (including the trailer).
+pub(super) fn wheel(kind: ItemKind, radius: f32, half: f32, side: f32) -> Casting {
+    use crate::models::model;
+    use std::sync::OnceLock;
+
+    static ROAD: OnceLock<Casting> = OnceLock::new();
+    static BUSH: OnceLock<Casting> = OnceLock::new();
+    static SWIVEL: OnceLock<Casting> = OnceLock::new();
+    let source = match kind {
+        ItemKind::RoadWheel => ROAD.get_or_init(|| Casting::read(model!("wheel-road.glb"))),
+        ItemKind::BushWheel => BUSH.get_or_init(|| Casting::read(model!("wheel-bush.glb"))),
+        ItemKind::SwivelWheel => SWIVEL.get_or_init(|| Casting::read(model!("wheel-swivel.glb"))),
+        _ => unreachable!("expected a wheel"),
+    };
+    // Turn the cap outwards around Y, preserving triangle winding.
+    let scale = Vec3::new(side * 2.0 * half, radius, side * radius);
+    Casting {
+        points: source.points.iter().map(|&p| (Vec3::from(p) * scale).to_array()).collect(),
+        colors: source.colors.clone(),
     }
-    // A rim dished inside it, and a cap over the hub.
-    let swivel = kind == ItemKind::SwivelWheel;
-    let (rim, cap) = if swivel { (YELLOW, CRIMSON) } else if bush { (RUST, AMBER) } else { (CREAM, TEAL) };
-    let out = |x: f32| [side * x, 0.0, 0.0];
-    c.boss(rim, out(half - 5.0), Vec3::X, r * 0.60, 14.0);
-    c.boss(DARK, out(half - 1.5), Vec3::X, r * 0.48, 9.0);
-    for k in 0..5 {
-        let turn = Quat::from_rotation_x(TAU * k as f32 / 5.0);
-        let at = turn * Vec3::new(side * (half + 1.0), r * 0.30, 0.0);
-        c.prism(rim, at.to_array(), turn, 20.0, &[[-5.0, -r * 0.2], [5.0, -r * 0.2], [5.0, r * 0.2], [-5.0, r * 0.2]]);
-        let nut = turn * Vec3::new(side * (half + 7.0), r * 0.24, 0.0);
-        c.boss(STEEL, nut.to_array(), Vec3::X, 4.0, 4.0);
-    }
-    c.boss(cap, out(half + 3.0), Vec3::X, r * 0.17, 16.0);
-    if swivel {
-        // Chipped yellow lip and a pair of red index marks opposite one
-        // another, so the steering hubs stand out even under the bed.
-        for k in 0..16 {
-            let turn = Quat::from_rotation_x(TAU * k as f32 / 16.0);
-            let at = turn * Vec3::new(side * (half + 1.5), r * 0.65, 0.0);
-            let colour = match k { 0 | 8 => CRIMSON, 3 | 13 => PRIMER, _ => YELLOW };
-            c.prism(colour, at.to_array(), turn, r * 0.26, &[[-3.0, -9.0], [3.0, -9.0], [3.0, 9.0], [-3.0, 9.0]]);
-        }
-        c.boss(BRASS, out(half + 11.0), Vec3::X, 10.0, 5.0);
-    }
-    c.boss(IRON, out(-half + 4.0), Vec3::X, r * 0.5, 14.0);
-    c
 }
 
 /// Where a wheel goes, with none on it.
@@ -488,7 +462,6 @@ pub(super) fn worn(kind: ItemKind) -> Casting {
 /// A part lying loose, this half size, if it is one.
 pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
     let mut c = Casting::default();
-    let half = half * 1000.0;
     match kind {
         // On its back, with its face up.
         ItemKind::RoadWheel | ItemKind::BushWheel | ItemKind::SwivelWheel => c.set(wheel(kind, half.x, half.y, 1.0), Quat::from_rotation_z(FRAC_PI_2), Vec3::ZERO),
@@ -499,7 +472,7 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
             c.set(key(), Quat::from_rotation_z(0.5), Vec3::Z * 98.0);
             c.case(IRON, [0.0, -DRUM + 2.0, -60.0], [110.0, 12.0, 60.0], 3.0);
         }
-        ItemKind::Float => c = float(half.z),
+        ItemKind::Float => c = float(half.z * 1000.0),
         ItemKind::LadderFrame => c = unlinked(),
         ItemKind::PulseJet => c = super::jets::lying(),
         ItemKind::GullWing => c = super::wings::folded(),
@@ -513,6 +486,19 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wheel_exports_keep_the_rim_visible_and_tread_on_the_contact_circle() {
+        for kind in [ItemKind::RoadWheel, ItemKind::BushWheel, ItemKind::SwivelWheel] {
+            let half = kind.build().0;
+            let tyre = wheel(kind, half.x, half.y, -1.0);
+            let radius = tyre.points.iter().map(|&[_, y, z]| y.hypot(z)).fold(0.0, f32::max);
+            assert!((radius - half.x).abs() < 0.001, "{kind:?} rolls at {radius}");
+            // Blender can export every material as the same default grey.
+            let first = tyre.colors[0];
+            assert!(tyre.colors.iter().any(|c| *c != first), "{kind:?} lost its colours");
+        }
+    }
 
     #[test]
     fn every_part_is_drawn_the_size_it_is() {
