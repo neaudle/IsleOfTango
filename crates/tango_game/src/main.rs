@@ -92,6 +92,10 @@ fn main() {
         std::process::exit(2)
     };
     let playing = matches!(launch, harness::Launch::Play);
+    let still = matches!(launch, harness::Launch::Capture { .. });
+    if still && args.iter().any(|a| matches!(a.as_str(), "--islands" | "--open" | "--new")) {
+        give_up("Still captures cannot manage islands. Use --from FILE to photograph a save.".into());
+    }
     let mut unkept = false;
     let kept = match &launch {
         harness::Launch::Mailbox { root, .. } if !args.iter().any(|a| ["--islands", "--save", "--from"].contains(&a.as_str())) => {
@@ -122,7 +126,7 @@ fn main() {
             }
             Err(why) => give_up(why),
         },
-        None => slots::start(&args, matches!(launch, harness::Launch::Capture { .. })).unwrap_or_else(|why| give_up(why)),
+        None => slots::start(&args, still).unwrap_or_else(|why| give_up(why)),
     };
     let new = resumed.is_none();
     if resumed.is_some() && shelf.is_none() && args.iter().any(|a| a == "--at" || a == "--minute") {
@@ -144,31 +148,7 @@ fn main() {
         let heading = rest.get(2).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0).to_radians();
         game.place_rover(Vec2::new(x, z), heading);
     }
-    let still = matches!(launch, harness::Launch::Capture { .. });
-    if still {
-        // A still is one paused moment: stand everybody where that minute has
-        // them, let the rover settle on its springs, then hold the island
-        // there for every view.
-        let minute = game.clock;
-        game.gather();
-        game.look_up();
-        for _ in 0..120 {
-            game.tick(&Controls::default(), 1.0 / 60.0);
-        }
-        game.clock = minute;
-    }
-    let (mut play, rig) = if let Some(session) = saved_view {
-        session.load(game, windowless)
-    } else {
-        let mut play = Play::new(game, windowless);
-        play.still = still;
-        play.paused = still;
-        if !still {
-            play.toggle_cinema();
-        }
-        let rig = camera::Rig::behind(&play.game.rover);
-        (play, rig)
-    };
+    let (mut play, rig) = start_view(game, saved_view, windowless, still);
     if let (Some(shelf), Some(slot)) = (shelf, &slot) {
         // One that was picked from the menu opens as it was left, paused.
         let title = if new { playing || asked_new } else { playing && wanted.is_none() || trouble.is_some() };
@@ -237,4 +217,34 @@ fn main() {
     if let Err(why) = shelf::go(&args, &next) {
         give_up(format!("Cannot open another island: {why}"));
     }
+}
+
+fn start_view(mut game: Game, saved_view: Option<save::Session>, windowless: bool, still: bool) -> (Play, camera::Rig) {
+    if let Some(session) = saved_view {
+        // Even a single settling tick could finish a throw or shift a load.
+        let (mut play, rig) = session.load(game, windowless);
+        play.still = still.then_some(play::Still::Restored);
+        return (play, rig);
+    }
+    if still {
+        // A still is one paused moment: stand everybody where that minute has
+        // them, let the rover settle on its springs, then hold the island
+        // there for every view.
+        let minute = game.clock;
+        game.gather();
+        game.look_up();
+        for _ in 0..120 {
+            game.tick(&Controls::default(), 1.0 / 60.0);
+        }
+        game.clock = minute;
+    }
+    let mut play = Play::new(game, windowless);
+    if still {
+        play.still = Some(play::Still::Fresh);
+        play.paused = true;
+    } else {
+        play.toggle_cinema();
+    }
+    let rig = camera::Rig::behind(&play.game.rover);
+    (play, rig)
 }

@@ -49,8 +49,8 @@ pub type Island = (Game, save::Session);
 pub fn start(args: &[String], capture: bool) -> Result<(Option<Slot>, Option<Island>), String> {
     let from = file(args, "--from")?;
     let target = file(args, "--save")?;
-    if capture && (target.is_some() || from.is_some()) {
-        return Err("--save and --from cannot be used with still captures".into());
+    if capture && target.is_some() {
+        return Err("Still captures are read-only. Use --from instead of --save.".into());
     }
     if let Some(source) = from {
         // Read one complete checkpoint. The source may still be in play.

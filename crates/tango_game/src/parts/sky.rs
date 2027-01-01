@@ -169,7 +169,7 @@ pub fn sync(
 
     let d = crate::scene::daylight(game.minute_of_day());
     let drift = (DRIFT.as_dvec2() * game.clock).rem_euclid(DVec2::splat(AROUND)).as_vec2();
-    let blown = if play.paused || play.still { 0.0 } else { play.fixed_dt.unwrap_or(time.delta_secs()) };
+    let blown = if play.paused || play.still.is_some() { 0.0 } else { play.fixed_dt.unwrap_or(time.delta_secs()) };
     air.sun = d.sun_dir.extend(d.strength);
     air.drift = Vec4::new(drift.x, drift.y, (air.drift.z + blown) % 3600.0, smoothstep(0.42, 0.9, sky.cover).max(sky.fog));
     air.cover = Vec4::new(corner.x, corner.y, 1.0 / SPAN, sky.wet);

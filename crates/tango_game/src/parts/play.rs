@@ -32,6 +32,12 @@ pub struct Shot {
     pub fov: f32,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Still {
+    Fresh,
+    Restored,
+}
+
 #[derive(Resource)]
 pub struct Play {
     pub game: Game,
@@ -57,7 +63,7 @@ pub struct Play {
     /// Letting the time go by.
     pub hurry: crate::hurry::Hurry,
     /// Held still for a picture: paused without saying so.
-    pub still: bool,
+    pub still: Option<Still>,
     /// What Chompy is being pointed at.
     pub chomp: crate::chomp::Chomp,
     /// Cinema Tango's director. It keeps its subject while the set is off.
@@ -95,7 +101,7 @@ impl Play {
             shot: None,
             waiting: false,
             hurry: Default::default(),
-            still: false,
+            still: None,
             chomp: Default::default(),
             cinema: None,
             view: (Vec3::ZERO, Vec3::NEG_Z),
@@ -108,7 +114,7 @@ impl Play {
     /// The menu is over the picture and has the player's hands. A new island
     /// goes on behind the title. Any other waits.
     pub fn menu_up(&self) -> bool {
-        (self.paused || self.menu.title) && !self.still
+        (self.paused || self.menu.title) && self.still.is_none()
     }
 
     pub fn at_the_wheel(&self) -> bool {

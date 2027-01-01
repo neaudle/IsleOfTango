@@ -76,6 +76,7 @@ tango_game 42 --minute 660 --capture-harbor --windowless-capture LABEL
 tango_game 42 --capture-town 2600 2400 160 --windowless-capture LABEL
 tango_game 42 --capture-pose 2600 250 2400 at 2600 0 2410 60 --windowless-capture LABEL
 tango_game 42 --capture-views '[null,[2600,2400,160]]' --windowless-capture LABEL
+tango_game --from my-island.save --capture-views '[null,{"rover":[4,2,0],"fov":45},{"rover":[0,6,-9],"fov":55}]' --windowless-capture LABEL
 ```
 
 Use the build SHA as `LABEL` to identify the run. The game echoes it in
@@ -84,12 +85,21 @@ the weather. For people, cargo and the rest of the state, use the mailbox.
 Keep `--windowless-capture LABEL` last.
 Files under the working directory's `target/` use fixed names and can be overwritten.
 
-- `--capture-harbor` gives the chase view in `harbor.png`.
+To inspect a drive, pause to save it and use `--from FILE` with any capture.
+The game reads that checkpoint once, even while the original is open. It skips
+the usual two seconds of settling and leaves the file alone. Use the same
+build to avoid save migration. Omit `--at`, `--minute` and save destinations.
+
+- `--capture-harbor` gives the saved camera or a fresh chase view in `harbor.png`.
 - `--capture-town X Z SPAN` gives an overview in `town.png`, span in metres.
 - `--capture-pose EX EY EZ at TX TY TZ FOV` looks from eye to target in
   `pose.png`. Field of view is in degrees, clamped to 10–120.
-- `--capture-views JSON` takes a nonempty array of harbor (`null`) and town
-  (`[X,Z,SPAN]`) views at one paused moment. Output starts at `view-0.png`.
+- `--capture-views JSON` takes a nonempty array of harbor (`null`), town
+  (`[X,Z,SPAN]`) or rover views at one paused moment. Output starts at `view-0.png`.
+  A rover view looks at the rover from an offset in metres to its right, up
+  and forward, relative to its heading. The example shows the saved view,
+  the right side and a wider view from behind. Keep some sideways or forward
+  distance. The camera stays level with the horizon and can pass through scenery.
 
 The optional unsigned seed comes first and defaults to 42. Set island time
 with `--minute M`, position with `--at X Z [HEADING]` (degrees), and size

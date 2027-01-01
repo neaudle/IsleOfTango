@@ -141,7 +141,7 @@ pub fn hands(
     play.frame_dt = time.delta_secs();
     let dt = play.fixed_dt.unwrap_or(play.frame_dt).min(0.1);
     play.controls = Controls::default();
-    if play.waiting || play.still {
+    if play.waiting || play.still.is_some() {
         if play.paused {
             habit.was_paused = true;
         } else {
@@ -677,9 +677,42 @@ mod tests {
         frames(&mut app, 1);
         let checkpoint = fs::read(&original).unwrap();
         assert!(start(&home, false).is_err()); // The rename didn't release ownership.
-        let (temporary, preview) = start(&detour[..2], false).unwrap();
+        assert!(start(&detour, true).is_err());
+        assert!(start(&home, true).is_err());
+        // Photograph the live drive from the side, then through the
+        // saved lens. Neither the rover nor the owner should be disturbed.
+        use crate::{focus::Focus, harness};
+        let (temporary, preview) = start(&detour[..2], true).unwrap();
         assert!(temporary.is_none());
-        assert_eq!(preview.unwrap().0.rover.pos, play(&app).game.rover.pos);
+        let (game, session) = preview.unwrap();
+        let (still, rig) = crate::start_view(game, Some(session), true, true);
+        let mut photo = desk_with(still);
+        photo.insert_resource(rig)
+            .init_resource::<Focus>()
+            .insert_resource(harness::Target { windowless: true, size: (800, 600) })
+            .add_systems(Update, harness::drive.after(hands).before(crate::play::simulate))
+            .add_systems(Update, crate::camera::place.after(crate::play::simulate));
+        photo.world_mut().spawn((crate::MainCam, Transform::default(), Projection::default()));
+        let capture = |views: &str| {
+            let args = ["--capture-views".into(), views.into(), "--windowless-capture".into(), "test".into()];
+            harness::Session::new(harness::parse(&args).unwrap())
+        };
+        photo.insert_resource(capture(r#"[{"rover":[4,2,0],"fov":35},null,[1,2,3]]"#));
+        frames(&mut photo, 46);
+        let rover = &play(&app).game.rover;
+        let right = rover.forward().cross(Vec3::Y).normalize();
+        let (eye, direction) = play(&photo).view;
+        let at = play(&app).game.shown_rover().0;
+        assert!(eye.distance(at + right * 4.0 + Vec3::Y * 2.0) < 0.001);
+        assert!(direction.dot((at - eye).normalize()) > 0.999);
+        photo.insert_resource(capture("[null]"));
+        frames(&mut photo, 46);
+        assert!(play(&photo).paused && !play(&photo).menu_up());
+        assert_eq!(play(&photo).cam, CamMode::Mount);
+        assert_eq!(play(&photo).game.clock, play(&app).game.clock);
+        assert_eq!(play(&photo).game.rover.pos, rover.pos);
+        assert!(play(&photo).shot.is_none());
+        drop(photo);
 
         let (branch, saved) = start(&detour, false).unwrap();
         let (game, view) = saved.unwrap();

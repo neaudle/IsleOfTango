@@ -43,12 +43,13 @@ With a SEED, --minute or --at the island is not kept unless --save or --islands 
 
 Capture (render one or more PNGs under target/ without a window, then exit):
   --windowless-capture SHA   required last; SHA is echoed in the report
-  --capture-harbor           chase view (target/harbor.png)
+  --from FILE                hold the saved moment and camera, read-only
+  --capture-harbor           saved view or fresh chase view (target/harbor.png)
   --capture-town X Z SPAN    look down at X,Z from the south, SPAN metres across (target/town.png)
   --capture-pose EX EY EZ at TX TY TZ FOV
                              camera at E looking at T (target/pose.png)
-  --capture-views JSON       several of the above: [[x,z,span], null, ...] where null is
-                             the harbor view (target/view-N.png)
+  --capture-views JSON       list of null (harbor), [x,z,span] (town), or
+                             {\"rover\":[right,up,forward],\"fov\":45} (target/view-N.png)
 
 Playtest (watch the game from files in a mailbox folder):
   --isolated-playtester-v1 MAILBOX SHA [--windowless]

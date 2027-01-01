@@ -112,7 +112,7 @@ fn setup(mut commands: Commands, target: Res<harness::Target>, mut meshes: ResMu
 
 fn show(play: Res<Play>, lens: Single<(&Lens, &mut Camera, &mut RenderLayers)>) {
     let (lens, mut camera, mut layers) = lens.into_inner();
-    let visible = if play.chart.open || play.still {
+    let visible = if play.chart.open || play.still.is_some() {
         RenderLayers::none()
     } else if play.menu_up() {
         MENU

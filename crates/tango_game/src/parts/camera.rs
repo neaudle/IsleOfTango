@@ -65,7 +65,7 @@ pub(crate) fn place(
     let frame_dt = play.fixed_dt.unwrap_or(play.frame_dt).min(0.1);
     // A restored rig is already in position. Keep even its first frame
     // frozen while the surrounding scenery loads.
-    let dt = if play.paused && !play.still { 0.0 } else { frame_dt };
+    let dt = if play.paused && play.still != Some(crate::play::Still::Fresh) { 0.0 } else { frame_dt };
     let rover = &play.game.rover;
     // The rover as drawn this frame: the camera follows what the player sees.
     let (at, facing) = play.game.shown_rover();
@@ -108,7 +108,7 @@ pub(crate) fn place(
             CamMode::Cinema => {
                 // The director's clock stops with the island's, and until
                 // the next place is ready to be seen.
-                let held = play.paused || play.waiting || play.still || focus.waiting();
+                let held = play.paused || play.waiting || play.still.is_some() || focus.waiting();
                 let cinema = play.cinema.get_or_insert_with(|| tango_core::cinema::Director::new(&play.game));
                 let view = cinema.step(&play.game, if held { 0.0 } else { dt });
                 fov = view.fov;

@@ -76,7 +76,7 @@ fn setup(mut commands: Commands, target: Res<harness::Target>, mut meshes: ResMu
 }
 
 fn show(play: Res<Play>, strip: Res<Strip>, mut lens: Single<&mut Camera, With<Lens>>, mut images: ResMut<Assets<Image>>, mut materials: ResMut<Assets<StandardMaterial>>) {
-    let up = play.hurry.shows > 0.0 && !play.paused && !play.still && !play.chart.open;
+    let up = play.hurry.shows > 0.0 && !play.paused && play.still != Some(crate::play::Still::Fresh) && !play.chart.open;
     if lens.is_active != up {
         lens.is_active = up;
     }

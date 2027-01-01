@@ -70,8 +70,9 @@ pub fn install(app: &mut App, (w, h): (u32, u32)) {
 
 #[derive(Clone)]
 pub enum View {
-    /// The game as it opens: chase camera on the rover, instruments showing.
+    /// The saved camera, or chase on a new island.
     Harbor,
+    Rover { offset: Vec3, fov: f32 },
     Town { x: f32, z: f32, span: f32 },
     Pose { eye: Vec3, target: Vec3, fov: f32 },
 }
@@ -117,10 +118,23 @@ pub fn parse(args: &[String]) -> Result<Launch, String> {
     let mut views = Vec::new();
     if let Some(j) = args.iter().position(|a| a == "--capture-views") {
         let raw = args.get(j + 1).ok_or("--capture-views needs a JSON list")?;
-        let list: Vec<Option<[f32; 3]>> = serde_json::from_str(raw).map_err(|_| "invalid capture views")?;
+        #[derive(serde::Deserialize)]
+        #[serde(untagged, deny_unknown_fields)]
+        enum Entry {
+            Town([f32; 3]),
+            Relative { rover: [f32; 3], fov: f32 },
+        }
+        let list: Vec<Option<Entry>> = serde_json::from_str(raw).map_err(|_| "invalid capture views")?;
         for (n, entry) in list.into_iter().enumerate() {
             let view = match entry {
-                Some([x, z, span]) => View::Town { x, z, span },
+                Some(Entry::Town([x, z, span])) => View::Town { x, z, span },
+                Some(Entry::Relative { rover, fov }) => {
+                    let offset = Vec3::from_array(rover);
+                    if !offset.is_finite() || offset.xz().length() < 0.01 || !fov.is_finite() {
+                        return Err("expected a rover camera offset with some forward or sideways distance".into());
+                    }
+                    View::Rover { offset, fov: fov.clamp(10.0, 120.0).to_radians() }
+                }
                 None => View::Harbor,
             };
             views.push((view, format!("target/view-{n}.png")));
@@ -351,6 +365,13 @@ pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, mut fingers: 
                 let aspect = target.size.0 as f32 / target.size.1 as f32;
                 play.shot = match view {
                     View::Harbor => None,
+                    View::Rover { offset, fov } => {
+                        // Keep the horizon level even when the rover is on its side.
+                        let target = play.game.shown_rover().0;
+                        let yaw = Quat::from_rotation_y(-play.game.rover.heading());
+                        let eye = target + yaw * Vec3::new(offset.x, offset.y, -offset.z);
+                        Some(Shot { eye, target, fov: *fov })
+                    }
                     View::Town { x, z, span } => {
                         let fov = 0.6f32;
                         let at = Vec3::new(*x, play.game.world.height(*x, *z).max(0.0), *z);
@@ -532,17 +553,19 @@ pub fn capture(
                         "build": sha, "seed": play.game.world.seed, "minute": (play.game.clock / 60.0).floor(),
                         "image": name, "viewport": [target.size.0, target.size.1],
                         "camera": {
-                            "target": match &views[session.index].0 {
-                                View::Town { x, z, .. } => [*x, play.game.world.height(*x, *z).max(0.0), *z],
-                                View::Pose { target, .. } => target.to_array(),
-                                View::Harbor => play.game.rover.pos.to_array(),
-                            },
+                            "target": play.shot.map_or_else(
+                                || match play.still {
+                                    Some(crate::play::Still::Restored) => cam.translation + cam.forward().as_vec3(),
+                                    _ => play.game.rover.pos,
+                                },
+                                |shot| shot.target,
+                            ).to_array(),
                             "span": match &views[session.index].0 {
                                 View::Town { span, .. } => *span,
                                 _ => cam.translation.distance(play.game.rover.pos),
                             },
                             "eye": cam.translation.to_array(), "forward": cam.forward().as_vec3().to_array(),
-                            "fov_deg": play.shot.map_or(1.05f32, |s| s.fov).to_degrees(),
+                            "fov_deg": focus.now().fov.to_degrees(),
                         },
                         "adapter": adapter.as_ref().map(|a| json!({"name": a.name, "backend": format!("{:?}", a.backend), "device_type": format!("{:?}", a.device_type)})),
                         // The picture is what was asked for. The mailbox tells the whole state.
