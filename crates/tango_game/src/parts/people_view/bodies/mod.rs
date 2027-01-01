@@ -219,12 +219,11 @@ mod tests {
     #[test]
     fn everybody_is_whole_stands_on_the_ground_and_moves_with_their_own_bones() {
         let game = crate::test_island::new_game();
-        let both: Vec<_> = game.people.iter().flat_map(|p| [(p, 1.0, 90_000), (p, crate::people_view::figures::ROUGH, 20_000)]).collect();
-        let bodies = crate::people_view::figures::all_at_once(&both, |(p, grain, _)| sculpt(&p.build, p.young, *grain));
-        for ((p, _, most), body) in both.into_iter().zip(bodies) {
+        let bodies = crate::people_view::figures::all_at_once(&game.people, |p| sculpt(&p.build, p.young, crate::people_view::figures::GRAIN));
+        for (p, body) in game.people.iter().zip(bodies) {
             let (points, bones) = (&body.skin.points, joints(&p.build));
             assert_eq!(points.len(), body.follows.len(), "{}", p.name);
-            assert!(points.len() < most, "{} takes {} points", p.name, points.len());
+            assert!(points.len() < 90_000, "{} takes {} points", p.name, points.len());
             assert!(points.iter().chain(&body.skin.normals).chain(&body.skin.colours).all(|v| v.is_finite()), "{}", p.name);
             let low = points.iter().map(|p| p.y).fold(f32::MAX, f32::min);
             assert!((-0.1..0.12).contains(&low), "{} stands at {low}", p.name);

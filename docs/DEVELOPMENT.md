@@ -627,9 +627,6 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   Check with `cargo test -p tango_core atlas::` and `cargo test -p tango_game chart`.
 - Animals are carved, not put together from balls: see `carve`, `join` and
   `tuft` in `faces/sculpt.rs`. Hair is rows of locks laid over a skull (`faces/hair.rs`). Ears bend at a second joint (`faces/ears.rs`).
-- Everybody has a rough figure from the start and is given a fine one only
-  near the lens (`people_view/figures.rs`). Both are the same sculpture on
-  the same bones: `grain` is how much bigger the strokes are. People added to the game later get figures by themselves.
 - Everybody walks their own way, worked out from their body and face in
   `people_view/gait.rs`. Hip height and stride share one leg's reach: raise
   one and the other has to shorten, or the back foot leaves the ground early.

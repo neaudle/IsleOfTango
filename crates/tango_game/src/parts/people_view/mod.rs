@@ -25,7 +25,7 @@ use crate::rest::{Settle, in_detail, unseen};
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
 use bodies::{PALM, Rest, SPINE, tail_clear};
-use figures::{Figure, ROUGH, Sitter};
+use figures::{Figure, Sitter};
 use gait::{Gait, vault};
 use load::{Heft, Load};
 pub use loose::Bob;
@@ -126,19 +126,19 @@ fn arrive(mut commands: Commands, play: Res<crate::Play>, mut made: ResMut<Made>
     }
     let first = std::mem::replace(&mut made.people, people.len());
     let plain = made.plain.clone();
-    // Sculpting takes a moment even in rough, so everybody is done at once.
+    // Sculpting takes a moment, so everybody is done at once.
     let sitters: Vec<Sitter> = people[first..].iter().map(Sitter::new).collect();
-    let shapes = figures::all_at_once(&sitters, |s| (s.sculpt(ROUGH), crate::faces::sheets(&s.build, s.young)));
+    let shapes = figures::all_at_once(&sitters, |s| (s.sculpt(), crate::faces::sheets(&s.build, s.young)));
     for ((who, p), (sitter, (skins, sheets))) in people.iter().enumerate().skip(first).zip(sitters.into_iter().zip(shapes)) {
         let b = p.build;
         let root = commands.spawn((Puppet { who, head: Vec2::ZERO, want: Vec2::ZERO, clock: who as f32 * 1.7, near: false, loose: false, left: 0.0, momentum: default() }, Transform::from_translation(p.pos), Visibility::Visible)).id();
-        let rough: Vec<Handle<Mesh>> = skins.into_iter().map(|skin| meshes.add(skin)).collect();
-        let bodies = bodies::build(&mut commands, &mut binds, &plain, root, &b, &rough[2..]);
+        let skins: Vec<Handle<Mesh>> = skins.into_iter().map(|skin| meshes.add(skin)).collect();
+        let bodies = bodies::build(&mut commands, &mut binds, &plain, root, &b, &skins[2..]);
 
         // Everything on the head is made in `faces`.
         let head = commands.spawn((Bone::Head, Transform::IDENTITY, Visibility::Inherited, ChildOf(root))).id();
-        let skull = crate::faces::build(&mut commands, &mut meshes, &plain, &mut inks, &mut binds, root, head, &b, p.young, [rough[0].clone(), rough[1].clone()], sheets);
-        commands.entity(root).insert(Figure::new(sitter, skull.into_iter().chain(bodies).collect(), rough));
+        let skull = crate::faces::build(&mut commands, &mut meshes, &plain, &mut inks, &mut binds, root, head, &b, p.young, [skins[0].clone(), skins[1].clone()], sheets);
+        commands.entity(root).insert(Figure::new(sitter, skull.into_iter().chain(bodies).collect()));
     }
 }
 
