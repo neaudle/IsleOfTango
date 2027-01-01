@@ -414,3 +414,19 @@ fn raised_pipes_come_off_with_their_frame() {
         assert_eq!(game.items[in_slot(&game.items, slot).unwrap()].kind, ItemKind::Float);
     }
 }
+
+#[test]
+fn crab_walk_paddles_across_the_bay() {
+    let mut game = new_game();
+    for tag in ["swivel-a", "swivel-b", "float-a", "float-b"] {
+        game.fit(tagged(&game.items, tag).unwrap());
+    }
+    launch(&mut game, 0.0);
+    wait(&mut game, 2.0);
+    let start = game.rover.pos;
+    run(&mut game, Controls { throttle: 1.0, steer: 1.0, jets: true, ..Default::default() }, 3.5);
+    let r = &game.rover;
+    let moved = r.pos - start;
+    println!("paddle {moved} {}", r.heading());
+    assert!(r.grounded_wheels() == 0 && moved.x > 1.0 && moved.z < -1.0 && r.heading().abs() < 0.1);
+}

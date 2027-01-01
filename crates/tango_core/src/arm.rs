@@ -326,6 +326,19 @@ impl Arm {
         self.grip(rover).distance(target) < slack
     }
 
+    /// Prefer an unobstructed sweep when there are several things to pick.
+    /// A clear final pose alone can leave the jaws caught against a stem.
+    pub fn clear_sweep(&self, world: &World, rover: &Rover, target: Vec3) -> bool {
+        let Some((swing, elev, len)) = self.solve(rover, target) else { return false };
+        let turn = (swing - self.swing + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        let solids = rover_solids(rover);
+        (1..=8).all(|k| {
+            let t = k as f32 / 8.0;
+            let at = self.local(self.swing + turn * t, self.elev + (elev - self.elev) * t, self.len + (len - self.len) * t);
+            self.jam(world, rover, &solids, at) <= 0.03
+        })
+    }
+
     /// How far a claw at `g` (rover frame) is jammed into something solid.
     fn jam(&self, world: &World, rover: &Rover, solids: &[Solid], g: Vec3) -> f32 {
         let p = rover.pos + rover.rot * g;

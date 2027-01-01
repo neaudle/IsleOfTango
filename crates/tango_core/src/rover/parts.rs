@@ -183,6 +183,15 @@ impl RoverSpec {
         BOLTS.into_iter().zip(self.bolted).filter_map(|(slot, kind)| Some((slot, kind?))).chain(high).chain(wings)
     }
 
+    /// With a swivel on each rear hub the equipment lever can gang the
+    /// racks together. Powered attachments take precedence on that lever.
+    pub fn can_crab(&self) -> bool {
+        let rear = &self.wheels[2..];
+        rear.chunks_exact(2).any(|pair| pair.iter().all(|w| w.swivel))
+            && rear.iter().all(|w| w.swivel || w.tyre.is_none())
+            && self.bolts().all(|(_, kind)| kind == ItemKind::Float)
+    }
+
     /// How many floats are on it.
     pub(super) fn floats(&self) -> f32 {
         self.bolts().filter(|(_, kind)| *kind == ItemKind::Float).count() as f32

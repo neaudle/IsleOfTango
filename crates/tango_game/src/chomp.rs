@@ -307,9 +307,16 @@ fn berry(play: &mut Play, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Vec3)>
         }
     }
     targets.sort_by(|a, b| a.0.total_cmp(&b.0));
-    targets.into_iter()
-        .find(|&(_, _, at)| chompy::cannot_reach(&g.arm, &g.world, r, &g.items, None, at).is_none())
-        .map(|(_, n, at)| (n, at))
+    let mut around = None;
+    for (_, n, at) in targets {
+        let straight = g.arm.clear_sweep(&g.world, r, at);
+        if !straight && around.is_some() { continue; }
+        if chompy::cannot_reach(&g.arm, &g.world, r, &g.items, None, at).is_none() {
+            if straight { return Some((n, at)); }
+            around = Some((n, at));
+        }
+    }
+    around
 }
 
 /// Once a frame, before the hands: what is in sight.

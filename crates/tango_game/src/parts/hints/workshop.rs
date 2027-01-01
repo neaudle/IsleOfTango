@@ -468,7 +468,8 @@ impl Workshop {
         let remove = choice.removing();
         let changed = |slot| choice.order.iter().any(|&(s, _)| s == slot);
         let proposed = choice.proposed(game);
-        let weight = tango_core::rover::RoverSpec::fitted(proposed.iter().copied()).mass;
+        let preview = tango_core::rover::RoverSpec::fitted(proposed.iter().copied());
+        let weight = preview.mass;
         let before = game.rover.spec.mass;
         let mass = if receipt { format!("{before:.1} kg") } else { format!("{before:.1} kg   to   {weight:.1} kg") };
         write(&mut sheet, &mass, 94-width(&mass)/2, 205, DIM);
@@ -535,7 +536,12 @@ impl Workshop {
         };
         write(&mut sheet,&note,188,190,PAPER);
         let old: Vec<_> = choice.order.iter().filter_map(|(s,_)| plan.at(*s)).collect();
-        let effect = if remove {
+        let crab;
+        let effect = if preview.can_crab() && !game.rover.spec.can_crab() {
+            let button = play.menu.binds.first(Act::Jets, play.by_pad, play.menu.family);
+            crab = format!("Hold {button} and steer to drive diagonally. Release for tight turns.");
+            &crab
+        } else if remove {
             match mount {
                 Slot::Motor => "Chompy will have to pull you along.",
                 Slot::Bed if plan.at(Slot::Frame).is_some() => "Only the bed on the rear frame remains.",
@@ -564,7 +570,9 @@ impl Workshop {
         };
         write(&mut sheet, &exchange, 188, 204, DIM);
         sheet.fill(12..450,222..223,DIM);
-        let help = if !self.placing && !play.by_pad { "Drag a tile to fit, drag between parts to swap, click to store." }
+        let help = if !preview.can_crab() && game.rover.spec.can_crab() {
+            "This change takes away crab steering."
+        } else if !self.placing && !play.by_pad { "Drag a tile to fit, drag between parts to swap, click to store." }
             else if !self.placing { "Choose a part to fit, or Remove to pick one on the rover." }
             else if remove && !play.by_pad { "Click again to store, choose Move or pick a replacement." }
             else if group[0].set() { "Choose a group above the rover or move down to a single mount." }

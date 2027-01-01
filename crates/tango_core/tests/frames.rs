@@ -316,3 +316,43 @@ fn a_long_rover_can_tighten_a_fast_bend_and_change_direction() {
         assert!(half > 3.0 && full > 7.0 && full > 1.45 * half, "{parts:?} half {half} full {full}");
     }
 }
+
+#[test]
+fn crab_walk_keeps_the_nose_on_target_in_either_gear() {
+    use ItemKind::*;
+    for surface in [Surface::Asphalt, Surface::Sand, Surface::Grass] {
+        for throttle in [1.0, -1.0] {
+            let mut game = bench(surface, 0.0, &[SwivelWheel]);
+            let start = game.rover.pos;
+            run(&mut game, Controls { throttle, steer: -1.0, jets: true, ..GO }, 1.6);
+            let r = &game.rover;
+            let moved = (r.pos - start) * throttle;
+            assert!(moved.x < -0.8 && moved.z < -1.2 && r.heading().abs() < 0.03, "{surface:?} {moved} {}", r.heading());
+            run(&mut game, Controls { throttle: throttle * 0.15, steer: -1.0, ..GO }, 0.4);
+            assert!(game.rover.wheels[2].steer > 0.1);
+        }
+    }
+}
+
+#[test]
+fn crab_walk_needs_a_free_lever_and_no_fixed_trailing_tyres() {
+    use ItemKind::*;
+    for part in [GullWing, PulseJet, SpringLeg] {
+        assert!(!RoverSpec::with([SwivelWheel, part]).can_crab());
+    }
+    let mut game = bench(Surface::Asphalt, 0.0, &[LadderFrame]);
+    for hub in [4, 5] {
+        let i = game.items.len();
+        game.items.push(Item::at(SwivelWheel, game.rover.pos, Quat::IDENTITY));
+        game.fit_at(i, Slot::Wheel(hub));
+    }
+    assert!(!game.rover.spec.can_crab());
+    for hub in [2, 3] {
+        assert!(game.remove(in_slot(&game.items, Slot::Wheel(hub)).unwrap()));
+    }
+    wait(&mut game, 1.0);
+    let start = game.rover.pos;
+    run(&mut game, Controls { steer: -1.0, jets: true, ..GO }, 1.6);
+    let r = &game.rover;
+    assert!(r.pos.x < start.x - 0.7 && r.heading().abs() < 0.1, "{} {}", r.pos - start, r.heading());
+}

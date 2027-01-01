@@ -272,7 +272,8 @@ impl Trailer {
     /// backed a trailer knows, and here nobody has to know it.
     fn steers(&self, rover: &Rover, input: &Controls) -> Controls {
         let speed = rover.speed();
-        if !self.hitched || speed > 0.3 || (speed > -0.1 && input.throttle >= 0.0) {
+        // In crab gear the driver places the hitch directly, even backing up.
+        if !self.hitched || rover.crabbing(input) || speed > 0.3 || (speed > -0.1 && input.throttle >= 0.0) {
             return *input;
         }
         let fold = self.folded(rover).0;

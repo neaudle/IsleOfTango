@@ -87,7 +87,10 @@ impl Rover {
 
     /// Whether it can be left as it is for this step.
     pub(super) fn rests(&mut self, world: &World, input: &Controls, dt: f32) -> bool {
-        let handled = input.throttle != 0.0 || self.throttle.abs() > 1e-3 || (input.steer - self.steer / self.spec.lock).abs() > 0.01 || self.hauled || self.alight() > 0.0 || self.springs();
+        // Even with the front rack stationary the rear hubs may still
+        // be swinging between a turn and a crab walk.
+        let steering = input.steer != 0.0 && self.spec.can_crab();
+        let handled = steering || input.throttle != 0.0 || self.throttle.abs() > 1e-3 || (input.steer - self.steer / self.spec.lock).abs() > 0.01 || self.hauled || self.alight() > 0.0 || self.springs();
         let moving = self.vel.length_squared().max(self.ang.length_squared()) > STILL * STILL;
         if handled || moving || !self.borne() {
             self.stir();

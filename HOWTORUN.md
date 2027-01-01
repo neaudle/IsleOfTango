@@ -113,7 +113,7 @@ in the same way as the ring. The sticks, the wheel and the menu's own keys stay 
 |---|---|---|
 | Drive | W A S D or arrows | RT and LT, left stick |
 | Handbrake | Space | A |
-| Pulsejets, spring legs and wings, once you have found them | Hold Shift | Hold left stick click |
+| Pulsejets, spring legs, wings or crab steering | Hold Shift | Hold left stick click |
 | Look round, zoom | Mouse, wheel | Right stick |
 | Look closer at somebody, something or a house | Hold right click or I | Hold LB |
 | Chompy fetches, sets down or fits a part | Left click | X or RB |
@@ -274,7 +274,19 @@ needs the tail to itself.
 On the Mantel, the green shelf above Saltgrass, you can find a second frame by the workbench, with a bed of its own. Beside it are two road wheels and two yellow swivel wheels.
 Chompy links it on behind, if there is room there and no trailer in the way. It holds more, and with a wheel on each of its hubs has six to grip with, but wants wide bends.
 Fit the yellow pair on the very back for tight corners, even on the short rover. At a walk they swing the tail out, so leave clearance on the outside. They straighten as you pick up speed. On the middle axle with road wheels behind, they turn with the nose instead.
-To take it off, look down at the back of the bed and click.
+To take the frame off, look down at the back of the bed and click.
+
+For a **crab walk**, choose the swivel wheels on their own at the Mantel
+workbench and fit the rear pair to the short rover. Leave jets, legs and
+wings in storage so the equipment control is free. Hold Shift (left stick
+click) and drive at a walk. The yellow wheels now turn the same way as the
+front pair. Try forward-right then reverse-left to step right without
+turning your nose away from a load. Keep holding Shift as you let go of
+the pedal to stop short. Release Shift for tight turns again.
+
+Try it on floats to edge up to a dock. On the long rover, fixed middle
+tyres get in the way. Store those two wheels and keep the yellow pair at
+the very back to crab with a longer bed.
 
 The pulsejets are a long way west, where the Hook Road gives out, two of them. Hold Shift (left stick click)
 and they push, on the ground, up banks the tyres cannot hold and in the air. The pipes redden as they heat. When they cough, let go:

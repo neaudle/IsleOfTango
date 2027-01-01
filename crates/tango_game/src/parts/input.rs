@@ -1638,6 +1638,60 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn crab_walk_from_the_mantel_workbench() {
+        use tango_core::cargo::ItemKind;
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let frame = game.items[game.item_of(ItemKind::LadderFrame).unwrap()].pos.xz();
+        game.place_rover(frame - Vec2::Y * 1.9, 0.);
+        frames(&mut app, 60);
+        for key in ["H", "DOWN", "ENTER"] { hold(&mut app, key, 0.1); }
+        let p = play(&app);
+        let bench = p.workshop.as_ref().unwrap();
+        bench.draw(p);
+        assert!(bench.view(&p.game).spec.can_crab());
+        assert!(!p.game.rover.spec.can_crab());
+        frames(&mut app, 2);
+        hold(&mut app, "ENTER", 0.1);
+        assert!(play(&app).game.rover.spec.can_crab());
+        hold(&mut app, "ESC", 0.1);
+        assert!(play(&app).at_the_wheel());
+        let hints = crate::hints::wanted(play(&app), false);
+        assert!(hints.iter().any(|h| h.does.contains("crab") && h.key.contains("SHIFT")), "{hints:?}");
+        let start = play(&app).game.rover.pos;
+        hold(&mut app, "W D SHIFT", 1.);
+        let r = &play(&app).game.rover;
+        println!("Mantel {:?} heading {}", r.pos - start, r.heading());
+        assert!(r.pos.x > start.x + 0.3 && r.heading().abs() < 0.15);
+    }
+
+    #[test]
+    fn crab_walk_sidestep() {
+        use tango_core::{cargo::ItemKind, game::Game, world::{Surface, World}};
+        let mut game = Game::in_world(World::bench(Surface::Asphalt, 0., 0.).into(), Vec2::splat(1000.), 0.);
+        game.outfit(&[ItemKind::SwivelWheel]);
+        let mut app = desk_with(Play::new(game, true));
+        frames(&mut app, 90);
+        let start = play(&app).game.rover.pos;
+        hold(&mut app, "W D SHIFT", 0.65);
+        let r = &play(&app).game.rover;
+        assert!(r.pos.x > start.x + 0.3 && r.heading().abs() < 0.02);
+        pad_with(&mut app, |raw| {
+            raw.set(Btn::L3, true);
+            raw.left.x = -1.;
+            raw.lt = 1.;
+        }, 39);
+        let r = &play(&app).game.rover;
+        let lift = r.pos;
+        pad_with(&mut app, |raw| raw.set(Btn::L3, true), 30);
+        let r = &play(&app).game.rover;
+        let step = r.pos - start;
+        println!("sidestep {step} heading {} runout {}", r.heading(), r.pos.distance(lift));
+        assert!(r.vel.length() < 0.05 && r.pos.distance(lift) < 0.25);
+        assert!(step.x > 0.55 && step.z.abs() < 0.3 && r.heading().abs() < 0.05);
+    }
+
+    #[test]
     fn field_workshop_tries_both_rear_axles_and_drives_away() {
         use tango_core::cargo::ItemKind;
         let mut app = desk();

@@ -283,7 +283,7 @@ pub struct Controls {
     /// -1 full left .. 1 full right.
     pub steer: f32,
     pub handbrake: bool,
-    /// Light the jets, wind the legs and spread the wings.
+    /// Operate jets, legs and wings, or engage crab steering on swivels.
     pub jets: bool,
 }
 

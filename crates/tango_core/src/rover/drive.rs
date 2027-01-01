@@ -39,6 +39,10 @@ fn bites(surface: Surface) -> f32 {
 const RELAX: f32 = 0.12;
 /// Target deceleration on level ground and descents with the pedal up, m/s².
 const COASTS: f32 = 1.5;
+/// In crab gear the pedal asks for walking pace at full travel, m/s.
+/// Lifting off applies the service brakes for close work, m/s².
+const WALK: f32 = 1.4;
+const CRAWL_BRAKE: f32 = 6.0;
 /// Slower than this with nobody on the pedal, the motor holds it, m/s.
 const PARKS: f32 = 0.4;
 /// Rolling the other way slower than this, the pedal is the motor and not the
@@ -139,10 +143,11 @@ impl Rover {
             .solids_near(self.pos.x, self.pos.z)
             .filter(|ob| ob.to_local(self.pos).abs().cmple(ob.half * 1.1 + Vec3::splat(reach)).all())
             .collect();
-        self.turn_wheels(world, input, &near, &mut sum, &mut bump, wet, dt);
+        let crawl = self.crabbing(input);
+        self.turn_wheels(world, input, &near, &mut sum, &mut bump, wet, dt, crawl);
         self.afloat = self.meet_ground(world, &mut sum, &mut bump, dt);
         self.meet_things(&near, &mut sum, &mut bump, dt);
-        self.paddle(&mut sum);
+        self.paddle(&mut sum, crawl);
         self.hasten(sum, dt);
         (self.knock, self.scraping, self.hauled) = (bump.knock, bump.scraping, false);
         true
@@ -305,16 +310,28 @@ impl Rover {
         short * open * spec.vectors * (fast / 2.0).min(1.0) * spec.inertia().y / track
     }
 
+    pub(crate) fn crabbing(&self, input: &Controls) -> bool {
+        input.jets && !input.handbrake && self.spec.can_crab()
+    }
+
     /// Every wheel's spring and tyre for a step.
     #[allow(clippy::too_many_arguments)]
-    fn turn_wheels(&mut self, world: &World, input: &Controls, near: &[&Obstacle], sum: &mut Forces, bump: &mut Bump, wet: f32, dt: f32) {
+    fn turn_wheels(&mut self, world: &World, input: &Controls, near: &[&Obstacle], sum: &mut Forces, bump: &mut Bump, wet: f32, dt: f32, crawl: bool) {
         let spec = self.spec.clone();
         let (up, speed) = (self.up(), self.speed());
         let coasting = self.throttle.abs() < 0.02;
         // Pushed along by something else, the wheels are let roll.
         let rolls = self.hauled || self.alight() > 0.0;
-        let (asked, stopping) = if coasting { (0.0, false) } else { self.asked(self.throttle, speed) };
-        self.braking = speed.abs() > 0.2 && (stopping || input.handbrake);
+        let (mut asked, stopping) = if coasting { (0.0, false) } else { self.asked(self.throttle, speed) };
+        // In low gear follow the pedal along the tread, even when the
+        // rover is travelling obliquely. Only the motor can slow it here.
+        if crawl && !coasting && !stopping {
+            let along = self.vel.dot(self.rot * Quat::from_rotation_y(-self.steer) * Vec3::NEG_Z);
+            let pull = spec.pull.min(spec.power / along.abs().max(0.1));
+            asked = ((WALK * self.throttle - along) * spec.mass * 6.0).clamp(-pull, pull);
+        }
+        let slowing = crawl && (coasting && !rolls || asked * speed < 0.0);
+        self.braking = speed.abs() > 0.2 && (stopping || slowing || input.handbrake);
         let parked = !rolls && speed.abs() < PARKS && (input.handbrake || (coasting && input.throttle == 0.0));
         // With steering at both ends the inside wheels trace a much
         // smaller circle. Parallel wheels scrub hard enough to stall at
@@ -335,13 +352,19 @@ impl Rover {
         });
         for (w, ws) in self.wheels.iter_mut().zip(&spec.wheels) {
             let straight = if ws.steers { self.steer } else { 0.0 };
-            w.steer = match geometry {
+            let normal = match geometry {
                 Some((pivot, slope, radius)) if ws.steers || ws.swivel => {
                     let angle = ((pivot - ws.attach.z) * slope).atan2(radius - ws.attach.x * slope);
                     straight + assist * (angle - straight)
                 }
                 _ => straight,
             };
+            if swivel.is_some() {
+                let target = if crawl { normal + assist * (self.steer - normal) } else { normal };
+                w.steer = towards(w.steer, target, RACK * dt);
+            } else {
+                w.steer = normal;
+            }
             w.tucked = (w.tucked - LETS_DOWN * dt).max(0.0);
         }
         let feet: Vec<Option<Footing>> = (0..spec.wheels.len()).map(|i| self.footing(i, world, near, wet)).collect();
@@ -354,7 +377,10 @@ impl Rover {
         // A second trailing axle can help turn the long chassis against
         // tyre scrub. Back off as the tail steps out so the rear tyres
         // have the grip to catch it. Leave handbrake turns to the driver.
-        let mut shift = self.shift(input);
+        let mut shift = self.shift(&Controls {
+            steer: if crawl { input.steer * (1.0 - assist) } else { input.steer },
+            ..*input
+        });
         if trailing > 1.0 && !input.handbrake && speed > 2.0 {
             let drift = self.vel.dot(self.rot * Vec3::X).abs() / speed;
             let reserve = ((0.14 - drift) / 0.07).clamp(0.0, 1.0);
@@ -379,7 +405,7 @@ impl Rover {
             let (Some(foot), Some(tyre)) = (feet[i], ws.tyre) else {
                 // Off the ground it runs up to whatever the pedal says.
                 let driven = if spec.pull > 0.0 && ws.tyre.is_some() { self.throttle } else { 0.0 };
-                let free = driven * if self.throttle > 0.0 { spec.top } else { spec.top_reverse } / ws.radius();
+                let free = driven * if crawl { WALK } else if self.throttle > 0.0 { spec.top } else { spec.top_reverse } / ws.radius();
                 w.spin = if input.handbrake && !ws.steers { 0.0 } else { towards(w.spin, free, 120.0 * dt) };
                 w.compression = (w.compression - 1.5 * dt).max(0.0);
                 (w.load, w.slip, w.over, w.grounded, w.bend) = (0.0, 0.0, 0.0, false, Vec2::ZERO);
@@ -439,7 +465,8 @@ impl Rover {
                     // divide by its cosine to recover the supported weight.
                     let downhill = (-along.y * v_along.signum()).max(0.0);
                     let weight = load / n.y.max(CLIMBABLE);
-                    let drag = weight * (COASTS / GRAVITY + downhill);
+                    let decel = if crawl { CRAWL_BRAKE } else { COASTS };
+                    let drag = weight * (decel / GRAVITY + downhill);
                     f.x = sprung * share
                         - (v_along / PARKS).clamp(-1.0, 1.0) * drag.min(spec.brakes * share).min(BRAKES * limit);
                 } else if stopping {
@@ -506,14 +533,30 @@ impl Rover {
     }
 
     /// Out of its depth it bobs, and the fat tyres turn into poor paddles.
-    fn paddle(&self, sum: &mut Forces) {
+    fn paddle(&self, sum: &mut Forces, crawl: bool) {
         // On floats it sits so high that a little under is all there is.
         let afloat = self.afloat * (1.0 + CLEARS * self.spec.floats());
         if afloat <= 0.2 {
             return;
         }
-        let ahead = self.forward();
-        sum.force += Vec3::new(ahead.x, 0.0, ahead.z) * (PADDLES * self.throttle * afloat);
-        sum.torque -= Vec3::Y * (self.steer * 9.0 * afloat.min(1.0));
+        // The angle shared by front and rear paddles pushes the hull
+        // diagonally. Only the remainder swings the bow round.
+        let shared = self.spec.wheels.iter().zip(&self.wheels)
+            .filter(|(ws, _)| !ws.steers && ws.tyre.is_some())
+            .map(|(_, w)| w.steer * self.steer.signum())
+            .reduce(f32::min).unwrap_or(0.0).clamp(0.0, self.steer.abs()) * self.steer.signum();
+        let ahead = self.rot * Quat::from_rotation_y(-shared) * Vec3::NEG_Z;
+        // The slow gearing also limits how fast the tread can push water.
+        let thrust = PADDLES * self.throttle * afloat * if crawl { 0.45 } else { 1.0 };
+        sum.force += Vec3::new(ahead.x, 0.0, ahead.z) * thrust;
+        if crawl {
+            // Bias the two sides against yaw from uneven drag, just as
+            // the differential does ashore. No paddle thrust, no authority.
+            let lever = self.spec.wheels[1].attach.x * shared.cos();
+            let limit = thrust.abs() * lever * SHIFTS;
+            let correction = self.ang.y * self.spec.vectors * self.spec.inertia().y;
+            sum.torque.y -= correction.clamp(-limit, limit);
+        }
+        sum.torque -= Vec3::Y * ((self.steer - shared) * 9.0 * afloat.min(1.0));
     }
 }

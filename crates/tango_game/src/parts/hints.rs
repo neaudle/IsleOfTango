@@ -95,9 +95,11 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
         }
         return actions;
     }
+    let crab = || hint(format!("HOLD {}", key(Act::Jets)), "crab walk - steer and drive");
     if game.at_workshop() {
         let mut actions = chompy();
         actions.insert(0, hint(key(Act::Hitch), "rover workshop"));
+        if r.spec.can_crab() { actions.push(crab()); }
         return actions;
     }
     if game.picker_nearby().is_some() && game.rover.spec.has_bed() {
@@ -132,6 +134,9 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
             let tap = play.chomp.slot.is_some() || play.chomp.spot.is_some();
             all.insert(usize::from(tap).min(all.len()), hint(key(Act::Handbrake), label));
         }
+    }
+    if r.spec.can_crab() && all.is_empty() && (r.vel.length() < 0.5 || play.controls.jets) {
+        return vec![crab()];
     }
     if r.odometer < LEARNING && !r.paired_wings() && all.is_empty() && game.arm.held.is_none() {
         let (steer, look) = if play.by_pad { ("L STICK".into(), "R STICK") } else { (format!("{} {}", key(Act::Left), key(Act::Right)), "MOUSE") };
