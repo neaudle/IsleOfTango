@@ -316,13 +316,13 @@ pub fn sheets(b: &Build, young: bool) -> [Mesh; 3] {
 #[allow(clippy::too_many_arguments)]
 pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, plain: &Handle<StandardMaterial>, inks: &mut Assets<Inked>, binds: &mut Assets<SkinnedMeshInverseBindposes>, root: Entity, head: Entity, b: &Build, young: bool, [upper, lower]: [Handle<Mesh>; 2], [left, right, lips]: [Mesh; 3]) -> [Entity; 2] {
     let k = skull(b);
-    // Rise at the outer corner and pupil half-width in iris radii.
-    let (tilt, pupil_width) = match b.kind {
-        Kind::Dragon => (0.12, 0.24),
-        Kind::Fish => (0.08, 0.31),
-        Kind::Canine => (0.04, 0.39),
-        Kind::Hare => (0.0, 0.43),
-        Kind::Bear => (-0.06, 0.47),
+    // Outer corner lift, pupil half-width in iris radii and lid roundness.
+    let (tilt, pupil_width, roundness) = match b.kind {
+        Kind::Dragon => (0.16, 0.24, 0.0),
+        Kind::Fish => (0.08, 0.31, 0.57),
+        Kind::Canine => (0.05, 0.39, 0.24),
+        Kind::Hare => (0.0, 0.43, 0.74),
+        Kind::Bear => (-0.06, 0.47, 0.92),
     };
     let line = hex(b.fur).lerp(hex(0x120d14), 0.9) * 0.6;
     let brow = if b.face.hair == Hair::Bare { hex(b.fur) * 0.3 } else { hex(b.hair) * 0.55 };
@@ -335,7 +335,7 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, plain: &Handle<
             extension: Ink {
                 lids: Vec4::new(1.0, if mouth { 0.075 } else { 0.0 }, 0.0, 0.0),
                 gaze: Vec4::new(0.0, 0.0, 1.0, 0.0),
-                form: Vec4::new(tilt, if young { 0.095 } else { 0.11 }, 1.0, mouth as u8 as f32),
+                form: Vec4::new(tilt, if young { 0.068 } else { 0.083 }, if young { 0.32 + 0.68 * roundness } else { roundness }, mouth as u8 as f32),
                 iris: hex(b.face.iris).extend(pupil_width),
                 white: hex(0xf6f3ea).extend(s),
                 line: rgba(line),
