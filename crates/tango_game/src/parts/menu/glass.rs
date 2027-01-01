@@ -204,7 +204,9 @@ mod tests {
         use super::super::debug::Panel::*;
         let mut play = Play::fresh();
         play.menu.debug(&play.game);
-        for panel in [Home, Scenes, Places, Watch, Visit, Rover, Weather] {
+        let panels = [Home, Scenes, Places, Upgrades, Watch, Visit, Rover, Weather];
+        let upgrades = (0..tango_core::island::upgrade_sites::SITES.len()).map(Upgrade);
+        for panel in panels.into_iter().chain(upgrades) {
             play.menu.go(Page::Debug(panel));
             let sheet = draw(&play.menu, play.game.clock, UVec2::ZERO);
             assert!(sheet.tall <= ROOM.y as usize);

@@ -6,22 +6,25 @@
 //! the playtest mailbox. A checkpoint stays out of reach of those actions.
 use super::{Do, Menu, Original, Page, Rig, Row, begin};
 use crate::{Game, Play, save::Session};
-use tango_core::glam::Vec3Swizzles;
+use tango_core::{glam::Vec3Swizzles, island::upgrade_sites::SITES, people::heading_to};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Panel { Home, Places, Watch, Visit, Rover, Weather, Scenes }
+pub(super) enum Panel { Home, Places, Upgrades, Upgrade(usize), Watch, Visit, Rover, Weather, Scenes }
 
 impl Panel {
-    pub(super) fn heading(self) -> &'static str {
-        match self {
+    pub(super) fn heading(self) -> String {
+        let heading = match self {
             Self::Home => "DEBUG MENU",
             Self::Places => "PARK ON THE NEAREST ROAD",
+            Self::Upgrades => "UPGRADE POIS",
+            Self::Upgrade(i) => return SITES[i].name.to_uppercase(),
             Self::Watch => "FOLLOW IN CINEMA TANGO",
             Self::Visit => "PARK OUTSIDE THEIR HOME",
             Self::Rover => "ROVER AND TRAILER",
             Self::Weather => "TIME AND WEATHER",
             Self::Scenes => "PLAY A SCENE",
-        }
+        };
+        heading.into()
     }
 }
 
@@ -29,6 +32,8 @@ impl Panel {
 pub(super) enum Action {
     Command(String),
     Park(usize),
+    AtUpgrade(usize),
+    ApproachUpgrade(usize),
     Hour(u8),
     Restore,
 }
@@ -78,6 +83,7 @@ impl Menu {
                 let mut rows = vec![
                     page("PLAY A SCENE", Scenes),
                     page("MOVE ROVER TO A PLACE", Places),
+                    page("UPGRADE POIS", Upgrades),
                     page("VISIT A RESIDENT", Visit),
                     page("FOLLOW A RESIDENT", Watch),
                     page("ROVER AND TRAILER", Rover),
@@ -89,6 +95,16 @@ impl Menu {
                 rows
             }
             Places => self.catalog.places.clone(),
+            Upgrades => SITES.iter().enumerate().map(|(i, site)| {
+                let mut row = Row::new(site.name.to_uppercase(), Do::Go(Page::Debug(Upgrade(i))));
+                row.aside = site.upgrades.to_uppercase();
+                row
+            }).collect(),
+            Upgrade(i) => {
+                let mut approach = Row::new("ON THE APPROACH ROAD", Do::Test(Action::ApproachUpgrade(i)));
+                approach.aside = SITES[i].road.to_uppercase();
+                vec![Row::new("AT THE POI", Do::Test(Action::AtUpgrade(i))), approach]
+            }
             Visit => self.catalog.visit.clone(),
             Watch => self.catalog.watch.clone(),
             Scenes => vec![
@@ -135,7 +151,16 @@ fn apply(play: &mut Play, action: Action) -> Result<(), String> {
                 .flat_map(|r| r.pts.windows(2))
                 .min_by(|a, b| a[0].xz().distance_squared(to).total_cmp(&b[0].xz().distance_squared(to)))
                 .ok_or("NO ROAD")?;
-            game.place_rover(pair[0].xz(), tango_core::people::heading_to((pair[1] - pair[0]).xz()));
+            game.place_rover(pair[0].xz(), heading_to((pair[1] - pair[0]).xz()));
+        }
+        Action::AtUpgrade(i) | Action::ApproachUpgrade(i) => {
+            let site = &SITES[i];
+            let (at, toward) = if matches!(action, Action::AtUpgrade(_)) {
+                site.at_pickup()
+            } else {
+                site.on_road(&game.world).ok_or("APPROACH ROAD UNAVAILABLE")?
+            };
+            game.place_rover(at, heading_to(toward - at));
         }
         Action::Hour(hour) => {
             let time = game.clock.div_euclid(86_400.) * 86_400. + f64::from(hour) * 3600.;
