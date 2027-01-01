@@ -85,11 +85,23 @@ pub struct Ride {
     slip: f32,
     /// Seconds to the next time they point: the last of them are the pointing.
     points: f32,
+    /// Raised hand asking the driver to stop, from lap to overhead.
+    #[serde(default)]
+    stop_hand: f32,
 }
 
 impl Ride {
     pub fn drop_off_distance(&self) -> f32 {
         if self.rack { crate::berries::PARK_BY_PATCH } else { NEAR }
+    }
+
+    fn signal_stop(&mut self, dt: f32) {
+        let signal = self.seated() && self.left < self.drop_off_distance();
+        self.stop_hand = (self.stop_hand + dt * if signal { 5.0 } else { -3.5 }).clamp(0.0, 1.0);
+    }
+
+    pub fn stop_hand(&self) -> f32 {
+        self.stop_hand * self.stop_hand * (3.0 - 2.0 * self.stop_hand)
     }
 
     pub fn seated(&self) -> bool {
@@ -249,6 +261,7 @@ fn board(p: &mut Resident, world: &World, there: Vec2, to: Vec2, seat: usize, ra
         sway: Vec3::ZERO,
         swing: Vec3::ZERO,
         slip: 0.0,
+        stop_hand: 0.0,
         points: POINTING + 1.0,
     });
     p.wave = 0.0;
@@ -347,6 +360,9 @@ fn sit(p: &mut Resident, mut r: Ride, b: &Rover, attached: bool, a: &Around, dt:
     if settled && gets_down && foothold(p, a.world, behind(b, p)) {
         r.down = Some(0.0);
         r.set_out = p.body.as_ref().map_or(r.set_out, Body::all);
+    }
+    if r.rack && p.carrying.is_some() {
+        r.signal_stop(dt);
     }
     r.points -= dt;
     if r.points <= 0.0 {
@@ -476,6 +492,8 @@ fn seated(p: &Resident, r: &Ride, b: &Rover) -> [Vec3; 7] {
         for (hand, side) in hands.iter_mut().zip([1.0, -1.0]) {
             *hand = chest + Vec3::new(side * 0.14, -0.09 * h, 0.19 * h);
         }
+        let high = chest + Vec3::new(0.27 * k, 0.31, 0.09) * h;
+        hands[0] = hands[0].lerp(high, r.stop_hand());
     } else if r.pointing() {
         // The arm on that side, straight out at it, up off the rail and back down.
         let way = Vec3::new(r.to.x - b.pos.x, 0.0, r.to.y - b.pos.z).normalize_or(Vec3::Z);
@@ -544,5 +562,34 @@ fn add_riders(people: &[Resident], body: &Rover, rack: bool, kg: &mut f32, middl
         let at = seated(p, &Ride { sway: Vec3::ZERO, ..r }, body)[0] * Vec3::new(0.55, 0.6, 0.6);
         *kg += m;
         *middle += at * m;
+    }
+}
+
+#[test]
+fn child_on_the_bed_adds_their_weight_and_signals_on_each_pass() {
+    let mut game = crate::test_island::new_game();
+    let p = game.people.iter_mut().find(|p| p.young).unwrap();
+    board_rack(p, &game.world, &game.rover, p.at());
+    p.doing = Doing::Riding;
+    p.carrying = Some(game.berries.baskets[0].item);
+    p.ride.as_mut().unwrap().t = CLIMBS;
+    let bare = game.rover.spec.mass;
+    load_rack(std::slice::from_ref(p), &mut game.rover);
+    assert!((game.rover.spec.mass - bare - mass(&p.build)).abs() < 0.001);
+
+    let mut ride = p.ride.unwrap();
+    let lap = seated(p, &ride, &game.rover);
+    for distance in [16.1, 15.9, 9.0, 16.1, 15.9] {
+        ride.left = distance;
+        for _ in 0..20 {
+            ride.signal_stop(1.0 / 60.0);
+        }
+        let pose = seated(p, &ride, &game.rover);
+        assert_eq!(pose[4], lap[4]);
+        if distance < 16.0 {
+            assert!(pose[3].y > pose[2].y);
+        } else {
+            assert_eq!(pose[3], lap[3]);
+        }
     }
 }

@@ -37,7 +37,7 @@ pub const STOWED: Vec3 = Vec3::new(24.0, -50.0, 24.0);
 /// What there is on one bush with every berry ripe, kg, and how long a bare one takes, days.
 const BUSH: f32 = 2.2;
 const RIPENS: f32 = 3.0;
-/// Kg a second into the basket from a grown-up, and from a child, who eats as many.
+/// Kg a second into the basket from the lead picker and a young helper.
 const PICKS: f32 = 0.084;
 const PICKS_YOUNG: f32 = 0.035;
 /// With less than this on it a thicket is bare, kg.
@@ -59,7 +59,7 @@ const REMEMBERS: f64 = 40.0 * 3600.0;
 /// A basket this near a door has been brought to it, m.
 const HERE: f32 = 8.0;
 /// A rover this near the basket could carry it, m, if home is further than that.
-const BY: f32 = 14.0;
+const BY: f32 = 20.0;
 /// Leave room for the basket to roll downhill while they fill it.
 pub const PARK_BY_PATCH: f32 = BY - 4.0;
 const FAR: f32 = 60.0;
@@ -371,11 +371,22 @@ impl Game {
         }
         let could = |b: &&Basket| !self.supper.pots.contains_key(&b.house) && self.items[b.item].pos == STOWED && !self.berries.went.iter().any(|w| w.0 == b.house);
         let all: Vec<_> = self.berries.baskets.iter().filter(could).filter_map(|b| Some((kitchens.iter().position(|k| k.house == b.house)?, b.item))).collect();
+        // Give children first pick across households before sending an adult on foot.
+        let mut adult = None;
         for (k, basket) in all {
             let Some(thicket) = self.likely(kitchens[k].house, kitchens[k].door, AFIELD, thickets) else { continue };
-            let Some(who) = self.spare_hands(&self.berries.errands, kitchens[k].house, |p| !p.outdoors() && idle(p)) else { continue };
+            let house = kitchens[k].house;
+            if let Some(who) = self.young_picker(house, None) {
+                self.go_picking(who, basket, thicket);
+                return;
+            }
+            if adult.is_none() {
+                adult = self.spare_hands(&self.berries.errands, house, |p| !p.outdoors() && idle(p))
+                    .map(|who| (who, basket, thicket));
+            }
+        }
+        if let Some((who, basket, thicket)) = adult {
             self.go_picking(who, basket, thicket);
-            return;
         }
     }
 
@@ -388,13 +399,17 @@ impl Game {
         (0..thickets.len()).filter(|t| gap(t) < far && !known(t) && !taken(t)).min_by(|a, b| gap(a).total_cmp(&gap(b)))
     }
 
-    /// Off they go with a basket, and a child who is at home with nothing on.
+    fn young_picker(&self, house: usize, except: Option<usize>) -> Option<usize> {
+        (0..self.people.len()).find(|&i| {
+            let p = &self.people[i];
+            Some(i) != except && p.young && p.house == Some(house) && !p.outdoors() && idle(p) && !self.engaged(i)
+        })
+    }
+
+    /// Off they go with a basket and, if available, a young helper.
     pub fn go_picking(&mut self, who: usize, basket: usize, thicket: usize) {
         let Some(house) = self.people[who].house else { return };
-        let with = (0..self.people.len()).find(|&i| {
-            let p = &self.people[i];
-            i != who && p.young && p.house == Some(house) && !p.outdoors() && idle(p) && !self.engaged(i)
-        });
+        let with = self.young_picker(house, Some(who));
         let p = &mut self.people[who];
         p.bring_out(&self.world, basket);
         self.items[basket].stand(p.hands(), Quat::IDENTITY);
@@ -542,7 +557,7 @@ impl Game {
     pub fn picker_nearby(&self) -> Option<usize> {
         self.berries.trips.iter().find_map(|t| {
             let p = &self.people[t.who];
-            (t.leg == Leg::Out && p.carrying == Some(t.basket) && p.lift().is_none()
+            (p.young && t.leg == Leg::Out && p.carrying == Some(t.basket) && p.lift().is_none()
                 && p.news.rover() != Some(false) && p.pos.distance(self.rover.pos) < lift::HAILS
                 && p.at().distance(self.berries.thickets[t.thicket].at) > lift::NEAR)
                 .then_some(t.who)
