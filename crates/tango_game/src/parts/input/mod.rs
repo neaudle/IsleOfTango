@@ -189,7 +189,7 @@ pub fn hands(
         }
         return;
     }
-    if !esc && play.at_the_wheel() && on.tapped(Act::Hitch) && play.game.at_workshop() {
+    if !esc && play.at_the_wheel() && on.tapped(Act::Hitch) && (play.game.at_workshop() || play.game.roadside_builds()) {
         habit.was_paused = true;
         (habit.tow, habit.map) = (0.0, None);
         crate::hurry::cancel(play);

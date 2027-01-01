@@ -187,6 +187,13 @@ fn pick_salmonberries_from_the_drivers_seat() {
     assert!(g.on_rover(basket) && g.berries.ripe[0] < ripe);
     assert!((0.4..0.46).contains(&inside(&g.items[basket])));
     pad_with(&mut app, |raw| raw.set(Btn::X, true), 900);
+    // Releasing the button stops repeats. Let the last reach and pour
+    // finish before weighing the basket, even on a longer reach uphill.
+    for _ in 0..180 {
+        if !matches!(play(&app).game.arm.chompy.task,
+            tango_core::chompy::Task::Pluck { .. } | tango_core::chompy::Task::Pour { .. }) { break; }
+        frames(&mut app, 1);
+    }
     let g = &play(&app).game;
     assert!(inside(&g.items[basket]) > 3.5, "{} kg {:?}", inside(&g.items[basket]), g.arm.chompy.task);
     let hints = crate::hints::wanted(play(&app), false);

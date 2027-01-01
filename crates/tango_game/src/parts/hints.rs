@@ -85,7 +85,11 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
     if play.chomp.approaching_berries && play.chomp.cluster.is_none() && chompy().is_empty() && game.picking_basket().is_some() {
         return vec![hint(key(Act::Ahead), "nose up to the salmonberries")];
     }
-    if play.chomp.cluster.is_some() && game.picking_basket().is_none() {
+    // After the last pour the basket itself can be the closest target,
+    // especially when the last visible cluster has just disappeared.
+    let looking_at_load = play.chomp.item.is_some_and(|(i, _)|
+        game.items[i].kind == ItemKind::Basket && game.on_rover(i));
+    if (play.chomp.cluster.is_some() || looking_at_load) && game.picking_basket().is_none() {
         let mut actions = chompy();
         let basket = game.berries.baskets.iter().find(|b| game.on_rover(b.item));
         if let Some(b) = basket {
@@ -143,6 +147,9 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
             let tap = play.chomp.slot.is_some() || play.chomp.spot.is_some();
             all.insert(usize::from(tap).min(all.len()), hint(key(Act::Handbrake), label));
         }
+    }
+    if game.roadside_builds() && (play.controls.handbrake || game.nearby_parts().any(|i| game.on_rover(i))) {
+        all.push(hint(key(Act::Hitch), "roadside builds"));
     }
     if r.spec.can_crab() && all.is_empty() && (r.vel.length() < 0.5 || play.controls.jets) {
         return if legs { vec![crab(), leap()] } else { vec![crab()] };

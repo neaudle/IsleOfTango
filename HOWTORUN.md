@@ -265,9 +265,19 @@ loads the whole set and Backspace (X) undoes it. If the set won't fit, use
 the regular Pack tray to choose individual spares.
 
 Try saving a build with two floats, undoing the refit and packing that
-build. On the short bed both floats ride on the rails. Slow down early and stop by
-the water, pick each one up with Chompy and tap Space (A) to select its
-side before fitting it.
+build. On the short bed both floats ride on the rails. Slow down early
+and stop by the water.
+
+Once you have saved a build, press **H** (**B**) on solid ground away
+from the workshop with Chompy empty and the trailer unhitched. In
+**Roadside**, save your current setup on the last card for the trip back.
+Choose the raft and press Enter (A) to fit both floats. Backspace (X)
+undoes a swap. Escape (B) puts the cards away. On the far bank, switch
+back to put the floats on the rack again. Leave room for them!
+
+Roadside swaps use only fitted parts and spares on the rover. Keep the same
+frame and bed. If the rack is full, Chompy can still swap individual parts
+and put them down beside you.
 
 The workshop reuses parts already fitted, in storage or within reach.
 A missing part stops the whole swap. Backspace (X) undoes a refit in one go

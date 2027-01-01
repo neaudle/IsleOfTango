@@ -101,7 +101,7 @@ impl Workshop {
 
     pub(super) fn draw_builds(&self, play: &Play, mut sheet: Sheet, sel: Selection) -> Sheet {
         let game = &play.game;
-        sheet.write("BUILDS", 12, 10, 2, AMBER);
+        sheet.write(if self.roadside { "ROADSIDE" } else { "BUILDS" }, 12, 10, 2, AMBER);
         write(&mut sheet, if sel.will == Will::Save { "Your rover" } else { "Preview" }, 112, 14, PAPER);
         write(&mut sheet, &format!("Ride   {}", ride_name(self.view(game).spec.ride)), 188, 14, PAPER);
         let cyan = [102, 211, 218, 255];
@@ -162,6 +162,15 @@ impl Workshop {
                     if lit { sheet.fill(x.clone(), v.clone(), ink); }
                     write(sheet, word, x.start+(x.len()-width(word))/2, (v.start+v.end)/2-4, if lit { DARK } else { ink });
                 };
+                if self.roadside {
+                    let (label, ink) = match game.build_order(build) {
+                        Ok(p) if p.order.is_empty() && game.set_up_as(build) => ("Fitted", DIM),
+                        Ok(_) => ("Fit", cyan),
+                        Err(_) => ("Check", [255, 128, 94, 255]),
+                    };
+                    button(&mut sheet, 352..444, y+4..y+33, label, Will::Fit, ink);
+                    continue;
+                }
                 let sure = |will, word| if here && sel.confirm && sel.will == will { "Sure?" } else { word };
                 button(&mut sheet, 337..363, y+2..y+35, "Fit", Will::Fit, AMBER);
                 sheet.fill(364..397, y+2..y+35, [28,69,76,255]);
@@ -210,13 +219,19 @@ impl Workshop {
             (Will::Forget, _) => "Takes the card away. No parts are lost.".into(),
             (Will::Fit, Some(build)) => match game.build_order(build) {
                 Err(reason) => reason,
-                Ok(order) if order.is_empty() && game.set_up_as(build) => "Already fitted.".into(),
-                Ok(order) if order.is_empty() => format!("Chompy {}   Ride {}", socket_name(build.socket), ride_name(build.ride)),
-                Ok(order) => {
+                Ok(plan) if plan.order.is_empty() && game.set_up_as(build) => "Already fitted.".into(),
+                Ok(plan) if plan.order.is_empty() => format!("Chompy {}   Ride {}", socket_name(build.socket), ride_name(build.ride)),
+                Ok(plan) => {
+                    let order = plan.order;
                     view.highlight(&mut sheet, |slot| order.iter().any(|(s, i)| *s == slot && i.is_some()), AMBER);
                     let n = order.len() + usize::from(build.socket != game.rover.socket);
                     let plural = if n == 1 { "" } else { "s" };
-                    format!("Change {n} mount{plural} using parts on hand. Store any extras.")
+                    if self.roadside {
+                        let aboard = order.iter().filter_map(|&(_, i)| i).filter(|&i| game.on_rover(i)).count();
+                        format!("Change {n} mount{plural}    Off rack {aboard}    Back on rack {}", plan.rack.len())
+                    } else {
+                        format!("Change {n} mount{plural} using parts on hand. Store any extras.")
+                    }
                 }
             },
             _ => "Save the current rover here. Chompy keeps his hat.".into(),
@@ -224,16 +239,18 @@ impl Workshop {
         write(&mut sheet, &help, 12, 233, PAPER);
         let info = if !self.message.is_empty() {
             &self.message
+        } else if self.roadside {
+            "Fitted parts and rack only. Save your setup for the way back."
         } else if sel.will == Will::Save {
             "Return to any workshop with the parts to fit this build."
         } else if sel.will == Will::Forget {
             ""
         } else {
-            "Pack brings the spares along. Fit changes the rover here."
+            "Pack spares here. Stop on the road for saved builds."
         };
         write(&mut sheet, info, 12, 250, AMBER);
         let mut actions = vec![(steps(play), "move"), (keyed(play, &[Act::Fit]), "select")];
-        if sel.will == Will::Fit { actions.push((keyed(play, &[Act::Pack]), "pack")); }
+        if !self.roadside && sel.will == Will::Fit { actions.push((keyed(play, &[Act::Pack]), "pack")); }
         actions.extend([(leaving(play), "back"), turning(play)]);
         foot(&mut sheet, &actions);
         sheet

@@ -97,7 +97,7 @@ impl Workshop {
                 Ok(exchange) => {
                     self.refresh(game, exchange);
                     self.tab = Tab::Pack(Tray::new(game));
-                    self.message = format!("Packed spares for the {}. Pick them up with Chompy.", build.nickname());
+                    self.message = format!("Packed for the {}. Park on land to open Roadside builds.", build.nickname());
                 }
                 Err(reason) => self.message = reason,
             }
@@ -198,7 +198,8 @@ impl Workshop {
             s.fill(188..452,204..226,AMBER);
             let words = fitting_key(play, Act::Fit, "Pack together", 254);
             write(&mut s,&words,320-width(&words)/2,211,DARK);
-            write(&mut s,"Keep driving this rover. Take the amber parts as cargo.",12,238,PAPER);
+            let prompt = format!("Amber rides as cargo. Park on land and press {} for Roadside builds.", play.key(Act::Hitch));
+            write(&mut s,&prompt,12,238,PAPER);
             write(&mut s,if overhang { OVERHANG }
                 else { "Loose on the rack. Stop and use Chompy to swap parts." },12,252,if overhang { coral } else { teal });
             foot(&mut s, &[(leaving(play), "back to builds")]);

@@ -54,6 +54,7 @@ enum Tab {
 pub struct Workshop {
     pub(super) revision: usize,
     tab: Tab,
+    roadside: bool,
     angle: i32,
     view: OnceLock<View>,
     history: Vec<(Exchange, usize)>,
@@ -67,8 +68,15 @@ pub struct Workshop {
 
 impl Workshop {
     pub fn open(game: &Game) -> Self {
+        let roadside = game.roadside_builds();
+        let tab = if roadside {
+            let first = game.builds.iter().position(|b| game.build_order(b)
+                .is_ok_and(|p| !p.order.is_empty() || !game.set_up_as(b))).unwrap_or(0);
+            Tab::Builds(builds::Selection::fitting(first))
+        } else { Tab::Parts };
         Self {
-            revision: 0, tab: Tab::Parts, angle: 0, view: OnceLock::new(), history: Vec::new(), choices: Self::choices(game), row: 0, mount: 0, placing: false,
+            roadside, revision: 0, tab, angle: 0, view: OnceLock::new(), history: Vec::new(),
+            choices: if roadside { Vec::new() } else { Self::choices(game) }, row: 0, mount: 0, placing: false,
             dragging: false, message: String::new(),
         }
     }
@@ -127,6 +135,7 @@ impl Workshop {
     }
 
     pub fn cancel(&mut self) -> bool {
+        if self.roadside { return false; }
         let back = match &self.tab {
             Tab::Parts if !self.placing => return false,
             Tab::Pack(tray) => tray.return_to(),
@@ -165,6 +174,7 @@ impl Workshop {
                 return;
             }
             Tab::Builds(sel) => {
+                if self.roadside && dx != 0 { return; }
                 let to = sel.step(game, dx, dy);
                 return self.turn_to(Tab::Builds(to));
             }
@@ -206,7 +216,7 @@ impl Workshop {
 
     fn first(&self) -> usize { (self.row/3).saturating_sub(2)*3 }
 
-    pub fn pointer(&mut self, game: &Game, window: &Window, click: bool, release: bool) -> bool {
+    pub fn pointer(&mut self, game: &mut Game, window: &Window, click: bool, release: bool) -> bool {
         let drop = release && std::mem::take(&mut self.dragging);
         if release && !drop && !click { return false; }
         if click { self.dragging = false; }
@@ -227,8 +237,12 @@ impl Workshop {
         self.point_at(game, pos, click || (drop && over_rover && self.placing))
     }
 
-    fn point_at(&mut self, game: &Game, pos: IVec2, click: bool) -> bool {
+    fn point_at(&mut self, game: &mut Game, pos: IVec2, click: bool) -> bool {
         let (x,y) = (pos.x,pos.y);
+        if self.roadside && click && (376..453).contains(&x) && (6..28).contains(&y) {
+            self.undo(game);
+            return false;
+        }
         if click && (376..453).contains(&x) && (6..28).contains(&y) {
             self.toggle_builds(game);
             return false;
@@ -266,11 +280,14 @@ impl Workshop {
             return pack.click(game, x, y);
         }
         if let Tab::Builds(sel) = self.tab {
-            let Some(to) = sel.under(game, x, y) else { return false };
+            let Some(mut to) = sel.under(game, x, y) else { return false };
+            if self.roadside && to.index < game.builds.len() {
+                to.will = builds::Will::Fit;
+            }
             if (to.index, to.will) != (sel.index, sel.will) {
                 self.turn_to(Tab::Builds(to));
             }
-            if click && to.will == builds::Will::Fit && (364..398).contains(&x) {
+            if !self.roadside && click && to.will == builds::Will::Fit && (364..398).contains(&x) {
                 self.toggle_pack(game);
                 return false;
             }
@@ -330,9 +347,10 @@ impl Workshop {
     }
 
     fn refresh(&mut self, game: &Game, exchange: Exchange) {
-        self.tab = Tab::Parts;
         self.history.push((exchange, self.row));
         self.view.take();
+        if self.roadside { return; }
+        self.tab = Tab::Parts;
         self.choices = Self::choices(game);
         self.dragging = false;
         self.placing = false;
@@ -394,9 +412,11 @@ impl Workshop {
     pub fn undo(&mut self, game: &mut Game) {
         if let Some((exchange, row)) = self.history.pop() {
             exchange.undo(game);
-            self.tab = if matches!(self.tab, Tab::Pack(_)) { Tab::Pack(packing::Tray::new(game)) } else { Tab::Parts };
+            if !self.roadside {
+                self.tab = if matches!(self.tab, Tab::Pack(_)) { Tab::Pack(packing::Tray::new(game)) } else { Tab::Parts };
+                self.choices = Self::choices(game);
+            }
             self.view.take();
-            self.choices = Self::choices(game);
             self.dragging = false;
             self.placing = false;
             self.row = row;
@@ -414,7 +434,11 @@ impl Workshop {
         let nearby = game.nearby_parts().count();
 
         let tab = if matches!(self.tab, Tab::Builds(_)) { "Parts" } else { "Builds" };
-        chip(&mut sheet, play, 376..453, Act::Builds, tab);
+        if self.roadside {
+            if !self.history.is_empty() { chip(&mut sheet, play, 376..453, Act::Undo, "Undo"); }
+        } else {
+            chip(&mut sheet, play, 376..453, Act::Builds, tab);
+        }
         match &self.tab {
             Tab::Builds(sel) => return self.draw_builds(play, sheet, *sel),
             Tab::Pack(pack) => return self.draw_pack(play, sheet, pack),

@@ -30,13 +30,13 @@ impl Workshop {
         let step = |act, button| i32::from(on.tapped(act) || on.pad.tapped(button));
         let dx = step(Act::Right, Btn::Right) - step(Act::Left, Btn::Left);
         let dy = step(Act::Back, Btn::Down) - step(Act::Ahead, Btn::Up);
-        if on.tapped(Act::Builds) {
+        if !self.roadside && on.tapped(Act::Builds) {
             self.toggle_builds(game);
-        } else if on.tapped(Act::Trade) {
+        } else if !self.roadside && on.tapped(Act::Trade) {
             self.toggle_moves(game);
-        } else if on.tapped(Act::Pack) {
+        } else if !self.roadside && on.tapped(Act::Pack) {
             self.toggle_pack(game);
-        } else if on.tapped(Act::Socket) {
+        } else if !self.roadside && on.tapped(Act::Socket) {
             self.toggle_setup(game);
         } else if on.tapped(Act::TurnLeft) {
             self.turn(-1);
@@ -44,7 +44,7 @@ impl Workshop {
             self.turn(1);
         } else if on.tapped(Act::Undo) {
             self.undo(game);
-        } else if on.tapped(Act::Stow) {
+        } else if !self.roadside && on.tapped(Act::Stow) {
             self.store(game);
         } else if dx != 0 {
             self.navigate(game, dx, 0);

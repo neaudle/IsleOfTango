@@ -8,7 +8,7 @@
 mod community;
 mod fitting;
 mod workshop;
-pub use workshop::Exchange;
+pub use workshop::{BuildPlan, Exchange};
 mod motion;
 mod tracks;
 pub mod save;

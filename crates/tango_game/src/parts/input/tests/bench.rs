@@ -603,12 +603,6 @@ fn workshop_builds_trade_hubs_and_leave_missing_tyres_in_the_field() {
     game.place_rover(bush - Vec2::X * 2., 0.);
     frames(&mut app, 90);
     let installed = |app: &App| fitted(&play(app).game.items).collect::<Vec<_>>();
-    let keys = |app: &mut App, words: &str| {
-        for word in words.split_whitespace() {
-            hold(app, word, 0.1);
-            frames(app, 2);
-        }
-    };
     keys(&mut app, "H ENTER DOWN ENTER");
     let one = installed(&app);
     keys(&mut app, "F ENTER ESC BACKSPACE ENTER DOWN RIGHT ENTER");
@@ -786,12 +780,6 @@ fn depot_workshop_stores_a_part_and_refits_the_same_one() {
 fn workshop_pack_build_takes_both_floats_without_refitting() {
     use tango_core::rover::parts::Slot;
     let (mut app, floats) = depot_with_floats();
-    let keys = |app: &mut App, words: &str| {
-        for word in words.split_whitespace() {
-            hold(app, word, 0.1);
-            frames(app, 2);
-        }
-    };
     let road = play(&app).game.current_build();
     keys(&mut app, "H TAB ENTER ENTER F ENTER ESC BACKSPACE F P");
     let p = play(&app);
@@ -919,12 +907,6 @@ fn crossing_chompy_to_click_a_lift_keeps_his_socket() {
 fn a_fifth_build_gets_a_card_and_an_old_one_can_be_forgotten() {
     use tango_core::{arm::Socket, game::save::{snapshot, reopen_with}, rover::build::Build};
     let (mut app, _) = depot_with_floats();
-    let keys = |app: &mut App, words: &str| {
-        for word in words.split_whitespace() {
-            hold(app, word, 0.1);
-            frames(app, 2);
-        }
-    };
     let names = |app: &App| play(app).game.builds.iter().map(|b| b.nickname()).collect::<Vec<_>>();
     let game = &mut app.world_mut().resource_mut::<Play>().game;
     let stock = game.current_build();
@@ -959,4 +941,92 @@ fn a_fifth_build_gets_a_card_and_an_old_one_can_be_forgotten() {
     frames(&mut app, 30);
     keys(&mut app, "H F ENTER F DOWN DOWN DOWN ENTER");
     assert_eq!(play(&app).game.current_build(), raft);
+}
+
+fn drive_out_with_raft(pack: &str) -> (App, [usize; 2]) {
+    let (mut app, floats) = depot_with_floats();
+    let game = &mut app.world_mut().resource_mut::<Play>().game;
+    let hall = &game.world.plots.halls[0];
+    game.place_rover(hall.centre, std::f32::consts::PI - hall.yaw);
+    frames(&mut app, 60);
+    keys(&mut app, "H TAB ENTER ENTER F ENTER ESC BACKSPACE");
+    keys(&mut app, pack);
+    keys(&mut app, "ESC ESC");
+    let game = &play(&app).game;
+    let start = game.rover.pos;
+    hold(&mut app, "W", 1.35);
+    hold(&mut app, "SPACE", 2.);
+    frames(&mut app, 30);
+    let game = &play(&app).game;
+    assert!(game.rover.pos.distance(start) > 6. && game.roadside_builds());
+    (app, floats)
+}
+
+fn keys(app: &mut App, words: &str) {
+    for word in words.split_whitespace() {
+        hold(app, word, 0.1);
+        frames(app, 2);
+    }
+}
+
+#[test]
+fn roadside_builds_cannot_reach_back_into_the_depot() {
+    let (mut app, floats) = drive_out_with_raft("P ENTER");
+    let road = play(&app).game.current_build();
+    keys(&mut app, "H P TAB F C ENTER");
+    let p = play(&app);
+    p.workshop.as_ref().unwrap().draw(p);
+    assert!(p.game.build_order(&p.game.builds[0]).unwrap_err().contains("Missing"));
+    assert_eq!(p.game.current_build(), road);
+    assert_eq!(floats.iter().filter(|&&i| p.game.on_rover(i)).count(), 1);
+    assert_eq!(p.game.stored_parts().count(), 1);
+}
+
+#[test]
+fn roadside_builds_take_the_raft_out_and_bring_both_floats_home() {
+    let (mut app, floats) = drive_out_with_raft("F P ENTER");
+    let road = play(&app).game.current_build();
+    assert!(hints::wanted(play(&app), false).iter().any(|h| h.does.contains("roadside")));
+    let tap = |app: &mut App, btn| pad_with(app, |raw| raw.set(btn, true), 2);
+    tap(&mut app, Btn::B);
+    let p = play(&app);
+    let sheet = p.workshop.as_ref().unwrap().draw(p);
+    assert!(sheet.dots.chunks_exact(sheet.wide).skip(35).take(158)
+        .any(|line| line[8..180].contains(&crate::overlay::AMBER)));
+    keys(&mut app, "DOWN ENTER UP");
+    assert_eq!(play(&app).game.builds[1], road);
+    tap(&mut app, Btn::A);
+    assert!(floats.iter().all(|&i| play(&app).game.items[i].fitted.is_some()));
+    tap(&mut app, Btn::X);
+    assert!(floats.iter().all(|&i| play(&app).game.on_rover(i)));
+    let mut window = Window { resolution: (960, 600).into(), ..default() };
+    window.set_physical_cursor_position(Some((810., 116.).into()));
+    app.world_mut().spawn((window, PrimaryWindow));
+    keys(&mut app, "CLICK ESC");
+    frames(&mut app, 30);
+    let game = &play(&app).game;
+    assert_eq!(game.current_build(), game.builds[0]);
+    keys(&mut app, "H ENTER ESC");
+    frames(&mut app, 45);
+    let game = &play(&app).game;
+    assert_eq!(game.current_build(), road);
+    assert!(floats.iter().all(|&i| game.on_rover(i)));
+    assert_eq!(game.stored_parts().count(), 0);
+}
+
+#[test]
+fn roadside_builds_leave_the_raft_intact_when_cargo_is_in_the_way() {
+    use tango_core::cargo::ItemKind;
+    let (mut app, floats) = drive_out_with_raft("F P ENTER");
+    keys(&mut app, "H DOWN ENTER UP ENTER ESC");
+    let game = &mut app.world_mut().resource_mut::<Play>().game;
+    let spare = game.item_of(ItemKind::BushWheel).unwrap();
+    let spot = game.packing_places(spare).unwrap()[0];
+    game.items[spare].stand(game.rover.pos + game.rover.rot * spot, game.rover.rot);
+    frames(&mut app, 30);
+    keys(&mut app, "H DOWN ENTER");
+    let game = &play(&app).game;
+    assert!(game.build_order(&game.builds[1]).unwrap_err().contains("No room"));
+    assert!(floats.iter().all(|&i| game.items[i].fitted.is_some()));
+    assert!(game.on_rover(spare));
 }

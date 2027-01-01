@@ -12,6 +12,13 @@ use glam::{Quat, Vec3, Vec3Swizzles};
 
 const FIT_RANGE: f32 = 4.0;
 
+#[derive(Debug)]
+pub struct BuildPlan {
+    pub order: Vec<(Slot, Option<usize>)>,
+    old: Vec<usize>,
+    pub rack: Vec<(usize, Vec3)>,
+}
+
 pub struct Exchange {
     rover: Rover,
     parts: Vec<(usize, Item)>,
@@ -55,6 +62,11 @@ impl Game {
     pub fn at_workshop(&self) -> bool {
         self.stands_for_it() && self.hands_free()
             && (self.world.hall_at(self.rover.pos.xz()).is_some() || self.by_workbench(|to| to.length() < FIT_RANGE))
+    }
+
+    pub fn roadside_builds(&self) -> bool {
+        !self.builds.is_empty() && self.stands_for_it() && self.hands_free()
+            && self.can_take_picker().is_none() && !self.at_workshop()
     }
 
     fn same_floor(&self, p: Vec3) -> bool {
@@ -105,11 +117,16 @@ impl Game {
     /// Put the rover together as written down, as one undo step. Nothing if it
     /// already is.
     pub fn fit_build(&mut self, build: &Build) -> Result<Option<Exchange>, String> {
-        let order = self.build_order(build)?;
-        if order.is_empty() && self.set_up_as(build) {
+        let plan = self.build_order(build)?;
+        if plan.order.is_empty() && self.set_up_as(build) {
             return Ok(None);
         }
-        Ok(Some(self.workshop_build(&order, build.socket, build.ride)?))
+        let exchange = self.exchange(&plan.order, plan.old);
+        for (i, p) in plan.rack {
+            self.load_spare(i, p);
+        }
+        self.adjust(build.socket, build.ride);
+        Ok(Some(exchange))
     }
 
     pub fn set_up_as(&self, build: &Build) -> bool {
@@ -118,7 +135,15 @@ impl Game {
 
     /// Keep matching parts in place. Reuse anything coming off before
     /// reaching for spares, including when two mounts trade parts.
-    pub fn build_order(&self, build: &Build) -> Result<Vec<(Slot, Option<usize>)>, String> {
+    pub fn build_order(&self, build: &Build) -> Result<BuildPlan, String> {
+        let roadside = !self.at_workshop();
+        if roadside {
+            if !self.roadside_builds() { return Err("Park on solid ground with Chompy free.".into()); }
+            if [Slot::Frame, Slot::Bed].into_iter().any(|s|
+                parts::in_slot(&self.items, s).map(|i| self.items[i].kind) != build.at(s)) {
+                return Err("Change the frame or bed at a workshop.".into());
+            }
+        }
         let mut order = Vec::new();
         let mut available = Vec::new();
         for (i, slot, kind) in parts::fitted(&self.items) {
@@ -129,33 +154,45 @@ impl Game {
                 }
             }
         }
-        available.extend(self.stored_parts());
-        available.extend(self.nearby_parts());
+        if roadside {
+            available.extend(self.nearby_parts().filter(|&i| self.on_rover(i)));
+        } else {
+            available.extend(self.stored_parts());
+            available.extend(self.nearby_parts());
+        }
         for &(slot, kind) in &build.parts {
             if parts::in_slot(&self.items, slot).is_some_and(|i| self.items[i].kind == kind) {
                 continue;
             }
             let Some(n) = available.iter().position(|&i| self.items[i].kind == kind) else {
+                if roadside { return Err(format!("Missing {}. Pack it on the rack first.", kind.name())); }
                 return Err(format!("Bring a {} to the workshop.", kind.name()));
             };
             order.push((slot, Some(available.remove(n))));
         }
-        if !order.is_empty() {
-            self.check_order(&order)?;
+        let old = if order.is_empty() { Vec::new() } else { self.check_order(&order, roadside)? };
+        let mut rack = Vec::new();
+        if roadside {
+            // Incoming parts vacate their spots together. A part moving between
+            // mounts never needs a spot, even on a completely full bed.
+            let incoming: Vec<_> = order.iter().filter_map(|&(_, i)| i).collect();
+            let extras = old.iter().copied().filter(|i| !incoming.contains(i));
+            rack = self.plan_load(extras, &incoming)
+                .map_err(|_| "No room for removed parts. Clear the rack or use a workshop.")?;
         }
-        Ok(order)
+        Ok(BuildPlan { order, old, rack })
     }
 
     /// Preview a rearrangement using the same clearance and mounting rules as fitting.
     pub fn can_rearrange(&self, order: &[(Slot, Option<usize>)]) -> bool {
-        self.check_order(order).is_ok()
+        self.check_order(order, false).is_ok()
     }
 
     /// Validate against the finished rover, so wheels can arrive or leave with
     /// their frame. Nothing moves until every displaced part has somewhere to go.
-    fn check_order(&self, order: &[(Slot, Option<usize>)]) -> Result<Vec<usize>, &'static str> {
+    fn check_order(&self, order: &[(Slot, Option<usize>)], roadside: bool) -> Result<Vec<usize>, &'static str> {
         const INVALID: &str = "These parts no longer fit here.";
-        if !self.at_workshop() || order.is_empty() {
+        if (!roadside && !self.at_workshop()) || order.is_empty() {
             return Err(INVALID);
         }
         let frame = order.iter().find(|(s, _)| *s == Slot::Frame);
@@ -182,7 +219,8 @@ impl Game {
                 return Err("Outer tyres need matching wheels and clear sides.");
             }
         }
-        let loose: Vec<_> = self.nearby_parts().chain(self.stored_parts()).collect();
+        let loose: Vec<_> = self.nearby_parts().chain(self.stored_parts())
+            .filter(|&i| !roadside || self.on_rover(i)).collect();
         let mut old = Vec::new();
         for (n, &(slot, part)) in order.iter().enumerate() {
             if order[..n].iter().any(|&(s, i)| s == slot || (part.is_some() && i == part)) {
@@ -221,16 +259,24 @@ impl Game {
         } else {
             self.workshop_change(order)?
         };
+        self.adjust(socket, ride);
+        Ok(exchange)
+    }
+
+    fn adjust(&mut self, socket: crate::arm::Socket, ride: crate::rover::Ride) {
         if self.rover.spec.ride != ride {
             self.rover.rebuild(parts::made_of(&self.items, ride));
         }
         self.rover.socket = socket;
         self.arm.spec.base.x = socket.x();
-        Ok(exchange)
     }
 
     pub fn workshop_change(&mut self, order: &[(Slot, Option<usize>)]) -> Result<Exchange, &'static str> {
-        let old = self.check_order(order)?;
+        let old = self.check_order(order, false)?;
+        Ok(self.exchange(order, old))
+    }
+
+    fn exchange(&mut self, order: &[(Slot, Option<usize>)], old: Vec<usize>) -> Exchange {
         let exchange = Exchange {
             rover: self.rover.clone(),
             parts: old.iter().copied().chain(order.iter().filter_map(|&(_, i)| i).filter(|i| !old.contains(i)))
@@ -245,12 +291,12 @@ impl Game {
                 (self.items[i].fitted, self.items[i].carried) = (Some(slot), true);
             }
         }
-        self.refit();
+        if !order.is_empty() { self.refit(); }
         // Hold the frame up until the first suspension step after leaving.
         for (wheel, was) in self.rover.wheels.iter_mut().zip(&exchange.rover.wheels) {
             wheel.grounded = was.grounded;
         }
-        Ok(exchange)
+        exchange
     }
 }
 
@@ -267,6 +313,10 @@ impl Game {
     /// Level resting places in chassis space. Long pieces bridge both end
     /// rails, with the overhang behind the rover to leave the arm clear.
     pub fn packing_places(&self, i: usize) -> Result<Vec<Vec3>, &'static str> {
+        self.clear_places(i, &[])
+    }
+
+    fn clear_places(&self, i: usize, leaving: &[usize]) -> Result<Vec<Vec3>, &'static str> {
         use crate::cargo::RAIL_T;
         let spec = &self.rover.spec;
         let (front, back) = spec.rack();
@@ -294,7 +344,7 @@ impl Game {
                 let p = Vec3::new(x, y, z);
                 if places.iter().any(|q| p.distance(*q) < 0.03) { continue; }
                 if self.items.iter().enumerate().any(|(j, it)| {
-                    if j == i || it.carried || it.pos.distance_squared(self.rover.pos) > 9.0 { return false; }
+                    if j == i || it.carried || it.pos.distance_squared(self.rover.pos) > 9.0 || leaving.contains(&j) { return false; }
                     let (centre, extent) = self.rack_bounds(j);
                     (centre - p).abs().cmplt(extent + h + Vec3::splat(0.002)).all()
                 }) { continue; }
@@ -346,9 +396,13 @@ impl Game {
         if stock.is_empty() {
             return Err("All parts for this build are fitted or aboard.".into());
         }
+        self.plan_load(stock, &[])
+    }
+
+    fn plan_load(&self, stock: impl IntoIterator<Item = usize>, leaving: &[usize]) -> Result<Vec<(usize, Vec3)>, String> {
         let mut options = Vec::new();
         for i in stock {
-            options.push((i, self.packing_places(i)?));
+            options.push((i, self.clear_places(i, leaving)?));
         }
         // Try the least flexible pieces first. For identical pieces only
         // search combinations of spots, never permutations of the same load.
