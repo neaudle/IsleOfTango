@@ -112,7 +112,7 @@ in the same way as the ring. The sticks, the wheel and the menu's own keys stay 
 | Swing a load, then release to throw | Hold left click | Hold X or RB |
 | Back on its wheels | Left click | X or RB |
 | Headlamps | F | Up |
-| Hitch or release the trailer, or open a workshop | H | B |
+| Offer a lift, hitch or release the trailer, or open a workshop | H | B |
 | Chase or driver's view | C | Right stick click |
 | Free camera, and back | V | Left |
 | Open or close the map | M | Right |
@@ -148,6 +148,11 @@ With something in Chompy's mouth, hold the button and turn the view to aim. Tilt
 or down for a low throw. Watch the arm and let go as it swings out. Driving as you throw changes where it lands.
 To put it on the rack, tilt the view right down onto the rover and click. Boards and boxes stack, and a
 pile stays put until you drive like you want it off.
+
+When a neighbour invites you for salmonberries, stop beside them with an empty bed
+and press H (B) to offer a lift. Wait for them to sit, then drive to the orange X
+on the map. Take the bends gently. Stop within ten metres and leave room behind
+the rover for them to climb down. Stay nearby and they can load the full basket.
 
 Nose up to the orange and red fruit on a salmonberry bush with a clear bed.
 Tap Chompy’s button to pick a mouthful or hold it to fill a basket. A spare basket

@@ -110,6 +110,8 @@ impl Game {
     }
 
     pub(super) fn move_rover_and_cargo(&mut self, input: &Controls) {
+        let bare = (self.rover.spec.mass, self.rover.spec.balance);
+        crate::people::lift::load_rack(&self.people, &mut self.rover);
         let mut all = vec![&mut self.rover];
         all.extend(self.trailer.as_mut().map(|t| &mut t.body));
         cargo::forces(&mut self.items, &self.world, &mut all, STEP);
@@ -124,6 +126,7 @@ impl Game {
         } else {
             self.rover.step(&self.world, input, STEP, self.sky.wet);
         }
+        (self.rover.spec.mass, self.rover.spec.balance) = bare;
         cargo::integrate(&mut self.items, STEP);
     }
 

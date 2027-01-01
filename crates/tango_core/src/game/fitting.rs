@@ -22,7 +22,7 @@ impl Game {
     pub(super) fn stands_for_it(&self) -> bool {
         let r = &self.rover;
         let borne = if r.spec.tyres().count() < 4 { r.grounded_wheels() > 0 || r.scraping || r.at_rest() } else { r.grounded_wheels() >= 3 };
-        !r.tipped() && !r.swimming() && borne && r.vel.length() < 0.5
+        !r.tipped() && !r.swimming() && borne && r.vel.length() < 0.5 && !self.bed_passenger()
     }
 
     /// Nothing lies on the bed, or where it goes, but for this.

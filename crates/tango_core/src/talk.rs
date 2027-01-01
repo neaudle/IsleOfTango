@@ -396,7 +396,7 @@ impl Game {
         Some((out.who, format!("Is that seat free? I've always wanted to see {}.", spoken(view.name))))
     }
 
-    // One invitation, then let the driver follow by sight. Wait for a gap in conversation.
+    // One invitation per leg. Wait for a gap in conversation.
     fn hear_picker(&mut self) {
         use crate::berries::Leg;
         for (i, trip) in self.berries.trips.iter().copied().enumerate() {
@@ -405,7 +405,8 @@ impl Game {
                 continue;
             }
             let words = match trip.leg {
-                Leg::Out if p.carrying == Some(trip.basket) => "Coming, rover? Follow my basket. I'll show you the salmonberry patch.",
+                Leg::Out if p.carrying == Some(trip.basket) && p.news.rover() != Some(false) && p.at().distance(self.berries.thickets[trip.thicket].at) > crate::people::lift::NEAR =>
+                    "Going for salmonberries! Pull up beside me with an empty bed and I'll show you the patch.",
                 Leg::Picking if p.news.rover() != Some(false) && self.rack_free(None) && p.door.distance(p.at()) > 65.0 =>
                     "Park close to the basket and I'll load you up when it's full.",
                 Leg::Rack => "Hold still! Take these back to a village doorstep. Easy on the bends!",

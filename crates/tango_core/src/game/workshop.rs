@@ -26,7 +26,7 @@ impl Exchange {
 
 impl Game {
     fn hands_free(&self) -> bool {
-        self.arm.chompy.task == Task::Rest && self.arm.held.is_none()
+        !self.bed_passenger() && self.arm.chompy.task == Task::Rest && self.arm.held.is_none()
             && !self.trailer.as_ref().is_some_and(|t| t.hitched || t.could_hitch(&self.rover))
     }
 

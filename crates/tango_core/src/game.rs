@@ -240,6 +240,7 @@ impl Game {
     /// Let the trailer go, or take hold of it if it is close behind. True if
     /// there was either to do.
     pub fn hitch(&mut self) -> bool {
+        if self.bed_passenger() { return false; }
         let Some(trailer) = &mut self.trailer else { return false };
         if trailer.hitched {
             trailer.let_go();

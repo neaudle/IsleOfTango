@@ -65,6 +65,18 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
     if game.bogged > STUCK {
         return vec![hint(format!("HOLD {}", key(Act::Chompy)), "haul yourself along"), home()];
     }
+    if let Some((who, to)) = game.berry_ride() {
+        let p = &game.people[who];
+        let ride = p.lift().unwrap();
+        if !ride.seated() {
+            return vec![hint(key(Act::Handbrake), &format!("hold still for {}", p.name))];
+        }
+        let distance = to.distance(r.pos.xz());
+        if distance < ride.drop_off_distance() {
+            return vec![hint(key(Act::Handbrake), "stop here for salmonberries")];
+        }
+        return vec![hint(key(Act::Chart), &format!("orange X - salmonberries  {:.0} m", (distance / 5.0).round() * 5.0))];
+    }
     if play.chomp.approaching_berries && play.chomp.cluster.is_none() && chompy().is_empty() && game.picking_basket().is_some() {
         return vec![hint(key(Act::Ahead), "nose up to the salmonberries")];
     }
@@ -85,6 +97,14 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
         let mut actions = chompy();
         actions.insert(0, hint(key(Act::Hitch), "rover workshop"));
         return actions;
+    }
+    if game.picker_nearby().is_some() && game.rover.spec.has_bed() {
+        if let Some(who) = game.can_take_picker() {
+            return vec![hint(key(Act::Hitch), &format!("take {} to the salmonberries", game.people[who].name))];
+        }
+        if !game.parked() && !game.trailer.as_ref().is_some_and(|t| t.hitched) && chompy().is_empty() {
+            return vec![hint(key(Act::Handbrake), "stop beside the picker to offer a lift")];
+        }
     }
     if game.approaching_workshop() && r.vel.length() >= 0.5 && chomp::would(play).is_empty() {
         return vec![hint(key(Act::Handbrake), "stop by the pennant for the workshop")];

@@ -321,7 +321,7 @@ pub fn hands(
             if on.tapped(Act::Lamps) {
                 play.game.toggle_lights();
             }
-            if on.tapped(Act::Hitch) {
+            if on.tapped(Act::Hitch) && !play.game.take_picker() {
                 play.game.hitch();
             }
             let was = habit.tow;
@@ -968,6 +968,33 @@ mod tests {
             let (eye, target) = state.chase.view(&state.game, state.frame_dt);
             state.view = (eye, (target - eye).normalize());
         });
+    }
+
+    #[test]
+    fn offer_the_picker_a_lift_from_the_drivers_seat() {
+        let mut app = desk();
+        frames(&mut app, 570);
+        {
+            let mut state = app.world_mut().resource_mut::<Play>();
+            let g = &mut state.game;
+            let t = g.berries.trips[0];
+            let at = g.people[t.who].at();
+            let way = (g.berries.thickets[t.thicket].at - at).normalize();
+            g.place_rover(at + way * 5.0 + way.perp() * 1.6, tango_core::people::heading_to(way));
+        }
+        follow_rover(&mut app);
+        frames(&mut app, 60);
+        let hints = crate::hints::wanted(play(&app), false);
+        assert!(hints.iter().any(|h| h.key == "H" && h.does.contains("salmonberries")), "{hints:?}");
+        hold(&mut app, "H", 0.1);
+        assert!(play(&app).game.berry_ride().is_some());
+        frames(&mut app, 480);
+        let hints = crate::hints::wanted(play(&app), false);
+        assert!(hints.iter().any(|h| h.does.contains("orange X")), "{hints:?}");
+        let start = play(&app).game.rover.pos;
+        hold(&mut app, "W", 4.0);
+        let g = &play(&app).game;
+        assert!(g.rover.pos.distance(start) > 6.0 && g.berry_ride().is_some());
     }
 
     #[test]

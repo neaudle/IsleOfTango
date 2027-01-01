@@ -99,14 +99,16 @@ fn edge(local: Vec3) -> Option<Vec2> {
 /// A cross at every stop. The way there is the driver's to find.
 pub fn stops(play: &Play) -> Drawn {
     let stops = &play.game.atlas.stops;
-    if stops.is_empty() {
+    let patch = play.game.berry_ride().map(|(_, to)| to);
+    if stops.is_empty() && patch.is_none() {
         return None;
     }
     let mut ink = Ink::default();
-    let mut what = format!("{stops:?}");
+    let mut what = format!("{stops:?} {patch:?}");
     let world = &play.game.world;
     let eye = (!play.chart.open).then(|| play.chart.corner(world, play.game.shown_rover().0.xz()).eye());
-    for (index, stop) in stops.iter().enumerate() {
+    for (index, stop) in stops.iter().chain(patch.iter()).enumerate() {
+        let pencil = if index == stops.len() { 0xd45120 } else { PENCIL };
         let point = on_the_map(world, *stop);
         if let Some(eye) = eye
             && let Some(tip) = edge(eye.rotation.inverse() * (point - eye.translation))
@@ -114,7 +116,7 @@ pub fn stops(play: &Play) -> Drawn {
             use std::fmt::Write;
             write!(what, " {index}:{tip}").unwrap();
             let out = tip.normalize();
-            for (wide, rgb) in [(7.5, PAPER), (3.6, PENCIL)] {
+            for (wide, rgb) in [(7.5, PAPER), (3.6, pencil)] {
                 for side in [-6.5, 6.5] {
                     let wing = tip - out * 8.0 + out.perp() * side;
                     ink.stroke(On::Glass(Vec2::ZERO), wing, tip, wide, colour(rgb), ALWAYS);
@@ -123,7 +125,7 @@ pub fn stops(play: &Play) -> Drawn {
             continue;
         }
         let on = On::Over(point);
-        for (wide, rgb) in [(7.5, PAPER), (3.6, PENCIL)] {
+        for (wide, rgb) in [(7.5, PAPER), (3.6, pencil)] {
             for (a, b) in [((-7.0, -6.0), (7.5, 7.0)), ((-6.5, 7.0), (7.0, -7.0))] {
                 ink.stroke(on, a.into(), b.into(), wide, colour(rgb), ALWAYS);
             }

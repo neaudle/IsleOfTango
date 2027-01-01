@@ -207,10 +207,47 @@ fn a_passing_driver_can_follow_the_invitation_and_take_the_load() {
     let slope = game.berries.thickets[trip.thicket].at;
     let way = (slope - start).normalize();
     game.place_rover(start - way * 8.0, tango_core::people::heading_to(way));
-    until(&mut game, 8.0, "invitation", |g| g.talk.now.as_ref().is_some_and(|s| s.who == trip.who && s.text.contains("Follow")));
+    until(&mut game, 8.0, "invitation", |g| g.talk.now.as_ref().is_some_and(|s| s.who == trip.who && s.text.contains("salmonberries")));
     game.place_rover(slope - way * 8.0, tango_core::people::heading_to(way));
     until(&mut game, 260.0, "loading", |g| on_leg(g, Leg::Rack));
     until(&mut game, 35.0, "on the rack", |g| !g.items[trip.basket].carried && g.on_rover(trip.basket));
     wait(&mut game, 2.0);
     assert!(game.on_rover(trip.basket) && inside(&game.items[trip.basket]) > 2.0);
+}
+
+#[test]
+fn a_lift_to_the_patch() {
+    use tango_core::people::{Doing, heading_to};
+    let mut game = new_game();
+    until(&mut game, 10.0, "a neighbour sets off", |g| on_leg(g, Leg::Out));
+    let trip = game.berries.trips[0];
+    let (who, k) = (trip.who, trip.thicket);
+    wait(&mut game, 9.0);
+    let at = game.people[who].at();
+    let patch = game.berries.thickets[k].at;
+    let way = (patch - at).normalize();
+    game.place_rover(at + way * 5.0 + way.perp() * 1.6, heading_to(way));
+    wait(&mut game, 1.0);
+    assert!(game.take_picker());
+    until(&mut game, 15.0, "seated", |g| g.people[who].doing == Doing::Riding);
+    wait(&mut game, 1.0);
+    let (_, to) = game.berry_ride().unwrap();
+    game = resume(&snapshot(&game).unwrap()).unwrap();
+    assert_eq!(game.berry_ride(), Some((who, to)));
+    // Cut across the grass and join the uphill road at its first bend.
+    let road = game.world.route(at, patch).into_iter().skip_while(|p| p.x < 2712.0).collect();
+    let mut driver = tango_core::game::Driver::along(road, 5.2);
+    for n in 0..60 * 75 {
+        let d = game.rover.pos.xz().distance(to);
+        if d < tango_core::berries::PARK_BY_PATCH { break; }
+        assert!(game.berry_ride().is_some(), "lost the passenger at frame {n} at {:?}", game.rover.pos);
+        game.tick(&driver.controls(&game.rover), 1.0 / 60.0);
+    }
+    assert!(game.rover.pos.xz().distance(to) < tango_core::berries::PARK_BY_PATCH);
+    for _ in 0..120 {
+        game.tick(&Controls { handbrake: true, ..Default::default() }, 1.0 / 60.0);
+    }
+    until(&mut game, 30.0, "picking", |g| on_leg(g, Leg::Picking));
+    assert!(game.berry_ride().is_none());
+    until(&mut game, 95.0, "loaded up", |g| g.on_rover(trip.basket));
 }

@@ -20,7 +20,7 @@ use crate::chompy::Task;
 use crate::errand::{Errand, Errands, idle};
 use crate::game::save::since::Moves;
 use crate::game::{DAY, Game, TIME_RATE};
-use crate::people::{Act, Doing, Put, Resident, Spot, heading_to};
+use crate::people::{Act, Doing, Put, Resident, Spot, heading_to, lift};
 use crate::rover::{GRAVITY, STEP};
 use crate::supper::Kitchen;
 use crate::world::{Look, World};
@@ -59,7 +59,9 @@ const REMEMBERS: f64 = 40.0 * 3600.0;
 /// A basket this near a door has been brought to it, m.
 const HERE: f32 = 8.0;
 /// A rover this near the basket could carry it, m, if home is further than that.
-const BY: f32 = 12.0;
+const BY: f32 = 14.0;
+/// Leave room for the basket to roll downhill while they fill it.
+pub const PARK_BY_PATCH: f32 = BY - 4.0;
 const FAR: f32 = 60.0;
 /// Seconds between one household thinking of it and the next.
 const ASK: f32 = 5.0;
@@ -536,9 +538,47 @@ impl Game {
         }
     }
 
+    /// A basket carrier close enough to offer the empty bed to.
+    pub fn picker_nearby(&self) -> Option<usize> {
+        self.berries.trips.iter().find_map(|t| {
+            let p = &self.people[t.who];
+            (t.leg == Leg::Out && p.carrying == Some(t.basket) && p.lift().is_none()
+                && p.news.rover() != Some(false) && p.pos.distance(self.rover.pos) < lift::HAILS
+                && p.at().distance(self.berries.thickets[t.thicket].at) > lift::NEAR)
+                .then_some(t.who)
+        })
+    }
+
+    pub fn bed_passenger(&self) -> bool {
+        self.people.iter().any(lift::on_rack)
+    }
+
+    pub fn can_take_picker(&self) -> Option<usize> {
+        self.picker_nearby().filter(|&who| self.parked() && self.rover.spec.has_bed()
+            && self.trailer.as_ref().is_none_or(|t| !t.hitched && !t.could_hitch(&self.rover))
+            && self.rack_free(None) && lift::can_board(&self.people[who], &self.world, &self.rover))
+    }
+
+    pub fn take_picker(&mut self) -> bool {
+        let Some(who) = self.can_take_picker() else { return false };
+        let Some(e) = self.berries.errands.all.iter().find(|e| e.who == who) else { return false };
+        lift::board_rack(&mut self.people[who], &self.world, &self.rover, e.to.stand);
+        true
+    }
+
+    /// Only while travelling together. Leave the driver's own map marks alone.
+    pub fn berry_ride(&self) -> Option<(usize, Vec2)> {
+        self.berries.trips.iter().find_map(|t| {
+            let p = &self.people[t.who];
+            let ride = p.lift()?;
+            (t.leg == Leg::Out && p.carrying == Some(t.basket)).then_some((t.who, ride.to))
+        })
+    }
+
     /// Nothing is on the rack but this, and Chompy is not busy over it.
     pub(crate) fn rack_free(&self, but: Option<usize>) -> bool {
-        self.arm.held.is_none() && self.arm.chompy.task == Task::Rest && (0..self.items.len()).all(|i| Some(i) == but || self.items[i].carried || !self.on_rover(i))
+        self.arm.held.is_none() && self.arm.chompy.task == Task::Rest && !self.bed_passenger()
+            && (0..self.items.len()).all(|i| Some(i) == but || self.items[i].carried || !self.on_rover(i))
     }
 
     /// On to the middle of the rack, from whichever side they come to first.
@@ -616,7 +656,7 @@ impl Game {
                 return true;
             }
         }
-        let wheels = kitchen.door.distance(basket.xz()) > FAR && self.parked() && self.rover.pos.distance(basket) < BY && self.rack_free(None) && self.people[t.who].news.rover() != Some(false);
+        let wheels = kitchen.door.distance(basket.xz()) > FAR && self.parked() && self.rover.pos.xz().distance(basket.xz()) < BY && self.rack_free(None) && self.people[t.who].news.rover() != Some(false);
         if let Some(put) = self.over_the_rack(t.who, t.basket).filter(|_| wheels) {
             self.done_picking(t);
             (t.leg, t.t) = (Leg::Rack, 0.0);

@@ -98,6 +98,7 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
         let away = (far - game.arm.spec.max_len).max(0.0);
         (off < CONE).then_some(off + aboard + away)
     };
+    if game.bed_passenger() { return None; }
     let loose = (0..game.items.len()).filter_map(|i| score(i).map(|s| (i, s)));
     let bolted = game.could_strip().map(|(i, at)| (i, (at - eye).angle_between(forward))).filter(|(i, off)| *off < if own(game, *i) { PIECE } else { AIM });
     let i = loose.chain(bolted).min_by(|a, b| a.1.total_cmp(&b.1))?.0;
