@@ -198,3 +198,14 @@ fn pocket_mirror_has_a_clear_view_of_the_water_from_the_bench() {
         assert!(tango_core::cinema::sees(&world, eye, water), "seed {}", world.seed);
     }
 }
+
+#[test]
+fn windy_head_is_visible_across_the_bight_from_the_plume() {
+    use tango_core::world::Look;
+    let world = world();
+    let pass = &world.places[world.place_named("The Plume").unwrap()];
+    let seat = world.obstacles.iter().find(|o| o.look == Look::Bench && o.centre.xz().distance(pass.pos) < pass.radius).unwrap();
+    let head = world.places[world.place_named(island::lee::WINDY_HEAD).unwrap()].pos;
+    let target = Vec3::new(head.x, world.height(head.x, head.y) + 1., head.y);
+    assert!(tango_core::cinema::sees(&world, seat.centre + Vec3::Y, target));
+}

@@ -366,6 +366,11 @@ fn the_lamps_say_what_it_is_doing() {
 }
 
 #[test]
+fn bush_tyres_can_climb_from_eider_bight_to_the_plume() {
+    climb_on_bush_tyres(Vec2::new(1160.0, 2048.0), -std::f32::consts::FRAC_PI_2, "The Plume");
+}
+
+#[test]
 fn bush_tyres_can_climb_from_wrack_sands_to_the_choir() {
     climb_on_bush_tyres(Vec2::new(2924.0, 2544.0), std::f32::consts::FRAC_PI_2, "The Choir");
 }
