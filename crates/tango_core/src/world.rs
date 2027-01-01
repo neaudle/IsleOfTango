@@ -100,7 +100,7 @@ impl Surface {
             Surface::Gravel => 0.04,
             Surface::Dirt => 0.05,
             Surface::Grass => 0.08,
-            Surface::Mud => 0.14,
+            Surface::Mud => 0.15,
             Surface::Sand => 0.16,
             Surface::Rock => 0.03,
             Surface::Snow => 0.12,
@@ -144,7 +144,7 @@ impl Surface {
     }
     /// How much lower the ground lies once it is trodden flat, and how much
     /// deeper again where wheels have dug it out, metres. Flattening only
-    /// takes out the soft top: a wheel had sunk through that anyway.
+    /// takes out the soft top, digging also lowers the firm bed.
     pub fn gives(self) -> (f32, f32) {
         match self {
             Surface::Mud => (0.055, 0.018),
@@ -1300,14 +1300,28 @@ impl World {
     /// What a wheel feels for on its way down: where the ground is firm, what
     /// it is and how worn. The same as `ground` says, for less work.
     pub fn footing(&self, x: f32, z: f32) -> (f32, Surface, f32) {
+        self.support(x, z, 0.0)
+    }
+
+    /// Fraction of the loose layer left under a tyre at this pressure.
+    /// Submerged ground carries only on the bed.
+    pub(crate) fn support(&self, x: f32, z: f32, fraction: f32) -> (f32, Surface, f32) {
         if self.bench.is_none() && self.doorstep(x, z).is_none() {
             let (core, detail) = self.relief(x, z);
             let surface = self.classify(x, z, &core, true);
-            let (_, dug, worn) = self.pressed(x, z, || surface);
-            return (core.h + detail - dug - surface.sink(), surface, worn);
+            let (flat, dug, worn) = self.pressed(x, z, || surface);
+            let hard = core.h + detail - dug - surface.sink();
+            if fraction > 0.0 && surface.packs() {
+                let height = core.h + detail - dug - flat;
+                if height >= self.level_by(x, z, core.river.as_ref()) {
+                    return (hard + fraction * (height - hard), surface, worn);
+                }
+            }
+            return (hard, surface, worn);
         }
         let g = self.ground(x, z);
-        (g.hard, g.surface, g.worn)
+        let lift = if g.surface.packs() && g.water.is_none() { fraction * (g.height - g.hard) } else { 0.0 };
+        (g.hard + lift, g.surface, g.worn)
     }
 
     /// Upward normal at a point of what a wheel or a foot stands on. The

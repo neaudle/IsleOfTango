@@ -28,13 +28,17 @@ pub struct Tracks {
     rolling: [[Option<Vec2>; 4]; 2],
     /// How much digging each wheel has done that does not show yet.
     digging: [[f32; 4]; 2],
+    /// Extra hubs on a linked frame. Omit on four wheels so existing
+    /// islands can still resume in motion.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    extra: Vec<(Option<Vec2>, f32)>,
     /// Last print, and whether it was the right foot.
     feet: Vec<(Vec2, bool)>,
 }
 
 impl Tracks {
     pub(super) fn new() -> Tracks {
-        Tracks { rolling: Default::default(), digging: Default::default(), feet: Vec::new() }
+        Tracks { rolling: Default::default(), digging: Default::default(), extra: Vec::new(), feet: Vec::new() }
     }
 }
 
@@ -71,8 +75,8 @@ fn heading(d: Vec2) -> f32 {
     d.x.atan2(-d.y)
 }
 
-fn wheels(marks: &Marks, rover: &Rover, last: &mut [Option<Vec2>], digging: &mut [f32], wet: f32, pass: Pass, dt: f32) {
-    for (i, (last, digging)) in last.iter_mut().zip(digging).enumerate() {
+fn wheels<'a>(marks: &Marks, rover: &Rover, hubs: impl Iterator<Item = (&'a mut Option<Vec2>, &'a mut f32)>, wet: f32, pass: Pass, dt: f32) {
+    for (i, (last, digging)) in hubs.enumerate() {
         let (Some(w), Some(tyre)) = (rover.wheels.get(i), rover.spec.wheels.get(i).and_then(|w| w.tyre)) else {
             *last = None;
             continue;
@@ -163,7 +167,14 @@ impl Game {
         let wet = self.sky.wet;
         let tracks = &mut self.tracks;
         for (k, it) in std::iter::once(&self.rover).chain(self.trailer.as_ref().map(|t| &t.body)).enumerate() {
-            wheels(marks, it, &mut tracks.rolling[k], &mut tracks.digging[k], wet, pass(Maker::Rover), STEP);
+            let hubs = tracks.rolling[k].iter_mut().zip(&mut tracks.digging[k]);
+            let extra = if k == 0 {
+                tracks.extra.resize(it.wheels.len().saturating_sub(hubs.len()), (None, 0.0));
+                tracks.extra.as_mut_slice()
+            } else {
+                &mut []
+            };
+            wheels(marks, it, hubs.chain(extra.iter_mut().map(|(last, digging)| (last, digging))), wet, pass(Maker::Rover), STEP);
         }
         tracks.feet.resize_with(self.people.len(), Default::default);
         for (i, (p, last)) in self.people.iter().zip(&mut tracks.feet).enumerate().filter(|(_, (p, _))| p.outdoors()) {

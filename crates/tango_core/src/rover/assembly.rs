@@ -68,7 +68,7 @@ impl Drive {
 impl Tyre {
     fn on(wheel: ItemKind) -> Self {
         match wheel {
-            ItemKind::RoadWheel => Self { radius: 0.14, half: 0.065, grip: 1.0, loose: 1.0 },
+            ItemKind::RoadWheel => Self::ROAD,
             ItemKind::BushWheel => Self { radius: 0.165, half: 0.079, grip: 0.9, loose: 1.45 },
             _ => unreachable!("not a wheel"),
         }

@@ -14,9 +14,12 @@
 //! more than they hold, and in the air it does nothing.
 
 use super::body::{Bump, Forces};
-use super::{Controls, GRAVITY, Rover, Skid};
+use super::{Controls, GRAVITY, Rover, Skid, Tyre};
 use crate::world::{Look, Obstacle, Surface, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
+
+/// Pressure relative to stock at which the tyre cuts through to the bed.
+const BOTTOMS: f32 = 1.4;
 
 /// How quickly pedal and rack follow the driver's hands: full travels a
 /// second, and rad/s.
@@ -173,13 +176,19 @@ impl Rover {
     fn footing(&self, i: usize, world: &World, near: &[&Obstacle], wet: f32) -> Option<Footing> {
         let spec = &self.spec;
         let up = self.up();
-        let radius = spec.wheels[i].tyre?.radius;
+        let tyre = spec.wheels[i].tyre?;
+        let radius = tyre.radius;
         let reach = self.hangs(i) + radius;
         let top = self.pos + self.rot * spec.wheels[i].attach;
-        // Find where the strut's line meets firm ground.
+        // Solve tyre sink and strut compression together. The harder the
+        // spring pushes, the further the tyre cuts into the loose layer.
+        // Using last tick's load here makes a light wheel bounce between
+        // the surface and the bed.
         let gap = |t: f32| {
             let p = top - up * t;
-            p.y - world.footing(p.x, p.z).0
+            let load = spec.spring * (reach - t);
+            let left = (1.0 - tyre.pressure(load) / BOTTOMS).max(0.0);
+            p.y - world.support(p.x, p.z, left).0
         };
         let (g0, g1) = (gap(0.0), gap(reach));
         let ground = if g0 <= 0.0 {
@@ -414,12 +423,16 @@ impl Rover {
                 });
             }
 
-            // Only the loose layer has to be packed down. In a rut, the
-            // difference between a fat tyre and a narrow one dwindles.
-            // Allow for the patch spreading under load, and limit the extra
-            // drag to leave some pull for getting out of mud.
-            let loose = (foot.loose / 0.05).clamp(0.0, 1.0);
-            let packing = 1.0 + loose * (tyre.pressure(load).sqrt().clamp(0.6, 1.3) - 1.0);
+            // A tyre ploughs a deeper furrow as it settles. Compare the
+            // buried part of its radius to a stock tyre at normal load.
+            // Where the layer is already packed there is little to move.
+            let packing = if foot.loose > 0.0 {
+                let buried = (foot.top - foot.at.y).clamp(0.0, foot.loose);
+                let relative = buried / foot.loose * BOTTOMS * Tyre::ROAD.radius / tyre.radius;
+                1.0 + (foot.loose / 0.04).min(1.0) * (relative - 1.0).clamp(-0.55, 0.4)
+            } else {
+                1.0
+            };
             let roll = load * foot.surface.rolling() * (1.0 + heavy * wet) * foot.trod.1 * 0.8;
             f.x -= roll * packing * (v_along / 0.25).clamp(-1.0, 1.0);
             sum.push(r, n * load + along * f.x + across * f.y);

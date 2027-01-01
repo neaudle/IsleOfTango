@@ -66,6 +66,8 @@ pub struct Tyre {
 }
 
 impl Tyre {
+    const ROAD: Self = Self { radius: 0.14, half: 0.065, grip: 1.0, loose: 1.0 };
+
     /// How well it holds on this when it is dry, as a share of its load.
     pub fn holds(&self, on: Surface) -> f32 {
         on.grip() * if matches!(on, Surface::Asphalt | Surface::Deck) { self.grip } else { self.loose }
@@ -75,7 +77,7 @@ impl Tyre {
     /// For similar tyre deflection as a fraction of radius, the length of
     /// the contact patch scales with radius. Impacts can only pack so far.
     pub(crate) fn pressure(&self, load: f32) -> f32 {
-        const STOCK: f32 = RoverSpec::STOCK_LOAD / (0.065 * 0.14);
+        const STOCK: f32 = RoverSpec::STOCK_LOAD / (Tyre::ROAD.half * Tyre::ROAD.radius);
         (load / (self.half * self.radius * STOCK)).clamp(0.0, 2.5)
     }
 }

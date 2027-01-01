@@ -129,6 +129,9 @@ or down for a low throw. Watch the arm and let go as it swings out. Driving as y
 To put it on the rack, tilt the view right down onto the rover and click. Boards and boxes stack, and a
 pile stays put until you drive like you want it off.
 
+On sand, snow and mud, watch how deep the back wheels sit when you load up. Bush wheels
+ride higher and have less to push through. Try following your own tracks back through the snow.
+
 When the wheels only dig, Chompy looks down and bobs. Hold his button and he sinks his teeth into whatever he can
 reach, the ground or a rock or a post, and hauls the rover the way you are looking, bite after bite. Keep the wheels turning
 to help him. In reverse he shoves it off backwards. Turf holds best. Mud, snow and sand tear, and paving

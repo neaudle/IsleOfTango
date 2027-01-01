@@ -189,3 +189,41 @@ fn an_ordinary_day_on_the_island_writes_itself_on_the_ground() {
     let walked = game.people.iter().filter(|p| marked(p.at(), |m| matches!(m, Maker::Person(_)))).count();
     assert!(walked > 3, "footprints under {walked} of them");
 }
+
+#[test]
+fn backing_up_packs_snow_under_the_last_axle_before_the_middle_one_gets_there() {
+    let mut game = bench(Surface::Snow, 0.0);
+    game.outfit(&[ItemKind::LadderFrame]);
+    drive(&mut game, 0.0, 1.0);
+    drive(&mut game, -0.4, 2.0);
+    assert!(game.rover.pos.z > HERE.y + 0.5);
+    for i in [4, 5] {
+        let p = game.rover.foot(i).lerp(game.rover.foot(i - 2), 0.5);
+        assert!(game.world.marks.at(p.x, p.z) > 0.05, "no track behind wheel {i}");
+    }
+}
+
+#[test]
+fn a_load_settles_into_snow_and_wide_tyres_carry_it_higher() {
+    let depth = |surface, bush| {
+        let mut game = shod(surface, bush);
+        let rear = |g: &Game| {
+            let p = g.rover.foot(2);
+            g.world.ground(p.x, p.z).height - p.y
+        };
+        let empty = rear(&game);
+        let bag = ItemKind::Sandbag;
+        for layer in [1.02, 3.04] {
+            let at = rack_centre(&game.rover) + game.rover.up() * (layer * bag.facts().half.y);
+            game.items.push(Item::at(bag, at, game.rover.rot));
+        }
+        drive(&mut game, 0.0, 2.0);
+        assert!(game.on_rover(game.items.len() - 1));
+        (empty, rear(&game))
+    };
+    let (empty, laden) = depth(Surface::Snow, false);
+    let (wide, _) = depth(Surface::Snow, true);
+    assert!(wide + 0.006 < empty && empty + 0.005 < laden, "{wide} {empty} {laden}");
+    let (empty, laden) = depth(Surface::Asphalt, false);
+    assert!(empty.abs() < 0.001 && laden.abs() < 0.001);
+}
