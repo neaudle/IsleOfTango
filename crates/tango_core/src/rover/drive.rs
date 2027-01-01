@@ -169,7 +169,23 @@ impl Rover {
         } else {
             0.0
         };
-        self.spec.lock.min(round.max(slide) + blend(bites(left.surface), bites(right.surface)))
+        let bite = blend(bites(left.surface), bites(right.surface));
+        let lock = self.spec.lock.min(round.max(slide) + bite);
+        // With two trailing axles the rear tyres scrub against each other.
+        // The front pair must pull the nose round against that resistance.
+        // Asking for the geometric steering angle plus a whole tyre's slip angle
+        // ploughs straight past peak grip as the body starts to drift.
+        if velocity.z >= -3.0 || self.spec.wheels.iter().filter(|w| !w.steers && w.tyre.is_some()).count() <= 2 {
+            return lock;
+        }
+        // Measure the direction of travel at the rack, including yaw.
+        // Leave some grip for drive and damping. Keep opposite lock
+        // available when catching a slide.
+        let front = self.spec.wheels[0].attach.z;
+        let across = velocity.x + self.ang.dot(self.up()) * front;
+        let path = (across * direction.signum()).atan2(-velocity.z);
+        let peak = (path + 0.76 * bite).max(0.5 * round).max(slide);
+        lock + ((-velocity.z - 3.0) / 2.0).min(1.0) * (peak.min(lock) - lock)
     }
 
     /// What is under a wheel, if its strut reaches that far.
@@ -327,7 +343,15 @@ impl Rover {
         let pairs = |steers: bool| (spec.wheels.iter().filter(|w| w.steers == steers && w.tyre.is_some()).count() as f32 * 0.5).max(0.5);
         let (leading, trailing) = (pairs(true), pairs(false));
         let pushed = |i: usize| feet[i].map_or(0.0, |f| f.comp);
-        let shift = self.shift(input);
+        // A second trailing axle can help turn the long chassis against
+        // tyre scrub. Back off as the tail steps out so the rear tyres
+        // have the grip to catch it. Leave handbrake turns to the driver.
+        let mut shift = self.shift(input);
+        if trailing > 1.0 && !input.handbrake && speed > 2.0 {
+            let drift = self.vel.dot(self.rot * Vec3::X).abs() / speed;
+            let reserve = ((0.14 - drift) / 0.07).clamp(0.0, 1.0);
+            shift *= 1.0 + 1.5 * (trailing - 1.0) * (1.0 - assist) * reserve;
+        }
         let sprung = self.sprung(input);
         // Past what it could do by itself, the motor only runs along.
         let asked = if (sprung > 0.0 || self.alight() > 0.0 && !stopping) && speed > 0.0 { asked.max(0.0) } else { asked };

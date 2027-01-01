@@ -274,3 +274,45 @@ fn a_fixed_axle_behind_the_swivels_turns_them_into_followers() {
     assert!(w[0].steer < w[2].steer && w[2].steer < 0.0 && w[4].steer == 0.0);
     assert!(game.rover.speed() > 0.4);
 }
+
+#[test]
+fn lifting_off_catches_a_snow_slide_on_six_wheels() {
+    use ItemKind::*;
+    let mut game = bench(Surface::Snow, 0.0, &[LadderFrame, RallyMotor]);
+    run(&mut game, GO, 5.0);
+    run(&mut game, Controls { steer: 1.0, ..GO }, 2.0);
+    let sideways = |game: &Game| (game.rover.rot.inverse() * game.rover.vel).x.abs();
+    assert!(sideways(&game) > 1.0);
+    wait(&mut game, 2.0);
+    let r = &game.rover;
+    assert!(r.speed() > 2.0 && sideways(&game) < 0.5 && r.ang.y.abs() < 0.1,
+        "speed {} sideways {} yaw {}", r.speed(), sideways(&game), r.ang.y);
+}
+
+/// Hold the accelerator through an S bend. Judge the line the wheels
+/// actually take, since a wagging tail can give impressive yaw readings.
+#[test]
+fn a_long_rover_can_tighten_a_fast_bend_and_change_direction() {
+    use ItemKind::*;
+    for parts in [&[LadderFrame][..], &[LadderFrame, SwivelWheel, SwivelWheel], &[LadderFrame, RallyMotor]] {
+        let bend = |steer: f32| {
+            let mut game = bench(Surface::Asphalt, 0.0, parts);
+            run(&mut game, GO, 5.0);
+            let entry = game.rover.speed();
+            assert!(entry > 10.0);
+            run(&mut game, Controls { steer, ..GO }, 1.0);
+            let v = game.rover.vel;
+            let turn = v.x.atan2(-v.z);
+            assert!(game.rover.speed() > 0.9 * entry);
+            run(&mut game, Controls { steer: -steer, ..GO }, 1.0);
+            run(&mut game, GO, 0.7);
+            let r = &game.rover;
+            println!("{parts:?} {steer} entry {entry} turn {turn} exit {} yaw {}", r.heading(), r.ang.y);
+            assert!(r.heading().abs() < 0.2 && r.ang.y.abs() < 0.05 && r.up().y > 0.95);
+            turn * entry
+        };
+        let half = bend(0.5);
+        let full = bend(1.0);
+        assert!(half > 3.0 && full > 7.0 && full > 1.45 * half, "{parts:?} half {half} full {full}");
+    }
+}
