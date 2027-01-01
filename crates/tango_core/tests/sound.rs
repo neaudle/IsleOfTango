@@ -63,3 +63,26 @@ fn bush_tyres_can_cut_across_the_elbow() {
     let tyres = ["bush-wheel-a", "bush-wheel-b", "bush-wheel-c", "bush-wheel-d"];
     assert!(drive(&tyres, way.into(), 7.0, around / 7.0).is_some());
 }
+
+#[test]
+fn bellows_links_the_glens_in_both_directions() {
+    let west = Vec2::new(2570.0, 4390.0);
+    let east = Vec2::new(2944.0, 4254.0);
+    for (from, to) in [(west, east), (east, west)] {
+        let way = shared_island().route(from, to);
+        let distance: f32 = way.windows(2).map(|w| w[0].distance(w[1])).sum();
+        assert!((400.0..550.0).contains(&distance), "{distance} m");
+        let took = drive(&[], way, 6.0, 130.0);
+        println!("{from} to {to}: {distance} m in {took:?}");
+        assert!(took.is_some());
+    }
+}
+
+#[test]
+fn bellows_scramble_rejoins_rise_road() {
+    let way = [4352.0, 4408.0, 4432.0, 4480.0, 4520.0, 4584.0, 4668.0].map(|z| Vec2::new(2752.0, z));
+    let tyres = ["bush-wheel-a", "bush-wheel-b", "bush-wheel-c", "bush-wheel-d"];
+    let took = drive(&tyres, way.into(), 6.0, 110.0);
+    println!("scramble {took:?}");
+    assert!(took.is_some());
+}

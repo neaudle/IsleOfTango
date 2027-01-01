@@ -28,6 +28,7 @@
 //! Above the Slap a track doubles back to a notch overlooking the sound (`comb`).
 //! East of Rise Road the track round the Elbow links Bill Saddle to the Brink (`elbow`).
 
+mod bellows;
 mod brambles;
 mod bridle;
 mod comb;
@@ -211,6 +212,7 @@ pub fn layout() -> Layout {
     bridle::connect(&mut layout);
     elbow::connect(&mut layout);
     clasp::connect(&mut layout);
+    bellows::connect(&mut layout);
     west::wick(&mut layout);
     layout
 }
@@ -608,7 +610,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
     .chain(stitch::SEATS)
-    .chain([west::SEAT, comb::SEAT, elbow::SEAT, clasp::SEAT])
+    .chain([west::SEAT, comb::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT])
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -754,6 +756,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (3136.0, 3956.0, &[elbow::ELBOW, sound::LANDING, sound::BRINK]),
         (3426.0, 4516.0, &[elbow::ELBOW, sound::BRINK, sound::LANDING]),
         (2606.0, 4566.0, &[comb::COMB, sound::BRINK, sound::LANDING]),
+        (2574.0, 4397.0, &[bellows::PASS, comb::COMB, sound::LANDING]),
+        (2938.0, 4257.0, &[bellows::PASS, sound::CROOK, sound::LANDING]),
         (2556.0, 3812.0, &[sound::BRINK, sound::SLAP, sound::LANDING]),
         (2236.0, 3890.0, &[sound::SLAP, sound::OCEAN_SIDE, sound::GANNET_END, sound::LANDING]),
         (1648.0, 4220.0, &[gannet::ROOST, sound::LANDING]),
