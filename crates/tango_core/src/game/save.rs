@@ -6,7 +6,7 @@
 //! mutable terrain and simulation state travel with the player.
 //!
 //! An island opens whatever has changed in the game since. The same game goes on from the very
-//! step it was at (`unchanged`). Any other takes over what lasts (`since`).
+//! step it was at (`continue_game`). Any other takes over what lasts (`since`).
 use super::*;
 use crate::people::kickabout::Kickabouts;
 use crate::marks::{Imprint, Marks};
@@ -155,6 +155,14 @@ impl std::fmt::Write for Remaining<'_> {
     }
 }
 
+/// New stock keeps the live session but warrants a pre-update backup.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Resume {
+    Same,
+    AddedStock,
+    Migrated,
+}
+
 impl CheckedIsland<'_> {
     /// Read the time without generating terrain when the view is lost.
     pub fn clock(&self) -> Option<f64> {
@@ -168,7 +176,7 @@ impl CheckedIsland<'_> {
         time.clock.is_finite().then_some(time.clock)
     }
 
-    pub fn reopen(&self) -> Result<(Game, bool), String> {
+    pub fn reopen(&self) -> Result<(Game, Resume), String> {
         restore(std::str::from_utf8(self.0).map_err(|_| "damaged island save")?, World::new)
     }
 }
@@ -186,15 +194,15 @@ pub fn reopen(data: &str) -> Result<(Game, bool), String> {
 /// `World::apart`. Even a migration needs the terrain at most once.
 pub fn reopen_with(data: &str, build: fn(u32) -> World) -> Result<(Game, bool), String> {
     let body = CheckedIsland::check(data.as_bytes()).map_err(Failure::message)?;
-    restore(&data[data.len() - body.0.len()..], build)
+    restore(&data[data.len() - body.0.len()..], build).map(|(game, how)| (game, how != Resume::Migrated))
 }
 
-fn restore(body: &str, build: fn(u32) -> World) -> Result<(Game, bool), String> {
+fn restore(body: &str, build: fn(u32) -> World) -> Result<(Game, Resume), String> {
     let terrain = if let Ok((addresses, saved)) = ron::from_str::<(Addresses, In)>(body) {
         let legacy = saved.0.world.legacy_cells;
         let mut game = saved.restore(build);
-        if unchanged(body, addresses, &mut game, legacy).is_some() {
-            return Ok((game, true));
+        if let Some(how) = continue_game(body, addresses, &mut game, legacy) {
+            return Ok((game, how));
         }
         // Game::in_world gives the migration fresh water, tracks and live state.
         Some(game.world)
@@ -202,11 +210,36 @@ fn restore(body: &str, build: fn(u32) -> World) -> Result<(Game, bool), String> 
         None
     };
     let game = since::carry_over(body, |seed| terrain.unwrap_or_else(|| Arc::new(build(seed))))?;
-    Ok((game, false))
+    Ok((game, Resume::Migrated))
+}
+
+/// All live references (including camera subjects and contacts) use the
+/// saved order. Bind each authored tag once and keep additions in build
+/// order. Empty tags belong to parts made during play, never to stock.
+fn bind_stock(items: &mut [Item], mut stock: Vec<Item>) -> Option<Vec<Item>> {
+    let mut by_tag = std::collections::HashMap::with_capacity(stock.len());
+    for (i, it) in stock.iter().enumerate() {
+        if it.tag.is_empty() || by_tag.insert(it.tag.clone(), i).is_some() {
+            return None;
+        }
+    }
+    for item in items {
+        if item.tag.is_empty() {
+            continue;
+        }
+        let original = &stock[by_tag.remove(item.tag.as_ref())?];
+        if original.kind != item.kind {
+            return None;
+        }
+        item.tag = original.tag.clone();
+    }
+    stock.retain(|it| by_tag.contains_key(&it.tag));
+    // A new factory fit needs slot reconciliation in since::carry_over.
+    stock.iter().all(|it| it.fitted.is_none()).then_some(stock)
 }
 
 /// Down to the last bit, provided nothing it refers to is any different.
-fn unchanged(body: &str, addresses: Addresses, game: &mut Game, legacy: bool) -> Option<()> {
+fn continue_game(body: &str, addresses: Addresses, game: &mut Game, legacy: bool) -> Option<Resume> {
     let world = &game.world;
     game.sitting.bind(world)?;
     game.swing.hung = island::swing::Hung::of(world);
@@ -214,11 +247,10 @@ fn unchanged(body: &str, addresses: Addresses, game: &mut Game, legacy: bool) ->
 
     // Names and tags belong to the island, and numbers go by its lists.
     let people = island::people(world);
-    let stock = island::stock(world);
+    let additions = bind_stock(&mut game.items, island::stock(world))?;
     let matches = Kickabouts::new(world).all;
     let same = addresses.unchanged(world)
         && people.iter().map(|p| (p.name, p.house)).eq(game.people.iter().map(|p| (p.saved_name.as_ref(), p.lives_at())))
-        && stock.iter().map(|i| (&i.tag, i.kind)).eq(game.items.iter().map(|i| (&i.tag, i.kind)))
         && matches.len() == game.kickabouts.all.len();
     if !same {
         return None;
@@ -226,12 +258,11 @@ fn unchanged(body: &str, addresses: Addresses, game: &mut Game, legacy: bool) ->
     for (p, original) in game.people.iter_mut().zip(&people) {
         (p.name, p.saved_name) = (original.name, Default::default());
     }
-    for (item, original) in game.items.iter_mut().zip(stock) {
-        // The authored static string again, so checkpoints stay cheap.
-        item.tag = original.tag;
-    }
     for (play, original) in game.kickabouts.all.iter_mut().zip(matches) {
         play.pitch.ball = original.pitch.ball;
+        if !play.ball_matches(&game.items) {
+            return None;
+        }
     }
     game.siding.bind(world);
     game.boats.bind(world);
@@ -250,10 +281,13 @@ fn unchanged(body: &str, addresses: Addresses, game: &mut Game, legacy: bool) ->
     if !remaining.0.is_empty() {
         return None;
     }
+    // Compare the original checkpoint before introducing anything new.
+    let how = if additions.is_empty() { Resume::Same } else { Resume::AddedStock };
+    game.items.extend(additions);
     // The parts are what is saved. What they come to is up to this build.
     game.rover.spec = crate::rover::parts::made_of(&game.items);
     game.see_what_is_laid();
     game.see_what_is_afloat();
     game.see_what_is_made();
-    Some(())
+    Some(how)
 }

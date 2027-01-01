@@ -277,13 +277,27 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     let things: Vec<_> = saved.items.into_iter().map(|p| p.read::<Thing>()).collect();
     let moves = {
         let names = index(game.people.iter().map(|p| p.name));
-        let tags = index(game.items.iter().map(|i| i.tag.as_ref()));
+        let mut tags = index(game.items.iter().map(|i| i.tag.as_ref()));
+        let mut extra = Vec::new();
         let people = saved.people.iter().map(|p| names.get(p.read::<Name>()?.name.as_ref()).copied()).collect();
         let items = things.iter().map(|thing| {
             let thing = thing.as_ref()?;
+            if !thing.pos.is_finite() || !thing.rot.is_finite() {
+                return None;
+            }
+            if thing.tag.is_empty() {
+                // Each runtime spare has its own identity, even two alike.
+                let i = game.items.len() + extra.len();
+                extra.push(Item::at(thing.kind, thing.pos, thing.rot));
+                return Some(i);
+            }
             let &i = tags.get(thing.tag.as_ref())?;
-            (thing.kind == game.items[i].kind && thing.pos.is_finite() && thing.rot.is_finite()).then_some(i)
+            if thing.kind != game.items[i].kind {
+                return None;
+            }
+            tags.remove(thing.tag.as_ref())
         }).collect();
+        game.items.extend(extra);
         Moves { people, items, houses: addresses.now(&game.world) }
     };
 

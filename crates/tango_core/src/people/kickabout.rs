@@ -219,7 +219,7 @@ impl Kickabouts {
     #[allow(clippy::too_many_arguments)]
     pub fn step(&mut self, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, lamps: &[Vec2], clock: f64, dt: f32) {
         for m in &mut self.all {
-            if m.ball.is_none_or(|b| items.get(b).is_none_or(|it| it.tag != m.pitch.ball)) {
+            if m.ball.is_none() || !m.ball_matches(items) {
                 m.ball = items.iter().position(|it| it.tag == m.pitch.ball && it.kind == ItemKind::Ball);
             }
             let Some(b) = m.ball else { continue };
@@ -266,6 +266,10 @@ impl Kickabouts {
 }
 
 impl Match {
+    pub(crate) fn ball_matches(&self, items: &[Item]) -> bool {
+        self.ball.is_none_or(|b| items.get(b).is_some_and(|it| it.tag == self.pitch.ball && it.kind == ItemKind::Ball))
+    }
+
     /// Whether the ball is out of everybody's reach.
     pub fn lost(&self) -> bool {
         self.missing >= MISSED

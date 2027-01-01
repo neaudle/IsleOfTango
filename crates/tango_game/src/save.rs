@@ -10,7 +10,7 @@ use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 use tango_core::chase::Chase;
-use tango_core::game::save::{Checkpoint, Failure, Records, records};
+use tango_core::game::save::{Checkpoint, Failure, Records, Resume, records};
 
 // The lens filters and director's current shot belong to this session,
 // independently of the simulation. Never restore pressed buttons.
@@ -99,7 +99,7 @@ pub fn read(path: &Path) -> Result<Option<Loaded>, String> {
 
 fn decode(records: Records<'_>) -> Result<Loaded, String> {
     let written = records.view;
-    let (game, exactly) = records.island.reopen()?;
+    let (game, how) = records.island.reopen()?;
     let mut session = ron::from_str::<Session>(written).unwrap_or_else(|_| {
         let mode = match written {
             "mount" => CamMode::Mount,
@@ -108,11 +108,11 @@ fn decode(records: Records<'_>) -> Result<Loaded, String> {
         };
         Session::fresh(&game, mode)
     });
-    if !exactly {
+    if how == Resume::Migrated {
         // Whoever was in the picture is somewhere else, and may have another number.
         session.cinema = (session.mode == CamMode::Cinema).then(|| tango_core::cinema::Director::new(&game));
     }
-    Ok(Loaded { island: (game, session), original: (!exactly).then(|| records.file.to_owned()) })
+    Ok(Loaded { island: (game, session), original: (how != Resume::Same).then(|| records.file.to_owned()) })
 }
 
 /// Choose the same checkpoint for browsing and playing. A lost view
@@ -347,6 +347,23 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64, managed: bo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_stock_keeps_the_shot_and_the_original_file() {
+        use tango_core::cinema::Subject;
+        let mut game = crate::test_island::new_game();
+        game.items.retain(|it| it.tag != "duck");
+        let mut session = Session::fresh(&game, CamMode::Cinema);
+        session.cinema.as_mut().unwrap().follow(Subject::Person(0));
+        let saved = Checkpoint::capture(&game).with_view(&session).unwrap();
+        let loaded = decode(records(saved.as_bytes()).map_err(Failure::message).unwrap()).unwrap();
+        assert_eq!(loaded.original.as_deref(), Some(saved.as_bytes()));
+        let (game, session) = loaded.island;
+        let director = session.cinema.as_ref().unwrap();
+        assert!(director.pinned && director.subject == Subject::Person(0));
+        let next = Checkpoint::capture(&game).with_view(&session).unwrap();
+        assert!(decode(records(next.as_bytes()).map_err(Failure::message).unwrap()).unwrap().original.is_none());
+    }
 
     /// Saves from before the driving view kept its own heading (December 2026).
     #[test]

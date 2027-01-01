@@ -166,7 +166,12 @@ fn the_beach_belongs_to_the_float_even_when_stock_is_reordered() {
     // Exchange the tags in the old stock list, leaving its indices intact.
     let mut old = same;
     (old.items[i].tag, old.items[j].tag) = (old.items[j].tag.clone(), old.items[i].tag.clone());
-    let (moved, exact) = reopen(&snapshot(&old).unwrap()).unwrap();
+    let saved = snapshot(&old).unwrap();
+    let (live, exact) = reopen(&saved).unwrap();
+    assert!(exact && snapshot(&live).unwrap() == saved);
+    // A separate schema change still has to remap the history by tag.
+    let changed = crate::save::body(&saved).replace(",works_timer:", ",obsolete:true,works_timer:");
+    let (moved, exact) = reopen(&crate::save::sealed(&changed)).unwrap();
     assert!(!exact);
     assert_eq!(moved.pasts.of_item(j).next(), Some(&first));
     assert_ne!(moved.pasts.of_item(i).next(), Some(&first));

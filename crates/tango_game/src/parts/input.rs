@@ -950,6 +950,8 @@ mod tests {
     fn finish_fitting_after_the_stock_list_changes() {
         use tango_core::{cargo::Item, game::save::{snapshot, reopen}, island::tagged};
         let mut app = desk();
+        // A save from before another part arrived on the island.
+        app.world_mut().resource_mut::<Play>().game.items.retain(|it| it.tag != "rally-motor");
         follow_rover(&mut app);
         frames(&mut app, 60);
         let game = &mut app.world_mut().resource_mut::<Play>().game;
@@ -959,13 +961,21 @@ mod tests {
         game.items[hat].stand(it.pos, it.rot);
         frames(&mut app, 20);
         hold(&mut app, "CLICK", 0.1);
+        // Reload while Chompy is reaching. No second click.
+        let game = &play(&app).game;
+        assert!(game.arm.held.is_none());
+        let (game, exact) = reopen(&snapshot(game).unwrap()).unwrap();
+        assert!(exact && tagged(&game.items, "rally-motor").is_some());
+        let mut app = desk_with(Play::new(game, true));
+        follow_rover(&mut app);
         frames(&mut app, 120);
         let game = &mut app.world_mut().resource_mut::<Play>().game;
         assert_eq!(game.arm.held.map(|h| h.item), Some(hat));
 
-        // An older island with the hat under another number.
+        // A later build replaces an object and the hat changes number.
         let other = tagged(&game.items, "duck").unwrap();
         game.items.swap(hat, other);
+        game.items[hat].tag = "retired-duck".into();
         game.arm.held.as_mut().unwrap().item = other;
         let (game, exact) = reopen(&snapshot(game).unwrap()).unwrap();
         assert!(!exact);

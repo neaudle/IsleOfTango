@@ -460,3 +460,49 @@ fn old_seat_and_flume_boards_do_not_overlap_their_replacements() {
     assert_eq!(been(Kind::Bath), (vec![1, 2], vec![2]));
     assert_eq!(been(Kind::Table(0)), (vec![3, 4], vec![4]));
 }
+
+#[test]
+fn new_stock_joins_a_moving_island_once_without_renumbering_it() {
+    let mut game = super::new_game();
+    // A build before the duck and the rally motor. Take them out before
+    // anyone gets moving, so every later reference uses the old numbering.
+    let new = ["duck", "rally-motor"];
+    game.items.retain(|it| !new.contains(&it.tag.as_ref()));
+    let drive = Controls { throttle: 0.9, steer: 0.2, ..Default::default() };
+    for _ in 0..90 {
+        game.tick(&drive, 0.016);
+    }
+    let before = game.items.len();
+    let (mut open, exact) = reopen(&Checkpoint::capture(&game).encode().unwrap()).unwrap();
+    assert!(exact && open.rover.vel.length() > 0.1);
+    assert_eq!(open.items.len(), before + new.len());
+    for tag in new {
+        assert!(tagged(&open.items, tag).unwrap() >= before);
+    }
+    game.items.extend(open.items[before..].iter().cloned());
+    for _ in 0..60 {
+        game.tick(&drive, 0.016);
+        open.tick(&drive, 0.016);
+    }
+    let saved = snapshot(&open).unwrap();
+    assert!(saved == snapshot(&game).unwrap());
+    let (again, exact) = reopen(&saved).unwrap();
+    assert!(exact && snapshot(&again).unwrap() == saved);
+}
+
+#[test]
+fn extra_wheels_survive_both_resume_and_migration() {
+    use tango_core::rover::parts::{Slot, in_slot};
+    let mut game = super::new_game();
+    game.outfit(&[ItemKind::LadderFrame, ItemKind::BushWheel]);
+    let wheels = |g: &Game| (0..6).map(|n| g.items[in_slot(&g.items, Slot::Wheel(n)).unwrap()].kind).collect::<Vec<_>>();
+    assert!(game.items.iter().any(|it| it.tag.is_empty()));
+    let saved = snapshot(&game).unwrap();
+    let (same, exact) = reopen(&saved).unwrap();
+    assert!(exact && snapshot(&same).unwrap() == saved);
+    let old = body(&saved).replace(",works_timer:", ",obsolete:true,works_timer:");
+    let (updated, exact) = reopen(&sealed(&old)).unwrap();
+    assert!(!exact);
+    assert_eq!(wheels(&updated), vec![ItemKind::BushWheel; 6]);
+    assert_eq!(updated.items.len(), game.items.len());
+}

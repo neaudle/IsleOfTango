@@ -149,7 +149,14 @@ and the next few frames against uninterrupted play.
 
 There is no version to raise and no migration to write.
 [`reopen`](../crates/tango_core/src/game/save.rs) goes on from the very step if this build would write the island
-down exactly as it stands. Otherwise [`since.rs`](../crates/tango_core/src/game/save/since.rs) puts what lasts of it on
+down exactly as it stands. It matches authored cargo by unique tag and kind, keeps the
+save's item order and appends new loose stock after checking the original snapshot.
+That keeps live item references valid through additions and reorderings. Look up
+items in the running game's list with `island::tagged`. Empty tags are reserved for
+parts made during play. Removing a tag, changing its kind or adding factory fittings
+requires migration.
+
+When the live state cannot be resumed, [`since.rs`](../crates/tango_core/src/game/save/since.rs) puts what lasts of it on
 a new island of the same seed: things by tag, people by name, houses by plot name (by doorstep for unnamed plots and older saves). Everybody is at
 home, or wherever `Game::gather` has them at that hour. Each piece is read by itself, and one that cannot be read is new again.
 

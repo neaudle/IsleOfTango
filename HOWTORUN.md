@@ -57,13 +57,19 @@ the game retry. Explicit `--save` paths still keep just one checkpoint.
 Only one running game can write each island. Leave its empty `.lock` file
 beside it. The system releases the lock when the game exits or crashes.
 
-Islands go on when the game changes. The first time a different build opens one, the rover is
-standing still where you left it and people have dropped what they were doing.
-Chompy keeps a load that still fits his grip. If you were throwing, fitting or setting
+Islands go on when the game changes. If an update just adds or reorders loose
+objects, your drive, Chompy’s work and everyone’s day continue where you left off.
+New objects appear on the island. When an update adds objects or requires
+the game to rebuild your island, it keeps the original file as
+`NAME.save.before`. Rename that to `NAME.save` to go back.
+
+After a rebuild, the rover stands still where you left it and people have
+dropped what they were doing. Chompy keeps a load that still fits his grip. If you were throwing, fitting or setting
 it down, he draws it back in and waits for you to try again.
 Your cargo, parts, repairs and map, and what people
-know and remember, are kept as far as the new game still has them. The file as it was is kept as
-`NAME.save.before`; rename it to `NAME.save` to go back. The menu lists a file it cannot read as
+know and remember, are kept as far as the new game still has them.
+
+The menu lists a file it cannot read as
 `WILL NOT OPEN` and leaves it alone. An existing island opens paused.
 Press Escape or Menu to continue. A moving rover keeps its momentum,
 so you can hold the brake as you resume.
