@@ -18,12 +18,21 @@ fn game(app: &mut App) -> &mut tango_core::game::Game {
     &mut app.world_mut().resource_mut::<Play>().into_inner().game
 }
 
-/// Parked by the four bush wheels.
+/// Bring the loose parts into the depot, within reach of the lift.
+fn depot(g: &mut tango_core::game::Game, tags: &[&str]) {
+    let hall = &g.world.plots.halls[0];
+    g.place_rover(hall.centre, std::f32::consts::PI - hall.yaw);
+    for (k, tag) in tags.iter().enumerate() {
+        let i = tagged(&g.items, tag).unwrap();
+        let beside = g.rover.pos + g.rover.rot * Vec3::new(1.2, 0., k as f32 - (tags.len() as f32 - 1.) * 0.5);
+        let laid = tango_core::cargo::Item::on_ground(g.items[i].kind, &g.world, beside.x, beside.z, 0.);
+        g.items[i].stand(laid.pos, laid.rot);
+    }
+}
+
 fn by_the_wheels() -> App {
     let mut app = desk();
-    let g = game(&mut app);
-    let bush = g.items[g.item_of(BushWheel).unwrap()].pos.xz();
-    g.place_rover(bush - Vec2::X * 2., 0.);
+    depot(game(&mut app), &["bush-wheel-a", "bush-wheel-b", "bush-wheel-c", "bush-wheel-d"]);
     frames(&mut app, 90);
     assert!(play(&app).game.at_workshop());
     app
@@ -259,7 +268,7 @@ fn move_a_jet_to_the_tail_and_chompy_to_the_side() {
     let mut app = desk();
     let g = game(&mut app);
     let jet = tagged(&g.items, "jet-a").unwrap();
-    g.place_rover(g.items[jet].pos.xz() + Vec2::new(1.9, -1.4), 0.);
+    depot(g, &[]);
     g.fit_at(jet, Slot::Left);
     frames(&mut app, 120);
     open(&mut app);
@@ -290,8 +299,7 @@ fn move_a_jet_to_the_tail_and_chompy_to_the_side() {
 fn a_frame_goes_on_with_wheels_and_will_not_come_off_under_a_load() {
     let mut app = desk();
     let g = game(&mut app);
-    let frame = g.items[g.item_of(LadderFrame).unwrap()].pos.xz();
-    g.place_rover(frame - Vec2::Y * 1.9, 0.);
+    depot(g, &["ladder-frame", "frame-wheel-a", "frame-wheel-b", "wing-a"]);
     frames(&mut app, 60);
     open(&mut app);
     let from = shelf(&app, LadderFrame);
@@ -327,14 +335,7 @@ fn with_floats() -> (App, [usize; 2]) {
     let mut app = desk();
     let g = game(&mut app);
     let floats = ["float-a", "float-b"].map(|tag| tagged(&g.items, tag).unwrap());
-    let hall = &g.world.plots.halls[0];
-    let (at, yaw) = (hall.centre, hall.yaw);
-    g.place_rover(at, std::f32::consts::PI - yaw);
-    for (k, i) in floats.into_iter().enumerate() {
-        let beside = g.rover.pos + g.rover.rot * Vec3::new(1.2, 0., k as f32 - 0.5);
-        let laid = tango_core::cargo::Item::on_ground(Float, &g.world, beside.x, beside.z, 0.);
-        g.items[i].stand(laid.pos, laid.rot);
-    }
+    depot(g, &["float-a", "float-b"]);
     frames(&mut app, 60);
     (app, floats)
 }
@@ -366,12 +367,15 @@ fn take_the_raft_out_on_the_rack_and_bring_it_home_again() {
     choose(&mut app, Spot::Build(1), "P");
     assert!(floats.iter().all(|&i| play(&app).game.on_rover(i)), "{}", glass::said(play(&app)));
     tap(&mut app, "ESC");
-    hold(&mut app, "W", 1.35);
+    // Ease the loose floats out of the depot without throwing them off the rack.
+    pad_with(&mut app, |raw| raw.rt = 0.35, 135);
+    frames(&mut app, 30);
     hold(&mut app, "SPACE", 2.);
     frames(&mut app, 30);
 
     let g = &play(&app).game;
     assert!(g.roadside_builds() && g.stored_parts().count() == 0);
+    assert!(floats.iter().all(|&i| g.on_rover(i)), "both floats made it out of the depot");
     open(&mut app);
     sketch(play(&app), "11-roadside");
     choose(&mut app, Spot::Build(1), "ENTER");
@@ -405,9 +409,10 @@ fn forgetting_a_build_takes_two_presses() {
 fn a_spare_left_behind_is_fetched_by_picking_it_up() {
     let (mut app, floats) = with_floats();
     let g = game(&mut app);
-    for i in floats { g.items[i].acquired = true; }
-    let bush = g.items[g.item_of(BushWheel).unwrap()].pos.xz();
-    g.place_rover(bush - Vec2::X * 2., 0.);
+    for i in floats {
+        g.items[i].acquired = true;
+        g.items[i].pos.x += 20.;
+    }
     frames(&mut app, 120);
     open(&mut app);
     let cell = play(&app).workshop.as_ref().unwrap().cell(Float).unwrap();

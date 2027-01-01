@@ -89,6 +89,17 @@ impl World {
         // Fine grain you only see from the rover's height.
         let grain = noise(x / 0.55, z / 0.55, s ^ 54);
         let speck = noise(x / 0.23, z / 0.23, s ^ 55);
+        if matches!(surface, Surface::Dirt | Surface::Mud) {
+            if let Some((_, depth)) = crate::island::wheel_marks(x, z) {
+                let v = 0.34 + 0.045 * grain - 2.5 * depth;
+                return [v, v * 0.78, v * 0.54];
+            }
+            let soot = crate::island::scorch(x, z);
+            if soot > 0.0 {
+                let v = 0.30 - 0.21 * soot + 0.045 * grain;
+                return [v, v * 0.87, v * 0.8];
+            }
+        }
         let c = match surface {
             Surface::Asphalt => {
                 let patch = smoothstep(0.1, 0.4, fbm(x / 17.0, z / 17.0, 2, s ^ 43));

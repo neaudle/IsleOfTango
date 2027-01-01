@@ -112,9 +112,33 @@ struct Find {
     yaw: f32,
 }
 
-const WORKBENCH_HALF: Vec3 = Vec3::new(0.68, 1.0, 0.36);
+const WHEELS_AT: Vec2 = Vec2::new(2939.6, 2282.8);
 
-const WHEELS_AT: Vec2 = Vec2::new(2941.6, 2276.8);
+const RIG: Vec2 = Vec2::new(1458.7, 2933.7);
+
+/// Exhaust fans out behind the test rig and burns the turf away.
+pub(crate) fn scorch(x: f32, z: f32) -> f32 {
+    let dz = RIG.y - z;
+    if !(-0.5..6.0).contains(&dz) { return 0.0; }
+    let cross = (x - RIG.x + 0.365 * dz).abs();
+    (1.0 - cross / (0.72 + 0.17 * dz)).max(0.0) * (1.5 - dz * 0.25).min(1.0)
+}
+
+/// Old wheel lines off the made roads. The same rut shapes set the surface
+/// and the depth felt by the tyres. Leave firm ground around the bog.
+pub(crate) fn wheel_marks(x: f32, z: f32) -> Option<(Surface, f32)> {
+    let (surface, across, width) = if (2273.0..2282.0).contains(&z) && (x - 2944.0).abs() < 7.0 {
+        let t = (z - 2273.0) / 9.0;
+        (Surface::Mud, x - 2947.0 + 6.0 * t, 1.1 + 1.4 * (t * PI).sin())
+    } else if (2657.0..2691.0).contains(&x) && (z - 2507.0).abs() < 9.0 {
+        let t = (x - 2657.0) / 34.0;
+        (Surface::Dirt, z - 2512.0 + 6.0 * t + 4.2 * (t * PI).sin(), 1.12)
+    } else {
+        return None;
+    };
+    let rut = (1.0 - (across.abs() - 0.61).abs() / 0.32).max(0.0);
+    (across.abs() < width).then_some((surface, 0.065 * rut * rut))
+}
 
 const fn beside(site: Vec2) -> Vec2 {
     Vec2::new(site.x + 0.45, site.y + 0.35)
@@ -127,7 +151,7 @@ const FINDS: &[Find] = &[
     Find { kind: ItemKind::BushWheel, tag: "bush-wheel-c", at: Vec2::new(WHEELS_AT.x + 0.3, WHEELS_AT.y + 0.75), yaw: 2.2 },
     Find { kind: ItemKind::BushWheel, tag: "bush-wheel-d", at: Vec2::new(WHEELS_AT.x + 0.75, WHEELS_AT.y + 0.6), yaw: 0.1 },
     Find { kind: ItemKind::RallyMotor, tag: "rally-motor", at: beside(LID_AT), yaw: 0.9 },
-    // On the shelf over the village, by the bench, as far up as any rover can haul a load.
+    // On the shelf over the village, as far up as any rover can haul a load.
     Find { kind: ItemKind::LadderFrame, tag: "ladder-frame", at: beside(mantel::FRAME_AT), yaw: 0.5 },
     Find { kind: ItemKind::RoadWheel, tag: "frame-wheel-a", at: Vec2::new(mantel::FRAME_AT.x + 0.95, mantel::FRAME_AT.y + 0.25), yaw: 0.2 },
     Find { kind: ItemKind::RoadWheel, tag: "frame-wheel-b", at: Vec2::new(mantel::FRAME_AT.x + 0.9, mantel::FRAME_AT.y + 0.6), yaw: 1.1 },
@@ -143,8 +167,8 @@ const FINDS: &[Find] = &[
     Find { kind: ItemKind::PulseJet, tag: "jet-b", at: Vec2::new(west::JETS_AT.x + 0.85, west::JETS_AT.y + 0.5), yaw: 0.6 },
     // Behind the Fling, which came by its spring from somewhere, and one more at the
     // near end of the bridge with a hole in it, where a pair of them goes straight over.
-    Find { kind: ItemKind::SpringLeg, tag: "leg-a", at: Vec2::new(fling::MIDDLE.x - 2.5, fling::MIDDLE.y - 2.8), yaw: 0.5 },
-    Find { kind: ItemKind::SpringLeg, tag: "leg-b", at: Vec2::new(fling::MIDDLE.x - 1.4, fling::MIDDLE.y - 3.6), yaw: 1.2 },
+    Find { kind: ItemKind::SpringLeg, tag: "leg-a", at: Vec2::new(fling::MIDDLE.x - 5.5, fling::MIDDLE.y - 6.8), yaw: 0.5 },
+    Find { kind: ItemKind::SpringLeg, tag: "leg-b", at: Vec2::new(fling::MIDDLE.x - 4.4, fling::MIDDLE.y - 7.6), yaw: 1.2 },
     Find { kind: ItemKind::SpringLeg, tag: "leg-c", at: Vec2::new(nab::BAY_ROAD_ENDS.0 - 4.5, nab::BAY_ROAD_ENDS.1 - 5.0), yaw: 0.9 },
     // Over the Gut, and what they are for: the rock that shows from there.
     Find { kind: ItemKind::Float, tag: "float-a", at: nab::FLOATS_AT, yaw: 0.5 },
@@ -609,17 +633,26 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     if !world.places.is_empty() {
         stand(Look::Mast, MAST.x, MAST.y, Vec3::new(0.1, 3.6, 0.1), -2.45, 0);
     }
-    // Leave an open apron for manoeuvring and picking up loose parts.
-    for (at, yaw) in [
-        (WHEELS_AT + Vec2::new(0.6, -1.55), 0.15),
-        (LID_AT + Vec2::new(0.3, -1.6), 0.0),
-        (mantel::FRAME_AT + Vec2::new(2.8, 0.5), -PI / 2.0),
-        (Vec2::new(2690.5, 2504.4), 0.1),
-        (Vec2::new(2998.4, 909.4), 0.0),
-        (west::JETS_AT + Vec2::new(0.6, -1.6), -0.15),
-        (nab::BUTTON_AT + Vec2::new(0.5, -1.6), 0.2),
+    // Remains of the work that brought the spares here. Use the same solid
+    // footprints as other roadside furniture. Leave room for the arm and trailer.
+    use crate::world::Equipment::*;
+    for (gear, x, z, yaw) in [
+        (Jack, 2942.6, 2281.8, 0.6),
+        (Timbers, 2766.3, 2049.2, -0.7),
+        (Ramp, 2758.2, 2067.4, 2.9),
+        (Sledge, 2183.3, 1211.9, 1.84),
+        (Cans, 2187.3, 1215.7, -0.3),
+        (TestRig, RIG.x, RIG.y, 0.35),
+        (Cradle, 2997.2, 3084.6, -0.6),
+        (LifeRing, 3092.2, 3159.6, 0.85),
+        (Springs, 2471.9, 2317.4, -0.25),
+        (Springs, 3095.3, 2933.0, 0.9),
+        (Winch, 2685.3, 2503.1, 0.26),
+        (Timbers, 2666.3, 2509.6, -0.33),
+        (Timbers, 2589.0, 2370.8, 1.4),
+        (Cradle, 3002.0, 909.0, 1.1),
     ] {
-        stand(Look::FieldBench, at.x, at.y, WORKBENCH_HALF, yaw, 0);
+        stand(Look::Equipment(gear), x, z, gear.size() * 0.5, yaw, 0);
     }
     for (look, at, half, yaw, tint) in lamp::things(world).into_iter().chain(nab::things()).chain(simmer::things()) {
         stand(look, at.x, at.y, half, yaw, tint);

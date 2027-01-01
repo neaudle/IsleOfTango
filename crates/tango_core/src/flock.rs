@@ -29,7 +29,7 @@ use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 pub const LAMB: &str = "biscuit";
 /// Whose they are.
 pub const KEEPER: &str = "Hedda";
-/// Where Biscuit gets to, one after another: the workbench at the Shoulder, the bath, the
+/// Where Biscuit gets to, one after another: the Shoulder, the bath, the
 /// beach, the falls and the pass.
 pub const STRAYS: [Vec2; 5] = [Vec2::new(2945.0, 2274.6), Vec2::new(2713.0, 2301.4), Vec2::new(2908.0, 2553.0), Vec2::new(2760.0, 2060.0), Vec2::new(2841.0, 1725.5)];
 /// Island seconds at home before it is off again, and how far the rover has to be to miss it, m.

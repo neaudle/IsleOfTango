@@ -61,57 +61,57 @@ const LEADS: [Lead; 9] = [
     Lead {
         tag: "leg-a",
         says: &[
-            "See that contraption they call the Fling? Two of its old spring legs are lying in the grass behind it.",
+            "See that contraption they call the Fling? They changed the spring legs once. You can still see the old coils in the grass.",
             "One on each side and you'd hop like a hare. Put on just the one and, well, I'd want to watch.",
         ],
         place: "The Fling",
         what: "Two spring legs",
-        note: "In the grass behind the Fling. Hold to squash them, let go to leap.",
+        note: "Look for discarded coils around the Fling. Hold to squash them, let go to leap.",
     },
     Lead {
         tag: "bush-wheel-a",
         says: &[
-            "You've earned this. Somebody left four bush wheels up at the Shoulder, under a flag.",
-            "Lugs like a bear's claws. They'd take you up banks your own wheels only polish. Follow the signs.",
+            "I changed four bush wheels up on the Shoulder once. Lost a boot in the mud.",
+            "Lugs like a bear's claws. They'd take you up banks your own wheels only polish. Stick to the dry edge.",
         ],
         place: "The Shoulder",
         what: "Four bush wheels",
-        note: "At the Shoulder, under a flag. They climb mud, turf and snow.",
+        note: "Look for deep ruts on the Shoulder. They climb mud, turf and snow.",
     },
     Lead {
         tag: "wing-a",
         says: &[
-            "Ever seen a gull take off from the Mantel? There’s a pair of wings up by the workbench.",
+            "Ever seen a gull take off from the Mantel? Somebody built a ramp up there to try it.",
             "One on each side, a good run at the edge… Oh, do come back and tell me what the roofs look like.",
         ],
         place: "The Mantel",
         what: "Gull wings",
-        note: "By the workbench on the Mantel. Fit both and spread them at speed to glide.",
+        note: "Old launch timbers on the Mantel. Fit both and spread them at speed to glide.",
     },
     Lead {
         tag: "ladder-frame",
         says: &[
-            "You could carry twice that. There's a spare frame by the tarn on the Mantel, above the falls.",
+            "You could carry twice that. They hauled a spare frame up the long way to the Mantel. Past the tarn, all that timber too.",
             "Hooks on behind you. Pick the yellow wheels for the new hubs and you can turn in my kitchen.",
         ],
         place: "The Mantel",
         what: "A ladder frame",
-        note: "By the tarn on the Mantel, above the village. Extra bed. Yellow wheels steer the tail.",
+        note: "Timber supports on the Mantel above the village. Extra bed. Yellow wheels steer the tail.",
     },
     Lead {
         tag: "wind-up-motor",
         says: &[
-            "Do you like a toy? There's a wind-up powertrain lying past the Jetty, by the heap of earth.",
+            "Do you like a toy? We tried a wind-up powertrain on the heap east of the Jetty. You can still see where the machinery went through.",
             "Roll backwards and it winds. Then hang on to your hat.",
         ],
         place: "Saltgrass Jetty",
         what: "A wind-up powertrain",
-        note: "East of the Jetty, by the heap of earth. Rolling back winds it up.",
+        note: "Rough track east of the Jetty, near the heap. Rolling back winds it up.",
     },
     Lead {
         tag: "float-a",
         says: &[
-            "There's a pair of floats out at the Nab, by the lookout. Bolt those on and you'd swim.",
+            "They used to keep floats with the rescue gear out at the Nab. Bolt those on and you'd swim.",
             "Mind the bridge over the Gut. It's short of planks, so take a few boards along.",
         ],
         place: "The Nab",
@@ -121,32 +121,32 @@ const LEADS: [Lead; 9] = [
     Lead {
         tag: "paddle-a",
         says: &[
-            "See that rock off the Nab? The Button. There’s a pair of paddle wheels up there.",
+            "See that rock off the Nab? The Button. They used to mend paddle wheels out there.",
             "Take floats. The trip back’s the fun bit. I got dizzy just watching.",
         ],
         place: "The Button",
         what: "Paddle wheels",
-        note: "On top of the Button. Launch from Button Brae with floats on both sides.",
+        note: "Old boat cradles on the Button. Launch from Button Brae with floats on both sides.",
     },
     Lead {
         tag: "rally-motor",
         says: &[
-            "Somebody hauled a rally powertrain to the top of the old volcano and never brought it down. The Lid, we call it.",
+            "They dragged a rally powertrain up the Lid on a sled. Imagine coming back down on that thing.",
             "There's snow on the rim. You'll want bush wheels for that, or a great deal of patience.",
         ],
         place: "The Lid",
         what: "A rally powertrain",
-        note: "On the Lid, the top of the volcano. Snow on the way: take bush wheels.",
+        note: "The Lid, up on the volcano. Look for the sled. Bush wheels help in snow.",
     },
     Lead {
         tag: "jet-a",
         says: &[
-            "I shouldn't tell you this. There are two pulsejets out on the Hook, at the end of the longest road we've got.",
+            "Ever seen the burn marks on the Hook? They tested a pair of pulsejets out west.",
             "They're out there because of the noise. Don't light them by my washing.",
         ],
         place: "The Hook",
         what: "Two pulsejets",
-        note: "On the Hook, at the far west end of the road. Loud.",
+        note: "Scorched ground on the Hook, far west. Loud.",
     },
 ];
 
