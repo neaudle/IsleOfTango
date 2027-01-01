@@ -18,6 +18,7 @@ use crate::scene::{paint, part, srgb};
 use crate::rest::Settle;
 use bevy::prelude::*;
 use tango_core::cargo::ItemKind;
+mod container;
 
 /// One loose thing, by its place in the game's list.
 #[derive(Component)]
@@ -89,6 +90,7 @@ include!(concat!(env!("OUT_DIR"), "/things.rs"));
 pub fn plugin(app: &mut App) {
     app.add_systems(Startup, setup).add_systems(Update, follow.in_set(crate::Stage::Show));
     behaviours(app);
+    app.add_systems(Update, container::fill.in_set(crate::Stage::Show));
 }
 
 fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {

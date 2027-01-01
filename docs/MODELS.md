@@ -112,3 +112,11 @@ Import one GLB at a time. Keep the centre at the origin and the long axis along 
 | timber.glb | 0.28 × 1.80 × 0.06 | `watch timber-b 2 65` |
 
 Give timber both a front and a back. Different boards show different faces and ends. For another single rigid model, copy [ball.rs](../crates/tango_game/src/parts/things/kinds/ball.rs) into the corresponding cargo view and change the filename.
+
+## Edit a paint tin or picking basket
+
+Import `paint-tin.glb` or `basket.glb` separately. Keep the shell centred at the origin with Blender Z up. The tin stands 170 mm high. The basket rim is 95 mm above its centre, with the hoop above that.
+
+Keep the movable surface as a separate object named `Contents`, with transforms applied and its origin at zero. Tango moves it according to the weight inside. To preview full, move the paint to Z 67 mm or the berries to Z 95 mm. **Reset the location before exporting**. Keep the material name `Tint` on the handle wrap or on the paint, including the drips and whale. Each instance gets its own colour in the game.
+
+Try `watch paint-pink 0.5 15` in the [playtester](PLAYTEST.md#typed-commands). For the basket, follow Hedda on a berry trip using the instructions there.
