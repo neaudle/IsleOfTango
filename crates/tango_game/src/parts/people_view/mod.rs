@@ -690,9 +690,19 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     let mut at = pelvis + Vec3::new(0.0, -0.01 * h, 0.062 * h * k);
     for i in 0..TAIL {
         let f = i as f32 / TAIL as f32;
-        let pitch = root + curl * f + 0.55 * c + drawn * (0.35 + 0.5 * f + 0.05 * yawn.shiver) + 0.1 * walk + 0.04 * (t * 0.6 + f).sin() + act_out.map_or(0.0, |g| g.tail) + gait.says.pitch(f) * free;
+        let lift = 0.55 * c + drawn * (0.35 + 0.5 * f + 0.05 * yawn.shiver) + 0.1 * walk + 0.04 * (t * 0.6 + f).sin() + act_out.map_or(0.0, |g| g.tail) + gait.says.pitch(f) * free;
         let yaw = (ph - i as f32 * 0.7).sin() * scull * (own.tail + (1.0 - own.tail) * run) * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist - 0.12 * onto + gait.says.yaw(f) * free;
-        let along = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
+        let along = if b.kind == Kind::Canine {
+            // Swing across the body even where the brush points straight up.
+            // A step picks up the base first. The crest travels out into the flag.
+            let beat = 0.14 * walk * (2.0 * under - 1.45 * f).cos();
+            let pitch = gait.says.brush_pitch(b, f, run, lift) + beat;
+            let swing = yaw.clamp(-1.1, 1.1);
+            Vec3::new(swing.sin(), pitch.sin() * swing.cos(), pitch.cos() * swing.cos())
+        } else {
+            let pitch = root + curl * f + lift;
+            Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos())
+        };
         let next = at + along * (b.tail * h / TAIL as f32);
         out.push((Bone::Tail(i), Transform::from_translation(at).with_rotation(turned(rest.along_tail, next - at))));
         at = next;
@@ -912,7 +922,9 @@ fn settle_ends(p: &Resident, gait: &mut Momentum, turn: Quat, dt: f32, bank: imp
     }
     let clearance = |i: usize, at: Vec2| tail_clear(b, i as f32 / TAIL as f32) + bank(at);
     let heavy = if matches!(b.kind, Kind::Dragon | Kind::Fish) { 1.18 } else { 1.0 };
-    gait.trail(&mut tail, turn, Rest::new(b).along_tail, b.tail * b.height / TAIL as f32, heavy, clearance, dt);
+    // A brush pulled taut at speed has less room to fold at each joint.
+    let slack = if b.kind == Kind::Canine { 0.95 - 0.64 * gait.run } else { 0.95 };
+    gait.trail(&mut tail, turn, Rest::new(b).along_tail, b.tail * b.height / TAIL as f32, heavy, slack, clearance, dt);
     gait.fur.bristle(crate::faces::bristling(p), dt);
     for (bone, at) in out.iter_mut() {
         if let Bone::Tail(i) = bone {
@@ -1054,6 +1066,45 @@ mod tests {
     use super::*;
 
     const DT: f32 = 1.0 / 60.0;
+
+    #[test]
+    fn a_brush_streams_out_in_a_run_and_curls_back_up_at_a_stop() {
+        let game = crate::test_island::new_game();
+        for dog in game.people.iter().filter(|p| p.build.kind == Kind::Canine) {
+            let mut p = dog.clone();
+            (p.doing, p.heading, p.crouch, p.talk) = (Doing::Walking, 0.0, 0.0, None);
+            let b = p.build;
+            let rest = Rest::new(&b);
+            let mut gait = Momentum::default();
+            let mut out = Vec::new();
+            let mut step = |speed: f32| {
+                p.speed = speed;
+                p.stride += speed * DT;
+                p.pos += p.forward() * speed * DT;
+                gait.follow(&p, &p.now(0.0), Vec2::ZERO, DT);
+                out.clear();
+                pose(&p, 0.0, Vec2::ZERO, None, &mut gait, DT, &mut out);
+                settle_ends(&p, &mut gait, Quat::IDENTITY, DT, |_| 0.0, &mut out);
+                let joint = |i| out.iter().find(|(bone, _)| *bone == Bone::Tail(i)).unwrap().1;
+                let last = joint(TAIL - 1);
+                let length = b.height * b.tail;
+                (last.translation - joint(0).translation) / length + last.rotation * rest.along_tail / TAIL as f32
+            };
+            let run = 2.1 * b.height;
+            for _ in 0..90 {
+                step(run);
+            }
+            let flying = (0..60).map(|_| step(run)).sum::<Vec3>() / 60.0;
+            let last = step(run);
+            let braking = step(0.0);
+            for _ in 0..120 {
+                step(0.0);
+            }
+            let held = step(0.0);
+            assert!(flying.z > 0.8 && held.y > flying.y + 0.24 && held.z > 0.4, "{}: {flying:?} to {held:?}", p.name);
+            assert!(braking.distance(last) < 0.2, "the tip should follow the stop");
+        }
+    }
 
     #[test]
     fn a_reply_to_the_rover_opens_its_eyes_for_the_smaller_second_dip() {

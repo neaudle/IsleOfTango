@@ -196,8 +196,10 @@ impl Momentum {
 
     /// Let the tail of a finished pose swing after the hips it is on.
     /// `along` is the way it was sculpted, `seg` how long each part of it
-    /// is, `heavy` how slow it is for its length, and `clearance` how far each joint must stay above the slope at their feet.
-    pub fn trail(&mut self, bones: &mut [Transform; TAIL], turn: Quat, along: Vec3, seg: f32, heavy: f32, clearance: impl Fn(usize, Vec2) -> f32, dt: f32) {
+    /// is, `heavy` how slow it is for its length, `slack` how far it may swing
+    /// from the pose in radians, and `clearance` how far each joint must
+    /// stay above the slope at their feet.
+    pub fn trail(&mut self, bones: &mut [Transform; TAIL], turn: Quat, along: Vec3, seg: f32, heavy: f32, slack: f32, clearance: impl Fn(usize, Vec2) -> f32, dt: f32) {
         // The joint can move round a sphere about its parent. Where the ground
         // cuts that sphere, slide out along the circle instead of losing length.
         let plane = Vec3::new(-self.slope.x, 1.0, -self.slope.y);
@@ -242,7 +244,7 @@ impl Momentum {
                     let from = tail[i - 1].at;
                     // As long as ever, and never folded right back through them.
                     let way = (to - root).normalize_or(Vec3::Y);
-                    let lies = bent((before + going * h - from).normalize_or(way), way, 0.95);
+                    let lies = bent((before + going * h - from).normalize_or(way), way, slack);
                     let at = place(from, lies, floor[i]);
                     tail[i].at = at;
                     tail[i].going = ((at - before) / h).clamp_length_max(12.0);
@@ -357,7 +359,7 @@ mod tests {
             }
             // The far end reaches a raised shoulder beyond the uniform slope.
             let bank = |_: usize, at: Vec2| if at.length() > 0.45 { 0.07 } else { 0.04 };
-            m.trail(&mut bones, turn, Vec3::Z, 0.1, 1.0, bank, 1.0 / 60.0);
+            m.trail(&mut bones, turn, Vec3::Z, 0.1, 1.0, 0.95, bank, 1.0 / 60.0);
             for (i, bone) in bones.iter().enumerate() {
                 let end = bone.translation + bone.rotation * Vec3::Z * 0.1;
                 if i + 1 < TAIL {
@@ -377,13 +379,13 @@ mod tests {
     fn a_tail_swings_after_a_turn_keeps_its_length_and_comes_to_rest_at_any_frame_rate() {
         for dt in [1.0 / 144.0, 1.0 / 60.0, 0.1] {
             let mut m = Momentum::default();
-            m.trail(&mut straight(), Quat::IDENTITY, Vec3::Z, 0.1, 1.0, |_, _| 0.02, dt);
+            m.trail(&mut straight(), Quat::IDENTITY, Vec3::Z, 0.1, 1.0, 0.95, |_, _| 0.02, dt);
             let turn = Quat::from_rotation_y(1.0);
             let mut late = 0.0f32;
             let mut bones = straight();
             for _ in 0..(4.0 / dt) as usize {
                 bones = straight();
-                m.trail(&mut bones, turn, Vec3::Z, 0.1, 1.0, |_, _| 0.02, dt);
+                m.trail(&mut bones, turn, Vec3::Z, 0.1, 1.0, 0.95, |_, _| 0.02, dt);
                 late = late.max(bones[TAIL - 1].translation.distance(straight()[TAIL - 1].translation));
                 for pair in bones.windows(2) {
                     assert!((pair[0].translation.distance(pair[1].translation) - 0.1).abs() < 0.002);

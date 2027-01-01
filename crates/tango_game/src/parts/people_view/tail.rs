@@ -117,6 +117,19 @@ impl Says {
         self.now.up + self.now.hook * f * f + self.thump(f)
     }
 
+    /// A brush sweeps out clear of the coat before turning up. A short,
+    /// thick one needs a wider bend. Stream it out behind a runner and
+    /// let the curl go completely when the ears go down.
+    pub fn brush_pitch(&self, b: &Build, f: f32, run: f32, lift: f32) -> f32 {
+        let reach = (b.tail / b.bulk - 0.32).clamp(0.0, 0.36);
+        let loose = (1.0 + 2.5 * self.now.up.min(0.0)).max(0.0);
+        let curl = (1.0 - run) * loose;
+        let base = -0.66 + 0.72 * f + 0.18 * run;
+        let hook = 0.2 + (2.18 + 1.45 * reach) * f * f;
+        // On a stretch, lift the root without folding the tip into the mane.
+        base + curl * hook + lift - lift.max(0.0) * f * 0.72 * curl
+    }
+
     /// Picked up at leisure and dropped all at once, then left lying a moment.
     pub fn thump(&self, f: f32) -> f32 {
         let up = (self.at / 0.55).min((0.64 - self.at) / 0.09).clamp(0.0, 1.0);

@@ -374,18 +374,27 @@ impl<'a> Form<'a> {
         };
         match b.kind {
             Kind::Canine => {
-                for (ring, f) in [0.32f32, 0.46, 0.6, 0.74, 0.86].into_iter().enumerate() {
-                    for j in 0..7 {
-                        let a = (j as f32 + 0.5 * (ring % 2) as f32) / 7.0 * TAU;
+                // Broad overlapping sweeps. Keep the inside of the bend
+                // close cropped so the pale flag at the end stays distinct.
+                let along = r.along_tail;
+                for (ring, f) in [0.31, 0.5, 0.68].into_iter().enumerate() {
+                    for j in 0..6 {
+                        let a = (j as f32 + 0.5 * (ring % 2) as f32) * TAU / 6.0;
                         let (root, out) = on_tail(f, a);
-                        let long = 0.8 + 0.2 * ((j * 5 + ring * 3) % 4) as f32;
-                        let colour = |f: f32| if f > 0.7 { pale } else if a.cos() < -0.5 { fur.lerp(pale, 0.6) } else { fur };
-                        skin.add(lock(root, root + r.along_tail * long * 0.5 + out * 0.2, root + r.along_tail * long + out * (0.24 + 0.16 * a.cos()), 0.27, 0.42, out, colour(f), colour(f + 0.08)));
+                        let skirt = 0.5 - 0.5 * a.cos();
+                        let long = (0.24 + 0.055 * ((j + ring) % 3) as f32) * r.trail;
+                        let bend = root + along * long * 0.58 + out * (0.25 + 0.16 * skirt);
+                        let tip = root + along * long + out * (0.06 + 0.34 * skirt - 0.13 * ring as f32);
+                        let shade = fur.lerp(pale, (ease(0.58, 0.95, skirt) * 0.8).max(ease(0.5, 0.73, f)));
+                        skin.add(lock(root, bend, tip, 0.41 * b.bulk, 0.48, out, shade, if ring == 0 { shade } else { pale }));
                     }
                 }
-                for j in 0..4 {
-                    let (root, out) = on_tail(0.95, j as f32 * TAU / 4.0);
-                    skin.add(lock(root, root + r.along_tail * 0.5, root + r.along_tail * (0.95 + 0.12 * j as f32) - out * 0.12, 0.2, 0.6, out, pale, pale));
+                // One hooked point with two shorter wisps parting from it.
+                for (a, length, flare) in [(0.0, 1.21, 0.12), (2.1, 1.13, 0.49), (-2.1, 1.06, 0.59)] {
+                    let (root, out) = on_tail(0.82, a);
+                    let end = r.tail + along * r.trail * length;
+                    let bend = root + along * r.trail * 0.19 + out * 0.12 - up * 0.29;
+                    skin.add(lock(root, bend, end + out * flare + up * 0.46, 0.39 * b.bulk, 0.72, out, pale, pale));
                 }
             }
             Kind::Dragon => {
