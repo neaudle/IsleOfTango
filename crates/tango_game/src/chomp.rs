@@ -152,11 +152,6 @@ fn turned(game: &Game, forward: Vec3) -> Option<Slot> {
         a if a < 0.0 => Slot::Left,
         _ => Slot::Right,
     };
-    let side = match (game.items[held].kind, side) {
-        (ItemKind::GullWing, Slot::Left) => Slot::WingLeft,
-        (ItemKind::GullWing, Slot::Right) => Slot::WingRight,
-        _ => side,
-    };
     game.slots_for(held).find(|slot| *slot == side)
 }
 

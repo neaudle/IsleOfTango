@@ -241,7 +241,7 @@ fn it_answers_to_the_players_own_keys() {
 fn every_part_can_be_reached_by_key() {
     let mut app = by_the_wheels();
     let g = game(&mut app);
-    g.outfit(&[LadderFrame, GullWing, GullWing, PulseJet, PulseJet, Float]);
+    g.outfit(&[LadderFrame, PulseJet, PulseJet, Float]);
     g.builds = vec![g.current_build()];
     frames(&mut app, 60);
     open(&mut app);
@@ -299,7 +299,7 @@ fn move_a_jet_to_the_tail_and_chompy_to_the_side() {
 fn a_frame_goes_on_with_wheels_and_will_not_come_off_under_a_load() {
     let mut app = desk();
     let g = game(&mut app);
-    depot(g, &["ladder-frame", "frame-wheel-a", "frame-wheel-b", "wing-a"]);
+    depot(g, &["ladder-frame", "frame-wheel-a", "frame-wheel-b", "jet-a"]);
     frames(&mut app, 60);
     open(&mut app);
     let from = shelf(&app, LadderFrame);
@@ -313,7 +313,7 @@ fn a_frame_goes_on_with_wheels_and_will_not_come_off_under_a_load() {
     let spec = &play(&app).game.rover.spec;
     assert!(spec.links == 1 && spec.wheels.iter().all(|w| w.tyre.is_some()), "{}", play(&app).workshop.as_ref().unwrap().message);
     // A spare on the bed, straight from the shelf.
-    let kind = GullWing;
+    let kind = PulseJet;
     let from = shelf(&app, kind);
     let to = carry(&mut app, from);
     let spot = play(&app).workshop.as_ref().unwrap().hand.as_ref().unwrap().targets.iter().find_map(|(t, _)| matches!(t, To::Rack(_)).then_some(*t)).expect("room on the bed");
@@ -468,7 +468,7 @@ fn the_camera_goes_round_and_what_is_held_keeps_to_the_pointer() {
 fn the_glass_has_room_for_it_all_in_any_window() {
     for glass in [Vec2::new(1440., 900.), Vec2::new(1920., 1080.), Vec2::new(2560., 1080.), Vec2::new(1280., 720.), Vec2::new(1024., 768.)] {
         let mut play = Play::fresh();
-        play.game.outfit(&[LadderFrame, GullWing, GullWing, PulseJet, Float]);
+        play.game.outfit(&[LadderFrame, PulseJet, Float]);
         play.game.builds = vec![play.game.current_build(); 6];
         let w = super::Workshop::open(&mut play.game, glass);
         let dots = w.lens.dots().as_ivec2();
