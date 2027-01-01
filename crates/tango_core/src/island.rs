@@ -32,6 +32,7 @@
 mod bellows;
 mod bite;
 mod choir;
+mod collar;
 mod fan;
 mod brambles;
 mod bridle;
@@ -232,6 +233,7 @@ pub fn layout() -> Layout {
     curl::connect(&mut layout);
     bite::connect(&mut layout);
     choir::connect(&mut layout);
+    collar::connect(&mut layout);
     fan::connect(&mut layout);
     woolgather::connect(&mut layout);
     layout
@@ -630,7 +632,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
     .chain(stitch::SEATS)
-    .chain([fan::SEAT, choir::SEAT, bite::SEAT, west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
+    .chain([collar::SEAT, fan::SEAT, choir::SEAT, bite::SEAT, west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -751,6 +753,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2996.0, 1396.0, &[sleeve::ELBOW, WIND_GAP, FARSIDE]),
         (3412.0, 1336.0, &[sleeve::SEAM_TOP, sleeve::CUFF, HUSH]),
         (3156.0, 1456.0, &[sleeve::BUTTON, sleeve::PLUNGE, sleeve::CUFF, FARSIDE]),
+        (3118.0, 1734.0, &[collar::COLLAR, sleeve::BUTTON, WIND_GAP]),
+        (3288.0, 1987.0, &[collar::COLLAR, STILE]),
         (2866.0, 1888.0, &[sleeve::YOKE, sleeve::BUTTON, WIND_GAP, SHOULDER]),
         (2858.0, 2484.0, &[SHOULDER, "Saltgrass Depot", WRACK_SANDS, nab::GUT]),
         // At the foot of the Natter Track, and where the High Mantel leaves for the Kettle Track.

@@ -63,7 +63,7 @@ pub const GLEN: [(f32, f32, f32); 7] =
     [(3224.0, 2147.0, 136.0), (3232.0, 2182.0, 125.0), (3250.0, 2232.0, 106.0), (3292.0, 2270.0, 84.0), (3314.0, 2318.0, 63.0), (3300.0, 2364.0, 44.0), (3322.0, 2408.0, 25.0)];
 const STAND: (f32, f32) = (3462.0, 2612.0);
 /// Just short of the lip of the hollow. The water shows from the top, and a track over it would let it out.
-const HOLLOW: (f32, f32) = (3292.0, 1981.0);
+pub(super) const HOLLOW: (f32, f32) = (3292.0, 1981.0);
 
 pub(super) fn connect(layout: &mut Layout) {
     // The glen, and the plain it opens on to. They are apart so that one eases

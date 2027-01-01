@@ -367,13 +367,22 @@ fn the_lamps_say_what_it_is_doing() {
 
 #[test]
 fn bush_tyres_can_climb_from_wrack_sands_to_the_choir() {
+    climb_on_bush_tyres(Vec2::new(2924.0, 2544.0), std::f32::consts::FRAC_PI_2, "The Choir");
+}
+
+#[test]
+fn bush_tyres_can_take_the_shortcut_from_the_yoke_to_the_collar() {
+    climb_on_bush_tyres(Vec2::new(3128.0, 1738.0), std::f32::consts::PI, "The Collar");
+}
+
+fn climb_on_bush_tyres(at: Vec2, heading: f32, destination: &str) {
     use tango_core::{cargo::ItemKind, glam::Vec3Swizzles, weather::Sky};
 
     let mut game = crate::new_game();
     game.force_sky(Some(Sky::FAIR));
     game.outfit(&[ItemKind::BushWheel]);
-    game.place_rover(Vec2::new(2924.0, 2544.0), std::f32::consts::FRAC_PI_2);
-    let top = game.world.places[game.world.place_named("The Choir").unwrap()].pos;
+    game.place_rover(at, heading);
+    let top = game.world.places[game.world.place_named(destination).unwrap()].pos;
     let start = game.rover.pos.xz();
     let line = (0..=35).map(|i| start.lerp(top, i as f32 / 35.0)).collect();
     let mut driver = Driver::along(line, 8.0);

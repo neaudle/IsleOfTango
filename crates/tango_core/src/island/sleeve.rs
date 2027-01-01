@@ -50,7 +50,7 @@ const PLUNGE_AT: (f32, f32) = (3215.0, 1458.0);
 const ELBOW_AT: (f32, f32) = (3158.0, 1462.0);
 /// On the rim the ice left. From behind it there is no seeing the water.
 const SHORE: (f32, f32) = (3195.0, 1625.0);
-const YOKE_AT: (f32, f32) = (3124.0, 1736.0);
+pub(super) const YOKE_AT: (f32, f32) = (3124.0, 1736.0);
 const LOOKOUT: (f32, f32) = (3308.0, 1386.0);
 const BEACH: (f32, f32) = (3288.0, 1134.0);
 
@@ -174,4 +174,4 @@ pub(super) fn connect(layout: &mut Layout) {
 }
 
 /// Benches, and what each looks at: the falls, out to sea from the Seam, and home from the top of the pass.
-pub(super) const SEATS: [(Vec2, Vec2); 3] = [(Vec2::new(3318.0, 1379.0), Vec2::new(3440.0, 1100.0)), (Vec2::new(3209.0, 1460.0), FALLS), (Vec2::new(3126.5, 1743.5), Vec2::new(2700.0, 2500.0))];
+pub(super) const SEATS: [(Vec2, Vec2); 3] = [(Vec2::new(3318.0, 1379.0), Vec2::new(3440.0, 1100.0)), (Vec2::new(3209.0, 1460.0), FALLS), (Vec2::new(3118.0, 1754.0), Vec2::new(2700.0, 2500.0))];
