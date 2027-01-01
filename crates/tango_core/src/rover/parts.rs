@@ -189,7 +189,13 @@ impl RoverSpec {
         let rear = &self.wheels[2..];
         rear.chunks_exact(2).any(|pair| pair.iter().all(|w| w.swivel))
             && rear.iter().all(|w| w.swivel || w.tyre.is_none())
-            && self.bolts().all(|(_, kind)| kind == ItemKind::Float)
+            && self.bolts().all(|(_, kind)| matches!(kind, ItemKind::Float | ItemKind::SpringLeg))
+    }
+
+    /// Keep the original single lever shortcut when nothing else uses it.
+    pub fn legs_on_lever(&self) -> bool {
+        self.bolted.contains(&Some(ItemKind::SpringLeg)) && !self.can_crab()
+            && self.bolts().all(|(_, k)| matches!(k, ItemKind::Float | ItemKind::SpringLeg))
     }
 
     /// How many floats are on it.

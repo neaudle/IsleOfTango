@@ -241,7 +241,7 @@ impl Trailer {
             steer: ((angle + stray * COMES_IN) / self.body.spec.lock).clamp(-1.0, 1.0),
             // While the bar draws it in its wheels are let roll.
             handbrake: input.handbrake && !self.body.hauled,
-            jets: false,
+            ..Controls::IDLE
         }
     }
 

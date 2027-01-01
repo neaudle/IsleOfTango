@@ -96,10 +96,13 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
         return actions;
     }
     let crab = || hint(format!("HOLD {}", key(Act::Jets)), "crab walk - steer and drive");
+    let legs = r.spec.bolts().any(|(_, k)| k == ItemKind::SpringLeg);
+    let leap = || hint(format!("HOLD {}", key(Act::Legs)), "release to leap");
     if game.at_workshop() {
         let mut actions = chompy();
         actions.insert(0, hint(key(Act::Hitch), "rover workshop"));
         if r.spec.can_crab() { actions.push(crab()); }
+        if legs { actions.push(leap()); }
         return actions;
     }
     if game.picker_nearby().is_some() && game.rover.spec.has_bed() {
@@ -136,9 +139,9 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
         }
     }
     if r.spec.can_crab() && all.is_empty() && (r.vel.length() < 0.5 || play.controls.jets) {
-        return vec![crab()];
+        return if legs { vec![crab(), leap()] } else { vec![crab()] };
     }
-    if r.odometer < LEARNING && !r.paired_wings() && all.is_empty() && game.arm.held.is_none() {
+    if r.odometer < LEARNING && !legs && !r.paired_wings() && all.is_empty() && game.arm.held.is_none() {
         let (steer, look) = if play.by_pad { ("L STICK".into(), "R STICK") } else { (format!("{} {}", key(Act::Left), key(Act::Right)), "MOUSE") };
         return vec![hint(format!("{} {}", key(Act::Ahead), key(Act::Back)), "drive"), hint(steer, "steer"), hint(look.into(), "look round")];
     }
@@ -159,16 +162,13 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
                 let compass = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][sector as usize];
                 action.push_str(&format!(" - wind from {compass}"));
             }
-            return vec![hint(format!("HOLD {}", key(Act::Jets)), &action)];
+            all.push(hint(format!("HOLD {}", key(Act::Jets)), &action));
+        } else if jets {
+            all.push(hint(format!("HOLD {}", key(Act::Jets)), "light the pulsejets"));
+        } else if on(ItemKind::GullWing) {
+            all.push(hint(format!("HOLD {}", key(Act::Jets)), "lift one side - fit a pair to glide"));
         }
-        let does = match (jets, on(ItemKind::SpringLeg)) {
-            (false, false) if on(ItemKind::GullWing) => Some("lift one side - fit a pair to glide"),
-            (true, true) => Some("light the jets and squash the springs"),
-            (true, false) => Some("light the pulsejets"),
-            (false, true) => Some("squash the springs, then let go to leap"),
-            _ => None,
-        };
-        all.extend(does.map(|does| hint(format!("HOLD {}", key(Act::Jets)), does)));
+        if legs { all.push(leap()); }
     }
     all
 }
@@ -218,7 +218,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
 #[derive(Default)]
 struct Up {
     bench: Option<(usize, bool)>,
-    flight: Option<flight::Flight>,
+    flight: Option<flight::Instrument>,
     sample_in: f32,
     shown: Vec<Hint>,
     plan: Option<Plan>,
@@ -257,7 +257,8 @@ fn show(
     if quiet && play.at_the_wheel() {
         up.mention = (up.mention - dt).max(0.0);
     }
-    let now = wanted(&play, quiet && up.mention > 0.0);
+    let winding = play.game.rover.coiled() > 0.;
+    let now = if winding { Vec::new() } else { wanted(&play, quiet && up.mention > 0.0) };
     let plan = if now.is_empty() || !quiet { None } else { Plan::offered(&play) };
     let mut redraw = None;
     if let Some(workshop) = &play.workshop {
@@ -268,10 +269,10 @@ fn show(
             up.plan = None;
         }
         up.flight = None;
-    } else if now.is_empty() && quiet && flight::Flight::visible(&play) {
+    } else if now.is_empty() && quiet && flight::Instrument::visible(&play) {
         up.sample_in -= dt;
-        if up.flight.is_none() || up.sample_in <= 0. {
-            let flight = flight::Flight::reading(&play);
+        if winding || matches!(up.flight, None | Some(flight::Instrument::Spring { .. })) || up.sample_in <= 0. {
+            let flight = flight::Instrument::reading(&play);
             if up.flight.as_ref() != Some(&flight) {
                 redraw = Some(flight.draw());
                 up.flight = Some(flight);
@@ -354,6 +355,27 @@ mod tests {
         play.menu.no_hints = false;
         play.chart.open = true;
         assert!(said(&play).is_empty(), "the map has its own");
+    }
+
+    #[test]
+    fn launch_instruments_follow_the_legs_and_wings() {
+        use flight::Instrument;
+        use tango_core::cargo::ItemKind::*;
+        let mut play = Play::fresh();
+        play.game.outfit(&[SpringLeg, SpringLeg, GullWing, GullWing, PulseJet]);
+        let hints = said(&play);
+        assert!(hints.iter().any(|h| h.starts_with("HOLD E:")), "{hints:?}");
+        assert!(!Instrument::visible(&play));
+        let charge = tango_core::rover::Controls { legs: true, jets: true, ..Default::default() };
+        for _ in 0..45 { play.game.tick(&charge, 1./60.); }
+        assert!(Instrument::visible(&play));
+        let full = Instrument::reading(&play);
+        assert!(matches!(full, Instrument::Spring { charge: 24, .. }));
+        assert!(full.draw().dots.contains(&[120, 239, 203, 255]));
+        play.game.tick(&tango_core::rover::Controls { legs: false, ..charge }, 1./60.);
+        assert!(matches!(Instrument::reading(&play), Instrument::Air(_)));
+        play.menu.no_hints = true;
+        assert!(!Instrument::visible(&play));
     }
 
     #[test]

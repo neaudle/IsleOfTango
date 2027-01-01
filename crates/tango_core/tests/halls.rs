@@ -13,7 +13,7 @@ use tango_core::rover::Controls;
 use tango_core::world::halls::{DOOR, SILL};
 use tango_core::world::Look;
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, jets: false };
+const IDLE: Controls = Controls::IDLE;
 
 fn run(game: &mut Game, input: Controls, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {

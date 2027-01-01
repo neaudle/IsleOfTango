@@ -333,6 +333,7 @@ pub fn hands(
                 steer: (on.axis(Act::Right, Act::Left) + pad.steer()).clamp(-1.0, 1.0),
                 handbrake: on.down(Act::Handbrake),
                 jets: on.down(Act::Jets),
+                legs: on.down(Act::Legs) || (on.down(Act::Jets) && play.game.rover.spec.legs_on_lever()),
             };
             // Seen enough of whatever was thrown. Chompy does nothing about that press: nobody could
             // see what he would do it to.
@@ -1371,6 +1372,59 @@ pub(crate) mod tests {
         hold(&mut app, "ESC", 0.1);
         app.world_mut().resource_mut::<Play>().game.place_rover(Vec2::new(2745., 2060.), std::f32::consts::PI);
         app
+    }
+
+    #[test]
+    fn spring_launch_into_a_glide() {
+        use tango_core::{island, weather::Sky};
+        let mut app = ready_at_the_mantel();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        for tag in ["leg-a", "leg-b", "jet-a"] {
+            let i = island::tagged(&game.items, tag).unwrap();
+            assert!(game.fit(i).is_none());
+        }
+        game.weather.forced = Some(Sky { wind: Vec2::ZERO, ..Sky::FAIR });
+        hold(&mut app, "W", 1.8);
+        let start = play(&app).game.rover.pos;
+        for frame in 0..125 {
+            let mut raw = Raw::default();
+            raw.rt = if frame < 80 { 1. } else { 0. };
+            raw.set(Btn::Rb, frame < 45);
+            raw.set(Btn::L3, frame >= 30);
+            app.world_mut().resource_mut::<Pad>().turn(Some(raw));
+            frames(&mut app, 1);
+            let r = &play(&app).game.rover;
+            match frame {
+                25 => assert!(r.coiled() > 0.5 && r.spread == 0. && r.alight() == 0.),
+                43 => assert!(r.coiled() == 1. && r.spread > 0.5 && r.alight() > 0.9),
+                55 => assert!(r.coiled() == 0. && r.vel.y > 2. && r.alight() > 0.9),
+                100 => assert!(r.pos.y > start.y + 0.9 && r.spread == 1. && r.alight() == 0. && r.coiled() == 0.),
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn spring_shortcut_yields_to_crab_steering() {
+        use tango_core::{cargo::ItemKind::*, game::Game, world::{Surface, World}};
+        for (kit, key) in [(vec![SpringLeg, SpringLeg], "SHIFT"),
+                           (vec![SwivelWheel, SpringLeg, SpringLeg], "E")] {
+            let mut game = Game::in_world(World::bench(Surface::Grass, 0., 0.).into(), Vec2::splat(1000.), 0.);
+            game.outfit(&kit);
+            let mut app = desk_with(Play::new(game, true));
+            frames(&mut app, 60);
+            let start = play(&app).game.rover.pos;
+            if key == "E" {
+                hold(&mut app, "W D SHIFT", 0.8);
+                frames(&mut app, 12);
+                let r = &play(&app).game.rover;
+                assert!(r.pos.x > start.x + 0.3 && r.heading().abs() < 0.1 && r.pos.y < start.y + 0.1);
+            }
+            hold(&mut app, key, 0.8);
+            frames(&mut app, 12);
+            let r = &play(&app).game.rover;
+            assert!(r.pos.y > start.y + 0.4, "{key} {:?}", r.pos - start);
+        }
     }
 
     #[test]

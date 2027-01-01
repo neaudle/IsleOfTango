@@ -16,7 +16,7 @@ use tango_core::rover::parts::{LINK, Slot, in_slot};
 use tango_core::rover::{Controls, RoverSpec};
 use tango_core::world::{Surface, World};
 
-const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, jets: false };
+const GO: Controls = Controls { throttle: 1.0, ..Controls::IDLE };
 
 fn run(game: &mut Game, input: Controls, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {
@@ -337,7 +337,8 @@ fn crab_walk_keeps_the_nose_on_target_in_either_gear() {
 #[test]
 fn crab_walk_needs_a_free_lever_and_no_fixed_trailing_tyres() {
     use ItemKind::*;
-    for part in [GullWing, PulseJet, SpringLeg] {
+    assert!(RoverSpec::with([SwivelWheel, SpringLeg]).can_crab());
+    for part in [GullWing, PulseJet] {
         assert!(!RoverSpec::with([SwivelWheel, part]).can_crab());
     }
     let mut game = bench(Surface::Asphalt, 0.0, &[LadderFrame]);

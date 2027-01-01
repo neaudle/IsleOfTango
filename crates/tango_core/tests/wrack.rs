@@ -15,7 +15,7 @@ use tango_core::island::START;
 use tango_core::rover::Controls;
 use tango_core::weather::{Gale, Sky};
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, jets: false };
+const IDLE: Controls = Controls::IDLE;
 
 fn run(game: &mut Game, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {

@@ -113,13 +113,14 @@ in the same way as the ring. The sticks, the wheel and the menu's own keys stay 
 |---|---|---|
 | Drive | W A S D or arrows | RT and LT, left stick |
 | Handbrake | Space | A |
-| Pulsejets, spring legs, wings or crab steering | Hold Shift | Hold left stick click |
+| Pulsejets, wings or crab steering | Hold Shift | Hold left stick click |
+| Wind spring legs, release to leap | Hold E or right Ctrl | Hold RB |
 | Look round, zoom | Mouse, wheel | Right stick |
 | Look closer at somebody, something or a house | Hold right click or I | Hold LB |
-| Chompy fetches, sets down or fits a part | Left click | X or RB |
-| Chompy hauls the rover along | Hold left click with nothing in his mouth | Hold X or RB |
-| Swing a load, then release to throw | Hold left click | Hold X or RB |
-| Back on its wheels | Left click | X or RB |
+| Chompy fetches, sets down or fits a part | Left click | X |
+| Chompy hauls the rover along | Hold left click with nothing in his mouth | Hold X |
+| Swing a load, then release to throw | Hold left click | Hold X |
+| Back on its wheels | Left click | X |
 | Headlamps | F | Up |
 | Offer a lift, hitch or release the trailer, or open a workshop | H | B |
 | Chase or driver's view | C | Right stick click |
@@ -277,7 +278,7 @@ Fit the yellow pair on the very back for tight corners, even on the short rover.
 To take the frame off, look down at the back of the bed and click.
 
 For a **crab walk**, choose the swivel wheels on their own at the Mantel
-workbench and fit the rear pair to the short rover. Leave jets, legs and
+workbench and fit the rear pair to the short rover. Leave jets and
 wings in storage so the equipment control is free. Hold Shift (left stick
 click) and drive at a walk. The yellow wheels now turn the same way as the
 front pair. Try forward-right then reverse-left to step right without
@@ -328,10 +329,21 @@ you are rising, all in metres per second. A negative number means down. With a s
 you can hang almost still over the edge. Bank away to spend that height on a long glide.
 The instruments appear with the wings out and Hints on.
 
-Two spring legs lie in the grass behind the Fling, and a third by the near end of the broken bridge at the Gut. Hold Shift (left stick click) and
+Two spring legs lie in the grass behind the Fling, and a third by the near end of the broken bridge at the Gut. Hold E (RB) and
 they squash, with a red rod rising out of the cap as they tighten. Let go and they kick. One on each side makes the rover leap, and at speed it
 leaps a long way: let go just before the edge. A tap is a hop. One leg by itself rolls you over, one on the tail throws the tail over the nose,
 and all three squashed tight turn a whole front flip. They do nothing in the air.
+
+The spring gauge fills as you wind and turns green at full compression.
+Shift (left stick click) also winds the legs when no jets, wings or crab
+steering use that control. With swivel wheels you can line up sideways
+while winding the springs independently.
+
+For a **spring launch**, try a leg on each side under a pair of wings
+and a jet on the tail. Run up on grass, hold E (RB) for a second and
+start holding Shift (left stick click) just before takeoff. Release only
+E (RB) to kick off. Stay on the throttle for another half second, then
+lift off the throttle while holding the wings open to glide.
 
 An empty trailer stands in the depot yard. Back up to its bar and it is on, and
 H (B) lets it go or takes hold of it again. Its four wheels are driven off the rover's pedal and

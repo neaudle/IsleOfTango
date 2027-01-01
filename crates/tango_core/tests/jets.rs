@@ -15,7 +15,7 @@ use tango_core::rover::parts::Slot;
 use tango_core::rover::{Controls, RoverSpec};
 use tango_core::world::{Surface, World};
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, jets: false };
+const IDLE: Controls = Controls::IDLE;
 const BURN: Controls = Controls { jets: true, ..IDLE };
 
 fn run(game: &mut Game, input: Controls, seconds: f32) {

@@ -27,8 +27,8 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
     }
 }
 
-const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, jets: false };
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, jets: false };
+const GO: Controls = Controls { throttle: 1.0, ..Controls::IDLE };
+const IDLE: Controls = Controls::IDLE;
 const SHOWER: Sky = Sky { cover: 1.0, rain: 0.8, fog: 0.2, wet: 1.0, wind: Vec2::new(6.0, -2.0) };
 
 #[test]

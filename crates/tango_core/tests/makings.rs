@@ -129,7 +129,7 @@ fn chompy_loads_them_and_they_ride() {
     let mut game = Game::in_world(Arc::new(World::bench(Surface::Grass, 0.0, 0.0)), Vec2::splat(1000.0), 0.0);
     game.trailer = Some(tango_core::trailer::Trailer::behind(&game.world, &game.rover));
     let run = |g: &mut Game, throttle: f32, steer: f32, s: f32| {
-        let input = Controls { throttle, steer, handbrake: throttle == 0.0, jets: false };
+        let input = Controls { throttle, steer, handbrake: throttle == 0.0, ..Controls::IDLE };
         (0..(s * 60.0) as usize).for_each(|_| g.tick(&input, 1.0 / 60.0));
     };
     run(&mut game, 1.0, 0.0, 1.0);

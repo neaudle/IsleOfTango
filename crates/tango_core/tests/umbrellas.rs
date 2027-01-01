@@ -13,7 +13,7 @@ use tango_core::rover::Controls;
 use tango_core::weather::Sky;
 use tango_core::island;
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, jets: false };
+const IDLE: Controls = Controls::IDLE;
 
 /// Steady rain, with this much wind.
 fn rain(wind: f32) -> Sky {

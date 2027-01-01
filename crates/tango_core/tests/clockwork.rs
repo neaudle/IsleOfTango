@@ -11,7 +11,7 @@ use tango_core::glam::Vec2;
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
-const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, jets: false };
+const GO: Controls = Controls { throttle: 1.0, ..Controls::IDLE };
 const BACK: Controls = Controls { throttle: -1.0, ..GO };
 const IDLE: Controls = Controls { throttle: 0.0, ..GO };
 

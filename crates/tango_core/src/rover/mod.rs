@@ -283,8 +283,14 @@ pub struct Controls {
     /// -1 full left .. 1 full right.
     pub steer: f32,
     pub handbrake: bool,
-    /// Operate jets, legs and wings, or engage crab steering on swivels.
+    /// Operate jets and wings, or engage crab steering on swivels.
     pub jets: bool,
+    /// Wind the spring legs. Release to jump.
+    pub legs: bool,
+}
+
+impl Controls {
+    pub const IDLE: Self = Self { throttle: 0.0, steer: 0.0, handbrake: false, jets: false, legs: false };
 }
 
 /// A sliding contact, in world space.

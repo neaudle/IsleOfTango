@@ -31,9 +31,9 @@ fn bolted(slots: &[Slot], kit: &[ItemKind]) -> Game {
     game
 }
 
-fn drive(game: &mut Game, throttle: f32, jets: bool, seconds: f32) {
+fn drive(game: &mut Game, throttle: f32, legs: bool, seconds: f32) {
     for _ in 0..(seconds / TICK) as usize {
-        game.tick(&Controls { throttle, jets, ..Default::default() }, TICK);
+        game.tick(&Controls { throttle, legs, ..Default::default() }, TICK);
     }
 }
 
@@ -100,10 +100,10 @@ fn a_running_leap_comes_down_on_its_wheels_whatever_else_is_on() {
 
 #[test]
 fn a_foot_in_the_air_does_nothing() {
-    let falls = |jets: bool| {
+    let falls = |legs: bool| {
         let mut game = bolted(&PAIR, &[]);
         game.rover.pos.y += 9.0;
-        drive(&mut game, 0.0, jets, 0.4);
+        drive(&mut game, 0.0, legs, 0.4);
         drive(&mut game, 0.0, false, 0.6);
         assert_eq!(game.rover.grounded_wheels(), 0);
         game.rover.pos.y

@@ -25,17 +25,26 @@ struct JetGauge {
     lit: bool,
 }
 
-impl Flight {
+#[derive(PartialEq)]
+pub(super) enum Instrument {
+    Spring { charge: usize, speed: i32 },
+    Air(Flight),
+}
+
+impl Instrument {
     pub(super) fn visible(play: &Play) -> bool {
-        play.game.rover.spread >= 0.5 && play.at_the_wheel() && !play.menu.no_hints && !play.hurry.asked()
+        (play.game.rover.spread >= 0.5 || play.game.rover.coiled() > 0.) && play.at_the_wheel() && !play.menu.no_hints && !play.hurry.asked()
     }
 
     pub(super) fn reading(play: &Play) -> Self {
         let game = &play.game;
         let r = &game.rover;
+        if r.coiled() > 0. {
+            return Self::Spring { charge: (r.coiled() * 24.) as usize, speed: r.speed().abs().round() as i32 };
+        }
         let air = airflow(&game.world, r.pos, game.sky.wind);
         let angle = air.x.atan2(-air.z) - r.heading();
-        Self {
+        Self::Air(Flight {
             speed: (r.vel - air).dot(r.forward()).max(0.).round() as i32,
             jet: (r.paired_wings() && r.spec.bolts().any(|(_, k)| k == ItemKind::PulseJet)).then(|| {
                 let key = play.menu.binds.first(Act::Ahead, play.by_pad, play.menu.family);
@@ -45,10 +54,33 @@ impl Flight {
             wind: air.xz().length().round() as i32,
             lift: (air.y * 10.).round() as i32,
             climb: (r.vel.y * 10.).round() as i32,
-        }
+        })
     }
 
     pub(super) fn draw(&self) -> Sheet {
+        match self {
+            Self::Air(f) => f.draw(),
+            Self::Spring { charge, speed } => {
+                let mut s = Sheet::new(193, TALL);
+                let ink = if *charge == 24 { [120, 239, 203, 255] } else { AMBER };
+                s.write("SPRING", 7, 7, 1, PAPER);
+                for i in 0..24 {
+                    let x = 49 + i * 3;
+                    if i < *charge {
+                        s.fill(x..x+2, 11-i/4..15, ink);
+                    } else {
+                        s.fill(x..x+2, 13..15, crate::overlay::DIM);
+                    }
+                }
+                s.write(&format!("{speed:2} M/S"), 134, 7, 1, PAPER);
+                s
+            }
+        }
+    }
+}
+
+impl Flight {
+    fn draw(&self) -> Sheet {
         let mut s = Sheet::new(255 + self.jet.as_ref().map_or(0, |g| 78 + g.key.len() * 6), TALL);
         s.write(&format!("AIR {:2}", self.speed), 212, 7, 1, PAPER);
         if let Some(JetGauge { key, heat, choked, lit }) = &self.jet {

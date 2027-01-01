@@ -536,11 +536,25 @@ impl Workshop {
         };
         write(&mut sheet,&note,188,190,PAPER);
         let old: Vec<_> = choice.order.iter().filter_map(|(s,_)| plan.at(*s)).collect();
-        let crab;
+        let instruction;
         let effect = if preview.can_crab() && !game.rover.spec.can_crab() {
             let button = play.menu.binds.first(Act::Jets, play.by_pad, play.menu.family);
-            crab = format!("Hold {button} and steer to drive diagonally. Release for tight turns.");
-            &crab
+            instruction = format!("Hold {button} and steer to drive diagonally. Release for tight turns.");
+            &instruction
+        } else if !remove && preview.bolted[..2] == [Some(ItemKind::SpringLeg); 2]
+            && preview.bolted[2] != Some(ItemKind::SpringLeg)
+            && (choice.kind == ItemKind::SpringLeg || game.rover.spec.legs_on_lever() && !preview.legs_on_lever())
+        {
+            let leg = play.menu.binds.first(Act::Legs, play.by_pad, play.menu.family);
+            let lever = play.menu.binds.first(Act::Jets, play.by_pad, play.menu.family);
+            instruction = if preview.wings == [true; 2] {
+                format!("Hold {leg}, spread wings with {lever}, release {leg} to launch.")
+            } else if preview.bolts().any(|(_, k)| k == ItemKind::PulseJet) {
+                format!("Hold {leg} and release to leap. Hold {lever} for thrust.")
+            } else {
+                format!("Hold {leg} to wind both legs. Release at the edge!")
+            };
+            &instruction
         } else if remove {
             match mount {
                 Slot::Motor => "Chompy will have to pull you along.",

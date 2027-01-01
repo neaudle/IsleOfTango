@@ -134,7 +134,7 @@ impl Rover {
                 }
             } else if leg.out > 0.0 {
                 leg.out = (leg.out - DRAWS * dt).max(0.0);
-            } else if input.jets {
+            } else if input.legs {
                 leg.tight = (leg.tight + dt / WINDS).min(1.0);
             } else if leg.tight > 0.0 {
                 leg.shove = LEAST + (1.0 - LEAST) * leg.tight;
