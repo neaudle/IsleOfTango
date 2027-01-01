@@ -200,6 +200,13 @@ To remove a part directly, click it on the rover. Check the coral highlight
 and click again to store it. The stock motor slides out for a better look.
 Esc, right click or B returns to the tray without changing anything.
 
+Choose **Move** (M or right trigger) to rearrange fitted parts without
+using spares. Arrows, D-pad or scroll preview each move. Enter, A or the
+on-screen Move or Swap button confirms it. Drag between two different
+fitted wheels to preview just that swap. Backspace or X undoes the whole
+change. Try swapping the yellow rear pair with the middle pair on a long
+rover, or lifting both side jets to the high mounts to make room for floats.
+
 Choose **Chompy** in the workshop (C or left trigger). Preview a socket
 with the arrows or D-pad and press Enter (A), or click its picture.
 The outside sockets shift the arm 14 cm. Park with that side next to

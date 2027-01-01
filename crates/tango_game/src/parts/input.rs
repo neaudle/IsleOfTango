@@ -188,6 +188,8 @@ pub fn hands(
             if !bench.cancel() { return; }
         } else if keys.just_pressed(KeyCode::KeyF) || pad.tapped(Btn::R3) {
             bench.toggle_builds(&play.game);
+        } else if keys.just_pressed(KeyCode::KeyM) || pad.tapped(Btn::Rt) {
+            bench.toggle_moves(&play.game);
         } else if keys.just_pressed(KeyCode::KeyP) || pad.tapped(Btn::L3) {
             bench.toggle_pack(&play.game);
         } else if keys.just_pressed(KeyCode::KeyC) || pad.tapped(Btn::Lt) {
@@ -1415,6 +1417,14 @@ pub(crate) mod tests {
         let spec = &play(&app).game.rover.spec;
         assert_eq!(spec.pylons, [true; 2]);
         assert_eq!(spec.bolted, [None; 3]);
+        // Lower the same pair to the flanks, then put them back overhead.
+        for raised in [false, true] {
+            for key in ["M", "ENTER"] { hold(&mut app, key, 0.1); }
+            let game = &play(&app).game;
+            assert_eq!(game.rover.spec.pylons, [raised; 2]);
+            assert!(game.rover.spec.bolted[..2].iter().all(|k| k.is_some() != raised));
+            assert_eq!(game.stored_parts().count(), 0);
+        }
     }
 
     #[test]
@@ -1558,6 +1568,73 @@ pub(crate) mod tests {
         assert!(r.forward().x < before - 0.2 && r.up().y > 0.75);
         frames(&mut app, 20);
         assert_eq!(play(&app).game.rover.spread, 0.);
+    }
+
+    #[test]
+    fn workshop_drag_between_tyres_previews_a_single_swap() {
+        use tango_core::{cargo::ItemKind, rover::parts::{in_slot,Slot::Wheel}};
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let bush = game.items[game.item_of(ItemKind::BushWheel).unwrap()].pos.xz();
+        game.place_rover(bush - Vec2::X * 2., 0.);
+        frames(&mut app, 90);
+        let window = app.world_mut().spawn((Window { resolution: (960, 600).into(), ..default() }, PrimaryWindow)).id();
+        for key in ["H","ENTER","RIGHT","ENTER"] { hold(&mut app,key,0.1); }
+        let p = play(&app);
+        let view = p.workshop.as_ref().unwrap().view(&p.game);
+        let [a,b] = [0,2].map(|n| view.point(Wheel(n)));
+        let hubs = |app: &App| [0,1,2,3].map(|n| in_slot(&play(app).game.items,Wheel(n)).unwrap());
+        let original = hubs(&app);
+        let cursor = |app: &mut App, pos: IVec2| {
+            app.world_mut().get_mut::<Window>(window).unwrap()
+                .set_physical_cursor_position(Some((pos.x as f64*2.+16.,pos.y as f64*2.+14.).into()));
+        };
+        cursor(&mut app,a);
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+        frames(&mut app,1);
+        cursor(&mut app,b);
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().release(MouseButton::Left);
+        frames(&mut app,1);
+        assert_eq!(hubs(&app),original);
+        let p = play(&app);
+        let bench = p.workshop.as_ref().unwrap();
+        bench.draw(p);
+        assert_ne!(bench.view(&p.game).spec.wheels[0].tyre.unwrap().radius,p.game.rover.spec.wheels[0].tyre.unwrap().radius);
+        cursor(&mut app, IVec2::new(400,211));
+        hold(&mut app,"CLICK",0.1);
+        let [fl,fr,rl,rr] = original;
+        assert_eq!(hubs(&app),[rl,fr,fl,rr]);
+    }
+
+    #[test]
+    fn workshop_trades_steering_axles_and_drives_with_the_new_pivot() {
+        use tango_core::{cargo::ItemKind, rover::parts::{in_slot,Slot::Wheel}};
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let frame = game.items[game.item_of(ItemKind::LadderFrame).unwrap()].pos.xz();
+        game.place_rover(frame - Vec2::Y * 1.9, 0.);
+        frames(&mut app, 60);
+        for key in ["H","RIGHT"] { hold(&mut app,key,0.1); }
+        fit_selected(&mut app);
+        let hubs = |app: &App| [2,3,4,5].map(|n| in_slot(&play(app).game.items,Wheel(n)).unwrap());
+        let original = hubs(&app);
+        let [a,b,c,d] = original;
+        pad_with(&mut app, |r| r.rt = 1., 2);
+        let p = play(&app);
+        let bench = p.workshop.as_ref().unwrap();
+        assert!(bench.view(&p.game).spec.wheels[2..4].iter().all(|w| w.swivel));
+        assert_eq!(hubs(&app),original);
+        pad_with(&mut app, |r| r.set(Btn::A,true), 2);
+        assert_eq!(hubs(&app),[c,d,a,b]);
+        pad_with(&mut app, |r| r.set(Btn::X,true), 2);
+        assert_eq!(hubs(&app),original);
+        for key in ["M","ENTER","ESC"] { hold(&mut app,key,0.1); }
+        assert_eq!(hubs(&app),[c,d,a,b]);
+        hold(&mut app,"W D",0.45);
+        let r = &play(&app).game.rover;
+        assert!(r.speed() > 0.5);
+        assert!(r.wheels[0].steer*r.wheels[2].steer > 0.001);
+        assert_eq!(r.wheels[4].steer,0.);
     }
 
     #[test]

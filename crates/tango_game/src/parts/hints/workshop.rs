@@ -18,6 +18,8 @@ mod builds;
 mod assemblies;
 #[path = "packing.rs"]
 mod packing;
+#[path = "moves.rs"]
+mod moves;
 
 struct Choice {
     name: String,
@@ -29,6 +31,7 @@ struct Choice {
 pub struct Workshop {
     pub(super) revision: usize,
     socket: Option<Socket>,
+    moves: Option<moves::Moves>,
     pack: Option<packing::Tray>,
     book: Option<builds::Selection>,
     angle: i32,
@@ -45,7 +48,7 @@ pub struct Workshop {
 impl Workshop {
     pub fn open(game: &Game) -> Self {
         Self {
-            revision: 0, socket: None, pack: None, book: None, angle: 0, view: OnceLock::new(), history: Vec::new(), choices: Self::choices(game), row: 0, mount: 0, placing: false,
+            revision: 0, moves: None, socket: None, pack: None, book: None, angle: 0, view: OnceLock::new(), history: Vec::new(), choices: Self::choices(game), row: 0, mount: 0, placing: false,
             dragging: false, message: String::new(),
         }
     }
@@ -59,7 +62,7 @@ impl Workshop {
                 arm.spec.base.x = game.build_sockets[sel.index].x();
                 return View::new(preview, arm, self.angle, None, CENTRE);
             }
-            let choice = self.placing.then(|| &self.choices[self.row][self.mount]).filter(|c| !c.removing());
+            let choice = self.move_choice().or_else(|| self.placing.then(|| &self.choices[self.row][self.mount])).filter(|c| !c.removing());
             let parts = choice.map_or_else(
                 || fitted(&game.items).map(|(_, s, k)| (s, k)).collect(),
                 |c| c.proposed(game),
@@ -98,7 +101,7 @@ impl Workshop {
     }
 
     pub fn cancel(&mut self) -> bool {
-        if self.socket.take().is_some() {
+        if self.moves.is_some() || self.socket.take().is_some() {
             self.select_build(None);
             return true;
         }
@@ -116,7 +119,7 @@ impl Workshop {
     }
 
     pub fn cycle(&mut self, game: &Game, step: isize) {
-        if self.socket.is_some() || self.pack.is_some() || self.book.is_some() { return self.navigate(game, 0, step as i32); }
+        if self.moves.is_some() || self.socket.is_some() || self.pack.is_some() || self.book.is_some() { return self.navigate(game, 0, step as i32); }
         let Some(group) = self.choices.get(self.row) else { return };
         let wrap = |i: usize, len: usize| (i as isize + step).rem_euclid(len as isize) as usize;
         if self.placing {
@@ -127,6 +130,7 @@ impl Workshop {
     }
 
     pub fn navigate(&mut self, game: &Game, dx: i32, dy: i32) {
+        if self.moves.is_some() { return self.step_move(dx + dy); }
         if let Some(s) = self.socket {
             let index = Socket::ALL.iter().position(|&v| v == s).unwrap() as i32;
             return self.preview_arm(Socket::ALL[(index + dx + dy).rem_euclid(3) as usize]);
@@ -188,6 +192,15 @@ impl Workshop {
         let scale = super::bench_scale(size);
         let pos = ((cursor - size*0.5)/scale + CENTRE).floor().as_ivec2();
         let over_rover = (6..184).contains(&pos.x) && (6..203).contains(&pos.y);
+        // Keep the source fixed until release. A drag between fitted parts
+        // opens a preview, so missing a small target never strips the rover.
+        if (self.dragging || drop) && self.placing && self.choices[self.row][self.mount].removing() {
+            let from = self.choices[self.row][self.mount].order[0].0;
+            if drop && let Some(to) = self.view(game).pick(pos) && from != to {
+                self.drag_move(game,from,to);
+            }
+            return false;
+        }
         self.point_at(game, pos, click || (drop && over_rover && self.placing))
     }
 
@@ -197,6 +210,11 @@ impl Workshop {
             self.toggle_builds(game);
             return false;
         }
+        if click && self.pack.is_none() && self.book.is_none() && self.socket.is_none() && (188..255).contains(&x) && (6..28).contains(&y) {
+            self.toggle_moves(game);
+            return false;
+        }
+        if self.moves.is_some() { return click && self.point_move(x,y); }
         if click && !self.placing && self.book.is_none() && (114..181).contains(&x) && (6..28).contains(&y) {
             self.toggle_pack(game);
             return false;
@@ -271,10 +289,12 @@ impl Workshop {
                 (d<=9*9).then_some((d,i))
             }).min();
             if let Some((_,i)) = nearest {
+                let dragging_part = click && !self.placing && group[i].removing() && hit == Some(group[i].order[0].0);
                 let confirm = self.placing && click && (!group[i].removing() || i==self.mount);
                 if self.row!=row || self.mount!=i || (!self.placing && (click || !self.message.is_empty())) {
                     self.select(row,i,self.placing || click);
                 }
+                if dragging_part { self.dragging = true; }
                 return confirm;
             }
         }
@@ -284,6 +304,7 @@ impl Workshop {
     fn refresh(&mut self, game: &Game, exchange: Exchange) {
         self.socket = None;
         self.book = None;
+        self.moves = None;
         self.history.push((exchange, self.row));
         self.view.take();
         self.choices = Self::choices(game);
@@ -294,7 +315,7 @@ impl Workshop {
     }
 
     pub fn store(&mut self, game: &mut Game) {
-        if self.pack.is_some() || self.socket.is_some() { return; }
+        if self.moves.is_some() || self.pack.is_some() || self.socket.is_some() { return; }
         self.revision += 1;
         if let Some((exchange, count)) = game.store_nearby() {
             self.refresh(game, exchange);
@@ -305,6 +326,7 @@ impl Workshop {
     }
 
     pub fn apply(&mut self, game: &mut Game) {
+        if self.moves.is_some() { return self.apply_move(game); }
         if let Some(socket) = self.socket {
             if socket == game.rover.socket {
                 self.cancel();
@@ -344,6 +366,7 @@ impl Workshop {
         if let Some((exchange, row)) = self.history.pop() {
             self.socket = None;
             self.book = None;
+            self.moves = None;
             exchange.undo(game);
             if self.pack.is_some() { self.pack = Some(packing::Tray::new(game)); }
             self.view.take();
@@ -363,13 +386,19 @@ impl Workshop {
 
         let game = &play.game;
         let nearby = game.nearby_parts().count();
-        let stored = game.stored_parts().count();
+
         let key = |btn: Btn, k: &'static str| if play.by_pad { btn.name(play.menu.family) } else { k };
         sheet.fill(376..453,7..27,AMBER);
         let tab = if self.book.is_some() { "Parts" } else { "Builds" };
         write(&mut sheet, &format!("{}  {tab}", key(Btn::R3,"F")), 385, 14, DARK);
         if let Some(sel) = self.book { return self.draw_builds(play, sheet, sel); }
         if let Some(pack) = &self.pack { return self.draw_pack(play, sheet, pack); }
+        if self.socket.is_none() {
+            sheet.fill(188..255,7..27,AMBER);
+            let tab = if self.moves.is_some() { "Parts" } else { "Move" };
+            write(&mut sheet,&format!("{} {tab}",key(Btn::Rt,"M")),194,14,DARK);
+        }
+        if let Some(m) = &self.moves { return self.draw_moves(play,sheet,m); }
         if self.placing {
             if set_count(&self.choices[self.row]) == 0 {
                 sheet.write("WORKSHOP", 12, 10, 2, AMBER);
@@ -414,8 +443,9 @@ impl Workshop {
             write(&mut sheet,&keys,12,267,PAPER);
             return sheet;
         }
-        write(&mut sheet, &format!("{stored} stored"), 190, 14, PAPER);
-        if nearby > 0 {
+        if nearby == 0 {
+            write(&mut sheet, &format!("{} stored",game.stored_parts().count()), 265, 14, PAPER);
+        } else {
             write(&mut sheet, &format!("{}  Store {nearby} nearby", key(Btn::Y,"Tab")), 258, 14, AMBER);
         }
         let mut keys = format!("{} move    {} {}    {} {}",
@@ -534,9 +564,9 @@ impl Workshop {
         };
         write(&mut sheet, &exchange, 188, 204, DIM);
         sheet.fill(12..450,222..223,DIM);
-        let help = if !self.placing && !play.by_pad { "Drag a tile to a mount, or click a part to swap or store it." }
+        let help = if !self.placing && !play.by_pad { "Drag a tile to fit, drag between parts to swap, click to store." }
             else if !self.placing { "Choose a part to fit, or Remove to pick one on the rover." }
-            else if remove && !play.by_pad { "Click again to store, or pick a replacement from the tray." }
+            else if remove && !play.by_pad { "Click again to store, choose Move or pick a replacement." }
             else if group[0].set() { "Choose a group above the rover or move down to a single mount." }
             else if remove || group.len()>1 { "Move between the marked mounts." }
             else { "Ready to fit." };

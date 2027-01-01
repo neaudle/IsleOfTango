@@ -132,6 +132,11 @@ impl Game {
         Ok(order)
     }
 
+    /// Preview a rearrangement using the same clearance and mounting rules as fitting.
+    pub fn can_rearrange(&self, order: &[(Slot, Option<usize>)]) -> bool {
+        self.check_order(order).is_ok()
+    }
+
     /// Validate against the finished rover, so wheels can arrive or leave with
     /// their frame. Nothing moves until every displaced part has somewhere to go.
     fn check_order(&self, order: &[(Slot, Option<usize>)]) -> Result<Vec<usize>, &'static str> {

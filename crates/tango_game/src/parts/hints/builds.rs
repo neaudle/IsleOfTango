@@ -21,6 +21,7 @@ impl Workshop {
     }
 
     pub(super) fn select_build(&mut self, book: Option<Selection>) {
+        self.moves = None;
         self.socket = None;
         self.select(self.row, 0, false);
         self.view.take();
