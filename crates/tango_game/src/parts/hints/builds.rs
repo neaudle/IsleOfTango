@@ -14,6 +14,7 @@ pub(super) struct Selection {
 
 impl Workshop {
     pub fn toggle_builds(&mut self, game: &Game) {
+        self.pack = None;
         self.select_build(self.book.is_none().then_some(Selection {
             index: 0, save: game.builds[0].is_none(), confirm: false,
         }));

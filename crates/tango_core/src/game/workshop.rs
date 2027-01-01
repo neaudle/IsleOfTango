@@ -207,3 +207,70 @@ impl Game {
         Ok(exchange)
     }
 }
+
+impl Game {
+    /// Centre and half extents in the rover's axes, including any rotation of
+    /// the load. Use the same envelope for the packing plan and clearance.
+    pub fn rack_bounds(&self, i: usize) -> (Vec3, Vec3) {
+        let it = &self.items[i];
+        let inv = self.rover.rot.inverse();
+        let axes = glam::Mat3::from_quat(inv * it.rot);
+        (inv * (it.pos - self.rover.pos), axes.abs() * it.half)
+    }
+
+    /// Level resting places in chassis space. Long pieces bridge both end
+    /// rails, with the overhang behind the rover to leave the arm clear.
+    pub fn packing_places(&self, i: usize) -> Result<Vec<Vec3>, &'static str> {
+        use crate::cargo::RAIL_T;
+        let spec = &self.rover.spec;
+        let (front, back) = spec.rack();
+        let h = self.items[i].half;
+        let gap = 0.005;
+        let side = spec.body_half.x - RAIL_T - h.x - gap;
+        let length = back - front;
+        if length < 0.01 { return Err("Fit a bed first."); }
+        if side < 0.0 { return Err("Too wide for the rack."); }
+        let bridge = h.z * 2.0 > length - 2.0 * (RAIL_T + gap);
+        let (start, end, height) = if bridge {
+            if h.z * 2.0 < length || h.z > length - 0.04 {
+                return Err("Try a longer bed.");
+            }
+            (front + h.z, front + h.z, spec.rails)
+        } else {
+            (front + RAIL_T + gap + h.z, back - RAIL_T - gap - h.z, 0.0)
+        };
+        let y = spec.body_offset.y + spec.body_half.y + height + h.y + 0.002;
+        let mut places: Vec<Vec3> = Vec::new();
+        let narrow = h.x * 2.0 <= spec.body_half.x - RAIL_T - gap * 2.0;
+        let xs = if narrow { [-side, side, 0.] } else { [0., -side, side] };
+        for z in [start, end, (start + end) * 0.5] {
+            for x in xs {
+                let p = Vec3::new(x, y, z);
+                if places.iter().any(|q| p.distance(*q) < 0.03) { continue; }
+                if self.items.iter().enumerate().any(|(j, it)| {
+                    if j == i || it.carried || it.pos.distance_squared(self.rover.pos) > 9.0 { return false; }
+                    let (centre, extent) = self.rack_bounds(j);
+                    (centre - p).abs().cmplt(extent + h + Vec3::splat(0.002)).all()
+                }) { continue; }
+                places.push(p);
+            }
+        }
+        if places.is_empty() { return Err("No clear spot. Move cargo or unpack a spare."); }
+        Ok(places)
+    }
+
+    pub fn workshop_cargo(&mut self, i: usize, place: Option<usize>) -> Result<Exchange, &'static str> {
+        if !self.at_workshop() || !(self.nearby_parts().any(|j| i == j) || self.stored_parts().any(|j| i == j)) {
+            return Err("Part out of reach.");
+        }
+        let exchange = Exchange { rover: self.rover.clone(), parts: vec![(i, self.items[i].clone())] };
+        if let Some(n) = place {
+            let p = *self.packing_places(i)?.get(n).ok_or("Choose a clear spot.")?;
+            self.items[i].carried = false;
+            self.items[i].stand(self.rover.pos + self.rover.rot * p, self.rover.rot);
+        } else {
+            self.store_part(i);
+        }
+        Ok(exchange)
+    }
+}

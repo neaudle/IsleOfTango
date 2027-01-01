@@ -1,0 +1,191 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Load real, loose spares. The plan looks down on the rack, nose up.
+use super::*;
+
+struct Row {
+    item: usize,
+    count: usize,
+    unpack: bool,
+}
+
+pub(super) struct Tray {
+    rows: Vec<Row>,
+    selected: usize,
+    spot: usize,
+}
+
+impl Tray {
+    pub(super) fn new(game: &Game) -> Self {
+        let mut rows: Vec<Row> = Vec::new();
+        for item in game.stored_parts().chain(game.nearby_parts()) {
+            let unpack = game.on_rover(item);
+            if !unpack && let Some(row) = rows.iter_mut().find(|r| !r.unpack && game.items[r.item].kind == game.items[item].kind) {
+                row.count += 1;
+            } else {
+                rows.push(Row { item, count: 1, unpack });
+            }
+        }
+        rows.sort_by_key(|r| (r.unpack, game.items[r.item].kind.name()));
+        Self { rows, selected: 0, spot: 0 }
+    }
+
+    fn first(&self) -> usize { self.selected.saturating_sub(6) }
+
+    pub(super) fn navigate(&mut self, game: &Game, dx: i32, dy: i32) {
+        let Some(row) = self.rows.get(self.selected) else { return };
+        if dy != 0 {
+            self.selected = (self.selected as i32 + dy).rem_euclid(self.rows.len() as i32) as usize;
+            self.spot = 0;
+        } else if !row.unpack && let Ok(places) = game.packing_places(row.item) {
+            self.spot = (self.spot as i32 + dx).rem_euclid(places.len() as i32) as usize;
+        }
+    }
+
+    pub(super) fn click(&mut self, game: &Game, x: i32, y: i32) -> bool {
+        if (188..452).contains(&x) && (36..197).contains(&y) {
+            let row = self.first() + ((y-36)/23) as usize;
+            if row < self.rows.len() {
+                self.selected = row;
+                self.spot = 0;
+            }
+        } else if (204..226).contains(&y) {
+            if (330..452).contains(&x) { return true; }
+            if (188..322).contains(&x) { self.navigate(game, if x < 255 { -1 } else { 1 }, 0); }
+        }
+        false
+    }
+}
+
+impl Workshop {
+    pub fn toggle_pack(&mut self, game: &Game) {
+        self.select_build(None);
+        self.pack = if self.pack.is_some() { None } else { Some(Tray::new(game)) };
+    }
+
+    pub(super) fn pack_part(&mut self, game: &mut Game) {
+        let tray = self.pack.as_ref().unwrap();
+        let Some(row) = tray.rows.get(tray.selected) else { return };
+        let kind = game.items[row.item].kind;
+        let unpack = row.unpack;
+        let selected = tray.selected;
+        self.revision += 1;
+        match game.workshop_cargo(row.item, (!unpack).then_some(tray.spot)) {
+            Ok(exchange) => {
+                self.refresh(game, exchange);
+                let mut next = Tray::new(game);
+                next.selected = next.rows.iter().position(|r| r.unpack == unpack && game.items[r.item].kind == kind)
+                    .unwrap_or(selected.min(next.rows.len().saturating_sub(1)));
+                self.pack = Some(next);
+                self.message = format!("{} {}", if unpack { "Stored" } else { "Packed" }, kind.name());
+            }
+            Err(reason) => self.message = reason.into(),
+        }
+    }
+
+    pub(super) fn draw_pack(&self, play: &Play, mut s: Sheet, tray: &Tray) -> Sheet {
+        let game = &play.game;
+        let key = |btn: Btn, k: &'static str| if play.by_pad { btn.name(play.menu.family) } else { k };
+        let teal = [102,211,218,255];
+        let coral = [255,128,94,255];
+        s.write("RACK",12,10,2,AMBER);
+        pack_button(&mut s,key(Btn::L3,"P"),"Parts");
+        write(&mut s,"Loose spares",188,14,PAPER);
+        if !tray.rows.is_empty() {
+            write(&mut s,&format!("{} of {}",tray.selected+1,tray.rows.len()),308,14,DIM);
+        }
+        let choice = tray.rows.get(tray.selected);
+        let (front, back) = game.rover.spec.rack();
+        let scale = 160. / (back-front).max(0.83);
+        let block = |s: &mut Sheet, x: f32, z: f32, w: f32, l: f32, ink, fill| {
+            let u = |a: f32| (94. + a*scale).clamp(6.,181.) as usize;
+            let v = |a: f32| (49. + (a-front)*scale).clamp(43.,212.) as usize;
+            let (a,b,c,d) = (u(x-w),u(x+w),v(z-l),v(z+l));
+            s.fill(a..b,c..d,ink);
+            s.fill(a+2..b.saturating_sub(2),c+2..d.saturating_sub(2),fill);
+        };
+        let half = game.rover.spec.body_half.x;
+        block(&mut s,0.,(front+back)*0.5,half,(back-front)*0.5,DIM,[39,48,52,255]);
+        // Slats and wheels keep the orientation legible even on the long frame.
+        if back > front {
+            for z in game.rover.spec.axles() {
+                for x in [-half-0.034,half+0.034] {
+                    block(&mut s,x,z,0.028,0.08,DIM,DARK);
+                }
+            }
+            let mut z = front + 0.09;
+            while z < back - 0.02 {
+                block(&mut s,0.,z,half-0.012,0.004,[57,69,71,255],DARK);
+                z += 0.09;
+            }
+        }
+        let wheel = |s: &mut Sheet, p: Vec3, radius: f32, ink| {
+            let r = (radius * scale * 0.88) as i32;
+            let x = (94. + p.x*scale) as i32;
+            let y = (49. + (p.z-front)*scale) as i32;
+            for j in -r..=r {
+                for i in -r..=r {
+                    let d = i*i+j*j;
+                    if d <= r*r && (d >= (r-2).pow(2) || d < 10 || (d < r*r/2 && (i.abs() < 2 || j.abs() < 2)))
+                        && (6..181).contains(&(x+i)) && (43..212).contains(&(y+j)) {
+                        s.dots[(y+j) as usize*W+(x+i) as usize] = ink;
+                    }
+                }
+            }
+        };
+        let mut kg = 0.;
+        for (i,it) in game.items.iter().enumerate().filter(|(i,_)| game.on_rover(*i)) {
+            kg += it.mass;
+            let (p,h) = game.rack_bounds(i);
+            let ink = if choice.is_some_and(|r| r.item == i) { coral } else { teal };
+            block(&mut s,p.x,p.z,h.x,h.z,ink,[28,69,76,255]);
+            if it.kind.is_wheel() { wheel(&mut s,p,it.half.x,ink); }
+        }
+        for (n,r) in tray.rows.iter().enumerate().skip(tray.first()).take(7) {
+            let it = &game.items[r.item];
+            let y = 36+(n-tray.first())*23;
+            let selected = n == tray.selected;
+            let ink = if selected { AMBER } else if r.unpack { teal } else { PAPER };
+            s.fill(188..452,y..y+21,if selected { [78,55,31,255] } else { DARK });
+            write(&mut s,if r.unpack { "Aboard" } else { "Spare" },195,y+7,ink);
+            write(&mut s,it.kind.name(),251,y+7,ink);
+            write(&mut s,&format!("x{}",r.count),352,y+7,ink);
+            write(&mut s,&format!("{:.2} kg",it.mass),393,y+7,ink);
+        }
+        let mut note = "Bring parts close or remove one from the rover.";
+        if let Some(row) = choice {
+            let it = &game.items[row.item];
+            let mut action = "Store";
+            note = "Return this part to workshop storage.";
+            if !row.unpack {
+                match game.packing_places(row.item) {
+                    Ok(places) => {
+                        let p = places[tray.spot];
+                        block(&mut s,p.x,p.z,it.half.x,it.half.z,AMBER,[89,59,24,255]);
+                        if it.kind.is_wheel() { wheel(&mut s,p,it.half.x,AMBER); }
+                        note = if p.z+it.half.z > back { "Overhang! Rests on the rails. Easy to lose on a bend." }
+                            else { "Amber shows where it will ride. Pick it up with Chompy on the road." };
+                        s.fill(188..322,204..226,PAPER);
+                        write(&mut s,&format!("Left   {} / {}   Right",tray.spot+1,places.len()),202,211,DARK);
+                        action = "Pack";
+                    }
+                    Err(reason) => { note = reason; action = ""; }
+                }
+            }
+            if !action.is_empty() {
+                s.fill(330..452,204..226,AMBER);
+                write(&mut s,&format!("{}  {action}",key(Btn::A,"Enter")),355,211,DARK);
+            }
+        }
+        write(&mut s,"Front",81,33,DIM);
+        let mass = format!("{kg:.2} kg aboard");
+        write(&mut s,&mass,94-width(&mass)/2,219,teal);
+        write(&mut s,note,12,238,PAPER);
+        if self.message != note { write(&mut s,&self.message,12,252,AMBER); }
+        write(&mut s,&format!("{} choose part    Left / right move    {} undo    {} back",
+            if play.by_pad { "D-pad" } else { "Up / down" },key(Btn::X,"Backspace"),key(Btn::B,"Esc")),12,269,DIM);
+        s
+    }
+}

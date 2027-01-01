@@ -197,6 +197,15 @@ Removed and replaced parts go into storage shared by all workshops. Press Tab
 or X on the controller undoes one change
 at a time until you leave with Esc, right click or B.
 
+Click **Pack** or press P (left stick click) to take spares along.
+Up and down choose a nearby or stored part. Left and right cycle through
+clear spots on the rack, shown in amber with the nose up. Press Enter (A)
+or click Pack to load it. Select an aboard part and choose Store to put it
+back. Esc (B) returns to the parts tray. Spares ride loose. Long parts can
+sit across the rails on a short rover and slide off in a turn. Try the
+long bed to carry them inside the rails. Stop and use Chompy to fit them
+on the road.
+
 Click **Builds** or press F (right stick click) to keep up to four setups
 per island. Choose an empty row to save the parked rover. On a filled row,
 choose Fit to preview the saved setup and press Enter (A) to fit it, or

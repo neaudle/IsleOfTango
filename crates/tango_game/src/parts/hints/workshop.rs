@@ -13,6 +13,8 @@ use tango_core::rover::parts::Slot;
 
 #[path = "builds.rs"]
 mod builds;
+#[path = "packing.rs"]
+mod packing;
 
 struct Choice {
     name: String,
@@ -23,6 +25,7 @@ struct Choice {
 
 pub struct Workshop {
     pub(super) revision: usize,
+    pack: Option<packing::Tray>,
     book: Option<builds::Selection>,
     angle: i32,
     view: OnceLock<View>,
@@ -38,7 +41,7 @@ pub struct Workshop {
 impl Workshop {
     pub fn open(game: &Game) -> Self {
         Self {
-            revision: 0, book: None, angle: 0, view: OnceLock::new(), history: Vec::new(), choices: Self::choices(game), row: 0, mount: 0, placing: false,
+            revision: 0, pack: None, book: None, angle: 0, view: OnceLock::new(), history: Vec::new(), choices: Self::choices(game), row: 0, mount: 0, placing: false,
             dragging: false, message: String::new(),
         }
     }
@@ -144,6 +147,10 @@ impl Workshop {
     }
 
     pub fn cancel(&mut self) -> bool {
+        if self.pack.take().is_some() {
+            self.select(self.row, 0, false);
+            return true;
+        }
         if let Some(sel) = self.book {
             self.select_build(sel.confirm.then_some(builds::Selection { confirm: false, ..sel }));
             return true;
@@ -154,7 +161,7 @@ impl Workshop {
     }
 
     pub fn cycle(&mut self, game: &Game, step: isize) {
-        if self.book.is_some() { return self.navigate(game, 0, step as i32); }
+        if self.pack.is_some() || self.book.is_some() { return self.navigate(game, 0, step as i32); }
         let Some(group) = self.choices.get(self.row) else { return };
         let wrap = |i: usize, len: usize| (i as isize + step).rem_euclid(len as isize) as usize;
         if self.placing {
@@ -165,6 +172,12 @@ impl Workshop {
     }
 
     pub fn navigate(&mut self, game: &Game, dx: i32, dy: i32) {
+        if let Some(pack) = &mut self.pack {
+            pack.navigate(game, dx, dy);
+            self.message.clear();
+            self.revision += 1;
+            return;
+        }
         if let Some(sel) = self.book {
             let index = (sel.index as i32 + dy).rem_euclid(game.builds.len() as i32) as usize;
             let save = game.builds[index].is_none() || (dx != 0 && !sel.save);
@@ -213,6 +226,16 @@ impl Workshop {
         if click && (376..453).contains(&x) && (6..28).contains(&y) {
             self.toggle_builds(game);
             return false;
+        }
+        if click && !self.placing && self.book.is_none() && (114..181).contains(&x) && (6..28).contains(&y) {
+            self.toggle_pack(game);
+            return false;
+        }
+        if let Some(pack) = &mut self.pack {
+            if !click { return false; }
+            self.revision += 1;
+            self.message.clear();
+            return pack.click(game, x, y);
         }
         if let Some(sel) = self.book {
             if (188..452).contains(&x) && (34..194).contains(&y) {
@@ -281,6 +304,7 @@ impl Workshop {
     }
 
     pub fn store(&mut self, game: &mut Game) {
+        if self.pack.is_some() { return; }
         self.revision += 1;
         if let Some((exchange, count)) = game.store_nearby() {
             self.refresh(game, exchange);
@@ -291,6 +315,7 @@ impl Workshop {
     }
 
     pub fn apply(&mut self, game: &mut Game) {
+        if self.pack.is_some() { return self.pack_part(game); }
         if let Some(sel) = self.book { return self.choose_build(game, sel); }
         let Some(group) = self.choices.get(self.row) else { return };
         if !self.placing {
@@ -319,6 +344,7 @@ impl Workshop {
         if let Some((exchange, row)) = self.history.pop() {
             self.book = None;
             exchange.undo(game);
+            if self.pack.is_some() { self.pack = Some(packing::Tray::new(game)); }
             self.view.take();
             self.choices = Self::choices(game);
             self.dragging = false;
@@ -332,7 +358,7 @@ impl Workshop {
 
     pub(crate) fn draw(&self, play: &Play) -> Sheet {
         let mut sheet = Sheet::new(W,H);
-        sheet.fill(1..184,28..203,[0; 4]);
+        if self.pack.is_none() { sheet.fill(1..184,28..203,[0; 4]); }
 
         let game = &play.game;
         let nearby = game.nearby_parts().count();
@@ -342,7 +368,9 @@ impl Workshop {
         let tab = if self.book.is_some() { "Parts" } else { "Builds" };
         write(&mut sheet, &format!("{}  {tab}", key(Btn::R3,"F")), 385, 14, DARK);
         if let Some(sel) = self.book { return self.draw_builds(play, sheet, sel); }
+        if let Some(pack) = &self.pack { return self.draw_pack(play, sheet, pack); }
         sheet.write("WORKSHOP", 12, 10, 2, AMBER);
+        if !self.placing { pack_button(&mut sheet, key(Btn::L3,"P"), "Pack"); }
         write(&mut sheet, &format!("{stored} stored"), 190, 14, PAPER);
         if nearby > 0 {
             write(&mut sheet, &format!("{}  Store {nearby} nearby", key(Btn::Y,"Tab")), 258, 14, AMBER);
@@ -415,7 +443,6 @@ impl Workshop {
             write(&mut sheet,&format!("Next   {}",choice.name),188,196,PAPER);
             sheet.fill(12..450,222..223,DIM);
             write(&mut sheet,"Pick another part or leave to drive.",12,233,PAPER);
-            write(&mut sheet,"Your rover",178-width("Your rover"),14,PAPER);
             return sheet;
         }
         let large = choice.name.len() <= 21;
@@ -472,10 +499,17 @@ impl Workshop {
             else { "Ready to fit." };
         if self.message.is_empty() { write(&mut sheet,help,12,250,AMBER); }
         write(&mut sheet, effect, 12, 233, PAPER);
-        let prompt = if !self.placing { "Your rover" } else if remove { "Store" } else { "Preview" };
-        write(&mut sheet,prompt,178-width(prompt),14,if self.placing { accent } else { PAPER });
+        if self.placing {
+            let prompt = if remove { "Store" } else { "Preview" };
+            write(&mut sheet,prompt,178-width(prompt),14,accent);
+        }
         sheet
     }
+}
+
+fn pack_button(sheet: &mut Sheet, key: &str, label: &str) {
+    sheet.fill(114..181,7..27,AMBER);
+    write(sheet, &format!("{key}  {label}"), 122, 14, DARK);
 }
 
 const W: usize = 464;

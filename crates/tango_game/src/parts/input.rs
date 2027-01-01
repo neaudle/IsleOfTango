@@ -188,6 +188,8 @@ pub fn hands(
             if !bench.cancel() { return; }
         } else if keys.just_pressed(KeyCode::KeyF) || pad.tapped(Btn::R3) {
             bench.toggle_builds(&play.game);
+        } else if keys.just_pressed(KeyCode::KeyP) || pad.tapped(Btn::L3) {
+            bench.toggle_pack(&play.game);
         } else if keys.just_pressed(KeyCode::KeyQ) || pad.tapped(Btn::Lb) {
             bench.turn(-1);
         } else if keys.just_pressed(KeyCode::KeyE) || pad.tapped(Btn::Rb) {
@@ -1526,6 +1528,86 @@ pub(crate) mod tests {
         assert!(game.build_order(game.builds[0].as_ref().unwrap()).unwrap_err().contains(ItemKind::BushWheel.name()));
         assert_eq!(installed(&app), road);
         assert_eq!(game.stored_parts().count(), 0);
+    }
+
+    #[test]
+    fn workshop_packs_a_real_spare_and_drives_it_away() {
+        use tango_core::cargo::ItemKind;
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let bush = game.items[game.item_of(ItemKind::BushWheel).unwrap()].pos.xz();
+        game.place_rover(bush - Vec2::X * 2., 0.);
+        frames(&mut app, 90);
+        hold(&mut app, "H", 0.1);
+        hold(&mut app, "TAB", 0.1);
+        let i = play(&app).game.stored_parts().next().unwrap();
+        hold(&mut app, "P", 0.1);
+        hold(&mut app, "RIGHT", 0.1);
+        hold(&mut app, "ENTER", 0.1);
+        assert!(play(&app).game.on_rover(i));
+        frames(&mut app, 3);
+        hold(&mut app, "ENTER", 0.1);
+        assert_eq!(play(&app).game.stored_parts().count(), 3);
+        pad_with(&mut app, |r| r.set(Btn::X,true), 2);
+        assert_eq!(play(&app).game.stored_parts().count(), 4);
+        pad_with(&mut app, |r| r.set(Btn::A,true), 2);
+        pad_with(&mut app, |r| r.set(Btn::Down,true), 2);
+        pad_with(&mut app, |r| r.set(Btn::A,true), 2);
+        assert_eq!(play(&app).game.stored_parts().count(), 4);
+        pad_with(&mut app, |r| r.set(Btn::A,true), 2);
+        hold(&mut app,"ESC",0.1);
+        frames(&mut app, 3);
+        hold(&mut app,"ESC",0.1);
+        frames(&mut app, 3);
+        assert!(play(&app).workshop.is_none());
+        let start = play(&app).game.rover.pos;
+        hold(&mut app,"W",1.5);
+        let game = &play(&app).game;
+        assert!(game.rover.pos.distance(start) > 1., "{start:?} {:?} {:?}",game.rover.pos,game.rover.vel);
+        assert!(game.on_rover(i));
+        follow_rover(&mut app);
+        hold(&mut app, "SPACE", 1.5);
+        frames(&mut app, 40);
+        assert_eq!(play(&app).chomp.item, Some((i,None)));
+        hold(&mut app, "CLICK", 0.1);
+        frames(&mut app, 150);
+        assert_eq!(play(&app).game.arm.held.map(|h| h.item), Some(i));
+        hold(&mut app, "SPACE", 0.1);
+        hold(&mut app, "CLICK", 0.1);
+        frames(&mut app, 150);
+        assert!(play(&app).game.items[i].fitted.is_some());
+    }
+
+    #[test]
+    fn workshop_loads_two_floats_side_by_side() {
+        use tango_core::cargo::{Item, ItemKind};
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        game.place_rover(game.world.plots.halls[0].centre, 0.);
+        let floats = ["float-a", "float-b"].map(|tag| tango_core::island::tagged(&game.items, tag).unwrap());
+        for (i, side) in floats.into_iter().zip([-1., 1.]) {
+            let p = game.rover.pos + Vec3::X * side;
+            let it = Item::on_ground(ItemKind::Float, &game.world, p.x, p.z, 0.);
+            game.items[i].stand(it.pos, it.rot);
+        }
+        frames(&mut app, 60);
+        let window = app.world_mut().spawn((Window { resolution: (960, 600).into(), ..default() }, PrimaryWindow)).id();
+        hold(&mut app, "H", 0.1);
+        for (x,y) in [(140.,14.),(390.,213.),(390.,213.)] {
+            app.world_mut().get_mut::<Window>(window).unwrap()
+                .set_physical_cursor_position(Some((x*2.+16., y*2.+14.).into()));
+            hold(&mut app, "CLICK", 0.1);
+            frames(&mut app, 2);
+        }
+        let game = &play(&app).game;
+        assert!(floats.iter().all(|&i| game.on_rover(i)));
+        assert!(game.rack_bounds(floats[0]).0.x * game.rack_bounds(floats[1]).0.x < 0.);
+        pad_with(&mut app, |r| r.set(Btn::L3, true), 2);
+        hold(&mut app, "ESC", 0.1);
+        assert!(play(&app).workshop.is_none());
+        frames(&mut app, 120);
+        let game = &play(&app).game;
+        assert!(floats.iter().all(|&i| game.on_rover(i)), "{:?}", floats.map(|i| game.rack_bounds(i)));
     }
 
     #[test]
