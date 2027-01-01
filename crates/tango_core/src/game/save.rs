@@ -55,9 +55,9 @@ impl TryFrom<(u32, f32, f32, Imprint)> for Ground {
     }
 }
 
-/// Every island begins with this. The number after it was a version once, and means nothing now.
-const FIRST: &str = "Tango island";
-const HEADER: &str = "Tango island 37\n";
+mod frame;
+pub use frame::{Failure, Records, records};
+use frame::CheckedIsland;
 
 mod homes;
 pub(crate) mod since;
@@ -76,25 +76,18 @@ impl Checkpoint {
     }
 
     pub fn encode(self) -> Result<String, String> {
-        self.append_to(String::new())
+        encode(String::new(), &self.game, &self.addresses)
     }
 
     /// Keep the session prefix and island in one buffer, filling in the
     /// checksum only once the last track has been written.
-    pub fn append_to(self, data: String) -> Result<String, String> {
-        encode(data, &self.game, &self.addresses)
+    pub fn with_view(self, view: &impl Serialize) -> Result<String, String> {
+        encode(frame::view_header(view)?, &self.game, &self.addresses)
     }
 }
 
-fn encode(mut data: String, game: &Game<impl WriteTerrain>, addresses: &Addresses) -> Result<String, String> {
-    data.push_str(HEADER);
-    let check = data.len();
-    data.push_str("00000000\n");
-    let start = data.len();
-    write_body(&mut data, game, addresses).map_err(|e| e.to_string())?;
-    let crc = crc32fast::hash(&data.as_bytes()[start..]);
-    data.replace_range(check..start - 1, &format!("{crc:08x}"));
-    Ok(data)
+fn encode(data: String, game: &Game<impl WriteTerrain>, addresses: &Addresses) -> Result<String, String> {
+    frame::encode(data, |out| write_body(out, game, addresses))
 }
 
 // Transfer the same fields both ways. Capture clones them for the worker,
@@ -154,61 +147,7 @@ impl std::fmt::Write for Remaining<'_> {
     }
 }
 
-pub enum CheckError {
-    /// Not an island at all.
-    Foreign,
-    Incomplete,
-    Damaged,
-}
-
-impl CheckError {
-    pub fn message(self) -> &'static str {
-        match self {
-            Self::Foreign => "not an island save",
-            Self::Incomplete => "incomplete island save",
-            Self::Damaged => "damaged island save",
-        }
-    }
-}
-
-/// A borrowed simulation payload. Only the framing checks below can produce
-/// one, so browsing, resuming and backup rotation can share the same verdict.
-pub struct CheckedIsland<'a>(&'a [u8]);
-
-impl<'a> CheckedIsland<'a> {
-    pub fn check(data: &'a [u8]) -> Result<Self, CheckError> {
-        if !data.starts_with(FIRST.as_bytes()) {
-            return Err(if FIRST.as_bytes().starts_with(data) { CheckError::Incomplete } else { CheckError::Foreign });
-        }
-        let mut lines = data.splitn(3, |&b| b == b'\n');
-        let label = lines.next().unwrap();
-        let check = lines.next().ok_or(CheckError::Incomplete)?;
-        let body = lines.next().ok_or(CheckError::Incomplete)?;
-        if std::str::from_utf8(label).is_err() {
-            return Err(CheckError::Damaged);
-        }
-        Self::verify(check, body)
-    }
-
-    fn verify(check: &[u8], body: &'a [u8]) -> Result<Self, CheckError> {
-        if check != format!("{:08x}", crc32fast::hash(body)).as_bytes() {
-            return Err(CheckError::Damaged);
-        }
-        Ok(Self(body))
-    }
-
-    /// After a failed check, tolerate one overwritten framing byte of a
-    /// current save. Both checksum and payload must still match verbatim.
-    pub fn recover_frame(data: &'a [u8]) -> Option<Self> {
-        let end = HEADER.len() + 8;
-        let separator = *data.get(end)?;
-        let differences = data.iter().zip(HEADER.as_bytes()).filter(|(a, b)| a != b).count();
-        if differences + usize::from(separator != b'\n') != 1 {
-            return None;
-        }
-        Self::verify(&data[HEADER.len()..end], &data[end + 1..]).ok()
-    }
-
+impl CheckedIsland<'_> {
     /// Read the time without generating terrain when the view is lost.
     pub fn clock(&self) -> Option<f64> {
         #[derive(Deserialize)]
@@ -238,7 +177,7 @@ pub fn reopen(data: &str) -> Result<(Game, bool), String> {
 /// Supply fresh terrain for the saved seed, for instance a shared island's
 /// `World::apart`. Even a migration needs the terrain at most once.
 pub fn reopen_with(data: &str, build: fn(u32) -> World) -> Result<(Game, bool), String> {
-    let body = CheckedIsland::check(data.as_bytes()).map_err(CheckError::message)?;
+    let body = CheckedIsland::check(data.as_bytes()).map_err(Failure::message)?;
     restore(&data[data.len() - body.0.len()..], build)
 }
 
