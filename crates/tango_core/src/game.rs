@@ -10,6 +10,8 @@ mod fitting;
 mod workshop;
 pub use workshop::{BuildPlan, Exchange};
 mod motion;
+mod wallet;
+pub use wallet::Wallet;
 mod tracks;
 pub mod save;
 pub mod wait;
@@ -64,6 +66,10 @@ pub struct Game<W = Arc<World>> {
     pub world: W,
     pub rover: Rover,
     pub arm: Arm,
+    #[serde(default)]
+    pub wallet: Wallet,
+    #[serde(skip)]
+    pub pickup_seconds: f32,
     /// The back half the rover can put on.
     pub trailer: Option<Trailer>,
     /// Every loose thing on the island.
@@ -167,6 +173,8 @@ impl Game {
             lit: Default::default(),
             weather: Weather::new(world.seed),
             sky: Sky::FAIR,
+            wallet: Wallet::default(),
+            pickup_seconds: 0.0,
             chores: Vec::new(),
             works: crate::works::all(&world),
             works_timer: 0.0,

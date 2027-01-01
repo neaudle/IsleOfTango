@@ -585,3 +585,36 @@ fn an_island_without_household_umbrellas_keeps_its_live_references() {
         assert_eq!(open.umbrellas.of(item).unwrap().tag, tag);
     }
 }
+
+#[test]
+fn kolikko_is_collected_once_and_stays_spent_across_updates() {
+    use tango_core::chompy::Task;
+    let mut game = super::new_game();
+    let i = tagged(&game.items, "kolikko-a").unwrap();
+    let settle = |game: &mut Game| {
+        for _ in 0..120 { game.tick(&Controls::default(), 1.0 / 60.0); }
+    };
+    settle(&mut game);
+    assert_eq!(game.wallet.balance(), 0);
+    game.arm.chompy.start(Task::Fetch(i));
+    settle(&mut game);
+    assert_eq!(game.wallet.balance(), 1, "{:?} {:?}", game.arm.chompy, game.items[i].pos - game.rover.pos);
+    assert!(game.arm.held.is_none() && game.items[i].carried);
+    assert!(game.wallet.credit(4));
+    assert!(game.wallet.try_spend(1));
+    let data = Checkpoint::capture(&game).encode().unwrap();
+    let old = body(&data).replace(",works_timer:", ",obsolete:true,works_timer:");
+    let current = reopen(&data).unwrap();
+    let migrated = reopen(&sealed(&old)).unwrap();
+    assert!(current.1 && !migrated.1);
+    for (mut back, exact) in [current, migrated] {
+        let i = tagged(&back.items, "kolikko-a").unwrap();
+        assert!(back.items[i].carried, "exact {exact}");
+        assert_eq!(back.wallet.balance(), 4);
+        settle(&mut back);
+        assert_eq!(back.wallet.balance(), 4);
+        assert_eq!(back.pickup_seconds, 0.0);
+    }
+    let legacy = body(&data).replace("wallet:4,", "");
+    assert_eq!(resume(&sealed(&legacy)).unwrap().wallet.balance(), 0);
+}

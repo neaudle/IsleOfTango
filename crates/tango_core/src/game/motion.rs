@@ -76,6 +76,7 @@ impl Game {
     }
 
     pub(super) fn drive_arm(&mut self) {
+        self.pickup_seconds = (self.pickup_seconds - STEP).max(0.0);
         let digs = self.bogged > ITCHES && self.rover.throttle.abs() > 0.4;
         self.arm.chompy.itches = digs.then(|| self.rover.forward() * self.rover.throttle.signum());
         self.arm.chompy.eager = self.arm.held.is_some_and(|h| (!self.arm.chompy.took_off || self.room_for(h.item)) && self.could_fit(h.item));
@@ -93,7 +94,17 @@ impl Game {
         match chompy::step(&mut self.arm, &self.world, &self.rover, &self.items, STEP) {
             chompy::Does::Close => {
                 let after = self.arm.chompy.task;
-                if self.arm.close(&mut self.items, &self.rover).is_some() {
+                if let Some(i) = self.arm.close(&mut self.items, &self.rover) {
+                    let item = &mut self.items[i];
+                    if item.kind == cargo::ItemKind::Kolikko && self.wallet.credit(1) {
+                        self.arm.open();
+                        // Retain its stock tag and index for checkpoints and older islands.
+                        item.carried = true;
+                        item.pos = cargo::ADRIFT;
+                        item.vel = Vec3::ZERO;
+                        item.ang = Vec3::ZERO;
+                        self.pickup_seconds = 1.6;
+                    }
                     self.arm.chompy.start(Task::Draw);
                 } else {
                     // It got there, and there was nothing to close on.

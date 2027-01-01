@@ -269,8 +269,11 @@ fn show(
         up.mention = (up.mention - dt).max(0.0);
     }
     let winding = play.game.rover.coiled() > 0.;
-    let now = if winding { Vec::new() } else { wanted(&play, quiet && up.mention > 0.0) };
-    let plan = if now.is_empty() || !quiet { None } else { Plan::offered(&play) };
+    let pickup = play.game.pickup_seconds > 0.0 && play.at_the_wheel();
+    let now = if pickup {
+        vec![Hint { key: "+1".into(), does: "Kolikko".into() }]
+    } else if winding { Vec::new() } else { wanted(&play, quiet && up.mention > 0.0) };
+    let plan = if pickup || now.is_empty() || !quiet { None } else { Plan::offered(&play) };
     let mut redraw = None;
     if play.workshop.is_some() {
         // It has a glass of its own.

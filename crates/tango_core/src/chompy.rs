@@ -95,6 +95,8 @@ pub struct Chompy {
     pub since: f32,
     /// Something worth looking at, in the world.
     pub notice: Option<Vec3>,
+    #[serde(skip)]
+    pub spotted_coin: bool,
     /// The last thing asked of it could not be done.
     pub balked: bool,
     /// What it is holding could go on the rover, here and now.
@@ -522,6 +524,11 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             arm.want_len = arm.spec.min_len + 0.05;
             arm.want_wrist = arm.wrist - wrap(arm.wrist);
             arm.want_bow = [0.0; 2];
+            if still && arm.chompy.spotted_coin && itches.is_none() {
+                arm.want_len += 0.09;
+                arm.want_elev += 0.16;
+                arm.mouth = arm.spec.jaw * 0.38;
+            }
             if itches.is_some() {
                 // Two quick bobs and a wait, as with a part he wants to put on.
                 let beat = since.rem_euclid(1.4);

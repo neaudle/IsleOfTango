@@ -9,7 +9,7 @@ use crate::{Game, Play, save::Session};
 use tango_core::glam::Vec3Swizzles;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Panel { Home, Places, Watch, Visit, Rover, Weather, Scenes }
+pub(super) enum Panel { Home, Places, Watch, Visit, Rover, Weather, Scenes, Kolikko }
 
 impl Panel {
     pub(super) fn heading(self) -> &'static str {
@@ -20,6 +20,7 @@ impl Panel {
             Self::Visit => "PARK OUTSIDE THEIR HOME",
             Self::Rover => "ROVER AND TRAILER",
             Self::Weather => "TIME AND WEATHER",
+            Self::Kolikko => "KOLIKKO",
             Self::Scenes => "PLAY A SCENE",
         }
     }
@@ -30,6 +31,10 @@ pub(super) enum Action {
     Command(String),
     Park(usize),
     Hour(u8),
+    BringCoin,
+    Credit,
+    Spend,
+    EmptyWallet,
     Restore,
 }
 
@@ -82,6 +87,7 @@ impl Menu {
                     page("FOLLOW A RESIDENT", Watch),
                     page("ROVER AND TRAILER", Rover),
                     page("TIME AND WEATHER", Weather),
+                    page("KOLIKKO", Kolikko),
                 ];
                 if self.original.is_some() {
                     rows.push(Row::new("END TEST AND RESTORE ISLAND", Do::Test(Action::Restore)));
@@ -91,6 +97,12 @@ impl Menu {
             Places => self.catalog.places.clone(),
             Visit => self.catalog.visit.clone(),
             Watch => self.catalog.watch.clone(),
+            Kolikko => vec![
+                Row::new("PLACE COIN IN FRONT", Do::Test(Action::BringCoin)),
+                Row::new("ADD 100 KOLIKKO", Do::Test(Action::Credit)),
+                Row::new("SPEND 1 KOLIKKO", Do::Test(Action::Spend)),
+                Row::new("EMPTY WALLET", Do::Test(Action::EmptyWallet)),
+            ],
             Scenes => vec![
                 command("JETTY JUMP - SHORT RUN", "leap 13"),
                 command("JETTY JUMP - LONG RUN", "leap 40"),
@@ -136,6 +148,23 @@ fn apply(play: &mut Play, action: Action) -> Result<(), String> {
                 .min_by(|a, b| a[0].xz().distance_squared(to).total_cmp(&b[0].xz().distance_squared(to)))
                 .ok_or("NO ROAD")?;
             game.place_rover(pair[0].xz(), tango_core::people::heading_to((pair[1] - pair[0]).xz()));
+        }
+        Action::BringCoin => {
+            // Reuse the same rendered coin even after it has been collected.
+            let i = tango_core::island::tagged(&game.items, "kolikko-a").ok_or("NO COIN")?;
+            game.items[i].carried = false;
+            crate::harness::command(play, "bring kolikko-a")?;
+        }
+        Action::Credit => {
+            return game.wallet.credit(100).then_some(()).ok_or_else(|| "WALLET FULL".into());
+        }
+        Action::Spend => {
+            return game.wallet.try_spend(1).then_some(()).ok_or_else(|| "NOT ENOUGH KOLIKKO".into());
+        }
+        Action::EmptyWallet => {
+            game.wallet = Default::default();
+            game.pickup_seconds = 0.0;
+            return Ok(());
         }
         Action::Hour(hour) => {
             let time = game.clock.div_euclid(86_400.) * 86_400. + f64::from(hour) * 3600.;
