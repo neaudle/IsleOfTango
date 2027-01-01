@@ -19,13 +19,23 @@ enum Answer {
 const ANSWER: f32 = 2.4;
 
 impl Resident {
+    /// Phase, remaining strength and sideways sweep for the hand and wrist.
+    pub fn wave_motion(&self) -> (f32, f32, f32) {
+        let beat = self.wave * if self.young { 13.0 } else { 10.5 };
+        let strength = (self.wave / 0.52).min(1.0);
+        (beat, strength, (1.45 * beat.sin()).tanh() * strength)
+    }
+
     /// A nod can travel with a job. Only stop and face the rover when free.
     fn answer(&mut self, answer: Answer) {
         match answer {
             Answer::Wave => self.wave = 1.8,
             Answer::Nod => self.nod = 1.4,
         }
-        if self.free() {
+        if self.perched() {
+            // Keep the target, including which way the seat faces.
+            self.seated_reply = self.wave.max(self.nod);
+        } else if self.free() {
             self.doing = Doing::Answering(0.0);
             self.on_way = 0.0;
         }
@@ -44,10 +54,10 @@ pub(super) fn attend(p: &mut Resident, a: &Around) {
     p.gestured = serial;
     let far = near > BODY_RANGE;
     let answer = match gesture {
-        Gesture::Wiggle | Gesture::Flash if !on_job => Answer::Wave,
+        Gesture::Wiggle | Gesture::Flash if !on_job && p.supping().is_none() => Answer::Wave,
         _ => Answer::Nod,
     };
-    if far && answer == Answer::Wave {
+    if far && !p.perched() && answer == Answer::Wave {
         p.wave = 1.8;
         p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
     } else {

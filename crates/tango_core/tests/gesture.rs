@@ -99,3 +99,40 @@ fn driving_and_parking_say_nothing() {
     }
     assert_eq!(game.body.last(), None);
 }
+
+#[test]
+fn hello_across_the_hot_water() {
+    use tango_core::island::simmer::BATH;
+    use tango_core::sitting::{Kind, seated};
+
+    let mut game = Game::in_world(island(), island::START, 0.0);
+    game.clock = (3.0 * 24.0 + 14.0) * 3600.0;
+    game.force_sky(Some(tango_core::weather::Sky::FAIR));
+    game.gather();
+    game.look_up();
+    let i = who(&game, "Tove");
+    let bath = game.sitting.find(Kind::Bath).unwrap();
+    assert!(game.go_and_sit(bath, i));
+    let at = game.people[i].drawn.unwrap().at;
+    let out = (at - BATH).normalize();
+    game.people[i].stand_at(&game.world, at + out * 0.4);
+    game.place_rover(BATH - out * 5.0, people::heading_to(out));
+    run(&mut game, Controls::default(), 7.0);
+    let seat = &game.people[i];
+    assert!(seated(seat), "{:?}", seat.doing);
+    let hips = seat.sat(0.0).unwrap().pelvis();
+    flash(&mut game);
+    let p = &game.people[i];
+    assert!(p.wave > 0.0 && seated(p), "{:?}, wave {}", p.doing, p.wave);
+    let pose = p.sat(0.0).unwrap();
+    assert!(pose.hands()[1].y > pose.head().y);
+    assert!(p.gaze.unwrap().distance(game.rover.pos) < 0.3);
+    run(&mut game, Controls::default(), 2.5);
+    make(&mut game, Gesture::Nod);
+    assert!(game.people[i].nod > 0.0);
+    run(&mut game, Controls::default(), 3.0);
+    let p = &game.people[i];
+    assert_eq!(p.act(), Some(Act::Soak));
+    assert!(p.sat(0.0).unwrap().pelvis().distance(hips) < 0.01);
+    assert_eq!((p.wave, p.nod), (0.0, 0.0));
+}

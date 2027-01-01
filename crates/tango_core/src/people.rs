@@ -205,6 +205,9 @@ pub struct Resident {
     target: Option<Target>,
     /// The last gesture of the rover's they answered.
     gestured: u32,
+    /// Seconds to keep looking at the rover while answering from a seat.
+    #[serde(default)]
+    seated_reply: f32,
     beckon: f32,
     /// Seconds spent pushing against something on the way.
     stuck: f32,
@@ -314,6 +317,7 @@ impl Resident {
             laugh: 0.0,
             sleepy: Default::default(),
             gestured: 0,
+            seated_reply: 0.0,
             carrying: None,
             noticed: Default::default(),
             news: Default::default(),
@@ -531,6 +535,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         let other = people[i].talk.and_then(|t| people.get(t.with)).map(company::face);
         let p = &mut people[i];
         carry::follow(p, i, a.chores);
+        p.seated_reply = (p.seated_reply - dt).max(0.0);
         p.wave = (p.wave - dt).max(0.0);
         p.nod = (p.nod - dt).max(0.0);
         p.shrug = (p.shrug - dt).max(0.0);
@@ -609,6 +614,9 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         company::attend(p, other, watching.then_some(face));
         yawn::attend(p);
         answers::attend(p, &a);
+        if p.seated_reply > 0.0 && p.perched() {
+            p.gaze = Some(face);
+        }
         // Word of a good turn gets about, and it is owed a wave.
         if watching && p.free() && p.news.greets() {
             thanks::wave(p);

@@ -225,6 +225,8 @@ shuts it. Open, it drags at the rover and catches the wind. It slows a fall, and
 
 Above Loft Row, follow the steam to the Simmer, where neighbours stop to soak their feet.
 There are benches about the village too. Whoever is on their way home with tired legs may stop at one, and move along for a friend.
+To say hello, park nearby and swing the steering left, right, left. Or face someone and flick the headlamps twice (F or D-pad Up).
+Try rocking forward and back for a nod. Even with their feet in the water, neighbours can answer from their seats.
 
 Just below the Bay Road a swing hangs off a yellow mast. Park uphill of it and click, and Chompy gives whoever is on it
 a push. When you do it is everything.

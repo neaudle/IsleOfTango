@@ -220,10 +220,8 @@ fn knelt([hip, knee, hock, toe]: [Vec3; 4], sf: f32, h: f32, slope: Vec2, kneel:
 
 /// Sweep from the elbow, lingering at each end. The wrist trails the
 /// reversal and the fingers relax as the last small wave comes to rest.
-fn wave(left: f32, young: bool) -> (Vec3, Grip) {
-    let beat = left * if young { 13.0 } else { 10.5 };
-    let strength = (left / 0.52).min(1.0);
-    let swing = (1.45 * beat.sin()).tanh() * strength;
+fn wave(p: &Resident) -> (Vec3, Grip) {
+    let (beat, strength, swing) = p.wave_motion();
     let angle = 0.52 * swing - 0.12;
     let elbow = Vec3::new(0.155, 0.04 + 0.025 * strength, -0.05);
     let hand = elbow + Vec3::new(angle.sin(), angle.cos(), -0.18) * (FORE + PALM);
@@ -371,6 +369,10 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, says: &Says, out: &mut 
 
     let neck = chest + torso * Vec3::new(0.0, 0.05 * h, -0.008 * h);
     let level = head_frame(p, body);
+    let mut head = head;
+    if p.perched() {
+        head.y += nod(p).pitch;
+    }
     let skull = neck + level * Vec3::new(0.0, 0.085 * h, -0.02 * h);
     out.push((Bone::Nape, Transform::from_translation(neck).with_rotation(torso.slerp(level, 0.5) * Quat::from_rotation_y(-head.x * 0.5) * Quat::from_rotation_x(head.y * 0.4))));
     // Sat there a moment, they shake their head clear.
@@ -402,13 +404,23 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, says: &Says, out: &mut 
         } else if p.doing == Doing::Boating && !(s > 0 && p.wave > 0.0) {
             // Over the handle from above, and round it.
             (want, Grip::new(torso * Vec3::new(0.0, -1.0, -0.4), 1.2))
-        } else if sup.is_some() && !(s > 0 && p.wave > 0.0) {
+        } else if sup.is_some() {
             // A bowl sits on the fingers, and a spoon in a fist.
             (want, if s < 0 { Grip::new(Vec3::new(0.25, 1.0, 0.0), 0.6) } else { Grip::new(Vec3::new(-1.0, 0.25, 0.0), 1.25) })
         } else {
             (want, Grip::new(torso * Vec3::NEG_Z, if p.carrying.is_some() { 0.3 } else { 0.0 }))
         };
-        arm(&rest, h, torso, shoulder, want, torso * Vec3::new(sf * 0.6, -0.3, 0.7), grip, s, out);
+        let mut pole = torso * Vec3::new(sf * 0.6, -0.3, 0.7);
+        let mut grip = grip;
+        if p.perched() && s > 0 && sup.is_none() && p.wave > 0.0 {
+            let lift = p.seated_wave() * p.crouch;
+            let (_, open) = wave(p);
+            grip.palm = grip.palm.lerp(open.palm, lift);
+            grip.curl += (open.curl - grip.curl) * lift;
+            grip.flick = open.flick * lift;
+            pole = pole.lerp(Vec3::new(1.0, -0.3, -0.25), lift);
+        }
+        arm(&rest, h, torso, shoulder, want, pole, grip, s, out);
     }
     if let Some(sup) = sup {
         bowl::held(&sup, &rest, h, mouth, out);
@@ -486,7 +498,7 @@ pub(crate) fn nod(p: &Resident) -> Nod {
     let rebound = rise(0.48, 0.66) - rise(0.66, 0.78);
     let echo = rise(0.68, 0.81) - rise(0.85, 1.12);
     // Keep clear of a load, and keep a passing greeting small.
-    let full = matches!(p.doing, Doing::Answering(_));
+    let full = matches!(p.doing, Doing::Answering(_)) || p.perched() && p.supping().is_none();
     Nod {
         pitch: (0.11 * lift - 0.40 * dip + 0.06 * rebound - 0.22 * echo) * if full { 1.0 } else { 0.68 },
         shut: if full { rise(0.21, 0.29) - rise(0.36, 0.50) } else { 0.0 },
@@ -824,7 +836,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
             local(at) + Vec3::new(sf * 0.1, 0.02, 0.0)
         } else if p.wave > 0.0 && (s > 0) != (rod.is_some() || one_handed) {
             // With whichever is free.
-            let (sweep, open) = wave(p.wave, p.young);
+            let (sweep, open) = wave(p);
             let side = Vec3::new(sf, 1.0, 1.0);
             pole = Vec3::new(sf, -0.3, -0.25);
             grip = Grip { palm: open.palm * side, flick: open.flick * sf, ..open };
@@ -1146,6 +1158,52 @@ mod tests {
             let held = step(0.0);
             assert!(flying.z > 0.8 && held.y > flying.y + 0.24 && held.z > 0.4, "{}: {flying:?} to {held:?}", p.name);
             assert!(braking.distance(last) < 0.2, "the tip should follow the stop");
+        }
+    }
+
+    #[test]
+    fn a_bench_side_hello_lifts_the_hand_and_dips_the_head_without_moving_the_feet() {
+        use tango_core::{gesture::Gesture, people::heading_to, rover::Controls, weather::Sky};
+        let mut game = crate::test_island::new_game();
+        game.clock = (3.0 * 24.0 + 14.0) * 3600.0;
+        game.force_sky(Some(Sky::FAIR));
+        game.gather();
+        game.look_up();
+        let bench = game.sitting.near(Vec2::new(2185.0, 3284.0)).unwrap();
+        let i = game.people.iter().position(|p| p.name == "Odde").unwrap();
+        assert!(game.go_and_sit(bench, i));
+        let front = game.people[i].drawn.unwrap().at;
+        let away = (front - game.sitting.places[bench].at).normalize();
+        game.people[i].stand_at(&game.world, front);
+        game.place_rover(front + away * 5.0, heading_to(-away));
+        let mut gait = Momentum::default();
+        let mut out = Vec::new();
+        let mut sample = |p: &Resident| {
+            out.clear();
+            pose(p, 0.0, Vec2::ZERO, None, &mut gait, DT, &mut out);
+            [Bone::Pelvis, Bone::Foot(1), Bone::Hand(1), Bone::Head].map(|b| out.iter().find(|(bone, _)| *bone == b).unwrap().1)
+        };
+        for _ in 0..420 {
+            game.tick(&Controls::default(), DT);
+        }
+        let rest = sample(&game.people[i]);
+        for gesture in [Gesture::Wiggle, Gesture::Nod] {
+            let mut peak = 0.0_f32;
+            for frame in 0..210 {
+                game.tick(&gesture.hands(frame as f32 * DT).unwrap_or_default(), DT);
+                let p = &game.people[i];
+                assert_eq!(p.act(), Some(Act::Bench));
+                let now = sample(p);
+                for k in 0..2 {
+                    assert!(now[k].translation.distance(rest[k].translation) < 0.01);
+                }
+                peak = peak.max(if gesture == Gesture::Wiggle {
+                    now[2].translation.y - now[3].translation.y
+                } else {
+                    now[3].rotation.angle_between(rest[3].rotation)
+                });
+            }
+            assert!(peak > if gesture == Gesture::Wiggle { 0.01 } else { 0.30 }, "{gesture:?} reached {peak}");
         }
     }
 

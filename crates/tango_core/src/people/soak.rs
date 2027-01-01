@@ -62,6 +62,11 @@ impl Resident {
         matches!(self.act(), Some(Act::Soak | Act::View | Act::Table | Act::Bench))
     }
 
+    /// How far the waving hand has come up from rest.
+    pub fn seated_wave(&self) -> f32 {
+        ease(((1.8 - self.wave) / 0.28).clamp(0.0, 1.0)) * ease((self.wave / 0.38).min(1.0))
+    }
+
     /// Where all of them is while they sit there or are getting in or out.
     /// `t` is any clock, for what their feet and hands are up to.
     pub fn sat(&self, t: f32) -> Option<Body> {
@@ -87,14 +92,18 @@ impl Resident {
         // Right over the table for the pot, and a little way down to meet the spoon.
         let sup = self.supping();
         let leans = sup.map_or(0.0, |s| 0.42 * s.over + 0.07 * s.spoon - 0.24 * s.tip);
-        let spine = (up + ahead * (if back { -0.2 } else { 0.17 } + sway + laugh + leans)).normalize();
+        // Shift off the supporting palm before lifting it. Keep the other
+        // hand planted and let the weight settle back as the wave dies away.
+        let lift = if sup.is_none() { self.seated_wave() } else { 0.0 };
+        let rest = if back { -0.2 + 0.24 * lift } else { 0.17 - 0.08 * lift };
+        let spine = (up + ahead * (rest + sway + laugh + leans) - right * (0.055 * lift)).normalize();
         let chest = hips + spine * SPINE * h;
         let head = chest + (spine + up).normalize() * NECK * h;
         let telling = self.talk.is_some_and(|t| t.speaking()) && !self.miffed();
         // The top of the table, if there is one.
         let board = self.pos.y + rim + crate::island::plans::TABLE - crate::island::SEAT;
-        let hand = |side: f32| {
-            if let Some(s) = sup.filter(|_| side < 0.0 || self.wave <= 0.0) {
+        let resting = |side: f32| {
+            if let Some(s) = sup {
                 // The bowl in the left hand, held up off the table, and the spoon in the right.
                 let mouth = head + (ahead * 0.13 - up * 0.045) * h;
                 let bowl = (hips + (ahead * 0.235 - right * 0.035) * h).with_y(board + 0.05 * h).lerp(mouth - (up * 0.05 + ahead * 0.01) * h, s.tip);
@@ -106,9 +115,6 @@ impl Resident {
                 };
                 let rim = s.pot + up * 0.1 - (s.pot - chest).with_y(0.0).normalize_or_zero() * 0.1;
                 own.lerp(rim + right * side * 0.08, s.over)
-            } else if self.wave > 0.0 && side > 0.0 {
-                let swing = (t * 10.0).sin() * 0.07;
-                chest + (right * (0.2 + swing) + up * 0.24 + ahead * 0.1) * h
             } else if telling {
                 let beat = t * 2.6 + side;
                 chest + (right * side * (0.14 + 0.04 * beat.sin()) + up * (0.05 * (beat * 1.3).sin() - 0.1) + ahead * 0.2) * h
@@ -130,7 +136,10 @@ impl Resident {
             hips.with_y(low + kick) + right * side * 0.058 * h * k + ahead * (0.25 * h + kick)
 
         };
-        let sat = [hips, chest, head, hand(-1.0), hand(1.0), foot(-1.0), foot(1.0)];
+        let (_, _, swing) = self.wave_motion();
+        let high = chest + (right * (0.25 + 0.085 * swing) + up * 0.23 + ahead * 0.10) * h;
+        let waving = resting(1.0).lerp(high, lift) + right * (0.24 * lift * (1.0 - lift) * h);
+        let sat = [hips, chest, head, resting(-1.0), waving, foot(-1.0), foot(1.0)];
 
         let stood = {
             let hips = self.pos + up * 0.5 * h;
