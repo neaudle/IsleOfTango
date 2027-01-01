@@ -33,6 +33,7 @@ mod bellows;
 mod bite;
 mod choir;
 mod collar;
+mod cornice;
 mod fan;
 mod brambles;
 mod bridle;
@@ -234,6 +235,7 @@ pub fn layout() -> Layout {
     bite::connect(&mut layout);
     choir::connect(&mut layout);
     collar::connect(&mut layout);
+    cornice::connect(&mut layout);
     fan::connect(&mut layout);
     woolgather::connect(&mut layout);
     layout
@@ -258,10 +260,11 @@ fn kettle() -> Crater {
         floor: 132.0,
         level: BRIM + 0.5,
         rim: vec![
-            (8.0, 455.0, 250.0),
-            (24.0, 428.0, 247.0),
-            (40.0, 441.0, 246.0),
-            (54.0, 396.0, 240.0),
+            (6.0, 411.0, 250.0),
+            (19.0, 393.0, 247.0),
+            (31.0, 390.0, 246.0),
+            (47.0, 358.0, 243.0),
+            (55.0, 356.0, 240.0),
             (65.0, BRIM + 3.0, 236.0),
             (74.0, BRIM + 3.0, 236.0),
             (84.0, 344.0, 238.0),
@@ -269,11 +272,11 @@ fn kettle() -> Crater {
             (190.0, 428.0, 252.0),
             (246.0, 467.0, 262.0),
             (262.0, 470.0, 262.0),
-            (286.0, 447.0, 258.0),
-            (302.0, 460.0, 254.0),
-            (318.0, 431.0, 252.0),
-            (334.0, 470.0, 252.0),
-            (350.0, 440.0, 250.0),
+            (286.0, 445.0, 258.0),
+            (302.0, 452.0, 254.0),
+            (318.0, 433.0, 252.0),
+            (334.0, 425.0, 252.0),
+            (350.0, 404.0, 250.0),
         ],
         foot: 640.0,
     }
@@ -632,7 +635,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
     .chain(stitch::SEATS)
-    .chain([collar::SEAT, fan::SEAT, choir::SEAT, bite::SEAT, west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
+    .chain([cornice::SEAT, collar::SEAT, fan::SEAT, choir::SEAT, bite::SEAT, west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -730,6 +733,7 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2918.0, 1534.0, &[pocket::POCKET, FARSIDE, WIND_GAP]),
         (2822.0, 1535.0, &[pocket::POCKET, KETTLE_LAKE, "Saltgrass Depot"]),
         (2690.0, 1858.0, &[pocket::POCKET, KETTLE_LAKE, WIND_GAP]),
+        (2285.0, 1616.0, &[cornice::CORNICE, WIND_GAP]),
         (2826.0, 802.0, &[pocket::POCKET, lee::SLIP, FARSIDE]),
         (2726.0, 735.0, &[bridle::LAKE, lee::SLIP, FARSIDE]),
         (2954.0, 906.0, &[whaleback::COVE, WIND_GAP]),

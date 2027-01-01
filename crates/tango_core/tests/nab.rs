@@ -106,7 +106,7 @@ fn leapt(pace: f32, short: f32) -> bool {
     let mut driver = Driver::along(way, pace);
     for _ in 0..90 * 60 {
         let to = game.rover.pos.xz().distance(hole) - short;
-        let input = Controls { jets: (0.0..9.0).contains(&to) && game.rover.pos.z < hole.y, ..driver.controls(&game.rover) };
+        let input = Controls { legs: (0.0..9.0).contains(&to) && game.rover.pos.z < hole.y, ..driver.controls(&game.rover) };
         game.tick(&input, FRAME);
         if driver.arrived() || game.rover.pos.y < 6.0 || game.rover.tipped() {
             break;
