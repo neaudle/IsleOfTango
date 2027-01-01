@@ -748,7 +748,6 @@ mod tests {
     #[test]
     fn the_rover_comes_to_pieces_only_when_a_piece_is_looked_at() {
         let mut play = fitting_yard();
-        play.game.items.retain(|it| it.fitted.is_some());
         wait(&mut play.game, 0.5, 0.0);
         let see = |play: &mut Play, turn: usize, tilt: usize| {
             let mut chase = tango_core::chase::Chase::behind(&play.game.rover);

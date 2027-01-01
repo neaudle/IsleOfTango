@@ -70,3 +70,9 @@ Edit the relative shape keys in Edit Mode. Check each pose with just that key at
 In the [playtester](PLAYTEST.md#typed-commands), use `cam chase`, `bring umbrella-rover`, `watch umbrella-rover 1.6 80`, then `keys CLICK 0.2 SPACE 2` to fetch it. Repeat the keys to open it and use `watch umbrella-rover 2 80` to see the canopy. Use `watch off` before driving.
 
 For another deforming prop, see [umbrella.rs](../crates/tango_game/src/parts/things/kinds/umbrella.rs). Mark its morph nodes when the scene loads and call `models::shape_keys` with the names and values to change. Key order can differ between parts.
+
+## Edit a fish tail
+
+Import [paddle-tail.glb](../crates/tango_game/assets/models/paddle-tail.glb) for the short tail or [swift-tail.glb](../crates/tango_game/assets/models/swift-tail.glb) for the long one. Use the same single-mesh export settings as the canine ear. Keep the root inside the seat at the origin. In Blender the tail runs along −Y, with Z up. The last joint ends at Y = −6 or −8 respectively. Keep several loops along the length for bending. The fan beyond that moves with the last bone. Ground clearance assumes a fan extending about 2 units above and below its centre.
+
+Keep the material names to use the resident’s colours. Back takes spots or stripes, Belly the pale underside, Ribbon the face marking, Ink the paw colour. Ray and Foam mix in increasing amounts of the belly colour. Preview with the original filename in the override directory. Try `strip Kit 8 4 90` and `strip Odde 8 5 90` in the playtester.

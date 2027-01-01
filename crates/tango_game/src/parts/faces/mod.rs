@@ -10,7 +10,7 @@
 //!
 //! Lengths are in skulls: 1 is half the width of the head. -z is the nose.
 
-mod authored;
+pub(crate) mod authored;
 mod ears;
 mod hair;
 mod marks;

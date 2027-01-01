@@ -2,13 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A single mesh in skull units, with material slots for the sitter's colours.
+//! A single mesh in local units, with material slots for the sitter's colours.
 //! Read once before fitting, mirroring and weighting the part like any other Skin.
 use super::sculpt::{Rgb, Skin};
 use bevy::prelude::*;
 use std::sync::OnceLock;
 
-struct Part {
+pub(crate) struct Part {
     shape: Skin,
     slots: Vec<(String, usize)>,
 }
@@ -37,28 +37,29 @@ impl Part {
         (!slots.is_empty()).then_some(Self { shape, slots })
     }
 
-    fn tint(&self, colour: impl Fn(&str) -> Rgb) -> Skin {
+    pub(crate) fn tint(&self, colour: impl Fn(&str, Vec3) -> Rgb) -> Skin {
         let mut skin = self.shape.copy();
         for (name, end) in &self.slots {
-            skin.colours.resize(*end, colour(name));
+            skin.colours.extend(skin.points[skin.colours.len()..*end].iter().map(|p| colour(name, *p)));
         }
         skin
     }
 }
 
+pub(crate) fn load(model: crate::models::Model) -> Part {
+    if let Some((_, bytes)) = model.preview() {
+        if let Some(part) = Part::read(&bytes) {
+            return part;
+        }
+        warn!("Invalid {} preview, using shipped mesh", model.name);
+    }
+    Part::read(model.bytes).expect(model.name)
+}
+
 pub(super) fn canine(fur: Rgb, pale: Rgb, pink: Rgb) -> Skin {
     static EAR: OnceLock<Part> = OnceLock::new();
-    let ear = EAR.get_or_init(|| {
-        let model = crate::models::model!("canine-ear.glb");
-        if let Some((_, bytes)) = model.preview() {
-            if let Some(part) = Part::read(&bytes) {
-                return part;
-            }
-            warn!("Invalid {} preview, using shipped mesh", model.name);
-        }
-        Part::read(model.bytes).expect("canine ear")
-    });
-    ear.tint(|slot| match slot {
+    let ear = EAR.get_or_init(|| load(crate::models::model!("canine-ear.glb")));
+    ear.tint(|slot, _| match slot {
         "Tip" => fur * 0.35,
         "Down" => pale,
         "Bowl" => pink,
@@ -69,7 +70,7 @@ pub(super) fn canine(fur: Rgb, pale: Rgb, pink: Rgb) -> Skin {
 #[test]
 fn exported_ear_has_a_fixed_root_and_a_mobile_tip() {
     let part = Part::read(crate::models::model!("canine-ear.glb").bytes).unwrap();
-    let skin = part.tint(|name| match name {
+    let skin = part.tint(|name, _| match name {
         "Tip" => Vec3::X,
         "Down" => Vec3::Y,
         "Bowl" => Vec3::Z,

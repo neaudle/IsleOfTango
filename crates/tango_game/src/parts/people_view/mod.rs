@@ -338,6 +338,11 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, says: &Says, out: &mut 
         let away = if p.lift().is_some() {
             let sway = (t * 1.7 - f * 2.4).sin() * 0.12;
             hips * Vec3::new(1.0, 0.75 - 1.5 * f + sway * f, 0.55 - 0.9 * f + sway)
+        } else if p.perched() && b.kind == Kind::Fish {
+            // Carry the deep belly over the seat before letting the fan settle.
+            let sway = (t * 1.1 - f * 2.2).sin() * 0.18 * f;
+            let dip = -0.38 + 0.76 * crate::faces::sculpt::ease(0.16, 0.68, f);
+            Quat::from_rotation_y(sway) * Quat::from_rotation_x(dip) * Vec3::Z
         } else if p.perched() {
             // Clear the rim, drop the heavy middle, then sweep the tip out
             // along the ground. Only the root follows the lean of the spine.

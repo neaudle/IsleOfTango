@@ -115,7 +115,7 @@ pub fn tail_radius(b: &Build, f: f32) -> f32 {
         Kind::Hare => k * (0.36 - 0.14 * f + 0.34 * (-((f - 0.86) / 0.14).powi(2)).exp()),
         // Nearly as heavy as the hips, down to a narrow wrist for the fan. It
         // leaves the clothes no thicker than they are cut for.
-        Kind::Fish => k * (0.24 + 0.76 * (1.0 - f).max(0.0).powf(0.9)) * (0.82 + 0.18 * crate::faces::sculpt::ease(0.04, 0.24, f)),
+        Kind::Fish => k * (0.8 + 0.28 * crate::faces::sculpt::ease(0.0, 0.28, f) - 0.47 * crate::faces::sculpt::ease(0.28, 0.95, f)),
     }
 }
 

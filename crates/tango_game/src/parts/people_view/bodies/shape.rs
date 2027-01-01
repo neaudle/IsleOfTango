@@ -5,8 +5,8 @@
 //! The animal under the clothes: slim above, heavy in the haunch, up on its
 //! toes, with fur that pales underneath and darkens towards the paws.
 
-use super::{FAN, Follows, NAPE, PELVIS, Rest, SPINE, dress, tail_radius};
-use crate::faces::sculpt::{Rgb, Skin, ball, carve, ease, fin, hex, join, lock, taper};
+use super::{Follows, NAPE, PELVIS, Rest, SPINE, dress, tail_radius};
+use crate::faces::sculpt::{Rgb, Skin, ball, carve, ease, hex, join, lock, taper};
 use crate::people_view::TAIL;
 use bevy::prelude::*;
 use std::f32::consts::TAU;
@@ -250,16 +250,7 @@ impl<'a> Form<'a> {
             colour = colour.lerp(flank, on_tail);
         }
         let marked = match b.face.marking {
-            // Bars and flecks on a fish are dark, and stop short of the belly.
-            Marking::Stripes | Marking::Spots if b.kind == Kind::Fish => {
-                let on = if b.face.marking == Marking::Stripes {
-                    ease(0.2, 0.5, (self.down_tail(p) * 44.0 + 0.8 * rough).cos())
-                } else {
-                    ease(0.4, 0.5, ((p.x * 7.1 + p.z * 2.3).sin() * (p.y * 6.7 + p.x).sin() * (p.z * 7.3 - p.y * 2.1).sin()).abs())
-                };
-                colour = colour.lerp(paws, 0.85 * on * on_tail * ease(-0.25, 0.15, n.y));
-                0.0
-            }
+            Marking::Stripes | Marking::Spots if b.kind == Kind::Fish => 0.0,
             Marking::Stripes => {
                 let limb = ease(0.15, 0.5, (down * 15.0 + rough).cos()) * ease(1.0, 1.25, down);
                 let tail = ease(0.1, 0.45, (self.down_tail(p) * 38.0 + 1.6 * n.y).cos()) * on_tail * ease(-0.2, 0.2, n.y);
@@ -295,9 +286,14 @@ impl<'a> Form<'a> {
         let (b, r) = (self.b, &self.r);
         let coat = |p: Vec3, n: Vec3| self.coat(p, n);
         let wide = r.wrist.x + 0.4;
-        let mut skin = carve(|p| self.frame(p), coat, Vec3::new(-wide, 1.0, -2.1), Vec3::new(wide, 9.35, 1.7), 0.085 * self.grain);
+        // Bury the carved seat inside the imported tail before the crop.
+        let seat = |p: Vec3| {
+            let inset = if b.kind == Kind::Fish { 0.42 * ease(0.85, 1.55, p.z) } else { 0.0 };
+            self.frame(p) + inset
+        };
+        let mut skin = carve(seat, coat, Vec3::new(-wide, 1.0, -2.1), Vec3::new(wide, 9.35, 1.7), 0.085 * self.grain);
         let end = r.tail + r.along_tail * r.trail;
-        if end.z + 0.6 * self.k > 1.6 {
+        if b.kind != Kind::Fish && end.z + 0.6 * self.k > 1.6 {
             skin.add(carve(|p| self.frame(p), coat, Vec3::new(-1.3, end.y - 1.1, 1.6), Vec3::new(1.3, r.tail.y + 1.0, end.z + 1.0), 0.09 * self.grain));
         }
         let pad = hex(b.paws).lerp(hex(0xd0787a), 0.62);
@@ -321,7 +317,7 @@ impl<'a> Form<'a> {
         skin.add(paws);
         skin.add(self.plume());
         if b.kind == Kind::Fish {
-            skin.add(self.fins());
+            skin.add(self.fish_tail());
         }
         // Whatever is well under the clothes is never seen.
         skin.without(|p| dress::top(self, p).min(dress::trousers(self, p)) < -0.05)
@@ -414,27 +410,41 @@ impl<'a> Form<'a> {
         skin
     }
 
-    /// The fan on the end of a fish's tail, and the small fins before it.
-    fn fins(&self) -> Skin {
-        let (r, b, k) = (&self.r, self.b, self.k);
-        let mut skin = Skin::default();
-        let (up, on) = (self.ridge(), r.along_tail);
-        let (dark, bright) = (hex(b.fur).lerp(hex(b.paws), 0.6), hex(b.face.mark));
-        let end = r.tail + on * r.trail;
-        // Two broad lobes, shallowly forked.
-        let fan = |v: f32| {
-            let s = 2.0 * v - 1.0;
-            end + (on * (1.15 + 0.85 * s.abs().powf(1.6)) + up * s * FAN) * k
+    /// The narrow part before the fan lands at the end of the bone chain.
+    fn fish_tail(&self) -> Skin {
+        use crate::faces::authored::{Part, load};
+        use std::sync::OnceLock;
+        static PADDLE: OnceLock<Part> = OnceLock::new();
+        static SWIFT: OnceLock<Part> = OnceLock::new();
+        let (b, r) = (self.b, &self.r);
+        let (part, length) = if b.tail < 0.7 {
+            (PADDLE.get_or_init(|| load(crate::models::model!("paddle-tail.glb"))), 6.0)
+        } else {
+            (SWIFT.get_or_init(|| load(crate::models::model!("swift-tail.glb"))), 8.0)
         };
-        skin.add(fin(|v| end + (up * (v - 0.5) * 0.44 - on * 0.45) * k, fan, Vec3::X, 0.11 * k, 9, dark, bright));
-        // One on its back and one beneath, both raked towards the fan.
-        for (s, f, long, high) in [(1.0, 0.52, 0.8, 0.8), (-1.0, 0.6, 0.65, 0.7)] {
-            let line = |v: f32| {
-                let f = f + v * long * k / r.trail;
-                r.tail + on * r.trail * f + up * s * tail_radius(b, f) * 0.8
-            };
-            let edge = |v: f32| line(v) + (up * s * high * (1.0 - 0.45 * v) + on * (0.75 - 0.2 * v)) * k;
-            skin.add(fin(line, edge, Vec3::X, 0.07 * k, 4, dark, bright));
+        let (back, pale, ink) = (hex(b.fur), hex(b.pale), hex(b.paws));
+        let mut skin = part.tint(|slot, p| match slot {
+            "Belly" => pale,
+            "Ink" => ink,
+            "Ribbon" => hex(b.face.mark),
+            "Ray" => back.lerp(pale, 0.16),
+            "Foam" => back.lerp(pale, 0.68),
+            "Back" if p.z < length => {
+                let f = p.z / length;
+                let dark = match b.face.marking {
+                    Marking::Stripes => ease(-0.2, 0.45, (f * 39.0 + 2.4 * p.y).cos()),
+                    Marking::Spots => ease(0.32, 0.78, (f * 29.0 + p.y).sin() * (p.y * 9.0 - f * 8.0).cos()),
+                    _ => 0.0,
+                };
+                back.lerp(ink, dark)
+            }
+            _ => back,
+        });
+        let axes = Mat3::from_cols(Vec3::X, self.ridge(), r.along_tail);
+        let scale = Vec3::new(b.bulk, b.bulk, r.trail / length);
+        for (p, n) in skin.points.iter_mut().zip(&mut skin.normals) {
+            *p = r.tail + axes * (*p * scale);
+            *n = (axes * (*n / scale)).normalize_or_zero();
         }
         skin
     }
@@ -485,4 +495,31 @@ impl<'a> Form<'a> {
         let total: f32 = order[..4].iter().map(|i| pull[*i]).sum();
         (std::array::from_fn(|i| order[i] as u16), std::array::from_fn(|i| pull[order[i]] / total))
     }
+}
+
+#[test]
+fn fish_fans_clear_the_floor_and_move_with_the_last_joint() {
+    let game = crate::test_island::new_game();
+    let mut checked = [false; 2];
+    for person in game.people.iter().filter(|p| p.build.kind == Kind::Fish) {
+        let b = &person.build;
+        let form = Form::new(b, person.young, 1.0);
+        let skin = form.fish_tail();
+        let r = &form.r;
+        let mut span = [0.0_f32; 2];
+        for p in skin.points {
+            if (p - r.tail).dot(r.along_tail) <= r.trail {
+                continue;
+            }
+            let height = (p - r.tail).dot(form.ridge()) / b.bulk;
+            let side = usize::from(height > 0.0);
+            span[side] = span[side].max(height.abs());
+            let (bones, weights) = form.follows(p);
+            assert_eq!(bones[0] as usize, 19 + TAIL - 1);
+            assert!((weights[0] - 1.0).abs() < 1e-4);
+        }
+        assert!(span.iter().all(|h| (1.8..=super::FAN + 0.001).contains(h)));
+        checked[usize::from(b.tail < 0.7)] = true;
+    }
+    assert_eq!(checked, [true, true]);
 }
