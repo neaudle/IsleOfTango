@@ -62,8 +62,13 @@ fn cloth(form: &Form, p: Vec3, grow: f32) -> f32 {
 /// The same, coming down to `hem`, for things worn over it.
 fn hang(form: &Form, p: Vec3, grow: f32, hem: f32) -> f32 {
     let (q, cut) = (fold(p), pattern(form.b));
-    let body = hemmed(draped(form, p, hem) - grow, hem - p.y).max(p.y - 8.62);
-    join(body, form.arm(q, cut.loose + 0.02 + grow, cut.sleeve), 0.26)
+    join(sleeveless(form, p, grow, hem), form.arm(q, cut.loose + 0.02 + grow, cut.sleeve), 0.26)
+}
+
+// Cutting the bib from a whole shirt left scraps on the elbows which
+// stretched up from the waist whenever somebody raised an umbrella.
+fn sleeveless(form: &Form, p: Vec3, grow: f32, hem: f32) -> f32 {
+    hemmed(draped(form, p, hem) - grow, hem - p.y).max(p.y - 8.62)
 }
 
 /// Round the body, without the sleeves and before it is cut off at `hem`.
@@ -213,7 +218,7 @@ pub fn clothes(form: &Form) -> Skin {
                 let chest = patch(p, Vec3::new(0.0, 6.6, -1.5), Vec3::new(0.56 * k, 1.05, 1.4));
                 let strap = patch(fold(p), Vec3::new(0.46 * k, 7.4, 0.0), Vec3::new(0.12, 1.6, 2.0));
                 let waist = (p.y - 5.95).max(p.x.abs() - 2.0 * k);
-                hemmed(hang(form, p, 0.065, cut.hem - 0.25), chest.min(strap).min(waist))
+                hemmed(sleeveless(form, p, 0.065, cut.hem - 0.25), chest.min(strap).min(waist))
             };
             let hips = 2.1 * k;
             lay(&bib, &|_| legs, Vec3::new(-hips, 4.7, -deep), Vec3::new(hips, 9.0, deep), 0.055);
@@ -234,9 +239,9 @@ pub fn clothes(form: &Form) -> Skin {
                 let wide = (0.6 + 0.42 * (1.0 - ease(6.0, 6.6, p.y))) * k;
                 let sheet = patch(p, Vec3::new(0.0, 5.45, -1.7), Vec3::new(wide, 2.0, 1.6));
                 let ties = patch(p, Vec3::new(0.0, 5.95, 0.0), Vec3::new(hips, 0.07, 3.0));
-                hemmed(hang(form, p, over(p), hem), sheet.min(ties))
+                hemmed(sleeveless(form, p, over(p), hem), sheet.min(ties))
             };
-            let pocket = |p: Vec3| hemmed(hang(form, p, over(p) + 0.065, hem), patch(p, Vec3::new(0.0, 5.3, -1.7), Vec3::new(0.5 * k, 0.3, 1.6)));
+            let pocket = |p: Vec3| hemmed(sleeveless(form, p, over(p) + 0.065, hem), patch(p, Vec3::new(0.0, 5.3, -1.7), Vec3::new(0.5 * k, 0.3, 1.6)));
             // Used, and not washed since.
             let stain = |p: Vec3| stuff * (1.0 - 0.3 * ease(0.45, 0.7, (p.x * 5.0 + 1.0).sin() * (p.y * 4.0).sin()));
             let from = Vec3::new(-hips, hem - 0.2, -deep);

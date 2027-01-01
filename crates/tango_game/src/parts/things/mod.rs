@@ -112,7 +112,14 @@ fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform, &
             // On the rover it is the rover's to draw.
             seen.set_if_neq(if item.fitted.is_some() { Visibility::Hidden } else { Visibility::Visible });
             // Something held or lying still is where the last step left it.
-            let (translation, rotation) = if item.carried || item.asleep {
+            let held = (item.kind == ItemKind::Umbrella && item.carried)
+                .then(|| play.game.umbrellas.of(view.0)).flatten()
+                .filter(|u| u.at == tango_core::people::brolly::Keeping::Hand)
+                .and_then(|u| play.game.people.get(u.who?))
+                .and_then(|p| p.holds_brolly(&play.game.shown_person(p)));
+            let (translation, rotation) = if let Some(held) = held {
+                (held.pos, held.rot)
+            } else if item.carried || item.asleep {
                 // What is part of a boat goes as fast as the boat.
                 let going = if item.carried { play.game.boats.takes_along(view.0) } else { None };
                 (play.game.shown(item.pos, going.unwrap_or(Vec3::ZERO)), item.rot)

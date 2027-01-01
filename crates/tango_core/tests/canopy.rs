@@ -70,7 +70,7 @@ fn opening_an_older_island_keeps_the_umbrella_up_until_asked() {
     let (mut open, exact) = crate::save::reopen(&save::snapshot(&game).unwrap()).unwrap();
     assert!(!exact && open.canopy.open);
     assert_eq!(open.arm.chompy.task, Task::Carry);
-    assert_eq!(open.canopy.cloth(), game.canopy.cloth());
+    assert_eq!(open.cloth(i), game.cloth(i));
     go(&mut open, 1.0, 0.4);
     assert_eq!(open.has_umbrella(), Some(i));
     open.canopy.open = false;
@@ -89,7 +89,7 @@ fn it_goes_up_and_comes_down_and_is_put_away() {
     game.canopy.open = true;
     go(&mut game, 1.0, 0.0);
     let it = &game.items[i];
-    assert!(game.canopy.cloth().0 == 1.0 && !furled(it));
+    assert!(game.cloth(i).0 == 1.0 && !furled(it));
     assert!((it.rot * Vec3::Y).y > 0.97, "held at a slant: {}", it.rot * Vec3::Y);
     assert!(it.pos.y > game.rover.pos.y + 0.6);
     game.canopy.open = false;
@@ -133,20 +133,20 @@ fn it_is_a_brake() {
 
 #[test]
 fn too_much_air_turns_it_out_and_shutting_it_puts_it_right() {
-    let (mut game, _) = with_it(0.0);
+    let (mut game, i) = with_it(0.0);
     game.canopy.open = true;
     go(&mut game, 2.0, 0.0);
-    assert_eq!(game.canopy.cloth().1, 0.0);
+    assert_eq!(game.cloth(i).1, 0.0);
     // As hard as it ever blows.
     blow(&mut game, 13.0);
-    until(&mut game, 60.0, "inside out", |g| g.canopy.cloth().1 == 1.0);
+    until(&mut game, 60.0, "inside out", |g| g.cloth(i).1 == 1.0);
     assert!(game.rover.up().y > 0.8, "the wind had it over");
     blow(&mut game, 0.0);
     for open in [false, true] {
         game.canopy.open = open;
         go(&mut game, 1.0, 0.0);
     }
-    assert_eq!(game.canopy.cloth(), (1.0, 0.0));
+    assert_eq!(game.cloth(i), (1.0, 0.0));
 }
 
 #[test]

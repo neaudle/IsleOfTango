@@ -115,6 +115,7 @@ struct Saved<'a> {
     boats: Piece<'a>,
     makings: Piece<'a>,
     leaps: Piece<'a>,
+    umbrellas: Piece<'a>,
     kickabouts: Piece<'a>,
     pasts: Piece<'a>,
     outings: Piece<'a>,
@@ -342,11 +343,17 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     // A factory part is a fallback only until we find that particular part
     // in the save, even loose, in the claw or as one of a set.
     let mut factory: Vec<_> = parts::fitted(&game.items).map(|(i, slot, _)| (i, slot)).collect();
+    let umbrellas = saved.umbrellas.read::<people::brolly::SavedUmbrellas>().unwrap_or_default();
     let pose = saved.arm.read::<crate::arm::Grip>();
     let held = pose.as_ref().and_then(|p| p.held);
     let mut load = None;
     for (was, thing) in things.into_iter().enumerate() {
         let (Some(i), Some(thing)) = (moves.item(was), thing) else { continue };
+        if thing.kind == ItemKind::Umbrella && game.items[i].tag != crate::canopy::TAG
+            && !game.umbrellas.restore(&umbrellas, &moves, &game.people, i, &game.items[i].tag)
+        {
+            continue;
+        }
         let mut lift = risen(thing.pos);
         if let Some(h) = held.filter(|h| h.item == was && !thing.carried)
             && let Some((_, (_, by))) = &rover
@@ -379,6 +386,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
             game.put_back(i, thing, risen(thing.pos));
         }
     }
+    game.umbrellas.place_at_doors(&game.world, &mut game.items);
     if let Some(matches) = saved.kickabouts.read() {
         game.kickabouts.restore(matches, &game.items, &mut game.people);
     }

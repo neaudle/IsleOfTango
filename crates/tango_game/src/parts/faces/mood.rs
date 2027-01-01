@@ -69,6 +69,8 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Cheering(_) => return Mood::Delighted,
         // It cannot have. It has.
         Doing::Sunk(t) => return if t < 0.62 { Mood::Shocked } else if (1.1..2.0).contains(&t) { Mood::Winded } else { Mood::Glum },
+        Doing::Wrestling(t) => return if t < 0.7 { Mood::Shocked } else { Mood::Straining },
+        Doing::Puffing(_) if p.brolly.is_some() => return if p.wave > 0.0 { Mood::Delighted } else { Mood::Straining },
         Doing::Riding => {
             return match p.lift().map(|r| (r.strain(), r.pace())) {
                 Some((strain, _)) if strain > 0.3 => Mood::Shocked,
@@ -78,6 +80,11 @@ pub fn mood(p: &Resident) -> Mood {
                 _ => Mood::Rest,
             };
         }
+        Doing::Fumbling(_) => return Mood::Shocked,
+        Doing::Chasing => return if p.speed > 1.2 { Mood::Shocked } else { Mood::Glum },
+        Doing::Scooping(_) => return Mood::Straining,
+        Doing::Puffing(_) if p.wave > 0.0 => return Mood::Delighted,
+        Doing::Puffing(_) => return Mood::Glum,
         Doing::Kicking(_) => return Mood::Straining,
         Doing::Football if p.shrug <= 0.0 => return if p.speed > 1.5 { Mood::Intent } else { Mood::Warm },
         Doing::Boating if p.rod.is_some_and(|r| !matches!(r.stage, Stage::Slung | Stage::Casting | Stage::Waiting)) => {

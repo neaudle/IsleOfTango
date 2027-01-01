@@ -76,7 +76,7 @@ fn run_down(game: &mut Game) {
 fn the_listener_breaks_first_then_the_teller_joins_in() {
     use tango_core::people::{Talk, news::News};
     let mut game = field(&[Vec2::ZERO, Vec2::new(1.6, 0.0)]);
-    let tale = Some(News { who: 0, deed: Deed::Fell, at: game.people[0].pos, when: game.clock });
+    let tale = Some(News { who: 0, deed: Deed::Blown, at: game.people[0].pos, when: game.clock });
     for (i, p) in game.people.iter_mut().enumerate() {
         p.talk = Some(Talk { with: 1 - i, t: 0.0, tale, mine: i == 0 });
     }
@@ -99,7 +99,7 @@ fn the_listener_breaks_first_then_the_teller_joins_in() {
         }
     });
     assert!(alone > 10 && together > 60 && replied);
-    assert!(knows(&game, 1, Deed::Fell));
+    assert!(knows(&game, 1, Deed::Blown));
 }
 
 #[test]

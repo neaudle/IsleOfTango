@@ -232,6 +232,7 @@ down. They are heavy, and they have only their hands to hold on with, so go easy
 With a board in his mouth by a broken bridge, click and he lays it in the gap.
 There is an orange umbrella in the depot yard. With it in his mouth, click and he puts it up, and click again and he
 shuts it. Open, it drags at the rover and catches the wind. It slows a fall, and on floats it is a sail.
+If a gust snatches a neighbour’s umbrella, try parking across its path. If nobody catches up with it, show it to a local for directions back to its door.
 
 Above Loft Row, follow the steam to the Simmer, where neighbours stop to soak their feet.
 There are benches about the village too. Whoever is on their way home with tired legs may stop at one, and move along for a friend.

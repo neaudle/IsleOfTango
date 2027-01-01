@@ -22,8 +22,10 @@ mod applause;
 pub(crate) mod aswing;
 pub mod ask;
 pub mod balance;
+pub mod brolly;
 mod build;
 mod carry;
+pub mod chase;
 pub(crate) mod company;
 mod feet;
 pub mod glee;
@@ -137,6 +139,16 @@ pub enum Doing {
     Kicking(f32),
     /// It went in, or the rover flew: seconds of making the most of it.
     Cheering(f32),
+    /// Their umbrella has got away from them: seconds of clutching at it (see `chase`).
+    Fumbling(f32),
+    /// After it, down the hill or wherever it went.
+    Chasing,
+    /// Down with both hands round it: seconds since.
+    Scooping(f32),
+    /// Bent over, getting their breath back: seconds of it.
+    Puffing(f32),
+    /// The wind has their umbrella inside out: seconds of hanging on to it (see `brolly`).
+    Wrestling(f32),
     /// On the way over to something to ride on (see `lift`).
     Boarding,
     /// Sat on it.
@@ -244,6 +256,12 @@ pub struct Resident {
     passing: [Option<notice::Pass>; 2],
     /// Their part in a game of football, while they are in one.
     pub game: Option<kickabout::Go>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chase: Option<chase::Chase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brolly: Option<brolly::Brolly>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) keeps_brolly: bool,
     /// How hard it is raining where they are.
     pub(crate) rain: f32,
     /// The rod they have out in a boat (see `fishing`).
@@ -341,6 +359,9 @@ impl Resident {
             parked: [None; 2],
             passing: [None; 2],
             game: None,
+            chase: None,
+            brolly: None,
+            keeps_brolly: false,
             rain: 0.0,
             rod: None,
             ride: None,
@@ -483,6 +504,8 @@ pub fn settle(people: &mut [Resident], world: &World) {
         p.ride = None;
         p.after = None;
         p.game = None;
+        p.chase = None;
+        p.brolly = None;
         p.talk = None;
         p.plea = None;
         p.bowl = None;
@@ -518,6 +541,8 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     let spills: Vec<Vec3> = people.iter().filter(|p| matches!(p.doing, Doing::Sprawled(_) | Doing::Rising(_))).filter_map(|p| p.body.map(|b| b.head())).collect();
     // So is a game of football.
     let played: Vec<Vec3> = people.iter().filter(|p| kickabout::on_it(p)).filter_map(|p| p.gaze).collect();
+    // A runaway umbrella draws eyes too.
+    let runaways = chase::runaways(people, a.items);
     room::step(people, a.world);
     company::step(people, a.world, a.clock);
     yawn::step(people, &mut a, dt);
@@ -611,7 +636,8 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         // Somebody on the ground is worth a turn of the head.
         let spill = spills.iter().copied().find(|s| s.distance(p.pos) < 16.0);
         let ball = played.iter().copied().find(|b| spill.is_none() && p.job.is_none() && b.distance(p.pos) < 18.0);
-        for at in [ball, spill].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
+        let runaway = runaways.iter().copied().find(|c| c.distance(p.pos) < 22.0);
+        for at in [ball, spill, runaway].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
             p.gaze = Some(at);
             if p.doing == Doing::At(Act::Stand) {
                 p.turn(heading_to(at.xz() - p.at()), dt * 1.2);
@@ -661,6 +687,8 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             Doing::ToRover | Doing::Righting(_) | Doing::ToPush | Doing::Pushing(_) => {
                 help::step(p, &mut a, dt)
             }
+            Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) | Doing::Puffing(_) => chase::step(p, &mut a, dt),
+            Doing::Wrestling(_) => brolly::step(p, &mut a, dt),
             // Whoever has a place on something had their turn above.
             Doing::Boarding | Doing::Riding => {
                 p.doing = Doing::Walking;
@@ -669,6 +697,9 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             Doing::Walking | Doing::At(_) => {
                 if p.perched() {
                     soak::step(p, dt)
+                } else if p.chase.is_some() {
+                    chase::resume(p);
+                    0.0
                 } else if let Some(job) = carry::in_reach(i, &a) {
                     // Up from the work, if they were at any.
                     if let Doing::At(_) = p.doing {

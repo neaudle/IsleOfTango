@@ -129,7 +129,7 @@ macro_rules! checkpoint_fields {
 }
 
 checkpoint_fields! {
-    kickabouts, otters, leaps, tracks, canopy, lit, rover, arm, trailer,
+    kickabouts, otters, leaps, tracks, umbrellas, canopy, lit, rover, arm, trailer,
     items, people, clock, atlas, body, chores, works_timer, lamplight, siding,
     supper, berries, sitting, swing, fling, asking, boats, makings, pasts, weather, sky, carry,
     survey_timer, over, bogged,
@@ -248,15 +248,20 @@ fn continue_game(body: &str, addresses: Addresses, game: &mut Game, legacy: bool
     // Names and tags belong to the island, and numbers go by its lists.
     let people = island::people(world);
     let additions = bind_stock(&mut game.items, island::stock(world))?;
+    let umbrellas = crate::people::brolly::Umbrellas::new(world, &people).all;
     let matches = Kickabouts::new(world).all;
     let same = addresses.unchanged(world)
         && people.iter().map(|p| (p.name, p.house)).eq(game.people.iter().map(|p| (p.saved_name.as_ref(), p.lives_at())))
+        && (game.umbrellas.empty() || umbrellas.len() == game.umbrellas.all.len())
         && matches.len() == game.kickabouts.all.len();
     if !same {
         return None;
     }
     for (p, original) in game.people.iter_mut().zip(&people) {
         (p.name, p.saved_name) = (original.name, Default::default());
+    }
+    for (umbrella, original) in game.umbrellas.all.iter_mut().zip(&umbrellas) {
+        umbrella.tag = original.tag;
     }
     for (play, original) in game.kickabouts.all.iter_mut().zip(matches) {
         play.pitch.ball = original.pitch.ball;
@@ -284,6 +289,9 @@ fn continue_game(body: &str, addresses: Addresses, game: &mut Game, legacy: bool
     // Compare the original checkpoint before introducing anything new.
     let how = if additions.is_empty() { Resume::Same } else { Resume::AddedStock };
     game.items.extend(additions);
+    if game.umbrellas.empty() {
+        game.umbrellas.all = umbrellas;
+    }
     game.berries.see(world, &people, &game.items, &game.supper.kitchens);
     // The parts are what is saved. What they come to is up to this build.
     game.rover.spec = crate::rover::parts::made_of(&game.items);

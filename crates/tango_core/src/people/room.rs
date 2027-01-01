@@ -56,7 +56,7 @@ fn on_the_move(p: &Resident) -> bool {
     if p.body.is_some() {
         return false;
     }
-    let going = matches!(p.doing, Doing::Walking | Doing::Carrying | Doing::Fetching | Doing::Football | Doing::Kicking(_) | Doing::Boarding | Doing::ToRover | Doing::ToPush);
+    let going = matches!(p.doing, Doing::Walking | Doing::Carrying | Doing::Fetching | Doing::Football | Doing::Kicking(_) | Doing::Chasing | Doing::Boarding | Doing::ToRover | Doing::ToPush);
     going || matches!(p.doing, Doing::Cheering(_)) && p.game.is_some()
 }
 

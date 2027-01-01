@@ -434,6 +434,48 @@ fn nothing_is_left_under_the_ground() {
 }
 
 #[test]
+fn borrowed_and_stray_umbrellas_follow_their_tags_across_builds() {
+    use tango_core::people::brolly::Keeping;
+    let mut game = super::new_game();
+    game.tick(&Controls::default(), 0.05);
+    let other = game.umbrellas.all[3].house;
+    let who = game.people.iter().position(|p| p.house == Some(other)).unwrap();
+    let stray = game.umbrellas.all[0].item.unwrap();
+    let at = game.rover.pos + tango_core::glam::Vec3::Y;
+    game.items[stray].pos = at;
+    game.items[stray].carried = false;
+    let all = &mut game.umbrellas.all;
+    let tags = [all[0].tag, all[1].tag, all[2].tag];
+    all[0].at = Keeping::Loose;
+    all[0].up = 1.0;
+    all[1].at = Keeping::Hand;
+    // The third was already left at the neighbour's door.
+    all[2].house = other;
+    game.people.reverse();
+    for u in &mut all[..2] {
+        u.who = Some(game.people.len() - 1 - who);
+    }
+    all.reverse();
+    game.items.reverse();
+
+    let (mut open, exact) = reopen(&snapshot(&game).unwrap()).unwrap();
+    assert!(!exact);
+    let [loose, borrowed, left] = tags.map(|tag| tagged(&open.items, tag).unwrap());
+    let u = open.umbrellas.of(loose).unwrap();
+    assert_eq!((u.at, u.up, u.who), (Keeping::Loose, 1.0, Some(who)));
+    assert_eq!(open.items[loose].pos, at);
+    for k in [borrowed, left] {
+        let u = open.umbrellas.of(k).unwrap();
+        assert_eq!((u.at, u.house), (Keeping::Door, other));
+        assert!(open.items[k].carried);
+    }
+    assert!(open.items[borrowed].pos.distance(open.items[left].pos) > 0.15);
+    open.tick(&Controls::default(), 0.05);
+    assert!(!open.items[loose].carried && open.items[loose].pos.distance(at) < 0.3);
+    assert!(reopen(&snapshot(&open).unwrap()).unwrap().1);
+}
+
+#[test]
 fn old_seat_and_flume_boards_do_not_overlap_their_replacements() {
     let mut game = super::new_game();
     let seat = tagged(&game.items, "board-a").unwrap();
@@ -505,4 +547,26 @@ fn extra_wheels_survive_both_resume_and_migration() {
     assert!(!exact);
     assert_eq!(wheels(&updated), vec![ItemKind::BushWheel; 6]);
     assert_eq!(updated.items.len(), game.items.len());
+}
+
+#[test]
+fn an_island_without_household_umbrellas_keeps_its_live_references() {
+    use tango_core::people::brolly::TAGS;
+    let mut game = super::new_game();
+    game.items.retain(|it| !TAGS.contains(&it.tag.as_ref()));
+    game.umbrellas.all.clear();
+    let drive = Controls { throttle: 0.9, ..Default::default() };
+    for _ in 0..60 {
+        game.tick(&drive, 0.016);
+    }
+    let (mut open, exact) = reopen(&snapshot(&game).unwrap()).unwrap();
+    assert!(exact);
+    assert_eq!(open.rover.vel, game.rover.vel);
+    assert_eq!(open.items.len(), game.items.len() + TAGS.len());
+    open.tick(&drive, 0.016);
+    for tag in TAGS {
+        let item = tagged(&open.items, tag).unwrap();
+        assert!(item >= game.items.len());
+        assert_eq!(open.umbrellas.of(item).unwrap().tag, tag);
+    }
 }

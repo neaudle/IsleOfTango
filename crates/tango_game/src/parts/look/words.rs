@@ -87,7 +87,7 @@ fn person(game: &Game, who: usize) -> Card {
 
 fn thing(game: &Game, i: usize) -> Card {
     let it = &game.items[i];
-    let holder = game.people.iter().position(|p| p.carrying == Some(i));
+    let holder = game.people.iter().position(|p| p.carrying == Some(i) || p.brolly.is_some_and(|b| b.item == i));
     let now = if it.fitted.is_some() {
         "On the rover, and in use.".into()
     } else if let Some(who) = holder {
@@ -195,6 +195,9 @@ pub fn about(game: &Game, who: usize) -> String {
         Doing::Boarding => return "Getting on your trailer.".into(),
         Doing::ToRover | Doing::Righting(_) => return "Coming to put you back on your wheels.".into(),
         Doing::ToPush | Doing::Pushing(_) => return "Giving you a push.".into(),
+        Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) => return "After an umbrella that got away.".into(),
+        Doing::Puffing(_) => return "Getting their breath back.".into(),
+        Doing::Wrestling(_) => return "Arguing with an umbrella.".into(),
         Doing::Football | Doing::Kicking(_) => return "Playing football.".into(),
         Doing::Cheering(_) => return "Cheering.".into(),
         Doing::Sunk(_) => return "Having let one in.".into(),
@@ -312,6 +315,7 @@ fn asking(game: &Game, who: usize) -> String {
             (_, ItemKind::Plank) => "Knows a wall that could do with that.",
             (_, ItemKind::Fish) => "Would find room for that indoors.",
             (_, ItemKind::Cookpot) => "That is somebody's supper.",
+            (_, ItemKind::Umbrella) if plea.goes.xz().distance(tango_core::island::START) >= 0.1 => "Knows whose door that belongs by.",
             _ => "Has seen that at the depot.",
         }
         .into();
@@ -420,6 +424,8 @@ fn line(game: &Game, p: &Past, whom: &str) -> Line {
                 Deed::Fell => (Sign::Fall, format!("{they}fell over")),
                 Deed::Knocked => (Sign::Fall, format!("You knocked {whom} over")),
                 Deed::Broken => (Sign::Break, if whom == "them" { "You had a board off their house".into() } else { format!("You had a board off the house of {whom}") }),
+                Deed::Blown => (Sign::Wind, format!("{they}lost a fight with an umbrella")),
+                Deed::Chased => (Sign::Wind, format!("{they}ran after an umbrella")),
                 Deed::Celebrated => (Sign::Good, format!("{they}celebrated a goal")),
                 Deed::Caught => (Sign::Person, format!("{they}landed a fish")),
                 Deed::Lost => (Sign::Person, format!("{they}lost a fish. It was enormous")),

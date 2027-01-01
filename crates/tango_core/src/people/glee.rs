@@ -32,7 +32,7 @@ pub enum Glee {
 
 impl Resident {
     pub fn glee(&self) -> Glee {
-        if self.carrying.is_some() || self.rod.is_some() {
+        if self.carrying.is_some() || self.brolly.is_some() || self.rod.is_some() {
             return Glee::Hop;
         }
         match self.build.kind {

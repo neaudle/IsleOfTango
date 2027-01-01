@@ -395,12 +395,13 @@ before editing generated registrations.
   were deleted: of 15 journeys in one island day 4 got nowhere, the rest went at roughly walking pace by estimate, and no truck was
   anybody's or carried anything for anybody. People walk, or ride the player's trailer (`people/lift.rs`).
   The old autopilot is in git history before this change.
-- Neighbours had umbrellas: a dozen by their doors, a wind to turn them inside out, and a way of running after one. In six island
-  days nobody ran after one at all, and one was in somebody's hand for under a fiftieth of the time spent out of doors, because
-  hardly anybody has a reason to be out in the rain. They were taken out. In a shower people go in.
-- `canopy.rs` is the umbrella in the depot yard, the only one there is. Open in Chompy's mouth it pushes on the rover
+- `people/brolly.rs` keeps track of umbrellas at doors, in hands and loose in the wind.
+  Try `weather rain` then `watch umbrella-a` (through `umbrella-l`). A sheltered neighbour
+  may walk to a bench even in a shower. Run `cargo test -p tango_core umbrellas::`
+  for wind, recovery and help from the rover.
+- `canopy.rs` handles whichever umbrella Chompy picks up. Open in Chompy's mouth it pushes on the rover
   through `Rover::shove`, by the wind and by how the rover is going: a brake, a sail on floats, a softer fall.
-  Too much turns it inside out. Close it and reopen it to set it right. Let go of, it blows away, and far off it is put back in the yard.
+  Too much turns it inside out. Close it and reopen it to set it right. Only the depot umbrella returns to the yard when lost at sea.
   Check with `cargo test -p tango_core canopy::`.
 - Calling people out of a house or across the village for a job was taken out.
 - `people/thanks.rs` is thanking the rover. `Item::favour` remembers that it carried or stopped a

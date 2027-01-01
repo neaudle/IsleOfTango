@@ -1036,7 +1036,7 @@ impl Game {
             let hands = |i: &usize| {
                 let p = &self.people[*i];
                 let ours = b.shift.is_some_and(|s| s.who == *i) || !self.engaged(*i);
-                let free = p.carrying.is_none() && p.body.is_none() && matches!(p.doing, Doing::Indoors | Doing::Walking | Doing::At(_));
+                let free = p.carrying.is_none() && p.chase.is_none() && p.body.is_none() && matches!(p.doing, Doing::Indoors | Doing::Walking | Doing::At(_));
                 p.house == Some(house) && !p.young && ours && free
             };
             if let Some(item) = (0..self.items.len()).filter(lies).min_by(|a, b| gap(a).total_cmp(&gap(b)))

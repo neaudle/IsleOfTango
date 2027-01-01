@@ -455,6 +455,10 @@ impl<'a> Form<'a> {
         let near = [self.trunk(q), self.leg(q, 0.0, 3.0).min(self.foot(q)), self.arm(q, 0.0, 9.0).min(self.hand(q)), self.tail(p)];
         let least = near.iter().fold(f32::MAX, |a, b| a.min(*b));
         let mut share = near.map(|d| (1.0 - (d - least) / 0.6).max(0.0).powi(2));
+        // A broad waist can come close to the inside of a sleeve in the
+        // rest pose. Keep the waistband down when the elbow rises.
+        let sleeve = ease(1.43 * self.k, 1.63 * self.k, q.x);
+        share[2] *= sleeve.max(ease(6.0, 7.3, q.y));
         // The seat stays with the hips, and nothing in the middle with either leg.
         share[1] *= ease(0.0, 0.3, q.x) * (1.0 - ease(4.3, 5.5, q.y));
         share[3] *= ease(0.0, 0.5, (p - r.tail).dot(r.along_tail));

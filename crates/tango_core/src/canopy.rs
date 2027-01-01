@@ -11,12 +11,14 @@
 //! More than the ribs will bear and it is inside out, and good for little until it
 //! has been shut and put up again.
 //!
-//! There is one, and it came with the rover.
+//! Any umbrella does all this. The islanders' are in `people/brolly.rs`. This has the
+//! one that came with the rover, which nobody else takes for theirs.
 
 use crate::arm::Held;
 use crate::cargo::{Item, ItemKind};
 use crate::chompy::Task;
 use crate::game::Game;
+use crate::people::brolly::{self, CROWN, HANDLE, RIM};
 use crate::rover::STEP;
 use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -25,14 +27,6 @@ use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 pub const TAG: &str = "umbrella-rover";
 /// Where it lies to begin with: in the depot yard, in front of the rover.
 pub const LIES: (Vec2, f32) = (Vec2::new(2597.6, 2373.3), 0.7);
-
-/// Along the shaft from the middle of the ball it rolls as, m: down to the
-/// end of the handle, up to the rim, and up to the crown.
-pub const HANDLE: f32 = 0.64;
-pub const RIM: f32 = 0.16;
-pub const CROWN: f32 = 0.38;
-/// Half as wide as it is open, m.
-pub const SPAN: f32 = 0.62;
 
 /// Half the density of air times how much cloth there is, kg/m.
 const CLOTH: f32 = 0.72;
@@ -78,17 +72,12 @@ pub struct Canopy {
     /// Where its crown points.
     lean: Vec3,
     strain: f32,
-    /// How far up it is and how far inside out, 0..1.
+    /// How far up the rover's own is and how far inside out, 0..1.
     up: f32,
     flip: f32,
 }
 
 impl Canopy {
-    /// How far up it is, and how far inside out.
-    pub fn cloth(&self) -> (f32, f32) {
-        (self.up, self.flip)
-    }
-
     pub(crate) fn follow(mut self, moves: &crate::game::save::since::Moves, held: Option<usize>) -> Self {
         self.has = self.has.and_then(|i| moves.item(i)).filter(|&i| Some(i) == held);
         if self.has.is_none() {
@@ -138,33 +127,23 @@ pub fn push(air: Vec3, crown: Vec3, up: f32, flip: f32) -> Vec3 {
     caught * (CLOTH * up * up * (1.0 - (1.0 - TURNED) * flip))
 }
 
-/// The wind has one that nobody is holding: along the ground, with a hop in
-/// the gusts, and round to lie on its rim and its handle when it is let.
-fn bowl(it: &mut Item, world: &World, blow: Vec2, dt: f32) {
-    let rel = blow - it.vel.xz();
-    let push = (rel * rel.length() * 0.3).clamp_length_max(6.5);
-    let hard = push.dot(blow.normalize_or_zero()).max(0.0);
-    if hard > 0.7 {
-        it.wake();
-    }
-    if it.asleep {
-        return;
-    }
-    it.vel += Vec3::new(push.x, 0.24 * hard, push.y) * dt;
-    if it.pos.y - world.height(it.pos.x, it.pos.z) < it.half.y + 0.1 {
-        let down = it.rot.inverse() * -world.normal(it.pos.x, it.pos.z);
-        // Which way down is when it lies along the line from rim to handle.
-        let round = Vec3::new(down.x, 0.0, down.z).normalize_or(Vec3::X) * 0.79;
-        let turn = it.rot * Vec3::new(round.x, -0.613, round.z).cross(down);
-        it.ang += (turn * 26.0 - it.ang * 1.6) * dt;
-    }
-}
-
 fn toward(from: f32, to: f32, by: f32) -> f32 {
     from + (to - from).clamp(-by, by)
 }
 
 impl Game {
+    /// How far up an umbrella is, and how far inside out.
+    pub fn cloth(&self, item: usize) -> (f32, f32) {
+        self.umbrellas.of(item).map_or((self.canopy.up, self.canopy.flip), |u| (u.up, u.flip))
+    }
+
+    fn set_cloth(&mut self, item: usize, (up, flip): (f32, f32)) {
+        match self.umbrellas.all.iter_mut().find(|u| u.item == Some(item)) {
+            Some(u) => (u.up, u.flip) = (up, flip),
+            None => (self.canopy.up, self.canopy.flip) = (up, flip),
+        }
+    }
+
     /// The umbrella in the claw, if that is what is in it.
     pub fn has_umbrella(&self) -> Option<usize> {
         self.arm.held.map(|h| h.item).filter(|&i| self.items.get(i).is_some_and(|it| it.kind == ItemKind::Umbrella))
@@ -188,7 +167,7 @@ impl Game {
             (self.canopy.has, self.canopy.open, self.canopy.strain) = (None, false, 0.0);
             return;
         };
-        let (mut up, mut flip) = self.canopy.cloth();
+        let (mut up, mut flip) = self.cloth(i);
         if self.canopy.has != Some(i) {
             let it = &self.items[i];
             self.canopy.has = Some(i);
@@ -244,7 +223,7 @@ impl Game {
             }
         }
         self.arm.held = Some(held);
-        (self.canopy.up, self.canopy.flip) = (up, flip);
+        self.set_cloth(i, (up, flip));
     }
 
     /// Turn the claw's hold on it until it streams with the air.
@@ -275,13 +254,13 @@ impl Game {
             let back = lying(&self.world);
             self.items[i].half = back.half;
             self.items[i].stand(back.pos, back.rot);
-            (self.canopy.up, self.canopy.flip) = (0.0, 0.0);
+            self.set_cloth(i, (0.0, 0.0));
         }
         if !furled(&self.items[i]) {
             // There is less of it along the ground than off it, or up on the rack.
             let low = at.y - self.world.height(at.x, at.z) < 0.6;
             let blows = if low { self.breeze(at.xz(), 0.2, 0.55) } else { self.breeze(at.xz(), 0.62, 0.78) };
-            bowl(&mut self.items[i], &self.world, blows, STEP);
+            brolly::bowl(&mut self.items[i], &self.world, blows, STEP);
         }
     }
 }

@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 /// Seconds out of doors to be worn out by nothing but being there, by walking,
-/// and by standing in a downpour.
+/// and by standing in a downpour with no umbrella.
 const OUT: f32 = 700.0;
 const WALKS: f32 = 260.0;
 const SOAKED: f32 = 45.0;
@@ -333,8 +333,9 @@ impl Game {
             } else if !p.outdoors() {
                 -1.0 / RESTS
             } else {
+                let wet = if p.brolly.is_none() { p.rain / SOAKED } else { 0.0 };
                 let walks = if p.speed > 0.2 { 1.0 / WALKS } else { 0.0 };
-                1.0 / OUT + walks + p.rain / SOAKED
+                1.0 / OUT + walks + wet
             };
             *w = (*w + by * dt).clamp(0.0, 1.0);
         }
@@ -468,7 +469,7 @@ impl Game {
     }
 
     /// How much this one would like to go and sit there now, if at all.
-    fn would_sit(&self, place: &Place, who: usize, minute: f32) -> Option<f32> {
+    fn would_sit(&self, place: &Place, who: usize, minute: f32, rain: f32) -> Option<f32> {
         let (p, habit) = (&self.people[who], place.kind.habit());
         let far = p.at().distance(place.at);
         if far > habit.afoot || !same_shore(p.at(), place.at) || minute + METRE * far + WHILE > habit.late {
@@ -477,7 +478,13 @@ impl Game {
         let loose = p.doing == Doing::Indoors || p.doing == Doing::Walking && p.bound_for().is_none_or(|b| b.1.is_none());
         let left = place.mind.left.get(&who).copied();
         let supper = self.served(place.at).filter(|f| !f.had.contains_key(&who));
-        if !loose || !idle(p) || p.rain > DRY || self.engaged(who) || supper.is_none() && left.is_some_and(|t| self.clock - t < habit.again) {
+        // A shower is a good time to have a familiar view to yourself.
+        // Only set out if there is cover for the walk there and back.
+        let covered = p.brolly.is_some() || !p.outdoors() && p.keeps_brolly && p.rain > DRY;
+        if !covered && rain.max(p.rain) > DRY {
+            return None;
+        }
+        if !loose || !idle(p) || self.engaged(who) || supper.is_none() && left.is_some_and(|t| self.clock - t < habit.again) {
             return None;
         }
         // Children go with somebody.
@@ -507,7 +514,7 @@ impl Game {
             Kind::Bench => {
                 let tired = p.outdoors() && far < PASSING && weary > TIRED;
                 let friend = self.good_company(place, who);
-                (tired || friend > FRIEND).then_some(weary + friend)?
+                (tired || friend > FRIEND || covered && rain > DRY && place.sitters.is_empty()).then_some(weary + friend)?
             }
         };
         Some(much - far * 0.001)
@@ -516,10 +523,11 @@ impl Game {
     /// Whoever would most like to, and has nothing else on.
     fn somebody_sits(&mut self, n: usize, minute: f32) {
         let place = &self.sitting.places[n];
-        if !place.kind.habit().hours.contains(&minute) || self.sky_at(place.at).rain > DRY {
+        let rain = self.sky_at(place.at).rain;
+        if !place.kind.habit().hours.contains(&minute) || rain > crate::people::brolly::DOWNPOUR {
             return;
         }
-        let keen = place.mind.knows.iter().filter_map(|&i| Some((self.would_sit(place, i, minute)?, i)));
+        let keen = place.mind.knows.iter().filter_map(|&i| Some((self.would_sit(place, i, minute, rain)?, i)));
         if let Some((_, who)) = keen.max_by(|a, b| a.0.total_cmp(&b.0)) {
             // Nobody has the last seat off whoever made the supper.
             let last = place.seats.len() <= place.sitters.len() + 1;

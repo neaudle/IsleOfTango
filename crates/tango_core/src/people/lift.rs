@@ -141,7 +141,7 @@ pub(super) fn afoot(p: &Resident) -> bool {
     p.body.is_none()
         && p.talk.is_none()
         && match p.doing {
-            Doing::Walking => !p.called_out,
+            Doing::Walking => p.chase.is_none() && !p.called_out,
             Doing::Carrying => p.carrying.is_some(),
             _ => false,
         }
@@ -264,7 +264,11 @@ fn walk_on(p: &mut Resident, clock: f64) {
     p.target = None;
     p.stuck = 0.0;
     let was = p.ride.take().map_or(Doing::Walking, |r| r.was);
-    p.doing = if p.carrying.is_some() { was } else { Doing::Walking };
+    if p.chase.is_some() {
+        chase::resume(p);
+    } else {
+        p.doing = if p.carrying.is_some() { was } else { Doing::Walking };
+    }
 }
 
 /// One step of getting on, sitting there or getting off.
@@ -322,7 +326,7 @@ fn come_over(p: &mut Resident, mut r: Ride, b: &Rover, attached: bool, a: &Aroun
 
 /// On it. False once they have lost their hold.
 fn sit(p: &mut Resident, mut r: Ride, b: &Rover, attached: bool, a: &Around, dt: f32) -> bool {
-    if p.carrying.is_none() {
+    if p.carrying.is_none() && p.chase.is_none() {
         // What they set out for may have changed on the way.
         r.to = match p.wanted() {
             Target::Home => p.door,
