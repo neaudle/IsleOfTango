@@ -42,7 +42,7 @@ acts! {
     Left "STEER LEFT",
     Right "STEER RIGHT",
     Handbrake "HANDBRAKE",
-    Jets "JETS AND SPRING LEGS",
+    Jets "JETS, LEGS AND WINGS",
     Chompy "CHOMPY FETCHES OR HAULS",
     Closer "LOOK CLOSER",
     Lamps "HEADLAMPS",

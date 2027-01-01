@@ -132,8 +132,8 @@ impl RoverSpec {
             rails: if bed || links > 0 { RAIL_H } else { 0.0 },
         };
         let mut moment = FRAME_MOMENT;
-        // Legs along the flanks last: where they are clamped on goes by how the rest of it balances.
-        let flanks = |slot, kind| kind == ItemKind::SpringLeg && slot != Slot::Tail;
+        // Legs and wings along the flanks last: where they are clamped on goes by how the rest of it balances.
+        let flanks = |slot, kind| matches!(kind, ItemKind::SpringLeg | ItemKind::GullWing) && slot != Slot::Tail;
         for legs in [false, true] {
             for &(slot, kind) in on.iter().filter(|&&(slot, kind)| slot != Slot::Hat && flanks(slot, kind) == legs) {
                 let kg = kind.facts().kg;

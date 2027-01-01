@@ -121,6 +121,7 @@ impl Rover {
         self.turn_rack(input, dt);
         self.burn(world, input, wet, dt);
         self.spring(world, input, dt);
+        self.glide(world, input, dt);
         if self.rests(world, input, dt) {
             return false;
         }

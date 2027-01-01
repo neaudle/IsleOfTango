@@ -18,6 +18,7 @@ mod clockwork;
 mod drive;
 pub mod jets;
 pub mod legs;
+pub mod wings;
 pub mod parts;
 mod rest;
 
@@ -263,7 +264,7 @@ pub struct Controls {
     /// -1 full left .. 1 full right.
     pub steer: f32,
     pub handbrake: bool,
-    /// The fire in the pulsejets and the ratchets on the spring legs, if it has them.
+    /// Light the jets, wind the legs and spread the wings.
     pub jets: bool,
 }
 
@@ -364,6 +365,9 @@ pub struct Rover {
     /// The same for the spring legs.
     #[serde(default, skip_serializing_if = "legs::slack")]
     pub(crate) legs: [legs::Leg; 3],
+    #[serde(default, skip_serializing_if = "is_none")]
+    /// Fraction of the wing travel, shared by both slides.
+    pub spread: f32,
     /// What cargo and the arm are doing to the chassis this step: a force
     /// through the chassis origin, N, and a torque about it, N m.
     pub push: Vec3,
@@ -398,6 +402,7 @@ impl Rover {
             wound: 0.0,
             engines: Default::default(),
             legs: Default::default(),
+            spread: 0.0,
             push: Vec3::ZERO,
             twist: Vec3::ZERO,
             rest: Default::default(),

@@ -453,6 +453,7 @@ impl Workshop {
         } else if choice.order.len() == 2 && changed(Slot::Left) && changed(Slot::Right) {
             match choice.kind {
                 ItemKind::PulseJet => "Matched jets push straight ahead. Mind the exhaust!",
+                ItemKind::GullWing => "Spread at speed. Steer to bank, brake to flare.",
                 ItemKind::SpringLeg => "A pair leaps level. Squash them, then let go at the edge!",
                 _ => "A float on each side keeps you level in water.",
             }
@@ -532,6 +533,9 @@ impl Choice {
             Float|PulseJet => {
                 block(26,10,31,7); block(29,8,26,11);
                 if kind==PulseJet { block(56,7,3,13); s.fill(u-9..u+10,v-2..v+3,DARK); }
+            }
+            GullWing => {
+                for i in 0..6 { block(22+i*7,4+i,6,18-i*2); }
             }
             SpringLeg => {
                 // A cap, the spring under it and a foot.

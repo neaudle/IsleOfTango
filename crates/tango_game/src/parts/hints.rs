@@ -141,6 +141,8 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
     let on = |part| fitted(&game.items).any(|(_, _, kind)| kind == part);
     if all.is_empty() && r.heat() == 0.0 && r.vel.length() < 0.5 {
         let does = match (on(ItemKind::PulseJet), on(ItemKind::SpringLeg)) {
+            (true, _) if on(ItemKind::GullWing) => Some("spread wings and light the jet"),
+            (false, _) if on(ItemKind::GullWing) => Some("spread wings at speed to glide"),
             (true, true) => Some("light the jets and squash the springs"),
             (true, false) => Some("light the pulsejets"),
             (false, true) => Some("squash the springs, then let go to leap"),

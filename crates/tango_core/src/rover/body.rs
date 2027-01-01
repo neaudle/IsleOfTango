@@ -235,7 +235,8 @@ impl Rover {
                 let (at, turn) = self.spec.place(slot, kind);
                 let out = if slot == Slot::Tail { Vec3::Z } else { Vec3::X * at.x.signum() };
                 for end in [-1.0, 1.0] {
-                    let local = at + turn * Vec3::Z * end * ends(kind) + out * BOLTED;
+                    let width = if kind == ItemKind::GullWing { kind.facts().half.x } else { BOLTED };
+                    let local = at + turn * Vec3::Z * end * ends(kind) + out * width;
                     let (gap, n) = outside(ob, self.pos + self.rot * local);
                     if gap < 0.0 {
                         met.push((local, -gap, n));

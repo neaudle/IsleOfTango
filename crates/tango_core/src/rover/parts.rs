@@ -9,7 +9,7 @@
 //! Chompy's mouth, so nothing is ever used up and anything can be put back.
 //!
 //! There is a place for each wheel, one for the motor and one for the bed, and any of
-//! them may be empty. A float, a pulsejet or a spring leg is
+//! them may be empty. Wings slide out from the sides. A float, a pulsejet or a spring leg is
 //! bolted on, in any of the places in `BOLTS`, and does there what it would
 //! anywhere: lifts its corner out of the water, or pushes from where it is. What a
 //! rover with one on the left and nothing on the right does is nobody's rule, and nor is
@@ -99,6 +99,7 @@ impl ItemKind {
             ItemKind::Flatbed => &[Slot::Bed],
             ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => &[Slot::Motor],
             ItemKind::Float | ItemKind::PulseJet | ItemKind::SpringLeg => &BOLTS,
+            ItemKind::GullWing => &[Slot::Left, Slot::Right],
             ItemKind::LadderFrame => &[Slot::Frame],
             ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => &[Slot::Hat],
             _ => &[],
@@ -188,6 +189,7 @@ impl RoverSpec {
             // where the rest of the rover balances, or even a pair would stand it on its tail.
             (Slot::Tail, ItemKind::SpringLeg) => (Vec3::new(0.0, LEGGY, end + 0.13), Quat::from_rotation_x(FRAC_PI_2)),
             (_, ItemKind::SpringLeg) => (Vec3::new(side * (OUT + 0.015), LEGGY, self.balance.z), Quat::from_rotation_x(FRAC_PI_2)),
+            (_, ItemKind::GullWing) => (Vec3::new(side * super::wings::ROOT, 0.066, self.balance.z), Quat::IDENTITY),
             (Slot::Tail, _) => (Vec3::new(0.0, 0.17, end + 0.1), Quat::from_rotation_y(FRAC_PI_2)),
             (_, ItemKind::PulseJet) => (Vec3::new(side * OUT, -0.057, 0.07), Quat::from_rotation_x(TILT)),
             _ => (Vec3::new(side * OUT, -0.02, 0.0), Quat::IDENTITY),

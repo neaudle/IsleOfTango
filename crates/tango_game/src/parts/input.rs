@@ -1062,7 +1062,7 @@ pub(crate) mod tests {
         let g = &mut state.game;
         let t = &g.berries.thickets[0];
         let bush = g.world.obstacles[t.bushes[0]].centre.xz();
-        let from = bush + Vec2::Y * 2.8;
+        let from = bush + Vec2::new(0.38, 2.8);
         g.place_rover(from, 0.0);
         let ripe = g.berries.ripe[0];
         let mut app = desk_with(state);
@@ -1070,7 +1070,7 @@ pub(crate) mod tests {
         frames(&mut app, 90);
         let hints = crate::hints::wanted(play(&app), false);
         assert!(hints.iter().any(|h| h.does.contains("nose up")), "{hints:?}");
-        hold(&mut app, "W", 1.46);
+        hold(&mut app, "W", 1.9);
         hold(&mut app, "SPACE", 0.7);
         let hints = crate::hints::wanted(play(&app), false);
         let g = &play(&app).game;
@@ -1092,7 +1092,7 @@ pub(crate) mod tests {
         let g = &play(&app).game;
         assert!(g.on_rover(basket) && g.berries.ripe[0] < ripe);
         assert!((0.4..0.46).contains(&inside(&g.items[basket])));
-        pad_with(&mut app, |raw| raw.set(Btn::X, true), 600);
+        pad_with(&mut app, |raw| raw.set(Btn::X, true), 900);
         let g = &play(&app).game;
         assert!(inside(&g.items[basket]) > 3.5, "{} kg {:?}", inside(&g.items[basket]), g.arm.chompy.task);
         assert!(crate::hints::wanted(play(&app), false).iter().any(|h| h.does.contains("door")));
@@ -1245,6 +1245,37 @@ pub(crate) mod tests {
         hold(&mut app, "ESC", 0.1);
         hold(&mut app, "W", 1.0);
         assert!(play(&app).game.rover.speed() > 1.0);
+    }
+
+    #[test]
+    fn spread_the_mantel_wings_and_bank_over_the_natter() {
+        use tango_core::cargo::ItemKind;
+        let mut app = desk();
+        let game = &mut app.world_mut().resource_mut::<Play>().game;
+        let frame = game.items[game.item_of(ItemKind::LadderFrame).unwrap()].pos.xz();
+        game.place_rover(frame - Vec2::Y * 1.9, 0.0);
+        frames(&mut app, 60);
+        for key in ["H", "DOWN", "RIGHT"] {
+            hold(&mut app, key, 0.1);
+        }
+        fit_selected(&mut app);
+        let game = &play(&app).game;
+        assert_eq!(game.rover.spec.bolted, [Some(ItemKind::GullWing), Some(ItemKind::GullWing), None]);
+        play(&app).workshop.as_ref().unwrap().view(game);
+        hold(&mut app, "ESC", 0.1);
+        app.world_mut().resource_mut::<Play>().game.place_rover(Vec2::new(2745., 2060.), std::f32::consts::PI);
+        hold(&mut app, "W", 3.5);
+        hold(&mut app, "W SHIFT", 3.1);
+        let game = &play(&app).game;
+        let r = &game.rover;
+        let before = r.forward().x;
+        let clearance = r.pos.y - game.world.height(r.pos.x, r.pos.z);
+        assert!(clearance > 7. && r.spread > 0.9, "{clearance} {:?}", r.pos);
+        hold(&mut app, "SHIFT D", 1.25);
+        let r = &play(&app).game.rover;
+        assert!(r.forward().x < before - 0.2 && r.up().y > 0.75);
+        frames(&mut app, 20);
+        assert_eq!(play(&app).game.rover.spread, 0.);
     }
 
     #[test]

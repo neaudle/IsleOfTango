@@ -71,6 +71,8 @@ impl Plan {
             PulseJet if self.mount == Tail => "Steers with you. Takes the trailer's place.",
             PulseJet if opposite == Some(PulseJet) => "Matched jets push straight ahead. Mind the exhaust!",
             PulseJet => "One side jet spins you round. Try the tail to steer.",
+            GullWing if opposite == Some(GullWing) => "Spread at speed. Steer to bank, brake to flare.",
+            GullWing => "Lifts one side. Fit both wings to glide.",
             SpringLeg if self.mount == Tail && self.at(Left) == Some(SpringLeg) && self.at(Right) == Some(SpringLeg) => "Three legs! Squash them tight for a front flip.",
             SpringLeg if self.mount == Tail => "Kicks the tail up over the nose. Takes the trailer's place.",
             SpringLeg if opposite == Some(SpringLeg) => "A pair leaps level. Squash them, then let go at the edge!",

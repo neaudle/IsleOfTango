@@ -88,7 +88,7 @@ impl Workshop {
                     (Slot::Tail, 332, y+10, 3, 17),
                 ] {
                     if let Some((_, kind)) = parts.iter().find(|(s, _)| *s == slot) {
-                        let ink = if *kind == ItemKind::Float { cyan } else { [255, 128, 94, 255] };
+                        let ink = if *kind == ItemKind::Float { cyan } else if *kind == ItemKind::GullWing { [255, 231, 172, 255] } else { [255, 128, 94, 255] };
                         sheet.fill(x..x+w, v..v+h, ink);
                     }
                 }

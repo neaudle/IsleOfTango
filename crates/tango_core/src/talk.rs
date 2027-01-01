@@ -57,7 +57,7 @@ struct Lead {
     note: &'static str,
 }
 
-const LEADS: [Lead; 7] = [
+const LEADS: [Lead; 8] = [
     Lead {
         tag: "leg-a",
         says: &[
@@ -77,6 +77,16 @@ const LEADS: [Lead; 7] = [
         place: "The Shoulder",
         what: "Four bush wheels",
         note: "At the Shoulder, under a flag. They climb mud, turf and snow.",
+    },
+    Lead {
+        tag: "wing-a",
+        says: &[
+            "Ever seen a gull take off from the Mantel? There’s a pair of wings up by the workbench.",
+            "One on each side, a good run at the edge… Oh, do come back and tell me what the roofs look like.",
+        ],
+        place: "The Mantel",
+        what: "Gull wings",
+        note: "By the workbench on the Mantel. Fit both and spread them at speed to glide.",
     },
     Lead {
         tag: "ladder-frame",

@@ -502,6 +502,7 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
         ItemKind::Float => c = float(half.z),
         ItemKind::LadderFrame => c = unlinked(),
         ItemKind::PulseJet => c = super::jets::lying(),
+        ItemKind::GullWing => c = super::wings::folded(),
         ItemKind::SpringLeg => c = super::legs::lying(),
         ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => c = hat(kind),
         _ => return None,

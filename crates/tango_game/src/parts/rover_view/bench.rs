@@ -99,6 +99,7 @@ impl View {
                 }
                 _ => add(Some(slot), match kind {
                     ItemKind::Float => fittings::float(340.),
+                    ItemKind::GullWing => super::wings::folded(),
                     ItemKind::SpringLeg => legs::lying(),
                     _ => jets::lying(),
                 }, pose),

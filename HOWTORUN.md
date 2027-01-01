@@ -113,7 +113,7 @@ in the same way as the ring. The sticks, the wheel and the menu's own keys stay 
 |---|---|---|
 | Drive | W A S D or arrows | RT and LT, left stick |
 | Handbrake | Space | A |
-| Pulsejets and spring legs, once you have found them | Hold Shift | Hold left stick click |
+| Pulsejets, spring legs and wings, once you have found them | Hold Shift | Hold left stick click |
 | Look round, zoom | Mouse, wheel | Right stick |
 | Look closer at somebody, something or a house | Hold right click or I | Hold LB |
 | Chompy fetches, sets down or fits a part | Left click | X or RB |
@@ -202,7 +202,7 @@ per island. Choose an empty row to save the parked rover. On a filled row,
 choose Fit to preview the saved setup and press Enter (A) to fit it, or
 click Fit directly. Choose Replace twice to save over it. The wheel diagrams
 point left. Wide tyres are bush wheels, yellow ones steer, blue bars are
-floats and coral bars are jets.
+floats, cream bars are wings and coral bars are jets or legs.
 
 The workshop reuses parts already fitted, in storage or within reach.
 A missing part stops the whole swap. Backspace (X) undoes a refit in one go
@@ -214,7 +214,7 @@ To pack one for later instead, look down at the rack or the trailer and click.
 
 With a part ready to fit, the little picture beside the buttons shows the rover from above, nose up.
 Amber marks where the part will go. Tap the handbrake (Space or A) while stopped to cycle through the
-mounts for a wheel, float or jet. Turn the view to aim by hand again. If Chompy is holding the part
+mounts for a wheel, float, wing, leg or jet. Turn the view to aim by hand again. If Chompy is holding the part
 he just took off, tap the handbrake to preview another swap. Click or press X to fit it.
 
 The rover itself is a bare ladder frame with things on it: a wheel on each hub, a motor between the rails and a flatbed on top. Stop,
@@ -241,6 +241,11 @@ and they push, on the ground, up banks the tyres cannot hold and in the air. The
 if they get too hot they go out until they have cooled. Driving on cools them faster than standing. Mind who is behind you.
 Each pipe goes out and cools quickly if either end dips underwater. Keep Shift held and it catches again when clear and cool enough.
 For a fast crossing, try a jet on the tail with a float on each side.
+
+Two gull wings lie by the workbench on the Mantel. Fit one on each side. Try the grass just east of the falls.
+Get a good run downhill and hold Shift (left stick click) at the edge. Keep holding to glide. Steer to bank
+and tap reverse to lift the nose and slow down for landing. Release Shift to fold up. A wingtip brushing
+a bank pulls both wings in. Leave room to turn. A tail jet works on the same button.
 
 Two spring legs lie in the grass behind the Fling, and a third by the near end of the broken bridge at the Gut. Hold Shift (left stick click) and
 they squash, with a red rod rising out of the cap as they tighten. Let go and they kick. One on each side makes the rover leap, and at speed it
