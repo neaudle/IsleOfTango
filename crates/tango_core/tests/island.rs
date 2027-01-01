@@ -167,3 +167,19 @@ fn the_lamp_is_in_view_from_the_wick_bench() {
     let light = tower.centre + Vec3::Y * (tower.half.y + 1.0);
     assert!(tango_core::cinema::sees(&world, eye, light));
 }
+
+#[test]
+fn the_curl_bench_looks_between_the_crags_to_the_lagoon() {
+    use tango_core::world::Look;
+
+    let world = world();
+    let curl = world.places[world.place_named("The Curl").unwrap()].pos;
+    let seat = world.obstacles.iter()
+        .filter(|o| o.look == Look::Bench)
+        .min_by(|a, b| a.centre.xz().distance(curl).total_cmp(&b.centre.xz().distance(curl)))
+        .unwrap();
+    let eye = seat.centre + Vec3::Y;
+    let water = Vec3::new(2070.0, 1.0, 3720.0);
+    assert!((water - eye).xz().normalize().dot(seat.dir_to_world(Vec3::Z).xz()) > 0.95);
+    assert!(tango_core::cinema::sees(&world, eye, water));
+}

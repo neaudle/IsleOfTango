@@ -86,3 +86,11 @@ fn bellows_scramble_rejoins_rise_road() {
     println!("scramble {took:?}");
     assert!(took.is_some());
 }
+
+#[test]
+fn bush_tyres_can_climb_from_the_pond_to_the_curl() {
+    let way = [(1996., 4052.), (2024., 4072.), (2048., 4104.), (2064., 4128.), (2080., 4144.), (2118., 4144.)]
+        .map(Vec2::from);
+    let tyres = ["bush-wheel-a", "bush-wheel-b", "bush-wheel-c", "bush-wheel-d"];
+    assert!(drive(&tyres, way.into(), 7.0, 60.0).is_some());
+}

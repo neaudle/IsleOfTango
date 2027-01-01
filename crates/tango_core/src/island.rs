@@ -33,6 +33,7 @@ mod brambles;
 mod bridle;
 mod chimes;
 mod comb;
+mod curl;
 mod clasp;
 mod elbow;
 pub mod fling;
@@ -223,6 +224,7 @@ pub fn layout() -> Layout {
     bellows::connect(&mut layout);
     chimes::connect(&mut layout);
     west::wick(&mut layout);
+    curl::connect(&mut layout);
     layout
 }
 
@@ -619,7 +621,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
     .chain(stitch::SEATS)
-    .chain([west::SEAT, comb::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
+    .chain([west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -771,6 +773,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2938.0, 4257.0, &[bellows::PASS, sound::CROOK, sound::LANDING]),
         (2556.0, 3812.0, &[sound::BRINK, sound::SLAP, sound::LANDING]),
         (2236.0, 3890.0, &[sound::SLAP, sound::OCEAN_SIDE, sound::GANNET_END, sound::LANDING]),
+        (2006.0, 3901.0, &[curl::CURL, sound::LANDING, sound::GANNET_END]),
+        (2216.0, 3986.0, &[curl::CURL, sound::SLAP, sound::LANDING]),
         (1648.0, 4220.0, &[gannet::ROOST, sound::LANDING]),
         // Both ends of the Peat Road.
         (1850.0, 3972.0, &[stitch::GLASSES, stitch::STITCH, gannet::ROOST, sound::GANNET_END]),
