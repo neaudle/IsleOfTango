@@ -30,20 +30,25 @@ const OFF: f32 = 12.0;
 
 impl Menu {
     /// How tall a row is on this page, and how many there is room for.
-    fn grid(&self) -> (usize, usize) {
-        if self.page == Page::Controls { (LINE, LINES) } else { (ROW, SHOWN) }
+    pub(super) fn grid(&self) -> (usize, usize) {
+        match self.page {
+            Page::Controls | Page::Debug(_) => (LINE, LINES),
+            Page::Front => (ROW, 10),
+            _ => (ROW, SHOWN),
+        }
     }
 
     /// The first row there is room for.
     fn first(&self, rows: usize) -> usize {
         let shown = self.grid().1;
+        if matches!(self.page, Page::Debug(_)) { return self.top; }
         (self.at + 2).saturating_sub(shown).min(rows.saturating_sub(shown))
     }
 
     fn size(&self) -> (usize, usize) {
         let (tall, shown) = self.grid();
         let wide = match self.page {
-            Page::Controls => WIDE,
+            Page::Controls | Page::Debug(_) => WIDE,
             Page::Front => 204,
             _ => 224,
         };
@@ -105,6 +110,7 @@ fn draw(menu: &Menu, clock: f64, scene: UVec2) -> Sheet {
         Some(Next::Quit) => "GOODBYE",
         Some(_) => "ONE MOMENT",
         None if menu.save_failed => "SAVE FAILED - RETRYING",
+        None if menu.note.is_empty() && matches!(menu.page, Page::Debug(_)) => "TEST COPY - CHANGES NOT SAVED",
         None => &menu.note,
     };
     sheet.write(foot, IN, tall - 13, 1, AMBER);
@@ -130,7 +136,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
 }
 
 /// What the glass was last drawn for, so that it is drawn only when it changes.
-type Drawn = Option<(Vec<super::Row>, usize, String, String, Option<Next>, bool, UVec2)>;
+type Drawn = Option<(Vec<super::Row>, usize, usize, String, String, Option<Next>, bool, UVec2)>;
 
 fn show(
     mut play: ResMut<Play>,
@@ -140,17 +146,22 @@ fn show(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut drawn: Local<Drawn>,
 ) {
-    if !play.menu_up() || play.chart.open {
+    let badge = !play.menu_up();
+    if (badge && play.menu.original.is_none()) || play.chart.open {
         return;
     }
     let (Some(glass), Some(logical)) = (lens.physical_target_size(), lens.logical_target_size()) else { return };
     let scene = play.menu.scale.size(glass);
-    let (wide, tall) = play.menu.size();
+    let (wide, tall) = if badge { (66, 15) } else { play.menu.size() };
     let (glass, size) = (glass.as_vec2(), Vec2::new(wide as f32, tall as f32));
-    let pixels = (glass / ROOM).min_element().floor().max(1.0);
+    let pixels = ((glass / ROOM).min_element() * if badge { 0.6 } else { 1. }).floor().max(1.);
     // From here on in logical pixels, which is what the lens and the mouse go by.
     let dot = pixels * logical.x / glass.x;
-    let corner = Vec2::new(OFF * dot, ((logical.y - size.y * dot) * 0.5 / dot).floor().max(0.0) * dot);
+    let corner = if badge {
+        Vec2::new(logical.x - (size.x + OFF) * dot, OFF * dot)
+    } else {
+        Vec2::new(OFF * dot, ((logical.y - size.y * dot) * 0.5 / dot).floor().max(0.) * dot)
+    };
     if play.menu.place != Some((corner, dot)) {
         play.menu.place = Some((corner, dot));
     }
@@ -159,9 +170,19 @@ fn show(
     let put = Transform::from_xyz(middle.x - logical.x * 0.5, logical.y * 0.5 - middle.y, 0.0).with_scale((size * dot).extend(1.0));
     at.set_if_neq(put);
 
+    if badge {
+        if drawn.take().is_some() {
+            let mut sheet = Sheet::new(wide, tall);
+            sheet.write("TEST COPY", 6, 4, 1, AMBER);
+            if let Some(material) = materials.get_mut(&material.0) {
+                material.base_color_texture = Some(images.add(sheet.image()));
+            }
+        }
+        return;
+    }
     let clock = play.game.clock;
     let menu = &play.menu;
-    let now = (menu.rows(), menu.at, menu.heading(clock), menu.note.clone(), menu.leave.clone(), menu.save_failed, scene);
+    let now = (menu.rows(), menu.at, menu.top, menu.heading(clock), menu.note.clone(), menu.leave.clone(), menu.save_failed, scene);
     if drawn.as_ref() == Some(&now) {
         return;
     }
@@ -177,6 +198,21 @@ mod tests {
     use super::*;
     use crate::binds::Act;
     use crate::pad::Family;
+
+    #[test]
+    fn debug_panels_fit() {
+        use super::super::debug::Panel::*;
+        let mut play = Play::fresh();
+        play.menu.debug(&play.game);
+        for panel in [Home, Scenes, Places, Watch, Visit, Rover, Weather] {
+            play.menu.go(Page::Debug(panel));
+            let sheet = draw(&play.menu, play.game.clock, UVec2::ZERO);
+            assert!(sheet.tall <= ROOM.y as usize);
+            for row in play.menu.rows() {
+                assert!(row.label.len() + row.aside.len() < LETTERS, "{row:?}");
+            }
+        }
+    }
 
     #[test]
     fn everything_fits_the_glass() {

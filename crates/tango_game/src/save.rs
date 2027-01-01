@@ -14,7 +14,7 @@ use tango_core::game::save::{Checkpoint, Failure, Records, Resume, records};
 
 // The lens filters and director's current shot belong to this session,
 // independently of the simulation. Never restore pressed buttons.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Session {
     pub mode: CamMode,
     rig: Rig,
@@ -29,6 +29,19 @@ pub struct Session {
 }
 
 impl Session {
+    pub fn capture(play: &Play, rig: &Rig) -> Self {
+        Session {
+            mode: play.cam,
+            rig: rig.clone(),
+            mount: play.mount.clone(),
+            chase: play.chase.clone(),
+            glance: play.glance,
+            cinema: play.cinema.clone(),
+            folded: play.chart.folded,
+            clock: play.game.clock,
+        }
+    }
+
     pub fn load(self, game: Game, windowless: bool) -> (Play, Rig) {
         let mut play = Play::new(game, windowless);
         play.paused = true;
@@ -162,16 +175,10 @@ struct Save {
 
 impl Save {
     fn capture(play: &Play, rig: &Rig) -> Self {
-        let session = Session {
-            mode: play.cam,
-            rig: rig.clone(),
-            mount: play.mount.clone(),
-            chase: play.chase.clone(),
-            glance: play.glance,
-            cinema: play.cinema.clone(),
-            folded: play.chart.folded,
-            clock: play.game.clock,
-        };
+        if let Some(original) = &play.menu.original {
+            return Self { island: Checkpoint::capture(&original.game), session: original.session.clone() };
+        }
+        let session = Session::capture(play, rig);
         Self { island: Checkpoint::capture(&play.game), session }
     }
 
@@ -288,7 +295,7 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64, managed: bo
     let mut retry = None;
     let checkpoint = move |time: Res<Time>, mut exit: MessageReader<AppExit>, mut play: ResMut<Play>, rig: Res<Rig>| {
         let forced = exit.read().any(|event| matches!(event, AppExit::Success));
-        let now = play.game.clock;
+        let now = play.menu.original.as_deref().map_or(play.game.clock, |original| original.game.clock);
         pause_requested |= play.paused && now > last;
 
         // A requested exit can wait for the writer without blocking the

@@ -102,6 +102,27 @@ fn encode(data: String, game: &Game<impl WriteTerrain>, addresses: &Addresses) -
 // opening moves them into play. Works are derived from the current terrain.
 macro_rules! checkpoint_fields {
     ($($field:ident),* $(,)?) => {
+        impl Game {
+            /// A live checkpoint for temporary play. Share immutable geography only.
+            pub fn fork(&self) -> Self {
+                let world = Arc::new(self.world.apart());
+                world.copy_conditions(&self.world);
+                Game {
+                    works: crate::works::all(&world),
+                    world,
+                    $($field: self.$field.clone(),)*
+                }
+            }
+
+            /// Put the checkpoint back on the terrain watched by the renderer.
+            pub fn resume_on(mut self, live: &Game) -> Self {
+                assert_eq!(live.world.seed, self.world.seed);
+                live.world.copy_conditions(&self.world);
+                self.world = live.world.clone();
+                self
+            }
+        }
+
         fn frame(g: &Game) -> Game<Terrain> {
             Game {
                 world: freeze(&g.world),

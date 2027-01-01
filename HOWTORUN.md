@@ -33,6 +33,15 @@ at a higher rendering cost.
 The game remembers these choices across islands in the same folder.
 Passing visits and explicit `--save` files use the setting for that session only.
 
+For a temporary experiment, press **F2** while playing or choose **Debug Menu**.
+Pick a scene, park near a landmark or home, follow a resident, try equipment,
+or set the time and weather. Use the mouse wheel or Page Up and Page Down
+on long lists. Right-click or press Escape to go back.
+The first action starts a **Test Copy**. You can combine actions on that copy.
+The clock jumps set the scene immediately, skipping the simulation in between.
+Choose **End Test and Restore Island** in the debug menu to return to the
+original island and camera. Saves and quitting keep the original island.
+
 An island is kept from the moment you begin to play on it. The game saves
 every minute of play, when you pause after playing, and on normal exit.
 Closing the window, choosing Quit and changing islands all wait for the final

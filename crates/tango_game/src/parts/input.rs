@@ -253,18 +253,20 @@ pub fn hands(
     }
     // A click to focus the window must never set a moving rover loose.
     let up = play.menu_up();
-    if up || esc {
+    let debug = !up && on.tapped(Act::DebugMenu);
+    if up || esc || debug {
         habit.was_paused = true;
         habit.tow = 0.0;
         crate::hurry::cancel(play);
         if !up {
             play.paused = true;
             play.menu.unfold();
+            if debug { play.menu.debug(&play.game); }
             return;
         }
         let cursor = window.and_then(|w| w.cursor_position());
         let moved = motion.delta != Vec2::ZERO;
-        if !menu::hands(play, menu::Hands { esc, keys: &keys, mouse: &mouse, pad: &pad, moved, scroll, cursor }) {
+        if !menu::hands(play, &mut rig, menu::Hands { esc, keys: &keys, mouse: &mouse, pad: &pad, moved, scroll, cursor }) {
             return;
         }
     }
@@ -420,6 +422,43 @@ mod tests {
 
     fn play(app: &App) -> &Play {
         app.world().resource::<Play>()
+    }
+
+    #[test]
+    fn debug_jump_drive_and_restore() {
+        let mut app = desk();
+        hold(&mut app, "W", 0.5);
+        hold(&mut app, "F2", 0.05);
+        assert!(play(&app).paused);
+        let original = &play(&app).game;
+        let here = original.rover.pos;
+        let time = original.clock;
+        let ground = original.world.clone();
+        let snapshot = tango_core::game::save::snapshot(original).unwrap();
+        hold(&mut app, "ENTER", 0.05);
+        hold(&mut app, "ENTER", 0.05);
+        assert!(!play(&app).menu_up());
+        let start = play(&app).game.rover.pos;
+        assert!(start.distance(here) > 5.);
+        hold(&mut app, "W", 2.5);
+        assert!(start.distance(play(&app).game.rover.pos) > 8.);
+        hold(&mut app, "F2", 0.05);
+        for key in ["UP", "UP", "UP", "ENTER", "ENTER"] {
+            hold(&mut app, key, 0.05);
+        }
+        assert!(play(&app).game.clock > time + 60.);
+        let path = format!("../../target/debug-{}.save", std::process::id());
+        crate::save::now(play(&app), app.world().resource::<Rig>(), &path).unwrap();
+        let saved = crate::save::open(std::path::Path::new(&path)).unwrap().unwrap().0;
+        std::fs::remove_file(path).unwrap();
+        assert_eq!((saved.clock, saved.rover.pos), (time, here));
+        for key in ["F2", "UP", "UP", "ENTER"] {
+            hold(&mut app, key, 0.05);
+        }
+        let restored = play(&app);
+        assert!(restored.paused && restored.menu.original.is_none());
+        assert!(std::sync::Arc::ptr_eq(&ground, &restored.game.world));
+        assert!(snapshot == tango_core::game::save::snapshot(&restored.game).unwrap());
     }
 
     #[test]

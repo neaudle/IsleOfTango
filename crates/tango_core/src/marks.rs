@@ -63,6 +63,7 @@ pub struct Pass {
     pub way: f32,
 }
 
+#[derive(Clone)]
 struct Chunk {
     press: Arc<[u8]>,
     /// Paint on it, if there is any (`tinted`).
@@ -371,6 +372,26 @@ impl Marks {
                 *entry = None;
                 slot.turn.fetch_add(1, Relaxed);
             }
+        }
+    }
+
+    /// Reuse the renderer's slots and advance their revisions on rollback.
+    pub(crate) fn copy_from(&self, source: &Marks) {
+        let (minute, chunks) = {
+            let marked = source.marked.lock().unwrap();
+            let chunks = marked.iter().map(|&k| {
+                (k, source.chunks[k as usize].chunk.lock().unwrap().clone())
+            }).collect::<Vec<_>>();
+            (source.now.load(Relaxed), chunks)
+        };
+        self.clear();
+        let mut marked = self.marked.lock().unwrap();
+        self.now.store(minute, Relaxed);
+        for (k, chunk) in chunks {
+            let slot = &self.chunks[k as usize];
+            *slot.chunk.lock().unwrap() = chunk;
+            slot.turn.fetch_add(1, Relaxed);
+            marked.push_back(k);
         }
     }
 

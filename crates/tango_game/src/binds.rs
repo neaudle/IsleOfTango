@@ -66,6 +66,7 @@ acts! {
     Nearer "MAP: ZOOM IN",
     Further "MAP: ZOOM OUT",
     North "MAP: NORTH UP",
+    DebugMenu "DEBUG MENU",
 }
 
 const KEYS: usize = 0;
@@ -165,7 +166,7 @@ impl Act {
             Ahead | Back | Left | Right if device == KEYS => WHEEL | FREE | MAP,
             Ahead | Back | Left | Right | Handbrake | Jets | Chompy | Lamps | Hitch | Tow => WHEEL,
             Closer => WHEEL | FREE,
-            Time | Watch | Seat | Fly => OUT,
+            Time | Watch | Seat | Fly | DebugMenu => OUT,
             Chart | Corner => OUT | MAP,
             Next | Last | Any | Study => CINEMA,
             Rise | Sink | Hurry => FREE,
@@ -210,6 +211,7 @@ impl Act {
             Act::Nearer => [key(KeyE), pad(Btn::Rt)],
             Act::Further => [key(KeyQ), pad(Btn::Lt)],
             Act::North => [key(KeyN), pad(Btn::R3)],
+            Act::DebugMenu => [key(F2), none],
         }
     }
 }

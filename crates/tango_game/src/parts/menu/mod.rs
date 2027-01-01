@@ -7,6 +7,9 @@
 //! `glass` draws it, and `shelf` is where the islands are.
 
 pub mod glass;
+mod debug;
+use debug::{Action, Panel};
+use crate::camera::Rig;
 
 use crate::binds::{Act, Binds, Given, Press};
 use crate::pad::{Btn, Family, Pad};
@@ -27,6 +30,7 @@ enum Page {
     Sure(String),
     Unsaved(Next),
     Controls,
+    Debug(Panel),
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -34,6 +38,7 @@ enum Do {
     /// Back to the island, by this camera or as it was.
     Play(Option<CamMode>),
     Go(Page),
+    Test(Action),
     CentreRing,
     Scale,
     Shadows,
@@ -61,10 +66,19 @@ impl Row {
     }
 }
 
+/// This remains the source for every save while a test is running.
+pub(crate) struct Original {
+    pub game: crate::Game,
+    pub session: crate::save::Session,
+    title: bool,
+}
+
 #[derive(Default)]
 pub struct Menu {
     /// The game has just been started and nobody has begun to play yet.
     pub title: bool,
+    pub(crate) original: Option<Box<Original>>,
+    catalog: debug::Catalog,
     pub save_failed: bool,
     pub far_shadows: bool,
     pub scale: crate::resolution::Scale,
@@ -81,6 +95,7 @@ pub struct Menu {
     page: Page,
     /// Which row is lit.
     at: usize,
+    top: usize,
     /// Where islands are kept. None for a passing visit or a named file.
     shelf: Option<Shelf>,
     /// The one that is open, by its name on the shelf.
@@ -149,7 +164,7 @@ impl Menu {
     /// The island is not to be saved as it stands: nobody has played on it
     /// since it opened, or it is being thrown away.
     pub fn untouched(&self) -> bool {
-        self.title || self.leave == Some(Next::Discard) || self.quit_unsaved
+        self.original.as_deref().map_or(self.title, |original| original.title) || self.leave == Some(Next::Discard) || self.quit_unsaved
     }
 
     pub fn failed_to_leave(&mut self) {
@@ -207,12 +222,15 @@ impl Menu {
         let back = self.up().as_ref() == Some(&page);
         let from = std::mem::replace(&mut self.page, page);
         // Back up a page, the row that led down is lit.
+        self.top = 0;
         self.at = self.rows().iter().position(|r| back && r.does == Do::Go(from.clone())).unwrap_or(0);
     }
 
     fn up(&self) -> Option<Page> {
         match &self.page {
             Page::Front => None,
+            Page::Debug(Panel::Home) => Some(Page::Front),
+            Page::Debug(_) => Some(Page::Debug(Panel::Home)),
             Page::Islands | Page::Controls | Page::Unsaved(_) => Some(Page::Front),
             Page::Island(_) => Some(Page::Islands),
             Page::Sure(name) => Some(Page::Island(name.clone())),
@@ -250,8 +268,13 @@ impl Menu {
                 let mut shadows = Row::new("SUN SHADOWS", Do::Shadows);
                 shadows.aside = if self.far_shadows { "FAR" } else { "NEAR" }.into();
                 rows.push(shadows);
+                let mut debug = Row::new("DEBUG MENU", Do::Go(Page::Debug(Panel::Home)));
+                let key = self.binds.first(Act::DebugMenu, self.by_pad, self.family);
+                if key != "NOTHING" { debug.aside = key; }
+                rows.push(debug);
                 rows.push(Row::new("QUIT", Do::Leave(Next::Quit)));
             }
+            Page::Debug(panel) => rows = self.tools(*panel),
             Page::Islands => {
                 for k in &self.kept {
                     let mut row = Row::new(k.name.to_uppercase(), Do::Go(Page::Island(k.name.clone())));
@@ -313,6 +336,9 @@ impl Menu {
     /// What is under the title on this page.
     fn heading(&self, clock: f64) -> String {
         match &self.page {
+            Page::Debug(Panel::Home) => format!("DEBUG MENU   {}", day(clock)),
+            Page::Debug(panel) => panel.heading().into(),
+            Page::Front if self.original.is_some() => "TEST COPY - NOT SAVED".into(),
             Page::Front if self.name.is_empty() => day(clock),
             Page::Front => format!("{}  {}", self.name.to_uppercase(), day(clock)),
             Page::Islands => "ISLANDS".into(),
@@ -356,7 +382,7 @@ impl Menu {
 
 /// A frame of the menu. True if Escape has put it away, and the island has
 /// the rest of the frame.
-pub fn hands(play: &mut Play, h: Hands) -> bool {
+pub fn hands(play: &mut Play, rig: &mut Rig, h: Hands) -> bool {
     use KeyCode::*;
     let m = &mut play.menu;
     if m.leave.is_some() {
@@ -373,6 +399,12 @@ pub fn hands(play: &mut Play, h: Hands) -> bool {
         }
         return false;
     }
+    if m.page == Page::Front && h.keys.just_pressed(F2)
+        && m.binds.first(Act::DebugMenu, false, m.family) == "F2"
+    {
+        m.debug(&play.game);
+        return false;
+    }
     let stick = h.pad.walk().y;
     let push = if stick.abs() > 0.5 && !m.pushed { stick.signum() as i32 } else { 0 };
     m.pushed = stick.abs() > 0.3;
@@ -384,12 +416,28 @@ pub fn hands(play: &mut Play, h: Hands) -> bool {
     let down = i32::from(h.keys.any_just_pressed([ArrowDown, KeyS]) || h.pad.tapped(Btn::Down) || h.scroll < 0.0);
     let up = i32::from(h.keys.any_just_pressed([ArrowUp, KeyW]) || h.pad.tapped(Btn::Up) || h.scroll > 0.0);
     m.at = (m.at as i32 + down - up + push).rem_euclid(rows.len() as i32) as usize;
+    let debug = matches!(m.page, Page::Debug(_));
+    if debug {
+        let count = m.grid().1;
+        let end = rows.len() - 1;
+        if h.keys.just_pressed(PageUp) { m.at = m.at.saturating_sub(count); }
+        if h.keys.just_pressed(PageDown) { m.at = (m.at + count).min(end); }
+        if h.keys.just_pressed(Home) { m.at = 0; }
+        if h.keys.just_pressed(End) { m.at = end; }
+        // Hover must never scroll the row away before the click lands.
+        if rows.len() > count && h.scroll != 0. {
+            m.top = m.top.saturating_add_signed(if h.scroll > 0. { -1 } else { 1 }).min(rows.len() - count);
+            m.at = m.at.clamp(m.top, m.top + count - 1);
+        } else {
+            m.top = m.top.min(m.at).max((m.at + 1).saturating_sub(count));
+        }
+    }
     let under = h.cursor.zip(m.place).and_then(|(at, (corner, dot))| m.row_at((at - corner) / dot));
-    if h.moved && let Some(row) = under {
+    if (h.moved || debug && h.scroll != 0.) && let Some(row) = under {
         m.at = row;
     }
 
-    if h.esc || h.pad.tapped(Btn::B) {
+    if h.esc || h.pad.tapped(Btn::B) || debug && h.mouse.just_pressed(MouseButton::Right) {
         match m.up() {
             Some(page) => m.go(page),
             // B does something else at the wheel, so it never leaves here.
@@ -451,6 +499,8 @@ pub fn hands(play: &mut Play, h: Hands) -> bool {
             m.say(&note);
         }
         Some(Do::Standard) => m.set_binds(Binds::default(), "ALL AS THEY CAME"),
+        Some(Do::Go(Page::Debug(Panel::Home))) if m.page == Page::Front => m.debug(&play.game),
+        Some(Do::Test(action)) => debug::run(play, rig, action),
         Some(Do::Go(page)) => m.go(page),
         Some(Do::Leave(next)) => m.leave(next),
         Some(Do::QuitUnsaved) => {
@@ -482,7 +532,7 @@ mod tests {
     fn tap(play: &mut Play, key: KeyCode) -> bool {
         let mut keys = ButtonInput::default();
         keys.press(key);
-        hands(play, Hands { esc: key == KeyCode::Escape, keys: &keys, mouse: &default(), pad: &default(), moved: false, scroll: 0.0, cursor: None })
+        hands(play, &mut Rig::behind(&play.game.rover), Hands { esc: key == KeyCode::Escape, keys: &keys, mouse: &default(), pad: &default(), moved: false, scroll: 0.0, cursor: None })
     }
 
     fn lit(play: &Play) -> String {
@@ -608,7 +658,8 @@ mod tests {
         let mut mouse = ButtonInput::default();
         mouse.press(MouseButton::Left);
         for _ in 0..2 {
-            hands(&mut play, Hands { esc: false, keys: &default(), mouse: &mouse, pad: &default(), moved: false, scroll: 0.0, cursor });
+            let mut rig = Rig::behind(&play.game.rover);
+            hands(&mut play, &mut rig, Hands { esc: false, keys: &default(), mouse: &mouse, pad: &default(), moved: false, scroll: 0.0, cursor });
             mouse.clear();
             mouse.release(MouseButton::Left);
         }
@@ -617,6 +668,29 @@ mod tests {
         choose(&mut play, "STANDARD CONTROLS");
         assert!(shelf.controls() == Binds::default() && lit(&play) == "BACK");
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn debug_follow_by_mouse() {
+        let mut play = Play::fresh();
+        play.paused = true;
+        let mut rig = Rig::behind(&play.game.rover);
+        let corner = Vec2::new(16., 32.);
+        play.menu.place = Some((corner, 2.));
+        for label in ["DEBUG MENU", "FOLLOW A RESIDENT", "GRETA"] {
+            let k = play.menu.rows().iter().position(|row| row.label == label).unwrap();
+            let cursor = Some(corner + play.menu.middle(k) * 2.);
+            let mut mouse = ButtonInput::default();
+            for down in [true, false] {
+                if down { mouse.press(MouseButton::Left); } else { mouse.release(MouseButton::Left); }
+                hands(&mut play, &mut rig, Hands {
+                    esc: false, keys: &default(), mouse: &mouse, pad: &default(), moved: down, scroll: 0., cursor,
+                });
+                mouse.clear();
+            }
+        }
+        assert!(!play.menu_up() && play.cam == CamMode::Cinema);
+        assert!(play.cinema.unwrap().pinned);
     }
 
     #[test]
@@ -631,11 +705,57 @@ mod tests {
         let at = |play: &Play, k| Vec2::new(30.0, 40.0) + play.menu.middle(k) * 3.0;
         let cursor = Some(at(&play, k));
         let mut click = |mouse: &ButtonInput<MouseButton>| {
-            hands(&mut play, Hands { esc: false, keys: &default(), mouse, pad: &default(), moved: true, scroll: 0.0, cursor });
+            let mut rig = Rig::behind(&play.game.rover);
+            hands(&mut play, &mut rig, Hands { esc: false, keys: &default(), mouse, pad: &default(), moved: true, scroll: 0.0, cursor });
             (play.menu.at, play.menu.leave.clone())
         };
         assert_eq!(click(&mouse), (k, None), "not until it comes up");
         mouse.release(MouseButton::Left);
         assert_eq!(click(&mouse), (k, Some(Next::Quit)));
+    }
+
+    #[test]
+    fn debug_scroll_and_park() {
+        let mut play = Play::fresh();
+        play.paused = true;
+        tap(&mut play, KeyCode::F2);
+        choose(&mut play, "MOVE ROVER TO A PLACE");
+        let mut rig = Rig::behind(&play.game.rover);
+        play.menu.place = Some((Vec2::ZERO, 1.));
+        let bottom = play.menu.middle(play.menu.grid().1 - 1);
+        for scroll in [-1., 0.] {
+            hands(&mut play, &mut rig, Hands {
+                esc: false, keys: &default(), mouse: &default(), pad: &default(), moved: true, scroll, cursor: Some(bottom),
+            });
+            assert_eq!(play.menu.top, 1);
+            assert_eq!(play.menu.row_at(bottom), Some(play.menu.at));
+        }
+        let Do::Test(Action::Park(i)) = play.menu.rows()[play.menu.at].does else { panic!() };
+        tap(&mut play, KeyCode::Enter);
+        let world = &play.game.world;
+        let at = play.game.rover.pos;
+        let distance = |p: tango_core::glam::Vec3| tango_core::glam::Vec2::new(p.x, p.z).distance(world.places[i].pos);
+        assert!(!play.menu_up() && !world.off_road(at.x, at.z, 0.));
+        assert!(world.roads.iter().filter(|r| r.takes_wheels()).flat_map(|r| r.pts.windows(2))
+            .all(|pair| distance(pair[0]) + 0.1 >= distance(at)));
+    }
+
+    #[test]
+    fn debug_setups_open_on_a_new_island() {
+        for list in ["PLAY A SCENE", "ROVER AND TRAILER", "TIME AND WEATHER"] {
+            let mut play = Play::fresh();
+            play.paused = true;
+            choose(&mut play, "DEBUG MENU");
+            choose(&mut play, list);
+            let rows = play.menu.rows();
+            for row in rows.iter().filter(|r| matches!(r.does, Do::Test(_))) {
+                let mut play = Play::fresh();
+                play.paused = true;
+                choose(&mut play, "DEBUG MENU");
+                choose(&mut play, list);
+                choose(&mut play, &row.label);
+                assert!(!play.menu_up(), "{}: {}", row.label, play.menu.note);
+            }
+        }
     }
 }

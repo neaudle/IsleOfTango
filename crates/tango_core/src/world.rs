@@ -654,6 +654,16 @@ impl World {
         }
     }
 
+    pub(crate) fn copy_conditions(&self, source: &World) {
+        for (to, from) in [
+            (&self.risen, &source.risen), (&self.tide, &source.tide),
+            (&self.laid, &source.laid), (&self.afloat, &source.afloat), (&self.made, &source.made),
+        ] {
+            to.store(from.load(Ordering::Relaxed), Ordering::Relaxed);
+        }
+        self.marks.copy_from(&source.marks);
+    }
+
     pub fn apart(&self) -> World {
         Self::on(self.land.clone())
     }
