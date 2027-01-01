@@ -35,3 +35,18 @@ Import [canine-ear.glb](../crates/tango_game/assets/models/canine-ear.glb) into 
 Keep the material names. Tango fills `Coat` with the villager’s fur colour, `Tip` with dark fur, `Bowl` with warm skin and `Down` with pale fur. The [character importer](../crates/tango_game/src/parts/faces/authored.rs) reads indexed triangles, normals and material names directly from the mesh. Apply object transforms before export. Scene transforms, textures and armatures are ignored.
 
 Use the GLB settings above and save as `target/preview/canine-ear.glb`. Launch with `TANGO_MODELS=target/preview` and look for canine villagers outdoors. In [the playtester](PLAYTEST.md#typed-commands), try `watch Marit 2.3 15` for a folded ear or `strip Pim 7 3.1 45` for a beanie in motion. If the resident is indoors, pick another from the people report. Relaunch after each export.
+
+## Edit the outboard
+
+Import the four GLBs from [models](../crates/tango_game/assets/models/) separately. To assemble them in Blender with the motor lying on its back, set these object locations in metres.
+
+| File | X | Y | Z |
+|---|---:|---:|---:|
+| outboard.glb | 0 | 0 | 0 |
+| clamps.glb | 0 | 0.200 | 0 |
+| tiller.glb | 0.043 | 0.301 | 0.090 |
+| propeller.glb | 0 | −0.420 | −0.125 |
+
+The clamps and tiller hinge around Blender X. The screw spins around Z. Keep the origins in place as you edit. **Clear the assembly locations before exporting** each selected part to its own GLB. Tango supplies those offsets in [the engine view](../crates/tango_game/src/parts/things/kinds/engine.rs).
+
+In the [playtester](PLAYTEST.md#typed-commands), try `watch eskils-engine 1.4 90` to check the loose motor. Then use `boat over` and `watch eskils-engine 1.7 -80` to see it tipped up on the stern before launch.

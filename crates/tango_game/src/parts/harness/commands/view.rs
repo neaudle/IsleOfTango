@@ -160,12 +160,19 @@ fn watch(play: &mut Play, cmd: &Cmd) -> Reply {
         play.shot = Some(Shot { eye, target: r.pos + Vec3::Y * 0.1, fov: 0.85 });
         return Ok(("Watching the rover from the front.".into(), 0.5));
     }
+    if !name.is_empty() && let Some(item) = play.game.items.iter().find(|i| i.tag.eq_ignore_ascii_case(name)) {
+        let target = item.pos;
+        let out = Quat::from_rotation_y(-round) * Vec3::NEG_Z;
+        let eye = target + (out + Vec3::Y * 0.55) * dist;
+        play.shot = Some(Shot { eye, target, fov: 0.7 });
+        return Ok((format!("Watching {}.", item.tag), 0.5));
+    }
     // Out in the open the ground may rise between the camera and its subject.
     let above = |mut eye: Vec3| {
         eye.y = eye.y.max(play.game.world.height(eye.x, eye.z) + 0.8);
         eye
     };
-    let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("watch takes a resident's name, rover, otters, or off")?;
+    let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("watch takes an item tag, a resident's name, rover, otters, or off")?;
     let out = Quat::from_rotation_y(-round) * p.forward();
     // Up close it is the face that is wanted.
     let (high, at) = if dist < 2.5 { (1.05, 1.0) } else { (0.7, 0.6) };

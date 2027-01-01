@@ -2,6 +2,7 @@
 
 ## Original models
 
+- [outboard.glb](models/outboard.glb), [clamps.glb](models/clamps.glb), [tiller.glb](models/tiller.glb) and [propeller.glb](models/propeller.glb) are the boat motor and its moving parts, made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [gull.glb](models/gull.glb) is the rover’s enamel rear panel, made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [canine-ear.glb](models/canine-ear.glb) is the animated ear shared by canine villagers, made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 

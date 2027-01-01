@@ -21,9 +21,6 @@ pub(crate) enum Seat {
     Helm,
 }
 
-/// The end of the tiller, in the boat's own frame.
-const TILLER: Vec3 = Vec3::new(0.02, 0.86, 1.72);
-
 /// The boat under them.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Thwart {
@@ -34,6 +31,8 @@ pub(crate) struct Thwart {
     pub stroke: f32,
     pub out: f32,
     pub seat: Seat,
+    /// Tiller grip in boat coordinates for the helm seat.
+    pub grip: Vec3,
 }
 
 impl Resident {
@@ -87,7 +86,7 @@ impl Resident {
         let hand = |side: f32| {
             let easy = hips + Vec3::new(-side * aft * 0.09 * h * k, 0.05 * h, aft * 0.17 * h);
             if steers {
-                return if side > 0.0 { TILLER } else { easy };
+                return if side > 0.0 { b.grip } else { easy };
             }
             easy.lerp(handles[(side < 0.0) as usize], b.out)
         };

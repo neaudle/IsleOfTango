@@ -62,7 +62,10 @@ const ALONGSIDE: Vec3 = Vec3::new(BEAM + 0.44, 0.0, -0.9);
 /// What an engine hangs by, how far along itself that is, and how far it is tipped up out of
 /// the way ashore, radians.
 pub const CLAMP: Vec3 = Vec3::new(0.0, SIDES + 0.14, LONG + 0.09);
-const GRIPS: f32 = -0.2;
+pub const ENGINE_PIVOT: Vec3 = Vec3::new(0.0, 0.0, -0.2);
+/// Hinge on the cowl and distance from it to the middle of the rubber grip.
+pub const TILLER_PIVOT: Vec3 = Vec3::new(0.043, 0.09, -0.301);
+const GRIP: f32 = 0.36;
 const TIPS: f32 = 1.3;
 /// How long it takes to nail one on, s.
 const NAILS: f32 = 5.0;
@@ -420,7 +423,13 @@ impl Boat {
 
     fn thwart(&self) -> Thwart {
         let seat = if self.over { Seat::Helm } else { Seat::Oars };
-        Thwart { pos: self.pos, rot: self.rot(), vel: self.vel(), stroke: self.stroke, out: self.oars, seat }
+        let grip = if self.over {
+            let (mount, rotation) = self.engine_pose();
+            mount + rotation * TILLER_PIVOT - Vec3::Z * GRIP
+        } else {
+            Vec3::ZERO
+        };
+        Thwart { grip, pos: self.pos, rot: self.rot(), vel: self.vel(), stroke: self.stroke, out: self.oars, seat }
     }
 
     /// The same for whoever is only along for the ride.
@@ -428,12 +437,23 @@ impl Boat {
         Thwart { out: 0.0, seat: Seat::Guest, ..self.thwart() }
     }
 
-    /// Where the engine is: hung from the stern with its screw in the water, or tipped up clear of the ground.
-    pub fn hangs(&self) -> (Vec3, Quat) {
-        let tip = Quat::from_rotation_x(-TIPS * (1.0 - ease(self.dipped)));
+    /// Angle above the running position, in radians.
+    pub fn engine_tilt(&self) -> f32 {
+        TIPS * (1.0 - ease(self.dipped))
+    }
+
+    /// Motor in hull coordinates. The tiller stays level as its hinge moves.
+    fn engine_pose(&self) -> (Vec3, Quat) {
+        let tip = Quat::from_rotation_x(-self.engine_tilt());
         // Lying about it has its cowl to one end and its tiller up. Here that is up, and forward.
         let rot = tip * Quat::from_rotation_y(PI) * Quat::from_rotation_x(PI * 0.5);
-        (self.at(CLAMP - rot * Vec3::Z * GRIPS), self.rot() * rot)
+        (CLAMP - rot * ENGINE_PIVOT, rot)
+    }
+
+    /// Where the engine is: hung from the stern with its screw in the water, or tipped up clear of the ground.
+    pub fn hangs(&self) -> (Vec3, Quat) {
+        let (mount, rot) = self.engine_pose();
+        (self.at(mount), self.rot() * rot)
     }
 
     /// Where one goes on, for whoever is to lift it there.

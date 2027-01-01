@@ -158,7 +158,7 @@ commands below are shown in individual code spans.
   `cinema rover` follow a subject. Use `cinema next`, `cinema prev`, `cinema auto` or `cinema off`.
   The `cinema` report identifies the subject, framing and alternatives.
 - `watch SUBJECT [DISTANCE] [DEGREES]` sets a test camera. Use a resident's
-  name, `rover`, or `otters`. Closer than 2.5 m it frames a resident's face; it stays put, so
+  name, an item tag (try `watch eskils-engine 1.4 90`), `rover`, or `otters`. Closer than 2.5 m it frames a resident's face; it stays put, so
   follow somebody on the move with `strip`. Some shots choose their own angle. `watch off` clears the shot.
 - `charge NAME [SPEED]` drives the rover into somebody’s back at 6 m/s by default to test their reaction.
 - `strip NAME [FRAMES] [DISTANCE] [DEGREES]` shows how somebody moves: eight pictures on
