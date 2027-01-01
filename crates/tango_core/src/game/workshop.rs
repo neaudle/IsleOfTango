@@ -295,11 +295,86 @@ impl Game {
         let exchange = Exchange { rover: self.rover.clone(), parts: vec![(i, self.items[i].clone())] };
         if let Some(n) = place {
             let p = *self.packing_places(i)?.get(n).ok_or("Choose a clear spot.")?;
-            self.items[i].carried = false;
-            self.items[i].stand(self.rover.pos + self.rover.rot * p, self.rover.rot);
+            self.load_spare(i, p);
         } else {
             self.store_part(i);
         }
         Ok(exchange)
+    }
+}
+
+impl Game {
+    /// Parts needed in addition to what travels with us. A different mount
+    /// doesn't require a spare. Count each real part only once.
+    pub fn packing_list(&self, build: &[(Slot, ItemKind)]) -> Result<Vec<(usize, Vec3)>, String> {
+        let mut need: Vec<_> = build.iter().map(|&(_, k)| k).collect();
+        for (i, it) in self.items.iter().enumerate() {
+            if (it.fitted.is_some() || self.on_rover(i))
+                && let Some(n) = need.iter().position(|&k| k == it.kind)
+            {
+                need.swap_remove(n);
+            }
+        }
+        let mut stock = Vec::new();
+        for i in self.stored_parts().chain(self.nearby_parts()) {
+            if !self.on_rover(i) && let Some(n) = need.iter().position(|&k| k == self.items[i].kind) {
+                need.swap_remove(n);
+                stock.push(i);
+            }
+        }
+        if let Some(k) = need.first() {
+            let count = need.iter().filter(|&kind| kind == k).count();
+            return Err(format!("Missing {} x {count}. Bring to the workshop.", k.name()));
+        }
+        if stock.is_empty() {
+            return Err("All parts for this build are fitted or aboard.".into());
+        }
+        let mut options = Vec::new();
+        for i in stock {
+            options.push((i, self.packing_places(i)?));
+        }
+        // Try the least flexible pieces first. For identical pieces only
+        // search combinations of spots, never permutations of the same load.
+        options.sort_by_key(|(i, spots)| (spots.len(), self.items[*i].kind.name()));
+        let mut plan = Vec::new();
+        if self.arrange_spares(&options, &mut plan, 0) {
+            Ok(plan)
+        } else {
+            Err("Set won't fit together. Try a longer bed or pack single parts.".into())
+        }
+    }
+
+    fn arrange_spares(&self, options: &[(usize, Vec<Vec3>)], plan: &mut Vec<(usize, Vec3)>, start: usize) -> bool {
+        let Some(((i, spots), rest)) = options.split_first() else { return true };
+        let item = &self.items[*i];
+        for (n, &p) in spots.iter().enumerate().skip(start) {
+            if plan.iter().any(|&(j, q)| (q - p).abs().cmplt(self.items[j].half + item.half + Vec3::splat(0.002)).all()) {
+                continue;
+            }
+            plan.push((*i, p));
+            let same = rest.first().is_some_and(|(j, _)| self.items[*j].kind == item.kind);
+            if self.arrange_spares(rest, plan, if same { n + 1 } else { 0 }) {
+                return true;
+            }
+            plan.pop();
+        }
+        false
+    }
+
+    pub fn pack_build(&mut self, index: usize) -> Result<Exchange, String> {
+        if !self.at_workshop() { return Err("Stop at a workshop first.".into()); }
+        let build = self.builds.get(index).and_then(Option::as_ref).ok_or("Save a build first.")?;
+        let plan = self.packing_list(build)?;
+        let mut parts = Vec::new();
+        for (i, p) in plan {
+            parts.push((i, self.items[i].clone()));
+            self.load_spare(i, p);
+        }
+        Ok(Exchange { rover: self.rover.clone(), parts })
+    }
+
+    fn load_spare(&mut self, i: usize, p: Vec3) {
+        self.items[i].carried = false;
+        self.items[i].stand(self.rover.pos + self.rover.rot * p, self.rover.rot);
     }
 }

@@ -250,6 +250,17 @@ click Fit directly. Choose Replace twice to save over it. The wheel diagrams
 point left. Wide tyres are bush wheels, yellow ones steer, cyan wheels paddle, blue bars are
 floats, cream bars are wings and coral bars are jets or legs.
 
+To take a second setup on the road, click **Pack** on its build card or
+highlight Fit and press P (left stick click). The rack preview shows the
+extra parts in amber. Anything already fitted or aboard counts. Enter (A)
+loads the whole set and Backspace (X) undoes it. If the set won't fit, use
+the regular Pack tray to choose individual spares.
+
+Try saving a build with two floats, undoing the refit and packing that
+build. On the short bed both floats ride on the rails. Slow down early and stop by
+the water, pick each one up with Chompy and tap Space (A) to select its
+side before fitting it.
+
 The workshop reuses parts already fitted, in storage or within reach.
 A missing part stops the whole swap. Backspace (X) undoes a refit in one go
 and leaves the saved setup intact. Chompy keeps his hat across swaps.

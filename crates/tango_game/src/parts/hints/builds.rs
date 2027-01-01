@@ -110,14 +110,16 @@ impl Workshop {
                     (true, true) => "Long bed", (false, true) => "Flatbed", (true, false) => "Rear bed",_ => "Bare",
                 };
                 write(&mut sheet, deck, 216, y+22, DIM);
-                if here && !sel.save { sheet.fill(337..387, y+2..y+35, AMBER); }
-                write(&mut sheet, "Fit", 355, y+15, if here && !sel.save {DARK} else {AMBER});
+                if here && !sel.save { sheet.fill(337..363, y+2..y+35, AMBER); }
+                write(&mut sheet, "Fit", 341, y+15, if here && !sel.save {DARK} else {AMBER});
+                sheet.fill(364..397, y+2..y+35, [28,69,76,255]);
+                write(&mut sheet, "Pack", 369, y+15, cyan);
             } else {
                 write(&mut sheet, "Empty", 216, y+15, DIM);
             }
-            if here && sel.save { sheet.fill(388..450, y+2..y+35, cyan); }
+            if here && sel.save { sheet.fill(398..450, y+2..y+35, cyan); }
             let word = if build.is_none() {"Save"} else if here && sel.confirm {"Sure?"} else {"Replace"};
-            write(&mut sheet, word, 419-width(word)/2, y+15, if here && sel.save {DARK} else {cyan});
+            write(&mut sheet, word, 424-width(word)/2, y+15, if here && sel.save {DARK} else {cyan});
         }
         let view = self.view(game);
         let before = game.rover.spec.mass;
@@ -174,10 +176,13 @@ impl Workshop {
         } else if sel.save {
             "Return to any workshop with the parts to fit this build."
         } else {
-            "Wide tyres for soft ground. Yellow wheels steer."
+            "Pack brings the spares along. Fit changes the rover here."
         };
         write(&mut sheet, info, 12, 250, AMBER);
-        foot(&mut sheet, &[(steps(play), "move"), (keyed(play, &[Act::Fit]), "select"), (leaving(play), "back"), turning(play)]);
+        let mut actions = vec![(steps(play), "move"), (keyed(play, &[Act::Fit]), "select")];
+        if !sel.save { actions.push((keyed(play, &[Act::Pack]), "pack")); }
+        actions.extend([(leaving(play), "back"), turning(play)]);
+        foot(&mut sheet, &actions);
         sheet
     }
 }

@@ -5,6 +5,8 @@
 //! Load real, loose spares. The plan looks down on the rack, nose up.
 use super::*;
 
+const OVERHANG: &str = "Overhang! Ease off early. Hard stops and turns can spill the load.";
+
 struct Row {
     item: usize,
     count: usize,
@@ -12,6 +14,7 @@ struct Row {
 }
 
 pub(super) struct Tray {
+    kit: Option<(usize, Vec<(usize, Vec3)>)>,
     rows: Vec<Row>,
     selected: usize,
     spot: usize,
@@ -29,7 +32,11 @@ impl Tray {
             }
         }
         rows.sort_by_key(|r| (r.unpack, game.items[r.item].kind.name()));
-        Self { rows, selected: 0, spot: 0 }
+        Self { kit: None, rows, selected: 0, spot: 0 }
+    }
+
+    pub(super) fn return_to(&self) -> Option<builds::Selection> {
+        self.kit.as_ref().map(|(index, _)| builds::Selection { index: *index, save: false, confirm: false })
     }
 
     fn first(&self) -> usize { self.selected.saturating_sub(6) }
@@ -45,6 +52,7 @@ impl Tray {
     }
 
     pub(super) fn click(&mut self, game: &Game, x: i32, y: i32) -> bool {
+        if self.kit.is_some() { return (188..452).contains(&x) && (204..226).contains(&y); }
         if (188..452).contains(&x) && (36..197).contains(&y) {
             let row = self.first() + ((y-36)/23) as usize;
             if row < self.rows.len() {
@@ -61,12 +69,40 @@ impl Tray {
 
 impl Workshop {
     pub fn toggle_pack(&mut self, game: &Game) {
+        if let Some(tray) = self.pack.take() {
+            self.select_build(tray.return_to());
+            return;
+        }
+        let tray = if let Some(sel) = self.book.filter(|sel| !sel.save) {
+            match game.packing_list(game.builds[sel.index].as_ref().unwrap()) {
+                Ok(plan) => Tray { kit: Some((sel.index, plan)), rows: Vec::new(), selected: 0, spot: 0 },
+                Err(reason) => {
+                    self.message = reason;
+                    self.revision += 1;
+                    return;
+                }
+            }
+        } else {
+            Tray::new(game)
+        };
         self.select_build(None);
-        self.pack = if self.pack.is_some() { None } else { Some(Tray::new(game)) };
+        self.pack = Some(tray);
     }
 
     pub(super) fn pack_part(&mut self, game: &mut Game) {
         let tray = self.pack.as_ref().unwrap();
+        if let Some((index, _)) = tray.kit {
+            self.revision += 1;
+            match game.pack_build(index) {
+                Ok(exchange) => {
+                    self.refresh(game, exchange);
+                    self.pack = Some(Tray::new(game));
+                    self.message = format!("Packed spares for build {}. Pick them up with Chompy.", index+1);
+                }
+                Err(reason) => self.message = reason,
+            }
+            return;
+        }
         let Some(row) = tray.rows.get(tray.selected) else { return };
         let kind = game.items[row.item].kind;
         let unpack = row.unpack;
@@ -90,7 +126,7 @@ impl Workshop {
         let teal = [102,211,218,255];
         let coral = [255,128,94,255];
         s.write("RACK",12,10,2,AMBER);
-        chip(&mut s, play, PACK, Act::Pack, "Parts");
+        chip(&mut s, play, PACK, Act::Pack, if tray.kit.is_some() { "Back" } else { "Parts" });
         write(&mut s,"Loose spares",188,14,PAPER);
         if !tray.rows.is_empty() {
             write(&mut s,&format!("{} of {}",tray.selected+1,tray.rows.len()),308,14,DIM);
@@ -142,6 +178,32 @@ impl Workshop {
             block(&mut s,p.x,p.z,h.x,h.z,ink,[28,69,76,255]);
             if it.kind.is_wheel() { wheel(&mut s,p,it.half.x,ink); }
         }
+        if let Some((index, plan)) = &tray.kit {
+            let mut overhang = false;
+            let mut total = 0.;
+            for (n, &(i, p)) in plan.iter().enumerate() {
+                let it = &game.items[i];
+                total += it.mass;
+                overhang |= p.z + it.half.z > back;
+                block(&mut s,p.x,p.z,it.half.x,it.half.z,AMBER,[89,59,24,255]);
+                if it.kind.is_wheel() { wheel(&mut s,p,it.half.x,AMBER); }
+                let y = 37 + n*16;
+                write(&mut s,it.kind.name(),195,y,AMBER);
+                write(&mut s,&format!("{:.2} kg",it.mass),393,y,PAPER);
+            }
+            write(&mut s,"Front",81,33,DIM);
+            let mass = format!("{:.2} kg loaded", kg+total);
+            write(&mut s,&mass,94-width(&mass)/2,219,teal);
+            write(&mut s,&format!("Build {}    +{total:.2} kg",index+1),195,183,PAPER);
+            s.fill(188..452,204..226,AMBER);
+            let words = fitting_key(play, Act::Fit, "Pack together", 254);
+            write(&mut s,&words,320-width(&words)/2,211,DARK);
+            write(&mut s,"Keep driving this rover. Take the amber parts as cargo.",12,238,PAPER);
+            write(&mut s,if overhang { OVERHANG }
+                else { "Loose on the rack. Stop and use Chompy to swap parts." },12,252,if overhang { coral } else { teal });
+            foot(&mut s, &[(leaving(play), "back to builds")]);
+            return s;
+        }
         for (n,r) in tray.rows.iter().enumerate().skip(tray.first()).take(7) {
             let it = &game.items[r.item];
             let y = 36+(n-tray.first())*23;
@@ -164,7 +226,7 @@ impl Workshop {
                         let p = places[tray.spot];
                         block(&mut s,p.x,p.z,it.half.x,it.half.z,AMBER,[89,59,24,255]);
                         if it.kind.is_wheel() { wheel(&mut s,p,it.half.x,AMBER); }
-                        note = if p.z+it.half.z > back { "Overhang! Rests on the rails. Easy to lose on a bend." }
+                        note = if p.z+it.half.z > back { OVERHANG }
                             else { "Amber shows where it will ride. Pick it up with Chompy on the road." };
                         s.fill(188..322,204..226,PAPER);
                         write(&mut s,&format!("Left   {} / {}   Right",tray.spot+1,places.len()),202,211,DARK);

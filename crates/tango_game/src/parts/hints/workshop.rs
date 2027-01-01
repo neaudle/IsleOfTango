@@ -108,8 +108,8 @@ impl Workshop {
             self.select_build(None);
             return true;
         }
-        if self.pack.take().is_some() {
-            self.select(self.row, 0, false);
+        if let Some(tray) = self.pack.take() {
+            self.select_build(tray.return_to());
             return true;
         }
         if let Some(sel) = self.book {
@@ -243,9 +243,13 @@ impl Workshop {
         if let Some(sel) = self.book {
             if (188..452).contains(&x) && (34..194).contains(&y) {
                 let index = ((y-34)/40) as usize;
-                let save = x >= 388 || game.builds[index].is_none();
+                let save = x >= 398 || game.builds[index].is_none();
                 if (index, save) != (sel.index, sel.save) {
                     self.select_build(Some(builds::Selection { index, save, confirm: false }));
+                }
+                if click && !save && (364..398).contains(&x) {
+                    self.toggle_pack(game);
+                    return false;
                 }
                 return click;
             }

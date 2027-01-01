@@ -246,7 +246,12 @@ fn workshop_turns_the_same_four_tyres_into_duals_or_all_round_bush_wheels() {
     assert!(wide.contains(&(Slot::Twin(3), ItemKind::BushWheel)));
     assert_eq!(game.stored_parts().count(), 2);
     assert_eq!(game.nearby_parts().count(), 0);
-    for key in ["F", "ENTER", "ESC", "BACKSPACE", "LEFT"] { hold(&mut app, key, 0.1); }
+    // The short rack cannot take four loose tyres. Leave all four where they were.
+    for key in ["F", "ENTER", "ESC", "BACKSPACE", "F", "P"] { hold(&mut app, key, 0.1); }
+    let game = &play(&app).game;
+    assert!(game.packing_list(&wide).is_err());
+    assert_eq!(game.nearby_parts().filter(|&i| !game.on_rover(i)).count(), 4);
+    for key in ["ESC", "LEFT"] { hold(&mut app, key, 0.1); }
     fit_selected(&mut app);
     assert!(play(&app).game.rover.spec.wheels.iter().all(|w| !w.twin && w.radius() > 0.16));
     for key in ["F", "ENTER", "ESC"] { hold(&mut app, key, 0.1); }
@@ -621,8 +626,9 @@ fn workshop_builds_trade_hubs_and_leave_missing_tyres_in_the_field() {
     game.place_rover(game.world.plots.halls[0].centre, 0.);
     frames(&mut app, 60);
     let road = installed(&app);
-    keys(&mut app, "H F ENTER");
+    keys(&mut app, "H F P ENTER");
     let game = &play(&app).game;
+    assert!(game.packing_list(game.builds[0].as_ref().unwrap()).unwrap_err().contains(ItemKind::BushWheel.name()));
     assert!(game.build_order(game.builds[0].as_ref().unwrap()).unwrap_err().contains(ItemKind::BushWheel.name()));
     assert_eq!(installed(&app), road);
     assert_eq!(game.stored_parts().count(), 0);
@@ -676,8 +682,7 @@ fn workshop_packs_a_real_spare_and_drives_it_away() {
     assert!(play(&app).game.items[i].fitted.is_some());
 }
 
-#[test]
-fn workshop_loads_two_floats_side_by_side() {
+fn depot_with_floats() -> (App, [usize; 2]) {
     use tango_core::cargo::{Item, ItemKind};
     let mut app = desk();
     let game = &mut app.world_mut().resource_mut::<Play>().game;
@@ -689,6 +694,12 @@ fn workshop_loads_two_floats_side_by_side() {
         game.items[i].stand(it.pos, it.rot);
     }
     frames(&mut app, 60);
+    (app, floats)
+}
+
+#[test]
+fn workshop_loads_two_floats_side_by_side() {
+    let (mut app, floats) = depot_with_floats();
     let window = app.world_mut().spawn((Window { resolution: (960, 600).into(), ..default() }, PrimaryWindow)).id();
     hold(&mut app, "H", 0.1);
     for (x,y) in [(140.,14.),(390.,213.),(390.,213.)] {
@@ -771,3 +782,64 @@ fn depot_workshop_stores_a_part_and_refits_the_same_one() {
     assert_eq!(fitted(&play(&app).game.items).collect::<Vec<_>>(), before);
 }
 
+#[test]
+fn workshop_pack_build_takes_both_floats_without_refitting() {
+    use tango_core::rover::parts::Slot;
+    let (mut app, floats) = depot_with_floats();
+    let keys = |app: &mut App, words: &str| {
+        for word in words.split_whitespace() {
+            hold(app, word, 0.1);
+            frames(app, 2);
+        }
+    };
+    let road = play(&app).game.current_build();
+    keys(&mut app, "H TAB ENTER ENTER F ENTER ESC BACKSPACE F P");
+    let p = play(&app);
+    assert_eq!(p.game.stored_parts().count(), 2);
+    assert_eq!(p.game.current_build(), road);
+    let sheet = p.workshop.as_ref().unwrap().draw(p);
+    assert!(sheet.dots.chunks_exact(sheet.wide).skip(43).take(160)
+        .any(|line| line[8..180].contains(&crate::overlay::AMBER)));
+    let tap = |app: &mut App, btn| pad_with(app, |raw| raw.set(btn, true), 2);
+    for btn in [Btn::B, Btn::L3, Btn::A] { tap(&mut app, btn); }
+    assert!(floats.iter().all(|&i| play(&app).game.on_rover(i)));
+    tap(&mut app, Btn::X);
+    assert_eq!(play(&app).game.stored_parts().count(), 2);
+    // With one aboard, top up from the card using the mouse.
+    keys(&mut app, "ENTER F");
+    let window = app.world_mut().spawn((Window { resolution: (960, 600).into(), ..default() }, PrimaryWindow)).id();
+    for (x,y) in [(380.,50.),(285.,213.)] {
+        app.world_mut().get_mut::<Window>(window).unwrap()
+            .set_physical_cursor_position(Some((x*2.+16., y*2.+14.).into()));
+        keys(&mut app, "CLICK");
+    }
+    let game = &play(&app).game;
+    assert!(floats.iter().all(|&i| game.on_rover(i)));
+    assert_eq!(game.current_build(), road);
+    assert!(game.packing_list(game.builds[0].as_ref().unwrap()).unwrap_err().contains("aboard"));
+    keys(&mut app, "ESC ESC");
+    let start = play(&app).game.rover.pos;
+    hold(&mut app, "W", 0.75);
+    let game = &play(&app).game;
+    assert!(game.rover.pos.distance(start) > 1.);
+    assert!(floats.iter().all(|&i| game.on_rover(i)), "{:?}", floats.map(|i| game.rack_bounds(i)));
+    follow_rover(&mut app);
+    hold(&mut app, "SPACE", 1.0);
+    frames(&mut app, 60);
+    for side in [Slot::Left, Slot::Right] {
+        let p = play(&app);
+        let i = p.chomp.item.unwrap().0;
+        assert!(floats.contains(&i));
+        keys(&mut app, "CLICK");
+        frames(&mut app, 150);
+        assert_eq!(play(&app).game.arm.held.map(|h| h.item), Some(i));
+        for _ in 0..3 {
+            if play(&app).chomp.slot == Some(side) { break; }
+            keys(&mut app, "SPACE");
+        }
+        assert_eq!(play(&app).chomp.slot, Some(side));
+        keys(&mut app, "CLICK");
+        frames(&mut app, 90);
+        assert_eq!(play(&app).game.items[i].fitted, Some(side));
+    }
+}
