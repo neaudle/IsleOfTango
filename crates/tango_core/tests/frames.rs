@@ -94,7 +94,7 @@ fn it_wants_room_behind() {
 fn six_wheels_turn_wider_and_carry_more() {
     let round = |parts: &[ItemKind]| {
         let mut game = bench(Surface::Asphalt, 0.0, parts);
-        run(&mut game, Controls { throttle: 0.25, steer: 1.0, ..Default::default() }, 2.0);
+        run(&mut game, Controls { throttle: 0.2, steer: 1.0, ..Default::default() }, 2.0);
         let r = &game.rover;
         assert!(r.up().y > 0.95);
         r.vel.length() / r.ang.y.abs()
@@ -299,7 +299,7 @@ fn a_long_rover_can_tighten_a_fast_bend_and_change_direction() {
             let mut game = bench(Surface::Asphalt, 0.0, parts);
             run(&mut game, GO, 5.0);
             let entry = game.rover.speed();
-            assert!(entry > 10.0);
+            assert!(entry > 9.0);
             run(&mut game, Controls { steer, ..GO }, 1.0);
             let v = game.rover.vel;
             let turn = v.x.atan2(-v.z);

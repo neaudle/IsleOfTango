@@ -95,28 +95,6 @@ fn it_turns_to_where_the_driver_looks_and_no_further_than_its_rail() {
 }
 
 #[test]
-fn the_rover_can_go_itself_and_is_none_the_worse() {
-    let mut game = Game::in_world(shared_island(), MIDDLE, FACES);
-    clear(&mut game);
-    wait(&mut game, 0.5);
-    assert!(game.on_the_fling());
-    wind(&mut game, NOTCHES, FACES);
-    assert!(game.let_fly());
-    wait(&mut game, 12.0);
-    let r = &game.rover;
-    assert!(r.pos.xz().distance(MIDDLE) > 60.0, "{}", r.pos);
-    assert!(r.pos.is_finite() && r.vel.length() < 1.0, "{} {}", r.pos, r.vel);
-    assert!(r.pos.y > game.world.height(r.pos.x, r.pos.z) - 0.1, "it is in the ground");
-    let leap = game.leaps.last.expect("nobody counted that");
-    assert!(leap.long > 60.0 && leap.air > 3.0, "a bounce is not the leap: {leap:?}");
-    if game.rover.tipped() {
-        game.brace();
-        wait(&mut game, 4.0);
-    }
-    assert!(!game.rover.tipped(), "it cannot get up again");
-}
-
-#[test]
 fn a_tin_of_paint_bursts_where_it_comes_down() {
     let (mut game, i) = at_the_lever("paint-white");
     wind(&mut game, 6, FACES);

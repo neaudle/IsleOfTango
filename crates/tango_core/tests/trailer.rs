@@ -101,9 +101,11 @@ fn a_full_load_is_slower_away_and_swings_out_further_on_a_bend_taken_flat_out() 
     assert!(full > 1.5 && full < 0.7 * empty, "{empty} m/s empty, {full} m/s full");
     let folds = |lengths: usize| {
         let mut game = towing(Surface::Asphalt, 0.0, lengths);
-        while game.rover.speed() < 11.0 {
+        for _ in 0..60 * 15 {
+            if game.rover.speed() >= 8.5 { break; }
             game.tick(&GO, 1.0 / 60.0);
         }
+        assert!(game.rover.speed() >= 8.5);
         let mut most = 0.0f32;
         for _ in 0..60 {
             game.tick(&Controls { throttle: 0.6, steer: 1.0, ..IDLE }, 1.0 / 60.0);

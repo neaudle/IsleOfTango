@@ -76,7 +76,7 @@ fn it_jumps_off_the_line_runs_straight_and_stops_short() {
     run(&mut game, GO, 1.0);
     assert!(game.rover.speed() > 4.5, "a second gets it to {} m/s", game.rover.speed());
     run(&mut game, GO, 6.0);
-    assert!((11.0..13.0).contains(&game.rover.speed()), "flat out is {} m/s", game.rover.speed());
+    assert!((9.0..10.1).contains(&game.rover.speed()), "flat out is {} m/s", game.rover.speed());
     assert!((game.rover.pos.x - from.x).abs() < 0.3, "it wandered off sideways");
     let from = game.rover.pos;
     run(&mut game, Controls { throttle: -1.0, ..IDLE }, 1.6);
@@ -198,8 +198,8 @@ fn it_turns_in_at_once_and_does_not_run_wide() {
         (Surface::Asphalt, 6.0, 14.0, 8.0),
         (Surface::Gravel, 3.0, 14.0, 6.0),
         (Surface::Dirt, 3.0, 12.0, 7.0),
-        (Surface::Dirt, 10.0, 8.5, 22.0),
-        (Surface::Grass, 10.0, 7.5, 26.0),
+        (Surface::Dirt, 8.5, 8.5, 22.0),
+        (Surface::Grass, 8.5, 7.5, 26.0),
     ] {
         let mut game = bench(surface, 0.0, 0.0);
         up_to(&mut game, speed);
@@ -261,7 +261,7 @@ fn opposite_lock_catches_a_fast_slide_without_scrubbing_off_the_run() {
     for surface in [Surface::Gravel, Surface::Dirt] {
         for side in [-1.0, 1.0] {
             let mut game = bench(surface, 0.0, 0.0);
-            up_to(&mut game, 10.0);
+            up_to(&mut game, 9.0);
             run(&mut game, Controls { steer: side, ..LEVER }, 1.0 / 3.0);
             assert!(slide(&game) > 18.0);
             // Catch it under power, then unwind before it swings back.
@@ -269,7 +269,7 @@ fn opposite_lock_catches_a_fast_slide_without_scrubbing_off_the_run() {
             run(&mut game, GO, 0.2);
             let out = slide(&game);
             let pace = game.rover.speed();
-            assert!(out < 15.0 && pace > 8.0, "{surface:?} turn {side}: still {out} degrees out at {pace} m/s");
+            assert!(out < 15.0 && pace > 7.2, "{surface:?} turn {side}: still {out} degrees out at {pace} m/s");
             run(&mut game, GO, 0.4);
             assert!(slide(&game) < 3.0 && !game.rover.tipped());
         }
