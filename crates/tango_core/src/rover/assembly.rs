@@ -33,6 +33,8 @@ const FRAME_MOMENT: Vec3 = Vec3::new(0.0, -1.546, -0.598);
 const FRAME: f32 = 0.36;
 const HUBS: f32 = 0.24;
 const TRACK: f32 = 0.215;
+// The shallow road rims tuck 20 mm inside the bed edge.
+const INSET: f32 = 0.18;
 
 struct Drive {
     pull: f32,
@@ -45,7 +47,7 @@ struct Drive {
 }
 
 const MILD: Drive = Drive {
-    pull: 268.75, power: 760.0, top: 10.0, reverse: 5.0, front: 0.45,
+    pull: 112.0, power: 155.0, top: 5.9, reverse: 2.3, front: 0.45,
     brakes: 260.0, winds: 0.0,
 };
 
@@ -69,7 +71,11 @@ impl Drive {
 impl Tyre {
     fn on(wheel: ItemKind) -> Self {
         match wheel {
-            ItemKind::RoadWheel | ItemKind::SwivelWheel => Self::ROAD,
+            ItemKind::RoadWheel => {
+                let size = wheel.facts().half;
+                Self { radius: size.x, half: size.y, grip: 1.0, loose: 0.9 }
+            }
+            ItemKind::SwivelWheel => Self::SWIVEL,
             ItemKind::PaddleWheel => Self { radius: 0.16, half: 0.075, grip: 0.74, loose: 0.85 },
             ItemKind::BushWheel => Self { radius: 0.165, half: 0.079, grip: 0.9, loose: 1.45 },
             _ => unreachable!("not a wheel"),
@@ -111,7 +117,8 @@ impl RoverSpec {
                 }
                 tyre
             });
-            let out = TRACK + tyre.map_or(HUB, |t| t.half);
+            let inner = if wheel == Some(ItemKind::RoadWheel) { INSET } else { TRACK };
+            let out = inner + tyre.map_or(HUB, |t| t.half);
             WheelSpec { attach: Vec3::new(if i % 2 == 0 { -out } else { out }, 0.0, z), steers: axle == 0, swivel, paddle: wheel == Some(ItemKind::PaddleWheel), twin, tyre }
         };
 
@@ -141,7 +148,7 @@ impl RoverSpec {
             vectors: 8.0,
             winds: drive.winds,
             brakes: drive.brakes,
-            lock: 0.62,
+            lock: if (0..2).all(|i| at(Slot::Wheel(i)) == Some(ItemKind::RoadWheel)) { 0.82 } else { 0.62 },
             bolted: BOLTS.map(at),
             pylons: super::parts::PYLONS.map(|s| links > 0 && at(s) == Some(ItemKind::PulseJet)),
             // Without its own there is still the bed on a frame behind it.

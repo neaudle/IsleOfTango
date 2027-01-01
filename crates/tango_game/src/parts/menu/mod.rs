@@ -230,6 +230,7 @@ impl Menu {
         match &self.page {
             Page::Front => None,
             Page::Debug(Panel::Home) => Some(Page::Front),
+            Page::Debug(Panel::Upgrade(_)) => Some(Page::Debug(Panel::Upgrades)),
             Page::Debug(_) => Some(Page::Debug(Panel::Home)),
             Page::Islands | Page::Controls | Page::Unsaved(_) => Some(Page::Front),
             Page::Island(_) => Some(Page::Islands),
@@ -337,7 +338,7 @@ impl Menu {
     fn heading(&self, clock: f64) -> String {
         match &self.page {
             Page::Debug(Panel::Home) => format!("DEBUG MENU   {}", day(clock)),
-            Page::Debug(panel) => panel.heading().into(),
+            Page::Debug(panel) => panel.heading(),
             Page::Front if self.original.is_some() => "TEST COPY - NOT SAVED".into(),
             Page::Front if self.name.is_empty() => day(clock),
             Page::Front => format!("{}  {}", self.name.to_uppercase(), day(clock)),
@@ -738,6 +739,70 @@ mod tests {
         assert!(!play.menu_up() && !world.off_road(at.x, at.z, 0.));
         assert!(world.roads.iter().filter(|r| r.takes_wheels()).flat_map(|r| r.pts.windows(2))
             .all(|pair| distance(pair[0]) + 0.1 >= distance(at)));
+    }
+
+    #[test]
+    fn kolikko_debug_actions_leave_the_island_untouched() {
+        let mut play = Play::fresh();
+        for (action, expected) in [("ADD 100 KOLIKKO", 100), ("SPEND 1 KOLIKKO", 99), ("EMPTY WALLET", 0)] {
+            play.paused = true;
+            choose(&mut play, "DEBUG MENU");
+            choose(&mut play, "KOLIKKO");
+            choose(&mut play, action);
+            assert_eq!(play.game.wallet.balance(), expected);
+        }
+        play.paused = true;
+        choose(&mut play, "DEBUG MENU");
+        choose(&mut play, "KOLIKKO");
+        choose(&mut play, "SPEND 1 KOLIKKO");
+        assert_eq!(play.menu.note, "NOT ENOUGH KOLIKKO");
+        choose(&mut play, "ADD 100 KOLIKKO");
+        play.paused = true;
+        choose(&mut play, "DEBUG MENU");
+        choose(&mut play, "END TEST AND RESTORE ISLAND");
+        assert_eq!(play.game.wallet.balance(), 0);
+    }
+
+    #[test]
+    fn debug_upgrade_arrivals_and_restore() {
+        use tango_core::{island::upgrade_sites::SITES, people::heading_to, rover::Rover};
+
+        let mut play = Play::fresh();
+        let original = play.game.rover.pos;
+        for site in SITES {
+            for on_road in [false, true] {
+                play.paused = true;
+                choose(&mut play, "DEBUG MENU");
+                choose(&mut play, "UPGRADE POIS");
+                choose(&mut play, &site.name.to_uppercase());
+                let (at, toward) = if on_road {
+                    let world = &play.game.world;
+                    let (at, toward) = site.on_road(world).unwrap();
+                    if site.name == "The Mantel" {
+                        let mantel = &world.places[world.place_named(site.name).unwrap()];
+                        assert!(at.distance(mantel.pos) <= mantel.radius);
+                    }
+                    (at, toward)
+                } else {
+                    let (at, pickup) = site.at_pickup();
+                    assert!(at.distance(pickup) >= 2.0, "{}", site.name);
+                    (at, pickup)
+                };
+                choose(&mut play, if on_road { "ON THE APPROACH ROAD" } else { "AT THE POI" });
+                assert!(!play.menu_up() && play.cam == CamMode::Chase, "{}", site.name);
+                let rover = &play.game.rover;
+                let expected = Rover::parked(rover.spec.clone(), &play.game.world, at, heading_to(toward - at));
+                assert!(rover.pos.distance(expected.pos) < 0.01, "{}", site.name);
+                assert!(rover.rot.dot(expected.rot).abs() > 0.999, "{}", site.name);
+                if on_road {
+                    assert!(!play.game.world.off_road(at.x, at.y, 0.), "{}", site.name);
+                }
+            }
+        }
+        play.paused = true;
+        choose(&mut play, "DEBUG MENU");
+        choose(&mut play, "END TEST AND RESTORE ISLAND");
+        assert_eq!(play.game.rover.pos, original);
     }
 
     #[test]

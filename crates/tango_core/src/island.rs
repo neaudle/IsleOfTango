@@ -80,6 +80,8 @@ pub use growth::{cover_in, wild};
 pub use hush::{HUSH, STILE, THUMB};
 pub use residents::*;
 
+pub mod upgrade_sites;
+
 use crate::cargo::{Item, ItemKind};
 use lots::{House, clear_of_roads, streets};
 pub use lots::{Lots, lots};

@@ -198,6 +198,7 @@ pub fn would(play: &Play) -> Vec<(bool, String)> {
             _ if game.swing_ahead(eye, forward).is_some() => vec![(false, "push the swing".into())],
             _ if lever(play).is_some() => vec![(true, "wind the Fling, then let go".into())],
             Some((i, _)) if game.items[i].fitted.is_some() => vec![(false, format!("take off {}", the(i)))],
+            Some((i, None)) if game.items[i].kind == ItemKind::Kolikko => vec![(false, "pick up Kolikko".into())],
             Some((i, None)) if game.items[i].kind == ItemKind::PaddleWheel => vec![(false, "pick up a paddle wheel for the crossing".into())],
             Some((i, None)) if game.items[i].kind == ItemKind::SwivelWheel => vec![(false, "pick up a swivel wheel for tighter turns".into())],
             Some((i, None | Some(Balk::Heavy))) => vec![(false, format!("pick up {}", the(i)))],
@@ -341,7 +342,12 @@ pub fn look(play: &mut Play) {
         let near = game.people.iter().filter(|p| p.outdoors()).map(|p| p.pos + Vec3::Y * p.build.height * 0.9);
         near.filter(|at| at.distance(shoulder) < 3.0).min_by(|a, b| a.distance(shoulder).total_cmp(&b.distance(shoulder)))
     };
-    let notice = play.chomp.cluster.map(|(_, at)| at).or_else(|| play.chomp.item.map(|(i, _)| lies(game, i))).or_else(|| game.fling_lever().filter(|at| at.distance(shoulder) < 3.0)).or_else(|| game.swing_seat().filter(|at| at.distance(shoulder) < 7.0)).or_else(face);
+    let coin = game.items.iter()
+        .filter(|it| it.kind == ItemKind::Kolikko && !it.carried)
+        .map(|it| it.pos).filter(|p| p.distance_squared(game.rover.pos) <= 9.0)
+        .min_by(|a, b| a.distance_squared(shoulder).total_cmp(&b.distance_squared(shoulder)));
+    let notice = play.chomp.cluster.map(|(_, at)| at).or_else(|| play.chomp.item.map(|(i, _)| lies(game, i))).or(coin).or_else(|| game.fling_lever().filter(|at| at.distance(shoulder) < 3.0)).or_else(|| game.swing_seat().filter(|at| at.distance(shoulder) < 7.0)).or_else(face);
+    play.game.arm.chompy.spotted_coin = notice.is_some() && notice == coin;
     play.game.arm.chompy.notice = notice;
     if !play.at_the_wheel() || play.game.rover.tipped() {
         let_go(play);
@@ -697,6 +703,24 @@ mod tests {
         hands(play, true, true, 1.0 / 60.0);
         hands(play, false, false, 1.0 / 60.0);
         wait(&mut play.game, 2.5, 0.0);
+    }
+
+    #[test]
+    fn kolikko_catches_chompys_eye_before_it_is_in_reach() {
+        let mut play = fitting_yard();
+        let i = tagged(&play.game.items, "kolikko-a").unwrap();
+        let origin = play.game.rover.pos;
+        play.view = (origin + Vec3::Y, Vec3::NEG_Z);
+        for (distance, spotted) in [(3.2, false), (2.8, true)] {
+            play.game.items[i].pos = origin + Vec3::X * distance;
+            look(&mut play);
+            assert_eq!(play.game.arm.chompy.spotted_coin, spotted);
+        }
+        assert_eq!(play.game.arm.chompy.notice, Some(play.game.items[i].pos));
+        assert_eq!(play.game.wallet.balance(), 0);
+        play.game.items[i].carried = true;
+        look(&mut play);
+        assert!(!play.game.arm.chompy.spotted_coin);
     }
 
     #[test]

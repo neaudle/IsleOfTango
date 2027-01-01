@@ -99,6 +99,7 @@ impl<'a> Piece<'a> {
 struct Saved<'a> {
     world: Piece<'a>,
     clock: Piece<'a>,
+    wallet: Piece<'a>,
     weather: Piece<'a>,
     atlas: Piece<'a>,
     arm: Piece<'a>,
@@ -335,6 +336,7 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         game.clock = clock;
     }
     game.weather = saved.weather.read().unwrap_or(game.weather);
+    game.wallet = saved.wallet.read().unwrap_or_default();
     game.atlas = saved.atlas.read().unwrap_or_default();
 
     // The boards on the houses first, to know which are in a wall.

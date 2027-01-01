@@ -9,6 +9,6 @@ use glam::Vec3;
 
 pub(super) const KIND: Kind = Kind {
     name: "ROAD WHEEL",
-    half: Vec3::new(0.14, 0.065, 0.14),
-    kg: 0.75,
+    half: Vec3::new(0.10, 0.035, 0.10),
+    kg: 0.45,
 };

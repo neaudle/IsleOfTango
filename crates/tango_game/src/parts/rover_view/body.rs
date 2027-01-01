@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The rover under Chompy: a ladder frame in work-van teal with a nose on it, a cream bed
-//! laid over it, and fat wheels that stand clear of it on arms of their own.
+//! laid over it, and little wheels tucked under cream mudguards.
 //!
 //! The base frame has a fixed size. Wheel wells follow the tyres and the
 //! rear lights move out to the last frame extension.
@@ -97,6 +97,18 @@ pub(super) fn bare(spec: &RoverSpec) -> Casting {
         let z = ws.attach.z * 1000.0;
         for (rgb, r, out) in [(CREAM, well + 9.0, 0.0), (DARK, well, 2.0)] {
             c.prism(rgb, [s * (w - 6.0 + out), 0.0, z], Quat::from_rotation_y(FRAC_PI_2), 8.0, &arch(r));
+        }
+        // A shallow folded guard over each inset casing. Leave the side
+        // open so the front wheels can swing out past it at full lock.
+        if ws.attach.x.abs() - ws.half() < spec.body_half.x {
+            let guard = [[-117., 51.], [-86., 72.], [86., 72.], [117., 51.],
+                         [117., 64.], [88., 86.], [-88., 86.], [-117., 64.]];
+            let turn = Quat::from_rotation_y(FRAC_PI_2);
+            for i in 0..3 {
+                let section = [guard[i], guard[i + 1], guard[6 - i], guard[7 - i]];
+                c.prism(CREAM, [s * 220., 0., z], turn, 60., &section);
+            }
+            c.boss(AMBER, [s * 251., 79., z - 66.], Vec3::X, 6., 3.);
         }
         // What each arm hangs on.
         let back = if hub < 2 { 1.0 } else { -1.0 };

@@ -5,7 +5,7 @@
 //! The menu's glass: amber letters on a dark screen with the island behind
 //! it, every dot of it a whole number of pixels.
 
-use super::{Menu, Page};
+use super::{Menu, Page, Panel};
 use crate::shelf::Next;
 use crate::{Play, Stage, overlay::{AMBER, DARK, DIM, Lens, MENU, PAPER, Sheet}};
 use bevy::prelude::*;
@@ -45,6 +45,10 @@ impl Menu {
         (self.at + 2).saturating_sub(shown).min(rows.saturating_sub(shown))
     }
 
+    fn shows_wallet(&self) -> bool {
+        self.page == Page::Front && !self.title || self.page == Page::Debug(Panel::Kolikko)
+    }
+
     fn size(&self) -> (usize, usize) {
         let (tall, shown) = self.grid();
         let wide = match self.page {
@@ -52,7 +56,7 @@ impl Menu {
             Page::Front => 204,
             _ => 224,
         };
-        (wide, HEAD + self.rows().len().min(shown) * tall + FOOT)
+        (wide, HEAD + self.rows().len().min(shown) * tall + FOOT + if self.shows_wallet() { ROW } else { 0 })
     }
 
     /// The row under a dot of the panel.
@@ -70,7 +74,7 @@ impl Menu {
     }
 }
 
-fn draw(menu: &Menu, clock: f64, scene: UVec2) -> Sheet {
+fn draw(menu: &Menu, clock: f64, scene: UVec2, balance: Option<u64>) -> Sheet {
     let (wide, tall) = menu.size();
     let mut sheet = Sheet::new(wide, tall);
     sheet.write("ISLE OF TANGO", IN, 11, 2, AMBER);
@@ -106,6 +110,14 @@ fn draw(menu: &Menu, clock: f64, scene: UVec2) -> Sheet {
             }
         }
     }
+    if let Some(amount) = balance {
+        let y = tall - 29;
+        for (row, inset) in [3, 2, 1, 0, 0, 0, 0, 0, 1, 2, 3].into_iter().enumerate() {
+            sheet.fill(IN + inset..IN + 11 - inset, y + row..y + row + 1, AMBER);
+        }
+        sheet.write("K", IN + 3, y + 2, 1, DARK);
+        sheet.write(&format!("{amount}"), IN + 16, y + 2, 1, PAPER);
+    }
     let foot = match &menu.leave {
         Some(Next::Quit) => "GOODBYE",
         Some(_) => "ONE MOMENT",
@@ -136,7 +148,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
 }
 
 /// What the glass was last drawn for, so that it is drawn only when it changes.
-type Drawn = Option<(Vec<super::Row>, usize, usize, String, String, Option<Next>, bool, UVec2)>;
+type Drawn = Option<(Vec<super::Row>, usize, usize, String, String, Option<Next>, bool, UVec2, Option<u64>)>;
 
 fn show(
     mut play: ResMut<Play>,
@@ -182,11 +194,12 @@ fn show(
     }
     let clock = play.game.clock;
     let menu = &play.menu;
-    let now = (menu.rows(), menu.at, menu.top, menu.heading(clock), menu.note.clone(), menu.leave.clone(), menu.save_failed, scene);
+    let balance = menu.shows_wallet().then(|| play.game.wallet.balance());
+    let now = (menu.rows(), menu.at, menu.top, menu.heading(clock), menu.note.clone(), menu.leave.clone(), menu.save_failed, scene, balance);
     if drawn.as_ref() == Some(&now) {
         return;
     }
-    let sheet = draw(menu, clock, scene);
+    let sheet = draw(menu, clock, scene, balance);
     *drawn = Some(now);
     if let Some(material) = materials.get_mut(&material.0) {
         material.base_color_texture = Some(images.add(sheet.image()));
@@ -204,9 +217,11 @@ mod tests {
         use super::super::debug::Panel::*;
         let mut play = Play::fresh();
         play.menu.debug(&play.game);
-        for panel in [Home, Scenes, Places, Watch, Visit, Rover, Weather] {
+        let panels = [Home, Scenes, Places, Upgrades, Watch, Visit, Rover, Weather, Kolikko];
+        let upgrades = (0..tango_core::island::upgrade_sites::SITES.len()).map(Upgrade);
+        for panel in panels.into_iter().chain(upgrades) {
             play.menu.go(Page::Debug(panel));
-            let sheet = draw(&play.menu, play.game.clock, UVec2::ZERO);
+            let sheet = draw(&play.menu, play.game.clock, UVec2::ZERO, None);
             assert!(sheet.tall <= ROOM.y as usize);
             for row in play.menu.rows() {
                 assert!(row.label.len() + row.aside.len() < LETTERS, "{row:?}");
