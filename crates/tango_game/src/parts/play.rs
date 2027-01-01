@@ -72,6 +72,7 @@ pub struct Play {
     pub cinema: Option<tango_core::cinema::Director>,
     /// Where the camera stood and which way it faced on the last frame.
     pub view: (Vec3, Vec3),
+    pub lift: f32,
     pub workshop: Option<crate::hints::Workshop>,
     /// The map, spread out or folded away.
     pub chart: crate::chart::Chart,
@@ -82,6 +83,11 @@ pub struct Play {
 }
 
 impl Play {
+    /// Service lift travels with the displayed chassis. Leave physics at the parking spot.
+    pub fn hoist(&self) -> Vec3 {
+        Vec3::Y * (0.52 * self.lift * self.lift * (3. - 2. * self.lift))
+    }
+
     /// Run on a fixed step.
     #[cfg(test)]
     pub fn fresh() -> Self {
@@ -109,6 +115,7 @@ impl Play {
             chomp: Default::default(),
             cinema: None,
             view: (Vec3::ZERO, Vec3::NEG_Z),
+            lift: 0.,
             workshop: None,
             chart: Default::default(),
             menu: Default::default(),
@@ -154,6 +161,12 @@ pub fn plugin(app: &mut App) {
 
 pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     let dt = play.fixed_dt.unwrap_or(play.frame_dt);
+    let step = dt.min(0.1) / 0.38;
+    play.lift = if let Some(bench) = &play.workshop {
+        if bench.active() { 1. } else { (play.lift + step).min(1.) }
+    } else {
+        (play.lift - step * 1.6).max(0.)
+    };
     if play.chart.open {
         play.chart.settle(dt.min(0.1));
         return;

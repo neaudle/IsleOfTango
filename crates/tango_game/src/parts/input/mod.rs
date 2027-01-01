@@ -183,6 +183,9 @@ pub fn hands(
         MouseScrollUnit::Pixel => wheel.delta.y / 40.0,
     };
     if let Some(mut bench) = play.workshop.take() {
+        if pad.look() != Vec2::ZERO {
+            bench.orbit(pad.look() * dt * 3.2);
+        }
         let hands = hints::Hands { on, esc, moved: motion.delta != Vec2::ZERO, scroll, window: window.as_deref().copied() };
         if bench.hands(&mut play.game, hands) {
             play.workshop = Some(bench);

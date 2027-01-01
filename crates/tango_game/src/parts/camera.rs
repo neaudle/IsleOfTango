@@ -60,6 +60,7 @@ pub(crate) fn place(
     mut play: ResMut<Play>,
     mut rig: ResMut<Rig>,
     mut focus: ResMut<Focus>,
+    mut travel: Local<Option<(bool, Transform, f32)>>,
     mut cam: Single<(&mut Transform, &mut Projection), With<MainCam>>,
     window: Option<Single<&Window, With<bevy::window::PrimaryWindow>>>,
     output: Option<Res<harness::Target>>,
@@ -72,10 +73,33 @@ pub(crate) fn place(
     let rover = &play.game.rover;
     // The rover as drawn this frame: the camera follows what the player sees.
     let (at, facing) = play.game.shown_rover();
+    // Ease the camera around the rover, keeping it in sight even when
+    // the driving camera started on the opposite side of the chassis.
+    let entering = play.workshop.is_some();
+    let t = if entering { play.lift } else { 1. - play.lift };
+    let pivot = at + play.hoist();
+    let mut transition = |to: Transform, fov: f32, near: f32| {
+        if t >= 1. {
+            *travel = None;
+            return (to, fov, near);
+        }
+        if travel.as_ref().is_none_or(|(direction,..)| *direction != entering) {
+            let start = match &*cam.1 { Projection::Perspective(p) => p.fov, _ => fov };
+            *travel = Some((entering, *cam.0, start));
+        }
+        let (_, from, start) = travel.unwrap();
+        let u = t*t*(3.-2.*t);
+        let rotation = from.rotation.slerp(to.rotation,u);
+        let a = from.rotation.inverse() * (pivot-from.translation);
+        let b = to.rotation.inverse() * (pivot-to.translation);
+        let eye = pivot - rotation * a.lerp(b,u);
+        (Transform::from_translation(eye).with_rotation(rotation), start.lerp(fov,u), 0.035)
+    };
     if let Some(bench) = &play.workshop {
         let screen = window.map(|w| w.physical_size()).or_else(|| output.map(|t| t.size.into())).unwrap_or(UVec2::new(960,600)).as_vec2();
         let (eye, fov, near) = bench.view(&play.game).camera(screen.y / crate::hints::bench_scale(screen));
-        *cam.0 = Transform::from_translation(at).with_rotation(facing) * eye;
+        let (to, fov, near) = transition(Transform::from_translation(pivot).with_rotation(facing) * eye, fov, near);
+        *cam.0 = to;
         set_lens(&mut cam.1, fov, near);
         play.view = (cam.0.translation, cam.0.forward().as_vec3());
         return;
@@ -144,6 +168,7 @@ pub(crate) fn place(
         fov *= play.look.closer();
     }
     if focus.show(Spot::of(world, to.translation, look, fov), frame_dt) {
+        let (to, fov, near) = transition(to, fov, near);
         *cam.0 = to;
         set_lens(&mut cam.1, fov, near);
         play.view = (cam.0.translation, cam.0.forward().as_vec3());

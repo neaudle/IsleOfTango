@@ -18,13 +18,14 @@ pub(crate) struct View {
     pub spec: RoverSpec,
     pub arm: Arm,
     eye: Transform,
+    centre: Vec2,
     near: f32,
     ids: Vec<Option<Slot>>,
     mounts: Vec<(Slot, IVec2)>,
 }
 
 impl View {
-    pub fn new(parts: Vec<(Slot, ItemKind)>, mut arm: Arm, ride: tango_core::rover::Ride, angle: i32, fitting: Option<ItemKind>, sheet_centre: Vec2) -> Self {
+    pub fn new(parts: Vec<(Slot, ItemKind)>, mut arm: Arm, ride: tango_core::rover::Ride, angle: Vec2, fitting: Option<ItemKind>, sheet_centre: Vec2) -> Self {
         use Slot::*;
         let spec = RoverSpec::fitted_at(parts.iter().copied(), ride);
         let at = |slot| parts.iter().find(|(s, _)| *s == slot).map(|(_, k)| *k);
@@ -66,10 +67,8 @@ impl View {
         }
         for i in [2, 3] {
             if let Some(k) = fitting.filter(|k| k.slots().contains(&Twin(i)))
-                && at(Twin(5-i)).is_some() && at(Twin(i)).is_none() {
-                // The other choice may replace the inner tyre too.
-                let opposite = spec.place(Twin(5-i), k).0;
-                mounts.push((Twin(i), opposite.with_x(-opposite.x)));
+                && at(Twin(i)).is_none() {
+                mounts.push((Twin(i), spec.place(Twin(i), k).0));
             }
         }
         for slot in [Bed, Frame, Motor, Left, Right, Tail, WingLeft, WingRight, HighLeft, HighRight] {
@@ -77,7 +76,8 @@ impl View {
             // Keep all potential pontoons or pipes in frame, so moving
             // between a flank and the tail doesn't move the target away.
             if let Some(k) = fitting.filter(|k| k.slots().contains(&slot)) {
-                let (p, r) = spec.place(slot, k);
+                let (mut p, r) = spec.place(slot, k);
+                if slot == Motor { p = fittings::service_point(&spec); }
                 if matches!(slot, Left | Right | Tail | WingLeft | WingRight | HighLeft | HighRight) {
                     let half = k.build().0;
                     for sign in [-1., 1.] {
@@ -108,7 +108,7 @@ impl View {
         }
         // The tray is to the right. Fit the perspective silhouette about
         // the centre of the opening, accounting for parallax off-axis.
-        let rotation = Quat::from_rotation_x(0.83)*Quat::from_rotation_y((angle as f32+1.)*std::f32::consts::FRAC_PI_8);
+        let rotation = Quat::from_rotation_x(angle.y)*Quat::from_rotation_y(angle.x);
         let centre = ORIGIN.as_vec2() + Vec2::splat(N as f32 * 0.5);
         let offset = (centre - sheet_centre) * Vec2::new(1., -1.) / FOCAL;
         let mut lo = Vec2::splat(f32::INFINITY);
@@ -140,7 +140,7 @@ impl View {
             (xy+Vec2::splat(N as f32*0.5)).extend(inv)
         };
         let mounts = mounts.into_iter().map(|(s, p)| (s, ORIGIN+project(rotation*p).truncate().floor().as_ivec2())).collect();
-        let mut view = Self { parts, spec, arm, eye, near: near - 0.12, ids: vec![None; N*N], mounts };
+        let mut view = Self { parts, spec, arm, eye, centre: sheet_centre, near: near - 0.12, ids: vec![None; N*N], mounts };
         let mut depth = vec![0.; N*N];
         for (slot, mesh, _) in pieces {
             for tri in mesh.points.chunks_exact(3) {
@@ -194,6 +194,30 @@ impl View {
                 }
             }
         }
+    }
+
+    pub fn drop_pose(&self, slot: Slot, kind: ItemKind) -> (Vec3, Quat) {
+        let (mut p, r) = self.spec.place(slot, kind);
+        if slot == Slot::Motor && kind == ItemKind::StockMotor && self.spec.has_bed() {
+            p = fittings::service_point(&self.spec);
+        }
+        if let Slot::Wheel(i) = slot {
+            p = body::Piece::Wheel(i as usize).service(&self.spec).translation;
+        }
+        (p, r)
+    }
+
+    /// Put the loose mesh on the cursor ray, between the lens and the nearest tread.
+    pub fn in_hand(&self, pos: IVec2, rotation: Quat, kind: ItemKind) -> Transform {
+        let xy = (pos.as_vec2() + Vec2::splat(0.5) - self.centre) * Vec2::new(1.,-1.) / FOCAL;
+        let depth = self.near + 0.06;
+        let scale = (depth*20./FOCAL).min(0.052) / kind.build().0.length();
+        Transform::from_translation(self.eye.transform_point(xy.extend(-1.)*depth))
+            .with_rotation(rotation).with_scale(Vec3::splat(scale))
+    }
+
+    pub fn near_mount(&self, p: IVec2) -> bool {
+        self.mounts.iter().any(|(_,at)| at.distance_squared(p) <= 81)
     }
 
     pub fn point(&self, slot: Slot) -> IVec2 {

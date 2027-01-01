@@ -118,7 +118,7 @@ fn workshop_clicks_snap_to_the_visible_hub() {
     let p = play(&app);
     let view = p.workshop.as_ref().unwrap().view(&p.game);
     let (at, rot) = p.game.shown_rover();
-    let hub = at + rot * view.spec.place(Slot::Wheel(2), ItemKind::BushWheel).0;
+    let hub = at + p.hoist() + rot * view.spec.place(Slot::Wheel(2), ItemKind::BushWheel).0;
     let local = app.world().get::<Transform>(camera).unwrap().compute_affine().inverse().transform_point3(hub);
     let Projection::Perspective(lens) = app.world().get::<Projection>(camera).unwrap() else { panic!() };
     assert!(-local.z > lens.near);
@@ -336,7 +336,7 @@ fn workshop_can_choose_high_jets_even_with_both_sides_free() {
 }
 
 #[test]
-fn workshop_drag_between_tyres_previews_a_single_swap() {
+fn workshop_drag_between_tyres_swaps_on_release() {
     use tango_core::{cargo::ItemKind, rover::parts::{in_slot,Slot::Wheel}};
     let mut app = desk();
     let game = &mut app.world_mut().resource_mut::<Play>().game;
@@ -358,15 +358,15 @@ fn workshop_drag_between_tyres_previews_a_single_swap() {
     app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
     frames(&mut app,1);
     cursor(&mut app,b);
-    app.world_mut().resource_mut::<ButtonInput<MouseButton>>().release(MouseButton::Left);
+    app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ONE;
     frames(&mut app,1);
     assert_eq!(hubs(&app),original);
     let p = play(&app);
     let bench = p.workshop.as_ref().unwrap();
     bench.draw(p);
-    assert_ne!(bench.view(&p.game).spec.wheels[0].tyre.unwrap().radius,p.game.rover.spec.wheels[0].tyre.unwrap().radius);
-    cursor(&mut app, IVec2::new(400,211));
-    hold(&mut app,"CLICK",0.1);
+    assert!(bench.floating(&p.game).is_some());
+    app.world_mut().resource_mut::<ButtonInput<MouseButton>>().release(MouseButton::Left);
+    frames(&mut app,1);
     let [fl,fr,rl,rr] = original;
     assert_eq!(hubs(&app),[rl,fr,fl,rr]);
 }
@@ -1063,4 +1063,80 @@ fn workshop_recovers_only_the_spare_we_took_and_can_undo_it() {
         keys(&mut app, "CLICK");
     }
     assert!(play(&app).game.on_rover(i));
+}
+
+#[test]
+fn lift_orbit_move_jet_to_empty_tail_and_store_it() {
+    use tango_core::{island::tagged, rover::parts::Slot};
+    let mut app = desk();
+    app.init_resource::<crate::focus::Focus>().add_systems(Update, crate::camera::place.after(crate::play::simulate));
+    let camera = app.world_mut().spawn((crate::MainCam, Transform::default(), Projection::default())).id();
+    let game = &mut app.world_mut().resource_mut::<Play>().game;
+    let jet = tagged(&game.items, "jet-a").unwrap();
+    game.place_rover(game.items[jet].pos.xz() + Vec2::new(1.9,-1.4),0.);
+    game.fit_at(jet,Slot::Left);
+    frames(&mut app,120);
+    let window = app.world_mut().spawn((Window { resolution: (960,600).into(), ..default() }, PrimaryWindow)).id();
+    let aim = |app: &mut App, pos: IVec2| {
+        app.world_mut().get_mut::<Window>(window).unwrap()
+            .set_physical_cursor_position(Some((pos.x as f64*2.+17.,pos.y as f64*2.+15.).into()));
+        app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ONE;
+        frames(app,1);
+    };
+    let press = |app: &mut App, down: bool| {
+        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        if down { mouse.press(MouseButton::Left); } else { mouse.release(MouseButton::Left); }
+        frames(app,1);
+    };
+    let point = |app: &App,slot| {
+        let p = play(app);
+        let bench = p.workshop.as_ref().unwrap();
+        bench.draw(p);
+        bench.view(&p.game).point(slot)
+    };
+    hold(&mut app,"H",0.1);
+    assert!((0.01..0.5).contains(&play(&app).hoist().y));
+    let parked = play(&app).game.rover.pos;
+    frames(&mut app,26);
+    assert_eq!(play(&app).game.rover.pos,parked);
+    let initial = *app.world().get::<Transform>(camera).unwrap();
+    pad_with(&mut app, |r| r.right = Vec2::X, 5);
+    let first = *app.world().get::<Transform>(camera).unwrap();
+    assert!(initial.rotation.angle_between(first.rotation)>0.1);
+    aim(&mut app,IVec2::new(16,39));
+    press(&mut app,true);
+    aim(&mut app,IVec2::new(34,54));
+    press(&mut app,false);
+    let turned = *app.world().get::<Transform>(camera).unwrap();
+    assert!(first.rotation.angle_between(turned.rotation)>0.2);
+    for slot in [Slot::Left,Slot::Tail] {
+        let start = point(&app,slot);
+        aim(&mut app,start);
+        press(&mut app,true);
+        aim(&mut app,IVec2::new(16,42));
+        let p = play(&app);
+        let bench = p.workshop.as_ref().unwrap();
+        let (_,pose) = bench.floating(&p.game).expect("lifted jet");
+        let (eye,fov,near) = bench.view(&p.game).camera(300.);
+        let local = eye.compute_affine().inverse().transform_point3(pose.translation);
+        assert!(-local.z > near);
+        let xy = Vec2::new(232.,143.) + local.truncate()*Vec2::new(150.,-150.)/(-local.z*(fov*0.5).tan());
+        assert!(xy.distance(Vec2::new(16.5,42.5)) < 0.1);
+        let end = if slot == Slot::Left { point(&app,Slot::Tail) } else { IVec2::new(262,90) };
+        aim(&mut app,end);
+        assert_eq!(play(&app).game.items[jet].fitted,Some(slot));
+        press(&mut app,false);
+        if slot == Slot::Left {
+            assert_eq!(play(&app).game.items[jet].fitted,Some(Slot::Tail));
+        }
+    }
+    assert!(play(&app).game.stored_parts().any(|i| i==jet));
+    for slot in [Slot::Tail,Slot::Left] {
+        hold(&mut app,"BACKSPACE",0.1);
+        frames(&mut app,2);
+        assert_eq!(play(&app).game.items[jet].fitted,Some(slot));
+    }
+    hold(&mut app,"H",0.1);
+    frames(&mut app,20);
+    assert_eq!(play(&app).hoist(),Vec3::ZERO);
 }

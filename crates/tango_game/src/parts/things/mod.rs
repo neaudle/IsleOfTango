@@ -130,6 +130,9 @@ fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform, &
             };
             // No two fish are the same size, and the same one is another the next time.
             let scale = if item.kind == ItemKind::Fish { item.half / ItemKind::Fish.build().0 } else { Vec3::ONE };
+            let translation = if play.lift > 0. && play.game.on_rover(view.0) {
+                translation + play.hoist()
+            } else { translation };
             t.settle(Transform { translation, rotation, scale });
         }
     }

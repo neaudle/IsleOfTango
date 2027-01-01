@@ -198,7 +198,8 @@ to fit the amber preview. When groups appear above the rover, move left or
 right to choose one, or down to fit a single part. Click a group to fit it
 directly. Try **Rear** to change just the back tyres, or **High** to keep
 the sides free when fitting a pair of jets on a long frame.
-Orbit the parked rover with Q and E or the controller bumpers. With the mouse,
+Drag empty space beside the lifted rover or use the right stick to orbit
+and tilt. Q and E or the controller bumpers turn by one step. With the mouse,
 drag a tile onto the rover, click a tile and then a socket, or scroll to cycle
 choices. You can also click one wheel first, pick a replacement from the tray
 and press Enter to change just that wheel.
@@ -208,8 +209,10 @@ Esc, right click or B returns to the tray without changing anything.
 
 Choose **Move** (M or right trigger) to rearrange fitted parts without
 using spares. W A S D, arrows, D-pad or scroll preview each move. Space, Enter, A or the
-on-screen Move or Swap button confirms it. Drag between two different
-fitted wheels to preview just that swap. Backspace or X undoes the whole
+on-screen Move or Swap button confirms it. You can also drag an installed
+part straight to a blue socket to move or swap it, or onto the storage area
+that appears over the tray. Release to commit, or drop in empty space
+to cancel. Backspace or X undoes the whole
 change. Try swapping the yellow rear pair with the middle pair on a long
 rover, or lifting both side jets to the high mounts to make room for floats.
 

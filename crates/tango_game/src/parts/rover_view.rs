@@ -129,27 +129,33 @@ fn offer(
     mut old: Query<(Entity, &Offered, &mut Transform)>,
 ) {
     let held = play.game.arm.held.map(|h| play.game.items[h.item].kind).filter(|kind| kind.comes_off());
-    let goes = held.zip(play.chomp.slot);
+
     let mut there = false;
     // A wheel is the size of the thing in his mouth, and its place goes by how wide that is.
     let place = |slot: Slot, kind: ItemKind| {
         let (at, turn) = play.game.rover.spec.place(slot, kind);
         (if matches!(slot, Slot::Wheel(_)) { at.with_x(at.x.signum() * (0.215 + kind.facts().half.y)) } else { at }, turn)
     };
+    let goes = if let Some(bench) = &play.workshop {
+        bench.floating(&play.game)
+    } else {
+        held.zip(play.chomp.slot).map(|(kind,slot)| {
+            let (at,turn) = place(slot,kind);
+            (kind,Transform::from_translation(at).with_rotation(turn))
+        })
+    };
     for (entity, shown, mut at) in &mut old {
-        if let Some((kind, slot)) = goes.filter(|(kind, _)| *kind == shown.0) {
-            let (to, turn) = place(slot, kind);
-            at.set_if_neq(Transform::from_translation(to).with_rotation(turn));
+        if let Some((_, pose)) = goes.filter(|(kind, _)| *kind == shown.0) {
+            at.set_if_neq(pose);
             there = true;
         } else {
             commands.entity(entity).despawn();
         }
     }
-    let Some((kind, slot)) = goes.filter(|_| !there) else { return };
+    let Some((kind, pose)) = goes.filter(|_| !there) else { return };
     let Some(mesh) = fittings::lying(kind, kind.build().0) else { return };
-    let (at, turn) = place(slot, kind);
     let faint = materials.add(StandardMaterial { base_color: Color::srgba(1.0, 0.95, 0.8, 0.45), alpha_mode: AlphaMode::Blend, perceptual_roughness: 0.8, ..default() });
-    commands.spawn((Offered(kind), Mesh3d(meshes.add(mesh)), MeshMaterial3d(faint), bevy::light::NotShadowCaster, Transform::from_translation(at).with_rotation(turn), ChildOf(*whole)));
+    commands.spawn((Offered(kind), Mesh3d(meshes.add(mesh)), MeshMaterial3d(faint), bevy::light::NotShadowCaster, pose, ChildOf(*whole)));
 }
 
 fn sync(
@@ -159,7 +165,7 @@ fn sync(
     mut arm: Query<(&mut Transform, &crane::Joint), (Without<Whole>, Without<Pedestal>)>,
 ) {
     let (at, rotation) = play.game.shown_rover();
-    whole.settle(Transform::from_translation(at).with_rotation(rotation));
+    whole.settle(Transform::from_translation(at + play.hoist()).with_rotation(rotation));
     let pose = play.workshop.as_ref().map_or(&play.game.arm, |b| &b.view(&play.game).arm);
     pedestal.settle(Transform::from_translation(pose.spec.base));
     for (mut at, joint) in &mut arm {

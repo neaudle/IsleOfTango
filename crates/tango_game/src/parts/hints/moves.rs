@@ -78,6 +78,14 @@ impl Moves {
         Self { rows, selected: 0 }
     }
 
+    pub(super) fn destinations(game: &Game, from: Slot) -> Vec<(Slot,Choice)> {
+        Self::new(game,Some(from)).rows.into_iter().filter_map(|row| {
+            if row.order.len() != 2 || !row.order.iter().any(|&(s,_)| s == from) { return None; }
+            let to = row.order.iter().find(|&&(s,_)| s != from)?.0;
+            Some((to,row))
+        }).collect()
+    }
+
     fn first(&self) -> usize { self.selected / 7 * 7 }
 
     fn step(&mut self, delta: i32) {
@@ -88,20 +96,6 @@ impl Moves {
 }
 
 impl Workshop {
-    pub(super) fn drag_move(&mut self, game: &Game, from: Slot, to: Slot) {
-        let mut moves = Moves::new(game,Some(from));
-        let Some(i) = moves.rows.iter().position(|row| {
-            row.order.len() == 2 && row.order.iter().any(|&(slot,_)| slot == to)
-                && row.order.iter().any(|&(slot,_)| slot == from)
-        }) else {
-            self.message = "Those parts cannot trade places.".into();
-            self.revision += 1;
-            return;
-        };
-        moves.selected = i;
-        self.turn_to(Tab::Moves(moves));
-    }
-
     pub fn toggle_moves(&mut self, game: &Game) {
         let focus = self.placing.then(|| self.choices[self.row][self.mount].order[0].0);
         self.turn_to(if matches!(self.tab, Tab::Moves(_)) { Tab::Parts } else { Tab::Moves(Moves::new(game, focus)) });
@@ -140,6 +134,10 @@ impl Workshop {
         let message = if c.order.len() == 4 {
             format!("Moved pair to {}",c.location)
         } else { format!("Moved {} to {}",c.kind.name(),c.location) };
+        self.commit_move(game,&c.clone(),message);
+    }
+
+    pub(super) fn commit_move(&mut self, game: &mut Game, c: &Choice, message: String) {
         match game.workshop_change(&c.order) {
             Ok(exchange) => {
                 self.refresh(game,exchange);

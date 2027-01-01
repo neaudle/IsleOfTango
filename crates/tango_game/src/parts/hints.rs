@@ -323,7 +323,7 @@ fn show(
     if play.workshop.is_none() {
         up.bench = None;
     }
-    let on = up.flight.is_some() || !up.shown.is_empty() || play.workshop.is_some();
+    let on = up.flight.is_some() || !up.shown.is_empty() || (play.workshop.is_some() && play.lift >= 1.);
     if overlay.hinting != on {
         overlay.hinting = on;
     }

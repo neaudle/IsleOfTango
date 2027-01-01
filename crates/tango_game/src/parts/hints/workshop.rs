@@ -35,6 +35,11 @@ mod hands;
 pub use hands::Hands;
 use hands::*;
 
+#[path = "drag.rs"]
+mod drag;
+use drag::Drag;
+
+#[derive(Clone)]
 struct Choice {
     name: String,
     location: String,
@@ -55,14 +60,15 @@ pub struct Workshop {
     pub(super) revision: usize,
     tab: Tab,
     roadside: bool,
-    angle: i32,
+    angle: Vec2,
+    orbit_from: Option<Vec2>,
     view: OnceLock<View>,
     history: Vec<(Exchange, usize)>,
     choices: Vec<Vec<Choice>>,
     mount: usize,
     row: usize,
     placing: bool,
-    dragging: bool,
+    drag: Option<Drag>,
     message: String,
 }
 
@@ -75,9 +81,9 @@ impl Workshop {
             Tab::Builds(builds::Selection::fitting(first))
         } else { Tab::Parts };
         Self {
-            roadside, revision: 0, tab, angle: 0, view: OnceLock::new(), history: Vec::new(),
+            roadside, revision: 0, tab, angle: Vec2::new(std::f32::consts::FRAC_PI_8, 0.83), orbit_from: None, view: OnceLock::new(), history: Vec::new(),
             choices: if roadside { Vec::new() } else { Self::choices(game) }, row: 0, mount: 0, placing: false,
-            dragging: false, message: String::new(),
+            drag: None, message: String::new(),
         }
     }
 
@@ -91,26 +97,36 @@ impl Workshop {
                 return View::new(preview, arm, build.ride, self.angle, None, CENTRE);
             }
             let choice = self.move_choice().or_else(|| self.placing.then(|| &self.choices[self.row][self.mount])).filter(|c| !c.removing());
-            let parts = choice.map_or_else(
+            let pulling = self.drag.as_ref().is_some_and(|d| d.moving() || choice.is_some());
+            let offered = if pulling { Some(self.choices[self.row][self.mount].kind) } else { choice.map(|c| c.kind) };
+            let parts = choice.filter(|_| !pulling).map_or_else(
                 || fitted(&game.items).map(|(_, s, k)| (s, k)).collect(),
                 |c| c.proposed(game),
             );
             let mut arm = game.arm.clone();
             let (socket, ride) = if let Tab::Setup(s, r) = self.tab { (s, r) } else { (game.rover.socket, game.rover.spec.ride) };
             arm.spec.base.x = socket.x();
-            View::new(parts, arm, ride, self.angle, choice.map(|c| c.kind), CENTRE)
+            View::new(parts, arm, ride, self.angle, offered, CENTRE)
         })
     }
 
     pub fn turn(&mut self, step: i32) {
-        self.angle = (self.angle+step).rem_euclid(16);
+        self.orbit(Vec2::X * step as f32 * std::f32::consts::FRAC_PI_8);
+    }
+
+    pub(crate) fn active(&self) -> bool { self.revision != 0 }
+
+    pub(crate) fn orbit(&mut self, delta: Vec2) {
+        if matches!(self.tab, Tab::Pack(_)) { return; }
+        self.angle.x = (self.angle.x + delta.x).rem_euclid(std::f32::consts::TAU);
+        self.angle.y = (self.angle.y + delta.y).clamp(0.08,1.54);
         self.view.take();
         self.revision += 1;
     }
 
     fn select(&mut self, row: usize, mount: usize, placing: bool) {
         if self.placing || placing { self.view.take(); }
-        if !placing || self.row != row { self.dragging = false; }
+        self.drag = None;
         (self.row, self.mount, self.placing) = (row, mount, placing);
         self.message.clear();
         self.revision += 1;
@@ -135,6 +151,7 @@ impl Workshop {
     }
 
     pub fn cancel(&mut self) -> bool {
+        self.orbit_from = None;
         if self.roadside { return false; }
         let back = match &self.tab {
             Tab::Parts if !self.placing => return false,
@@ -217,24 +234,33 @@ impl Workshop {
     fn first(&self) -> usize { (self.row/3).saturating_sub(2)*3 }
 
     pub fn pointer(&mut self, game: &mut Game, window: &Window, click: bool, release: bool) -> bool {
-        let drop = release && std::mem::take(&mut self.dragging);
-        if release && !drop && !click { return false; }
-        if click { self.dragging = false; }
+        if let Some(last) = self.orbit_from.take() {
+            if !release && let Some(now) = window.physical_cursor_position() {
+                self.orbit_from = Some(now);
+                self.orbit((now-last) * (0.018/super::bench_scale(window.physical_size().as_vec2())));
+            }
+            return false;
+        }
+        if release && self.drag.is_none() && !click { return false; }
+        if release && window.physical_cursor_position().is_none() {
+            self.select(self.row,0,false);
+            return false;
+        }
         let Some(cursor) = window.physical_cursor_position() else { return false };
         let size = window.physical_size().as_vec2();
         let scale = super::bench_scale(size);
         let pos = ((cursor - size*0.5)/scale + CENTRE).floor().as_ivec2();
         let over_rover = (6..184).contains(&pos.x) && (6..203).contains(&pos.y);
-        // Keep the source fixed until release. A drag between fitted parts
-        // opens a preview, so missing a small target never strips the rover.
-        if (self.dragging || drop) && self.placing && self.choices[self.row][self.mount].removing() {
-            let from = self.choices[self.row][self.mount].order[0].0;
-            if drop && let Some(to) = self.view(game).pick(pos) && from != to {
-                self.drag_move(game,from,to);
-            }
+        if self.drag.is_some() {
+            self.pull(game,pos,release);
             return false;
         }
-        self.point_at(game, pos, click || (drop && over_rover && self.placing))
+        if click && over_rover && pos.y >= 28 && !matches!(self.tab, Tab::Pack(_))
+            && self.view(game).pick(pos).is_none() && !self.view(game).near_mount(pos) {
+            self.orbit_from = Some(cursor);
+            return false;
+        }
+        self.point_at(game,pos,click)
     }
 
     fn point_at(&mut self, game: &mut Game, pos: IVec2, click: bool) -> bool {
@@ -310,7 +336,7 @@ impl Workshop {
                     self.choices[row].iter().position(|c| !c.set() && c.order[0].0 == slot).unwrap_or(0)
                 } else { 0 };
                 self.select(row, mount, click);
-                self.dragging = click && !self.choices[row][mount].removing();
+                self.drag = (click && !self.choices[row][mount].removing()).then(|| Drag::new(pos));
             }
         } else if (6..184).contains(&x) && (28..203).contains(&y) {
             let row = if self.placing { self.row } else {
@@ -334,12 +360,12 @@ impl Workshop {
                 (d<=9*9).then_some((d,i))
             }).min();
             if let Some((_,i)) = nearest {
-                let dragging_part = click && !self.placing && group[i].removing() && hit == Some(group[i].order[0].0);
+                let dragging_part = click && !self.placing && group[i].removing();
                 let confirm = self.placing && click && (!group[i].removing() || i==self.mount);
                 if self.row!=row || self.mount!=i || (!self.placing && (click || !self.message.is_empty())) {
                     self.select(row,i,self.placing || click);
                 }
-                if dragging_part { self.dragging = true; }
+                if dragging_part { self.drag = Some(Drag::new(pos)); }
                 return confirm;
             }
         }
@@ -352,7 +378,7 @@ impl Workshop {
         if self.roadside { return; }
         self.tab = Tab::Parts;
         self.choices = Self::choices(game);
-        self.dragging = false;
+        self.drag = None;
         self.placing = false;
         self.row = 0;
         self.mount = 0;
@@ -417,7 +443,7 @@ impl Workshop {
                 self.choices = Self::choices(game);
             }
             self.view.take();
-            self.dragging = false;
+            self.drag = None;
             self.placing = false;
             self.row = row;
             self.mount = 0;
@@ -426,10 +452,31 @@ impl Workshop {
         }
     }
 
+    fn draw_tiles(&self,game: &Game,sheet: &mut Sheet) {
+        let start = self.first();
+        for (n,g) in self.choices.iter().skip(start).take(9).enumerate() {
+            let (x,y) = (188+n%3*88,34+n/3*40);
+            let selected = start+n == self.row;
+            let ink = if selected { AMBER } else { DIM };
+            sheet.fill(x..x+85,y..y+37,ink);
+            sheet.fill(x+1..x+84,y+1..y+36,if selected { [65,49,30,255] } else { DARK });
+            g[0].tile(sheet,game,x,y,if selected { AMBER } else { PAPER });
+        }
+        sheet.fill(188..449,159..160,DIM);
+        if self.choices.len() > 9 {
+            sheet.fill(389..452,152..162,DARK);
+            write(sheet,&format!("{} of {}",self.row+1,self.choices.len()),394,153,DIM);
+        }
+    }
+
     pub(crate) fn draw(&self, play: &Play) -> Sheet {
         let mut sheet = Sheet::new(W,H);
         if !matches!(self.tab, Tab::Pack(_)) { sheet.fill(1..184,28..203,[0; 4]); }
 
+        if self.drag.as_ref().is_some_and(Drag::moving) {
+            self.draw_drag(play,&mut sheet);
+            return sheet;
+        }
         let game = &play.game;
         let nearby = game.nearby_parts().count();
 
@@ -557,30 +604,11 @@ impl Workshop {
                     if !active { sheet.fill(button.start+1..button.end-1,8..26,DARK); }
                     write(&mut sheet,&c.location,x-width(&c.location)/2,14,if active { DARK } else { ink });
                 } else {
-                    for r in 0..=4 {
-                        let len = 4-r;
-                        for v in [y-r,y+r] {
-                            sheet.fill(x-len..x+len+1,v..v+1,DARK);
-                            if len>0 { sheet.fill(x-len+1..x+len,v..v+1,ink); }
-                        }
-                    }
+                    drag::socket(&mut sheet,x,y,ink);
                 }
             }
         }
-        let start = self.first();
-        for (n,g) in self.choices.iter().skip(start).take(9).enumerate() {
-            let (x,y) = (188+n%3*88,34+n/3*40);
-            let selected = start+n == self.row;
-            let ink = if selected { AMBER } else { DIM };
-            sheet.fill(x..x+85,y..y+37,ink);
-            sheet.fill(x+1..x+84,y+1..y+36,if selected { [65,49,30,255] } else { DARK });
-            g[0].tile(&mut sheet,game,x,y,if selected { AMBER } else { PAPER });
-        }
-        sheet.fill(188..449,159..160,DIM);
-        if self.choices.len() > 9 {
-            sheet.fill(389..452,152..162,DARK);
-            write(&mut sheet,&format!("{} of {}",self.row+1,self.choices.len()),394,153,DIM);
-        }
+        self.draw_tiles(game,&mut sheet);
         if receipt {
             sheet.write(&self.message,188,166,if self.message.len() <= 21 { 2 } else { 1 },AMBER);
             write(&mut sheet,&format!("Next   {}",choice.name),188,196,PAPER);
@@ -661,7 +689,7 @@ impl Workshop {
             "This change takes away crab steering."
         } else if !self.placing && self.row == 0 && game.away_parts().next().is_some() {
             "Left a part behind? Open Pack and choose Away to recover it."
-        } else if !self.placing && !play.by_pad { "Drag a tile to fit, drag between parts to swap, click to store." }
+        } else if !self.placing && !play.by_pad { "Drag empty space to orbit. Drag parts to fit, swap or store." }
             else if !self.placing { "Choose a part to fit, or Remove to pick one on the rover." }
             else if remove && !play.by_pad { "Click again to store, choose Move or pick a replacement." }
             else if group[0].set() { "Choose a group above the rover or move down to a single mount." }

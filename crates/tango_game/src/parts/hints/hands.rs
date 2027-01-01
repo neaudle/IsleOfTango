@@ -27,6 +27,14 @@ impl Workshop {
             return self.cancel();
         }
         let (click, release) = (on.mouse.just_pressed(MouseButton::Left), on.mouse.just_released(MouseButton::Left));
+        if self.drag.is_some() || self.orbit_from.is_some() {
+            if on.tapped(Act::TurnLeft) { self.turn(-1); }
+            if on.tapped(Act::TurnRight) { self.turn(1); }
+            if let Some(w) = h.window && (release || h.moved || !on.mouse.pressed(MouseButton::Left)) {
+                self.pointer(game,w,false,release || !on.mouse.pressed(MouseButton::Left));
+            }
+            return true;
+        }
         let step = |act, button| i32::from(on.tapped(act) || on.pad.tapped(button));
         let dx = step(Act::Right, Btn::Right) - step(Act::Left, Btn::Left);
         let dy = step(Act::Back, Btn::Down) - step(Act::Ahead, Btn::Up);
