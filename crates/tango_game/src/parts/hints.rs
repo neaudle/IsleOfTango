@@ -153,7 +153,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
 
 #[derive(Default)]
 struct Up {
-    bench: Option<(Workshop, bool)>,
+    bench: Option<(usize, bool)>,
     shown: Vec<Hint>,
     plan: Option<Plan>,
     size: Vec2,
@@ -190,13 +190,13 @@ fn show(
     let now = wanted(&play, quiet && up.mention > 0.0);
     let plan = if now.is_empty() || !quiet { None } else { Plan::offered(&play) };
     if let Some(workshop) = &play.workshop {
-        if !up.bench.as_ref().is_some_and(|(last, pad)| last == workshop && *pad == play.by_pad) {
+        if up.bench != Some((workshop.revision, play.by_pad)) {
             let sheet = workshop.draw(&play);
             up.size = Vec2::new(sheet.wide as f32, sheet.tall as f32);
             if let Some(material) = materials.get_mut(&strip.1.0) {
                 material.base_color_texture = Some(images.add(sheet.image()));
             }
-            up.bench = Some((workshop.clone(), play.by_pad));
+            up.bench = Some((workshop.revision, play.by_pad));
             up.shown.clear();
             up.plan = None;
         }

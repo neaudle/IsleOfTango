@@ -162,7 +162,11 @@ Press H (B) to open the workshop. Up and Down, the mouse wheel or the D-pad brow
 parts lying within five metres of the rover. Compare the rover with the preview.
 Amber shows what will go on or come off. Enter, left click or A makes the change.
 Look for a set at the top of the list to fit several matching parts at once.
-Old parts stay beside you. Esc, right click or B returns to the road.
+With a frame and a matching pair of wheels nearby you can fit all three together.
+Try road wheels for a fixed rear axle or swivels for rear steering. To shorten
+the rover, unload it and go up from the first row to remove the frame with its wheels.
+Old parts stay beside you. Backspace or X on the controller undoes one change
+at a time until you leave with Esc, right click or B.
 
 Chompy can also change parts anywhere. Stop and pick one up. When Chompy
 bobs with it, click to fit it. If something has to come off for it, that is in Chompy's mouth, to keep or put back.

@@ -185,7 +185,9 @@ pub fn hands(
         if esc || pad.tapped(Btn::B) || mouse.just_pressed(MouseButton::Right) || on.tapped(Act::Hitch) {
             return;
         }
-        if keys.just_pressed(KeyCode::ArrowUp) || pad.tapped(Btn::Up) || scroll > 0.0 {
+        if keys.just_pressed(KeyCode::Backspace) || pad.tapped(Btn::X) {
+            bench.undo(&mut play.game);
+        } else if keys.just_pressed(KeyCode::ArrowUp) || pad.tapped(Btn::Up) || scroll > 0.0 {
             bench.turn(true);
         } else if keys.just_pressed(KeyCode::ArrowDown) || pad.tapped(Btn::Down) || scroll < 0.0 {
             bench.turn(false);
@@ -1003,7 +1005,7 @@ mod tests {
     }
 
     #[test]
-    fn pennant_workshop_adds_a_frame_then_fills_its_two_new_hubs() {
+    fn pennant_workshop_tries_both_rear_axles_and_drives_away() {
         use tango_core::cargo::ItemKind;
         let mut app = desk();
         let game = &mut app.world_mut().resource_mut::<Play>().game;
@@ -1012,10 +1014,34 @@ mod tests {
         frames(&mut app, 60);
         hold(&mut app, "H", 0.1);
         hold(&mut app, "ENTER", 0.1);
-        assert_eq!(play(&app).game.rover.spec.links, 1);
-        frames(&mut app, 2);
+        let spec = &play(&app).game.rover.spec;
+        assert_eq!(spec.tyres().count(), 6);
+        assert!(spec.wheels[4..].iter().all(|w| !w.swivel));
+        hold(&mut app, "BACKSPACE", 0.1);
+        assert_eq!(play(&app).game.rover.spec.wheels.len(), 4);
+        hold(&mut app, "DOWN", 0.1);
         hold(&mut app, "ENTER", 0.1);
-        assert_eq!(play(&app).game.rover.spec.tyres().count(), 6);
+        let spec = &play(&app).game.rover.spec;
+        assert_eq!(spec.tyres().count(), 6);
+        assert!(spec.wheels[4..].iter().all(|w| w.swivel));
+        let installed = |app: &App| tango_core::rover::parts::fitted(&play(app).game.items).collect::<Vec<_>>();
+        let long = installed(&app);
+        pad_with(&mut app, |r| r.set(Btn::Up, true), 2);
+        pad_with(&mut app, |r| r.set(Btn::A, true), 2);
+        assert_eq!(play(&app).game.rover.spec.wheels.len(), 4);
+        let game = &play(&app).game;
+        let loose: Vec<_> = game.workshop_parts().collect();
+        for &(i, _, kind) in &long {
+            if matches!(kind, ItemKind::LadderFrame | ItemKind::SwivelWheel) {
+                assert!(loose.contains(&i));
+            }
+        }
+        pad_with(&mut app, |r| r.set(Btn::X, true), 2);
+        assert_eq!(installed(&app), long);
+        hold(&mut app, "BACKSPACE", 0.1);
+        assert_eq!(play(&app).game.rover.spec.wheels.len(), 4);
+        hold(&mut app, "CLICK", 0.1);
+        assert_eq!(installed(&app), long);
         hold(&mut app, "ESC", 0.1);
         hold(&mut app, "W", 0.8);
         assert!(play(&app).game.rover.speed() > 1.0);

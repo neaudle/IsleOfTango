@@ -8,7 +8,7 @@ use super::Game;
 use crate::cargo::{Item, ItemKind};
 use crate::chompy::Task;
 use crate::rover::parts::{self, Slot};
-use glam::{Quat, Vec3, Vec3Swizzles};
+use glam::{Quat, Vec3};
 
 impl Game {
     /// Whether this part could go on the rover here and now: anywhere it
@@ -19,7 +19,7 @@ impl Game {
 
     /// Standing still, on its wheels or on whatever it has instead. Chompy bobbing with a bed
     /// in his mouth rocks it on its springs at 0.33 m/s, and that is not going anywhere.
-    fn stands_for_it(&self) -> bool {
+    pub(super) fn stands_for_it(&self) -> bool {
         let r = &self.rover;
         let borne = if r.spec.tyres().count() < 4 { r.grounded_wheels() > 0 || r.scraping || r.at_rest() } else { r.grounded_wheels() >= 3 };
         !r.tipped() && !r.swimming() && borne && r.vel.length() < 0.5
@@ -37,10 +37,13 @@ impl Game {
     /// The places this can go as things are. With a trailer on there is no getting at the tail
     /// or behind it, and a frame wants room to stand.
     pub fn slots_for(&self, item: usize) -> impl Iterator<Item = Slot> + use<> {
+        self.slots_with_hubs(item, self.rover.wheels.len())
+    }
+
+    pub(super) fn slots_with_hubs(&self, item: usize, hubs: usize) -> impl Iterator<Item = Slot> + use<> {
         let trailer = self.trailer.as_ref().is_some_and(|t| t.hitched);
         let kind = self.items[item].kind;
         let backed_up = kind == ItemKind::LadderFrame && (trailer || !self.room_behind());
-        let hubs = self.rover.wheels.len();
         kind.slots().iter().copied().filter(move |slot| match slot {
             Slot::Wheel(i) => (*i as usize) < hubs,
             Slot::Tail => !trailer,
@@ -141,7 +144,7 @@ impl Game {
     }
 
     /// The rover rises or settles on what it has now.
-    fn refit(&mut self) {
+    pub(super) fn refit(&mut self) {
         // The spring stays as it is unless it was that which came off.
         self.rover.rebuild(parts::made_of(&self.items));
         self.rover.wound = self.rover.wound.min(self.rover.spec.winds);
@@ -232,109 +235,5 @@ impl Game {
         // Clear of the machine it came off, whichever way up that is.
         it.stand(r.pos + r.forward() * 0.45 + Vec3::Y * 0.4, Quat::from_rotation_y(-r.heading()));
         it.vel = r.vel * 0.7 + Vec3::Y * 1.2;
-    }
-}
-
-impl Game {
-    fn hands_free(&self) -> bool {
-        self.arm.chompy.task == Task::Rest && self.arm.held.is_none()
-            && !self.trailer.as_ref().is_some_and(|t| t.hitched || t.could_hitch(&self.rover))
-    }
-
-    /// A pennant marks a patch of ground where parts can be laid out together.
-    fn by_pennant(&self, within: impl Fn(Vec3) -> bool) -> bool {
-        let p = self.rover.pos;
-        self.world.obstacles_near(p.x, p.z).any(|o| o.look == crate::world::Look::Pennant && within(o.centre - Vec3::Y * o.half.y - p))
-    }
-
-    pub fn approaching_workshop(&self) -> bool {
-        self.hands_free() && self.by_pennant(|to| to.length() < crate::world::PENNANT_NOTICE && to.dot(self.rover.vel) > 0.0)
-    }
-
-    pub fn at_workshop(&self) -> bool {
-        self.stands_for_it() && self.hands_free()
-            && (self.world.hall_at(self.rover.pos.xz()).is_some() || self.by_pennant(|to| to.length() < 4.0))
-    }
-
-    fn same_floor(&self, p: Vec3) -> bool {
-        self.world.hall_at(self.rover.pos.xz()).is_none_or(|hall| hall.covers(p.xz()))
-    }
-
-    pub fn workshop_parts(&self) -> impl Iterator<Item = usize> {
-        self.items.iter().enumerate().filter_map(|(i, it)| {
-            (!it.carried && it.kind.comes_off() && it.pos.distance(self.rover.pos) < 5.0
-                && it.vel.length() < 0.6 && self.same_floor(it.pos) && self.could_fit(i)).then_some(i)
-        })
-    }
-
-    /// Find clear ground for the old parts before disturbing any of them.
-    /// Keep both sides of the rover available even when one is against a wall.
-    fn lay_out(&self, old: &[usize]) -> Option<Vec<Item>> {
-        let mut laid: Vec<Item> = Vec::new();
-        for &i in old {
-            let kind = self.items[i].kind;
-            let radius = self.items[i].half.length();
-            let place = (0..48).find_map(|n| {
-                let side = if n % 2 == 0 { 1.0 } else { -1.0 };
-                let row = [0, 1, -1, 2, -2, 3, -3, 4][n / 2 % 8];
-                let local = Vec3::new(side * (1.1 + 0.7 * (n / 16) as f32), 0.0, row as f32 * 0.57);
-                let at = self.rover.pos + self.rover.rot * local;
-                let part = Item::on_ground(kind, &self.world, at.x, at.z, 0.0);
-                let p = part.pos;
-                let clear = self.same_floor(p) && p.distance(at) < 0.75 && p.y - part.half.y >= self.world.water_level(p.x, p.z)
-                    && self.trailer.as_ref().is_none_or(|t| t.body.pos.distance(p) > t.body.spec.body_half.length() + radius)
-                    && self.world.solids_near(p.x, p.z).all(|o| crate::touch::outside(o, p).0 > radius)
-                    && self.items.iter().filter(|it| !it.carried).chain(&laid).all(|it| it.pos.distance(p) > radius + it.half.length());
-                clear.then_some(part)
-            })?;
-            laid.push(place);
-        }
-        Some(laid)
-    }
-
-    /// Exchange a set in one operation. A bare mount on the order means removal.
-    pub fn workshop_change(&mut self, order: &[(Slot, Option<usize>)]) -> bool {
-        if !self.at_workshop() || order.is_empty() {
-            return false;
-        }
-        let mut old = Vec::new();
-        for (n, &(slot, part)) in order.iter().enumerate() {
-            if order[..n].iter().any(|&(s, i)| s == slot || (part.is_some() && i == part)) {
-                return false;
-            }
-            if let Some(i) = part {
-                if !self.workshop_parts().any(|j| j == i) || !self.slots_for(i).any(|s| s == slot) {
-                    return false;
-                }
-            }
-            if let Some(i) = parts::in_slot(&self.items, slot) {
-                if !self.could_strip().any(|(j, _)| j == i) || (slot == Slot::Frame && (order.len() > 1
-                    || parts::fitted(&self.items).any(|(_, s, _)| matches!(s, Slot::Wheel(4..)))
-                    || (0..self.items.len()).any(|j| self.on_rover(j)))) {
-                    return false;
-                }
-                old.push(i);
-            } else if part.is_none() {
-                return false;
-            }
-        }
-        let Some(laid) = self.lay_out(&old) else { return false };
-        for (i, place) in old.into_iter().zip(laid) {
-            self.take_off(i);
-            self.items[i].stand(place.pos, place.rot);
-        }
-        for &(slot, part) in order {
-            if let Some(i) = part {
-                (self.items[i].fitted, self.items[i].carried) = (Some(slot), true);
-            }
-        }
-        // The workshop holds the frame up while the wheels are off. Keep the
-        // last contact samples until the first suspension step after leaving.
-        let support: Vec<_> = self.rover.wheels.iter().map(|w| w.grounded).collect();
-        self.refit();
-        for (wheel, grounded) in self.rover.wheels.iter_mut().zip(support) {
-            wheel.grounded = grounded;
-        }
-        true
     }
 }

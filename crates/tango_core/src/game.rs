@@ -7,6 +7,8 @@
 
 mod community;
 mod fitting;
+mod workshop;
+pub use workshop::Exchange;
 mod motion;
 mod tracks;
 pub mod save;
