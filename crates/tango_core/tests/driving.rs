@@ -364,3 +364,26 @@ fn the_lamps_say_what_it_is_doing() {
     run(&mut game, LEVER, 3.0);
     assert!(!game.rover.braking, "parked is not braking");
 }
+
+#[test]
+fn bush_tyres_can_climb_from_wrack_sands_to_the_choir() {
+    use tango_core::{cargo::ItemKind, glam::Vec3Swizzles, weather::Sky};
+
+    let mut game = crate::new_game();
+    game.force_sky(Some(Sky::FAIR));
+    game.outfit(&[ItemKind::BushWheel]);
+    game.place_rover(Vec2::new(2924.0, 2544.0), std::f32::consts::FRAC_PI_2);
+    let top = game.world.places[game.world.place_named("The Choir").unwrap()].pos;
+    let start = game.rover.pos.xz();
+    let line = (0..=35).map(|i| start.lerp(top, i as f32 / 35.0)).collect();
+    let mut driver = Driver::along(line, 8.0);
+    for _ in 0..45 * 60 {
+        let input = driver.controls(&game.rover);
+        game.tick(&input, 1.0 / 60.0);
+        assert!(!game.rover.tipped(), "rolled at {}", game.rover.pos);
+        if game.rover.pos.xz().distance(top) < 3.0 {
+            return;
+        }
+    }
+    panic!("lost grip at {}", game.rover.pos);
+}

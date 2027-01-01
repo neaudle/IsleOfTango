@@ -30,6 +30,7 @@
 
 mod bellows;
 mod bite;
+mod choir;
 mod brambles;
 mod bridle;
 mod chimes;
@@ -227,6 +228,7 @@ pub fn layout() -> Layout {
     west::wick(&mut layout);
     curl::connect(&mut layout);
     bite::connect(&mut layout);
+    choir::connect(&mut layout);
     layout
 }
 
@@ -623,7 +625,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     .chain(sound::SEATS)
     .chain(tumble::SEATS)
     .chain(stitch::SEATS)
-    .chain([bite::SEAT, west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
+    .chain([choir::SEAT, bite::SEAT, west::SEAT, comb::SEAT, curl::SEAT, elbow::SEAT, clasp::SEAT, bellows::SEAT, chimes::SEAT])
     {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
@@ -721,6 +723,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2826.0, 802.0, &[pocket::POCKET, lee::SLIP, FARSIDE]),
         (2726.0, 735.0, &[bridle::LAKE, lee::SLIP, FARSIDE]),
         (2954.0, 906.0, &[whaleback::COVE, WIND_GAP]),
+        (2948.0, 2380.0, &[choir::CHOIR, SHOULDER, WRACK_SANDS]),
+        (3153.0, 2751.0, &[choir::CHOIR, nab::GUT, teacups::TEACUPS]),
         // Both ends of the Hush Road, and where the Stile Track comes down to it.
         (3082.0, 2793.0, &[HUSH, "Saltgrass Depot", nab::GUT]),
         // Off the Long Bank to either side, and where the Wriggle comes out on the Stile Track.
