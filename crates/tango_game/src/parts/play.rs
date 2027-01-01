@@ -126,6 +126,11 @@ impl Play {
         !self.paused && !self.menu.title && self.workshop.is_none() && !self.chart.open && matches!(self.cam, CamMode::Chase | CamMode::Mount)
     }
 
+    /// What the player presses for it, on whatever they have in hand.
+    pub fn key(&self, act: crate::binds::Act) -> String {
+        self.menu.binds.first(act, self.by_pad, self.menu.family)
+    }
+
     /// Switch Cinema Tango on or off. The rover stays where it is, hands off.
     pub fn toggle_cinema(&mut self) {
         if self.cam == CamMode::Cinema {

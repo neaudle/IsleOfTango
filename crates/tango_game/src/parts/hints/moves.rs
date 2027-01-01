@@ -154,13 +154,12 @@ impl Workshop {
     }
 
     pub(super) fn draw_moves(&self, play: &Play, mut s: Sheet, m: &Moves) -> Sheet {
-        let key = |btn: Btn, k: &'static str| if play.by_pad { btn.name(play.menu.family) } else { k };
         let teal = [102,211,218,255];
         s.write("MOVE",12,10,2,AMBER);
         let Some(c) = self.move_choice() else {
             write(&mut s,"No different mounts to try yet.",188,70,PAPER);
             write(&mut s,"Fit different tyres or a side part.",188,90,DIM);
-            write(&mut s,&format!("{} back",key(Btn::B,"Esc")),12,267,PAPER);
+            foot(&mut s, &[(leaving(play), "back")]);
             return s;
         };
         for (i,row) in m.rows.iter().enumerate().skip(m.first()).take(7) {
@@ -193,9 +192,7 @@ impl Workshop {
             else if leaves_bare_hub(c) { "Leaves a bare hub. That corner will drag on the ground." }
             else { plan.effect() };
         write(&mut s,tip,12,250,PAPER);
-        let keys = format!("{} choose    {} confirm    {} back    {} {} turn",
-            if play.by_pad { "D-pad" } else { "Arrows" },key(Btn::A,"Enter"),key(Btn::B,"Esc"),key(Btn::Lb,"Q"),key(Btn::Rb,"E"));
-        write(&mut s,&keys,12,267,PAPER);
+        foot(&mut s, &[(steps(play), "choose"), (keyed(play, &[Act::Fit]), "confirm"), (leaving(play), "back"), turning(play)]);
         s
     }
 }

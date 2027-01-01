@@ -305,11 +305,7 @@ fn north(ink: &mut Ink, on: On, at: Vec2, size: f32, yaw: f32) {
 /// Which key does what, as the player has them.
 fn hints(play: &Play, planned: bool) -> Vec<(String, &'static str)> {
     let (by_pad, family) = (play.chart.by_pad, play.menu.family);
-    let key = |act| {
-        let name = play.menu.binds.first(act, by_pad, family);
-        // Only the short ones on a controller are printed in capitals.
-        if name.len() < 3 { name } else { name[..1].to_owned() + &name[1..].to_lowercase() }
-    };
+    let key = |act| play.menu.binds.word(act, by_pad, family);
     let fixed = |button: Btn| button.name(family).to_owned();
     let mut all = if by_pad {
         vec![

@@ -42,7 +42,7 @@ lever is up the front pair does it. Compare `feel bends`. The brakes never lock 
 are holding it up: with them deleted the pair locked folded at up to 48 degrees with the wheel let go, and fixed
 axles or a motor led by the bar did not cure it. `body.rs` is
 springs and what the hull knocks against. The player's hands reach it only as `Controls`.
-In the game, `binds.rs` says which key does what, `parts/input.rs` turns that into those, and `parts/rover_view/body.rs`
+In the game, `binds.rs` says which key does what, `parts/input/` turns that into those, and `parts/rover_view/body.rs`
 draws the truck from the same spec. Nothing about it runs flat, wears or breaks.
 Check with `cargo test -p tango_core driving::` and the `feel` example.
 
@@ -184,7 +184,7 @@ It selects visible layers after inspection checks the camera view. The ring and 
 to the shelf and can change even while the title is up.
 Islands cannot be named, and swapping islands requires closing the window.
 
-[`binds.rs`](../crates/tango_game/src/binds.rs) is every control, in one table. An `Act` has a name, places (`places`) and default bindings (`standard`). `Held` reports input state; the menu and `--help` use the table. `Binds::first` provides a key name. One press may do different things in different places, and never two in one. The kept file
+[`binds.rs`](../crates/tango_game/src/binds.rs) is every control, in one table. An `Act` has a name, places (`places`) and default bindings (`standard`). `Held` reports input state; the menu and `--help` use the table. `Play::key` names a key for a hint and `Binds::word` does among small letters. The map and the workshop (`parts/hints/hands.rs`) each have a `hands` of their own that the rest of the input is handed to. One press may do different things in different places, and never two in one. The kept file
 (`.tango-controls`) goes by the name of the `Act`, so renaming one forgets what players put it on.
 Check with `cargo test -p tango_game binds::` and `input::`.
 The sticks cannot be swapped or turned over, the mouse cannot be made faster or slower, and keys are

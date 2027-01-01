@@ -60,6 +60,8 @@ fn small(c: char) -> [u8; 9] {
         'y' => [0, 0, 0x11, 0x11, 0x11, 0x11, 0x0f, 0x01, 0x0e],
         'z' => [0, 0, 0x1f, 0x02, 0x04, 0x08, 0x1f, 0, 0],
         '?' => [0x0e, 0x11, 0x01, 0x02, 0x04, 0, 0x04, 0, 0],
+        '/' => [0x01, 0x01, 0x02, 0x04, 0x08, 0x10, 0x10, 0, 0],
+        '+' => [0, 0x04, 0x04, 0x1f, 0x04, 0x04, 0, 0, 0],
         // Hangs below the line, as it does not on a signpost.
         ',' => [0, 0, 0, 0, 0, 0, 0x04, 0x04, 0x08],
         '.' => [0, 0, 0, 0, 0, 0, 0x04, 0, 0],
@@ -278,7 +280,7 @@ mod tests {
 
     #[test]
     fn every_letter_anybody_says_can_be_written() {
-        for c in ('a'..='z').chain('A'..='Z').chain('0'..='9').chain("?!.,'-:<>".chars()) {
+        for c in ('a'..='z').chain('A'..='Z').chain('0'..='9').chain("?!.,'-:<>/+".chars()) {
             assert!(small(c) != [0; 9], "no {c:?}");
             let (first, wide) = span(c);
             assert!(first + wide <= 5 && wide > 0, "{c:?} is {wide} from {first}");

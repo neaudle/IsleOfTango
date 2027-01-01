@@ -13,7 +13,7 @@ mod fitting;
 use fitting::Plan;
 #[path = "hints/workshop.rs"]
 mod workshop;
-pub use workshop::Workshop;
+pub use workshop::{Hands, Workshop};
 use crate::binds::Act;
 use crate::chomp;
 use crate::overlay::{AMBER, DARK, HINTS, Lens, PAPER, Sheet};
@@ -52,7 +52,7 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
         return Vec::new();
     }
     let game = &play.game;
-    let key = |act| play.menu.binds.first(act, play.by_pad, play.menu.family);
+    let key = |act| play.key(act);
     let hint = |key: String, does: &str| Hint { key, does: does.into() };
     if matches!(game.arm.chompy.task, tango_core::chompy::Task::Swing(_)) {
         return vec![hint(key(Act::Chompy), "aim up or down - release on green")];

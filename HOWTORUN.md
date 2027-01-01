@@ -191,8 +191,9 @@ gives him nothing. It works in water too, wherever he can touch the bottom.
 
 Stop inside the depot or beside a red-roofed workbench with the claw empty and the trailer unhitched.
 Press H (B) to open the workshop. The tray shows assemblies you can make from
-stored parts and parts within five metres. Use the arrows or D-pad to pick a
-tile and press Enter (A). Move to a marked mount on the rover and press again
+stored parts and parts within five metres. Use W A S D, the arrows or the D-pad to pick a
+tile and press Space or Enter (A). The keys here can be changed under **Controls** too. Each button
+in the workshop shows its key if there is room. Move to a marked mount on the rover and press again
 to fit the amber preview. When groups appear above the rover, move left or
 right to choose one, or down to fit a single part. Click a group to fit it
 directly. Try **Rear** to change just the back tyres, or **High** to keep
@@ -206,7 +207,7 @@ and click again to store it. The stock motor slides out for a better look.
 Esc, right click or B returns to the tray without changing anything.
 
 Choose **Move** (M or right trigger) to rearrange fitted parts without
-using spares. Arrows, D-pad or scroll preview each move. Enter, A or the
+using spares. W A S D, arrows, D-pad or scroll preview each move. Space, Enter, A or the
 on-screen Move or Swap button confirms it. Drag between two different
 fitted wheels to preview just that swap. Backspace or X undoes the whole
 change. Try swapping the yellow rear pair with the middle pair on a long

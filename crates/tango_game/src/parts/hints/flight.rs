@@ -47,7 +47,7 @@ impl Instrument {
         Self::Air(Flight {
             speed: (r.vel - air).dot(r.forward()).max(0.).round() as i32,
             jet: (r.paired_wings() && r.spec.bolts().any(|(_, k)| k == ItemKind::PulseJet)).then(|| {
-                let key = play.menu.binds.first(Act::Ahead, play.by_pad, play.menu.family);
+                let key = play.key(Act::Ahead);
                 JetGauge { key, heat: (r.heat() * 20.).round() as usize, choked: r.choked(), lit: r.alight() > 0. }
             }),
             direction: ((angle / std::f32::consts::TAU * 32.).round() as i32).rem_euclid(32),

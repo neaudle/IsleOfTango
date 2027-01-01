@@ -59,7 +59,6 @@ impl Workshop {
 
     pub(super) fn draw_builds(&self, play: &Play, mut sheet: Sheet, sel: Selection) -> Sheet {
         let game = &play.game;
-        let key = |btn: Btn, k: &'static str| if play.by_pad { btn.name(play.menu.family) } else { k };
         sheet.write("BUILDS", 12, 10, 2, AMBER);
         write(&mut sheet, if sel.save { "Your rover" } else { "Preview" }, 112, 14, PAPER);
         write(&mut sheet, "Island workshop", 188, 14, DIM);
@@ -178,9 +177,7 @@ impl Workshop {
             "Wide tyres for soft ground. Yellow wheels steer."
         };
         write(&mut sheet, info, 12, 250, AMBER);
-        let keys = format!("{} move    {} select    {} back    {} {} turn",
-            if play.by_pad {"D-pad"} else {"Arrows"}, key(Btn::A, "Enter"), key(Btn::B, "Esc"), key(Btn::Lb, "Q"), key(Btn::Rb, "E"));
-        write(&mut sheet, &keys, 12, 267, PAPER);
+        foot(&mut sheet, &[(steps(play), "move"), (keyed(play, &[Act::Fit]), "select"), (leaving(play), "back"), turning(play)]);
         sheet
     }
 }

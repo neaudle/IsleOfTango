@@ -87,11 +87,10 @@ impl Workshop {
 
     pub(super) fn draw_pack(&self, play: &Play, mut s: Sheet, tray: &Tray) -> Sheet {
         let game = &play.game;
-        let key = |btn: Btn, k: &'static str| if play.by_pad { btn.name(play.menu.family) } else { k };
         let teal = [102,211,218,255];
         let coral = [255,128,94,255];
         s.write("RACK",12,10,2,AMBER);
-        pack_button(&mut s,key(Btn::L3,"P"),"Parts");
+        chip(&mut s, play, PACK, Act::Pack, "Parts");
         write(&mut s,"Loose spares",188,14,PAPER);
         if !tray.rows.is_empty() {
             write(&mut s,&format!("{} of {}",tray.selected+1,tray.rows.len()),308,14,DIM);
@@ -176,7 +175,8 @@ impl Workshop {
             }
             if !action.is_empty() {
                 s.fill(330..452,204..226,AMBER);
-                write(&mut s,&format!("{}  {action}",key(Btn::A,"Enter")),355,211,DARK);
+                let words = fitting_key(play, Act::Fit, action, 116);
+                write(&mut s,&words,391-width(&words)/2,211,DARK);
             }
         }
         write(&mut s,"Front",81,33,DIM);
@@ -184,8 +184,12 @@ impl Workshop {
         write(&mut s,&mass,94-width(&mass)/2,219,teal);
         write(&mut s,note,12,238,PAPER);
         if self.message != note { write(&mut s,&self.message,12,252,AMBER); }
-        write(&mut s,&format!("{} choose part    Left / right move    {} undo    {} back",
-            if play.by_pad { "D-pad" } else { "Up / down" },key(Btn::X,"Backspace"),key(Btn::B,"Esc")),12,269,DIM);
+        let (part, spot) = if play.by_pad {
+            ("D-pad".into(), "Left / right".into())
+        } else {
+            (keyed(play, &[Act::Ahead, Act::Back]), keyed(play, &[Act::Left, Act::Right]))
+        };
+        foot(&mut s, &[(part, "choose part"), (spot, "shift"), (leaving(play), "back"), (keyed(play, &[Act::Undo]), "undo")]);
         s
     }
 }

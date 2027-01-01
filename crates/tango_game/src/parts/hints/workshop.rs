@@ -5,7 +5,6 @@
 //! A paused fitting bench. Pick up an assembly, then snap it to the rover.
 use super::*;
 use crate::overlay::DIM;
-use crate::pad::Btn;
 use crate::rover_view::bench::View;
 use std::sync::OnceLock;
 use tango_core::game::{Exchange, Game};
@@ -20,6 +19,10 @@ mod assemblies;
 mod packing;
 #[path = "moves.rs"]
 mod moves;
+#[path = "hands.rs"]
+mod hands;
+pub use hands::Hands;
+use hands::*;
 
 struct Choice {
     name: String,
@@ -387,16 +390,13 @@ impl Workshop {
         let game = &play.game;
         let nearby = game.nearby_parts().count();
 
-        let key = |btn: Btn, k: &'static str| if play.by_pad { btn.name(play.menu.family) } else { k };
-        sheet.fill(376..453,7..27,AMBER);
         let tab = if self.book.is_some() { "Parts" } else { "Builds" };
-        write(&mut sheet, &format!("{}  {tab}", key(Btn::R3,"F")), 385, 14, DARK);
+        chip(&mut sheet, play, 376..453, Act::Builds, tab);
         if let Some(sel) = self.book { return self.draw_builds(play, sheet, sel); }
         if let Some(pack) = &self.pack { return self.draw_pack(play, sheet, pack); }
         if self.socket.is_none() {
-            sheet.fill(188..255,7..27,AMBER);
             let tab = if self.moves.is_some() { "Parts" } else { "Move" };
-            write(&mut sheet,&format!("{} {tab}",key(Btn::Rt,"M")),194,14,DARK);
+            chip(&mut sheet, play, 188..255, Act::Trade, tab);
         }
         if let Some(m) = &self.moves { return self.draw_moves(play,sheet,m); }
         if self.placing {
@@ -404,11 +404,10 @@ impl Workshop {
                 sheet.write("WORKSHOP", 12, 10, 2, AMBER);
             }
         } else {
-            sheet.fill(9..109,7..27,AMBER);
             let tab = if self.socket.is_some() { "Parts" } else { "Chompy" };
-            write(&mut sheet, &format!("{}  {tab}", key(Btn::Lt,"C")), 18,14,DARK);
+            chip(&mut sheet, play, 9..109, Act::Socket, tab);
+            chip(&mut sheet, play, PACK, Act::Pack, "Pack");
         }
-        if !self.placing { pack_button(&mut sheet, key(Btn::L3,"P"), "Pack"); }
         if let Some(s) = self.socket {
             sheet.write("Chompy",188,34,2,AMBER);
             for (i, socket) in Socket::ALL.into_iter().enumerate() {
@@ -437,24 +436,19 @@ impl Workshop {
             if s != Socket::Centre { write(&mut sheet,"14 cm less on the other side.",188,185,DIM); }
             sheet.fill(12..450,222..223,DIM);
             write(&mut sheet,"Park alongside a load with Chompy on the near side.",12,234,PAPER);
-            let keys = format!("{} choose    {} fit    {} back    {} {} turn",
-                if play.by_pad { "D-pad" } else { "Arrows" }, key(Btn::A,"Enter"),
-                key(Btn::B,"Esc"), key(Btn::Lb,"Q"), key(Btn::Rb,"E"));
-            write(&mut sheet,&keys,12,267,PAPER);
+            foot(&mut sheet, &[(steps(play), "choose"), (keyed(play, &[Act::Fit]), "fit"), (leaving(play), "back"), turning(play)]);
             return sheet;
         }
         if nearby == 0 {
             write(&mut sheet, &format!("{} stored",game.stored_parts().count()), 265, 14, PAPER);
         } else {
-            write(&mut sheet, &format!("{}  Store {nearby} nearby", key(Btn::Y,"Tab")), 258, 14, AMBER);
+            write(&mut sheet, &fitting_key(play, Act::Stow, &format!("Store {nearby} loose"), 374-258), 258, 14, AMBER);
         }
-        let mut keys = format!("{} move    {} {}    {} {}",
-            if play.by_pad { "D-pad" } else { "Arrows" }, key(Btn::A,"Enter"),
-            if !self.placing { "select" } else if self.choices[self.row][0].removing() { "store" } else { "attach" },
-            key(Btn::B,"Esc"), if self.placing { "back" } else { "leave" });
-        if !self.history.is_empty() { keys.push_str(&format!("    {} undo", key(Btn::X,"Backspace"))); }
-        keys.push_str(&format!("    {} {} turn", key(Btn::Lb,"Q"), key(Btn::Rb,"E")));
-        write(&mut sheet, &keys, 12, 267, PAPER);
+        let does = if !self.placing { "select" } else if self.choices[self.row][0].removing() { "store" } else { "attach" };
+        let mut keys = vec![(steps(play), "move"), (keyed(play, &[Act::Fit]), does), (leaving(play), if self.placing { "back" } else { "leave" })];
+        if !self.history.is_empty() { keys.push((keyed(play, &[Act::Undo]), "undo")); }
+        keys.push(turning(play));
+        foot(&mut sheet, &keys);
         let receipt = !self.placing && !self.message.is_empty() && !self.choices.is_empty();
         if !receipt { write(&mut sheet, &self.message, 12, 250, AMBER); }
         let Some(group) = self.choices.get(self.row) else {
@@ -538,15 +532,15 @@ impl Workshop {
         let old: Vec<_> = choice.order.iter().filter_map(|(s,_)| plan.at(*s)).collect();
         let instruction;
         let effect = if preview.can_crab() && !game.rover.spec.can_crab() {
-            let button = play.menu.binds.first(Act::Jets, play.by_pad, play.menu.family);
+            let button = play.key(Act::Jets);
             instruction = format!("Hold {button} and steer to drive diagonally. Release for tight turns.");
             &instruction
         } else if !remove && preview.bolted[..2] == [Some(ItemKind::SpringLeg); 2]
             && preview.bolted[2] != Some(ItemKind::SpringLeg)
             && (choice.kind == ItemKind::SpringLeg || game.rover.spec.legs_on_lever() && !preview.legs_on_lever())
         {
-            let leg = play.menu.binds.first(Act::Legs, play.by_pad, play.menu.family);
-            let lever = play.menu.binds.first(Act::Jets, play.by_pad, play.menu.family);
+            let leg = play.key(Act::Legs);
+            let lever = play.key(Act::Jets);
             instruction = if preview.wings == [true; 2] {
                 format!("Hold {leg}, spread wings with {lever}, release {leg} to launch.")
             } else if preview.bolts().any(|(_, k)| k == ItemKind::PulseJet) {
@@ -606,10 +600,7 @@ fn socket_name(s: Socket) -> &'static str {
     match s { Socket::Left => "Left", Socket::Centre => "Centre", Socket::Right => "Right" }
 }
 
-fn pack_button(sheet: &mut Sheet, key: &str, label: &str) {
-    sheet.fill(114..181,7..27,AMBER);
-    write(sheet, &format!("{key}  {label}"), 122, 14, DARK);
-}
+const PACK: std::ops::Range<usize> = 114..181;
 
 const W: usize = 464;
 const H: usize = 286;

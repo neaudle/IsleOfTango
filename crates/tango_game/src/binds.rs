@@ -8,7 +8,8 @@
 //! `--help` all print from here.
 //!
 //! Fixed on purpose, so nobody can lock themselves out: Escape and Menu, the
-//! menu's own keys, the sticks, and what the mouse, B and Y do on the map.
+//! menu's own keys, the sticks, what the mouse, B and Y do on the map, and the
+//! mouse, B and the D-pad at a workshop.
 
 use crate::pad::{Btn, Family, Pad};
 use bevy::prelude::*;
@@ -18,6 +19,7 @@ pub const WHEEL: u8 = 1;
 pub const FREE: u8 = 2;
 pub const CINEMA: u8 = 4;
 pub const MAP: u8 = 8;
+pub const BENCH: u8 = 16;
 const OUT: u8 = WHEEL | FREE | CINEMA;
 
 macro_rules! acts {
@@ -67,6 +69,15 @@ acts! {
     Nearer "MAP: ZOOM IN",
     Further "MAP: ZOOM OUT",
     North "MAP: NORTH UP",
+    Fit "WORKSHOP: CHOOSE OR FIT",
+    Undo "WORKSHOP: UNDO",
+    TurnLeft "WORKSHOP: TURN LEFT",
+    TurnRight "WORKSHOP: TURN RIGHT",
+    Stow "WORKSHOP: STORE NEARBY",
+    Builds "WORKSHOP: BUILDS",
+    Trade "WORKSHOP: MOVE PARTS",
+    Pack "WORKSHOP: PACK",
+    Socket "WORKSHOP: CHOMPY",
     DebugMenu "DEBUG MENU",
 }
 
@@ -118,6 +129,11 @@ pub fn key(word: &str) -> Option<KeyCode> {
     NAMES.iter().find(|(_, name)| *name == word).map(|(key, _)| *key)
 }
 
+/// The name of a key or button among small letters. `LB` and its like keep their capitals.
+pub fn in_words(name: &str) -> String {
+    if name.len() < 3 && name != "UP" { name.into() } else { name[..1].to_owned() + &name[1..].to_lowercase() }
+}
+
 impl Press {
     fn device(self) -> usize {
         if matches!(self, Press::Pad(_)) { PAD } else { KEYS }
@@ -150,7 +166,9 @@ impl Press {
     /// Spoken for wherever the hands are at `places`, whatever the table says.
     fn fixed(self, places: u8) -> bool {
         use MouseButton::{Left, Middle, Right};
+        let pressed = matches!(self, Press::Mouse(Left | Middle | Right));
         matches!(self, Press::Key(Escape) | Press::Pad(Btn::Menu))
+            || places & BENCH != 0 && (pressed || matches!(self, Press::Pad(Btn::B | Btn::Up | Btn::Down | Btn::Left | Btn::Right)))
             || places & MAP != 0 && matches!(self, Press::Mouse(Left | Middle | Right) | Press::Pad(Btn::B | Btn::Y))
     }
 }
@@ -161,10 +179,11 @@ type Pair = [Option<Press>; 2];
 impl Act {
     /// Where it can be done from this device. On a controller the left stick
     /// moves the free camera and the map, so the pedals are only pedals.
+    /// At a workshop it is the D-pad that moves about.
     fn places(self, device: usize) -> u8 {
         use Act::*;
         match self {
-            Ahead | Back | Left | Right if device == KEYS => WHEEL | FREE | MAP,
+            Ahead | Back | Left | Right if device == KEYS => WHEEL | FREE | MAP | BENCH,
             Ahead | Back | Left | Right | Handbrake | Jets | Legs | Chompy | Lamps | Hitch | Tow => WHEEL,
             Closer => WHEEL | FREE,
             Time | Watch | Seat | Fly | DebugMenu => OUT,
@@ -172,6 +191,7 @@ impl Act {
             Next | Last | Any | Study => CINEMA,
             Rise | Sink | Hurry => FREE,
             Mark | Rub | Nearer | Further | North => MAP,
+            Fit | Undo | TurnLeft | TurnRight | Stow | Builds | Trade | Pack | Socket => BENCH,
         }
     }
 
@@ -213,6 +233,15 @@ impl Act {
             Act::Nearer => [key(KeyE), pad(Btn::Rt)],
             Act::Further => [key(KeyQ), pad(Btn::Lt)],
             Act::North => [key(KeyN), pad(Btn::R3)],
+            Act::Fit => [keys(Enter, Space), pad(Btn::A)],
+            Act::Undo => [key(Backspace), pad(Btn::X)],
+            Act::TurnLeft => [key(KeyQ), pad(Btn::Lb)],
+            Act::TurnRight => [key(KeyE), pad(Btn::Rb)],
+            Act::Stow => [key(Tab), pad(Btn::Y)],
+            Act::Builds => [key(KeyF), pad(Btn::R3)],
+            Act::Trade => [key(KeyM), pad(Btn::Rt)],
+            Act::Pack => [key(KeyP), pad(Btn::L3)],
+            Act::Socket => [key(KeyC), pad(Btn::Lt)],
             Act::DebugMenu => [key(F2), none],
         }
     }
@@ -310,6 +339,16 @@ impl Binds {
         }
     }
 
+    /// The same among words in small letters.
+    pub fn word(&self, act: Act, by_pad: bool, family: Family) -> String {
+        in_words(&self.first(act, by_pad, family))
+    }
+
+    /// Whether anything at all does it.
+    pub fn has(&self, act: Act, by_pad: bool) -> bool {
+        self.0[act as usize][usize::from(by_pad)][0].is_some()
+    }
+
     pub fn both(&self, act: Act, by_pad: bool, family: Family) -> String {
         let first = self.first(act, by_pad, family);
         match self.0[act as usize][usize::from(by_pad)][1] {
@@ -362,7 +401,7 @@ pub struct Held<'a> {
     pub keys: &'a ButtonInput<KeyCode>,
     pub mouse: &'a ButtonInput<MouseButton>,
     pub pad: &'a Pad,
-    /// Where the hands are: `WHEEL`, `FREE`, `CINEMA` or `MAP`.
+    /// Where the hands are: `WHEEL`, `FREE`, `CINEMA`, `MAP` or `BENCH`.
     pub place: u8,
 }
 
