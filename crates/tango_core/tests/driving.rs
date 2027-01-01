@@ -257,6 +257,26 @@ fn the_lever_brings_the_tail_round_and_the_pedal_gathers_it_up() {
 }
 
 #[test]
+fn opposite_lock_catches_a_fast_slide_without_scrubbing_off_the_run() {
+    for surface in [Surface::Gravel, Surface::Dirt] {
+        for side in [-1.0, 1.0] {
+            let mut game = bench(surface, 0.0, 0.0);
+            up_to(&mut game, 10.0);
+            run(&mut game, Controls { steer: side, ..LEVER }, 1.0 / 3.0);
+            assert!(slide(&game) > 18.0);
+            // Catch it under power, then unwind before it swings back.
+            run(&mut game, Controls { steer: -side, ..GO }, 0.4);
+            run(&mut game, GO, 0.2);
+            let out = slide(&game);
+            let pace = game.rover.speed();
+            assert!(out < 15.0 && pace > 8.0, "{surface:?} turn {side}: still {out} degrees out at {pace} m/s");
+            run(&mut game, GO, 0.4);
+            assert!(slide(&game) < 3.0 && !game.rover.tipped());
+        }
+    }
+}
+
+#[test]
 fn soft_ground_is_slower_and_a_steep_bank_of_it_is_too_much() {
     let far = |surface, grade: f32| {
         let mut game = bench(surface, 0.0, -grade);

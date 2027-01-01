@@ -140,13 +140,14 @@ impl Rover {
     /// Where the driver's hands leave the front wheels. At a walk that is an
     /// angle. At speed it is a share of what the tyres will hold.
     fn turn_rack(&mut self, input: &Controls, dt: f32) {
-        let lock = self.full_lock();
+        let lock = self.full_lock(input.steer);
         self.steer = towards(self.steer, input.steer.clamp(-1.0, 1.0) * lock, RACK * dt);
     }
 
     /// The angle that is, just now, with the wheel hard over, radians.
-    pub(crate) fn full_lock(&self) -> f32 {
-        let speed = (self.rot.inverse() * self.vel).xz().length();
+    pub(crate) fn full_lock(&self, direction: f32) -> f32 {
+        let velocity = self.rot.inverse() * self.vel;
+        let speed = velocity.xz().length();
         // At a road edge the more heavily loaded front tyre has more say.
         // With both in the air, split the difference until one touches down.
         let (left, right) = (&self.wheels[0], &self.wheels[1]);
@@ -156,7 +157,16 @@ impl Rover {
         let holds = |i: usize| self.spec.wheels[i].tyre.map_or(0.0, |t| t.holds(self.wheels[i].surface));
         let grip = blend(holds(0), holds(1)).max(0.4) * GRAVITY;
         let round = (grip * self.spec.wheelbase() / (speed * speed).max(0.01)).atan();
-        self.spec.lock.min(round + blend(bites(left.surface), bites(right.surface)))
+        // In a slide, give the driver enough opposite lock to point the
+        // wheels along the path of travel and still ask for a bite beyond
+        // it. Straightening the rack and turning further into the bend
+        // work as before.
+        let slide = if velocity.z < 0.0 && velocity.x * direction > 0.0 {
+            velocity.x.abs().atan2(-velocity.z)
+        } else {
+            0.0
+        };
+        self.spec.lock.min(round.max(slide) + blend(bites(left.surface), bites(right.surface)))
     }
 
     /// What is under a wheel, if its strut reaches that far.

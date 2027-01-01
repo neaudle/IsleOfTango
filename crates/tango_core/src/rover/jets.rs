@@ -121,7 +121,7 @@ impl Rover {
 
     /// How far round the one on the tail is swung, radians, as `Quat::from_rotation_y` has it.
     pub fn swung(&self) -> f32 {
-        (self.steer / self.full_lock()).clamp(-1.0, 1.0) * SWINGS
+        (self.steer / self.full_lock(self.steer)).clamp(-1.0, 1.0) * SWINGS
     }
 
     /// Centre, thrust direction and throttle opening in the rover frame.
