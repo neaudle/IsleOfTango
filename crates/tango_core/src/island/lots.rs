@@ -96,6 +96,7 @@ pub fn lots(world: &World) -> Lots {
         let pick = |salt: u32| world.scatter(lot.along as i32, lot.number as i32, salt);
         // Saltgrass has board houses and the garrison's huts, modelled inside and out.
         let kind = (n < modelled).then(|| match lot.name {
+            saltgrass::STORE => Kind::Store,
             "Tin House" | "Barrel House" | "Limpet House" => Kind::Quonset,
             _ if pick(71) < 0.28 => Kind::Quonset,
             _ => Kind::Gable,

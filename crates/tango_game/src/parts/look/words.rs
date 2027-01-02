@@ -119,6 +119,10 @@ fn home(game: &Game, house: usize) -> Card {
         (1, _) => now.push(format!("{} is round for supper.", round[0])),
         _ => now.push(format!("{} are round for supper.", list(&round))),
     }
+    let store = tango_core::homes::kind(&game.world.obstacles[house]) == Some(tango_core::homes::Kind::Store);
+    if store && family.is_empty() {
+        now.push("Stocked and shut. Nobody keeps shop here yet.".into());
+    }
     match game.siding.state(&game.world, house) {
         (0, 0) => {}
         (0, _) => now.push("Patched with a board off something else.".into()),

@@ -37,9 +37,13 @@ pub enum Kind {
     Gable,
     /// A garrison hut: half a corrugated barrel, made over into a home.
     Quonset,
+    /// The village store: a shop downstairs with a back room, and a flat over it.
+    Store,
 }
 
-pub const KINDS: [Kind; 2] = [Kind::Gable, Kind::Quonset];
+pub const KINDS: [Kind; 3] = [Kind::Gable, Kind::Quonset, Kind::Store];
+/// The kinds that are somebody's home, furnished to live in.
+pub const HOMES: [Kind; 2] = [Kind::Gable, Kind::Quonset];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Pose {
@@ -139,6 +143,7 @@ impl Kind {
         match self {
             Kind::Gable => "house-gable.glb",
             Kind::Quonset => "house-quonset.glb",
+            Kind::Store => "house-store.glb",
         }
     }
 
@@ -146,12 +151,13 @@ impl Kind {
         match self {
             Kind::Gable => include_bytes!("../../../tango_game/assets/models/house-gable.glb"),
             Kind::Quonset => include_bytes!("../../../tango_game/assets/models/house-quonset.glb"),
+            Kind::Store => include_bytes!("../../../tango_game/assets/models/house-store.glb"),
         }
     }
 
     /// The house as built, without its furniture.
     pub fn layout(self) -> &'static Layout {
-        static ALL: [OnceLock<Layout>; 2] = [OnceLock::new(), OnceLock::new()];
+        static ALL: [OnceLock<Layout>; KINDS.len()] = [const { OnceLock::new() }; KINDS.len()];
         ALL[self as usize].get_or_init(|| Layout::read(self.bytes()))
     }
 
@@ -333,7 +339,7 @@ mod tests {
 
     #[test]
     fn both_houses_read_with_a_floor_doors_and_places() {
-        for kind in KINDS {
+        for kind in HOMES {
             let l = kind.layout();
             assert!(l.floors.len() >= 2, "{kind:?} has its room and its entry");
             assert_eq!(l.doors.len(), 2, "{kind:?} has an outer and an inner door");
@@ -351,6 +357,31 @@ mod tests {
     }
 
     #[test]
+    fn the_store_reads_as_a_shop_and_a_back_room() {
+        let l = Kind::Store.layout();
+        assert!(l.floors.len() >= 2, "the shop and the back room");
+        assert_eq!(l.doors.len(), 1, "the shop door, and an open doorway to the back");
+        assert!(l.slots.is_empty(), "its fittings are built in");
+        assert!(l.places.len() == 1 && l.places[0].pose == Pose::Stand, "somewhere behind the counter for whoever keeps shop");
+        assert!(l.pieces.iter().filter(|p| p.look == Look::Wall).count() > 10);
+        assert!(l.panes.len() >= 8 && l.panes.iter().all(|p| p.out.y.abs() < 0.1));
+        assert!((l.hi.y - l.doors[0].z).abs() < 0.2, "the shop door is at its front");
+        // Walls high enough for the upstairs, and the upstairs overhead, out of the way of the shop.
+        assert!(l.pieces.iter().any(|p| p.look == Look::Wall && p.centre.y + p.half.y > 5.0));
+        // A clear way from the shop door through to the back wall, and room to stand behind the counter.
+        let low = || l.pieces.iter().filter(|p| p.look != Look::Vault && p.look != Look::Wall);
+        let door = l.doors[0].z;
+        for z in (0..=((door - l.lo.y) * 10.0) as usize).map(|k| door - k as f32 * 0.1) {
+            for x in [-0.6, 0.0, 0.6] {
+                assert!(low().all(|p| (Vec2::new(x, z) - p.centre.xz()).abs().cmpgt(p.half.xz() + 0.05).any()), "something in the way at {x}, {z}");
+            }
+        }
+        let keeper = l.places[0].at.xz();
+        assert!(l.on_floor(keeper) && low().all(|p| ((keeper - p.centre.xz()).abs() - p.half.xz()).max(Vec2::ZERO).length() > 0.3), "the keeper's spot is clear");
+        assert!(low().filter(|p| p.look == Look::Furniture).count() > 12, "it is fitted out");
+    }
+
+    #[test]
     fn every_prop_is_in_some_house_and_reads() {
         for (i, (name, ..)) in PROPS.iter().enumerate() {
             assert!(KINDS.iter().any(|k| k.layout().slots.iter().any(|s| s.of.contains(&Some(i)))), "nothing has prop-{name}.glb in it");
@@ -362,7 +393,7 @@ mod tests {
 
     #[test]
     fn houses_differ_in_their_furniture() {
-        for kind in KINDS {
+        for kind in HOMES {
             let ways: std::collections::HashSet<Vec<usize>> = (0..40).map(|pick| kind.furniture(pick).iter().map(|f| f.prop).collect()).collect();
             assert!(ways.len() > 8, "{kind:?} is furnished only {} ways", ways.len());
         }
@@ -376,7 +407,7 @@ mod tests {
     #[test]
     fn furniture_stands_indoors_clear_of_the_walls_and_of_itself() {
         let mut bad = Vec::new();
-        for kind in KINDS {
+        for kind in HOMES {
             let walls = kind.layout().pieces.len();
             for (what, l) in every_way(kind) {
                 let (built, added) = l.pieces.split_at(walls);
@@ -403,7 +434,7 @@ mod tests {
     #[test]
     fn whoever_is_at_home_stands_clear_of_the_furniture() {
         let mut bad = Vec::new();
-        for kind in KINDS {
+        for kind in HOMES {
             for (what, l) in every_way(kind) {
                 for place in l.places.iter().filter(|p| p.pose == Pose::Stand) {
                     let at = place.at.xz();
@@ -423,7 +454,7 @@ mod tests {
     #[test]
     fn there_is_room_for_knees_in_front_of_every_seat() {
         let mut bad = Vec::new();
-        for kind in KINDS {
+        for kind in HOMES {
             for (what, l) in every_way(kind) {
                 for place in l.places.iter().filter(|p| p.pose == Pose::Sit) {
                     let (seat, knees) = (place.at.xz(), place.at.xz() + place.face * 0.45);

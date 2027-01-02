@@ -27,6 +27,8 @@ const DRIVEN: f32 = 0.4;
 pub const LANDING: f32 = 1.5;
 /// Half the width of a flight of steps, m.
 pub const STEPS: f32 = 0.75;
+/// Half the width of the boardwalk along the front of the store, m.
+pub const STOOP: f32 = 3.3;
 /// How far a flight goes out for each metre it comes down: gently enough for
 /// a rover to get up a low one, or as steeply as a stair is made at all.
 const GOING: f32 = 1.9;
@@ -93,6 +95,10 @@ impl Plot {
         }
         if plot.railed() {
             plot.wide = 1.3;
+        }
+        // The store has a boardwalk across its whole front, for what is set out under the awning.
+        if kind == Some(Kind::Store) {
+            plot.wide = STOOP;
         }
         plot
     }

@@ -21,7 +21,14 @@ PALETTE = {
     "Sofa": 0x5d7a6a, "Cushion": 0xc98f5a, "Coat": 0xd26a2c, "CoatB": 0x3e5d4c,
     "Rubber": 0x2a2624, "Mat": 0x6e5a3e, "Lamp": 0xffd9a0, "Paper": 0xe6dcc4,
     "Pot": 0x7b2d35, "Plant": 0x4c7a3a, "Canvas": 0xb8a98a, "Radio": 0x556b5a,
-    "Stencil": 0xd8cfb6, "Galv": 0x8f989b,
+    "Stencil": 0xd8cfb6, "Galv": 0x8f989b, "Awning": 0x2c6a52,
+    # The store's goods.
+    "Can": 0xb9bfc2, "LabelR": 0xb8412f, "LabelY": 0xe0b339, "LabelB": 0x2f5f8a, "LabelG": 0x3f7a4a,
+    "LabelW": 0xece4d0, "Carton": 0xb08a5a, "Bread": 0xc98a45, "Crust": 0x9a5a2a, "Apple": 0xb5332a,
+    "Potato": 0x9a7a52, "Cabbage": 0x7fa35a, "Rope": 0xc9b07a, "Float": 0xd8562c, "FloatGlass": 0x5f9a8a,
+    "Jar": 0xa9c4c0, "Jam": 0x8a2a3a, "Honey": 0xd09a30, "Bottle": 0x4f6e3a, "BottleB": 0x6a4a2a,
+    "Oil": 0xc8a040, "Milk": 0xf2efe6, "Butter": 0xe8d27a, "Sweets": 0xd86a8a, "SweetsB": 0x7ab0d0,
+    "Oats": 0xd9c9a0, "Sack": 0xc2b08a,
 }
 
 def mat(name):

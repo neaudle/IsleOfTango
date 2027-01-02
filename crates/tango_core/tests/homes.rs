@@ -54,7 +54,7 @@ fn the_rover_drives_in_at_the_door_and_stops_at_the_back_wall() {
         let inward = ob.dir_to_world(Vec3::NEG_Z).xz();
         game.place_rover(at(l.hi.y + 1.5 + plot.run + 1.2), people::heading_to(inward));
         run(&mut game, IDLE, 0.5);
-        let mut driver = Driver::along(vec![at(l.hi.y + 0.5), at(l.doors[1].z - 1.5), at(l.lo.y - 2.0)], 1.0);
+        let mut driver = Driver::along(vec![at(l.hi.y + 0.5), at(l.doors.last().unwrap().z - 1.5), at(l.lo.y - 2.0)], 1.0);
         for _ in 0..12 * 60 {
             let input = driver.controls(&game.rover);
             game.tick(&input, 1.0 / 60.0);
@@ -64,8 +64,12 @@ fn the_rover_drives_in_at_the_door_and_stops_at_the_back_wall() {
         assert!(game.world.home_at(p.xz()).is_some(), "{kind:?}: the rover got in, to {q}");
         assert!(!game.rover.tipped());
         assert!((p.y - plot.floor).abs() < 0.5, "{kind:?}: on the floor");
-        // Through both doors and well in, and not out through the back.
-        assert!(q.z < l.doors[1].z - l.middle().y - 1.0 && q.z > -ob.half.z, "{kind:?}: it stopped at {q}");
+        // Through every door and well in, and not out through the back.
+        assert!(q.z < l.doors.last().unwrap().z - l.middle().y - 1.0 && q.z > -ob.half.z, "{kind:?}: it stopped at {q}");
+        // The store's back room is through an open doorway, past the shop.
+        if kind == Kind::Store {
+            assert!(q.z < -1.6, "{kind:?}: it stopped in the shop, at {q}");
+        }
     }
 }
 

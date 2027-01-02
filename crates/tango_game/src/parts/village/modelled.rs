@@ -34,6 +34,7 @@ fn file(kind: Kind) -> Model {
     match kind {
         Kind::Gable => model!("house-gable.glb"),
         Kind::Quonset => model!("house-quonset.glb"),
+        Kind::Store => model!("house-store.glb"),
     }
 }
 
@@ -119,8 +120,10 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle,
     let trim: Paint = shop.flat(home.trim);
     skirt(shop, &mut bag, world, ob, kind, floor);
     if let Some(plot) = world.plot_of(ob) {
+        // The store's board is up over its awning, where the upstairs begins.
+        let board = if kind == Kind::Store { 2.81 } else { 2.62 };
         if !plot.name.is_empty() {
-            name_board(shop, root, plot.name, v(0.0, floor + 2.62, h.z + 0.08));
+            name_board(shop, root, plot.name, v(0.0, floor + board, h.z + 0.08));
         }
         porch(shop, &mut bag, plot, &home, h.z, floor);
     }

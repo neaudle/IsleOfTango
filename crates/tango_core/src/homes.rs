@@ -68,6 +68,8 @@ pub struct Home {
 const HARBOUR: [u32; 9] = [0xa63b30, 0x2f6fa8, 0x3b8a5a, 0xdba628, 0x1f807c, 0xd26a2c, 0x7b2d35, 0x6c8799, 0xd8cfb6];
 const HARBOUR_TIN: [u32; 5] = [0x2c2e31, 0x8c3a2d, 0x3e5d4c, 0x8f989b, 0x33414f];
 const PALE: u32 = 0xe9e4d6;
+/// The store is the red everybody knows it by.
+const STORE: u32 = 0xa63b30;
 const STONE: u32 = 0x8d8a80;
 
 fn pick_tin(r: f32) -> u32 {
@@ -115,6 +117,10 @@ impl Home {
             }
             Some(Kind::Quonset) => {
                 return Home { roof: Roof::Round, rise: 3.0, walls: Walls::Boards, paint, skirt: Skirt::Boarded, skirting: 0x4a4f50, tin: [0x8f989b, 0x7f8a80, 0x6f7f86][(r(3) * 3.0) as usize % 3], trim: PALE };
+            }
+            // Two storeys under the one gable: the roof is over the upstairs, a storey above `TALL`.
+            Some(Kind::Store) => {
+                return Home { roof: Roof::Gable, rise: 5.1, walls: Walls::Boards, paint: STORE, skirt: Skirt::Boarded, skirting: 0x4a4f50, tin: 0x2c2e31, trim: PALE };
             }
             None => {}
         }
