@@ -3,7 +3,7 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 # Build Saltgrass's modelled houses and everything they are furnished with, and export
-# them to the game's models: house-gable.glb, house-door.glb, house-quonset.glb and a
+# them to the game's models: house-gable.glb, house-door.glb, house-quonset.glb, house-store.glb and a
 # prop-*.glb for each piece of furniture. See docs/MODELS.md, "Edit a house".
 #
 #   blender --background --python tools/blender/houses/build.py
@@ -28,13 +28,14 @@ exec(open(DIR + "props.py").read(), ns)
 # then the houses again to show the props in them.
 run("gable.py"); run("quonset.py")
 props = ns["build_all"]()
-run("gable.py"); run("quonset.py")
+run("gable.py"); run("quonset.py"); run("store.py")
 
 exec(open(DIR + "export.py").read(), ns)
 export = ns["export"]
 export("house-gable", OUT + "house-gable.glb", keep=lambda o: o.name != "DoorLeaf")
 export("house-gable", OUT + "house-door.glb", keep=lambda o: o.name == "DoorLeaf")
 export("house-quonset", OUT + "house-quonset.glb")
+export("house-store", OUT + "house-store.glb")
 for name in props:
     export(name, OUT + name + ".glb")
-print("built", 3 + len(props), "models in", OUT)
+print("built", 4 + len(props), "models in", OUT)

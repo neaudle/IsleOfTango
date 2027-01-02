@@ -28,6 +28,9 @@ const QUAY_STEPS: &str = "Quay Steps";
 pub(super) const STREETS: [&str; 3] = [MAIN, QUAY, LOFT];
 
 pub(super) const FAR_HOUSE: &str = "Far House";
+/// The general store, at the foot of the Quay Steps where the village comes down to the water.
+/// Nobody keeps it yet.
+pub const STORE: &str = "Saltgrass Stores";
 
 /// The level grass between the Quay and the beach.
 pub(super) const GREEN: Vec2 = Vec2::new(2600.0, 2503.0);
@@ -190,7 +193,7 @@ pub(super) fn lots() -> Vec<Lot> {
     let row = |street, side, houses: &[(u8, f32, &'static str)]| houses.iter().map(|&(number, along, name)| Lot { number, name, street, side, along }).collect::<Vec<_>>();
     [
         // Whoever has to do with boats, and the children, who have to do with the green.
-        row(QUAY, Above, &[(4, 2585.0, "Line House"), (5, 2600.0, "Washing House"), (6, 2615.0, "Skiff House"), (7, 2669.0, "Green Boat"), (8, 2684.0, "Jetty Road")]),
+        row(QUAY, Above, &[(3, 2547.0, STORE), (4, 2585.0, "Line House"), (5, 2600.0, "Washing House"), (6, 2615.0, "Skiff House"), (7, 2669.0, "Green Boat"), (8, 2684.0, "Jetty Road")]),
         // Up the slope between, their doors on the steps and the brae.
         row(QUAY_STEPS, West, &[(12, 2462.0, "Limpet House")]),
         row(BRAE, West, &[(17, 2445.0, "Cart House")]),
