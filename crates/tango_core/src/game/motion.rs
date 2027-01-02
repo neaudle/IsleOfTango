@@ -77,8 +77,14 @@ impl Game {
 
     pub(super) fn drive_arm(&mut self) {
         self.pickup_seconds = (self.pickup_seconds - STEP).max(0.0);
-        let digs = self.bogged > ITCHES && self.rover.throttle.abs() > 0.4;
+        let bracing_rider = self.arm.chompy.task == Task::Rest && self.bed_passenger();
+        let digs = !bracing_rider && self.bogged > ITCHES && self.rover.throttle.abs() > 0.4;
         self.arm.chompy.itches = digs.then(|| self.rover.forward() * self.rover.throttle.signum());
+        if bracing_rider {
+            // Looking back up at the passenger folds the head into their hands.
+            self.arm.chompy.notice = None;
+            self.arm.chompy.spotted_coin = false;
+        }
         self.arm.chompy.eager = self.arm.held.is_some_and(|h| (!self.arm.chompy.took_off || self.room_for(h.item)) && self.could_fit(h.item));
         self.arm.chompy.bed = match (self.arm.chompy.task, &self.trailer) {
             (Task::Lay(at), Some(t)) if t.holds(at) => -t.folded(&self.rover).0,
@@ -121,13 +127,20 @@ impl Game {
             chompy::Does::Poured => self.pour(),
             chompy::Does::Nothing => {}
         }
+        if bracing_rider {
+            // Offer the upper link as a steady brace, with room for the wrist
+            // and jaws ahead of the passenger's hands.
+            self.arm.aim(0.0, 0.73);
+            self.arm.want_len = (self.arm.spec.min_len + 0.18).min(self.arm.spec.max_len);
+            self.arm.want_bow = [0.0; 2];
+        }
         let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, Item::unwieldy);
         self.arm.drive(&self.world, &self.rover, load, STEP);
     }
 
     pub(super) fn move_rover_and_cargo(&mut self, input: &Controls) {
         let bare = (self.rover.spec.mass, self.rover.spec.balance);
-        crate::people::lift::load_rack(&self.people, &mut self.rover);
+        crate::people::lift::load_rack(&self.people, &self.items, &mut self.rover);
         let mut all = vec![&mut self.rover];
         all.extend(self.trailer.as_mut().map(|t| &mut t.body));
         cargo::forces(&mut self.items, &self.world, &mut all, STEP);

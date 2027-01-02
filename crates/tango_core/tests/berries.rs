@@ -247,6 +247,19 @@ fn a_lift_to_the_patch() {
     until(&mut game, 15.0, "seated", |g| g.people[who].doing == Doing::Riding);
     wait(&mut game, 1.0);
     let (_, to) = game.berry_ride().unwrap();
+    let pose = game.people[who].body.as_ref().unwrap();
+    assert!(pose.front.dot(game.rover.forward()) > 0.99);
+    let basket = &game.items[trip.basket];
+    let to_local = |point| game.rover.rot.inverse() * (point - game.rover.pos);
+    let on_deck = to_local(basket.pos);
+    let [left, right] = pose.feet().map(to_local);
+    let (middle, half) = game.rover.spec.hull();
+    // Sat on the deck with the basket between the feet.
+    assert!(basket.carried && left.x < on_deck.x - basket.half.x && right.x > on_deck.x + basket.half.x);
+    for foot in [left, right] {
+        assert!((foot.x - middle.x).abs() < half.x && (foot.y - (middle.y + half.y)).abs() < 0.02);
+    }
+    assert!(game.arm.swing.abs() < 0.05 && game.arm.len > game.arm.spec.min_len + 0.1);
     game = resume(&snapshot(&game).unwrap()).unwrap();
     assert_eq!(game.berry_ride(), Some((who, to)));
     // Cut across the grass and join the uphill road at its first bend.
@@ -273,5 +286,7 @@ fn a_lift_to_the_patch() {
     }
     until(&mut game, 30.0, "picking", |g| on_leg(g, Leg::Picking));
     assert!(game.berry_ride().is_none());
+    assert!(game.items[trip.basket].pos.xz().distance(patch) < 15.0);
+    assert!(!game.on_rover(trip.basket));
     until(&mut game, 95.0, "loaded up", |g| g.on_rover(trip.basket));
 }
