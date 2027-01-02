@@ -387,6 +387,7 @@ mod tests {
         let mut w = World::bench(Surface::Grass, 0.0, 0.0);
         let p = Vec3::new(1000.0, 50.6, 1000.0);
         w.add_obstacle(Obstacle {
+            building: None,
             look: Look::House, centre: p + Vec3::Z * 2.0,
             half: Vec3::new(3.0, 2.0, 1.0), yaw: 0.3, tint: 0,
         });

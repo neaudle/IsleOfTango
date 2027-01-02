@@ -130,10 +130,10 @@ pub(super) fn built(world: &World) -> Vec<Obstacle> {
         // As wide as leaves no gap on the outside.
         let wide = OUTSIDE * (TAU / STONES as f32 * 0.5).tan();
         let half = Vec3::new(wide, (RIM + 0.5) * 0.5, (OUTSIDE - INSIDE) * 0.5);
-        all.push(Obstacle { look: Look::Kerb, centre: at.extend(floor + RIM - half.y).xzy(), half, yaw: out.x.atan2(out.y), tint: k as u8 });
+        all.push(Obstacle { building: None, look: Look::Kerb, centre: at.extend(floor + RIM - half.y).xzy(), half, yaw: out.x.atan2(out.y), tint: k as u8 });
     }
     let yaw = flume.way().x.atan2(flume.way().z);
-    let mut put = |centre: Vec3, half: Vec3, tint| all.push(Obstacle { look: Look::Flume, centre, half, yaw, tint });
+    let mut put = |centre: Vec3, half: Vec3, tint| all.push(Obstacle { building: None, look: Look::Flume, centre, half, yaw, tint });
     for k in 0..flume.boards() {
         let along = flume.board(k);
         put(flume.at(along, 0.0, -0.02), Vec3::new(SIDE + 0.02, 0.1, PITCH * 0.5), 0);

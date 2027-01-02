@@ -20,7 +20,7 @@ fn yard(posts: &[Vec2]) -> Game {
     let floor = world.height(HERE.x, HERE.y);
     for p in posts {
         let at = HERE + *p;
-        world.add_obstacle(Obstacle { look: Look::Post, centre: Vec3::new(at.x, floor + 0.5, at.y), half: Vec3::new(0.04, 0.5, 0.04), yaw: 0.0, tint: 0 });
+        world.add_obstacle(Obstacle { building: None, look: Look::Post, centre: Vec3::new(at.x, floor + 0.5, at.y), half: Vec3::new(0.04, 0.5, 0.04), yaw: 0.0, tint: 0 });
     }
     let mut game = Game::in_world(Arc::new(world), HERE, 0.0);
     run(&mut game, 0.0, 1.0);

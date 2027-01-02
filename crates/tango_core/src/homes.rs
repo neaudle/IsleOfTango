@@ -68,26 +68,15 @@ pub struct Home {
 const HARBOUR: [u32; 9] = [0xa63b30, 0x2f6fa8, 0x3b8a5a, 0xdba628, 0x1f807c, 0xd26a2c, 0x7b2d35, 0x6c8799, 0xd8cfb6];
 const HARBOUR_TIN: [u32; 5] = [0x2c2e31, 0x8c3a2d, 0x3e5d4c, 0x8f989b, 0x33414f];
 const PALE: u32 = 0xe9e4d6;
-/// The store is the red everybody knows it by.
-const STORE: u32 = 0xa63b30;
+const ROUND_TIN: [u32; 3] = [0x8f989b, 0x7f8a80, 0x6f7f86];
 const STONE: u32 = 0x8d8a80;
-
-fn pick_tin(r: f32) -> u32 {
-    HARBOUR_TIN[(r * HARBOUR_TIN.len() as f32) as usize % HARBOUR_TIN.len()]
-}
 
 /// How far the eaves come out past the walls, across the front and front to back.
 pub const EAVES: Vec2 = Vec2::new(0.38, 0.42);
 
-/// Which of the modelled houses it is, if it is one. The kind is kept in the
-/// upper half of the house's tint; its paint is in the lower.
+/// Which modelled building stands here, if any.
 pub fn kind(ob: &Obstacle) -> Option<Kind> {
-    (ob.look == Look::House).then(|| Kind::from_code(ob.tint >> 4)).flatten()
-}
-
-/// The tint of a house of this kind in this paint.
-pub(crate) fn tint(kind: Option<Kind>, paint: u8) -> u8 {
-    paint & 15 | kind.map_or(0, |k| k.code() << 4)
+    ob.building
 }
 
 /// A spot in a modelled house's own model, out in the world.
@@ -110,21 +99,15 @@ pub fn furnished(ob: &Obstacle) -> Option<(Kind, layout::Layout)> {
 impl Home {
     pub fn of(world: &World, ob: &Obstacle) -> Home {
         let r = |salt: u32| world.scatter(ob.centre.x as i32, ob.centre.z as i32, 500 + salt);
-        let paint = HARBOUR[((ob.tint & 15) as usize * 4 + (r(1) * 2.0) as usize) % HARBOUR.len()];
-        match kind(ob) {
-            Some(Kind::Gable) => {
-                return Home { roof: Roof::Gable, rise: 3.3, walls: Walls::Boards, paint, skirt: Skirt::Boarded, skirting: 0x4a4f50, tin: pick_tin(r(3)), trim: PALE };
-            }
-            Some(Kind::Quonset) => {
-                return Home { roof: Roof::Round, rise: 3.0, walls: Walls::Boards, paint, skirt: Skirt::Boarded, skirting: 0x4a4f50, tin: [0x8f989b, 0x7f8a80, 0x6f7f86][(r(3) * 3.0) as usize % 3], trim: PALE };
-            }
-            // Two storeys under the one gable: the roof is over the upstairs, a storey above `TALL`.
-            Some(Kind::Store) => {
-                return Home { roof: Roof::Gable, rise: 5.1, walls: Walls::Boards, paint: STORE, skirt: Skirt::Boarded, skirting: 0x4a4f50, tin: 0x2c2e31, trim: PALE };
-            }
-            None => {}
-        }
+        let paint = HARBOUR[(ob.tint as usize * 4 + (r(1) * 2.0) as usize) % HARBOUR.len()];
         let pick = |salt: u32, from: &[u32]| from[(r(salt) * from.len() as f32) as usize % from.len()];
+        if let Some(kind) = kind(ob) {
+            let style = kind.architecture();
+            return Home {
+                roof: style.roof, rise: style.rise, walls: Walls::Boards, paint: style.paint.unwrap_or(paint),
+                skirt: Skirt::Boarded, skirting: 0x4a4f50, tin: pick(3, style.tin), trim: PALE,
+            };
+        }
         let roof = match r(110) {
             n if n < 0.5 => Roof::Gable,
             n if n < 0.68 => Roof::Long,
@@ -146,7 +129,7 @@ impl Home {
         let skirting = [PALE, 0x4a4f50, 0x8f897c, 0x4d7f94][(r(114) * 4.0) as usize % 4];
         let tin = match roof {
             Roof::Turf => 0x7d9150,
-            Roof::Round => [0x8f989b, 0x7f8a80, 0x6f7f86][(r(3) * 3.0) as usize % 3],
+            Roof::Round => pick(3, &ROUND_TIN),
             _ => pick(3, &HARBOUR_TIN),
         };
         // Next to no paint gets over the sound. What does goes round the windows.

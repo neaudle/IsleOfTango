@@ -418,7 +418,8 @@ With it on, there are people on two islands who might like to meet.
 cargo test -p tango_core              # simulation and physics, no GPU
 cargo test -p tango_core tides::      # only tests/tides.rs
 cargo test -p tango_game              # game session, controls and harness
-cargo test --workspace                # both crates
+cargo test -p house_import            # marker validation and exported layout freshness
+cargo test --workspace                # all workspace tests
 ```
 
 Plain `cargo test` runs only `tango_core`. Use the relevant package or test

@@ -159,7 +159,7 @@ pub(crate) fn boulders(world: &World) -> Vec<Obstacle> {
             let s = 0.22 + (0.5 + 0.5 * heap as u8 as f32) * pick(k, 3).powi(2);
             let half = Vec3::new(s * (0.8 + 0.5 * pick(k, 4)), s * (0.6 + 0.4 * pick(k, 5)), s * (0.8 + 0.5 * pick(k, 6)));
             let centre = Vec3::new(at.x, world.height(at.x, at.y) + half.y * 0.45, at.y);
-            out.push(Obstacle { look: Look::Rock, centre, half, yaw: pick(k, 7) * TAU, tint: (pick(k, 8) * 255.0) as u8 });
+            out.push(Obstacle { building: None, look: Look::Rock, centre, half, yaw: pick(k, 7) * TAU, tint: (pick(k, 8) * 255.0) as u8 });
         }
     }
     out

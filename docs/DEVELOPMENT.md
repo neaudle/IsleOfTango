@@ -214,7 +214,7 @@ before editing generated registrations.
   house by name, street, side and distance along. `Home::named(world, "Line House")` looks a house up by name.
   Somebody lives in every house. 34 that nobody did were taken down, so every door has somebody
   behind it. The exception is the store (`saltgrass::STORE`, `homes::Kind::Store`) at the foot of the Quay Steps,
-  which nobody keeps yet: it is fitted out and stocked for show, nothing can be bought, and its windows stay dark. `layout::HOMES` are the kinds people live in. The west end of the Quay and both sides of
+  which nobody keeps yet: it is fitted out and stocked for show, nothing can be bought, and its windows stay dark. The [building catalog](../crates/houses.rs) identifies the houses furnished for residents. The west end of the Quay and both sides of
   Loft Steps are open grass now, with nothing there yet to go for. Walking 100 m takes half an
   island hour. After moving a street run
   `cargo test -p tango_core --test all -- island:: land:: plots::`.

@@ -114,7 +114,7 @@ mod tests {
     use super::*;
 
     fn thing(look: Look) -> Obstacle {
-        Obstacle { look, centre: Vec3::new(10.0, 2.0, 20.0), half: Vec3::new(0.4, 0.2, 0.3), yaw: 0.7, tint: 0 }
+        Obstacle { building: None, look, centre: Vec3::new(10.0, 2.0, 20.0), half: Vec3::new(0.4, 0.2, 0.3), yaw: 0.7, tint: 0 }
     }
 
     #[test]

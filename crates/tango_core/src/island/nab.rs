@@ -192,10 +192,10 @@ fn trestle(world: &World) -> Vec<Obstacle> {
             let (wide, long) = (0.55, 2.6f32);
             let centre = bridge.at(end + out * long * 0.5, side * (0.75 + wide * 0.5), -0.1);
             let half = Vec3::new(0.04, 0.5, wide.hypot(long) * 0.5);
-            all.push(Obstacle { look: Look::Trestle, centre, half, yaw: bridge.yaw + (out * side * wide).atan2(long), tint: 3 });
+            all.push(Obstacle { building: None, look: Look::Trestle, centre, half, yaw: bridge.yaw + (out * side * wide).atan2(long), tint: 3 });
         }
     }
-    let mut put = |look, centre: Vec3, half: Vec3, tint| all.push(Obstacle { look, centre, half, yaw: bridge.yaw, tint });
+    let mut put = |look, centre: Vec3, half: Vec3, tint| all.push(Obstacle { building: None, look, centre, half, yaw: bridge.yaw, tint });
     let first = bridge.first();
     for k in 0..bridge.planks() {
         let missing = (first..first + MISSING).contains(&k).then(|| (k - first + 1) as u8);
@@ -253,7 +253,7 @@ fn hut(world: &World) -> Vec<Obstacle> {
     let floor = Vec3::new(LOOKOUT.x, world.height(LOOKOUT.x, LOOKOUT.y), LOOKOUT.y);
     let yaw = (-view().x).atan2(-view().y);
     let t = CONCRETE;
-    let put = |look, at: Vec3, half: Vec3| Obstacle { look, centre: floor + Quat::from_rotation_y(yaw) * at, half, yaw, tint: 1 };
+    let put = |look, at: Vec3, half: Vec3| Obstacle { building: None, look, centre: floor + Quat::from_rotation_y(yaw) * at, half, yaw, tint: 1 };
     let (w, h, l) = (HUT.x, HUT.y, HUT.z);
     vec![
         put(Look::Wall, Vec3::new(-(w - t), h - 0.4, 0.0), Vec3::new(t, h + 0.4, l)),

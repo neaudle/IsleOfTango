@@ -97,7 +97,7 @@ impl Plot {
             plot.wide = 1.3;
         }
         // The store has a boardwalk across its whole front, for what is set out under the awning.
-        if kind == Some(Kind::Store) {
+        if kind.is_some_and(|k| k.architecture().boardwalk) {
             plot.wide = STOOP;
         }
         plot
@@ -222,7 +222,7 @@ impl Plot {
         let solid = |top: f32, half: Vec2, z: f32, tint: u8| {
             let (at, bottom) = (self.out(Vec2::new(0.0, self.half.y + z)), self.foot.min(self.floor - self.rise()) - 0.5);
             let tall = (top - bottom) * 0.5;
-            Obstacle { look: Look::Porch, centre: Vec3::new(at.x, bottom + tall, at.y), half: Vec3::new(half.x, tall, half.y), yaw: self.yaw, tint }
+            Obstacle { building: None, look: Look::Porch, centre: Vec3::new(at.x, bottom + tall, at.y), half: Vec3::new(half.x, tall, half.y), yaw: self.yaw, tint }
         };
         vec![
             solid(self.floor - 0.08, Vec2::new(self.wide, LANDING * 0.5), LANDING * 0.5, 0),
