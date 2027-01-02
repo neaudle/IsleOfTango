@@ -47,7 +47,7 @@ struct Drive {
 }
 
 const MILD: Drive = Drive {
-    pull: 112.0, power: 155.0, top: 5.9, reverse: 2.3, front: 0.45,
+    pull: 168.0, power: 155.0, top: 5.9, reverse: 2.3, front: 0.45,
     brakes: 260.0, winds: 0.0,
 };
 
