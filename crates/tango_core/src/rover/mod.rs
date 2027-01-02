@@ -12,6 +12,8 @@
 //! box between them meeting the ground, the water and whatever stands about.
 
 mod assembly;
+mod layout;
+pub use layout::MountLayout;
 pub mod build;
 pub use assembly::STOCK;
 mod body;

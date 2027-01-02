@@ -5,7 +5,7 @@
 //! The same place the claw is aimed at, seen from above with the nose up.
 use super::*;
 use crate::overlay::DIM;
-use tango_core::rover::parts::Slot;
+use tango_core::rover::{MountLayout, parts::Slot};
 
 #[derive(PartialEq)]
 pub(super) struct Plan {
@@ -49,14 +49,7 @@ impl Plan {
     pub(super) fn effect(&self) -> &'static str {
         use ItemKind::*;
         use Slot::*;
-        let opposite = match self.mount {
-            HighLeft => self.at(HighRight),
-            HighRight => self.at(HighLeft),
-            Wheel(i) => self.at(Wheel(i ^ 1)),
-            Left => self.at(Right),
-            Right => self.at(Left),
-            _ => None,
-        };
+        let opposite = self.mount.across().and_then(|slot| self.at(slot));
         let both = |k| self.after(Left) == Some(k) && self.after(Right) == Some(k);
         let raised = [HighLeft, HighRight].iter().all(|&s| self.after(s) == Some(PulseJet));
         match self.part {
@@ -71,9 +64,10 @@ impl Plan {
             RoadWheel => "Good grip on hard roads. Sinks deeper in soft ground.",
             SwivelWheel => {
                 // A fixed wheel behind the last swivel moves the pivot aft.
-                let back = [self.at(Wheel(4)), self.at(Wheel(5))];
-                if matches!(self.mount, Wheel(2 | 3)) && back.iter().any(Option::is_some) {
-                    if back.contains(&Some(SwivelWheel)) {
+                let layout = MountLayout::from_parts(|slot| self.at(slot));
+                let mut back = layout.behind(self.mount).filter_map(|slot| self.at(slot));
+                if let Some(first) = back.next() {
+                    if first == SwivelWheel || back.any(|kind| kind == SwivelWheel) {
                         "Near the turning centre. Little steering here."
                     } else {
                         "Turns with the nose at low speed. Try the last axle too."
@@ -111,7 +105,8 @@ impl Plan {
 
     pub(super) fn picture(sheet: &mut Sheet, at: impl Fn(Slot) -> Option<ItemKind>, marked: impl Fn(Slot) -> bool) {
         use Slot::*;
-        let long = at(Frame).is_some();
+        let layout = MountLayout::from_parts(&at);
+        let long = layout.axles().len() > 2;
         let y = if long { 6 } else { 12 };
         let bottom = y + if long { 30 } else { 18 };
         let ink = |s| if marked(s) { AMBER } else if at(s).is_some() { PAPER } else { DIM };
@@ -132,7 +127,7 @@ impl Plan {
                 }
             }
         }
-        for i in 0..if long { 6 } else { 4 } {
+        for i in layout.hubs() {
             let s = Wheel(i);
             let x = if i % 2 == 0 { 15 } else { 37 };
             let top = y + i as usize / 2 * 11;

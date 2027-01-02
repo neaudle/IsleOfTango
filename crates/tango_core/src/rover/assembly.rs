@@ -28,13 +28,8 @@ const FRAME_KG: f32 = 17.0;
 // their longitudinal moment separately as they move with the last section.
 const TAIL_KG: f32 = 3.0;
 const FRAME_MOMENT: Vec3 = Vec3::new(0.0, -1.546, -0.598);
-/// Half the length of the first frame, how far from its middle either pair of its hubs is, and
-/// how far out a tyre of no width would be, m.
+/// Half the length of the first frame, m.
 const FRAME: f32 = 0.36;
-const HUBS: f32 = 0.24;
-const TRACK: f32 = 0.215;
-// The shallow road rims tuck 20 mm inside the bed edge.
-const INSET: f32 = 0.18;
 
 struct Drive {
     pull: f32,
@@ -100,11 +95,10 @@ impl RoverSpec {
         // With no motor there are still the brakes.
         let drive = at(Slot::Motor).map_or(Drive { pull: 0.0, power: 0.0, ..MILD }, Drive::motor);
         let bed = at(Slot::Bed).is_some();
-        let links = u8::from(at(Slot::Frame).is_some());
+        let layout = build.layout();
+        let links = layout.links;
         let offset = LINK * links as f32 * 0.5;
         let hub = |i: u8| {
-            let axle = i / 2;
-            let z = if axle == 0 { -HUBS } else { HUBS + LINK * (axle - 1) as f32 };
             let wheel = at(Slot::Wheel(i));
             let swivel = wheel == Some(ItemKind::SwivelWheel);
             // Two tyres share one spring and drive. Use their combined
@@ -117,9 +111,8 @@ impl RoverSpec {
                 }
                 tyre
             });
-            let inner = if wheel == Some(ItemKind::RoadWheel) { INSET } else { TRACK };
-            let out = inner + tyre.map_or(HUB, |t| t.half);
-            WheelSpec { attach: Vec3::new(if i % 2 == 0 { -out } else { out }, 0.0, z), steers: axle == 0, swivel, paddle: wheel == Some(ItemKind::PaddleWheel), twin, tyre }
+            let (attach, steers) = layout.hub(i, wheel, tyre.map_or(HUB, |t| t.half));
+            WheelSpec { attach, steers, swivel, paddle: wheel == Some(ItemKind::PaddleWheel), twin, tyre }
         };
 
         let mut spec = Self {
@@ -127,7 +120,7 @@ impl RoverSpec {
             balance: Vec3::ZERO,
             body_half: Vec3::new(0.20, 0.11, FRAME + offset),
             body_offset: Vec3::Z * offset,
-            wheels: (0..4 + 2 * links).map(hub).collect(),
+            wheels: layout.hubs().map(hub).collect(),
             links,
             ride,
             spring: 1750.0,

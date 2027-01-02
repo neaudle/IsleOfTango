@@ -90,3 +90,65 @@ fn builds_from_when_there_was_room_for_four_all_come_along() {
     assert!(odd.find("SteamMotor") > odd.find("builds:["));
     assert_eq!(reopen(&sealed(&odd)).unwrap().0.builds, [sporty]);
 }
+
+#[test]
+fn saved_mounts_rebuild_the_same_chassis_and_poses() {
+    use Slot::*;
+    let mut build = Build { parts: tango_core::rover::STOCK.to_vec(), ride: Ride::High, ..Build::default() };
+    assert!(build.layout().hubs().eq(0..4));
+    assert!(!build.layout().contains(HighRight));
+    assert!(!build.put(HighRight, PulseJet));
+    build.install(Frame, LadderFrame, false, |kind| if kind == BushWheel { 2 } else { 0 });
+    assert!(build.put(HighRight, PulseJet));
+    assert!(build.put(Twin(2), RoadWheel));
+    assert!(build.put(Right, Float));
+    assert!(build.validate().is_ok());
+    let layout = build.layout();
+    assert!(layout.hubs().eq(0..6));
+    assert!(layout.behind(Wheel(2)).eq([Wheel(4), Wheel(5)]));
+    assert!(layout.is_middle(Wheel(3)));
+    assert!(!layout.is_middle(Wheel(5)));
+    assert!(build.mounts(SwivelWheel).eq([Wheel(4), Wheel(5), Wheel(2), Wheel(3)]));
+    let spec = build.spec();
+    assert!(spec.wheels[2].twin && !spec.wheels[3].twin);
+    assert_eq!(build.at(Wheel(5)), Some(BushWheel));
+
+    let saved = ron::to_string(&build).unwrap();
+    let mut restored: Build = ron::from_str(&saved).unwrap();
+    assert_eq!(restored, build);
+    let rebuilt = restored.spec();
+    assert_eq!((rebuilt.mass, rebuilt.balance), (spec.mass, spec.balance));
+    assert_eq!(rebuilt.wheels.len(), spec.wheels.len());
+    for (a, b) in rebuilt.wheels.iter().zip(&spec.wheels) {
+        assert_eq!((a.attach, a.tyre), (b.attach, b.tyre));
+    }
+    for &(slot, kind) in &build.parts {
+        assert_eq!(rebuilt.place(slot, kind), spec.place(slot, kind));
+    }
+    restored.parts.reverse();
+    restored.validate().unwrap();
+    restored.take(Frame);
+    assert_eq!(restored.at(HighRight), None);
+    assert_eq!(restored.at(Wheel(4)), None);
+    assert_eq!(restored.at(Twin(2)), Some(RoadWheel));
+    assert!(restored.validate().is_ok());
+}
+
+#[test]
+fn available_hubs_agree_with_workshop_targets_and_saved_slots() {
+    use Slot::*;
+    let mut build = Build::default();
+    for extended in [false, true] {
+        if extended { assert!(build.put(Frame, LadderFrame)); }
+        let layout = build.layout();
+        assert!(build.mounts(RoadWheel).eq(layout.hubs().map(Wheel)));
+        for slot in [Wheel(4), Wheel(5), Wheel(6), Wheel(u8::MAX), HighLeft, HighRight] {
+            let kind = if matches!(slot, Wheel(_)) { RoadWheel } else { PulseJet };
+            let available = layout.contains(slot);
+            assert_eq!(available, build.mounts(kind).any(|s| s == slot));
+            let mut saved = build.clone();
+            saved.parts.insert(0, (slot, kind));
+            assert_eq!(saved.validate().is_ok(), available);
+        }
+    }
+}

@@ -159,11 +159,7 @@ impl View {
 
     /// How one of these sits when it is fitted there, ready for the loose part's own mesh.
     pub fn mount(&self, slot: Slot, kind: ItemKind) -> Transform {
-        let (mut at, turn) = self.spec.place(slot, kind);
-        // A wheel stands out by its own width, and not by that of whatever is there.
-        if matches!(slot, Slot::Wheel(_)) {
-            at.x = at.x.signum() * (0.215 + kind.build().0.y);
-        }
+        let (at, turn) = self.spec.preview_place(slot, kind);
         Transform::from_translation(at).with_rotation(turn)
     }
 }
