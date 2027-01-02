@@ -114,7 +114,6 @@ in the same way as the ring. The sticks, the wheel and the menu's own keys stay 
 | Drive | W A S D or arrows | RT and LT, left stick |
 | Handbrake | Space | B |
 | Pulsejets or crab steering | Hold Shift | Hold left stick click |
-| Wind spring legs, release to leap | Unbound | Unbound |
 | Look round, zoom | Mouse, wheel | Right stick |
 | Look closer at somebody, something or a house | Hold right click or F | Hold LB |
 | Chompy fetches, sets down or fits a part | Left click | RB |
@@ -269,7 +268,7 @@ with no bed, and with no powertrain go only as far as Chompy can drag it. If you
 
 One of them, by the run up to the heap of earth near the Jetty, has a big key in it. With the wind-up powertrain installed, back up to wind the spring. It stays wound for as long as you like, and the lever holds it while you get your foot down.
 
-Floats, pulsejets and spring legs come one at a time and bolt on at the left, the right or the tail. With one in Chompy's mouth, a faint copy shows where
+Floats and pulsejets come one at a time and bolt on at the left, the right or the tail. With one in Chompy's mouth, a faint copy shows where
 it would go. Turn the view towards a side of the rover, or towards its tail, to put it there instead. To take one off, turn the same way and
 get the piece in the middle of the view, with nothing in his mouth, and click.
 Where it goes matters: one float leaves the rover leaning, and one pulsejet on a side sends it round in circles. The trailer
@@ -320,22 +319,6 @@ Each pipe has a green thrust bar above a heat gauge. L and R are the
 sides, HL and HR the high mounts and T the tail. Watch the outside pipe
 in a long turn. If it overheats or dips underwater, the other jet can
 swing you around. Release thrust to coast and cool down.
-
-Two spring legs lie in the grass behind the Fling, and a third by the near end of the broken bridge at the Gut. Assign a spring legs control in the menu. Hold it and
-they squash, with a red rod rising out of the cap as they tighten. Let go and they kick. One on each side makes the rover leap, and at speed it
-leaps a long way: let go just before the edge. A tap is a hop. One leg by itself rolls you over, one on the tail throws the tail over the nose,
-and all three squashed tight turn a whole front flip. The feet need something solid to push against.
-
-To **bounce**, start with a pair on level grass. Wind them tight, release to jump,
-then hold that control again on the way up. When the spring gauge flashes **BOUNCE**,
-let go. The feet reach down for about a third of a second. Catch the ground
-before the tyres do and the landing winds the springs even tighter. Try
-stringing three jumps together, then take a running start. Watch where
-you’re coming down. If one foot finds a bank first it can tip you sideways.
-
-The spring gauge fills as you wind and turns green at full compression.
-With swivel wheels you can line up sideways
-while winding the springs independently.
 
 To **trim a jump**, keep the pedal steady over the edge, then lift off.
 Tap forward (W or RT) to spin the wheels up and

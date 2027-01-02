@@ -27,7 +27,6 @@ fn a_build_is_called_after_the_oddest_thing_about_it() {
     assert_eq!(with(&floats), "Raft");
     assert_eq!(with(&[&floats[..], &rear(PaddleWheel)].concat()), "Paddle boat");
     assert_eq!(with(&[&floats[..], &[(Tail, PulseJet)]].concat()), "Speedboat");
-    assert_eq!(with(&[(Left, SpringLeg), (Right, SpringLeg)]), "Springer");
     assert_eq!(with(&[(Frame, LadderFrame)]), "Wobbler", "the new hubs are bare");
     assert_eq!(with(&[(Frame, LadderFrame), (Wheel(4), RoadWheel), (Wheel(5), RoadWheel)]), "Long hauler");
 }

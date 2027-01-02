@@ -183,7 +183,6 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
                 TestRig => model!("thrust-rig.glb"),
                 Cradle => model!("boat-cradle.glb"),
                 LifeRing => model!("life-ring.glb"),
-                Springs => model!("spring-block.glb"),
                 Winch => model!("haul-winch.glb"),
             };
             commands.spawn((model, Transform::from_xyz(0.0, h.y - gear.size().y, 0.0), ChildOf(root)));

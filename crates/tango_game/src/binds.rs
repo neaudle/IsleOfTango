@@ -46,7 +46,6 @@ acts! {
     Right "STEER RIGHT",
     Handbrake "HANDBRAKE",
     Jets "JETS, CRAB",
-    Legs "SPRING LEGS",
     Chompy "CHOMPY FETCHES OR HAULS",
     Closer "LOOK CLOSER",
     Lamps "HEADLAMPS",
@@ -189,7 +188,7 @@ impl Act {
             Ahead | Back | Left | Right if device == KEYS => WHEEL | FREE | MAP | BENCH | INSPECT,
             Ahead | Back | Left | Right => WHEEL | INSPECT,
             Help | Couple => INSPECT,
-            Handbrake | Jets | Legs | Chompy | Lamps | Hitch | Tow => WHEEL,
+            Handbrake | Jets | Chompy | Lamps | Hitch | Tow => WHEEL,
             Closer => WHEEL | FREE | INSPECT,
             Time | Watch | Seat | Fly | DebugMenu => OUT,
             Chart | Corner => OUT | MAP,
@@ -217,7 +216,6 @@ impl Act {
             Act::Chompy => [[Some(Press::Mouse(MouseButton::Left)), None], pad(Btn::Rb)],
             Act::Help => [[Some(Press::Mouse(MouseButton::Left)), None], pad(Btn::X)],
             Act::Couple => [key(Space), pad(Btn::B)],
-            Act::Legs => [none, none],
             Act::Closer => [look, pad(Btn::Lb)],
             Act::Lamps => [key(KeyH), pad(Btn::Up)],
             Act::Hitch => [key(KeyG), pad(Btn::X)],
@@ -532,12 +530,12 @@ mod tests {
 
     #[test]
     fn inspection_bindings_are_independent_of_existing_custom_controls() {
-        let mut b = Binds::read("Hitch keys K -\nLamps keys L -\nLegs keys E -");
+        let mut b = Binds::read("Hitch keys K -\nLamps keys L -");
         assert_eq!(b.give(Act::Help, Press::Key(KeyK)), Given::Done);
         assert_eq!(b.give(Act::Couple, Press::Pad(Btn::Rb)), Given::Done);
         let kept = Binds::read(&b.written());
         assert_eq!(kept, b);
-        for (act, key) in [(Act::Hitch, "K"), (Act::Help, "K"), (Act::Lamps, "L"), (Act::Legs, "E")] {
+        for (act, key) in [(Act::Hitch, "K"), (Act::Help, "K"), (Act::Lamps, "L")] {
             assert_eq!(kept.first(act, false, Family::Letters), key);
         }
         assert_eq!(kept.first(Act::Chompy, true, Family::Letters), "RB");

@@ -265,7 +265,7 @@ impl Flock {
             let away = off.normalize_or(Vec2::X);
             let closing = going.dot(away);
             // What it does not like the sound of, and what is coming at it.
-            let reach = if rover.alight() > 0.0 || rover.kicks() {
+            let reach = if rover.alight() > 0.0 {
                 heard * 0.8
             } else if closing > 0.35 || pace > 3.0 {
                 3.6 + 1.6 * pace

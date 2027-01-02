@@ -232,7 +232,6 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
     }
 
     super::jets::build(commands, meshes, materials, root, spec);
-    super::legs::build(commands, meshes, coats, root, spec);
 
     let mut lamp = |colour: u32, kind: Lamp, mesh: Mesh, at: Vec3| _ = lamp(commands, meshes, materials, root, colour, kind, mesh, at);
     let (l, tail) = (spec.tail_of(0), spec.tail());

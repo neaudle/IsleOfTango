@@ -28,10 +28,6 @@ const DRAGS: f32 = 9.0;
 const BOLTED: f32 = 0.065;
 const ENDS: f32 = 0.34;
 
-fn ends(kind: ItemKind) -> f32 {
-    if kind == ItemKind::SpringLeg { kind.facts().half.z } else { ENDS }
-}
-
 /// How much shorter its underside is than its deck.
 const TUCKED: f32 = 0.7;
 /// How much of a motion one contact of the body may take away in one step.
@@ -137,7 +133,7 @@ impl Rover {
         for (slot, kind) in self.spec.bolts() {
             let (at, turn) = self.spec.place(slot, kind);
             for end in [-1.0, 1.0] {
-                let local = at + turn * Vec3::Z * end * ends(kind);
+                let local = at + turn * Vec3::Z * end * ENDS;
                 // It only skims what the wheels sink into.
                 let p = self.pos + self.rot * local;
                 if world.ground(p.x, p.z).hard > p.y {
@@ -248,7 +244,7 @@ impl Rover {
                 let (at, turn) = self.spec.place(slot, kind);
                 let out = if slot == Slot::Tail { Vec3::Z } else { Vec3::X * at.x.signum() };
                 for end in [-1.0, 1.0] {
-                    let local = at + turn * Vec3::Z * end * ends(kind) + out * BOLTED;
+                    let local = at + turn * Vec3::Z * end * ENDS + out * BOLTED;
                     let (gap, n) = outside(ob, self.pos + self.rot * local);
                     if gap < 0.0 {
                         met.push((local, -gap, n));

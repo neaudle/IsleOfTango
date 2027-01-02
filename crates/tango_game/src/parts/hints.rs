@@ -136,16 +136,10 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
         return actions;
     }
     let crab = || hint(format!("HOLD {}", key(Act::Jets)), "crab walk - steer and drive");
-    let legs = play.menu.binds.has(Act::Legs, play.by_pad) && r.spec.bolts().any(|(_, k)| k == ItemKind::SpringLeg);
-    let leap = || {
-        let paired = r.spec.bolted[..2] == [Some(ItemKind::SpringLeg); 2] && r.spec.bolted[2] != Some(ItemKind::SpringLeg);
-        hint(format!("HOLD {}", key(Act::Legs)), if paired { "release to leap, again on BOUNCE" } else { "release to leap" })
-    };
     if game.at_workshop() {
         let mut actions = chompy();
         actions.insert(0, hint(key(Act::Hitch), "rover workshop"));
         if r.spec.can_crab() { actions.push(crab()); }
-        if legs { actions.push(leap()); }
         return actions;
     }
     if game.picker_nearby().is_some() && game.rover.spec.has_bed() {
@@ -185,25 +179,19 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
         all.push(hint(key(Act::Hitch), "roadside builds"));
     }
     if r.spec.can_crab() && all.is_empty() && (r.vel.length() < 0.5 || play.controls.jets) {
-        return if legs { vec![crab(), leap()] } else { vec![crab()] };
+        return vec![crab()];
     }
-    if r.odometer < LEARNING && r.heat() == 0. && !legs && all.is_empty() && game.arm.held.is_none() {
+    if r.odometer < LEARNING && r.heat() == 0. && all.is_empty() && game.arm.held.is_none() {
         let (steer, look) = if play.by_pad { ("L STICK".into(), "R STICK") } else { (format!("{} {}", key(Act::Left), key(Act::Right)), "MOUSE") };
         return vec![hint(format!("{} {}", key(Act::Ahead), key(Act::Back)), "drive"), hint(steer, "steer"), hint(look.into(), "look round")];
     }
     if game.trailer.as_ref().is_some_and(|t| t.could_hitch(r)) {
         all.push(hint(key(Act::Closer), "inspect the trailer to hitch"));
     }
-    if all.is_empty() && r.heat() == 0.0 && r.vel.length() < 0.5 {
-        if fitted(&game.items).any(|(_, _, kind)| kind == ItemKind::PulseJet) {
-            all.push(hint(format!("HOLD {}", key(Act::Jets)), "light the pulsejets"));
-        }
-        if legs {
-            all.push(leap());
-            if r.spec.pull > 0.0 && r.spec.tyres().next().is_some() {
-                all.push(hint(format!("{} {}", key(Act::Ahead), key(Act::Back)), "tap in air - nose up / down"));
-            }
-        }
+    if all.is_empty() && r.heat() == 0.0 && r.vel.length() < 0.5
+        && fitted(&game.items).any(|(_, _, kind)| kind == ItemKind::PulseJet)
+    {
+        all.push(hint(format!("HOLD {}", key(Act::Jets)), "light the pulsejets"));
     }
     all
 }
@@ -296,7 +284,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
 
 #[derive(Default)]
 struct Up {
-    gauge: Option<gauge::Instrument>,
+    gauge: Option<gauge::JetGauge>,
     sample_in: f32,
     shown: Vec<Hint>,
     /// Those are for watching by, and go the moment that is over.
@@ -333,21 +321,20 @@ fn show(
     if quiet && play.at_the_wheel() {
         up.mention = (up.mention - dt).max(0.0);
     }
-    let winding = play.at_the_wheel() && play.game.rover.coiled() > 0.;
     let pickup = play.game.pickup_seconds > 0.0 && play.at_the_wheel();
     let now = if pickup {
         vec![Hint { key: "+1".into(), does: "Kolikko".into() }]
-    } else if winding { Vec::new() } else { wanted(&play, quiet && up.mention > 0.0) };
+    } else { wanted(&play, quiet && up.mention > 0.0) };
     let plan = if pickup || now.is_empty() || !quiet { None } else { Plan::offered(&play) };
     let cinema = play.cam == CamMode::Cinema;
     let mut redraw = None;
     if play.workshop.is_some() {
         // It has a glass of its own.
         *up = Up { notes: up.notes, ..default() };
-    } else if now.is_empty() && quiet && gauge::Instrument::visible(&play) {
+    } else if now.is_empty() && quiet && gauge::JetGauge::visible(&play) {
         up.sample_in -= dt;
-        if winding || matches!(up.gauge, None | Some(gauge::Instrument::Spring { .. })) || up.sample_in <= 0. {
-            let gauge = gauge::Instrument::reading(&play);
+        if up.gauge.is_none() || up.sample_in <= 0. {
+            let gauge = gauge::JetGauge::reading(&play);
             if up.gauge.as_ref() != Some(&gauge) {
                 redraw = Some(gauge.draw());
                 up.gauge = Some(gauge);
@@ -429,63 +416,6 @@ mod tests {
         play.menu.no_hints = false;
         play.chart.open = true;
         assert!(said(&play).is_empty(), "the map has its own");
-    }
-
-    #[test]
-    fn jump_advice_is_there_before_takeoff() {
-        let mut play = Play::fresh();
-        play.game.outfit(&[ItemKind::SpringLeg; 2]);
-        assert!(!said(&play).iter().any(|h| h.contains("leap") || h.contains("NOTHING")));
-        play.menu.binds.give(Act::Legs, crate::binds::Press::Key(KeyCode::KeyE));
-        let tips = wanted(&play, false);
-        assert!(tips.iter().any(|h| h.does.contains("nose up")), "{tips:?}");
-        assert!(draw(&tips, None).wide > draw(&tips[..1], None).wide);
-        play.game.rover.vel = Vec3::Z;
-        assert!(!said(&play).iter().any(|s| s.contains("nose up")));
-    }
-
-    #[test]
-    fn launch_instruments_follow_the_legs_and_jet() {
-        use gauge::Instrument;
-        use tango_core::cargo::ItemKind::*;
-        let mut play = Play::fresh();
-        play.game.outfit(&[SpringLeg, SpringLeg, PulseJet]);
-        play.menu.binds.give(Act::Legs, crate::binds::Press::Key(KeyCode::KeyE));
-        let hints = said(&play);
-        assert!(hints.iter().any(|h| h.starts_with("HOLD E:")), "{hints:?}");
-        assert!(!Instrument::visible(&play));
-        let charge = tango_core::rover::Controls { legs: true, jets: true, ..Default::default() };
-        for _ in 0..45 { play.game.tick(&charge, 1./60.); }
-        assert!(Instrument::visible(&play));
-        let full = Instrument::reading(&play);
-        assert!(matches!(full, Instrument::Spring { charge: 24, .. }));
-        assert!(full.draw().dots.contains(&[120, 239, 203, 255]));
-        play.game.tick(&tango_core::rover::Controls { legs: false, ..charge }, 1./60.);
-        assert!(matches!(Instrument::reading(&play), Instrument::Jets(_)));
-        play.menu.no_hints = true;
-        assert!(!Instrument::visible(&play));
-    }
-
-    #[test]
-    fn spring_gauge_marks_the_release_window_before_touchdown() {
-        use gauge::Instrument;
-        use tango_core::{game::Game, rover::Controls, world::{Surface, World}};
-        let mut game = Game::in_world(World::bench(Surface::Grass, 0., 0.).into(), Vec2::splat(1000.), 0.);
-        game.outfit(&[ItemKind::SpringLeg; 2]);
-        let mut play = Play::new(game, true);
-        let mut cue = 0;
-        for frame in 0..175 {
-            let legs = (60..110).contains(&frame) || frame >= 120;
-            play.game.tick(&Controls { legs, ..Default::default() }, 1./60.);
-            if !Instrument::visible(&play) { continue; }
-            let gauge = Instrument::reading(&play);
-            if matches!(gauge, Instrument::Spring { bounce: true, .. }) {
-                assert!(play.game.rover.vel.y < 0. && play.game.rover.grounded_wheels() == 0);
-                assert!(gauge.draw().dots.contains(&[18, 35, 39, 255]));
-                cue += 1;
-            }
-        }
-        assert!(cue >= 14, "{cue} frames to react");
     }
 
     #[test]

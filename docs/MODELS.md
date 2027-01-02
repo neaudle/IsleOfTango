@@ -154,10 +154,6 @@ Import [paddle-tail.glb](../crates/tango_game/assets/models/paddle-tail.glb) for
 
 Keep the material names to use the resident’s colours. Back takes spots or stripes, Belly the pale underside, Ribbon the face marking, Ink the paw colour. Ray and Foam mix in increasing amounts of the belly colour. Preview with the original filename in the override directory. Try `strip Kit 8 4 90` and `strip Odde 8 5 90` in the playtester.
 
-## Edit the spring leg
-
-The leg is four GLBs in [models](../crates/tango_game/assets/models/): `spring-leg.glb` (barrel), `spring-leg-coil.glb`, `spring-leg-slide.glb` (rod) and `spring-leg-foot.glb`. Each has plain material colours and no textures, and lies with its foot towards Blender −Y. Set the coil at Y 0.085 to assemble them, and clear that before exporting. The sole is at Y −0.2. Tango stretches the coil along Y and slides the rod and foot by up to 0.34 m, so leave enough rod inside the barrel. In the [playtester](PLAYTEST.md#typed-commands), try `watch leg-a 0.8 60`.
-
 ## Edit rigid cargo
 
 Import one GLB at a time. Keep the centre at the origin and the long axis along Blender Y. Leave the colour attribute active and export **Vertex Colors → Active**. Use the preview directory above with the original filename.

@@ -57,17 +57,7 @@ struct Lead {
     note: &'static str,
 }
 
-const LEADS: [Lead; 8] = [
-    Lead {
-        tag: "leg-a",
-        says: &[
-            "See that contraption they call the Fling? They changed the spring legs once. You can still see the old coils in the grass.",
-            "One on each side and you'd hop like a hare. Put on just the one and, well, I'd want to watch.",
-        ],
-        place: "The Fling",
-        what: "Two spring legs",
-        note: "Look for discarded coils around the Fling. Hold to squash them, let go to leap.",
-    },
+const LEADS: [Lead; 7] = [
     Lead {
         tag: "bush-wheel-a",
         says: &[
@@ -269,6 +259,10 @@ impl Talk {
     /// Everything that lasts since the game changed.
     pub(crate) fn follow(&mut self, was: Talk) {
         self.notes = was.notes;
+        self.notes.retain(|note| match &note.about {
+            About::Part(tag) => LEADS.iter().any(|lead| lead.tag == tag),
+            About::Want { .. } => true,
+        });
         self.told = was.told;
     }
 }

@@ -20,7 +20,6 @@ mod body;
 mod clockwork;
 mod drive;
 pub mod jets;
-pub mod legs;
 pub mod parts;
 mod rest;
 
@@ -331,12 +330,10 @@ pub struct Controls {
     pub handbrake: bool,
     /// Operate jets, or engage crab steering on swivels.
     pub jets: bool,
-    /// Wind the spring legs. Release to jump.
-    pub legs: bool,
 }
 
 impl Controls {
-    pub const IDLE: Self = Self { throttle: 0.0, steer: 0.0, handbrake: false, jets: false, legs: false };
+    pub const IDLE: Self = Self { throttle: 0.0, steer: 0.0, handbrake: false, jets: false };
 }
 
 /// A sliding contact, in world space.
@@ -440,9 +437,6 @@ pub struct Rover {
     pub(crate) engines: [jets::Jet; 3],
     #[serde(default, skip_serializing_if = "jets::cold")]
     pub(crate) high_engines: [jets::Jet; 2],
-    /// The same for the spring legs.
-    #[serde(default, skip_serializing_if = "legs::slack")]
-    pub(crate) legs: [legs::Leg; 3],
     /// What cargo and the arm are doing to the chassis this step: a force
     /// through the chassis origin, N, and a torque about it, N m.
     pub push: Vec3,
@@ -479,7 +473,6 @@ impl Rover {
             wound: 0.0,
             engines: Default::default(),
             high_engines: Default::default(),
-            legs: Default::default(),
             push: Vec3::ZERO,
             twist: Vec3::ZERO,
             rest: Default::default(),
