@@ -34,12 +34,10 @@ use tail::Says;
 use std::f32::consts::{PI, TAU};
 use tango_core::cargo::ItemKind;
 use tango_core::people::ask::Beat;
-use tango_core::people::balance::Body;
+use tango_core::people::balance::{Body, META, SHIN, THIGH};
+use tango_core::people::lift::{FLATBED_SOLE, flatbed_knee};
 use tango_core::people::{Act, Doing, Kind, Resident};
 
-const THIGH: f32 = 0.22;
-const SHIN: f32 = 0.21;
-const META: f32 = 0.15;
 const UPPER: f32 = 0.17;
 const FORE: f32 = 0.17;
 const TAIL: usize = 6;
@@ -302,8 +300,11 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, says: &Says, out: &mut 
     let spine = pelvis + up * 0.03 * h;
     let chest = spine + up * 0.29 * h;
     let feet = body.feet().map(local);
-    // On their feet the hips stay over them; down, they go with the back.
-    let hips = if upright { Quat::IDENTITY.slerp(torso, 0.35) } else { torso };
+    // Keep the pelvis aligned with the seat while the torso leans into the brace.
+    let seated = p.lift().and_then(|ride| ride.flatbed_pose()).unwrap_or(0.0);
+    let right = front.cross(up).normalize_or(Vec3::X);
+    let seat = frame(right.cross(front), front);
+    let hips = if upright { Quat::IDENTITY.slerp(torso, 0.35) } else { torso.slerp(seat, seated) };
     out.push((Bone::Pelvis, Transform::from_translation(pelvis).with_rotation(hips)));
     out.push((Bone::Torso, Transform::from_translation(spine).with_rotation(torso)));
 
@@ -315,10 +316,12 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, says: &Says, out: &mut 
         let stood = ((along.y - 0.45) / 0.35).clamp(0.0, 1.0);
         let easy = Vec3::new(0.0, 0.125, 0.08).normalize();
         let shank = (along + Vec3::Y * 0.55).normalize_or(Vec3::Y).lerp(easy, stood).normalize_or(easy);
-        let toe = feet[n] + Vec3::Y * 0.012 * h * (1.0 - stood);
-        // Sat on a stone with their feet in the water, they keep their knees together.
+        // Sat on the deck, the sole goes flat and the knee comes up round the basket.
+        let shank = shank.lerp(seat * FLATBED_SOLE.normalize(), seated).normalize_or(easy);
+        let toe = feet[n] + Vec3::Y * 0.012 * h * (1.0 - stood) * (1.0 - seated);
         let apart = if p.perched() { -0.12 } else { 0.3 };
         let bend = (front + Vec3::Y * (1.3 * (1.0 - stood)) + hips * Vec3::X * sf * apart).normalize_or(Vec3::Y);
+        let bend = bend.lerp(seat * flatbed_knee(sf), seated).normalize_or(Vec3::Y);
         let (knee, hock) = reach(hip, toe + shank * META * h, THIGH * h, SHIN * h, bend);
         leg(&rest, s, [hip, knee, hock, hock - shank * META * h], Quat::from_rotation_arc(easy, shank), out);
     }
@@ -335,7 +338,9 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, says: &Says, out: &mut 
         // Sat on the back of something, it comes up over the side rail and hangs there.
         let away = if p.lift().is_some() {
             let sway = (t * 1.7 - f * 2.4).sin() * 0.12;
-            hips * Vec3::new(1.0, 0.75 - 1.5 * f + sway * f, 0.55 - 0.9 * f + sway)
+            let over_side = hips * Vec3::new(1.0, 0.75 - 1.5 * f + sway * f, 0.55 - 0.9 * f + sway);
+            let behind = seat * Vec3::new(sway, 0.28 - f * 0.38, 1.0);
+            over_side.lerp(behind, seated)
         } else if p.perched() && b.kind == Kind::Fish {
             // Carry the deep belly over the seat before letting the fan settle.
             let sway = (t * 1.1 - f * 2.2).sin() * 0.18 * f;
@@ -417,10 +422,20 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, says: &Says, out: &mut 
         };
         let mut pole = torso * Vec3::new(sf * 0.6, -0.3, 0.7);
         let mut grip = grip;
-        if n == 0 && let Some(ride) = p.lift() {
-            let lift = ride.stop_hand();
-            grip.curl *= 1.0 - lift;
-            pole = pole.lerp(Vec3::new(-1.0, -0.3, -0.25), lift);
+        if let Some(ride) = p.lift()
+            && let Some(on) = ride.flatbed_pose()
+        {
+            let inward = torso * Vec3::new(-sf, 0.0, -0.45);
+            grip.palm = grip.palm.lerp(inward, on);
+            grip.curl += (1.25 - grip.curl) * on;
+            if let Some((hand, open)) = ride.flatbed_gesture(body.front, body.pelvis())
+                && hand == n
+            {
+                grip.curl *= 1.0 - open;
+                let palm = if ride.stop_hand() > 0.0 { torso * Vec3::NEG_Z } else { Vec3::NEG_Y };
+                grip.palm = grip.palm.lerp(palm, open);
+                pole = pole.lerp(torso * Vec3::new(sf, -0.25, -0.25), open);
+            }
         }
         if p.perched() && s > 0 && sup.is_none() && p.wave > 0.0 {
             let lift = p.seated_wave() * p.crouch;

@@ -41,6 +41,10 @@ const FEET: usize = 5;
 /// Each part's share of the whole weight, and its size as a share of height.
 const SHARE: [f32; 7] = [0.42, 0.32, 0.08, 0.04, 0.04, 0.05, 0.05];
 const SIZE: [f32; 7] = [0.085, 0.08, 0.075, 0.02, 0.02, 0.015, 0.015];
+/// Thigh, shin and hock to paw, as shares of height.
+pub const THIGH: f32 = 0.22;
+pub const SHIN: f32 = 0.21;
+pub const META: f32 = 0.15;
 /// Hips to chest, and chest to the middle of the head, as shares of height.
 pub(super) const SPINE: f32 = 0.32;
 pub(super) const NECK: f32 = 0.15;
