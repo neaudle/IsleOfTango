@@ -47,8 +47,8 @@ fn a_mended_wall_is_worth_thanks_and_something_to_go_and_find() {
             said.push(s.text.clone());
         }
     }
-    assert!(said.iter().any(|s| s.contains("spring legs")), "{said:?}");
-    assert!(game.atlas.knows("The Fling"));
+    assert!(said.iter().any(|s| s.contains("bush wheels")), "{said:?}");
+    assert!(game.atlas.knows("The Shoulder"));
 
     // It is all still written down tomorrow, and after the game has changed.
     let saved = snapshot(&game).unwrap();

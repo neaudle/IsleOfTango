@@ -9,7 +9,7 @@
 //! Chompy's mouth, so nothing is ever used up and anything can be put back.
 //!
 //! There is a place for each wheel, one for the motor and one for the bed, and any of
-//! them may be empty. A float, a pulsejet or a spring leg is
+//! them may be empty. A float or a pulsejet is
 //! bolted on, in any of the places in `BOLTS`, and does there what it would
 //! anywhere: lifts its corner out of the water, or pushes from where it is. What a
 //! rover with one on the left and nothing on the right does is nobody's rule, and nor is
@@ -99,7 +99,7 @@ impl ItemKind {
             ItemKind::RearDeck | ItemKind::OpenPlatform => &[Slot::RearBed],
             ItemKind::Flatbed => &[Slot::Bed],
             ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => &[Slot::Motor],
-            ItemKind::Float | ItemKind::SpringLeg => &BOLTS,
+            ItemKind::Float => &BOLTS,
             ItemKind::PulseJet => &[Slot::Left, Slot::Right, Slot::Tail, Slot::HighLeft, Slot::HighRight],
             ItemKind::LadderFrame => &[Slot::Frame],
             ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => &[Slot::Hat],
@@ -177,7 +177,7 @@ impl RoverSpec {
         let rear = &self.wheels[2..];
         rear.chunks_exact(2).any(|pair| pair.iter().all(|w| w.swivel))
             && rear.iter().all(|w| w.swivel || w.tyre.is_none())
-            && self.bolts().all(|(_, kind)| matches!(kind, ItemKind::Float | ItemKind::SpringLeg))
+            && self.bolts().all(|(_, kind)| kind == ItemKind::Float)
     }
 
     /// How many floats are on it.

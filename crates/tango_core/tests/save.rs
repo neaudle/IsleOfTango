@@ -36,17 +36,19 @@ fn retired_fittings_leave_surviving_equipment_in_place() {
     game.world.marks.stroke(at, at + Vec2::Y, 0.12, 0.3, 1.);
     game.builds.push(game.current_build());
     let saved = snapshot(&game).unwrap();
-    let old = body(&saved)
-        .replacen("kind:Float", "kind:GullWing", 1)
-        .replacen("fitted:Some(Left)", "fitted:Some(WingLeft)", 1)
-        .replace("(Left,Float)", "(WingLeft,GullWing)");
-    assert!(old.contains("(WingLeft,GullWing)") && old.contains("fitted:Some(WingLeft)"));
-    let (back, exact) = reopen(&sealed(&old)).unwrap();
-    assert!(!exact);
-    assert_eq!(back.clock, game.clock);
-    assert!(back.world.marks.at(at.x, at.y + 0.5) > 0.);
-    assert_eq!(back.builds, [back.current_build()]);
-    assert_eq!(back.rover.spec.bolted, [None, Some(ItemKind::Float), Some(ItemKind::PulseJet)]);
+    for (slot, kind) in [("WingLeft", "GullWing"), ("Left", "SpringLeg")] {
+        let old = body(&saved)
+            .replacen("kind:Float", &format!("kind:{kind}"), 1)
+            .replacen("fitted:Some(Left)", &format!("fitted:Some({slot})"), 1)
+            .replace("(Left,Float)", &format!("({slot},{kind})"));
+        assert!(old.contains(&format!("({slot},{kind})")));
+        let (back, exact) = reopen(&sealed(&old)).unwrap();
+        assert!(!exact);
+        assert_eq!(back.clock, game.clock);
+        assert!(back.world.marks.at(at.x, at.y + 0.5) > 0.);
+        assert_eq!(back.builds, [back.current_build()]);
+        assert_eq!(back.rover.spec.bolted, [None, Some(ItemKind::Float), Some(ItemKind::PulseJet)]);
+    }
 }
 
 #[test]

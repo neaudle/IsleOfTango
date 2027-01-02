@@ -114,10 +114,6 @@ spins it, a pair goes straight, and the one on the tail swings with the wheel. T
 state worth knowing, and the colour of the pipes is the only gauge. `Game::blow_about` is what comes out of the back: it throws loose things,
 and takes people off their feet through `balance::blown`. The heap by the Jetty hit off its middle with them lit turns the rover over.
 Check with `cargo test -p tango_core --test all jets::`.
-A spring leg (`rover/legs.rs`) works off the same button, `Controls::jets`. It shoves the ground where it is bolted, along the rover's own up. A pair is clamped
-at the balance point, which `rover/assembly.rs` works out from everything else first, and a planted sole resists tipping. Without both, a running leap
-tumbles. Check with `cargo test -p tango_core --test all legs::`, which leaps with each motor, on bush wheels and with a second frame.
-`nab::a_pair_of_spring_legs_goes_over_the_hole` is the leap over the broken bridge at the Gut.
 
 The rover advances in fixed 240 Hz steps. The [presentation helpers](../crates/tango_core/src/game/motion.rs)
 `Game::shown`, `shown_pose`, `shown_rover` and `shown_person` draw at the time

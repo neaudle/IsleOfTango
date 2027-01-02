@@ -165,7 +165,7 @@ impl Build {
     pub fn nickname(&self) -> &'static str {
         use ItemKind::*;
         let count = |kind| self.parts.iter().filter(|(_, k)| *k == kind).count();
-        let (jets, legs, floats) = (count(PulseJet), count(SpringLeg), count(Float));
+        let (jets, floats) = (count(PulseJet), count(Float));
         let spec = self.spec();
         let long = spec.links > 0;
         let tyres = spec.wheels.iter().filter(|w| w.tyre.is_some()).count();
@@ -174,13 +174,10 @@ impl Build {
         } else if tyres < spec.wheels.len() {
             return "Wobbler";
         }
-        match (jets, legs, floats) {
-            (1.., _, 2..) => "Speedboat",
+        match (jets, floats) {
+            (1.., 2..) => "Speedboat",
             (.., 2..) if count(PaddleWheel) >= 2 => "Paddle boat",
             (.., 2..) => "Raft",
-            (1.., 2.., _) => "Firecracker",
-            (_, 3.., _) => "Flip machine",
-            (_, 2, _) => "Springer",
             (2.., ..) => "Twin rocket",
             (1, ..) => "Hot rod",
             _ if spec.can_crab() => "Crab",

@@ -124,7 +124,6 @@ impl Rover {
         self.throttle = towards(self.throttle, input.throttle.clamp(-1.0, 1.0), PEDAL * dt);
         self.turn_rack(input, dt);
         self.burn(world, input, wet, dt);
-        self.spring(world, input, dt);
         if self.rests(world, input, dt) {
             return false;
         }

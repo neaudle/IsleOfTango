@@ -230,7 +230,7 @@ fn a_fixed_axle_behind_the_swivels_turns_them_into_followers() {
 #[test]
 fn crab_walk_needs_a_free_lever_and_no_fixed_trailing_tyres() {
     use ItemKind::*;
-    assert!(RoverSpec::with([SwivelWheel, SpringLeg]).can_crab());
+    assert!(RoverSpec::with([SwivelWheel, Float]).can_crab());
     assert!(!RoverSpec::with([SwivelWheel, PulseJet]).can_crab());
     let mut game = bench(Surface::Asphalt, 0.0, &[LadderFrame]);
     for hub in [4, 5] {

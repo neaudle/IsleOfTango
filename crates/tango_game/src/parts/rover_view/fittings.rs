@@ -117,7 +117,6 @@ pub(super) fn attachment(kind: ItemKind) -> Option<Casting> {
     Some(match kind {
         ItemKind::Float => FLOAT.clone(),
         ItemKind::PulseJet => super::jets::lying(),
-        ItemKind::SpringLeg => super::legs::lying(),
         _ => return None,
     })
 }
@@ -148,18 +147,6 @@ pub(super) fn stays(spec: &RoverSpec) -> Casting {
     for (slot, kind) in spec.bolts() {
         let (at, turn) = spec.place(slot, kind);
         let at = at * 1000.0;
-        if kind == ItemKind::SpringLeg {
-            // A pair of clamps round the barrel, one over the other, off whichever side it is on.
-            let out = if slot == Slot::Tail { Vec3::Z } else { Vec3::X * at.x.signum() };
-            let from = if slot == Slot::Tail { l } else { w } - 4.0;
-            let to = at.dot(out);
-            for y in [at.y - 24.0, at.y - 66.0] {
-                let middle = (at - out * (to - from) * 0.5).with_y(y);
-                c.boss(STEEL, middle.to_array(), out, 11.0, to - from);
-                c.boss(IRON, (at - out * (to - from - 4.0)).with_y(y).to_array(), out, 19.0, 10.0);
-            }
-            continue;
-        }
         for s in [-1.0, 1.0] {
             if slot.on_extension() {
                 // Twin struts to the raised engine, landing on the two

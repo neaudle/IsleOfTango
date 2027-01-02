@@ -165,8 +165,6 @@ fn rover(play: &Play) -> Value {
         "wound": play.game.rover.tightness(),
         // The pulsejets: how hot, 0..1, how much of a fire, and whether they are out until they cool.
         "jets": json!({"heat": r.heat(), "fire": r.alight(), "choked": r.choked()}),
-        // The spring legs: how tight the tightest is, 0..1, and whether one is shoving.
-        "legs": json!({"tight": r.coiled(), "kicks": r.kicks()}),
         "parts": tango_core::rover::parts::fitted(&play.game.items).map(|(_, slot, kind)| if kind.has_a_choice() { format!("{} {}", kind.name(), slot.name()) } else { kind.name().into() }).collect::<Vec<_>>(),
     })
 }

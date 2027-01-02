@@ -265,7 +265,7 @@ fn every_find_can_be_had_where_it_lies() {
         "hard-hat", "bush-wheel-a", "bush-wheel-b", "bush-wheel-c", "bush-wheel-d",
         "frame-wheel-a", "frame-wheel-b", "float-a", "float-b", "paddle-a", "paddle-b",
         "swivel-a", "swivel-b", "rally-motor", "wind-up-motor",
-        "sombrero", "captains-cap", "jet-a", "jet-b", "leg-a", "leg-b", "leg-c", "ladder-frame",
+        "sombrero", "captains-cap", "jet-a", "jet-b", "ladder-frame",
     ] {
         let i = tagged(&game.items, tag).unwrap();
         let at = game.items[i].pos.xz();
@@ -364,7 +364,7 @@ fn construction_displaces_only_the_parts_in_the_way() {
     build.install(Left, Float, true, |_| 2);
     build.install(Twin(2), RoadWheel, true, |_| 2);
     assert_eq!((build.at(Left), build.at(Right)), (None, None));
-    build.put(Right, SpringLeg);
+    build.put(Right, Float);
     assert_eq!((build.at(Twin(2)), build.at(Twin(3))), (Some(RoadWheel), None));
     build.install(Wheel(2), BushWheel, true, |_| 2);
     assert_eq!(build.at(Twin(2)), None);
@@ -377,7 +377,7 @@ fn construction_displaces_only_the_parts_in_the_way() {
     assert_eq!(build.at(Wheel(5)), Some(RoadWheel));
     build.take(Frame);
     assert!(!build.parts.iter().any(|(s, _)| s.on_extension()));
-    assert_eq!(build.at(Right), Some(SpringLeg));
+    assert_eq!(build.at(Right), Some(Float));
     build.validate().unwrap();
 }
 
