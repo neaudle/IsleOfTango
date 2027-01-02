@@ -59,7 +59,7 @@ fn build(
     let spec = &play.game.arm.spec;
     let whole = commands.spawn((Whole, Transform::IDENTITY, Visibility::Inherited)).id();
     let foot = commands.spawn((Pedestal, Transform::from_translation(spec.base), Visibility::Inherited, ChildOf(whole))).id();
-    crane::build(&mut commands, &mut meshes, &mut materials, foot, spec);
+    crane::build(&mut commands, &mut meshes, &mut materials, foot);
 }
 
 /// Build the body round what is on it, at the start and whenever that changes.

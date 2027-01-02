@@ -15,7 +15,7 @@
 //! Its joints are Chompy's to aim (`chompy.rs`). Nobody works them by hand.
 
 use crate::cargo::{Item, Solid, rover_solids};
-use crate::chompy::{Chompy, bowed};
+use crate::chompy::Chompy;
 use crate::hold::{self, Plant};
 use crate::rover::Rover;
 use crate::world::World;
@@ -99,10 +99,8 @@ const BOOM_ACCEL: f32 = 55.0;
 const WRIST_SPEED: f32 = 14.0;
 const JAW_SPEED: f32 = 3.0;
 const BRAKE_MARGIN: f32 = 0.92;
-/// The most the flexing segment bends the boom aside, m, and what share of
-/// the way along it that is.
+/// Extra elbow travel to clear an obstacle, m.
 pub const FLEX: f32 = 0.14;
-pub const APEX: f32 = 0.6;
 /// Half the thickness of the boom, m.
 const BOOM: f32 = 0.02;
 
@@ -138,8 +136,7 @@ pub struct Arm {
     pub want_len: f32,
     pub want_wrist: f32,
     len_rate: f32,
-    /// How far the flexing segment holds the boom to the right of straight,
-    /// and over it, m.
+    /// Extra sideways and upward elbow travel, m.
     pub bow: [f32; 2],
     pub want_bow: [f32; 2],
     /// What the boom must not go through.
@@ -269,19 +266,26 @@ impl Arm {
         self.chompy.start(Default::default());
     }
 
-    /// The middle of the boom this share of the way out, in the rover's frame,
-    /// for a swing, elevation and length and a bend in it.
+    /// Equal telescoping links meet halfway to the wrist in the pitched
+    /// shoulder frame. Keep a little bend even at full reach.
+    pub fn elbow(&self, len: f32, bow: [f32; 2]) -> Vec3 {
+        let reach = len / self.spec.max_len;
+        let fold = 0.03 + 0.17 * (1.0 - reach * reach);
+        Vec3::new(bow[0], fold + bow[1], -0.5 * len)
+    }
+
+    /// Centreline of the two links in the rover's frame.
     pub fn along(&self, (swing, elev, len): (f32, f32, f32), bow: [f32; 2], t: f32) -> Vec3 {
-        let (sin, cos) = elev.sin_cos();
-        let aside = Vec3::new(bow[0], bow[1] * cos, bow[1] * sin) * bowed(t);
-        self.spec.base + Quat::from_rotation_y(-swing) * (Vec3::new(0.0, sin, -cos) * (len * t) + aside)
+        let elbow = self.elbow(len, bow);
+        let point = if t <= 0.5 { elbow * (2.0 * t) } else { elbow.lerp(Vec3::NEG_Z * len, 2.0 * t - 1.0) };
+        self.spec.base + Quat::from_rotation_y(-swing) * (Quat::from_rotation_x(elev) * point)
     }
 
     /// Would the boom, held like this, be in something it is wary of?
     pub fn boom_meets(&self, rover: &Rover, pose: (f32, f32, f32), bow: [f32; 2]) -> bool {
-        !self.wary.is_empty() && (3..=10).any(|k| {
+        !self.wary.is_empty() && (1..=10).any(|k| {
             let p = rover.pos + rover.rot * self.along(pose, bow, k as f32 * 0.1);
-            self.wary.iter().any(|s| s.hit(p, BOOM, p + Vec3::Y).is_some())
+            self.wary.iter().any(|s| s.hit(p, if k == 5 { 0.033 } else { BOOM }, p + Vec3::Y).is_some())
         })
     }
 
@@ -392,7 +396,7 @@ impl Arm {
             });
             arm.jam(world, rover, solids, arm.local(swing, elev, len)) <= *now && (caught || !arm.boom_meets(rover, (swing, elev, len), arm.bow))
         };
-        // The flexing segment gives as it goes, never into anything.
+        // The elbow shifts as it goes, never into anything.
         for k in 0..2 {
             let mut bow = self.bow;
             bow[k] += (self.want_bow[k] - bow[k]).clamp(-1.4 * dt, 1.4 * dt);
