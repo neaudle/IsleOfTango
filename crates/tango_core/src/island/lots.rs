@@ -6,7 +6,7 @@
 //! house then stands on the plot that was dug for it (`world::plots`).
 
 use super::saltgrass;
-use crate::homes::TALL;
+use crate::homes::{self, Kind, TALL};
 use crate::world::plots::Plot;
 use crate::world::{Look, Obstacle, Road, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -30,6 +30,8 @@ pub(super) struct House {
     pub tint: u8,
     /// Has the usual things standing round it.
     pub yard: bool,
+    /// Which modelled house it is, if it is one that can be gone into.
+    pub kind: Option<Kind>,
 }
 
 impl House {
@@ -50,9 +52,12 @@ impl House {
             centre: Vec3::new(self.centre.x, (top + bottom) * 0.5, self.centre.y),
             half: Vec3::new(self.half.x, (top - bottom) * 0.5, self.half.y),
             yaw: self.yaw,
-            tint: self.tint,
+            tint: homes::tint(self.kind, self.tint),
         };
-        std::iter::once(house).chain(plot.boxes()).collect()
+        // A modelled house is hollow: what is solid is its walls, its furniture and what is overhead.
+        let inside = homes::furnished(&house).map(|(kind, layout)| layout.pieces.into_iter().map(move |piece| (kind, piece))).into_iter().flatten();
+        let pieces: Vec<_> = inside.map(|(kind, piece)| Obstacle { look: piece.look, centre: homes::from_model(&house, kind, piece.centre), half: piece.half, yaw: self.yaw, tint: 0 }).collect();
+        std::iter::once(house).chain(pieces).chain(plot.boxes()).collect()
     }
 }
 
@@ -68,7 +73,7 @@ impl Lots {
     /// Work out how each house's ground is to be dug.
     pub fn plots(&self, world: &World) -> Vec<Plot> {
         let called = |at: Vec2| self.names.iter().find(|n| n.0 == at).map_or("", |n| n.1);
-        self.houses.iter().map(|h| Plot { name: called(h.centre), ..Plot::new(world, h.centre, h.half, h.yaw) }).collect()
+        self.houses.iter().map(|h| Plot { name: called(h.centre), ..Plot::new(world, h.centre, h.half, h.yaw, h.kind) }).collect()
     }
 }
 
@@ -82,19 +87,26 @@ pub fn lots(world: &World) -> Lots {
     taken.extend(big.map(|h| (h.centre, h.half.length())));
     // Saltgrass is set out house by house.
     let mut names = Vec::new();
-    for lot in saltgrass::lots().into_iter().chain(super::lamp::lots()).chain(super::moor::lots()) {
+    let modelled = saltgrass::lots().len();
+    for (n, lot) in saltgrass::lots().into_iter().chain(super::lamp::lots()).chain(super::moor::lots()).enumerate() {
         let Some(street) = world.roads.iter().find(|r| r.name == lot.street) else { continue };
         let Some(leg) = street.pts.windows(2).min_by(|a, b| lot.off(a[0].xz()).total_cmp(&lot.off(b[0].xz()))) else { continue };
         let (a, b) = (leg[0].xz(), leg[1].xz());
         let out = lot.out((b - a).normalize());
         let pick = |salt: u32| world.scatter(lot.along as i32, lot.number as i32, salt);
-        let half = Vec2::new(3.0 + pick(72) * 0.9, 2.6 + pick(73) * 0.7);
+        // Saltgrass has board houses and the garrison's huts, modelled inside and out.
+        let kind = (n < modelled).then(|| match lot.name {
+            "Tin House" | "Barrel House" | "Limpet House" => Kind::Quonset,
+            _ if pick(71) < 0.28 => Kind::Quonset,
+            _ => Kind::Gable,
+        });
+        let half = kind.map_or(Vec2::new(3.0 + pick(72) * 0.9, 2.6 + pick(73) * 0.7), |k| k.layout().half());
         // No two of them stand quite in line.
         let centre = a + out * (street.half_width + 3.0 + pick(76) * 1.6 + half.y);
         taken.push((centre, half.length()));
         names.push((centre, lot.name));
         let yaw = (-out.x).atan2(-out.y) + (pick(74) - 0.5) * 0.16;
-        houses.push(House { centre, half, yaw, tint: lot.number % 6, yard: true });
+        houses.push(House { centre, half, yaw, tint: lot.number % 6, yard: true, kind });
     }
     houses.extend(big);
     Lots { houses, names, taken }
@@ -111,5 +123,5 @@ fn big_lot(street: &Road) -> Option<House> {
     let out = along.perp() * along.perp().dot(over - b).signum();
     let centre = b + along * (over - b).dot(along) + out * (street.half_width + 3.2 + HALF.y);
     // Nowhere near the depot on an island laid out some other way.
-    (centre.distance(over) < 12.0).then_some(House { centre, half: HALF, yaw: (-out.x).atan2(-out.y), tint: 2, yard: false })
+    (centre.distance(over) < 12.0).then_some(House { centre, half: HALF, yaw: (-out.x).atan2(-out.y), tint: 2, yard: false, kind: None })
 }

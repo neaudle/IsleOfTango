@@ -99,7 +99,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
             }
             part(commands, meshes, root, Mesh::from(Sphere::new(0.085)), paint(materials, 0xf07a24, 0.55), Transform::from_translation(lean * Vec3::Y * (h.y + 0.04)));
         }
-        Look::House | Look::Porch | Look::Depot | Look::Leanto | Look::Tank | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Culvert | Look::Wall | Look::Vault | Look::Workbench => {}
+        Look::House | Look::Porch | Look::Depot | Look::Leanto | Look::Tank | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Culvert | Look::Wall | Look::Vault | Look::Furniture | Look::Workbench => {}
         Look::Woodpile => {} // hearth_view
         Look::Lighthouse | Look::Withy => {} // lighthouse
         Look::Span | Look::Trestle => {} // nab_view

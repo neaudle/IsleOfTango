@@ -144,8 +144,16 @@ impl Chase {
             // Set down somewhere else: be behind it already.
             self.settle(at, nose);
         }
-        if vel.length() > 0.8 && !self.held {
-            self.orbit.x *= (-0.7 * dt).exp();
+        if self.held {
+            // Follow the rover's position, but leave the entire pan to the player.
+            // Track the nose so the turn during the glance isn't a spin on release.
+            (self.nose, self.turning, self.bend) = (nose, 0.0, 0.0);
+            return self.keep_up(at, vel, dt);
+        }
+        if self.orbit.x != 0.0 && vel.length() > 0.8 {
+            // Start the usual damped pan from the direction actually on screen.
+            self.yaw = wrap(self.yaw + self.orbit.x);
+            self.orbit.x = 0.0;
         }
         let round = if dt > 0.0 { wrap(nose - self.nose) / dt } else { 0.0 };
         self.nose = nose;
@@ -253,7 +261,7 @@ fn walls_off(o: &Obstacle) -> bool {
 
 /// The top of anything low that stands here, m.
 fn top(world: &World, p: Vec3) -> f32 {
-    let low = |o: &&Obstacle| matches!(o.look, Look::Porch | Look::Bench | Look::Tank | Look::Woodpile | Look::Workbench | Look::Willow | Look::Salmonberry | Look::Rock) && !walls_off(o);
+    let low = |o: &&Obstacle| matches!(o.look, Look::Porch | Look::Bench | Look::Tank | Look::Woodpile | Look::Workbench | Look::Furniture | Look::Willow | Look::Salmonberry | Look::Rock) && !walls_off(o);
     world.solids_near(p.x, p.z).filter(low).fold(f32::MIN, |most, o| {
         let q = o.to_local(p).abs();
         if q.x < o.half.x + 0.16 && q.z < o.half.z + 0.16 { most.max(o.centre.y + o.half.y) } else { most }
@@ -329,7 +337,49 @@ mod tests {
         assert!((c.orbit.x - FRAC_PI_2).abs() < 0.01);
         c.held = false;
         c.trail(FROM, facing(0.0), -Vec3::Z * 5.0, 1.0);
-        assert!((0.7..0.8).contains(&c.orbit.x));
+        assert!((0.5..0.8).contains(&(c.yaw + c.orbit.x)));
+    }
+
+    #[test]
+    fn manual_pan_owns_the_bend_until_release() {
+        for fps in [24, 60, 144] {
+            let dt = 1.0 / fps as f32;
+            let mut c = settled();
+            let mut at = FROM;
+            let mut angle = PI - 0.7;
+            c.settle(at, angle);
+            let mut step = |c: &mut Chase, angle: f32| {
+                let vel = facing(angle) * Vec3::NEG_Z * 6.0;
+                at += vel * dt;
+                c.trail(at, facing(angle), vel, dt);
+                assert_eq!(c.focus.xz(), at.xz());
+            };
+            for _ in 0..fps {
+                angle += 0.6 * dt;
+                step(&mut c, angle);
+            }
+            assert!(c.turning > 0.4);
+            for pixels in [-1.0, 0.0, 0.5, 0.0] {
+                for _ in 0..fps / 4 {
+                    let before = c.yaw + c.orbit.x;
+                    c.adjust(true, Vec2::new(pixels, 0.0), 0.0);
+                    angle += 0.6 * dt;
+                    step(&mut c, angle);
+                    assert!(wrap(c.yaw + c.orbit.x - before - pixels * 0.005).abs() < 1e-5);
+                }
+            }
+            c.adjust(false, Vec2::ZERO, 0.0);
+            for frame in 0..3 * fps {
+                let before = c.yaw + c.orbit.x;
+                step(&mut c, angle);
+                let speed = wrap(c.yaw + c.orbit.x - before).abs() / dt;
+                assert!(speed <= MAX_PAN + 1e-4);
+                if frame == 0 {
+                    assert!(speed < 0.3);
+                }
+            }
+            assert!(wrap(c.yaw + c.orbit.x - angle).abs() < 0.01);
+        }
     }
 
     #[test]
