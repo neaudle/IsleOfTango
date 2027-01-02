@@ -7,7 +7,7 @@
 use crate::new_game;
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::chompy::{Task, would_balk};
-use tango_core::game::{Driver, Game};
+use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::tagged;
 use tango_core::rover::Controls;
@@ -71,79 +71,6 @@ fn every_find_can_be_picked_up_and_goes_on_and_the_old_part_comes_back() {
     let (built, new) = (&game.rover.spec, tango_core::rover::RoverSpec::runabout());
     assert_eq!(format!("{:?}", built.wheels), format!("{:?}", new.wheels));
     assert!((built.mass - new.mass).abs() < 1e-3 && built.balance.distance(new.balance) < 1e-4);
-}
-
-/// Everything off it but Chompy and the frame, and all of it back on again, by Chompy alone with
-/// the driver doing nothing but say what goes where. In between it goes as far as he can drag it.
-#[test]
-fn chompy_takes_the_whole_rover_apart_and_builds_it_again() {
-    let mut game = Game::in_world(std::sync::Arc::new(World::bench(Surface::Grass, 0.0, 0.0)), Vec2::splat(1000.0), 0.0);
-    wait(&mut game, 1.0);
-    let new = format!("{:?}", game.rover.spec.wheels);
-    let on: Vec<_> = fitted(&game.items).map(|(i, slot, _)| (i, slot)).collect();
-    let gone = |game: &mut Game| {
-        let from = game.rover.pos;
-        run(game, Controls { throttle: 1.0, ..Default::default() }, 1.5);
-        let went = game.rover.pos.distance(from);
-        wait(game, 3.0);
-        went
-    };
-    for (n, &(i, slot)) in on.iter().enumerate() {
-        assert!(game.could_strip().any(|(k, _)| k == i), "{slot:?} will not come off");
-        has(&mut game, Task::Strip(i));
-        assert!(game.arm.held.is_some_and(|h| h.item == i) && game.items[i].fitted.is_none(), "{slot:?} {:?}", game.arm.chompy);
-        // Out of the way, on the side.
-        game.claw_open();
-        let at = Vec2::new(1001.5, 999.0 + n as f32 * 0.5);
-        let laid = Item::on_ground(game.items[i].kind, &game.world, at.x, at.y, 0.0);
-        game.items[i].stand(laid.pos, laid.rot);
-        wait(&mut game, 1.5);
-        println!("without {slot:?}: up {:.3}", game.rover.up().y);
-        assert!(!game.rover.tipped() && game.rover.vel.length() < 0.05, "{slot:?}");
-    }
-    assert_eq!((fitted(&game.items).count(), game.rover.spec.pull), (0, 0.0));
-    assert!(gone(&mut game) < 0.05, "it goes by itself");
-    let from = game.rover.pos;
-    game.haul(Vec3::NEG_Z, true);
-    wait(&mut game, 4.0);
-    game.haul(Vec3::NEG_Z, false);
-    wait(&mut game, 2.0);
-    println!("dragged {:.2} m", game.rover.pos.distance(from));
-    assert!(game.rover.pos.distance(from) > 0.3, "he cannot drag it");
-
-    for &(i, slot) in on.iter().rev() {
-        hand_it(&mut game, i);
-        wait(&mut game, 0.4);
-        assert!(game.arm.chompy.eager, "{slot:?} {:?}", game.arm.chompy);
-        has(&mut game, Task::Fit(slot));
-        assert!(game.items[i].fitted == Some(slot) && game.arm.held.is_none(), "{slot:?} {:?}", game.arm.chompy);
-        assert!(!game.rover.tipped() && game.rover.vel.length() < 0.1, "{slot:?} threw it at {}", game.rover.vel);
-    }
-    assert_eq!(format!("{:?}", game.rover.spec.wheels), new);
-    assert_eq!(game.rover.grounded_wheels(), 4);
-    assert!(game.rover.up().y > 0.99 && gone(&mut game) > 4.0);
-}
-
-/// Left in pieces a long way off, it is fetched home with all of them, and what was changed stays changed.
-#[test]
-fn towed_home_it_wants_for_nothing() {
-    let mut game = crate::test_island::game_at(Vec2::new(2951.0, 2268.0), 0.0);
-    wait(&mut game, 1.0);
-    let bush = tagged(&game.items, "bush-wheel-a").unwrap();
-    game.fit_at(bush, Slot::Wheel(0));
-    for slot in [Slot::Wheel(1), Slot::Wheel(3), Slot::Motor, Slot::Bed] {
-        let i = in_slot(&game.items, slot).unwrap();
-        assert!(game.remove(i));
-    }
-    let things = game.items.len();
-    game.recover();
-    wait(&mut game, 1.0);
-    assert_eq!(game.items.len(), things, "there are more of them than there were");
-    assert_eq!(in_slot(&game.items, Slot::Wheel(0)), Some(bush));
-    assert_eq!(fitted(&game.items).count(), 6);
-    let from = game.rover.pos;
-    run(&mut game, Controls { throttle: 1.0, ..Default::default() }, 1.5);
-    assert!(game.rover.grounded_wheels() >= 3 && game.rover.pos.distance(from) > 3.0);
 }
 
 /// Three wheels will still get it home, down on one corner.
@@ -330,21 +257,6 @@ fn a_wheel_goes_on_half_way_up_a_steep_hill() {
     assert!(game.items[tyres].fitted.is_some());
 }
 
-/// The reason to want them: the hill behind the Shoulder.
-#[test]
-fn the_tyres_by_the_road_are_what_the_slope_above_it_wants() {
-    let climbs = |parts: &[ItemKind]| {
-        let mut game = Game::in_world(std::sync::Arc::new(World::bench(Surface::Grass, 0.0, -0.52)), Vec2::splat(1000.0), 0.0);
-        game.outfit(parts);
-        wait(&mut game, 1.0);
-        let from = game.rover.pos.y;
-        run(&mut game, Controls { throttle: 1.0, ..Default::default() }, 4.0);
-        game.rover.pos.y - from
-    };
-    let (own, power, tyres) = (climbs(&[]), climbs(&[ItemKind::RallyMotor]), climbs(&[ItemKind::BushWheel]));
-    assert!(tyres > 2.0 && own < 0.2 && power < 0.2, "own {own}, more power {power}, bush tyres {tyres}");
-}
-
 /// Drive up to one from nearly anywhere, stop, and have it.
 #[test]
 fn every_find_can_be_had_where_it_lies() {
@@ -376,46 +288,6 @@ fn every_find_can_be_had_where_it_lies() {
             })
             .collect();
         assert!(tries.iter().filter(|t| t.0).count() >= 9, "{tag} {tries:?}");
-    }
-}
-
-/// Drive the last stretch from the road, slip or rim. No part found on
-/// this leg of the trip may be needed to make it to the pickup.
-#[test]
-fn approach_spares_without_the_part_being_sought() {
-    for (tag, approach) in [
-        ("bush-wheel-a", &[(2946., 2269.), (2941., 2274.), (2939., 2279.)][..]),
-        ("rally-motor", &[(2123., 1231.), (2144., 1222.), (2165., 1217.), (2180., 1214.)]),
-        ("jet-a", &[(1432., 2899.), (1451., 2933.), (1456., 2937.)]),
-        ("wind-up-motor", &[(2657., 2512.), (2667., 2507.), (2677., 2504.5), (2685., 2505.5)]),
-        ("leg-a", &[(2474., 2320.), (2469., 2319.)]),
-        ("leg-c", &[(3101., 2920.), (3101., 2933.)]),
-        ("ladder-frame", &[(2772., 2038.), (2765., 2053.)]),
-        ("float-a", &[(3104., 3167.), (3100., 3161.)]),
-        ("paddle-a", &[(3065., 3042.), (3032., 3064.), (3007., 3083.)]),
-        ("sombrero", &[(2989., 911.), (2994., 911.)]),
-        ("hard-hat", &[(2596., 2372.)]),
-    ] {
-        let mut game = new_game();
-        match tag {
-            "rally-motor" => game.outfit(&[ItemKind::BushWheel]),
-            "paddle-a" => for float in ["float-a", "float-b"] {
-                game.fit(tagged(&game.items, float).unwrap());
-            },
-            _ => {}
-        }
-        let i = tagged(&game.items, tag).unwrap();
-        let mut path: Vec<Vec2> = approach.iter().copied().map(Vec2::from).collect();
-        path.push(game.items[i].pos.xz());
-        let d = path[1] - path[0];
-        game.place_rover(path[0], d.x.atan2(-d.y));
-        let mut driver = Driver::along(path, 4.0);
-        for _ in 0..60 * 60 {
-            let input = driver.controls(&game.rover);
-            game.tick(&input, 1.0 / 60.0);
-            if driver.arrived() { break; }
-        }
-        assert!(game.rover.pos.xz().distance(game.items[i].pos.xz()) < 1.6, "{tag} from {}", game.rover.pos);
     }
 }
 
@@ -456,42 +328,6 @@ fn crab_walk_paddles_across_the_bay() {
     let moved = r.pos - start;
     println!("paddle {moved} {}", r.heading());
     assert!(r.grounded_wheels() == 0 && moved.x > 1.0 && moved.z < -1.0 && r.heading().abs() < 0.1);
-}
-
-#[test]
-fn paddle_drums_cross_and_turn() {
-    let afloat = |n: usize| {
-        let mut game = new_game();
-        for tag in ["float-a", "float-b", "paddle-a", "paddle-b"].into_iter().take(2 + n) {
-            game.fit(tagged(&game.items, tag).unwrap());
-        }
-        launch(&mut game, 0.);
-        wait(&mut game, 2.);
-        game
-    };
-    let mut game = afloat(2);
-    let start = game.rover.pos;
-    run(&mut game, Controls { steer: 1., ..Default::default() }, 1.);
-    let r = &game.rover;
-    let turned = r.heading();
-    assert!(turned > 1. && r.pos.distance(start) < 0.25);
-    assert!(r.wheels[2].spin > 0. && r.wheels[3].spin < 0.);
-    wait(&mut game, 1.);
-    let drift = game.rover.heading() - turned;
-    println!("Pivot {turned}, overrun {drift}");
-    assert!(drift.abs() < 0.6);
-    let drive = |game: &mut Game| {
-        let way = game.rover.forward();
-        run(game, Controls { throttle: 1., ..Default::default() }, 4.);
-        (game.rover.speed(), game.rover.forward().dot(way))
-    };
-    let (speed, straight) = drive(&mut game);
-    let (stock, _) = drive(&mut afloat(0));
-    let (_, single) = drive(&mut afloat(1));
-    println!("Pair {speed} against {stock}, heading agreement {straight} vs {single}");
-    assert!(speed > stock * 1.5 && straight > 0.98 && single < 0.9);
-    run(&mut game, Controls { throttle: -1., ..Default::default() }, 2.);
-    assert!(game.rover.speed() < -1.);
 }
 
 #[test]

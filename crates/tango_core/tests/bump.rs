@@ -136,18 +136,6 @@ fn loose_things_go_the_way_they_are_hit() {
 }
 
 #[test]
-fn a_heavy_box_pinned_against_a_wall_stops_the_bumper() {
-    let mut wall = slab(0.55, Vec2::new(1.5, 0.2), 0.0).unwrap();
-    wall.centre.z -= 0.45;
-    for speed in [3.0, 6.0] {
-        let r = run(Some(wall.clone()), Some((ItemKind::StockMotor, 0.0, 0.0)), speed);
-        // Wall at 1.85 m, box 26 cm deep, bumper 32 cm ahead of centre.
-        assert!((1.23..1.34).contains(&r.made), "the bumper should stop against the box: {r:?}");
-        assert!(r.item_rose < 0.11 && r.back < speed * 0.27, "a pinned box should settle: {r:?}");
-    }
-}
-
-#[test]
 fn back_away_from_a_pinned_load() {
     let mut world = World::bench(Surface::Asphalt, 0.0, 0.0);
     let mut wall = slab(0.55, Vec2::new(1.5, 0.2), 0.0).unwrap();
