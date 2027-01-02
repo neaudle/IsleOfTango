@@ -52,9 +52,9 @@ impl View {
         add(None, fittings::stays(&spec), Transform::IDENTITY);
         // Folded away over the nose, clear of the work.
         (arm.swing, arm.wrist, arm.gaze, arm.bow) = (0., 0., 0., [0.; 2]);
-        (arm.len, arm.elev) = (arm.spec.min_len, 0.65);
+        (arm.len, arm.elev) = (arm.spec.min_len, tango_core::chompy::REST_ELEV);
         arm.spec.base.x = build.socket.x();
-        crane::assemble(Transform::from_translation(arm.spec.base), &arm.spec, |parent, shape, joint| {
+        crane::assemble(Transform::from_translation(arm.spec.base), |parent, shape, joint| {
             let pose = parent * joint.as_ref().map_or(Transform::IDENTITY, |j| j.pose(&arm));
             add(Some(Grip::Chompy), shape, pose);
             if matches!(joint, Some(crane::Joint::Jaw(side)) if side > 0.) && let Some(hat) = hat {
