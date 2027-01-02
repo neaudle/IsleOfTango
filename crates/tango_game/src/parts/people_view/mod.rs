@@ -585,7 +585,8 @@ fn picking(p: &Resident, t: f32) -> (f32, Picked) {
 /// Where every bone is, in the figure's own space: feet at the origin,
 /// facing -z.
 fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentum, dt: f32, floor: impl Fn(Vec2) -> Option<(f32, bool)>, out: &mut Vec<(Bone, Transform)>) {
-    gait.says.follow(p, dt);
+    let tail_tempo = gait.tail_tempo(p);
+    gait.says.follow(p, tail_tempo, dt);
     if let Some(body) = p.body.or_else(|| p.sat(t)) {
         gait.let_go();
         return thrown(p, &body, t, head, &gait.says, out);
@@ -624,7 +625,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     let at_ease = if braced { 0.0 } else { (1.0 - walk) * (1.0 - c) * (1.0 - shuffle) };
     let slouch = (4.0 * (t * 0.42).sin()).tanh() * at_ease;
     gait.poise.step(p, (at_ease > 0.8).then_some((t * 0.42).sin()), dt);
-    let onto = slouch * (1.0 + 0.35 * gait.poise.hip()) - under.cos() * 0.45 * own.sway * walk * (1.0 - 0.5 * run);
+    let standing_onto = slouch * (1.0 + 0.35 * gait.poise.hip());
+    let stride_sway = 0.45 * own.sway * walk * (1.0 - 0.5 * run);
+    let onto = standing_onto - under.cos() * stride_sway;
     // Having a word with somebody, on their feet or off them.
     let chat = p.talk.filter(|t| !t.passing());
     // Yawned at, their hands drop.
@@ -651,7 +654,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
     let lean = 0.03 + own.stoop * (1.0 - run) + gait.poise.lean() + heave + 0.9 * heft.back + 0.1 * heft.gather - heft.away + (0.03 + 0.06 * run) * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + if act == Some(Act::Pick) { 0.4 } else { 0.0 } + laugh.lean - 0.24 * drawn + 0.2 * yawn.slump * big_yawn + 0.012 * yawn.shiver - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0)) + act_out.map_or(0.0, |g| g.lean + 0.012 * g.shake * (t * 58.0).sin());
     // Shoulders against the hips, and round first into a turn.
-    let twist = (0.1 * own.arms + (0.22 - 0.1 * own.arms) * run) * walk * ph.cos() + boot.map_or(0.0, |b| 0.3 * b.out) - (0.07 * gait.turning).clamp(-0.3, 0.3) + act_out.map_or(0.0, |g| g.twist);
+    let stride_twist = (0.1 * own.arms + (0.22 - 0.1 * own.arms) * run) * walk;
+    let turn_twist = boot.map_or(0.0, |b| 0.3 * b.out) - (0.07 * gait.turning).clamp(-0.3, 0.3) + act_out.map_or(0.0, |g| g.twist);
+    let twist = stride_twist * ph.cos() + turn_twist;
     // A shrug: shoulders up, palms out, head on one side. It rises and settles.
     let shrug = (p.shrug / 0.35).min((1.9 - p.shrug) / 0.25).clamp(0.0, 1.0);
     let cock = 0.24 * shrug + 0.07 * slouch;
@@ -764,16 +769,20 @@ fn pose(p: &Resident, t: f32, head: Vec2, load: Option<Load>, gait: &mut Momentu
         _ => (-0.8, 1.15, 0.24),
     };
     // On the move, or in the middle of something, it has a job to do.
+    let tail_ph = gait.tail_phase * TAU;
+    let tail_under = tail_ph - duty * PI;
+    let tail_twist = stride_twist * tail_ph.cos() + turn_twist;
+    let tail_onto = standing_onto - tail_under.cos() * stride_sway;
     let free = (1.0 - 0.5 * walk) * (1.0 - 0.6 * c) * if act_out.is_some() { 0.0 } else { 1.0 };
     let mut at = pelvis + Vec3::new(0.0, -0.01 * h, 0.062 * h * k);
     for i in 0..TAIL {
         let f = i as f32 / TAIL as f32;
         let lift = 0.55 * c + drawn * (0.35 + 0.5 * f + 0.05 * yawn.shiver) + 0.1 * walk + 0.04 * (t * 0.6 + f).sin() + act_out.map_or(0.0, |g| g.tail) + gait.says.pitch(f) * free;
-        let yaw = (ph - i as f32 * 0.7).sin() * scull * (own.tail + (1.0 - own.tail) * run) * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist - 0.12 * onto + gait.says.yaw(f) * free;
+        let yaw = (tail_ph - i as f32 * 0.7).sin() * scull * (own.tail + (1.0 - own.tail) * run) * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - tail_twist - 0.12 * tail_onto + gait.says.yaw(f) * free;
         let along = if b.kind == Kind::Canine {
             // Swing across the body even where the brush points straight up.
             // A step picks up the base first. The crest travels out into the flag.
-            let beat = 0.14 * walk * (2.0 * under - 1.45 * f).cos();
+            let beat = 0.14 * walk * (2.0 * tail_under - 1.45 * f).cos();
             // Leave room for the shoulders when the torso rocks back.
             let lean = ((chest.z - spine.z) / (0.29 * h)).max(0.0);
             let pitch = gait.says.brush_pitch(b, f, run, lift) + beat - lean * f * (1.0 - run);
