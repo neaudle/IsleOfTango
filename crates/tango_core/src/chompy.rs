@@ -10,7 +10,7 @@
 //! segment of the boom can bend, enough to get round a post. The whole
 //! boom is solid to the island, not just the claw.
 
-use crate::arm::{APEX, Arm, ELEV_MAX, FLEX};
+use crate::arm::{Arm, ELEV_MAX, FLEX};
 use crate::cargo::{self, Item, RAIL_H, Solid};
 use crate::hold;
 use crate::rover::Rover;
@@ -32,6 +32,9 @@ const FITS: f32 = 0.62;
 /// How long he may be about getting a whole frame over the bed, s.
 const HEAVES: f32 = 4.0;
 
+/// Rest with the elbow back over the lid and the beak still out front.
+pub const REST_ELEV: f32 = 0.91;
+
 /// Which way he leans to see to something there, and how far out: round to its side, and for
 /// what goes over the tail whichever way he already faces.
 fn towards(arm: &Arm, rover: &Rover, slot: Slot) -> (f32, f32) {
@@ -40,8 +43,6 @@ fn towards(arm: &Arm, rover: &Rover, slot: Slot) -> (f32, f32) {
         Slot::HighLeft | Slot::HighRight => rover.spec.place(slot, cargo::ItemKind::PulseJet).0,
         Slot::Motor => rover.spec.place(slot, cargo::ItemKind::StockMotor).0,
         Slot::Bed => rover.spec.place(slot, cargo::ItemKind::Flatbed).0,
-        Slot::WingLeft => return (-0.9, 0.52),
-        Slot::WingRight => return (0.9, 0.52),
         Slot::Left => return (-0.9, 0.32),
         Slot::Right => return (0.9, 0.32),
         Slot::Tail => return (arm.swing, 0.32),
@@ -520,8 +521,10 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
                 let d = rover.rot.inverse() * (at - shoulder);
                 wrap(d.x.atan2(-d.z)).clamp(-most, most)
             });
-            arm.aim(lean, 0.62);
-            arm.want_len = arm.spec.min_len + 0.05;
+            // Let the quick glance lead the heavier folded arm.
+            let follow = if still && eyes.is_some() { 1.0 - (-8.0 * dt).exp() } else { 1.0 };
+            arm.aim(arm.want_swing + wrap(lean - arm.want_swing) * follow, REST_ELEV);
+            arm.want_len = arm.spec.min_len + 0.01;
             arm.want_wrist = arm.wrist - wrap(arm.wrist);
             arm.want_bow = [0.0; 2];
             if still && arm.chompy.spotted_coin && itches.is_none() {
@@ -542,7 +545,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
                 let rise = |a: f32, b: f32| ((t - a) / (b - a)).clamp(0.0, 1.0);
                 let shut = rise(1.75, 1.85);
                 let (up, down) = (rise(0.1, 0.9) * (1.0 - shut), shut * (1.0 - rise(2.3, 2.9)));
-                arm.aim(lean, 0.62 + 0.4 * up - 0.3 * down);
+                arm.aim(lean, REST_ELEV + 0.4 * up - 0.3 * down);
                 arm.want_len += 0.1 * up;
                 if (1.0..1.7).contains(&t) {
                     arm.want_wrist += 0.05 * (t * 45.0).sin();
@@ -747,7 +750,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             let d = rover.rot.inverse() * (at - shoulder);
             let elev = d.y.atan2(d.xz().length()).clamp(-0.25, 1.0);
             let out = since < 0.62;
-            arm.aim(d.x.atan2(-d.z), if out { elev } else { 0.6 });
+            arm.aim(d.x.atan2(-d.z), if out { elev } else { REST_ELEV });
             let len = if out { d.length().clamp(arm.spec.min_len, arm.spec.max_len) } else { arm.spec.min_len };
             (arm.want_len, arm.want_bow) = (len, [0.0; 2]);
             let snap = (since - 0.34) / 0.16;
@@ -763,17 +766,4 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
     arm.regard = arm.regard.lerp(look.normalize_or(Vec3::NEG_Z), ease(14.0)).normalize_or(Vec3::NEG_Z);
     arm.gaze += (if grasping { 0.0 } else { 1.0 } - arm.gaze) * ease(22.0);
     does
-}
-
-/// How much of the bend shows this share of the way along the boom: none in
-/// the housing, most at the flexing segment, none at the claw.
-pub fn bowed(t: f32) -> f32 {
-    const ROOT: f32 = 0.25;
-    if t <= ROOT {
-        0.0
-    } else if t < APEX {
-        (t - ROOT) / (APEX - ROOT)
-    } else {
-        ((1.0 - t) / (1.0 - APEX)).max(0.0)
-    }
 }

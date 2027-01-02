@@ -19,7 +19,6 @@ mod clockwork;
 mod drive;
 pub mod jets;
 pub mod legs;
-pub mod wings;
 pub mod parts;
 mod rest;
 
@@ -176,8 +175,6 @@ pub struct RoverSpec {
     #[serde(default, skip_serializing_if = "bare")]
     pub bolted: [Option<ItemKind>; 3],
     #[serde(default, skip_serializing_if = "neither")]
-    pub wings: [bool; 2],
-    #[serde(default, skip_serializing_if = "neither")]
     pub pylons: [bool; 2],
     /// How far behind the nose the bed starts, with the arm's foot in front of
     /// it if that leaves room for one, and how high the bed's rails are, m.
@@ -306,7 +303,7 @@ pub struct Controls {
     /// -1 full left .. 1 full right.
     pub steer: f32,
     pub handbrake: bool,
-    /// Operate jets and wings, or engage crab steering on swivels.
+    /// Operate jets, or engage crab steering on swivels.
     pub jets: bool,
     /// Wind the spring legs. Release to jump.
     pub legs: bool,
@@ -420,9 +417,6 @@ pub struct Rover {
     /// The same for the spring legs.
     #[serde(default, skip_serializing_if = "legs::slack")]
     pub(crate) legs: [legs::Leg; 3],
-    #[serde(default, skip_serializing_if = "is_none")]
-    /// Fraction of the wing travel, shared by both slides.
-    pub spread: f32,
     /// What cargo and the arm are doing to the chassis this step: a force
     /// through the chassis origin, N, and a torque about it, N m.
     pub push: Vec3,
@@ -460,7 +454,6 @@ impl Rover {
             engines: Default::default(),
             high_engines: Default::default(),
             legs: Default::default(),
-            spread: 0.0,
             push: Vec3::ZERO,
             twist: Vec3::ZERO,
             rest: Default::default(),

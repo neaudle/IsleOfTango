@@ -352,7 +352,7 @@ fn every_find_can_be_had_where_it_lies() {
     for tag in [
         "hard-hat", "bush-wheel-a", "bush-wheel-b", "bush-wheel-c", "bush-wheel-d",
         "frame-wheel-a", "frame-wheel-b", "float-a", "float-b", "paddle-a", "paddle-b",
-        "wing-a", "wing-b", "swivel-a", "swivel-b", "rally-motor", "wind-up-motor",
+        "swivel-a", "swivel-b", "rally-motor", "wind-up-motor",
         "sombrero", "captains-cap", "jet-a", "jet-b", "leg-a", "leg-b", "leg-c", "ladder-frame",
     ] {
         let i = tagged(&game.items, tag).unwrap();
@@ -492,4 +492,133 @@ fn paddle_drums_cross_and_turn() {
     assert!(speed > stock * 1.5 && straight > 0.98 && single < 0.9);
     run(&mut game, Controls { throttle: -1., ..Default::default() }, 2.);
     assert!(game.rover.speed() < -1.);
+}
+
+#[test]
+fn construction_checks_the_finished_layout_in_any_order() {
+    use ItemKind::*;
+    use Slot::*;
+    use tango_core::rover::build::Build;
+    for (parts, valid) in [
+        (vec![(Wheel(5), SwivelWheel), (HighRight, PulseJet), (Frame, LadderFrame)], true),
+        (vec![(Wheel(4), RoadWheel)], false),
+        (vec![(HighLeft, PulseJet)], false),
+        (vec![(Wheel(0), PaddleWheel)], false),
+        (vec![(Motor, StockMotor), (Motor, StockMotor)], false),
+        (vec![(Hat, HardHat)], false),
+        (vec![(Twin(2), RoadWheel), (Wheel(2), RoadWheel), (Right, Float)], true),
+        (vec![(Twin(2), RoadWheel), (Wheel(2), BushWheel)], false),
+        (vec![(Twin(3), RoadWheel), (Wheel(3), RoadWheel), (Right, Float)], false),
+    ] {
+        let mut build = Build { parts, ..Default::default() };
+        for _ in 0..2 {
+            assert_eq!(build.validate().is_ok(), valid, "{build:?}");
+            build.parts.reverse();
+        }
+    }
+}
+
+#[test]
+fn construction_displaces_only_the_parts_in_the_way() {
+    use ItemKind::*;
+    use Slot::*;
+    let mut build = new_game().current_build();
+    build.install(Frame, LadderFrame, true, |_| 2);
+    build.install(HighLeft, PulseJet, true, |_| 2);
+    build.install(Left, Float, true, |_| 2);
+    build.install(Twin(2), RoadWheel, true, |_| 2);
+    assert_eq!((build.at(Left), build.at(Right)), (None, None));
+    build.put(Right, SpringLeg);
+    assert_eq!((build.at(Twin(2)), build.at(Twin(3))), (Some(RoadWheel), None));
+    build.install(Wheel(2), BushWheel, true, |_| 2);
+    assert_eq!(build.at(Twin(2)), None);
+    build.relocate(Wheel(2), Some(Wheel(0)), true);
+    for i in 0..2 {
+        assert_eq!(build.at(Wheel(i)), Some(BushWheel));
+        assert_eq!(build.at(Wheel(i + 2)), Some(RoadWheel));
+    }
+    assert_eq!(build.at(HighRight), Some(PulseJet));
+    assert_eq!(build.at(Wheel(5)), Some(RoadWheel));
+    build.take(Frame);
+    assert!(!build.parts.iter().any(|(s, _)| s.on_extension()));
+    assert_eq!(build.at(Right), Some(SpringLeg));
+    build.validate().unwrap();
+}
+
+#[test]
+fn construction_keeps_tagged_parts_through_failure_exchange_save_and_undo() {
+    use ItemKind::*;
+    use Slot::*;
+    use tango_core::game::save::snapshot;
+    use tango_core::rover::Ride;
+    let mut game = new_game();
+    let hall = game.world.plots.halls[0];
+    game.place_rover(hall.centre, std::f32::consts::PI - hall.yaw);
+    wait(&mut game, 1.);
+    assert!(game.at_workshop());
+    let ids = ["ladder-frame", "bush-wheel-a", "bush-wheel-b"]
+        .map(|tag| tagged(&game.items, tag).unwrap());
+    for i in ids {
+        game.items[i].stand(game.rover.pos + Vec3::X * 1.5, Quat::IDENTITY);
+    }
+    game.gather_parts();
+    let stock = game.current_build();
+    let before = snapshot(&game).unwrap();
+    let motor = in_slot(&game.items, Motor).unwrap();
+    assert!(game.workshop_cargo(motor, Some(Vec3::splat(50.))).is_err());
+    let mut bad = stock.clone();
+    bad.parts.push((Motor, StockMotor));
+    assert!(game.fit_build(&bad).is_err());
+    let mut target = stock.clone();
+    target.ride = Ride::High;
+    target.install(Frame, LadderFrame, false, |_| 2);
+    target.install(Wheel(2), BushWheel, true, |_| 2);
+    bad = target.clone();
+    bad.put(Left, Float);
+    assert!(game.fit_build(&bad).is_err());
+    assert!(snapshot(&game).unwrap() == before);
+    let undo = game.fit_build_using(&target, Some(ids[2])).unwrap().unwrap();
+    assert_eq!(in_slot(&game.items, Wheel(2)), Some(ids[2]));
+    assert!(game.build_order(&target, None).unwrap().order.is_empty());
+    assert_eq!(game.rover.spec.ride, Ride::High);
+    assert_eq!(game.rover.spec.wheels.len(), target.spec().wheels.len());
+    // Both displaced road wheels went straight onto the extension.
+    for tag in ["road-wheel-c", "road-wheel-d"] {
+        let id = tagged(&game.items, tag).unwrap();
+        assert!(matches!(game.items[id].fitted, Some(Wheel(4 | 5))));
+    }
+    let restored = crate::save::resume(&snapshot(&game).unwrap()).unwrap();
+    for i in ids {
+        let j = tagged(&restored.items, &game.items[i].tag).unwrap();
+        assert!(game.items[i].fitted.is_some());
+        assert_eq!(restored.items[j].fitted, game.items[i].fitted);
+    }
+    assert_eq!(restored.current_build(), game.current_build());
+    undo.undo(&mut game);
+    assert_eq!(game.current_build(), stock);
+    assert!(snapshot(&game).unwrap() == before);
+}
+
+#[test]
+fn one_claw_cannot_displace_two_parts() {
+    use Slot::*;
+    let mut game = new_game();
+    let outer = tagged(&game.items, "frame-wheel-a").unwrap();
+    let inner = in_slot(&game.items, Wheel(2)).unwrap();
+    let float = tagged(&game.items, "float-a").unwrap();
+    let tyre = tagged(&game.items, "bush-wheel-a").unwrap();
+    game.fit_at(outer, Twin(2));
+    assert_eq!(in_slot(&game.items, Twin(2)), Some(outer));
+    let before = game.current_build();
+    for (i, slot) in [(float, Left), (tyre, Wheel(2)), (tyre, Wheel(4)), (inner, Wheel(0))] {
+        assert!(!game.slots_for(i).any(|s| s == slot));
+        game.fit_at(i, slot);
+        assert_eq!(game.current_build(), before);
+    }
+    assert!(!game.remove(inner));
+    assert!(game.remove(outer));
+    assert_eq!(game.fit_at(tyre, Wheel(2)), Some(inner));
+    game.fit_at(float, Left);
+    assert_eq!(in_slot(&game.items, Left), Some(float));
+    game.current_build().validate().unwrap();
 }

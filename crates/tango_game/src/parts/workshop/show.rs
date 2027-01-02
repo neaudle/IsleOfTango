@@ -53,6 +53,7 @@ struct Kit {
     free: Handle<StandardMaterial>,
     chosen: Handle<StandardMaterial>,
     refused: Handle<StandardMaterial>,
+    hover: Handle<StandardMaterial>,
     glow: Handle<StandardMaterial>,
     warning: Handle<StandardMaterial>,
     shapes: Vec<(ItemKind, Handle<Mesh>)>,
@@ -83,7 +84,8 @@ fn setup(mut commands: Commands, cam: Single<Entity, With<MainCam>>, mut meshes:
         free: materials.add(light(0x66d3da, 1., THROUGH)),
         chosen: materials.add(light(0xffc45a, 1., THROUGH)),
         refused: materials.add(light(0xff805e, 1., THROUGH)),
-        glow: materials.add(light(0xffc45a, 0.3, 30.)),
+        hover: materials.add(light(0xffc45a, 0.16, 30.)),
+        glow: materials.add(light(0xffc45a, 0.38, 30.)),
         warning: materials.add(light(0xff805e, 0.34, 30.)),
         shapes: default(),
     };
@@ -129,7 +131,7 @@ pub(super) fn wanted(w: &Workshop) -> Vec<(Prop, Of, Transform)> {
             + w.flights.iter().filter(|f| f.cell == n).count();
         let mut pose = w.lens.cell(n, count, cell.kind);
         if w.hand.is_none() && w.spot == Some(super::Spot::Shelf(n)) {
-            pose.scale *= 1.16;
+            pose.scale *= if w.selected { 1.2 } else { 1.08 };
             pose.translation.y += 2. * w.lens.at_shelf();
         }
         all.push((Prop::Shelf(n), Of(cell.kind, cell.spare <= out), pose));
@@ -220,7 +222,7 @@ fn glow(
     mut meshes: ResMut<Assets<Mesh>>,
     stall: Single<Entity, With<Stall>>,
     mut old: Query<(Entity, &mut Transform), With<Glow>>,
-    mut was: Local<Option<(Vec<Grip>, bool, tango_core::rover::build::Build)>>,
+    mut was: Local<Option<(Vec<Grip>, bool, bool, tango_core::rover::build::Build)>>,
 ) {
     let Some(w) = open(&play).filter(|_| play.lift >= 1.) else {
         *was = None;
@@ -228,15 +230,19 @@ fn glow(
         return;
     };
     let (grips, warn) = w.lit(&play.game);
-    let at = w.lens.local(Transform::IDENTITY);
-    let now = (grips, warn, w.shown.clone());
+    // Bring the overlay just ahead of its surface along each camera ray.
+    let mut at = w.lens.local(Transform::IDENTITY);
+    at.translation *= 0.997;
+    at.scale *= 0.997;
+    let strong = w.selected || w.hand.is_some();
+    let now = (grips, warn, strong, w.shown.clone());
     if was.as_ref() == Some(&now) {
         for (_, mut pose) in &mut old { pose.set_if_neq(at); }
         return;
     }
     old.iter().for_each(|(entity, _)| commands.entity(entity).despawn());
     if let Some(mesh) = w.view.outline(&now.0) {
-        let coat = if warn { &kit.warning } else { &kit.glow };
+        let coat = if warn { &kit.warning } else if strong { &kit.glow } else { &kit.hover };
         commands.spawn((Glow, Mesh3d(meshes.add(mesh)), MeshMaterial3d(coat.clone()), at, NotShadowCaster, NotShadowReceiver, ChildOf(*stall)));
     }
     *was = Some(now);

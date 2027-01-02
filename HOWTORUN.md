@@ -113,7 +113,7 @@ in the same way as the ring. The sticks, the wheel and the menu's own keys stay 
 |---|---|---|
 | Drive | W A S D or arrows | RT and LT, left stick |
 | Handbrake | Space | A |
-| Pulsejets, wings or crab steering | Hold Shift | Hold left stick click |
+| Pulsejets or crab steering | Hold Shift | Hold left stick click |
 | Wind spring legs, release to leap | Hold E or right Ctrl | Hold RB |
 | Look round, zoom | Mouse, wheel | Right stick |
 | Look closer at somebody, something or a house | Hold right click or I | Hold LB |
@@ -197,22 +197,24 @@ Drag the background upwards to look underneath. The powertrain sits between the 
 
 Drag a part from the shelf to the rover. Blue lights show where it fits. Near one, the part jumps into place
 and turns amber. Let go to fit it. Drag a fitted part to another light to move or swap it, or off the
-rover to put it on the shelf. A click picks a part up too, and the next click puts it down. Right click
-changes your mind. Drag the floor to walk round the rover and roll the wheel to come closer.
+rover to put it on the shelf. Click a part on the shelf or rover to keep it highlighted. Click empty space to clear the selection.
+Right-click to cancel a drag. Drag the floor to walk round the rover and roll the wheel to come closer.
 
 | In the workshop | Keyboard | Controller |
 |---|---|---|
-| Go from one thing to the next | W A S D or arrows | D-pad |
-| Pick up, then fit | Enter or Space | A |
-| Put a fitted or held part on the shelf | X or Delete | X |
-| Undo | Z or Backspace | Y |
+| Browse in screen directions | W A S D or arrows | Left stick or D-pad |
+| Switch between shelf and rover | Tab | Y |
+| Move, then fit | Enter or Space | A to select, A to move, A to fit |
+| Put a fitted part on the shelf | X or Delete | X |
+| Undo | Z or Backspace | Left stick click |
 | Walk round | Q and E | LB and RB, right stick |
 | Both sides at once, or one | M | RT |
 | Ride height | C | LT |
 | Between the mounts and the bed, or pack a build | P | Right stick click |
-| Never mind, or drive off | Escape | B |
+| Cancel move, deselect, or drive off | Escape | B |
 
-By key or controller, a part you pick up goes to the first free mount. Choose another and fit it there.
+On controller, selecting a part locks the highlight while you orbit. Press A again to choose a mount.
+A part from the shelf starts at the first available mount. Use the same directions to choose another.
 These can be changed under **Controls**, apart from the arrows, D-pad, Escape and B.
 
 **Both sides** fits, moves and takes off parts in pairs, if there are two. Turn it off to change one wheel.
@@ -255,7 +257,7 @@ To pack one for later instead, look down at the rack or the trailer and click.
 
 With a part ready to fit, the little picture beside the buttons shows the rover from above, nose up.
 Amber marks where the part will go. Tap the handbrake (Space or A) while stopped to cycle through the
-mounts for a wheel, float, wing, leg or jet. Turn the view to aim by hand again. If Chompy is holding the part
+mounts for a wheel, float, leg or jet. Turn the view to aim by hand again. If Chompy is holding the part
 he just took off, tap the handbrake to preview another swap. Click or press X to fit it.
 
 The rover itself is a bare ladder frame with things on it: a wheel on each hub, a powertrain between the rails and a flatbed on top. Stop,
@@ -276,8 +278,7 @@ Chompy links it on behind, if there is room there and no trailer in the way. It 
 Fit the yellow pair on the very back for tight corners, even on the short rover. At a walk they swing the tail out, so leave clearance on the outside. They straighten as you pick up speed. On the middle axle with road wheels behind, they turn with the nose instead.
 To take the frame off, look down at the back of the bed and click.
 
-For a **crab walk**, drag a swivel wheel to a rear hub at the depot, with both sides on and the short rover. Leave jets and
-wings in storage so the equipment control is free. Hold Shift (left stick
+For a **crab walk**, drag a swivel wheel to a rear hub at the depot, with both sides on and the short rover. Leave jets in storage so the equipment control is free. Hold Shift (left stick
 click) and drive at a walk. The yellow wheels now turn the same way as the
 front pair. Try forward-right then reverse-left to step right without
 turning your nose away from a load. Keep holding Shift as you let go of
@@ -316,36 +317,6 @@ sides, HL and HR the high mounts and T the tail. Watch the outside pipe
 in a long turn. If it overheats or dips underwater, the other jet can
 swing you around. Release thrust to coast and cool down.
 
-Two gull wings lie on the Mantel. Fit one on each side. They sit
-on raised rails, leaving room underneath for floats, jets or spring legs.
-Try the grass just east of the falls.
-Get a good run downhill and hold Shift (left stick click) at the edge. Keep holding to glide. Steer to bank
-and tap reverse to lift the nose and slow down for landing. Release Shift to fold up. A wingtip brushing
-a bank pulls both wings in. Leave room to turn.
-
-With both wings and a tail jet you can take off from a stretch of level grass. Build speed on the
-wheels for three seconds, then hold Shift as you keep driving forward. With the wings out,
-forward (W or right trigger) fires the jet. Ease off forward to glide and cool the pipe.
-Keep holding Shift throughout (left stick click on a pad). Try two short burns with a glide
-between them. Start the second while you still have room to dip before you climb again.
-AIR shows forward airspeed in metres per second. Aim for about 11 on the run-up with an empty
-starter rover. Cut power before the red bars fill.
-If HOT appears, glide until the jet is ready again.
-
-For a steeper climb, fit both jets under the wings. For a **floatplane**, fit
-a float under each wing and one jet on the tail. Paddle out past the rocks
-and line up a long stretch of clear water. Hold forward and Shift together
-(right trigger and left stick click). The floats skim higher as speed builds.
-Spray keeps the pipe cool until you lift clear. Watch the heat then, ease off
-forward to glide and keep the wings level as you touch down.
-
-Try a ridge with the wind blowing into its face. Take off into the wind, then bank along the edge
-to stay in the rising air. The wind arrow points where the air is going, with the rover's nose up.
-WIND gives horizontal wind speed, LIFT tells how fast the air is rising and CLIMB tells how fast
-you are rising, all in metres per second. A negative number means down. With a strong headwind
-you can hang almost still over the edge. Bank away to spend that height on a long glide.
-The instruments appear with the wings out and Hints on.
-
 Two spring legs lie in the grass behind the Fling, and a third by the near end of the broken bridge at the Gut. Hold E (RB) and
 they squash, with a red rod rising out of the cap as they tighten. Let go and they kick. One on each side makes the rover leap, and at speed it
 leaps a long way: let go just before the edge. A tap is a hop. One leg by itself rolls you over, one on the tail throws the tail over the nose,
@@ -359,23 +330,17 @@ stringing three jumps together, then take a running start. Watch where
 you’re coming down. If one foot finds a bank first it can tip you sideways.
 
 The spring gauge fills as you wind and turns green at full compression.
-Shift (left stick click) also winds the legs when no jets, wings or crab
+Shift (left stick click) also winds the legs when no jets or crab
 steering use that control. With swivel wheels you can line up sideways
 while winding the springs independently.
 
 To **trim a jump**, keep the pedal steady over the edge, then lift off.
-With the wings folded, tap forward (W or RT) to spin the wheels up and
+Tap forward (W or RT) to spin the wheels up and
 raise the nose, or reverse (S or LT) to dip it. The rover keeps turning
 when you let go. Tap the other pedal to catch it. At full wheel speed
 there's little lift left. Try tapping the handbrake (Space or A) over
 the heap by the jetty to bring the nose down, then get back on the gas.
 With three legs, try a standing flip where somebody can see you.
-
-For a **spring launch**, try a leg on each side under a pair of wings
-and a jet on the tail. Run up on grass, hold E (RB) for a second and
-start holding Shift (left stick click) just before takeoff. Release only
-E (RB) to kick off. Stay on the throttle for another half second, then
-lift off the throttle while holding the wings open to glide.
 
 An empty trailer stands in the depot yard. Back up to its bar and it is on, and
 H (B) lets it go or takes hold of it again. Its four wheels are driven off the rover's pedal and

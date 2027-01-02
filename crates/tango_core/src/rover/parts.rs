@@ -9,7 +9,7 @@
 //! Chompy's mouth, so nothing is ever used up and anything can be put back.
 //!
 //! There is a place for each wheel, one for the motor and one for the bed, and any of
-//! them may be empty. Wings slide out from the sides. A float, a pulsejet or a spring leg is
+//! them may be empty. A float, a pulsejet or a spring leg is
 //! bolted on, in any of the places in `BOLTS`, and does there what it would
 //! anywhere: lifts its corner out of the water, or pushes from where it is. What a
 //! rover with one on the left and nothing on the right does is nobody's rule, and nor is
@@ -46,8 +46,6 @@ pub enum Slot {
     Frame,
     /// On Chompy's head.
     Hat,
-    WingLeft,
-    WingRight,
     /// A matching outer tyre on a fixed hub of the main frame.
     Twin(u8),
     HighLeft,
@@ -56,7 +54,6 @@ pub enum Slot {
 
 /// Where things are bolted on, in the order they are filled unless the driver
 /// looks at another.
-pub const WINGS: [Slot; 2] = [Slot::WingLeft, Slot::WingRight];
 pub const PYLONS: [Slot; 2] = [Slot::HighLeft, Slot::HighRight];
 pub const BOLTS: [Slot; 3] = [Slot::Left, Slot::Right, Slot::Tail];
 
@@ -88,8 +85,6 @@ impl Slot {
             Self::Twin(i) => Self::Twin(i ^ 1),
             Self::Left => Self::Right,
             Self::Right => Self::Left,
-            Self::WingLeft => Self::WingRight,
-            Self::WingRight => Self::WingLeft,
             Self::HighLeft => Self::HighRight,
             Self::HighRight => Self::HighLeft,
             Self::Motor | Self::Bed | Self::Tail | Self::Frame | Self::Hat => return None,
@@ -109,8 +104,6 @@ impl Slot {
             Slot::Twin(_) => "outer-right",
             Slot::Bed => "bed",
             Slot::Motor => "powertrain",
-            Slot::WingLeft => "left wing",
-            Slot::WingRight => "right wing",
             Slot::HighLeft => "high-left",
             Slot::HighRight => "high-right",
             Slot::Left => "left",
@@ -135,7 +128,6 @@ impl ItemKind {
             ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => &[Slot::Motor],
             ItemKind::Float | ItemKind::SpringLeg => &BOLTS,
             ItemKind::PulseJet => &[Slot::Left, Slot::Right, Slot::Tail, Slot::HighLeft, Slot::HighRight],
-            ItemKind::GullWing => &WINGS,
             ItemKind::LadderFrame => &[Slot::Frame],
             ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => &[Slot::Hat],
             _ => &[],
@@ -171,20 +163,22 @@ pub(crate) fn made_over(kinds: impl IntoIterator<Item = ItemKind>) -> Vec<(Slot,
     let mut kinds: Vec<_> = kinds.into_iter().collect();
     // The hubs first, and then what goes on them.
     kinds.sort_by_key(|kind| *kind != ItemKind::LadderFrame);
-    let mut on = super::STOCK.to_vec();
+    let mut build = super::build::Build { parts: super::STOCK.to_vec(), ..Default::default() };
     let mut full = Vec::new();
     for kind in kinds {
         if kind == ItemKind::LadderFrame {
-            on.extend([(Slot::Frame, kind), (Slot::Wheel(4), ItemKind::RoadWheel), (Slot::Wheel(5), ItemKind::RoadWheel)]);
+            build.install(Slot::Frame, kind, false, |_| 2);
         } else if kind.is_wheel() {
-            on.iter_mut().filter(|(slot, _)| kind.slots().contains(slot)).for_each(|(_, was)| *was = kind);
-        } else if let Some(&slot) = kind.slots().iter().find(|slot| !full.contains(*slot) && (!slot.on_extension() || on.iter().any(|(s, _)| *s == Slot::Frame))) {
+            for (slot, was) in &mut build.parts {
+                if kind.slots().contains(slot) { *was = kind; }
+            }
+        } else if let Some(&slot) = kind.slots().iter().find(|s| !full.contains(*s) && build.supported(**s, kind)) {
             full.push(slot);
-            on.retain(|(was, _)| *was != slot);
-            on.push((slot, kind));
+            build.parts.retain(|(was, _)| *was != slot);
+            build.parts.push((slot, kind));
         }
     }
-    on
+    build.parts
 }
 
 impl RoverSpec {
@@ -196,8 +190,7 @@ impl RoverSpec {
     /// What is bolted on, and where.
     pub fn bolts(&self) -> impl Iterator<Item = (Slot, ItemKind)> + use<> {
         let high = PYLONS.into_iter().zip(self.pylons).filter_map(|(slot, on)| on.then_some((slot, ItemKind::PulseJet)));
-        let wings = WINGS.into_iter().zip(self.wings).filter_map(|(slot, on)| on.then_some((slot, ItemKind::GullWing)));
-        BOLTS.into_iter().zip(self.bolted).filter_map(|(slot, kind)| Some((slot, kind?))).chain(high).chain(wings)
+        BOLTS.into_iter().zip(self.bolted).filter_map(|(slot, kind)| Some((slot, kind?))).chain(high)
     }
 
     /// Opposing throttle valves can work together even across frame sections.
@@ -229,7 +222,7 @@ impl RoverSpec {
     /// frame, and how it is turned: everything goes by this, and the eye as well.
     pub fn place(&self, slot: Slot, kind: ItemKind) -> (Vec3, Quat) {
         let end = self.tail();
-        let side = if matches!(slot, Slot::Left | Slot::HighLeft | Slot::WingLeft) { -1.0 } else { 1.0 };
+        let side = if matches!(slot, Slot::Left | Slot::HighLeft) { -1.0 } else { 1.0 };
         match (slot, kind) {
             // About where its hub is with the rover standing on it, face outwards.
             (Slot::Wheel(i) | Slot::Twin(i), _) => {
@@ -243,7 +236,7 @@ impl RoverSpec {
             (Slot::Motor, _) => (Vec3::new(0.0, -0.01, 0.0), Quat::IDENTITY),
             // The one that is there, or else where it would go.
             (Slot::Frame, _) => (Vec3::new(0.0, 0.03, end + LINK * if self.links > 0 { -0.5 } else { 0.5 }), Quat::IDENTITY),
-            // The raised pipes sit behind the wing slides, canted down
+            // The raised pipes are canted down
             // towards the centre of mass so thrust doesn't bury the bow.
             (Slot::HighLeft | Slot::HighRight, _) =>
                 (Vec3::new(side * OUT, 0.205, end - 0.025), Quat::from_rotation_x(-0.32)),
@@ -252,11 +245,6 @@ impl RoverSpec {
             // where the rest of the rover balances, or even a pair would stand it on its tail.
             (Slot::Tail, ItemKind::SpringLeg) => (Vec3::new(0.0, LEGGY, end + 0.13), Quat::from_rotation_x(FRAC_PI_2)),
             (_, ItemKind::SpringLeg) => (Vec3::new(side * (OUT + 0.015), LEGGY, self.balance.z), Quat::from_rotation_x(FRAC_PI_2)),
-            (_, ItemKind::GullWing) => {
-                // Raise both rails together to clear even a fully wound leg.
-                let high = self.bolted[..2].contains(&Some(ItemKind::SpringLeg));
-                (Vec3::new(side * super::wings::ROOT, if high { 0.50 } else { 0.20 }, self.balance.z), Quat::IDENTITY)
-            }
             (Slot::Tail, _) => (Vec3::new(0.0, 0.17, end + 0.1), Quat::from_rotation_y(FRAC_PI_2)),
             (_, ItemKind::PulseJet) => (Vec3::new(side * OUT, -0.057, 0.07), Quat::from_rotation_x(TILT)),
             _ => (Vec3::new(side * OUT, -0.02, 0.0), Quat::IDENTITY),

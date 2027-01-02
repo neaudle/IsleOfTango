@@ -25,23 +25,28 @@ pub(super) fn resume(data: &str) -> Result<Game, String> {
 }
 
 #[test]
-fn old_wings_leave_both_lower_mounts_free_on_resume_and_refit() {
-    use tango_core::rover::parts::Slot;
+fn retired_fittings_leave_surviving_equipment_in_place() {
     let mut game = super::new_game();
-    for (tag, slot) in [("wing-a", Slot::Left), ("wing-b", Slot::Right)] {
-        let i = tagged(&game.items, tag).unwrap();
-        game.fit_at(i, slot);
-    }
-    let old = body(&snapshot(&game).unwrap()).replace(",works_timer:", ",obsolete:true,works_timer:");
-    let (mut back, _) = reopen(&sealed(&old)).unwrap();
-    assert!(back.rover.paired_wings());
     for tag in ["float-a", "float-b", "jet-a"] {
-        let i = tagged(&back.items, tag).unwrap();
-        assert!(back.fit(i).is_none());
+        let i = tagged(&game.items, tag).unwrap();
+        assert!(game.fit(i).is_none());
     }
-    let flying = resume(&snapshot(&back).unwrap()).unwrap();
-    assert!(flying.rover.paired_wings());
-    assert_eq!(flying.rover.spec.bolted, [Some(ItemKind::Float), Some(ItemKind::Float), Some(ItemKind::PulseJet)]);
+    game.clock += 1200.;
+    let at = Vec2::new(2585., 2275.);
+    game.world.marks.stroke(at, at + Vec2::Y, 0.12, 0.3, 1.);
+    game.builds.push(game.current_build());
+    let saved = snapshot(&game).unwrap();
+    let old = body(&saved)
+        .replacen("kind:Float", "kind:GullWing", 1)
+        .replacen("fitted:Some(Left)", "fitted:Some(WingLeft)", 1)
+        .replace("(Left,Float)", "(WingLeft,GullWing)");
+    assert!(old.contains("(WingLeft,GullWing)") && old.contains("fitted:Some(WingLeft)"));
+    let (back, exact) = reopen(&sealed(&old)).unwrap();
+    assert!(!exact);
+    assert_eq!(back.clock, game.clock);
+    assert!(back.world.marks.at(at.x, at.y + 0.5) > 0.);
+    assert_eq!(back.builds, [back.current_build()]);
+    assert_eq!(back.rover.spec.bolted, [None, Some(ItemKind::Float), Some(ItemKind::PulseJet)]);
 }
 
 #[test]

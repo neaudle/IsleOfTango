@@ -89,7 +89,9 @@ fn carry(app: &mut App, from: Vec2) -> impl Fn(&mut App, Vec2) + use<> {
         all
     };
     app.world_mut().resource_mut::<Fingers>().queue.extend([(to(from, false), 0.03), (to(from, true), 0.05)]);
-    frames(app, 4);
+    // Move far enough to start dragging before querying the available mounts.
+    app.world_mut().resource_mut::<Fingers>().queue.push_back((to(from + Vec2::Y * 0.035, true), 0.04));
+    frames(app, 7);
     move |app, at| {
         app.world_mut().resource_mut::<Fingers>().queue.push_back((to(at, true), 0.3));
         frames(app, 16);
@@ -104,7 +106,7 @@ fn let_go(app: &mut App) {
 /// Where the light on that mount is.
 fn mount(app: &App, to: To) -> Vec2 {
     let w = play(app).workshop.as_ref().unwrap();
-    let hand = w.hand.as_ref().expect("nothing in the hand");
+    let hand = w.hand.as_ref().unwrap_or_else(|| panic!("nothing in the hand for {to:?}: {:?} {:?} {} {}", w.spot, w.pending, w.selected, w.message));
     w.lens.see(hand.targets.iter().find(|(t, _)| *t == to).unwrap_or_else(|| panic!("no {to:?}")).1.translation)
 }
 
@@ -154,7 +156,7 @@ fn drag_a_wheel_on_from_the_shelf_and_off_onto_the_floor() {
 }
 
 #[test]
-fn a_click_picks_up_and_another_puts_down() {
+fn clicks_lock_selection_without_picking_up() {
     let mut app = by_the_wheels();
     open(&mut app);
     // The bed covers the bay. Drag the background to see the underside.
@@ -164,20 +166,28 @@ fn a_click_picks_up_and_another_puts_down() {
     frames(&mut app, 30);
     let motor = on(&app, Spot::On(Grip::Part(Slot::Motor)));
     hold(&mut app, &word(motor), 0.05);
-    hold(&mut app, &format!("{} CLICK", word(motor)), 0.05);
+    let cell = shelf(&app, BushWheel);
+    // Release and move the pointer in the same frame.
+    app.world_mut().resource_mut::<Fingers>().queue.push_back((vec![Finger::Click], 0.05));
+    hold(&mut app, &word(cell), 0.15);
+    frames(&mut app, 4);
+    let w = play(&app).workshop.as_ref().unwrap();
+    assert!(w.selected && w.hand.is_none());
+    assert_eq!(w.spot, Some(Spot::On(Grip::Part(Slot::Motor))));
+    assert!(play(&app).game.rover.spec.pull > 0.);
+    hold(&mut app, &format!("{} CLICK", word(cell)), 0.05);
     frames(&mut app, 2);
-    assert!(play(&app).workshop.as_ref().unwrap().hand.is_some(), "it stays in the hand");
-    assert!(play(&app).game.rover.spec.pull > 0., "and on the rover until it is put down");
-    // Clicked again where it was, it goes back.
-    hold(&mut app, "CLICK", 0.05);
+    let w = play(&app).workshop.as_ref().unwrap();
+    assert!(w.selected && w.hand.is_none());
+    assert_eq!(w.spot, w.cell(BushWheel).map(Spot::Shelf));
+    assert_eq!(spares(&app, BushWheel), 4);
+    // Switch devices without losing the selected part.
+    press(&mut app, Btn::A);
+    assert!(play(&app).workshop.as_ref().unwrap().hand.is_some());
+    press(&mut app, Btn::B);
+    hold(&mut app, "AT4x60 CLICK", 0.05);
     frames(&mut app, 2);
-    assert!(play(&app).game.rover.spec.pull > 0. && play(&app).workshop.as_ref().unwrap().hand.is_none());
-    hold(&mut app, "CLICK", 0.05);
-    let cell = shelf(&app, StockMotor);
-    hold(&mut app, &word(cell), 0.1);
-    hold(&mut app, "CLICK", 0.05);
-    frames(&mut app, 2);
-    assert_eq!((play(&app).game.rover.spec.pull, spares(&app, StockMotor)), (0., 1));
+    assert!(!play(&app).workshop.as_ref().unwrap().selected);
 }
 
 #[test]
@@ -189,6 +199,11 @@ fn by_controller_choose_a_part_and_its_mount_and_put_one_away() {
         if play(&app).workshop.as_ref().unwrap().spot == Some(Spot::Shelf(n)) { break; }
         press(&mut app, Btn::Right);
     }
+    press(&mut app, Btn::A);
+    let w = play(&app).workshop.as_ref().unwrap();
+    assert!(w.selected && w.hand.is_none());
+    press(&mut app, Btn::Right);
+    assert_eq!(play(&app).workshop.as_ref().unwrap().spot, Some(Spot::Shelf(n)));
     press(&mut app, Btn::A);
     let first = play(&app).workshop.as_ref().unwrap().hand.as_ref().unwrap().to;
     press(&mut app, Btn::Right);
@@ -205,17 +220,84 @@ fn by_controller_choose_a_part_and_its_mount_and_put_one_away() {
     press(&mut app, Btn::A);
     assert_eq!(play(&app).game.current_build().at(slot), Some(BushWheel));
     assert_eq!(spares(&app, BushWheel), 2, "on both sides");
-    // Up off the shelf onto the rover, and put away what is there.
-    press(&mut app, Btn::Up);
-    let spot = play(&app).workshop.as_ref().unwrap().spot;
-    let Some(Spot::On(Grip::Part(slot))) = spot else { panic!("went to {spot:?}") };
+    // Switch sides to the newly fitted part.
+    press(&mut app, Btn::Y);
+    assert_eq!(play(&app).workshop.as_ref().unwrap().spot, Some(Spot::On(Grip::Part(slot))));
     sketch(play(&app), "6-chosen");
     press(&mut app, Btn::X);
     assert_eq!(play(&app).game.current_build().at(slot), None);
-    press(&mut app, Btn::Y);
-    assert!(play(&app).game.current_build().at(slot).is_some());
+    assert!(matches!(play(&app).workshop.as_ref().unwrap().spot, Some(Spot::On(_))));
+    press(&mut app, Btn::L3);
+    assert_eq!(play(&app).game.current_build().at(slot), Some(BushWheel));
     press(&mut app, Btn::B);
     assert!(play(&app).workshop.is_none());
+}
+
+#[test]
+fn the_controller_locks_a_part_through_orbit_and_cancel() {
+    let mut app = by_the_wheels();
+    open(&mut app);
+    let focus = |app: &App| play(app).workshop.as_ref().unwrap().spot;
+    let shelf = focus(&app);
+    press(&mut app, Btn::Y);
+    let rover = focus(&app);
+    assert!(matches!(rover, Some(Spot::On(_))));
+    press(&mut app, Btn::A);
+    pad_with(&mut app, |r| { r.right = Vec2::X; r.left = Vec2::Y; }, 30);
+    assert_eq!(focus(&app), rover);
+    press(&mut app, Btn::A);
+    let w = play(&app).workshop.as_ref().unwrap();
+    assert!(w.hand.is_some());
+    press(&mut app, Btn::X);
+    press(&mut app, Btn::Y);
+    assert!(play(&app).workshop.as_ref().unwrap().hand.is_some());
+    press(&mut app, Btn::B);
+    let w = play(&app).workshop.as_ref().unwrap();
+    assert!(w.hand.is_none() && w.selected);
+    assert_eq!(w.spot, rover);
+    press(&mut app, Btn::B);
+    assert!(!play(&app).workshop.as_ref().unwrap().selected);
+    press(&mut app, Btn::A);
+    press(&mut app, Btn::Y);
+    assert_eq!(focus(&app), shelf);
+    assert!(!play(&app).workshop.as_ref().unwrap().selected);
+    pad_with(&mut app, |r| r.left = Vec2::X, 20);
+    let next = focus(&app);
+    assert_ne!(next, shelf);
+    press(&mut app, Btn::Left);
+    assert_eq!(focus(&app), shelf, "one step per tilt");
+    press(&mut app, Btn::Y);
+    assert_eq!(focus(&app), rover);
+    for button in [Btn::Up, Btn::Right, Btn::Down, Btn::Left] {
+        press(&mut app, button);
+        assert!(matches!(focus(&app), Some(Spot::On(_))));
+    }
+}
+
+#[test]
+fn rover_navigation_tracks_the_current_camera() {
+    let mut app = by_the_wheels();
+    open(&mut app);
+    press(&mut app, Btn::Y);
+    for _ in 0..3 {
+        let mut jumps = 0;
+        for (button, direction) in [(Btn::Right, Vec2::X), (Btn::Up, Vec2::Y), (Btn::Left, Vec2::NEG_X), (Btn::Down, Vec2::NEG_Y)] {
+            let p = play(&app);
+            let w = p.workshop.as_ref().unwrap();
+            let parts: Vec<_> = w.spots(&p.game).into_iter().filter(|(s, _)| matches!(s, Spot::On(_))).collect();
+            let at = |s| parts.iter().find(|(spot, _)| Some(*spot) == s).unwrap().1;
+            let from = at(w.spot);
+            press(&mut app, button);
+            let to = at(play(&app).workshop.as_ref().unwrap().spot);
+            if from != to {
+                assert!((to - from).dot(direction) > 0.);
+                jumps += 1;
+            }
+        }
+        assert!(jumps >= 2);
+        pad_with(&mut app, |r| r.right = Vec2::X, 40);
+        frames(&mut app, 40);
+    }
 }
 
 #[test]
@@ -241,7 +323,7 @@ fn it_answers_to_the_players_own_keys() {
 fn every_part_can_be_reached_by_key() {
     let mut app = by_the_wheels();
     let g = game(&mut app);
-    g.outfit(&[LadderFrame, GullWing, GullWing, PulseJet, PulseJet, Float]);
+    g.outfit(&[LadderFrame, PulseJet, PulseJet, Float]);
     g.builds = vec![g.current_build()];
     frames(&mut app, 60);
     open(&mut app);
@@ -280,6 +362,7 @@ fn move_a_jet_to_the_tail_and_chompy_to_the_side() {
     sketch(play(&app), "7-jet-to-tail");
     let_go(&mut app);
     assert_eq!(play(&app).game.items[jet].fitted, Some(Slot::Tail));
+    frames(&mut app, 40); // Let the camera settle after showing the tail mount.
     let chompy = on(&app, Spot::On(Grip::Chompy));
     let to = carry(&mut app, chompy);
     let left = mount(&app, To::Socket(Socket::Left));
@@ -299,7 +382,7 @@ fn move_a_jet_to_the_tail_and_chompy_to_the_side() {
 fn a_frame_goes_on_with_wheels_and_will_not_come_off_under_a_load() {
     let mut app = desk();
     let g = game(&mut app);
-    depot(g, &["ladder-frame", "frame-wheel-a", "frame-wheel-b", "wing-a"]);
+    depot(g, &["ladder-frame", "frame-wheel-a", "frame-wheel-b", "jet-a"]);
     frames(&mut app, 60);
     open(&mut app);
     let from = shelf(&app, LadderFrame);
@@ -313,7 +396,7 @@ fn a_frame_goes_on_with_wheels_and_will_not_come_off_under_a_load() {
     let spec = &play(&app).game.rover.spec;
     assert!(spec.links == 1 && spec.wheels.iter().all(|w| w.tyre.is_some()), "{}", play(&app).workshop.as_ref().unwrap().message);
     // A spare on the bed, straight from the shelf.
-    let kind = GullWing;
+    let kind = PulseJet;
     let from = shelf(&app, kind);
     let to = carry(&mut app, from);
     let spot = play(&app).workshop.as_ref().unwrap().hand.as_ref().unwrap().targets.iter().find_map(|(t, _)| matches!(t, To::Rack(_)).then_some(*t)).expect("room on the bed");
@@ -367,14 +450,15 @@ fn take_the_raft_out_on_the_rack_and_bring_it_home_again() {
     choose(&mut app, Spot::Build(1), "P");
     assert!(floats.iter().all(|&i| play(&app).game.on_rover(i)), "{}", glass::said(play(&app)));
     tap(&mut app, "ESC");
+    assert!(play(&app).workshop.is_none());
     // Ease the loose floats out of the depot without throwing them off the rack.
-    pad_with(&mut app, |raw| raw.rt = 0.35, 135);
+    pad_with(&mut app, |raw| raw.rt = 0.35, 200);
     frames(&mut app, 30);
     hold(&mut app, "SPACE", 2.);
     frames(&mut app, 30);
 
     let g = &play(&app).game;
-    assert!(g.roadside_builds() && g.stored_parts().count() == 0);
+    assert!(g.roadside_builds() && g.stored_parts().count() == 0, "{:?} stored {} workshop {}", g.rover.pos, g.stored_parts().count(), g.at_workshop());
     assert!(floats.iter().all(|&i| g.on_rover(i)), "both floats made it out of the depot");
     open(&mut app);
     sketch(play(&app), "11-roadside");
@@ -468,7 +552,7 @@ fn the_camera_goes_round_and_what_is_held_keeps_to_the_pointer() {
 fn the_glass_has_room_for_it_all_in_any_window() {
     for glass in [Vec2::new(1440., 900.), Vec2::new(1920., 1080.), Vec2::new(2560., 1080.), Vec2::new(1280., 720.), Vec2::new(1024., 768.)] {
         let mut play = Play::fresh();
-        play.game.outfit(&[LadderFrame, GullWing, GullWing, PulseJet, Float]);
+        play.game.outfit(&[LadderFrame, PulseJet, Float]);
         play.game.builds = vec![play.game.current_build(); 6];
         let w = super::Workshop::open(&mut play.game, glass);
         let dots = w.lens.dots().as_ivec2();

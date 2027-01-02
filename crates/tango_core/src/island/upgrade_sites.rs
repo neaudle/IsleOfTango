@@ -85,7 +85,7 @@ pub const SITES: &[Site] = &[
     },
     Site {
         name: "The Mantel",
-        upgrades: "Frame, wheels and wings",
+        upgrades: "Frame and wheels",
         pickup_tag: "ladder-frame",
         park: Vec2::new(2763.0, 2058.0),
         road: "Tarn Track",

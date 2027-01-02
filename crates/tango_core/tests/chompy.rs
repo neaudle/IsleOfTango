@@ -170,6 +170,12 @@ fn it_takes_one_thing_out_of_a_load_while_the_rover_rolls() {
 #[test]
 fn it_leans_toward_something_nearby() {
     let mut game = yard(&[]);
+    run(&mut game, 0.0, 0.6);
+    let arm = &game.arm;
+    let pose = (arm.swing, arm.elev, arm.len);
+    let elbow = arm.along(pose, arm.bow, 0.5) - arm.spec.base;
+    let wrist = arm.along(pose, arm.bow, 1.0) - arm.spec.base;
+    assert!(elbow.z > 0.06 && wrist.z < -0.09, "{elbow:?} {wrist:?}");
     let facing = |game: &Game| {
         let to = game.rover.rot * game.arm.regard;
         to.x.atan2(-to.z) - game.rover.heading()

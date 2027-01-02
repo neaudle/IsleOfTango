@@ -133,14 +133,14 @@ impl Game {
         cargo::forces(&mut self.items, &self.world, &mut all, STEP);
         self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP);
         if let Some(t) = &mut self.trailer {
-            t.step(&self.world, &mut self.rover, input, self.sky, STEP);
+            t.step(&self.world, &mut self.rover, input, self.sky.wet, STEP);
             let b = &t.body;
             if !b.pos.is_finite() || !b.vel.is_finite() || !b.rot.is_finite() {
                 let (at, heading) = crate::island::TRAILER;
                 *t = crate::trailer::Trailer::parked(&self.world, at, heading);
             }
         } else {
-            self.rover.step_in_weather(&self.world, input, STEP, self.sky);
+            self.rover.step(&self.world, input, STEP, self.sky.wet);
         }
         (self.rover.spec.mass, self.rover.spec.balance) = bare;
         cargo::integrate(&mut self.items, STEP);

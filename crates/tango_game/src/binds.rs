@@ -44,7 +44,7 @@ acts! {
     Left "STEER LEFT",
     Right "STEER RIGHT",
     Handbrake "HANDBRAKE",
-    Jets "JETS, WINGS, CRAB",
+    Jets "JETS, CRAB",
     Legs "SPRING LEGS",
     Chompy "CHOMPY FETCHES OR HAULS",
     Closer "LOOK CLOSER",
@@ -69,7 +69,8 @@ acts! {
     Nearer "MAP: ZOOM IN",
     Further "MAP: ZOOM OUT",
     North "MAP: NORTH UP",
-    Fit "WORKSHOP: PICK OR FIT",
+    Fit "WORKSHOP: SELECT, MOVE OR FIT",
+    SwitchSide "WORKSHOP: STORAGE OR ROVER",
     Stow "WORKSHOP: PUT AWAY",
     Undo "WORKSHOP: UNDO",
     TurnLeft "WORKSHOP: TURN LEFT",
@@ -178,7 +179,7 @@ type Pair = [Option<Press>; 2];
 impl Act {
     /// Where it can be done from this device. On a controller the left stick
     /// moves the free camera and the map, so the pedals are only pedals.
-    /// At a workshop it is the D-pad that moves about.
+    /// At a workshop the D-pad and left stick both navigate.
     fn places(self, device: usize) -> u8 {
         use Act::*;
         match self {
@@ -190,7 +191,7 @@ impl Act {
             Next | Last | Any | Study => CINEMA,
             Rise | Sink | Hurry => FREE,
             Mark | Rub | Nearer | Further | North => MAP,
-            Fit | Stow | Undo | TurnLeft | TurnRight | Mirror | Ride | Pack => BENCH,
+            Fit | SwitchSide | Stow | Undo | TurnLeft | TurnRight | Mirror | Ride | Pack => BENCH,
         }
     }
 
@@ -234,7 +235,8 @@ impl Act {
             Act::North => [key(KeyN), pad(Btn::R3)],
             Act::Fit => [keys(Enter, Space), pad(Btn::A)],
             Act::Stow => [keys(KeyX, Delete), pad(Btn::X)],
-            Act::Undo => [keys(KeyZ, Backspace), pad(Btn::Y)],
+            Act::Undo => [keys(KeyZ, Backspace), pad(Btn::L3)],
+            Act::SwitchSide => [key(Tab), pad(Btn::Y)],
             Act::TurnLeft => [key(KeyQ), pad(Btn::Lb)],
             Act::TurnRight => [key(KeyE), pad(Btn::Rb)],
             Act::Mirror => [key(KeyM), pad(Btn::Rt)],

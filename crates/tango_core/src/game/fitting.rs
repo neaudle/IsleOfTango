@@ -26,7 +26,7 @@ impl Game {
     }
 
     /// Nothing lies on the bed, or where it goes, but for this.
-    fn clear_to_swap_bed(&self, item: usize) -> bool {
+    pub(super) fn clear_to_swap_bed(&self, item: usize) -> bool {
         let (middle, half) = (self.rover.spec.place(Slot::Bed, ItemKind::Flatbed).0, ItemKind::Flatbed.facts().half);
         self.items.iter().enumerate().filter(|(i, it)| *i != item && !it.carried).all(|(_, it)| {
             let off = (self.rover.rot.inverse() * (it.pos - self.rover.pos) - middle).abs();
@@ -38,36 +38,20 @@ impl Game {
     /// or behind it, and a frame wants room to stand.
     pub fn slots_for(&self, item: usize) -> impl Iterator<Item = Slot> + use<> {
         let kind = self.items[item].kind;
-        let spec = &self.rover.spec;
-        let outer = [spec.wheels[2].twin, spec.wheels[3].twin];
-        let free = [2, 3].map(|i| {
-            kind.is_wheel() && spec.bolted[i-2].is_none()
-                && parts::in_slot(&self.items, Slot::Wheel(i as u8)).is_some_and(|j| self.items[j].kind == kind)
-        });
-        self.slots_with_hubs(item, self.rover.wheels.len()).filter(move |&slot| match slot {
-            Slot::Twin(i) => free[i as usize - 2],
-            Slot::Wheel(i @ 2..=3) => !outer[i as usize - 2],
-            Slot::Left => !outer[0],
-            Slot::Right => !outer[1],
-            _ => true,
-        })
-    }
-
-    pub(super) fn slots_with_hubs(&self, item: usize, hubs: usize) -> impl Iterator<Item = Slot> + use<> {
+        let build = self.current_build();
+        let from = self.items[item].fitted;
         let trailer = self.trailer.as_ref().is_some_and(|t| t.hitched);
-        let kind = self.items[item].kind;
         let backed_up = kind == ItemKind::LadderFrame && (trailer || !self.room_behind());
-        kind.slots().iter().copied().filter(move |slot| match slot {
-            Slot::Wheel(i) => (*i as usize) < hubs,
-            Slot::HighLeft | Slot::HighRight => hubs > 4,
-            Slot::Tail => !trailer,
-            Slot::Frame => !backed_up,
-            _ => true,
-        })
+        kind.slots().iter().copied().filter(move |&slot|
+            build.single_fit(from, slot, kind) && match slot {
+                Slot::Tail => !trailer,
+                Slot::Frame => !backed_up,
+                _ => true,
+            })
     }
 
     /// Nothing solid stands where a second frame would go, or it has one already.
-    fn room_behind(&self) -> bool {
+    pub(super) fn room_behind(&self) -> bool {
         let r = &self.rover;
         if r.spec.links > 0 {
             return true;
@@ -86,8 +70,15 @@ impl Game {
         let there = |slot: &Slot| parts::in_slot(&self.items, *slot).map(|i| self.items[i].kind);
         let kind = self.items[item].kind;
         // Offer to put a displaced tyre back before suggesting doubles.
-        let empty = self.slots_for(item).find(|slot| !matches!(slot, Slot::Twin(_)) && there(slot).is_none());
-        empty.or_else(|| self.slots_for(item).find(|slot| there(slot) != Some(kind))).or_else(|| self.slots_for(item).next())
+        let mut first = None;
+        let mut different = None;
+        for slot in self.slots_for(item) {
+            let on = there(&slot);
+            if on.is_none() && !matches!(slot, Slot::Twin(_)) { return Some(slot); }
+            first.get_or_insert(slot);
+            if on != Some(kind) { different.get_or_insert(slot); }
+        }
+        different.or(first)
     }
 
     /// An optional twin mount must not turn a wheel just removed by
@@ -100,14 +91,14 @@ impl Game {
     pub fn could_strip(&self) -> impl Iterator<Item = (usize, Vec3)> {
         let stands = self.stands_for_it() && self.arm.held.is_none();
         let trailer = self.trailer.as_ref().is_some_and(|t| t.hitched);
+        let build = self.current_build();
         let off = move |&(i, slot, kind): &(usize, Slot, ItemKind)| {
             let free = match slot {
-                Slot::Wheel(n @ 2..=3) => parts::in_slot(&self.items, Slot::Twin(n)).is_none(),
                 Slot::Frame => !trailer,
                 Slot::Bed => self.clear_to_swap_bed(i),
                 _ => true,
             };
-            stands && kind.comes_off() && free
+            stands && kind.comes_off() && free && build.accessible(slot)
         };
         parts::fitted(&self.items).filter(off).map(|(i, slot, kind)| (i, self.bolted_at(slot, kind).0))
     }
@@ -121,7 +112,7 @@ impl Game {
     /// Put on what is in the claw. What was there before is in the claw instead.
     pub(super) fn fit_held(&mut self, slot: Slot) {
         let Some(item) = self.arm.held.map(|h| h.item) else { return };
-        if !self.stands_for_it() || !self.slots_for(item).any(|s| s == slot) {
+        if !self.could_fit(item) || !self.slots_for(item).any(|s| s == slot) {
             return self.arm.chompy.start(Task::Draw);
         }
         self.arm.open();
@@ -151,7 +142,7 @@ impl Game {
     fn take_off(&mut self, item: usize) {
         if self.items[item].fitted == Some(Slot::Frame) {
             // Whatever is on its hubs or pylons drops off them.
-            for (i, slot, kind) in parts::fitted(&self.items).filter(|(_, slot, _)| slot.on_extension()).collect::<Vec<_>>() {
+            for (i, slot, kind) in parts::fitted(&self.items).filter(|(_, slot, _)| slot.support() == Some(Slot::Frame)).collect::<Vec<_>>() {
                 let (at, turn) = self.bolted_at(slot, kind);
                 self.items[i].acquired = true;
                 (self.items[i].fitted, self.items[i].carried) = (None, false);
@@ -178,6 +169,9 @@ impl Game {
 
     /// Put it on there, and give back what was there.
     pub fn fit_at(&mut self, item: usize, slot: Slot) -> Option<usize> {
+        let build = self.current_build();
+        let part = &self.items[item];
+        if !build.single_fit(part.fitted, slot, part.kind) { return None; }
         let old = parts::in_slot(&self.items, slot).filter(|&old| old != item);
         if let Some(old) = old {
             self.take_off(old);
@@ -189,11 +183,7 @@ impl Game {
 
     /// Take this off, wherever it is, and lay it beside the rover. False if it was not on.
     pub fn remove(&mut self, item: usize) -> bool {
-        if let Some(Slot::Wheel(i)) = self.items[item].fitted
-            && parts::in_slot(&self.items, Slot::Twin(i)).is_some() {
-            return false;
-        }
-        if self.items[item].fitted.is_none() {
+        if !self.items[item].fitted.is_some_and(|slot| self.current_build().accessible(slot)) {
             return false;
         }
         self.take_off(item);

@@ -177,7 +177,6 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
             let model = match gear {
                 Jack => model!("screw-jack.glb"),
                 Timbers => model!("timber-bundle.glb"),
-                Ramp => model!("launch-ramp.glb"),
                 Sledge => model!("motor-sledge.glb"),
                 Cans => model!("fuel-cans.glb"),
                 TestRig => model!("thrust-rig.glb"),

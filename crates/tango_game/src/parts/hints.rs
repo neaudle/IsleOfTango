@@ -5,9 +5,11 @@
 //! Which button does what, at the foot of the picture, when there is something for it to do: picking
 //! up what is in reach, getting back on four wheels, putting the trailer on. Only what is there just
 //! then, by the keys or buttons as the player has them. The menu can turn them off.
+//!
+//! In Cinema Tango it is what the viewer can do, for as long as they are watching.
 
-#[path = "hints/flight.rs"]
-mod flight;
+#[path = "hints/gauge.rs"]
+mod gauge;
 #[path = "hints/fitting.rs"]
 mod fitting;
 use fitting::Plan;
@@ -16,7 +18,7 @@ use crate::binds::Act;
 use crate::chomp;
 use crate::overlay::{AMBER, DARK, HINTS, Lens, PAPER, Sheet};
 use crate::speech::{ROOM, width, write};
-use crate::{Play, Stage};
+use crate::{CamMode, Play, Stage};
 use bevy::prelude::*;
 use tango_core::cargo::ItemKind;
 use tango_core::chompy::Balk;
@@ -37,6 +39,8 @@ const NEXT: usize = 4;
 const APART: usize = 11;
 const IN: usize = 7;
 const TALL: usize = 21;
+/// From one row of them to the next, where there is more than one.
+const ROW: usize = 15;
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Hint {
@@ -44,8 +48,39 @@ pub struct Hint {
     pub does: String,
 }
 
+/// What can be done from the director's chair. It keeps out of the way of the card that looking closer
+/// brings up, which can be as tall as the picture, and of the almanac, which has the same place.
+fn watching(play: &Play) -> Vec<Hint> {
+    let busy = play.menu_up() || play.chart.open || play.workshop.is_some();
+    if play.menu.no_hints || busy || play.look.on.is_some() || play.hurry.shows > 0.0 {
+        return Vec::new();
+    }
+    let has = |act| play.menu.binds.has(act, play.by_pad);
+    let hint = |key: String, does: &str| Hint { key, does: does.into() };
+    let mut all = Vec::new();
+    match (has(Act::Last), has(Act::Next)) {
+        (true, true) => all.push(hint(format!("{} {}", play.key(Act::Last), play.key(Act::Next)), "Change subject")),
+        (true, false) => all.push(hint(play.key(Act::Last), "Previous subject")),
+        (false, true) => all.push(hint(play.key(Act::Next), "Next subject")),
+        (false, false) => {}
+    }
+    if has(Act::Any) {
+        all.push(hint(play.key(Act::Any), "Let the director choose"));
+    }
+    if has(Act::Study) {
+        all.push(hint(format!("HOLD {}", play.key(Act::Study)), "Look closer"));
+    }
+    if has(Act::Watch) {
+        all.push(hint(play.key(Act::Watch), "Back to rover"));
+    }
+    all
+}
+
 /// What is worth saying just now. `noted` if something has just been written in the notebook.
 pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
+    if play.cam == CamMode::Cinema {
+        return watching(play);
+    }
     if play.menu.no_hints || !play.at_the_wheel() || play.hurry.asked() {
         return Vec::new();
     }
@@ -152,36 +187,20 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
     if r.spec.can_crab() && all.is_empty() && (r.vel.length() < 0.5 || play.controls.jets) {
         return if legs { vec![crab(), leap()] } else { vec![crab()] };
     }
-    if r.odometer < LEARNING && r.heat() == 0. && !legs && !r.paired_wings() && all.is_empty() && game.arm.held.is_none() {
+    if r.odometer < LEARNING && r.heat() == 0. && !legs && all.is_empty() && game.arm.held.is_none() {
         let (steer, look) = if play.by_pad { ("L STICK".into(), "R STICK") } else { (format!("{} {}", key(Act::Left), key(Act::Right)), "MOUSE") };
         return vec![hint(format!("{} {}", key(Act::Ahead), key(Act::Back)), "drive"), hint(steer, "steer"), hint(look.into(), "look round")];
     }
     if game.trailer.as_ref().is_some_and(|t| t.could_hitch(r)) {
         all.push(hint(key(Act::Hitch), "hitch the trailer"));
     }
-    let on = |part| fitted(&game.items).any(|(_, _, kind)| kind == part);
-    if all.is_empty() && r.spread == 0.0 && r.heat() == 0.0 && r.vel.length() < 0.5 {
-        let jets = on(ItemKind::PulseJet);
-        if r.paired_wings() {
-            let mut action = if jets {
-                format!("wings - add {} for jet", key(Act::Ahead))
-            } else { "spread wings at speed".to_owned() };
-            let wind = game.sky.wind;
-            if wind.length() >= 2. {
-                let from = (-wind.x).atan2(wind.y);
-                let sector = ((from / std::f32::consts::FRAC_PI_4).round() as i32).rem_euclid(8);
-                let compass = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][sector as usize];
-                action.push_str(&format!(" - wind from {compass}"));
-            }
-            all.push(hint(format!("HOLD {}", key(Act::Jets)), &action));
-        } else if jets {
+    if all.is_empty() && r.heat() == 0.0 && r.vel.length() < 0.5 {
+        if fitted(&game.items).any(|(_, _, kind)| kind == ItemKind::PulseJet) {
             all.push(hint(format!("HOLD {}", key(Act::Jets)), "light the pulsejets"));
-        } else if on(ItemKind::GullWing) {
-            all.push(hint(format!("HOLD {}", key(Act::Jets)), "lift one side - fit a pair to glide"));
         }
         if legs {
             all.push(leap());
-            if !r.paired_wings() && r.spec.pull > 0.0 && r.spec.tyres().next().is_some() {
+            if r.spec.pull > 0.0 && r.spec.tyres().next().is_some() {
                 all.push(hint(format!("{} {}", key(Act::Ahead), key(Act::Back)), "tap in air - nose up / down"));
             }
         }
@@ -189,11 +208,62 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
     all
 }
 
+/// How far across one goes, with the gap after it.
+fn one(h: &Hint) -> usize {
+    width(&h.key) + CAP * 2 + NEXT + width(&h.does) + APART
+}
+
+/// A row of them, from `x` on and with the tops of the keys at `y`.
+fn caps(sheet: &mut Sheet, row: &[Hint], mut x: usize, y: usize) {
+    for h in row {
+        let cap = width(&h.key) + CAP * 2;
+        sheet.fill(x..x + cap, y..y + TALL - 10, AMBER);
+        write(sheet, &h.key, x + CAP, y + 2, DARK);
+        write(sheet, &h.does, x + cap + NEXT, y + 2, PAPER);
+        x += one(h);
+    }
+}
+
+/// All of them, in rows narrower than `room`.
+fn broken(all: &[Hint], room: usize) -> Vec<&[Hint]> {
+    let mut rows = Vec::new();
+    let (mut from, mut wide) = (0, IN * 2 - APART);
+    for (k, h) in all.iter().enumerate() {
+        if k > from && wide + one(h) >= room {
+            rows.push(&all[from..k]);
+            (from, wide) = (k, IN * 2 - APART);
+        }
+        wide += one(h);
+    }
+    rows.push(&all[from..]);
+    rows
+}
+
+/// In as few rows as there is room for, and those as even as they go, so that it covers
+/// less of the picture.
+fn rows(all: &[Hint]) -> Vec<&[Hint]> {
+    let room = ROOM.x as usize;
+    let least = broken(all, room).len();
+    let widest = all.iter().map(one).max().unwrap_or(0) + IN * 2 - APART;
+    (widest + 1..room).map(|room| broken(all, room)).find(|rows| rows.len() == least).unwrap_or_else(|| broken(all, room))
+}
+
+/// Every one of them, with each row in the middle.
+fn draw_all(all: &[Hint]) -> Sheet {
+    let rows = rows(all);
+    let long = |row: &[Hint]| row.iter().map(one).sum::<usize>().saturating_sub(APART);
+    let wide = rows.iter().map(|row| long(row)).max().unwrap_or(0) + IN * 2;
+    let mut sheet = Sheet::new(wide, TALL + ROW * (rows.len() - 1));
+    for (k, row) in rows.iter().enumerate() {
+        caps(&mut sheet, row, (wide - long(row)) / 2, 5 + k * ROW);
+    }
+    sheet
+}
+
 /// The first of them, and as many more as there is room for.
 fn draw(all: &[Hint], plan: Option<&Plan>) -> Sheet {
-    let one = |h: &Hint| width(&h.key) + CAP * 2 + NEXT + width(&h.does) + APART;
     let lines = plan.map(Plan::lines).unwrap_or_default();
-    let mut x = if plan.is_some() { 52 } else { IN };
+    let x = if plan.is_some() { 52 } else { IN };
     let wide = |n: usize| all[..n].iter().map(one).sum::<usize>() - APART + x + IN;
     let count = if plan.is_some() { all.len().min(2) } else { all.len() };
     let fit = (2..=count).rev().find(|&n| wide(n) < ROOM.x as usize).unwrap_or(1);
@@ -208,14 +278,7 @@ fn draw(all: &[Hint], plan: Option<&Plan>) -> Sheet {
         write(&mut sheet, &lines[0], x, 19, AMBER);
         write(&mut sheet, &lines[1], x, 31, PAPER);
     }
-    for h in &all[..fit] {
-        let cap = width(&h.key) + CAP * 2;
-        sheet.fill(x..x + cap, 5..TALL - 5, AMBER);
-        write(&mut sheet, &h.key, x + CAP, 7, DARK);
-        x += cap + NEXT;
-        write(&mut sheet, &h.does, x, 7, PAPER);
-        x += width(&h.does) + APART;
-    }
+    caps(&mut sheet, &all[..fit], x, 5);
     sheet
 }
 
@@ -233,9 +296,11 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
 
 #[derive(Default)]
 struct Up {
-    flight: Option<flight::Instrument>,
+    gauge: Option<gauge::Instrument>,
     sample_in: f32,
     shown: Vec<Hint>,
+    /// Those are for watching by, and go the moment that is over.
+    cinema: bool,
     plan: Option<Plan>,
     size: Vec2,
     /// Seconds since what is up stopped being what is wanted.
@@ -268,40 +333,43 @@ fn show(
     if quiet && play.at_the_wheel() {
         up.mention = (up.mention - dt).max(0.0);
     }
-    let winding = play.game.rover.coiled() > 0.;
+    let winding = play.at_the_wheel() && play.game.rover.coiled() > 0.;
     let pickup = play.game.pickup_seconds > 0.0 && play.at_the_wheel();
     let now = if pickup {
         vec![Hint { key: "+1".into(), does: "Kolikko".into() }]
     } else if winding { Vec::new() } else { wanted(&play, quiet && up.mention > 0.0) };
     let plan = if pickup || now.is_empty() || !quiet { None } else { Plan::offered(&play) };
+    let cinema = play.cam == CamMode::Cinema;
     let mut redraw = None;
     if play.workshop.is_some() {
         // It has a glass of its own.
         *up = Up { notes: up.notes, ..default() };
-    } else if now.is_empty() && quiet && flight::Instrument::visible(&play) {
+    } else if now.is_empty() && quiet && gauge::Instrument::visible(&play) {
         up.sample_in -= dt;
-        if winding || matches!(up.flight, None | Some(flight::Instrument::Spring { .. })) || up.sample_in <= 0. {
-            let flight = flight::Instrument::reading(&play);
-            if up.flight.as_ref() != Some(&flight) {
-                redraw = Some(flight.draw());
-                up.flight = Some(flight);
+        if winding || matches!(up.gauge, None | Some(gauge::Instrument::Spring { .. })) || up.sample_in <= 0. {
+            let gauge = gauge::Instrument::reading(&play);
+            if up.gauge.as_ref() != Some(&gauge) {
+                redraw = Some(gauge.draw());
+                up.gauge = Some(gauge);
             }
             up.sample_in = if play.game.rover.alight() > 0. { 0.05 } else { 0.12 };
         }
         up.shown.clear();
+        up.cinema = false;
         up.plan = None;
         up.off = 0.;
     } else if now == up.shown && plan == up.plan {
-        up.flight = None;
+        up.gauge = None;
         up.off = 0.0;
     } else {
         up.off += dt;
-        let gone = !play.at_the_wheel() || play.menu.no_hints;
+        let gone = !play.at_the_wheel() || play.menu.no_hints || up.cinema;
         if gone || plan.is_some() || up.plan.is_some() || up.off > if now.is_empty() { LAG } else { SETTLES } {
             if !now.is_empty() {
-                redraw = Some(draw(&now, plan.as_ref()));
+                redraw = Some(if cinema { draw_all(&now) } else { draw(&now, plan.as_ref()) });
             }
-            up.flight = None;
+            up.cinema = cinema && !now.is_empty();
+            up.gauge = None;
             (up.shown, up.plan, up.off) = (now, plan, 0.0);
         }
     }
@@ -311,7 +379,7 @@ fn show(
             material.base_color_texture = Some(images.add(sheet.image()));
         }
     }
-    let on = up.flight.is_some() || !up.shown.is_empty();
+    let on = up.gauge.is_some() || !up.shown.is_empty();
     if overlay.hinting != on {
         overlay.hinting = on;
     }
@@ -375,11 +443,11 @@ mod tests {
     }
 
     #[test]
-    fn launch_instruments_follow_the_legs_and_wings() {
-        use flight::Instrument;
+    fn launch_instruments_follow_the_legs_and_jet() {
+        use gauge::Instrument;
         use tango_core::cargo::ItemKind::*;
         let mut play = Play::fresh();
-        play.game.outfit(&[SpringLeg, SpringLeg, GullWing, GullWing, PulseJet]);
+        play.game.outfit(&[SpringLeg, SpringLeg, PulseJet]);
         let hints = said(&play);
         assert!(hints.iter().any(|h| h.starts_with("HOLD E:")), "{hints:?}");
         assert!(!Instrument::visible(&play));
@@ -390,14 +458,14 @@ mod tests {
         assert!(matches!(full, Instrument::Spring { charge: 24, .. }));
         assert!(full.draw().dots.contains(&[120, 239, 203, 255]));
         play.game.tick(&tango_core::rover::Controls { legs: false, ..charge }, 1./60.);
-        assert!(matches!(Instrument::reading(&play), Instrument::Air(_)));
+        assert!(matches!(Instrument::reading(&play), Instrument::Jets(_)));
         play.menu.no_hints = true;
         assert!(!Instrument::visible(&play));
     }
 
     #[test]
     fn spring_gauge_marks_the_release_window_before_touchdown() {
-        use flight::Instrument;
+        use gauge::Instrument;
         use tango_core::{game::Game, rover::Controls, world::{Surface, World}};
         let mut game = Game::in_world(World::bench(Surface::Grass, 0., 0.).into(), Vec2::splat(1000.), 0.);
         game.outfit(&[ItemKind::SpringLeg; 2]);
@@ -424,5 +492,96 @@ mod tests {
         assert_eq!(draw(&all(3), None).wide, draw(&all(1), None).wide, "off the edge of the picture");
         let drive = ["drive", "steer", "look round"].map(|does| Hint { key: "L STICK".into(), does: does.into() });
         assert!(draw(&drive, None).wide > draw(&drive[..2], None).wide, "room for all three");
+    }
+
+    /// A new island with somebody watching it, and these lines in the kept file of keys.
+    fn cinema(changed: &str) -> Play {
+        let mut play = Play::fresh();
+        play.menu.binds = crate::binds::Binds::read(changed);
+        play.toggle_cinema();
+        play
+    }
+
+    #[test]
+    fn the_viewer_is_told_what_the_keys_do() {
+        use crate::pad::Family;
+        let mut play = cinema("");
+        assert_eq!(said(&play), ["A D: Change subject", "W: Let the director choose", "HOLD RIGHT CLICK: Look closer", "N: Back to rover"]);
+        play.by_pad = true;
+        assert_eq!(said(&play), ["LB RB: Change subject", "A: Let the director choose", "HOLD B: Look closer", "Y: Back to rover"]);
+        play.menu.family = Family::Sony;
+        assert_eq!(said(&play), ["L1 R1: Change subject", "CROSS: Let the director choose", "HOLD CIRCLE: Look closer", "TRIANGLE: Back to rover"]);
+        let play = cinema("Any keys G -\nWatch keys BACKSPACE -\nStudy keys K -");
+        assert_eq!(said(&play), ["A D: Change subject", "G: Let the director choose", "HOLD K: Look closer", "BACKSPACE: Back to rover"]);
+    }
+
+    #[test]
+    fn what_no_key_does_is_left_out() {
+        assert_eq!(said(&cinema("Last keys - -"))[0], "D: Next subject");
+        assert_eq!(said(&cinema("Next keys - -"))[0], "A: Previous subject");
+        for (off, gone) in [("Last keys - -\nNext keys - -", "subject"), ("Any keys - -", "director"), ("Study keys - -", "closer"), ("Watch keys - -", "rover")] {
+            let mut play = cinema(off);
+            let all = said(&play);
+            assert!(all.len() == 3 && !all.iter().any(|s| s.contains(gone) || s.contains("NOTHING")), "{all:?}");
+            play.by_pad = true;
+            assert_eq!(said(&play).len(), 4, "the controller still has it");
+        }
+    }
+
+    #[test]
+    fn the_viewers_keys_make_way_for_everything_else() {
+        let mut play = cinema("");
+        let mut hides = |on: fn(&mut Play), off: fn(&mut Play)| {
+            on(&mut play);
+            assert!(said(&play).is_empty(), "{:?}", said(&play));
+            off(&mut play);
+            assert_eq!(said(&play).len(), 4);
+        };
+        hides(|p| p.chart.open = true, |p| p.chart.open = false);
+        hides(|p| p.paused = true, |p| p.paused = false);
+        hides(|p| p.menu.title = true, |p| p.menu.title = false);
+        hides(|p| p.menu.no_hints = true, |p| p.menu.no_hints = false);
+        hides(|p| p.look.on = Some(crate::look::Seen::Rover), |p| p.look.on = None);
+        hides(|p| p.hurry.shows = 1.0, |p| p.hurry.shows = 0.0);
+    }
+
+    #[test]
+    fn the_viewers_keys_all_fit() {
+        for changed in ["", "Last keys NUMMINUS -\nNext keys BACKSPACE -", "Last keys BACKSLASH -\nNext keys SEMICOLON -\nAny keys BACKSPACE -\nStudy keys RBRACKET -\nWatch keys LBRACKET -"] {
+            let all = wanted(&cinema(changed), false);
+            let (rows, sheet) = (rows(&all), draw_all(&all));
+            assert_eq!(rows.concat(), all, "none is dropped");
+            assert!(sheet.wide < ROOM.x as usize && sheet.tall <= TALL + ROW, "{} by {}", sheet.wide, sheet.tall);
+        }
+        let all = wanted(&cinema(""), false);
+        assert_eq!(rows(&all).iter().map(|row| row.len()).collect::<Vec<_>>(), [2, 2], "even rows cover less of the picture");
+    }
+
+    #[test]
+    fn they_go_the_moment_the_watching_is_over() {
+        let mut play = Play::fresh();
+        play.game.rover.odometer = 500.0;
+        assert!(said(&play).is_empty());
+        play.fixed_dt = Some(1.0 / 60.0);
+        play.toggle_cinema();
+        let mut app = App::new();
+        app.init_resource::<Assets<Image>>().init_resource::<Assets<StandardMaterial>>().insert_resource(play).add_systems(Update, show);
+        let sheer = app.world_mut().resource_mut::<Assets<StandardMaterial>>().add(StandardMaterial::default());
+        app.world_mut().spawn((Strip, Transform::default(), MeshMaterial3d(sheer)));
+        let lens = app.world_mut().spawn((Camera::default(), Lens::default())).id();
+        let mut up_after = |change: fn(&mut Play)| {
+            change(&mut app.world_mut().resource_mut::<Play>());
+            app.update();
+            app.world().get::<Lens>(lens).unwrap().hinting
+        };
+        assert!(up_after(|_| {}));
+        assert!(!up_after(|p| p.menu.no_hints = true));
+        assert!(up_after(|p| p.menu.no_hints = false));
+        assert!(!up_after(|p| p.chart.open = true));
+        assert!(up_after(|p| p.chart.open = false));
+        assert!(!up_after(|p| p.paused = true));
+        assert!(up_after(|p| p.paused = false));
+        assert!(!up_after(Play::toggle_cinema));
+        assert!(up_after(Play::toggle_cinema));
     }
 }

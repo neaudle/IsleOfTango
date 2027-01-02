@@ -340,9 +340,7 @@ fn crab_walk_keeps_the_nose_on_target_in_either_gear() {
 fn crab_walk_needs_a_free_lever_and_no_fixed_trailing_tyres() {
     use ItemKind::*;
     assert!(RoverSpec::with([SwivelWheel, SpringLeg]).can_crab());
-    for part in [GullWing, PulseJet] {
-        assert!(!RoverSpec::with([SwivelWheel, part]).can_crab());
-    }
+    assert!(!RoverSpec::with([SwivelWheel, PulseJet]).can_crab());
     let mut game = bench(Surface::Asphalt, 0.0, &[LadderFrame]);
     for hub in [4, 5] {
         let i = game.items.len();

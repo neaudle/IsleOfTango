@@ -464,7 +464,9 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     if let Some(swing) = saved.swing.read() {
         game.swing.follow(swing, &moves);
     }
-    game.builds = saved.builds.read::<Vec<&RawValue>>().map(readable).unwrap_or_else(|| four_builds(&saved.builds, &saved.build_sockets, &saved.build_rides));
+    game.builds = saved.builds.read::<Vec<&RawValue>>().map(|all| {
+        all.into_iter().filter_map(|raw| raw.into_rust::<SavedBuild>().ok()?.restore()).collect()
+    }).unwrap_or_else(|| four_builds(&saved.builds, &saved.build_sockets, &saved.build_rides));
     if let Some(leaps) = saved.leaps.read::<crate::leaps::Leaps>() {
         game.leaps.stakes = leaps.stakes;
     }
@@ -505,24 +507,36 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     Ok(game)
 }
 
+/// Read retired fittings separately so the remaining build still works.
+#[derive(Deserialize)]
+struct SavedBuild<'a> {
+    #[serde(borrow)]
+    parts: Vec<(&'a RawValue, &'a RawValue)>,
+    #[serde(default)]
+    socket: crate::arm::Socket,
+    #[serde(default)]
+    ride: crate::rover::Ride,
+}
+
+impl SavedBuild<'_> {
+    fn restore(self) -> Option<Build> {
+        let mut parts = Vec::new();
+        for (slot, kind) in self.parts {
+            if kind.get_ron().trim() == "GullWing" { continue; }
+            parts.push((slot.into_rust().ok()?, kind.into_rust().ok()?));
+        }
+        Some(Build { parts, socket: self.socket, ride: self.ride })
+    }
+}
+
 /// There used to be room for four, with the settings of each kept in lists of their own.
 fn four_builds(parts: &Piece, sockets: &Piece, rides: &Piece) -> Vec<Build> {
     let sockets: [crate::arm::Socket; 4] = sockets.read().unwrap_or_default();
     let rides: [crate::rover::Ride; 4] = rides.read().unwrap_or_default();
-    let parts: [Option<Vec<(Slot, ItemKind)>>; 4] = parts.read().unwrap_or_default();
+    let parts: [Option<Vec<(&RawValue, &RawValue)>>; 4] = parts.read().unwrap_or_default();
     parts.into_iter().zip(sockets).zip(rides).filter_map(|((parts, socket), ride)| {
-        let parts = parts?.into_iter().map(|(slot, kind)| (current_slot(slot, kind), kind)).collect();
-        Some(Build { parts, socket, ride })
+        SavedBuild { parts: parts?, socket, ride }.restore()
     }).collect()
-}
-
-// Wings used to take up the lower accessory mounts.
-fn current_slot(slot: Slot, kind: ItemKind) -> Slot {
-    match (slot, kind) {
-        (Slot::Left, ItemKind::GullWing) => Slot::WingLeft,
-        (Slot::Right, ItemKind::GullWing) => Slot::WingRight,
-        _ => slot,
-    }
 }
 
 impl Game {
@@ -551,7 +565,7 @@ impl Game {
         let on = match was.fitted {
             On::Off => None,
             On::Its => was.kind.slots().first().copied(),
-            On::There(slot) => Some(current_slot(slot, was.kind)).filter(|slot| was.kind.slots().contains(slot)),
+            On::There(slot) => Some(slot).filter(|slot| was.kind.slots().contains(slot)),
         };
         if on.is_some() {
             (it.fitted, it.carried) = (on, true);

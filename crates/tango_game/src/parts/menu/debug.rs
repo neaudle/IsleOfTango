@@ -130,8 +130,6 @@ impl Menu {
             Rover => vec![
                 command("STANDARD ROVER", "outfit"),
                 command("BUSH WHEELS AND RALLY POWERTRAIN", "outfit BushWheel RallyMotor"),
-                command("FIT LEFT WING", "fit wing-a left"),
-                command("FIT RIGHT WING", "fit wing-b right"),
                 command("FIT LEFT JET", "fit jet-a left"),
                 command("FIT RIGHT JET", "fit jet-b right"),
                 command("FIT LEFT SPRING LEG", "fit leg-a left"),

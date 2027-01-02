@@ -152,8 +152,7 @@ impl Rover {
     }
 
     pub(super) fn burn(&mut self, world: &World, input: &Controls, wet: f32, dt: f32) {
-        let light = input.jets && (!self.paired_wings() || input.throttle > 0.1);
-        let split = if light { self.split(input) } else { 0. };
+        let split = if input.jets { self.split(input) } else { 0. };
         let cooling = COOLS + AIRED * self.vel.length() + DAMP * wet;
         let low = BOLTS.into_iter().zip(self.spec.bolted.map(|k| k == Some(ItemKind::PulseJet)));
         let high = PYLONS.into_iter().zip(self.spec.pylons);
@@ -173,7 +172,7 @@ impl Rover {
             });
             // The wake sprays a low pipe even under power. Lose that cooling
             // as soon as the hull lifts clear of the water.
-            let spray = if !slot.on_extension() && !under && (light || jet.fire > 0.) {
+            let spray = if !slot.on_extension() && !under && (input.jets || jet.fire > 0.) {
                 let p = self.pos;
                 world.ground(p.x, p.z).water.map_or(0., |water| {
                     let wet = ((water + 0.18 - p.y) / 0.06).clamp(0., 1.);
@@ -182,7 +181,7 @@ impl Rover {
                 })
             } else { 0. };
             let opening = if slot == Slot::Tail { 1. } else { 1. - (split * at.x.signum()).max(0.) };
-            jet.burn(if light { opening } else { 0. }, under, spray, cooling, dt);
+            jet.burn(if input.jets { opening } else { 0. }, under, spray, cooling, dt);
             let push = PUSHES * jet.roars();
             if push > 0.0 {
                 self.shove(centre, axis * push);

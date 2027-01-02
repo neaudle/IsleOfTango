@@ -91,8 +91,7 @@ struct Hand {
     since: f32,
     /// Why it will not go there.
     refused: Option<String>,
-    /// Where the button went down, if it is still down.
-    pressed: Option<Vec2>,
+    dragging: bool,
 }
 
 /// A part on its way to the shelf.
@@ -112,7 +111,14 @@ pub struct Workshop {
     /// Something lies differently on the rack.
     stale: bool,
     shelf: Vec<Cell>,
+    /// Browsing follows hover or navigation. Selection locks this spot through a move.
     spot: Option<Spot>,
+    selected: bool,
+    /// Mouse down on a part, before the drag threshold.
+    pending: Option<Vec2>,
+    stick_held: bool,
+    last_rover: Option<Grip>,
+    last_shelf: usize,
     hand: Option<Hand>,
     /// Where the pointer is, each way from the middle, if it is a pointer.
     pointer: Option<Vec2>,
@@ -133,7 +139,8 @@ impl Workshop {
         let shown = game.current_build();
         let view = look(game, &shown);
         let mut it = Self {
-            roadside, lens: Lens::new(glass, &view.spec), view, shown, stale: false, shelf: Vec::new(), spot: None, hand: None, pointer: None, turning: false,
+            roadside, lens: Lens::new(glass, &view.spec), view, shown, stale: false, shelf: Vec::new(), spot: None, selected: false,
+            pending: None, stick_held: false, last_rover: None, last_shelf: 0, hand: None, pointer: None, turning: false,
             mirror: true, flights: Vec::new(), history: Vec::new(), doubt: None, message: String::new(),
         };
         it.stock(game);
@@ -142,7 +149,8 @@ impl Workshop {
             let from = it.lens.local(Transform::from_translation(back * (pos - at)).with_rotation(back * rot));
             it.fly(kind, from);
         }
-        it.spot = it.shelf.iter().position(|c| c.spare > 0).map(Spot::Shelf);
+        it.spot = it.shelf.iter().position(|c| c.spare > 0).map(Spot::Shelf)
+            .or_else(|| it.view.grips().into_iter().next().map(Spot::On));
         if roadside {
             it.message = "On the road there is only what the rover has with it.".into();
             it.spot = (!game.builds.is_empty()).then_some(Spot::Build(0)).or(it.spot);
@@ -186,18 +194,11 @@ impl Workshop {
         }
     }
 
-    /// The other of the pair, if both go together.
-    fn mate(&self, now: &Build, slot: Slot) -> Option<Slot> {
-        slot.across().filter(|other| self.mirror && now.at(*other) == now.at(slot))
-    }
-
     /// The rover without what is in the hand.
     fn without(&self, game: &Game, from: From) -> Build {
         let mut build = game.current_build();
         if let From::Mount(slot) = from {
-            let mate = self.mate(&build, slot);
-            build.take(slot);
-            mate.map(|slot| build.take(slot));
+            build.relocate(slot, None, self.mirror);
         }
         build
     }
@@ -210,26 +211,12 @@ impl Workshop {
             (From::Mount(slot), None) => return self.without(game, From::Mount(slot)),
             (From::Mount(slot), Some(To::Rack(_))) => _ = build.take(slot),
             (From::Mount(slot), Some(To::Mount(to))) => {
-                let mates = self.mate(&build, slot).zip(to.across()).filter(|(a, _)| *a != to);
-                build.shift(slot, to);
-                if let Some((a, b)) = mates { build.shift(a, b); }
+                build.relocate(slot, Some(to), self.mirror);
             }
             (From::Shelf | From::Load(_), Some(To::Mount(to))) => {
-                let kind = kind.unwrap();
-                build.put(to, kind);
-                let spares = |kind| game.stored_parts().chain(game.nearby_parts()).filter(|&i| game.items[i].kind == kind).count();
-                if let Some(mate) = to.across().filter(|_| self.mirror && spares(kind) > 1)
-                    && build.mounts(kind).any(|s| s == mate) {
-                    build.put(mate, kind);
-                }
-                // A frame is no use on bare hubs. Put a pair on with it.
-                if kind == ItemKind::LadderFrame {
-                    const PAIRS: [ItemKind; 4] = [ItemKind::RoadWheel, ItemKind::SwivelWheel, ItemKind::BushWheel, ItemKind::PaddleWheel];
-                    if let Some(wheel) = PAIRS.into_iter().find(|&k| spares(k) > 1) {
-                        build.put(Slot::Wheel(4), wheel);
-                        build.put(Slot::Wheel(5), wheel);
-                    }
-                }
+                build.install(to, kind.unwrap(), self.mirror, |kind| {
+                    game.stored_parts().chain(game.nearby_parts()).filter(|&i| game.items[i].kind == kind).count()
+                });
             }
             (From::Chompy, Some(To::Socket(socket))) => build.socket = socket,
             _ => {}
@@ -238,7 +225,7 @@ impl Workshop {
     }
 
     /// Pick it up. Nothing happens to the rover until it is let go.
-    fn grab(&mut self, game: &mut Game, spot: Spot, pressed: Option<Vec2>) -> bool {
+    fn grab(&mut self, game: &mut Game, spot: Spot, dragging: bool) -> bool {
         self.message.clear();
         self.doubt = None;
         let (from, kind) = match spot {
@@ -287,10 +274,10 @@ impl Workshop {
             From::Chompy => Some(To::Socket(game.rover.socket)),
             From::Load(_) => None,
             // By key it goes straight to the first mount with nothing on it.
-            From::Shelf if pressed.is_some() => None,
+            From::Shelf if dragging => None,
             From::Shelf => targets.iter().find(|(to, _)| matches!(to, To::Mount(s) if base.at(*s).is_none() && !matches!(s, Slot::Twin(_)))).or(targets.first()).map(|(to, _)| *to),
         };
-        self.hand = Some(Hand { kind, from, to: None, targets, pose, since: 0., refused: None, pressed });
+        self.hand = Some(Hand { kind, from, to: None, targets, pose, since: 0., refused: None, dragging });
         self.aim(game, to);
         true
     }
@@ -326,6 +313,7 @@ impl Workshop {
         let build = self.proposed(game);
         let before = game.current_build();
         let Some(hand) = self.hand.take() else { return };
+        self.selected = false;
         if let Some(why) = hand.refused {
             self.message = why;
             return self.back(hand.kind, hand.from, hand.pose);
@@ -336,7 +324,7 @@ impl Workshop {
         let done = match (hand.from, hand.to) {
             (From::Shelf, None) => { self.back(hand.kind, hand.from, hand.pose); Ok(None) }
             (From::Load(_), None) if self.roadside => Ok(None),
-            (From::Load(i), None) => { said = format!("Put the {name} on the shelf."); game.workshop_cargo(i, None).map(Some).map_err(String::from) }
+            (From::Load(i), None) => { said = format!("Put the {name} on the shelf."); game.workshop_cargo(i, None).map(Some) }
             (from, Some(To::Rack(at))) => {
                 said = format!("Packed the {name} for the road.");
                 let item = match from {
@@ -344,15 +332,8 @@ impl Workshop {
                     From::Mount(slot) => in_slot(&game.items, slot),
                     _ => game.stored_parts().find(|&i| game.items[i].kind == hand.kind.unwrap()),
                 };
-                let off = if matches!(from, From::Mount(_)) { game.fit_build(&build) } else { Ok(None) };
-                off.and_then(|off| {
-                    let laid = game.workshop_cargo(item.ok_or("Part out of reach.")?, Some(at));
-                    match (off, laid) {
-                        (Some(off), Ok(laid)) => Ok(Some(off.and(laid))),
-                        (Some(off), Err(why)) => { off.undo(game); Err(why.into()) }
-                        (None, laid) => laid.map(Some).map_err(String::from),
-                    }
-                })
+                item.ok_or_else(|| "Part out of reach.".to_string())
+                    .and_then(|i| game.workshop_cargo(i, Some(at))).map(Some)
             }
             _ => {
                 let new = build.parts.iter().filter(|(s, k)| before.at(*s) != Some(*k)).count();
@@ -372,6 +353,10 @@ impl Workshop {
                 self.stock(game);
                 self.message = said;
                 self.stale = true;
+                if let Some(To::Mount(slot)) = hand.to {
+                    self.last_rover = Some(Grip::Part(slot));
+                    if matches!(self.spot, Some(Spot::On(_))) { self.spot = Some(Spot::On(Grip::Part(slot))); }
+                }
                 self.put_aside(&before, &game.current_build(), hand.kind.filter(|_| hand.to.is_none()).map(|k| (k, hand.pose)));
             }
             Ok(None) => {}
@@ -541,10 +526,7 @@ impl Workshop {
             };
         }
         match self.spot {
-            Some(Spot::On(Grip::Part(slot))) => {
-                let mate = self.mate(&now, slot).map(Grip::Part);
-                (std::iter::once(Grip::Part(slot)).chain(mate).collect(), false)
-            }
+            // Browsing must distinguish opposite wheels even with pair fitting enabled.
             Some(Spot::On(grip)) => (vec![grip], false),
             Some(Spot::Build(_) | Spot::Pack(_)) => (new(), false),
             Some(Spot::Forget(_)) => (new(), true),
@@ -570,6 +552,7 @@ impl Workshop {
             other => format!("{other:?}"),
         };
         serde_json::json!({
+            "mode": if self.hand.is_some() { "moving" } else if self.selected { "selected" } else { "browsing" },
             "at": self.spot.as_ref().map(name),
             "holding": self.hand.as_ref().map(|h| format!("{:?} from {:?} to {:?}", h.kind, h.from, h.to)),
             "mounts": self.hand.as_ref().map(|h| h.targets.iter().map(|(to, at)| (format!("{to:?}"), part(self.lens.see(at.translation)))).collect::<Vec<_>>()),

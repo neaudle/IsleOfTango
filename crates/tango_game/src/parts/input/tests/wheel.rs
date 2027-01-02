@@ -243,6 +243,20 @@ fn looking_about_does_not_steer_and_comes_back_to_the_road() {
 }
 
 #[test]
+fn chase_zoom_does_not_start_or_extend_a_glance() {
+    let mut play = Play::fresh();
+    play.game.rover.vel = Vec3::X * 4.0;
+    let distance = play.chase.distance;
+    glance(&mut play, Vec2::ZERO, 1.0, 0.1);
+    assert!(play.chase.distance < distance && !play.chase.held);
+    glance(&mut play, Vec2::X, 0.0, 0.1);
+    glance(&mut play, Vec2::ZERO, 0.0, 1.3);
+    assert!(play.chase.held);
+    glance(&mut play, Vec2::ZERO, -1.0, 0.2);
+    assert!(!play.chase.held);
+}
+
+#[test]
 fn each_camera_has_its_own_use_for_the_keys() {
     let mut app = desk();
     hold(&mut app, "C", 0.1);

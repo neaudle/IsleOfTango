@@ -311,13 +311,13 @@ impl Trailer {
 
     /// Both of them for one step. Each gathers what speed it would by itself,
     /// they are made to agree at the coupling, and then they move.
-    pub(crate) fn step(&mut self, world: &World, rover: &mut Rover, input: &Controls, sky: crate::weather::Sky, dt: f32) {
+    pub(crate) fn step(&mut self, world: &World, rover: &mut Rover, input: &Controls, wet: f32, dt: f32) {
         self.ready(rover, input, dt);
         if self.hitched {
             rover.rests_with(&mut self.body);
         }
         let (told, steered) = (self.told(rover, input), self.steers(rover, input));
-        let moves = [rover.gather(world, &steered, dt, sky), self.body.gather(world, &told, dt, sky)];
+        let moves = [rover.gather(world, &steered, dt, wet), self.body.gather(world, &told, dt, wet)];
         if self.hitched && (moves[0] || moves[1]) {
             self.couple(rover, dt);
         }
