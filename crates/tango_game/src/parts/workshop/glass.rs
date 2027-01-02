@@ -71,6 +71,7 @@ struct Words {
     slips: Vec<(Spot, [i32; 4], String, bool)>,
     /// The places along the shelf: what is under each, and whether it is the one.
     cells: Vec<(i32, String, bool)>,
+    selected_cell: Option<usize>,
     title: String,
     line: String,
     aside: String,
@@ -129,6 +130,7 @@ fn words(play: &Play, w: &Workshop) -> Words {
             Some(h) => h.kind == Some(cell.kind) && h.to.is_none(),
             None => w.spot == Some(Spot::Shelf(n)),
         };
+        if lit && w.selected && w.hand.is_none() { it.selected_cell = Some(n); }
         it.cells.push(((left + wide * (n as f32 + 0.5)) as i32, under, lit));
     }
 
@@ -168,7 +170,7 @@ fn words(play: &Play, w: &Workshop) -> Words {
             let bed = hand.targets.iter().any(|(to, _)| matches!(to, To::Rack(_)));
             let onto = bed.then(|| (key(Act::Pack), if matches!(hand.to, Some(To::Rack(_))) { "to a mount" } else { "to the bed" }));
             let first = [(go(play), "choose"), (key(Act::Fit), if matches!(hand.to, Some(To::Rack(_))) { "load" } else { "fit" })].into_iter().chain(onto);
-            first.chain([(key(Act::Stow), "put away"), (if play.by_pad { b } else { "Esc".into() }, "never mind")]).collect()
+            first.chain([(if play.by_pad { b } else { "Esc".into() }, "cancel")]).collect()
         } else {
             vec![("Let go".into(), "on a light to fit"), ("Anywhere else".into(), "to put it away"), ("Right click".into(), "never mind")]
         };
@@ -240,20 +242,33 @@ fn words(play: &Play, w: &Workshop) -> Words {
     }
     if !w.message.is_empty() { it.line = w.message.clone(); }
     it.keys = if play.by_pad || w.pointer.is_none() {
-        let turn = format!("{} {}", key(Act::TurnLeft), key(Act::TurnRight));
-        let mut keys = vec![(go(play), "look over"), (key(Act::Fit), if matches!(w.spot, Some(Spot::Shelf(_) | Spot::On(_))) { "pick up" } else { "choose" })];
-        if matches!(w.spot, Some(Spot::On(Grip::Part(_) | Grip::Load(_)))) { keys.push((key(Act::Stow), "put away")); }
+        let mut keys = Vec::new();
+        if !w.selected { keys.push((go(play), "browse")); }
+        let action = match w.spot {
+            Some(Spot::Shelf(_) | Spot::On(_)) if w.selected || !play.by_pad => "move",
+            Some(Spot::Shelf(_) | Spot::On(_)) => "select",
+            _ => "choose",
+        };
+        keys.push((key(Act::Fit), action));
+        if matches!(w.spot, Some(Spot::On(Grip::Part(_) | Grip::Load(_)))) { keys.push((key(Act::Stow), "stash")); }
         if matches!(w.spot, Some(Spot::Build(_))) && !w.roadside { keys.extend([(key(Act::Pack), "pack"), (key(Act::Stow), "forget")]); }
-        keys.extend([(turn, "turn"), (if play.by_pad { b } else { "Esc".into() }, "drive off")]);
+        keys.push((key(Act::SwitchSide), if matches!(w.spot, Some(Spot::On(_))) { "storage" } else { "rover" }));
+        if play.by_pad {
+            keys.push(("Right stick".into(), "orbit"));
+        } else {
+            keys.push((format!("{} {}", key(Act::TurnLeft), key(Act::TurnRight)), "turn"));
+        }
+        keys.push((if play.by_pad { b } else { "Esc".into() }, if w.selected { "deselect" } else { "drive off" }));
         keys
     } else {
-        vec![("Drag".into(), "parts on and off"), ("Drag the floor".into(), "to look round"), ("Wheel".into(), "closer"), ("Esc".into(), "drive off")]
+        vec![("Click".into(), "select"), ("Drag".into(), "move"), ("Drag the floor".into(), "orbit"), ("Wheel".into(), "zoom"),
+             ("Esc".into(), if w.selected { "deselect" } else { "drive off" })]
     };
     it
 }
 
 fn go(play: &Play) -> String {
-    if play.by_pad { return "D-pad".into(); }
+    if play.by_pad { return "Stick/D-pad".into(); }
     let keys = [Act::Ahead, Act::Left, Act::Back, Act::Right].map(|act| play.menu.binds.word(act, false, play.menu.family));
     keys.join(if keys.iter().all(|k| k.len() == 1) { "" } else { " " })
 }
@@ -269,9 +284,14 @@ fn draw(it: &Words) -> Sheet {
         let at = if matches!(spot, Spot::Mirror | Spot::Ride | Spot::Undo) { x.start + 6 } else { x.start + (x.len() - width(says)) / 2 };
         write(&mut sheet, says, at, y.start + 5, if *lit { DARK } else if here { AMBER } else { PAPER });
     }
-    for (x, under, lit) in &it.cells {
-        let ink = if *lit { AMBER } else if under == "-" || under == "away" { DIM } else { PAPER };
-        write(&mut sheet, under, (*x as usize).saturating_sub(width(under) / 2), tall - 25, ink);
+    for (n, (x, under, lit)) in it.cells.iter().enumerate() {
+        let x = *x as usize;
+        let ink = if it.selected_cell == Some(n) {
+            let half = (width(under) / 2 + 3).max(8);
+            sheet.fill(x.saturating_sub(half)..x + half, tall - 27..tall - 16, AMBER);
+            DARK
+        } else if *lit { AMBER } else if under == "-" || under == "away" { DIM } else { PAPER };
+        write(&mut sheet, under, x.saturating_sub(width(under) / 2), tall - 25, ink);
     }
     let big = width(&it.title).max(it.title.chars().count() * 12);
     let across = (big + 24 + width(&it.aside)).max(width(&it.line)).max(230) + 16;

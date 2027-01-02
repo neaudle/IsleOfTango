@@ -197,22 +197,24 @@ Drag the background upwards to look underneath. The powertrain sits between the 
 
 Drag a part from the shelf to the rover. Blue lights show where it fits. Near one, the part jumps into place
 and turns amber. Let go to fit it. Drag a fitted part to another light to move or swap it, or off the
-rover to put it on the shelf. A click picks a part up too, and the next click puts it down. Right click
-changes your mind. Drag the floor to walk round the rover and roll the wheel to come closer.
+rover to put it on the shelf. Click a part on the shelf or rover to keep it highlighted. Click empty space to clear the selection.
+Right-click to cancel a drag. Drag the floor to walk round the rover and roll the wheel to come closer.
 
 | In the workshop | Keyboard | Controller |
 |---|---|---|
-| Go from one thing to the next | W A S D or arrows | D-pad |
-| Pick up, then fit | Enter or Space | A |
-| Put a fitted or held part on the shelf | X or Delete | X |
-| Undo | Z or Backspace | Y |
+| Browse in screen directions | W A S D or arrows | Left stick or D-pad |
+| Switch between shelf and rover | Tab | Y |
+| Move, then fit | Enter or Space | A to select, A to move, A to fit |
+| Put a fitted part on the shelf | X or Delete | X |
+| Undo | Z or Backspace | Left stick click |
 | Walk round | Q and E | LB and RB, right stick |
 | Both sides at once, or one | M | RT |
 | Ride height | C | LT |
 | Between the mounts and the bed, or pack a build | P | Right stick click |
-| Never mind, or drive off | Escape | B |
+| Cancel move, deselect, or drive off | Escape | B |
 
-By key or controller, a part you pick up goes to the first free mount. Choose another and fit it there.
+On controller, selecting a part locks the highlight while you orbit. Press A again to choose a mount.
+A part from the shelf starts at the first available mount. Use the same directions to choose another.
 These can be changed under **Controls**, apart from the arrows, D-pad, Escape and B.
 
 **Both sides** fits, moves and takes off parts in pairs, if there are two. Turn it off to change one wheel.
