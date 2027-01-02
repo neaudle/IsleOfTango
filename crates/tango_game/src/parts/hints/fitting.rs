@@ -54,7 +54,7 @@ impl Plan {
         let raised = [HighLeft, HighRight].iter().all(|&s| self.after(s) == Some(PulseJet));
         match self.part {
             Float | PulseJet if both(Float) && raised => "Twin water racer! Steer under power. Watch the heat.",
-            PulseJet if raised => "High jets leave both sides free for floats or legs.",
+            PulseJet if raised => "High jets leave both sides free for floats.",
             PulseJet if matches!(self.mount, HighLeft | HighRight) => "Above the spray. Fit its mate to push straight.",
             _ if matches!(self.mount, Twin(_)) => "Wider stance. Spreads heavy loads over sand, snow and mud.",
             PaddleWheel if !both(Float) => "Fit side floats so the scoops clear the water.",
@@ -82,10 +82,6 @@ impl Plan {
             PulseJet if self.mount == Tail => "Steers with you. Takes the trailer's place.",
             PulseJet if opposite == Some(PulseJet) => "Matched jets push straight ahead. Mind the exhaust!",
             PulseJet => "One side jet spins you round. Try the tail to steer.",
-            SpringLeg if self.mount == Tail && self.at(Left) == Some(SpringLeg) && self.at(Right) == Some(SpringLeg) => "Three legs! Squash them tight for a front flip.",
-            SpringLeg if self.mount == Tail => "Kicks the tail up over the nose. Takes the trailer's place.",
-            SpringLeg if opposite == Some(SpringLeg) => "A pair leaps level. Squash them, then let go at the edge!",
-            SpringLeg => "One side leg rolls you over. A pair leaps level.",
             LadderFrame => "Two hubs, high jet mounts and a place for a rear deck.",
             RearDeck => "Rails keep small cargo in. Joins the front bed.",
             OpenPlatform => "Low and open for bulky cargo. Take bends gently!",
@@ -171,12 +167,7 @@ impl Plan {
             }
         }
         for (s, x) in [(Left, 6), (Right, 42)] {
-            if at(s) == Some(ItemKind::SpringLeg) {
-                // End on, from above.
-                sheet.fill(x..x + 4, y + 6..y + 12, ink(s));
-                sheet.fill(x - 1..x + 5, y + 7..y + 11, ink(s));
-                sheet.fill(x + 1..x + 3, y + 8..y + 10, DARK);
-            } else if at(s).is_some() {
+            if at(s).is_some() {
                 sheet.fill(x..x + 4, y + 1..y + 17, ink(s));
                 let line = if at(s) == Some(ItemKind::PulseJet) { 15 } else { 5 };
                 sheet.fill(x + 1..x + 3, y + 2..y + line, DARK);
@@ -212,12 +203,5 @@ mod tests {
         assert!(plan.effect().contains("spins"));
         plan.on.push((Left, PulseJet));
         assert!(plan.effect().contains("straight"));
-        plan.part = SpringLeg;
-        assert!(plan.effect().contains("rolls you over"));
-        plan.on.retain(|(slot, _)| *slot != Left);
-        plan.on.extend([(Left, SpringLeg), (Right, SpringLeg)]);
-        assert!(plan.effect().contains("leaps level"));
-        plan.mount = Tail;
-        assert!(plan.effect().contains("flip"));
     }
 }

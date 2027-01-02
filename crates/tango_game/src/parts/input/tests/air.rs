@@ -2,30 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Leaving the ground: spring legs, jets and floats.
+//! Jets and floats on the water.
 use super::*;
-
-#[test]
-fn jets_never_trigger_unbound_springs() {
-    use tango_core::{cargo::ItemKind::*, game::Game, world::{Surface, World}};
-    for kit in [vec![SpringLeg, SpringLeg], vec![SwivelWheel, SpringLeg, SpringLeg]] {
-        let mut game = Game::in_world(World::bench(Surface::Grass, 0., 0.).into(), Vec2::splat(1000.), 0.);
-        game.outfit(&kit);
-        let mut app = desk_with(Play::new(game, true));
-        frames(&mut app, 60);
-        let start = play(&app).game.rover.pos;
-        if kit.contains(&SwivelWheel) {
-            hold(&mut app, "W D SHIFT", 0.8);
-            frames(&mut app, 12);
-            let r = &play(&app).game.rover;
-            assert!(r.pos.x > start.x + 0.3 && r.heading().abs() < 0.1 && r.pos.y < start.y + 0.1);
-        }
-        hold(&mut app, "SHIFT", 0.8);
-        frames(&mut app, 12);
-        let r = &play(&app).game.rover;
-        assert!(r.pos.y < start.y + 0.1, "{kit:?} {:?}", r.pos - start);
-    }
-}
 
 #[test]
 fn high_jets_over_a_pair_of_floats_on_the_water() {
@@ -53,42 +31,6 @@ fn high_jets_over_a_pair_of_floats_on_the_water() {
     hold(&mut app, "W SHIFT D", 0.8);
     let r = &play(&app).game.rover;
     assert!(r.forward().x > 0.1 && r.up().y > 0.8);
-}
-
-#[test]
-fn spring_landings_with_the_keyboard_and_pad() {
-    use tango_core::{cargo::ItemKind, game::Game, world::{Surface, World}};
-    let mut game = Game::in_world(World::bench(Surface::Grass, 0., 0.).into(), Vec2::splat(1000.), 0.);
-    game.outfit(&[ItemKind::SpringLeg; 2]);
-    let mut app = desk_with(Play::new(game, true));
-    let binds = &mut app.world_mut().resource_mut::<Play>().menu.binds;
-    binds.give(Act::Legs, binds::Press::Key(KeyCode::KeyE));
-    binds.give(Act::Legs, binds::Press::Pad(Btn::A));
-    frames(&mut app, 90);
-    let y = play(&app).game.rover.pos.y;
-    hold(&mut app, "E", 0.8);
-    frames(&mut app, 10);
-    for jump in 0..3 {
-        let mut pad = Raw::default();
-        pad.set(Btn::A, true);
-        app.world_mut().resource_mut::<Pad>().turn(Some(pad));
-        let mut peak = 0.0_f32;
-        for _ in 0..120 {
-            frames(&mut app, 1);
-            let g = &play(&app).game;
-            peak = peak.max(g.rover.pos.y - y);
-            if g.rover.bounce_in_reach(&g.world) { break; }
-        }
-        let g = &play(&app).game;
-        assert!(g.rover.bounce_in_reach(&g.world));
-        assert!(peak > 1.0 + jump as f32 * 0.15, "{jump}: {peak}");
-        // Give the driver a fifth of a second to see the cue.
-        frames(&mut app, 12);
-        app.world_mut().resource_mut::<Pad>().turn(Some(Raw::default()));
-        frames(&mut app, 17);
-        let r = &play(&app).game.rover;
-        assert!(r.vel.y > 2.0, "{jump}: {:?}", r.vel);
-    }
 }
 
 #[test]

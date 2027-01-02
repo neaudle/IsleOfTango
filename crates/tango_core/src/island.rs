@@ -167,11 +167,6 @@ const FINDS: &[Find] = &[
     // At the far end of the longest road there is, with nobody within earshot.
     Find { kind: ItemKind::PulseJet, tag: "jet-a", at: beside(west::JETS_AT), yaw: 0.35 },
     Find { kind: ItemKind::PulseJet, tag: "jet-b", at: Vec2::new(west::JETS_AT.x + 0.85, west::JETS_AT.y + 0.5), yaw: 0.6 },
-    // Behind the Fling, which came by its spring from somewhere, and one more at the
-    // near end of the bridge with a hole in it, where a pair of them goes straight over.
-    Find { kind: ItemKind::SpringLeg, tag: "leg-a", at: Vec2::new(fling::MIDDLE.x - 5.5, fling::MIDDLE.y - 6.8), yaw: 0.5 },
-    Find { kind: ItemKind::SpringLeg, tag: "leg-b", at: Vec2::new(fling::MIDDLE.x - 4.4, fling::MIDDLE.y - 7.6), yaw: 1.2 },
-    Find { kind: ItemKind::SpringLeg, tag: "leg-c", at: Vec2::new(nab::BAY_ROAD_ENDS.0 - 4.5, nab::BAY_ROAD_ENDS.1 - 5.0), yaw: 0.9 },
     // Over the Gut, and what they are for: the rock that shows from there.
     Find { kind: ItemKind::Float, tag: "float-a", at: nab::FLOATS_AT, yaw: 0.5 },
     Find { kind: ItemKind::Float, tag: "float-b", at: Vec2::new(nab::FLOATS_AT.x + 0.35, nab::FLOATS_AT.y + 0.12), yaw: 0.35 },
@@ -657,8 +652,6 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         (TestRig, RIG.x, RIG.y, 0.35),
         (Cradle, 2997.2, 3084.6, -0.6),
         (LifeRing, 3092.2, 3159.6, 0.85),
-        (Springs, 2471.9, 2317.4, -0.25),
-        (Springs, 3095.3, 2933.0, 0.9),
         (Winch, 2685.3, 2503.1, 0.26),
         (Timbers, 2666.3, 2509.6, -0.33),
         (Timbers, 2589.0, 2370.8, 1.4),

@@ -19,65 +19,20 @@ struct Pipe {
     power: usize,
 }
 
-#[derive(PartialEq)]
-pub(super) enum Instrument {
-    Spring { charge: usize, speed: i32, bounce: bool },
-    Jets(JetGauge),
-}
-
-impl Instrument {
+impl JetGauge {
     pub(super) fn visible(play: &Play) -> bool {
         let r = &play.game.rover;
-        (r.coiled() > 0. || r.heat() > 0. || r.alight() > 0.)
+        (r.heat() > 0. || r.alight() > 0.)
             && play.at_the_wheel() && !play.menu.no_hints && !play.hurry.asked()
     }
 
-    pub(super) fn reading(play: &Play) -> Self {
-        let game = &play.game;
-        let r = &game.rover;
-        if r.coiled() > 0. {
-            return Self::Spring {
-                charge: (r.coiled() * 24.) as usize,
-                speed: r.speed().abs().round() as i32,
-                bounce: r.bounce_in_reach(&game.world),
-            };
-        }
-        Self::Jets(JetGauge::read(play))
-    }
-
     pub(super) fn draw(&self) -> Sheet {
-        match self {
-            Self::Jets(g) => {
-                let mut s = Sheet::new(g.width() + 10, TALL);
-                g.draw(&mut s, 7);
-                s
-            }
-            Self::Spring { charge, speed, bounce } => {
-                let mut s = Sheet::new(193, TALL);
-                let ink = if *charge == 24 { [120, 239, 203, 255] } else { AMBER };
-                if *bounce {
-                    s.fill(4..45, 4..18, [120, 239, 203, 255]);
-                    s.write("BOUNCE", 7, 7, 1, [18, 35, 39, 255]);
-                } else {
-                    s.write("SPRING", 7, 7, 1, PAPER);
-                }
-                for i in 0..24 {
-                    let x = 49 + i * 3;
-                    if i < *charge {
-                        s.fill(x..x+2, 11-i/4..15, ink);
-                    } else {
-                        s.fill(x..x+2, 13..15, crate::overlay::DIM);
-                    }
-                }
-                s.write(&format!("{speed:2} M/S"), 134, 7, 1, PAPER);
-                s
-            }
-        }
+        let mut s = Sheet::new(self.width() + 10, TALL);
+        self.paint(&mut s, 7);
+        s
     }
-}
 
-impl JetGauge {
-    fn read(play: &Play) -> Self {
+    pub(super) fn reading(play: &Play) -> Self {
         use tango_core::rover::parts::Slot::*;
         let r = &play.game.rover;
         let label = if r.spec.twin_jets() {
@@ -111,7 +66,7 @@ impl JetGauge {
         6 * self.label_width + 6 + 60 * self.pipes.len()
     }
 
-    fn draw(&self, s: &mut Sheet, mut x: usize) {
+    fn paint(&self, s: &mut Sheet, mut x: usize) {
         let hot = [255, 126, 92, 255];
         s.write(&self.label, x, 7, 1, PAPER);
         x += 6 * self.label_width + 6;
@@ -139,17 +94,16 @@ fn jet_gauge_shows_the_working_side_and_goes_away_when_cold() {
     let mut game = Game::in_world(World::bench(Surface::Grass, 0., 0.).into(), Vec2::splat(1000.), 0.);
     game.outfit(&[ItemKind::PulseJet; 2]);
     let mut play = Play::new(game, true);
-    assert!(!Instrument::visible(&play));
+    assert!(!JetGauge::visible(&play));
     play.controls = Controls { jets: true, steer: 1., handbrake: true, ..Controls::IDLE };
     for _ in 0..30 { play.game.tick(&play.controls, 1./60.); }
-    assert!(wanted(&play, false).is_empty() && Instrument::visible(&play));
-    let panel = Instrument::reading(&play);
-    let Instrument::Jets(g) = &panel else { panic!() };
-    let [left, right] = &g.pipes[..] else { panic!() };
+    assert!(wanted(&play, false).is_empty() && JetGauge::visible(&play));
+    let panel = JetGauge::reading(&play);
+    let [left, right] = &panel.pipes[..] else { panic!() };
     assert!(left.power > right.power && left.heat > right.heat);
     let sheet = panel.draw();
     assert!(sheet.dots.contains(&AMBER) && sheet.dots.contains(&[120, 239, 203, 255]));
     play.controls = Controls::IDLE;
     for _ in 0..180 { play.game.tick(&play.controls, 1./60.); }
-    assert!(!Instrument::visible(&play));
+    assert!(!JetGauge::visible(&play));
 }

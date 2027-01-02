@@ -149,26 +149,20 @@ impl RoverSpec {
             rails: if bed || at(Slot::RearBed) == Some(ItemKind::RearDeck) { RAIL_H } else { 0.0 },
         };
         let mut moment = FRAME_MOMENT;
-        // Legs along the flanks last: where they are clamped on goes by how the rest of it balances.
-        let flanks = |slot, kind| kind == ItemKind::SpringLeg && slot != Slot::Tail;
-        for legs in [false, true] {
-            for &(slot, kind) in build.parts.iter().filter(|&&(slot, kind)| slot != Slot::Bed && flanks(slot, kind) == legs) {
-                let kg = kind.facts().kg;
-                spec.mass += kg;
-                moment += spec.place(slot, kind).0 * kg;
-            }
-            if !legs {
-                // Weigh the rear assembly after the running gear and before the
-                // deck, keeping the stock wheel loads stable across refits.
-                moment.z += (spec.tail() - 0.152) * TAIL_KG;
-                if let Some(deck) = at(Slot::Bed) {
-                    let kg = deck.facts().kg;
-                    spec.mass += kg;
-                    moment += spec.place(Slot::Bed, deck).0 * kg;
-                }
-            }
-            spec.balance = moment / spec.mass;
+        for &(slot, kind) in build.parts.iter().filter(|&&(slot, _)| slot != Slot::Bed) {
+            let kg = kind.facts().kg;
+            spec.mass += kg;
+            moment += spec.place(slot, kind).0 * kg;
         }
+        // Weigh the rear assembly after the running gear and before the
+        // deck, keeping the stock wheel loads stable across refits.
+        moment.z += (spec.tail() - 0.152) * TAIL_KG;
+        if let Some(deck) = at(Slot::Bed) {
+            let kg = deck.facts().kg;
+            spec.mass += kg;
+            moment += spec.place(Slot::Bed, deck).0 * kg;
+        }
+        spec.balance = moment / spec.mass;
         spec
     }
 }

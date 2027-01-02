@@ -4,7 +4,7 @@
 
 //! What can be heard of a rover, and from where. It is a quiet thing: the
 //! motor when it is working, the tyres when it is rolling. Unless it has
-//! pulsejets on, and they are lit, or a spring leg has just let go.
+//! pulsejets on, and they are lit.
 
 use crate::rover::Rover;
 use crate::world::{Look, Obstacle, World};
@@ -16,9 +16,7 @@ pub fn rolls(rover: &Rover) -> f32 {
     // A big spring clicks as it is wound and whirrs as it runs down.
     let spring = if rover.whirrs() { 6.0 } else { 0.0 };
     let jets = 60.0 * rover.alight();
-    // A leg letting go is a clang with a boing in it.
-    let kicks = if rover.kicks() { 20.0 } else { 0.0 };
-    jets + kicks + if pace < 0.3 && rover.throttle.abs() < 0.1 { 0.0 } else { 0.2 + 0.7 * pace + 2.0 * rover.throttle.abs() + spring }
+    jets + if pace < 0.3 && rover.throttle.abs() < 0.1 { 0.0 } else { 0.2 + 0.7 * pace + 2.0 * rover.throttle.abs() + spring }
 }
 
 /// Something solid, or the ground itself, between an eye or an ear and a rover.

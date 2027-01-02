@@ -552,7 +552,7 @@ impl SavedBuild<'_> {
     fn restore(self) -> Option<Build> {
         let mut parts = Vec::new();
         for (slot, kind) in self.parts {
-            if kind.get_ron().trim() == "GullWing" { continue; }
+            if matches!(kind.get_ron().trim(), "GullWing" | "SpringLeg") { continue; }
             parts.push((slot.into_rust().ok()?, kind.into_rust().ok()?));
         }
         Some(Build { parts, socket: self.socket, ride: self.ride })

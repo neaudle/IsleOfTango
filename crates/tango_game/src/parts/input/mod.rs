@@ -322,7 +322,6 @@ pub fn hands(
                 steer: (on.axis(Act::Right, Act::Left) + pad.steer()).clamp(-1.0, 1.0),
                 handbrake: on.down(Act::Handbrake),
                 jets: on.down(Act::Jets),
-                legs: on.down(Act::Legs),
             };
             // Seen enough of whatever was thrown. Chompy does nothing about that press: nobody could
             // see what he would do it to.

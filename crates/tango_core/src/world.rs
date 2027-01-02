@@ -300,7 +300,7 @@ pub struct Place {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Equipment {
-    Jack, Timbers, Sledge, Cans, TestRig, Cradle, LifeRing, Springs, Winch,
+    Jack, Timbers, Sledge, Cans, TestRig, Cradle, LifeRing, Winch,
 }
 
 impl Equipment {
@@ -314,7 +314,6 @@ impl Equipment {
             Self::TestRig => Vec3::new(1.25, 1.26, 1.85),
             Self::Cradle => Vec3::new(1.39, 0.78, 1.8),
             Self::LifeRing => Vec3::new(0.98, 1.1, 0.57),
-            Self::Springs => Vec3::new(1.19, 0.75, 0.68),
             Self::Winch => Vec3::new(1.5, 1.02, 0.9),
         }
     }

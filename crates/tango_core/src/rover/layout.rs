@@ -31,8 +31,6 @@ const OUT: f32 = 0.425;
 /// so that off the ground the nose stays where it was pointed.
 const TILT: f32 = 0.12;
 const COCKED: f32 = 0.413;
-/// How high the middle of a leg is, m.
-const LEGGY: f32 = 0.1;
 
 #[derive(Clone, Copy, Debug)]
 pub struct MountLayout {
@@ -129,10 +127,6 @@ impl RoverSpec {
             (Slot::HighLeft | Slot::HighRight, _) =>
                 (Vec3::new(side * OUT, 0.205, end - 0.025), Quat::from_rotation_x(-0.32)),
             (Slot::Tail, ItemKind::PulseJet) => (Vec3::new(0.0, 0.27, end + 0.38), Quat::from_rotation_x(-COCKED)),
-            // On end, with its foot down and clear of the road. Along a flank it is clamped on
-            // where the rest of the rover balances, or even a pair would stand it on its tail.
-            (Slot::Tail, ItemKind::SpringLeg) => (Vec3::new(0.0, LEGGY, end + 0.13), Quat::from_rotation_x(FRAC_PI_2)),
-            (_, ItemKind::SpringLeg) => (Vec3::new(side * (OUT + 0.015), LEGGY, self.balance.z), Quat::from_rotation_x(FRAC_PI_2)),
             (Slot::Tail, _) => (Vec3::new(0.0, 0.17, end + 0.1), Quat::from_rotation_y(FRAC_PI_2)),
             (_, ItemKind::PulseJet) => (Vec3::new(side * OUT, -0.057, 0.07), Quat::from_rotation_x(TILT)),
             _ => (Vec3::new(side * OUT, -0.02, 0.0), Quat::IDENTITY),
