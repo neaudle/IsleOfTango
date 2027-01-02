@@ -348,7 +348,7 @@ pub fn hands(
 /// Turn the driver's view. It stays where it is put while the rover stands,
 /// and comes back to the road a moment after the hand is off it on the move.
 fn glance(play: &mut Play, turn: Vec2, scroll: f32, dt: f32) {
-    let looking = turn != Vec2::ZERO || scroll != 0.0;
+    let looking = turn != Vec2::ZERO || (play.cam == CamMode::Mount && scroll != 0.0);
     let parked = play.game.rover.vel.length() < 0.8;
     // Keep the view off to the side while the driver lines up a throw.
     let aiming = matches!(play.game.arm.chompy.task, tango_core::chompy::Task::Swing(_) | tango_core::chompy::Task::Tug(_));

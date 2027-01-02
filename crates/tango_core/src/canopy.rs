@@ -151,7 +151,7 @@ impl Game {
 
     /// Which way the air moves over a spot, m/s: `still` of it always, and `gusts` more now and then.
     fn breeze(&self, at: Vec2, still: f32, gusts: f32) -> Vec2 {
-        if self.world.hall_at(at).is_some() {
+        if self.world.indoors(at) {
             return Vec2::ZERO;
         }
         self.weather.wind(self.clock) * (still + gusts * self.weather.gust(self.clock, at))

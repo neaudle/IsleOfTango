@@ -10,6 +10,7 @@
 
 mod hall;
 mod houses;
+mod modelled;
 pub(crate) mod shape;
 mod skin;
 
@@ -144,7 +145,7 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
             return true;
         }
         // Drawn with the hall they are part of.
-        Look::Wall | Look::Vault => {}
+        Look::Wall | Look::Vault | Look::Furniture => {}
         Look::Workbench => {
             hall::bench(&mut houses::Shop { commands, meshes, materials, images, kit }, root, ob);
             return true;
@@ -205,7 +206,8 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, (lights, windows).in_set(crate::Stage::Surroundings));
+    app.add_systems(Update, (lights, windows, modelled::swing).in_set(crate::Stage::Surroundings));
+    app.add_observer(modelled::dress);
 }
 
 /// A house with somebody living in it, as far as the street can tell.
@@ -214,6 +216,8 @@ struct Lived {
     house: usize,
     glass: Handle<StandardMaterial>,
     lit: bool,
+    /// In a house with a room you can see into, its lampshade and the light it gives.
+    inside: Option<(Handle<StandardMaterial>, Entity)>,
 }
 
 /// Window glass, with a lamp behind it or not.
@@ -223,16 +227,25 @@ fn pane(lit: bool) -> StandardMaterial {
 }
 
 /// A house is lit while somebody is in and up. What they do there is their own affair.
-fn windows(play: Res<crate::Play>, mut homes: Query<&mut Lived>, mut materials: ResMut<Assets<StandardMaterial>>) {
+fn windows(play: Res<crate::Play>, mut homes: Query<&mut Lived>, mut materials: ResMut<Assets<StandardMaterial>>, mut lamps: Query<&mut PointLight>) {
     let minute = play.game.minute_of_day();
     let dark = sun_height(minute) - play.game.sky.gloom() < DUSK && LAMPS.contains(&minute);
     for mut home in &mut homes {
         let lit = dark && play.game.people.iter().any(|p| !p.outdoors() && p.house == Some(home.house));
-        if lit != home.lit
-            && let Some(glass) = materials.get_mut(&home.glass)
-        {
-            *glass = pane(lit);
-            home.lit = lit;
+        if lit == home.lit {
+            continue;
+        }
+        home.lit = lit;
+        if let Some(glass) = materials.get_mut(&home.glass) {
+            *glass = if home.inside.is_some() { modelled::clear(lit) } else { pane(lit) };
+        }
+        if let Some((shade, light)) = &home.inside {
+            if let Some(shade) = materials.get_mut(shade) {
+                shade.emissive = if lit { LinearRgba::rgb(6.0, 3.6, 1.4) } else { LinearRgba::BLACK };
+            }
+            if let Ok(mut light) = lamps.get_mut(*light) {
+                light.intensity = if lit { 90_000.0 } else { 0.0 };
+            }
         }
     }
 }

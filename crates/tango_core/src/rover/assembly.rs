@@ -47,7 +47,7 @@ struct Drive {
 }
 
 const MILD: Drive = Drive {
-    pull: 112.0, power: 155.0, top: 5.9, reverse: 2.3, front: 0.45,
+    pull: 168.0, power: 155.0, top: 5.9, reverse: 2.3, front: 0.45,
     brakes: 260.0, winds: 0.0,
 };
 
@@ -95,8 +95,8 @@ impl RoverSpec {
 
     /// Weigh the wheels at their chosen height along with the rest of the frame.
     pub fn fitted_at(parts: impl IntoIterator<Item = (Slot, ItemKind)>, ride: super::Ride) -> Self {
-        let on: Vec<_> = parts.into_iter().filter(|(slot, kind)| kind.slots().contains(slot)).collect();
-        let at = |slot: Slot| on.iter().find(|(s, _)| *s == slot).map(|(_, kind)| *kind);
+        let build = super::build::Build::from_fittings(parts);
+        let at = |slot| build.at(slot);
         // With no motor there are still the brakes.
         let drive = at(Slot::Motor).map_or(Drive { pull: 0.0, power: 0.0, ..MILD }, Drive::motor);
         let bed = at(Slot::Bed).is_some();
@@ -109,7 +109,7 @@ impl RoverSpec {
             let swivel = wheel == Some(ItemKind::SwivelWheel);
             // Two tyres share one spring and drive. Use their combined
             // contact patch for sink, obstacle contact, track width and roll.
-            let twin = wheel.is_some() && at(Slot::Twin(i)) == wheel;
+            let twin = at(Slot::Twin(i)).is_some();
             let tyre = wheel.map(|kind| {
                 let mut tyre = Tyre::on(kind);
                 if twin {
@@ -150,7 +150,7 @@ impl RoverSpec {
             brakes: drive.brakes,
             lock: if (0..2).all(|i| at(Slot::Wheel(i)) == Some(ItemKind::RoadWheel)) { 0.82 } else { 0.62 },
             bolted: BOLTS.map(at),
-            pylons: super::parts::PYLONS.map(|s| links > 0 && at(s) == Some(ItemKind::PulseJet)),
+            pylons: super::parts::PYLONS.map(|s| at(s).is_some()),
             // Without its own there is still the bed on a frame behind it.
             bed_front: if bed { RACK_FRONT } else { FRAME * 2.0 },
             rails: if bed || links > 0 { RAIL_H } else { 0.0 },
@@ -159,7 +159,7 @@ impl RoverSpec {
         // Legs along the flanks last: where they are clamped on goes by how the rest of it balances.
         let flanks = |slot, kind| kind == ItemKind::SpringLeg && slot != Slot::Tail;
         for legs in [false, true] {
-            for &(slot, kind) in on.iter().filter(|&&(slot, kind)| !matches!(slot, Slot::Hat | Slot::Bed) && flanks(slot, kind) == legs) {
+            for &(slot, kind) in build.parts.iter().filter(|&&(slot, kind)| slot != Slot::Bed && flanks(slot, kind) == legs) {
                 let kg = kind.facts().kg;
                 spec.mass += kg;
                 moment += spec.place(slot, kind).0 * kg;

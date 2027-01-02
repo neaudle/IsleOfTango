@@ -382,6 +382,8 @@ pub enum Look {
     Vault,
     /// A bench for working at, along the wall of one.
     Workbench,
+    /// A piece of furniture inside a house that can be gone into (`homes::layout`).
+    Furniture,
     /// One plank of a bridge, with nothing under it. `tint` above 0 is a
     /// place for one that is only there once somebody has laid it (`World::laid`).
     Span,
@@ -446,7 +448,7 @@ impl Obstacle {
     /// The whole of a building that can be driven into: its walls are what
     /// is solid.
     pub fn hollow(&self) -> bool {
-        self.look == Look::Depot
+        self.look == Look::Depot || self.look == Look::House && self.tint >> 4 != 0
     }
     pub fn to_local(&self, p: Vec3) -> Vec3 {
         let d = p - self.centre;
@@ -890,7 +892,10 @@ impl World {
     /// walls? Nothing grows wild up through one.
     pub fn under_house(&self, x: f32, z: f32, margin: f32) -> bool {
         let p = Vec2::new(x, z);
-        self.plots.slab(p).is_some() || self.obstacles_near(x, z).filter(|o| o.look == Look::House).any(|o| {
+        let cx = ((x / HASH_CELL) as usize).min(HW - 1);
+        let cz = ((z / HASH_CELL) as usize).min(HD - 1);
+        let houses = self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize]);
+        self.plots.slab(p).is_some() || houses.filter(|o| o.look == Look::House).any(|o| {
             let at = o.to_local(Vec3::new(x, o.centre.y, z));
             at.x.abs() < o.half.x + margin && at.z.abs() < o.half.z + margin
         })

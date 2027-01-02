@@ -70,7 +70,7 @@ impl Resident {
     /// Where all of them is while they sit there or are getting in or out.
     /// `t` is any clock, for what their feet and hands are up to.
     pub fn sat(&self, t: f32) -> Option<Body> {
-        if !self.perched() || self.crouch <= 0.0 {
+        if !(self.perched() || self.sat_in()) || self.crouch <= 0.0 {
             return None;
         }
         // How high the seat is, and whether there is an edge to step over.

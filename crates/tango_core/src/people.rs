@@ -410,6 +410,25 @@ impl Resident {
         }
     }
 
+    /// In at their own door. In a house that can be gone into, that is to one of
+    /// the places in it, the `nth` of them.
+    fn go_in(&mut self, world: &World, nth: usize) {
+        // Whatever they sat on to look at a view is not in here.
+        self.perch = None;
+        let Some(home) = self.house.and_then(|h| crate::homes::at_home(&world.obstacles[h], nth)) else { return };
+        self.pos = home.at;
+        self.heading = heading_to(home.face);
+        self.path.clear();
+        // Sat down, the way they would be on a bench out of doors.
+        self.perch = home.seat.map(|h| home.at + Vec3::Y * h);
+        self.crouch = if home.seat.is_some() { 1.0 } else { 0.0 };
+    }
+
+    /// Sat down at home, in a house that can be seen into.
+    pub fn sat_in(&self) -> bool {
+        self.doing == Doing::Indoors && self.perch.is_some()
+    }
+
     /// Out of the house, onto the step.
     fn come_out(&mut self, world: &World) {
         self.crouch = 0.0;
@@ -484,9 +503,15 @@ impl Resident {
     }
 }
 
+/// How many who live in the same house come before each of them: a place each at home.
+fn housemates(people: &[Resident]) -> Vec<usize> {
+    (0..people.len()).map(|i| people[..i].iter().filter(|q| q.house.is_some() && q.house == people[i].house).count()).collect()
+}
+
 /// Stand everybody where they mean to be, with no walk there.
 pub fn settle(people: &mut [Resident], world: &World) {
-    for p in people.iter_mut() {
+    let ranks = housemates(people);
+    for (i, p) in people.iter_mut().enumerate() {
         let want = p.wanted();
         let (at, heading, doing) = match want {
             Target::Home => (p.door, 0.0, Doing::Indoors),
@@ -511,6 +536,9 @@ pub fn settle(people: &mut [Resident], world: &World) {
         p.bowl = None;
         p.crouch = 0.0;
         p.rod = None;
+        if doing == Doing::Indoors {
+            p.go_in(world, ranks[i]);
+        }
     }
 }
 
@@ -793,7 +821,9 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             balance::pelted(p, a.world, a.items);
         }
     }
+    let ranks = housemates(people);
     for i in came_in {
+        people[i].go_in(a.world, ranks[i]);
         news::at_home(people, i, a.clock);
     }
     if let Some(t) = &mut a.trailer {

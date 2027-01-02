@@ -13,7 +13,8 @@ use glam::{Quat, Vec3, Vec3Swizzles};
 const FIT_RANGE: f32 = 4.0;
 
 #[derive(Debug)]
-pub struct BuildPlan {
+pub struct BuildPlan<'a> {
+    pub target: &'a Build,
     pub order: Vec<(Slot, Option<usize>)>,
     old: Vec<usize>,
     pub rack: Vec<(usize, Vec3)>,
@@ -25,13 +26,6 @@ pub struct Exchange {
 }
 
 impl Exchange {
-    /// This and what came straight after it, undone as one.
-    pub fn and(mut self, later: Exchange) -> Exchange {
-        let new = later.parts.into_iter().filter(|(i, _)| !self.parts.iter().any(|(j, _)| i == j)).collect::<Vec<_>>();
-        self.parts.extend(new);
-        self
-    }
-
     pub fn undo(self, game: &mut Game) {
         game.rover = self.rover;
         game.arm.spec.base.x = game.rover.socket.x();
@@ -151,12 +145,16 @@ impl Game {
         if plan.order.is_empty() && self.set_up_as(build) {
             return Ok(None);
         }
+        Ok(Some(self.apply_build(plan)))
+    }
+
+    fn apply_build(&mut self, plan: BuildPlan<'_>) -> Exchange {
         let exchange = self.exchange(&plan.order, plan.old);
         for (i, p) in plan.rack {
             self.load_spare(i, p);
         }
-        self.adjust(build.socket, build.ride);
-        Ok(Some(exchange))
+        self.adjust(plan.target.socket, plan.target.ride);
+        exchange
     }
 
     pub fn set_up_as(&self, build: &Build) -> bool {
@@ -165,7 +163,8 @@ impl Game {
 
     /// Keep matching parts in place. Reuse anything coming off before
     /// reaching for spares, including when two mounts trade parts.
-    pub fn build_order(&self, build: &Build, first: Option<usize>) -> Result<BuildPlan, String> {
+    pub fn build_order<'a>(&self, build: &'a Build, first: Option<usize>) -> Result<BuildPlan<'a>, String> {
+        build.validate()?;
         let roadside = !self.at_workshop();
         if roadside {
             if !self.roadside_builds() { return Err("Park on solid ground with Chompy free.".into()); }
@@ -175,9 +174,19 @@ impl Game {
             }
         }
         let mut order = Vec::new();
+        let mut old = Vec::new();
         let mut available = Vec::new();
         for (i, slot, kind) in parts::fitted(&self.items) {
             if kind.comes_off() && build.at(slot) != Some(kind) {
+                // The workshop can lift a wheel and its outer tyre together.
+                // Structural dependencies have already been checked on the target.
+                if slot == Slot::Frame && (0..self.items.len()).any(|j| self.on_rover(j)) {
+                    return Err("Unload the bed before shortening the rover.".into());
+                }
+                if slot == Slot::Bed && !self.clear_to_swap_bed(i) {
+                    return Err("Unload before removing the bed.".into());
+                }
+                old.push(i);
                 available.push(i);
                 if build.at(slot).is_none() {
                     order.push((slot, None));
@@ -204,9 +213,15 @@ impl Game {
                 }
                 return Err(format!("Bring a {} to the workshop.", kind.name()));
             };
-            order.push((slot, Some(available.remove(n))));
+            let i = available.remove(n);
+            if slot == Slot::Frame && !self.room_behind() {
+                return Err("Leave room behind the rover for the frame.".into());
+            }
+            if slot == Slot::Bed && !self.clear_to_swap_bed(i) {
+                return Err("Clear the deck before fitting the bed.".into());
+            }
+            order.push((slot, Some(i)));
         }
-        let old = if order.is_empty() { Vec::new() } else { self.check_order(&order, roadside)? };
         let mut rack = Vec::new();
         if roadside {
             // Incoming parts vacate their spots together. A part moving between
@@ -216,71 +231,7 @@ impl Game {
             rack = self.plan_load(extras, &incoming)
                 .map_err(|_| "No room for removed parts. Clear the rack or use a workshop.")?;
         }
-        Ok(BuildPlan { order, old, rack })
-    }
-
-    /// Validate against the finished rover, so wheels can arrive or leave with
-    /// their frame. Nothing moves until every displaced part has somewhere to go.
-    fn check_order(&self, order: &[(Slot, Option<usize>)], roadside: bool) -> Result<Vec<usize>, &'static str> {
-        const INVALID: &str = "These parts no longer fit here.";
-        if (!roadside && !self.at_workshop()) || order.is_empty() {
-            return Err(INVALID);
-        }
-        let frame = order.iter().find(|(s, _)| *s == Slot::Frame);
-        let hubs = match frame {
-            Some((_, Some(_))) => 6,
-            Some((_, None)) => {
-                if (0..self.items.len()).any(|j| self.on_rover(j)) {
-                    return Err("Unload the bed before shortening the rover.");
-                }
-                if parts::fitted(&self.items).any(|(_, s, _)| s.on_extension() && !order.contains(&(s, None))) {
-                    return Err(INVALID);
-                }
-                4
-            }
-            None => self.rover.wheels.len(),
-        };
-        let after = |slot| match order.iter().find(|(s, _)| *s == slot) {
-            Some((_, part)) => part.and_then(|i| self.items.get(i)).map(|it| it.kind),
-            None => parts::in_slot(&self.items, slot).map(|i| self.items[i].kind),
-        };
-        for (i, side) in [(2, Slot::Left), (3, Slot::Right)] {
-            if let Some(kind) = after(Slot::Twin(i))
-                && (after(Slot::Wheel(i)) != Some(kind) || after(side).is_some()) {
-                return Err("Outer tyres need matching wheels and clear sides.");
-            }
-        }
-        let loose: Vec<_> = self.nearby_parts().chain(self.stored_parts())
-            .filter(|&i| !roadside || self.on_rover(i)).collect();
-        let mut old = Vec::new();
-        for (n, &(slot, part)) in order.iter().enumerate() {
-            if order[..n].iter().any(|&(s, i)| s == slot || (part.is_some() && i == part)) {
-                return Err(INVALID);
-            }
-            if let Some(i) = part {
-                let Some(item) = self.items.get(i) else { return Err(INVALID) };
-                let moving = item.fitted.is_some_and(|from| order.iter().any(|&(s, _)| s == from && s != slot));
-                if slot == Slot::Frame && !self.could_fit(i) {
-                    return Err("Leave room behind the rover for the frame.");
-                }
-                if slot == Slot::Bed && !self.could_fit(i) {
-                    return Err("Clear the deck before fitting the bed.");
-                }
-                if (!moving && !loose.contains(&i)) || !self.slots_with_hubs(i, hubs).any(|s| s == slot) {
-                    return Err(INVALID);
-                }
-            }
-            if let Some(i) = parts::in_slot(&self.items, slot) {
-                if !self.could_strip().any(|(j, _)| j == i)
-                    && !matches!(slot, Slot::Wheel(n) if order.iter().any(|(s, _)| *s == Slot::Twin(n))) {
-                    return Err(if slot == Slot::Bed { "Unload before removing the bed." } else { INVALID });
-                }
-                old.push(i);
-            } else if part.is_none() {
-                return Err(INVALID);
-            }
-        }
-        Ok(old)
+        Ok(BuildPlan { target: build, order, old, rack })
     }
 
     fn adjust(&mut self, socket: crate::arm::Socket, ride: crate::rover::Ride) {
@@ -370,18 +321,32 @@ impl Game {
         Ok(places)
     }
 
-    /// Lay a part on the rack at one of its `packing_places`, or on the shelf.
-    pub fn workshop_cargo(&mut self, i: usize, place: Option<Vec3>) -> Result<Exchange, &'static str> {
-        if !self.at_workshop() || !(self.nearby_parts().any(|j| i == j) || self.stored_parts().any(|j| i == j)) {
-            return Err("Part out of reach.");
+    /// Check the rack before detaching anything. The bed and frame themselves
+    /// cannot go on the rack whose shape they determine.
+    pub fn workshop_cargo(&mut self, i: usize, place: Option<Vec3>) -> Result<Exchange, String> {
+        if !self.at_workshop() { return Err("Stop at a workshop first.".into()); }
+        let item = self.items.get(i).ok_or("Part out of reach.")?;
+        if !item.kind.comes_off() { return Err("Part out of reach.".into()); }
+        if matches!(item.fitted, Some(Slot::Frame | Slot::Bed)) {
+            return Err("Put it on the shelf first.".into());
         }
-        let exchange = Exchange { rover: self.rover.clone(), parts: vec![(i, self.items[i].clone())] };
-        if let Some(at) = place {
-            let p = self.packing_places(i)?.into_iter().find(|p| p.distance(at) < 0.02).ok_or("Choose a clear spot.")?;
-            self.load_spare(i, p);
-        } else {
-            self.store_part(i);
+        let spot = match place {
+            Some(at) => Some(self.packing_places(i)?.into_iter()
+                .find(|p| p.distance(at) < 0.02).ok_or("Choose a clear spot.")?),
+            None => None,
+        };
+        if let Some(slot) = item.fitted {
+            let mut build = self.current_build();
+            build.take(slot);
+            let mut plan = self.build_order(&build, None)?;
+            if let Some(p) = spot { plan.rack.push((i, p)); }
+            return Ok(self.apply_build(plan));
         }
+        if !self.nearby_parts().chain(self.stored_parts()).any(|j| j == i) {
+            return Err("Part out of reach.".into());
+        }
+        let exchange = Exchange { rover: self.rover.clone(), parts: vec![(i, item.clone())] };
+        if let Some(p) = spot { self.load_spare(i, p); } else { self.store_part(i); }
         Ok(exchange)
     }
 }
@@ -390,6 +355,7 @@ impl Game {
     /// Parts needed in addition to what travels with us. A different mount
     /// doesn't require a spare. Count each real part only once.
     fn packing_list(&self, build: &Build) -> Result<Vec<(usize, Vec3)>, String> {
+        build.validate()?;
         let mut need: Vec<_> = build.parts.iter().map(|&(_, k)| k).collect();
         for (i, it) in self.items.iter().enumerate() {
             if (it.fitted.is_some() || self.on_rover(i))
