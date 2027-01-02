@@ -194,18 +194,11 @@ impl Workshop {
         }
     }
 
-    /// The other of the pair, if both go together.
-    fn mate(&self, now: &Build, slot: Slot) -> Option<Slot> {
-        slot.across().filter(|other| self.mirror && now.at(*other) == now.at(slot))
-    }
-
     /// The rover without what is in the hand.
     fn without(&self, game: &Game, from: From) -> Build {
         let mut build = game.current_build();
         if let From::Mount(slot) = from {
-            let mate = self.mate(&build, slot);
-            build.take(slot);
-            mate.map(|slot| build.take(slot));
+            build.relocate(slot, None, self.mirror);
         }
         build
     }
@@ -218,26 +211,12 @@ impl Workshop {
             (From::Mount(slot), None) => return self.without(game, From::Mount(slot)),
             (From::Mount(slot), Some(To::Rack(_))) => _ = build.take(slot),
             (From::Mount(slot), Some(To::Mount(to))) => {
-                let mates = self.mate(&build, slot).zip(to.across()).filter(|(a, _)| *a != to);
-                build.shift(slot, to);
-                if let Some((a, b)) = mates { build.shift(a, b); }
+                build.relocate(slot, Some(to), self.mirror);
             }
             (From::Shelf | From::Load(_), Some(To::Mount(to))) => {
-                let kind = kind.unwrap();
-                build.put(to, kind);
-                let spares = |kind| game.stored_parts().chain(game.nearby_parts()).filter(|&i| game.items[i].kind == kind).count();
-                if let Some(mate) = to.across().filter(|_| self.mirror && spares(kind) > 1)
-                    && build.mounts(kind).any(|s| s == mate) {
-                    build.put(mate, kind);
-                }
-                // A frame is no use on bare hubs. Put a pair on with it.
-                if kind == ItemKind::LadderFrame {
-                    const PAIRS: [ItemKind; 4] = [ItemKind::RoadWheel, ItemKind::SwivelWheel, ItemKind::BushWheel, ItemKind::PaddleWheel];
-                    if let Some(wheel) = PAIRS.into_iter().find(|&k| spares(k) > 1) {
-                        build.put(Slot::Wheel(4), wheel);
-                        build.put(Slot::Wheel(5), wheel);
-                    }
-                }
+                build.install(to, kind.unwrap(), self.mirror, |kind| {
+                    game.stored_parts().chain(game.nearby_parts()).filter(|&i| game.items[i].kind == kind).count()
+                });
             }
             (From::Chompy, Some(To::Socket(socket))) => build.socket = socket,
             _ => {}
@@ -345,7 +324,7 @@ impl Workshop {
         let done = match (hand.from, hand.to) {
             (From::Shelf, None) => { self.back(hand.kind, hand.from, hand.pose); Ok(None) }
             (From::Load(_), None) if self.roadside => Ok(None),
-            (From::Load(i), None) => { said = format!("Put the {name} on the shelf."); game.workshop_cargo(i, None).map(Some).map_err(String::from) }
+            (From::Load(i), None) => { said = format!("Put the {name} on the shelf."); game.workshop_cargo(i, None).map(Some) }
             (from, Some(To::Rack(at))) => {
                 said = format!("Packed the {name} for the road.");
                 let item = match from {
@@ -353,15 +332,8 @@ impl Workshop {
                     From::Mount(slot) => in_slot(&game.items, slot),
                     _ => game.stored_parts().find(|&i| game.items[i].kind == hand.kind.unwrap()),
                 };
-                let off = if matches!(from, From::Mount(_)) { game.fit_build(&build) } else { Ok(None) };
-                off.and_then(|off| {
-                    let laid = game.workshop_cargo(item.ok_or("Part out of reach.")?, Some(at));
-                    match (off, laid) {
-                        (Some(off), Ok(laid)) => Ok(Some(off.and(laid))),
-                        (Some(off), Err(why)) => { off.undo(game); Err(why.into()) }
-                        (None, laid) => laid.map(Some).map_err(String::from),
-                    }
-                })
+                item.ok_or_else(|| "Part out of reach.".to_string())
+                    .and_then(|i| game.workshop_cargo(i, Some(at))).map(Some)
             }
             _ => {
                 let new = build.parts.iter().filter(|(s, k)| before.at(*s) != Some(*k)).count();
