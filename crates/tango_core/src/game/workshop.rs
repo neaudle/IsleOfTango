@@ -168,7 +168,7 @@ impl Game {
         let roadside = !self.at_workshop();
         if roadside {
             if !self.roadside_builds() { return Err("Park on solid ground with Chompy free.".into()); }
-            if [Slot::Frame, Slot::Bed].into_iter().any(|s|
+            if [Slot::Frame, Slot::Bed, Slot::RearBed].into_iter().any(|s|
                 parts::in_slot(&self.items, s).map(|i| self.items[i].kind) != build.at(s)) {
                 return Err("Change the frame or bed at a workshop.".into());
             }
@@ -180,10 +180,10 @@ impl Game {
             if kind.comes_off() && build.at(slot) != Some(kind) {
                 // The workshop can lift a wheel and its outer tyre together.
                 // Structural dependencies have already been checked on the target.
-                if slot == Slot::Frame && (0..self.items.len()).any(|j| self.on_rover(j)) {
+                if slot == Slot::Frame && (!self.clear_to_change(slot, i) || (0..self.items.len()).any(|j| self.on_rover(j))) {
                     return Err("Unload the bed before shortening the rover.".into());
                 }
-                if slot == Slot::Bed && !self.clear_to_swap_bed(i) {
+                if matches!(slot, Slot::Bed | Slot::RearBed) && !self.clear_to_change(slot, i) {
                     return Err("Unload before removing the bed.".into());
                 }
                 old.push(i);
@@ -217,7 +217,7 @@ impl Game {
             if slot == Slot::Frame && !self.room_behind() {
                 return Err("Leave room behind the rover for the frame.".into());
             }
-            if slot == Slot::Bed && !self.clear_to_swap_bed(i) {
+            if matches!(slot, Slot::Bed | Slot::RearBed) && !self.clear_to_change(slot, i) {
                 return Err("Clear the deck before fitting the bed.".into());
             }
             order.push((slot, Some(i)));
@@ -283,27 +283,43 @@ impl Game {
     }
 
     fn clear_places(&self, i: usize, leaving: &[usize]) -> Result<Vec<Vec3>, &'static str> {
-        use crate::cargo::RAIL_T;
         let spec = &self.rover.spec;
-        let (front, back) = spec.rack();
+        let mut places = Vec::new();
+        let mut reason = "Fit a bed first.";
+        for deck in spec.decks() {
+            match self.places_on(i, leaving, deck) {
+                Ok(options) => places.extend(options),
+                Err(why) => reason = why,
+            }
+        }
+        if places.is_empty() { Err(reason) } else { Ok(places) }
+    }
+
+    fn places_on(&self, i: usize, leaving: &[usize], deck: crate::rover::Deck) -> Result<Vec<Vec3>, &'static str> {
+        let spec = &self.rover.spec;
+        let (front, back) = (deck.front, deck.back);
         let h = self.items[i].half;
         let gap = 0.005;
-        let side = spec.body_half.x - RAIL_T - h.x - gap;
+        let open = deck.rail == 0.0;
+        let rim = if open { 0.0 } else { crate::cargo::RAIL_T };
+        let side = spec.body_half.x - rim - h.x - gap;
         let length = back - front;
         if length < 0.01 { return Err("Fit a bed first."); }
-        if side < 0.0 { return Err("Too wide for the rack."); }
-        let bridge = h.z * 2.0 > length - 2.0 * (RAIL_T + gap);
+        if side < 0.0 && !open { return Err("Too wide for the rack."); }
+        let side = side.max(0.0);
+        let bridge = h.z * 2.0 > length - 2.0 * (rim + gap);
         let (start, end, height) = if bridge {
-            if h.z * 2.0 < length || h.z > length - 0.04 {
+            if (!open && h.z * 2.0 < length) || h.z > length - 0.04 {
                 return Err("Try a longer bed.");
             }
-            (front + h.z, front + h.z, spec.rails)
+            let start = front + h.z + if open { gap } else { 0.0 };
+            (start, start, deck.rail)
         } else {
-            (front + RAIL_T + gap + h.z, back - RAIL_T - gap - h.z, 0.0)
+            (front + rim + gap + h.z, back - rim - gap - h.z, 0.0)
         };
-        let y = spec.body_offset.y + spec.body_half.y + height + h.y + 0.002;
+        let y = deck.floor + height + h.y + 0.002;
         let mut places: Vec<Vec3> = Vec::new();
-        let narrow = h.x * 2.0 <= spec.body_half.x - RAIL_T - gap * 2.0;
+        let narrow = h.x * 2.0 <= spec.body_half.x - rim - gap * 2.0;
         let xs = if narrow { [-side, side, 0.] } else { [0., -side, side] };
         for z in [start, end, (start + end) * 0.5] {
             for x in xs {
@@ -327,7 +343,7 @@ impl Game {
         if !self.at_workshop() { return Err("Stop at a workshop first.".into()); }
         let item = self.items.get(i).ok_or("Part out of reach.")?;
         if !item.kind.comes_off() { return Err("Part out of reach.".into()); }
-        if matches!(item.fitted, Some(Slot::Frame | Slot::Bed)) {
+        if matches!(item.fitted, Some(Slot::Frame | Slot::Bed | Slot::RearBed)) {
             return Err("Put it on the shelf first.".into());
         }
         let spot = match place {

@@ -345,7 +345,7 @@ impl Arm {
         let tip = p - rover.up() * 0.03;
         let mut worst = world.ground(tip.x, tip.z).height - tip.y;
         // Its own body, unless it is carrying something to set down there.
-        for s in solids.iter().take(2) {
+        for s in solids.iter().filter(|s| s.rail.is_none()) {
             if let Some((_, depth)) = s.hit(p, 0.02, p + rover.up()) {
                 worst = worst.max(depth + 0.03);
             }

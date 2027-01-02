@@ -541,7 +541,7 @@ fn flatbed_body(p: &Resident, b: &Rover, sway: Vec3) -> [Vec3; 5] {
     let bk = ItemKind::Basket.facts().half;
     let basket = basket_on_bed(b, bk);
     let floor = o.y + half.y;
-    let hips = Vec3::new(o.x + crossing, floor + 0.11 * h, (basket.z + bk.z + 0.07 * h).min(b.spec.tail() - 0.1 * h));
+    let hips = Vec3::new(o.x + crossing, floor + 0.11 * h, (basket.z + bk.z + 0.07 * h).min(b.spec.rack().1 - 0.1 * h));
     let up = (Vec3::new(crossing * 2.0, 1.0, -0.3) + sway * 0.4).normalize();
     let chest = hips + up * balance::SPINE * h;
     let head = chest + (up + Vec3::Y * 1.6).normalize() * balance::NECK * h;

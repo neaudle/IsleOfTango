@@ -14,6 +14,7 @@ use crate::rover::parts::Slot;
 use crate::rover::{GRAVITY, Rover};
 use crate::world::{World, river};
 use glam::{Quat, Vec3};
+use smallvec::SmallVec;
 
 mod grip;
 mod round;
@@ -206,7 +207,7 @@ impl Item {
             return 0.05;
         }
         // By a rail, a rung, a spoke or the lip of the pot.
-        if self.kind.is_wheel() || matches!(self.kind, ItemKind::LadderFrame | ItemKind::Flatbed | ItemKind::Cookpot) {
+        if self.kind.is_wheel() || matches!(self.kind, ItemKind::LadderFrame | ItemKind::RearDeck | ItemKind::OpenPlatform | ItemKind::Flatbed | ItemKind::Cookpot) {
             return 0.04;
         }
         if self.spans_rack() {
@@ -300,9 +301,12 @@ impl Solid {
     }
 }
 
+/// Half the centre spacing of the two beams in ladder-frame.glb.
+const STRINGER: f32 = 0.1815;
+
 /// The parts of the rover a loose thing can rest on or bump into: the
 /// frame with all that is in it, the arm's pedestal and the rails of the rack.
-pub fn rover_solids(rover: &Rover) -> [Solid; 6] {
+pub fn rover_solids(rover: &Rover) -> SmallVec<[Solid; 12]> {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
     let solid = |c: Vec3, half: Vec3, rail| Solid { centre: rover.pos + rover.rot * c, rot: rover.rot, half, rail };
     let top = o.y + h.y;
@@ -317,22 +321,44 @@ pub fn rover_solids(rover: &Rover) -> [Solid; 6] {
     let (front, back) = rover.spec.rack();
     let mid = (front + back) * 0.5;
     let len = (back - front) * 0.5;
-    [
-        solid(o, h, None),
-        solid(crate::arm::foot(rover) + Vec3::Y * 0.03, arm, None),
-        solid(Vec3::new(o.x - h.x + t, y, mid), Vec3::new(t, rh, len), Some(0)),
-        solid(Vec3::new(o.x + h.x - t, y, mid), Vec3::new(t, rh, len), Some(0)),
-        solid(Vec3::new(o.x, y, front + t), Vec3::new(h.x, rh, t), Some(2)),
-        solid(Vec3::new(o.x, y, back - t), Vec3::new(h.x, rh, t), Some(2)),
-    ]
+    let mut out = SmallVec::new();
+    let split = rover.spec.links > 0 && rover.spec.rear_bed != Some(ItemKind::RearDeck);
+    let trim = if split { crate::rover::parts::LINK * 0.5 } else { 0.0 };
+    out.push(solid(o - Vec3::Z * trim, h - Vec3::Z * trim, None));
+    out.push(solid(crate::arm::foot(rover) + Vec3::Y * 0.03, arm, None));
+    if split {
+        let z = rover.spec.tail() - trim;
+        // Two stringers, with air between them. The platform rests on top.
+        for x in [-STRINGER, STRINGER] {
+            out.push(solid(Vec3::new(x, 0.023, z), Vec3::new(0.013, 0.049, trim), None));
+        }
+        // Front and rear crossmembers and the recessed centre housing.
+        out.push(solid(Vec3::new(0., 0.026, z - 0.202), Vec3::new(0.169, 0.021, 0.014), None));
+        out.push(solid(Vec3::new(0., 0.018, z + 0.220), Vec3::new(0.169, 0.048, 0.010), None));
+        out.push(solid(Vec3::new(0., -0.070, z), Vec3::new(0.130, 0.040, 0.183), None));
+        if rover.spec.rear_bed == Some(ItemKind::OpenPlatform) {
+            let half = ItemKind::OpenPlatform.facts().half;
+            out.push(solid(Vec3::new(0.0, crate::rover::OPEN_TOP - half.y, z), half, None));
+        }
+    }
+    if high > 0.0 {
+        out.extend([
+            solid(Vec3::new(o.x - h.x + t, y, mid), Vec3::new(t, rh, len), Some(0)),
+            solid(Vec3::new(o.x + h.x - t, y, mid), Vec3::new(t, rh, len), Some(0)),
+            solid(Vec3::new(o.x, y, front + t), Vec3::new(h.x, rh, t), Some(2)),
+            solid(Vec3::new(o.x, y, back - t), Vec3::new(h.x, rh, t), Some(2)),
+        ]);
+    }
+    out
 }
 
 /// Where to set a load down on the lid, in the world: the middle of the
 /// rack floor.
 pub fn rack_centre(rover: &Rover) -> Vec3 {
-    let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
-    let (front, back) = rover.spec.rack();
-    rover.pos + rover.rot * Vec3::new(o.x, o.y + h.y, (front + back) * 0.5)
+    let spec = &rover.spec;
+    let (front, back) = spec.rack();
+    let y = spec.decks().next().map_or(spec.body_half.y, |d| d.floor);
+    rover.pos + rover.rot * Vec3::new(spec.body_offset.x, y, (front + back) * 0.5)
 }
 
 /// Where the middle of a load of this half size goes when it is set down
@@ -360,12 +386,20 @@ pub const LOOP: f32 = 0.015;
 const HOOP: f32 = 0.04;
 /// The points of the rover that can knock into a loose thing: body corners,
 /// the middle of each bumper, the wheels, and the tops of the rails.
-pub(crate) fn rover_points(rover: &Rover) -> Vec<(Point, Vec3)> {
+pub(crate) fn rover_points(rover: &Rover) -> SmallVec<[(Point, Vec3); 64]> {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
-    let mut out = Vec::with_capacity(42);
+    let mut out = SmallVec::new();
     for i in 0..8 {
         let s = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
-        out.push((Point::Body, o + h * Vec3::new(s(1), s(2), s(4)) - Vec3::Y * if i & 2 == 0 { LOOP } else { 0.0 }));
+        let mut p = o + h * Vec3::new(s(1), s(2), s(4)) - Vec3::Y * if i & 2 == 0 { LOOP } else { 0.0 };
+        if i & 6 == 6 && rover.spec.links > 0 {
+            match rover.spec.rear_bed {
+                Some(ItemKind::OpenPlatform) => p.y = crate::rover::OPEN_TOP,
+                None => { p.x = s(1) * STRINGER; p.y = 0.072; }
+                _ => {}
+            }
+        }
+        out.push((Point::Body, p));
     }
     for end in [-1.0, 1.0] {
         out.push((Point::Body, o + Vec3::new(0.0, -h.y - LOOP, h.z * end)));
@@ -538,14 +572,20 @@ impl Bearing {
     }
 }
 
+fn chassis_solids(rover: &Rover) -> impl Iterator<Item = Solid> + use<> {
+    rover_solids(rover).into_iter().enumerate()
+        .filter_map(|(i, solid)| (i != 1 && solid.rail.is_none()).then_some(solid))
+        .chain([undercarriage(rover)])
+}
+
 /// Two machines that are not joined, shoving each other about.
 pub(crate) fn bump(it: &mut Rover, other: &mut Rover) {
     let mut met: Vec<(Vec3, Vec3, f32)> = Vec::new();
-    for solid in [rover_solids(it)[0], undercarriage(it)] {
+    for solid in chassis_solids(it) {
         let points = rover_points(other).into_iter();
         met.extend(points.filter_map(|(at, p)| rover_contact(other, at, p, &solid)).map(|(p, n, depth)| (p, -n, depth)));
     }
-    for solid in [rover_solids(other)[0], undercarriage(other)] {
+    for solid in chassis_solids(other) {
         let points = rover_points(it).into_iter();
         met.extend(points.filter_map(|(at, p)| rover_contact(it, at, p, &solid)));
     }
@@ -578,7 +618,8 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
     // One that has come to rest leaves what lies about it to drop off as well,
     // until something there stirs, is put down or is taken away.
     let about = |r: &Rover, it: &Item| !it.carried && it.pos.distance(r.pos) < r.spec.reach() + 0.35 + it.half.length();
-    let mut quiet = vec![false; rovers.len()];
+    let mut quiet = SmallVec::<[bool; 2]>::new();
+    quiet.resize(rovers.len(), false);
     for (rover, quiet) in rovers.iter_mut().zip(&mut quiet).filter(|(r, _)| r.at_rest()) {
         let (mut all, mut awake) = (0, 0);
         for it in items.iter().filter(|it| about(rover, it)) {
@@ -604,8 +645,8 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         let aboard = |it: &&Item| !it.carried && r.spec.over_lid(r.rot.inverse() * (it.pos - r.pos));
         let load: f32 = items.iter().filter(aboard).map(|it| it.mass).sum();
         1.0 / (1.0 + load / (r.spec.mass * FIRMLY))
-    }).collect::<Vec<_>>();
-    let mut bodies: Vec<_> = rovers.iter().map(|r| (rover_solids(r), rover_points(r), r.spec.reach() + 0.35, Bearing::default())).collect();
+    }).collect::<SmallVec<[_; 2]>>();
+    let mut bodies: SmallVec<[_; 2]> = rovers.iter().map(|r| (rover_solids(r), rover_points(r), r.spec.reach() + 0.35, Bearing::default())).collect();
     for i in 0..items.len() {
         if items[i].carried {
             continue;
@@ -634,7 +675,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         let mut force = Vec3::new(0.0, -it.mass * GRAVITY, 0.0);
         let mut torque = Vec3::ZERO;
         let mut stick = it.stick;
-        let mut met: Vec<Meeting> = rovers.iter().map(|_| Meeting::default()).collect();
+        let mut met: SmallVec<[Meeting; 2]> = rovers.iter().map(|_| Meeting::default()).collect();
         let volume = it.half.x * it.half.y * it.half.z * 8.0;
         let by_rover = rovers.iter().zip(&bodies).any(|(r, b)| it.pos.distance(r.pos) < b.2 + it.half.length());
         let free = by_rover &&!(0..8).any(|ci| {
@@ -709,10 +750,11 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             }
             // Both ends of a long load can overhang the body. Support the
             // middle of its long edges even when all eight corners miss.
-            if it.half.z > rover.spec.body_half.z {
+            if it.half.z > rover.spec.body_half.z || (rover.spec.rear_bed == Some(ItemKind::OpenPlatform)
+                && it.half.z > ItemKind::OpenPlatform.facts().half.z) {
                 for ci in 0..4 {
                     let p = (it.corner(ci) + it.corner(ci + 4)) * 0.5;
-                    if let Some((n, depth)) = solids[0].hit(p, 0.0, it.pos) {
+                    if let Some((n, depth)) = solids.iter().filter(|s| s.rail.is_none()).find_map(|s| s.hit(p, 0.0, it.pos)) {
                         let rel = it.point_vel(p) - rover.point_vel(p);
                         let lies = n.dot(rover.up()) > LIES;
                         let f = press(k * 2.0, c, if lies { 0.0 } else { RUB }, depth, n, rel, cap, None);

@@ -272,7 +272,7 @@ impl Game {
         let movers = [Some(&mut self.rover), self.trailer.as_mut().map(|t| &mut t.body)];
         for rover in movers.into_iter().flatten() {
             for at in &lumps {
-                let Some((out, deep)) = solids(rover).iter().filter_map(|b| b.hit(*at, size, seat)).max_by(|a, b| a.1.total_cmp(&b.1)) else { continue };
+                let Some((out, deep)) = solids(rover).filter_map(|b| b.hit(*at, size, seat)).max_by(|a, b| a.1.total_cmp(&b.1)) else { continue };
                 let way = out.dot(along);
                 if way.abs() < 0.25 {
                     continue;
@@ -573,9 +573,9 @@ fn leaps(p: &Resident) -> bool {
 }
 
 /// The rover, with Chompy sat up on the nose of it: the seat clears the lid and not him.
-fn solids(rover: &Rover) -> [Solid; 8] {
+fn solids(rover: &Rover) -> impl Iterator<Item = Solid> {
     let s = rover_solids(rover);
     let sits = if rover.spec.bed_front > 0.0 { Vec3::new(0.08, 0.16, 0.12) } else { Vec3::ZERO };
     let chompy = Solid { centre: rover.pos + rover.rot * (crate::arm::foot(rover) + Vec3::Y * sits.y), rot: rover.rot, half: sits, rail: None };
-    [undercarriage(rover), chompy, s[0], s[1], s[2], s[3], s[4], s[5]]
+    [undercarriage(rover), chompy].into_iter().chain(s)
 }

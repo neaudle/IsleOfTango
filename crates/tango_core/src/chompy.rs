@@ -42,6 +42,7 @@ fn towards(arm: &Arm, rover: &Rover, slot: Slot) -> (f32, f32) {
         Slot::Wheel(_) | Slot::Twin(_) => rover.spec.place(slot, cargo::ItemKind::RoadWheel).0,
         Slot::HighLeft | Slot::HighRight => rover.spec.place(slot, cargo::ItemKind::PulseJet).0,
         Slot::Motor => rover.spec.place(slot, cargo::ItemKind::StockMotor).0,
+        Slot::RearBed => rover.spec.place(slot, cargo::ItemKind::RearDeck).0,
         Slot::Bed => rover.spec.place(slot, cargo::ItemKind::Flatbed).0,
         Slot::Left => return (-0.9, 0.32),
         Slot::Right => return (0.9, 0.32),
@@ -678,7 +679,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             };
             let (swing, out) = towards(arm, rover, slot);
             // Over the rails and down to it, a waggle, and up with it far enough to clear them.
-            let (loose, takes) = if matches!(slot, Slot::Wheel(_) | Slot::Twin(_) | Slot::Bed) { (FITS * 1.1, FITS * 1.4) } else { (FITS, FITS) };
+            let (loose, takes) = if matches!(slot, Slot::Wheel(_) | Slot::Twin(_) | Slot::Bed | Slot::RearBed) { (FITS * 1.1, FITS * 1.4) } else { (FITS, FITS) };
             let up = since > loose || wrap(swing - arm.swing).abs() > 0.3;
             arm.aim(swing, if up { 0.45 } else { 0.05 });
             (arm.want_len, arm.want_bow) = (out, [0.0; 2]);

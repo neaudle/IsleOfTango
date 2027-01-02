@@ -221,7 +221,7 @@ These can be changed under **Controls**, apart from the arrows, D-pad, Escape an
 
 **Both sides** fits, moves and takes off parts in pairs, if there are two. Turn it off to change one wheel.
 Each mount turns its part the right way round. A frame brings a pair of wheels with it if the shelf has one. To take the
-frame off, unload it first. Its wheels and high jets go on the shelf too.
+frame off, unload it first. Its deck, wheels and high jets go on the shelf too.
 
 Drag Chompy by the arm to move him across the nose. The outside sockets shift him 14 cm. Park with that side next to
 the load to reach farther across a ditch.
@@ -250,7 +250,7 @@ On solid ground there, with Chompy empty and the trailer unhitched, press G (X) 
 is for the trip back, then choose the raft. On the far bank, switch back to put the floats on the rack again.
 Leave room for them!
 
-On the road there is only what the rover has with it, and the frame and bed stay as they are. If the rack is full,
+On the road there is only what the rover has with it, and the frame and both beds stay as they are. If the rack is full,
 Chompy can still swap parts one at a time and put them down beside you.
 
 Chompy can also change parts anywhere. Stop and pick one up. When Chompy
@@ -275,10 +275,12 @@ get the piece in the middle of the view, with nothing in his mouth, and click.
 Where it goes matters: one float leaves the rover leaning, and one pulsejet on a side sends it round in circles. The trailer
 needs the tail to itself.
 
-On the Mantel, the green shelf above Saltgrass, you can find a second frame, with a bed of its own. Beside it are two road wheels and two yellow swivel wheels.
-Chompy links it on behind, if there is room there and no trailer in the way. It holds more, and with a wheel on each of its hubs has six to grip with, but wants wide bends.
+On the Mantel, the green shelf above Saltgrass, you can find a second frame, a railed rear deck and a low open platform. Beside them are two road wheels and two yellow swivel wheels.
+Chompy links it on behind, if there is room there and no trailer in the way. With wheels on both hubs you have six to grip with, but the rover wants wide bends.
+Leave the frame bare to save weight. Fit the rear deck to join the two beds for loose cargo, or swap in the open platform for long loads.
+The platform sits lower and lets the load hang off the back. Brake early and turn gently because nothing catches a slide.
 Fit the yellow pair on the very back for tight corners, even on the short rover. At a walk they swing the tail out, so leave clearance on the outside. They straighten as you pick up speed. On the middle axle with road wheels behind, they turn with the nose instead.
-To take the frame off, look down at the back of the bed and click.
+Unload before swapping decks. Look down at the rear deck and click to remove it, then do the same with the frame.
 
 For a **crab walk**, drag a swivel wheel to a rear hub at the depot, with both sides on and the short rover. Leave jets in storage so the equipment control is free. Hold Shift (left stick
 click) and drive at a walk. The yellow wheels now turn the same way as the

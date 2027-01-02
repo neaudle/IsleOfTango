@@ -102,6 +102,7 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
     let loose = (0..game.items.len()).filter_map(|i| score(i).map(|s| (i, s)));
     // The bed covers the powertrain from the driving camera.
     let bolted = game.could_strip()
+        .filter(|(i, _)| game.rover.spec.rear_bed.is_none() || game.items[*i].fitted != Some(Slot::Frame))
         .filter(|(i, _)| !game.rover.spec.has_bed() || game.items[*i].fitted != Some(Slot::Motor))
         .map(|(i, at)| (i, (at - eye).angle_between(forward))).filter(|(i, off)| *off < if own(game, *i) { PIECE } else { AIM });
     let i = loose.chain(bolted).min_by(|a, b| a.1.total_cmp(&b.1))?.0;
@@ -113,7 +114,7 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
 
 /// It is a wheel, the motor or the bed, and not something extra.
 fn own(game: &Game, i: usize) -> bool {
-    matches!(game.items[i].fitted, Some(Slot::Wheel(_) | Slot::Twin(_) | Slot::Motor | Slot::Bed))
+    matches!(game.items[i].fitted, Some(Slot::Wheel(_) | Slot::Twin(_) | Slot::Motor | Slot::Bed | Slot::RearBed))
 }
 
 /// Where a thing is, on the rover or off it.
@@ -126,7 +127,7 @@ fn lies(game: &Game, i: usize) -> Vec3 {
 fn aimed(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<Slot> {
     let held = game.arm.held?.item;
     let kind = game.items[held].kind;
-    if !kind.has_a_choice() && kind != ItemKind::LadderFrame || !game.arm.chompy.eager {
+    if !kind.has_a_choice() && !matches!(kind, ItemKind::LadderFrame | ItemKind::RearDeck | ItemKind::OpenPlatform) || !game.arm.chompy.eager {
         return None;
     }
     let off = |slot: Slot| (game.bolted_at(slot, kind).0 - eye).angle_between(forward);

@@ -154,6 +154,8 @@ const FINDS: &[Find] = &[
     Find { kind: ItemKind::BushWheel, tag: "bush-wheel-d", at: Vec2::new(WHEELS_AT.x + 0.75, WHEELS_AT.y + 0.6), yaw: 0.1 },
     Find { kind: ItemKind::RallyMotor, tag: "rally-motor", at: beside(LID_AT), yaw: 0.9 },
     // On the shelf over the village, as far up as any rover can haul a load.
+    Find { kind: ItemKind::RearDeck, tag: "rear-deck", at: Vec2::new(mantel::FRAME_AT.x - 0.2, mantel::FRAME_AT.y + 0.45), yaw: 0.5 },
+    Find { kind: ItemKind::OpenPlatform, tag: "open-platform", at: Vec2::new(mantel::FRAME_AT.x + 0.15, mantel::FRAME_AT.y + 1.12), yaw: 0.5 },
     Find { kind: ItemKind::LadderFrame, tag: "ladder-frame", at: beside(mantel::FRAME_AT), yaw: 0.5 },
     Find { kind: ItemKind::RoadWheel, tag: "frame-wheel-a", at: Vec2::new(mantel::FRAME_AT.x + 0.95, mantel::FRAME_AT.y + 0.25), yaw: 0.2 },
     Find { kind: ItemKind::RoadWheel, tag: "frame-wheel-b", at: Vec2::new(mantel::FRAME_AT.x + 0.9, mantel::FRAME_AT.y + 0.6), yaw: 1.1 },

@@ -55,7 +55,11 @@ pub(super) fn hub(side: f32) -> Casting {
 pub(super) fn deck(kind: ItemKind, mounted: Option<&RoverSpec>) -> Casting {
     static BED: LazyLock<HashMap<String, Casting>> = LazyLock::new(|| Casting::pieces(model!("flatbed.glb")));
     static FRAME: LazyLock<HashMap<String, Casting>> = LazyLock::new(|| Casting::pieces(model!("ladder-frame.glb")));
+    static REAR: LazyLock<HashMap<String, Casting>> = LazyLock::new(|| Casting::pieces(model!("rear-deck.glb")));
+    static OPEN: LazyLock<Casting> = LazyLock::new(|| Casting::read(model!("open-platform.glb")));
     let parts = match kind {
+        ItemKind::OpenPlatform => return OPEN.clone(),
+        ItemKind::RearDeck => &*REAR,
         ItemKind::Flatbed => &*BED,
         ItemKind::LadderFrame => &*FRAME,
         _ => unreachable!(),
@@ -66,15 +70,17 @@ pub(super) fn deck(kind: ItemKind, mounted: Option<&RoverSpec>) -> Casting {
             Casting::default()
         })
     };
+    if kind == ItemKind::LadderFrame {
+        let mut frame = piece("Frame");
+        if mounted.is_none() { frame.join(piece("Stubs")); }
+        return frame;
+    }
     let mut deck = piece("Deck");
     if kind == ItemKind::Flatbed || mounted.is_none_or(|spec| !spec.has_bed()) {
         deck.join(piece("Front"));
     }
-    if kind == ItemKind::LadderFrame || mounted.is_none_or(|spec| spec.links == 0) {
+    if kind == ItemKind::RearDeck || mounted.is_none_or(|spec| spec.rear_bed != Some(ItemKind::RearDeck)) {
         deck.join(piece("Rear"));
-    }
-    if kind == ItemKind::LadderFrame && mounted.is_none() {
-        deck.join(piece("Stubs"));
     }
     deck
 }
@@ -217,7 +223,7 @@ pub(super) fn loose(kind: ItemKind, half: Vec3) -> Option<Casting> {
     match kind {
         // On its back, with its face up.
         ItemKind::RoadWheel | ItemKind::BushWheel | ItemKind::PaddleWheel | ItemKind::SwivelWheel => c.set(wheel(kind, half.x, half.y, 1.0), Quat::from_rotation_z(FRAC_PI_2), Vec3::ZERO),
-        ItemKind::Flatbed | ItemKind::LadderFrame => c = deck(kind, None),
+        ItemKind::RearDeck | ItemKind::OpenPlatform | ItemKind::Flatbed | ItemKind::LadderFrame => c = deck(kind, None),
         ItemKind::StockMotor | ItemKind::RallyMotor => c = motor(kind),
         ItemKind::Clockwork => {
             c = motor(kind);
@@ -236,7 +242,8 @@ mod tests {
     fn end_rails_only_where_cargo_stops() {
         let bed = (Slot::Bed, ItemKind::Flatbed);
         let frame = (Slot::Frame, ItemKind::LadderFrame);
-        for parts in [&[bed][..], &[frame], &[bed, frame]] {
+        let rear = (Slot::RearBed, ItemKind::RearDeck);
+        for parts in [&[bed][..], &[frame, rear], &[bed, frame], &[bed, frame, rear]] {
             let spec = RoverSpec::fitted(parts.iter().copied());
             let (front, back) = spec.rack();
             let mut ends = [false; 2];

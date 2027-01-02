@@ -144,9 +144,9 @@ impl RoverSpec {
             lock: if (0..2).all(|i| at(Slot::Wheel(i)) == Some(ItemKind::RoadWheel)) { 0.82 } else { 0.62 },
             bolted: BOLTS.map(at),
             pylons: super::parts::PYLONS.map(|s| at(s).is_some()),
-            // Without its own there is still the bed on a frame behind it.
+            rear_bed: at(Slot::RearBed),
             bed_front: if bed { RACK_FRONT } else { FRAME * 2.0 },
-            rails: if bed || links > 0 { RAIL_H } else { 0.0 },
+            rails: if bed || at(Slot::RearBed) == Some(ItemKind::RearDeck) { RAIL_H } else { 0.0 },
         };
         let mut moment = FRAME_MOMENT;
         // Legs along the flanks last: where they are clamped on goes by how the rest of it balances.

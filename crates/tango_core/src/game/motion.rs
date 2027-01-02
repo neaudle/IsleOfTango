@@ -141,9 +141,10 @@ impl Game {
     pub(super) fn move_rover_and_cargo(&mut self, input: &Controls) {
         let bare = (self.rover.spec.mass, self.rover.spec.balance);
         crate::people::lift::load_rack(&self.people, &self.items, &mut self.rover);
-        let mut all = vec![&mut self.rover];
-        all.extend(self.trailer.as_mut().map(|t| &mut t.body));
-        cargo::forces(&mut self.items, &self.world, &mut all, STEP);
+        match &mut self.trailer {
+            Some(t) => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover, &mut t.body], STEP),
+            None => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP),
+        }
         self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP);
         if let Some(t) = &mut self.trailer {
             t.step(&self.world, &mut self.rover, input, self.sky.wet, STEP);

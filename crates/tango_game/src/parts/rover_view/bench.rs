@@ -77,7 +77,7 @@ impl View {
             let grip = Some(Grip::Part(slot));
             match slot {
                 Slot::Wheel(_) | Slot::Twin(_) | Slot::Hat => {}
-                Slot::Bed | Slot::Frame => add(grip, fittings::deck(kind, Some(&spec)), pose),
+                Slot::Bed | Slot::RearBed | Slot::Frame => add(grip, fittings::deck(kind, Some(&spec)), pose),
                 Slot::Motor => {
                     add(grip, fittings::motor(kind), pose);
                     if kind == ItemKind::Clockwork {
