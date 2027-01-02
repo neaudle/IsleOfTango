@@ -253,7 +253,7 @@ fn walls_off(o: &Obstacle) -> bool {
 
 /// The top of anything low that stands here, m.
 fn top(world: &World, p: Vec3) -> f32 {
-    let low = |o: &&Obstacle| matches!(o.look, Look::Porch | Look::Bench | Look::Tank | Look::Woodpile | Look::Workbench | Look::Willow | Look::Salmonberry | Look::Rock) && !walls_off(o);
+    let low = |o: &&Obstacle| matches!(o.look, Look::Porch | Look::Bench | Look::Tank | Look::Woodpile | Look::Workbench | Look::Furniture | Look::Willow | Look::Salmonberry | Look::Rock) && !walls_off(o);
     world.solids_near(p.x, p.z).filter(low).fold(f32::MIN, |most, o| {
         let q = o.to_local(p).abs();
         if q.x < o.half.x + 0.16 && q.z < o.half.z + 0.16 { most.max(o.centre.y + o.half.y) } else { most }

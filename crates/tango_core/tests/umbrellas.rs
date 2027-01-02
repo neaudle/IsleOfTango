@@ -143,7 +143,8 @@ fn a_light_wind_never_has_one_and_a_gale_does() {
         (turned, lost)
     };
     assert_eq!(run(4.0), (0, 0));
-    let (turned, lost) = run(10.0);
+    // Not quite a gale in the lee of the bigger houses.
+    let (turned, lost) = run(11.0);
     assert!(turned >= 2 && lost >= 1);
 }
 

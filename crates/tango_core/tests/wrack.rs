@@ -188,10 +188,12 @@ fn one_brought_to_a_door_is_hung_up_and_stays_there() {
     let mut game = new_game();
     game.force_sky(Some(Sky::FAIR));
     let i = game.items.iter().position(|it| it.tag == "float-3").unwrap();
-    let who = game.people.iter().position(|p| !p.young && !p.outdoors() && p.house.is_some()).unwrap();
-    let (house, door) = (game.people[who].house.unwrap(), game.people[who].door);
-    let ob = game.world.obstacles[house].clone();
-    let out = homes::out(&ob, Vec2::new(1.5, ob.half.z + 4.0), 0.0);
+    // Brought to the door of a house on the flat, where a float lies where it is put.
+    let yard = |p: &tango_core::people::Resident| p.house.map(|h| homes::out(&game.world.obstacles[h], Vec2::new(1.5, game.world.obstacles[h].half.z + 4.0), 0.0));
+    let flat = |p: &tango_core::people::Resident| yard(p).is_some_and(|at| game.world.slope_at(at.x, at.z) < 0.08);
+    let who = game.people.iter().position(|p| !p.young && !p.outdoors() && flat(p)).unwrap();
+    let door = game.people[who].door;
+    let out = yard(&game.people[who]).unwrap();
     let lies = Item::on_ground(ItemKind::GlassFloat, &game.world, out.x, out.z, 0.0);
     game.items[i].stand(lies.pos, lies.rot);
     game.items[i].carried = false;

@@ -149,6 +149,9 @@ pub struct Siding {
 fn round(world: &World, house: usize, all: &mut Vec<Bay>) {
     let ob = &world.obstacles[house];
     let home = Home::of(world, ob);
+    if let Some(kind) = homes::kind(ob) {
+        return modelled(world, house, kind, all);
+    }
     if home.walls == Walls::Stone {
         return;
     }
@@ -190,6 +193,76 @@ fn round(world: &World, house: usize, all: &mut Vec<Bay>) {
                 let good = world.scatter((at.x * 10.0) as i32, (at.z * 10.0) as i32, 1601 + (y * 10.0) as u32);
                 let put = Put { at, stand, lie, fix: NAILS };
                 all.push(Bay { house, put, out: face, holds: HOLDS.start + (HOLDS.end - HOLDS.start) * good });
+            }
+        }
+    }
+}
+
+/// The same for a house modelled inside and out: along the outside of each length of
+/// wall that stands on its floor. Its cladding stands this far proud of the wall, m.
+const CLAD: f32 = 0.026;
+
+fn modelled(world: &World, house: usize, kind: homes::Kind, all: &mut Vec<Bay>) {
+    let ob = &world.obstacles[house];
+    let layout = kind.layout();
+    let floor = homes::floor(ob);
+    let half = Vec2::new(BOARD.z, BOARD.x);
+    // The windows cut each wall into pieces: put back together, by the face they
+    // share, whatever stands on the floor. The entry's too: on a hillside the doorstep
+    // is often the only wall with the ground near its foot.
+    let mut faces: BTreeMap<(bool, i32), Vec<(f32, f32, f32, f32)>> = BTreeMap::new();
+    for piece in layout.pieces.iter().filter(|p| p.look == Look::Wall && p.centre.y - p.half.y < 0.05) {
+        let along_x = piece.half.x > piece.half.z;
+        let (at, deep, mid, long) = if along_x {
+            (piece.centre.z, piece.half.z, piece.centre.x, piece.half.x)
+        } else {
+            (piece.centre.x, piece.half.x, piece.centre.z, piece.half.z)
+        };
+        faces.entry((along_x, (at * 20.0).round() as i32)).or_default().push((mid - long, mid + long, piece.half.y * 2.0, deep));
+    }
+    for ((along_x, at), mut pieces) in faces {
+        let at = at as f32 / 20.0;
+        let (way, thin) = if along_x { (Vec3::X, Vec3::Z) } else { (Vec3::Z, Vec3::X) };
+        pieces.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // Runs of wall with no gap in them, as high as their lowest piece.
+        let mut runs: Vec<(f32, f32, f32, f32)> = Vec::new();
+        for p in pieces {
+            match runs.last_mut() {
+                Some(r) if p.0 <= r.1 + 0.02 => *r = (r.0, r.1.max(p.1), r.2.min(p.2), r.3.max(p.3)),
+                _ => runs.push(p),
+            }
+        }
+        for (lo, hi, top, deep) in runs {
+            for out in [thin, -thin] {
+                let room = (hi - lo) * 0.5 - 0.1 - half.x;
+                if room < 0.0 {
+                    continue;
+                }
+                let count = (room * 2.0 / ALONG).floor() + 1.0;
+                for k in 0..count as usize {
+                    let x = (lo + hi) * 0.5 + (k as f32 - (count - 1.0) * 0.5) * ALONG;
+                    let face = way * x + thin * at + out * (deep + CLAD);
+                    // The room, or the entry, is on the other side.
+                    let beyond = face + out * 0.3;
+                    if layout.on_floor(Vec2::new(beyond.x, beyond.z)) {
+                        continue;
+                    }
+                    let stand = homes::from_model(ob, kind, face + out * STAND).xz();
+                    let ground = world.untrodden(stand.x, stand.y) - floor;
+                    if !FOOTING.contains(&ground) || !world.dry(stand.x, stand.y) || world.railing(stand, 0.3) || !clear_of_things(world, stand, 0.35) {
+                        continue;
+                    }
+                    let (out_w, long_w) = (ob.dir_to_world(out), ob.dir_to_world(way));
+                    for &y in &ROWS {
+                        if y + half.y > top - 0.05 || y - half.y < ground + 0.1 {
+                            continue;
+                        }
+                        let at = homes::from_model(ob, kind, face.with_y(y)) + out_w * (BOARD.y + 0.006);
+                        let lie = Quat::from_mat3(&Mat3::from_cols(out_w.cross(long_w), out_w, long_w));
+                        let good = world.scatter((at.x * 10.0) as i32, (at.z * 10.0) as i32, 1601 + (y * 10.0) as u32);
+                        all.push(Bay { house, put: Put { at, stand, lie, fix: NAILS }, out: out_w, holds: HOLDS.start + (HOLDS.end - HOLDS.start) * good });
+                    }
+                }
             }
         }
     }
