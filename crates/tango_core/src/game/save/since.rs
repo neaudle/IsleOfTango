@@ -362,6 +362,9 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         first.or_else(|| trailer.as_ref().and_then(|(from, (_, by), ..)| on(*from, *by))).unwrap_or(0.0)
     };
     // From before a wheel was a thing of its own, or a bed. A frame had a pair of wheels in it then.
+    // Prior to separate decks the ladder frame owned its floor. The tagged
+    // deck exists even when stored or detached in every newer island.
+    let combined = !things.iter().flatten().any(|t| t.tag == "rear-deck");
     let whole = sets.iter().any(Set::of_wheels);
     let frame = things.iter().flatten().find(|t| whole && t.kind == ItemKind::LadderFrame).map(|t| (t.pos, t.rot, !matches!(t.fitted, On::Off)));
     // A factory part is a fallback only until we find that particular part
@@ -388,6 +391,26 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
         }
         factory.retain(|&(k, _)| k != i);
         game.put_back(i, &thing, lift);
+    }
+    if combined && let Some(i) = island::tagged(&game.items, "ladder-frame")
+        && let Some(j) = island::tagged(&game.items, "rear-deck")
+    {
+        let frame = &mut game.items[i];
+        (frame.half, frame.mass) = ItemKind::LadderFrame.build();
+        let mut deck = Item::at(ItemKind::RearDeck, frame.pos, frame.rot);
+        deck.tag = "rear-deck".into();
+        deck.acquired = frame.acquired;
+        if frame.fitted == Some(Slot::Frame) {
+            deck.fitted = Some(Slot::RearBed);
+            deck.carried = true;
+        } else if frame.carried {
+            deck.stand(ADRIFT, Quat::IDENTITY);
+            deck.carried = true;
+        } else {
+            frame.pos -= frame.rot * Vec3::Y * 0.049;
+            deck.pos += frame.rot * Vec3::Y * 0.097;
+        }
+        game.items[j] = deck;
     }
     let mut parted: Vec<_> = sets.iter().flat_map(Set::parted).collect();
     if let Some((at, lie, on)) = frame {
@@ -467,6 +490,13 @@ pub(super) fn carry_over(body: &str, terrain: impl FnOnce(u32) -> Arc<World>) ->
     game.builds = saved.builds.read::<Vec<&RawValue>>().map(|all| {
         all.into_iter().filter_map(|raw| raw.into_rust::<SavedBuild>().ok()?.restore()).collect()
     }).unwrap_or_else(|| four_builds(&saved.builds, &saved.build_sockets, &saved.build_rides));
+    if combined {
+        for build in &mut game.builds {
+            if build.at(Slot::Frame).is_some() && build.at(Slot::RearBed).is_none() {
+                build.put(Slot::RearBed, ItemKind::RearDeck);
+            }
+        }
+    }
     if let Some(leaps) = saved.leaps.read::<crate::leaps::Leaps>() {
         game.leaps.stakes = leaps.stakes;
     }

@@ -623,3 +623,32 @@ fn kolikko_is_collected_once_and_stays_spent_across_updates() {
     let legacy = body(&data).replace("wallet:4,", "");
     assert_eq!(resume(&sealed(&legacy)).unwrap().wallet.balance(), 0);
 }
+
+#[test]
+fn rear_deck_migrates_once_with_its_frame() {
+    use tango_core::rover::parts::Slot;
+    use tango_core::cargo::ADRIFT;
+    for state in ["loose", "stored", "fitted"] {
+        let mut game = super::new_game();
+        let frame = tagged(&game.items, "ladder-frame").unwrap();
+        game.fit(frame);
+        game.builds.push(game.current_build());
+        if state != "fitted" { game.remove(frame); }
+        if state == "stored" {
+            game.items[frame].carried = true;
+            game.items[frame].pos = ADRIFT;
+        }
+        let now = snapshot(&game).unwrap();
+        let old = body(&now).replace("rear-deck", "retired-part").replace("rear_bed:None,", "");
+        let migrated = resume(&sealed(&old)).unwrap();
+        let again = resume(&snapshot(&migrated).unwrap()).unwrap();
+        let deck = tagged(&again.items, "rear-deck").unwrap();
+        assert_eq!(again.items.iter().filter(|i| i.kind == ItemKind::RearDeck).count(), 1);
+        assert_eq!(again.items[deck].fitted, (state == "fitted").then_some(Slot::RearBed));
+        assert_eq!(again.stored_parts().any(|j| j == deck), state == "stored");
+        assert_eq!(again.builds[0].at(Slot::RearBed), Some(ItemKind::RearDeck));
+        let bare = resume(&now).unwrap();
+        assert_eq!(bare.builds[0].at(Slot::RearBed), None);
+        assert_eq!(bare.rover.spec.rear_bed, None);
+    }
+}

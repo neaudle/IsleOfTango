@@ -182,7 +182,7 @@ commands below are shown in individual code spans.
   `stock-motor`, `flatbed`, `duck`, `captains-cap`. `unfit TAG` takes it off and lays it alongside. `outfit BushWheel RallyMotor`
   makes a new rover's parts over with those, a wheel like that on every hub, and lays the rest alongside. `outfit` alone is a new one.
   `wind-up-motor` is another: `keys S 3` winds it, and the `wound` report is how tight it is, 0 to 1.
-  `ladder-frame` links on behind, on bare hubs until `frame-wheel-a` and `-b` are on them. After `at 2757.8 2062.3 60`, `cam chase` and `bring ladder-frame`,
+  `ladder-frame` links on behind, with a choice of `rear-deck` or `open-platform`, on bare hubs until `frame-wheel-a` and `-b` are on them. After `at 2757.8 2062.3 60`, `cam chase` and `bring ladder-frame`,
   `strip rover 18 2.6 250 keys CLICK 0.2` twice over is Chompy picking it up and linking it on.
   `float-a`, `float-b`, `jet-a` and `jet-b` bolt on: `fit jet-a tail` says where (`left`, `right` or `tail`), and
   without a place each goes in the next free one. For the jets, `cam chase`, then `keys W SHIFT 3`. The `jets` report has `heat` and `fire`, 0 to 1, and `choked`.

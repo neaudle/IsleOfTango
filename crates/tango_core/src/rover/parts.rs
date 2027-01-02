@@ -15,7 +15,7 @@
 //! rover with one on the left and nothing on the right does is nobody's rule, and nor is
 //! what it does on wheels that do not match.
 //!
-//! A ladder frame links on behind and brings two more hubs and a length of bed.
+//! A ladder frame links on behind and brings two more hubs and a deck mount.
 //! Everything that asks about the rover's shape goes by its
 //! list of wheels and the size of its hull, so nothing else knows there are such things.
 //!
@@ -41,7 +41,7 @@ pub enum Slot {
     Right,
     /// Over the tail lamps, where a trailer would come up against it.
     Tail,
-    /// Behind its own frame, another one with wheels and a bed of its own.
+    /// Behind its own frame, another one with wheels and a deck mount.
     Frame,
     /// On Chompy's head.
     Hat,
@@ -49,6 +49,7 @@ pub enum Slot {
     Twin(u8),
     HighLeft,
     HighRight,
+    RearBed,
 }
 
 /// Where things are bolted on, in the order they are filled unless the driver
@@ -73,6 +74,7 @@ impl Slot {
             Slot::Twin(2) => "outer-left",
             Slot::Twin(_) => "outer-right",
             Slot::Bed => "bed",
+            Slot::RearBed => "rear bed",
             Slot::Motor => "powertrain",
             Slot::HighLeft => "high-left",
             Slot::HighRight => "high-right",
@@ -94,6 +96,7 @@ impl ItemKind {
             ItemKind::PaddleWheel => layout::FIXED,
             // The nose already has a steering rack. Prefer the longest lever.
             ItemKind::SwivelWheel => layout::LONGEST_FIRST,
+            ItemKind::RearDeck | ItemKind::OpenPlatform => &[Slot::RearBed],
             ItemKind::Flatbed => &[Slot::Bed],
             ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => &[Slot::Motor],
             ItemKind::Float | ItemKind::SpringLeg => &BOLTS,

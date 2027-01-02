@@ -568,3 +568,32 @@ fn the_glass_has_room_for_it_all_in_any_window() {
         glass::sheet(&play);
     }
 }
+
+#[test]
+fn rear_deck_swaps_use_the_same_mount_and_leave_the_axle_in_place() {
+    let mut app = desk();
+    depot(game(&mut app), &["ladder-frame", "frame-wheel-a", "frame-wheel-b", "rear-deck", "open-platform"]);
+    frames(&mut app, 60);
+    open(&mut app);
+    for (kind, slot) in [(LadderFrame, Slot::Frame), (RearDeck, Slot::RearBed), (OpenPlatform, Slot::RearBed)] {
+        let from = shelf(&app, kind);
+        let drag = carry(&mut app, from);
+        let to = mount(&app, To::Mount(slot));
+        drag(&mut app, to);
+        let_go(&mut app);
+        frames(&mut app, 30);
+        let build = play(&app).game.current_build();
+        assert_eq!(build.at(slot), Some(kind));
+        assert_eq!(build.at(Slot::Wheel(5)), Some(RoadWheel));
+    }
+    assert_eq!(spares(&app, RearDeck), 1);
+    tap(&mut app, "Z");
+    assert_eq!(play(&app).game.rover.spec.rear_bed, Some(RearDeck));
+    assert_eq!(spares(&app, OpenPlatform), 1);
+    let from = on(&app, Spot::On(Grip::Part(Slot::RearBed)));
+    let drag = carry(&mut app, from);
+    drag(&mut app, Vec2::new(-0.9, 0.));
+    let_go(&mut app);
+    assert_eq!(play(&app).game.rover.spec.rear_bed, None);
+    assert_eq!(play(&app).game.rover.wheels.len(), 6);
+}

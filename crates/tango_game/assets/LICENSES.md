@@ -23,7 +23,7 @@
 - The eleven `sheep-*.glb` files and the two `drystone-*.glb` files in [models](models/) are the sheep and the walls at Woolgather, made for Isle of Tango 2 in Blender by Claude. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [football.glb](models/football.glb), [sandbag.glb](models/sandbag.glb) and [timber.glb](models/timber.glb) are cargo models made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 - [trailer.glb](models/trailer.glb), [drawbar.glb](models/drawbar.glb) and [towball.glb](models/towball.glb) are trailer and hitch models made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
-- [flatbed.glb](models/flatbed.glb) and [ladder-frame.glb](models/ladder-frame.glb) are modular cargo beds made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
+- [flatbed.glb](models/flatbed.glb), [ladder-frame.glb](models/ladder-frame.glb), [rear-deck.glb](models/rear-deck.glb) and [open-platform.glb](models/open-platform.glb) are modular rover parts made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 
 - [float.glb](models/float.glb), [pulsejet.glb](models/pulsejet.glb) and [pulsejet-exhaust.glb](models/pulsejet-exhaust.glb) are rover fittings made for Isle of Tango 2 in Blender by Codex. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).
 

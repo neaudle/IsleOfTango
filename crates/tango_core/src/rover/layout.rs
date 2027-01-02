@@ -116,10 +116,14 @@ impl RoverSpec {
                 (at - Vec3::Y * (self.ride.strut() - 0.04), Quat::from_rotation_z(-FRAC_PI_2 * at.x.signum()))
             }
             (Slot::Bed, _) => (Vec3::new(0.0, self.body_half.y + 0.015, RACK_FRONT * 0.5), Quat::IDENTITY),
+            (Slot::RearBed, _) => {
+                let y = if kind == ItemKind::OpenPlatform { super::OPEN_TOP - kind.facts().half.y } else { self.body_half.y + 0.015 };
+                (Vec3::new(0.0, y, end - LINK * 0.5), Quat::IDENTITY)
+            }
             // Between the original axles, even with the ladder extension fitted.
             (Slot::Motor, _) => (Vec3::new(0.0, -0.01, 0.0), Quat::IDENTITY),
             // The one that is there, or else where it would go.
-            (Slot::Frame, _) => (Vec3::new(0.0, 0.03, end + LINK * if self.links > 0 { -0.5 } else { 0.5 }), Quat::IDENTITY),
+            (Slot::Frame, _) => (Vec3::new(0.0, -0.019, end + LINK * if self.links > 0 { -0.5 } else { 0.5 }), Quat::IDENTITY),
             // The raised pipes are canted down
             // towards the centre of mass so thrust doesn't bury the bow.
             (Slot::HighLeft | Slot::HighRight, _) =>
@@ -138,7 +142,7 @@ impl RoverSpec {
 
 impl Slot {
     pub fn on_extension(self) -> bool {
-        EXTENSION.contains(&self) || super::parts::PYLONS.contains(&self)
+        self == Self::RearBed || EXTENSION.contains(&self) || super::parts::PYLONS.contains(&self)
     }
 
     /// The mount on the other side that makes a pair with it.
@@ -150,7 +154,7 @@ impl Slot {
             Self::Right => Self::Left,
             Self::HighLeft => Self::HighRight,
             Self::HighRight => Self::HighLeft,
-            Self::Motor | Self::Bed | Self::Tail | Self::Frame | Self::Hat => return None,
+            Self::RearBed | Self::Motor | Self::Bed | Self::Tail | Self::Frame | Self::Hat => return None,
         })
     }
 

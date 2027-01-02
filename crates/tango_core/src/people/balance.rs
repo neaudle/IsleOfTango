@@ -232,9 +232,9 @@ pub(super) fn sidestep(p: &mut Resident, world: &World, by: Vec2, from: Vec3) {
 
 /// The solid lumps of a rover worth falling over: the box, what stands on
 /// it, and the wheels and frame under it.
-fn hull(rover: &Rover) -> [Solid; 7] {
+fn hull(rover: &Rover) -> impl Iterator<Item = Solid> + use<> {
     let s = rover_solids(rover);
-    [undercarriage(rover), s[0], s[1], s[2], s[3], s[4], s[5]]
+    std::iter::once(undercarriage(rover)).chain(s)
 }
 
 /// The wheels and the frame under it, as one lump.
