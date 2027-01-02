@@ -163,20 +163,22 @@ pub(crate) fn made_over(kinds: impl IntoIterator<Item = ItemKind>) -> Vec<(Slot,
     let mut kinds: Vec<_> = kinds.into_iter().collect();
     // The hubs first, and then what goes on them.
     kinds.sort_by_key(|kind| *kind != ItemKind::LadderFrame);
-    let mut on = super::STOCK.to_vec();
+    let mut build = super::build::Build { parts: super::STOCK.to_vec(), ..Default::default() };
     let mut full = Vec::new();
     for kind in kinds {
         if kind == ItemKind::LadderFrame {
-            on.extend([(Slot::Frame, kind), (Slot::Wheel(4), ItemKind::RoadWheel), (Slot::Wheel(5), ItemKind::RoadWheel)]);
+            build.install(Slot::Frame, kind, false, |_| 2);
         } else if kind.is_wheel() {
-            on.iter_mut().filter(|(slot, _)| kind.slots().contains(slot)).for_each(|(_, was)| *was = kind);
-        } else if let Some(&slot) = kind.slots().iter().find(|slot| !full.contains(*slot) && (!slot.on_extension() || on.iter().any(|(s, _)| *s == Slot::Frame))) {
+            for (slot, was) in &mut build.parts {
+                if kind.slots().contains(slot) { *was = kind; }
+            }
+        } else if let Some(&slot) = kind.slots().iter().find(|s| !full.contains(*s) && build.supported(**s, kind)) {
             full.push(slot);
-            on.retain(|(was, _)| *was != slot);
-            on.push((slot, kind));
+            build.parts.retain(|(was, _)| *was != slot);
+            build.parts.push((slot, kind));
         }
     }
-    on
+    build.parts
 }
 
 impl RoverSpec {
