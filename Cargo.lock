@@ -2361,6 +2361,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dfa686283ad6dd069f105e5ab091b04c62850d3e4cf5d67debad1933f55023df"
 
 [[package]]
+name = "house_import"
+version = "0.1.0"
+dependencies = [
+ "glam",
+ "gltf",
+ "ron",
+ "serde",
+]
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3745,7 +3755,6 @@ dependencies = [
  "base64",
  "crc32fast",
  "glam",
- "gltf",
  "ron",
  "serde",
  "smallvec",

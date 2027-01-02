@@ -85,13 +85,13 @@ fn heavy(world: &World) -> Item {
 /// Something `tall` over the ground and straight-sided.
 fn slab(tall: f32, half: Vec2, side: f32) -> Option<Obstacle> {
     let high = 0.3;
-    Some(Obstacle { look: Look::Workbench, centre: Vec3::new(START.x + side, 50.0 + tall - high, START.y - AHEAD - half.y), half: Vec3::new(half.x, high, half.y), yaw: 0.0, tint: 0 })
+    Some(Obstacle { building: None, look: Look::Workbench, centre: Vec3::new(START.x + side, 50.0 + tall - high, START.y - AHEAD - half.y), half: Vec3::new(half.x, high, half.y), yaw: 0.0, tint: 0 })
 }
 
 /// A stone lying as the island's do, a little under half of it in the ground.
 fn stone(tall: f32, side: f32) -> Option<Obstacle> {
     let high = tall * 0.69;
-    Some(Obstacle { look: Look::Rock, centre: Vec3::new(START.x + side, 50.0 + tall - high, START.y - AHEAD - tall), half: Vec3::new(tall, high, tall), yaw: 0.4, tint: 0 })
+    Some(Obstacle { building: None, look: Look::Rock, centre: Vec3::new(START.x + side, 50.0 + tall - high, START.y - AHEAD - tall), half: Vec3::new(tall, high, tall), yaw: 0.4, tint: 0 })
 }
 
 #[test]

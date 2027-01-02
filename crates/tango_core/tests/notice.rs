@@ -127,7 +127,7 @@ fn a_wall_between_them_hides_it() {
     let mut world = World::bench(Surface::Asphalt, 0.0, 0.0);
     let at = HERE + AHEAD * 3.0;
     let floor = world.height(at.x, at.y);
-    world.add_obstacle(Obstacle { look: Look::House, centre: Vec3::new(at.x, floor + 1.5, at.y), half: Vec3::new(4.0, 1.5, 0.3), yaw: 0.0, tint: 0 });
+    world.add_obstacle(Obstacle { building: None, look: Look::House, centre: Vec3::new(at.x, floor + 1.5, at.y), half: Vec3::new(4.0, 1.5, 0.3), yaw: 0.0, tint: 0 });
     let mut game = meet_on(world, "Maro", Act::Stand, AHEAD * 7.0, 0.0);
     let tale = watch(&mut game, IDLE, 4.0);
     assert!(tale.looked.is_none(), "{tale:?}");

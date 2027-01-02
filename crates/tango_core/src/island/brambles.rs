@@ -87,7 +87,7 @@ fn thicket(world: &World, at: Vec2, number: u8) -> Vec<Obstacle> {
         let clear = world.off_road(p.x, p.y, 3.4) && clear_of_things(world, p, 1.7) && world.places.iter().all(|q| q.pos.distance(p) > q.radius + 3.0);
         // Chest high to a grown-up, and over most children's heads.
         let half = Vec3::new(0.56 + 0.42 * r(k, 2), 0.7 + 0.35 * r(k, 3), 0.52 + 0.3 * r(k, 4));
-        (rooted && clear).then(|| Obstacle { look: Look::Salmonberry, centre: Vec3::new(p.x, g.height + half.y * 0.8, p.y), half, yaw: r(k, 5) * TAU, tint: number })
+        (rooted && clear).then(|| Obstacle { building: None, look: Look::Salmonberry, centre: Vec3::new(p.x, g.height + half.y * 0.8, p.y), half, yaw: r(k, 5) * TAU, tint: number })
     };
     places.into_iter().enumerate().filter_map(bush).collect()
 }

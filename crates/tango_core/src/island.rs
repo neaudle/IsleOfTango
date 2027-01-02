@@ -533,6 +533,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         let top = high + half.y * 2.0;
         let bottom = low - 0.6;
         out.push(Obstacle {
+            building: None,
             look,
             centre: Vec3::new(x, (top + bottom) * 0.5, z),
             half: Vec3::new(half.x, (top - bottom) * 0.5, half.z),
@@ -723,7 +724,7 @@ fn culverts(world: &World) -> Vec<Obstacle> {
     let mouth = |water: Vec3, out: Vec2| {
         // At the very end of the channel, with its back in the bank.
         let at = water.xz() - out * 1.3;
-        Obstacle { look: Look::Culvert, centre: Vec3::new(at.x, water.y + 0.25, at.y), half: Vec3::new(1.25, 0.85, 0.2), yaw: out.x.atan2(out.y), tint: 0 }
+        Obstacle { building: None, look: Look::Culvert, centre: Vec3::new(at.x, water.y + 0.25, at.y), half: Vec3::new(1.25, 0.85, 0.2), yaw: out.x.atan2(out.y), tint: 0 }
     };
     let both = |(from, to): (Vec3, Vec3)| {
         let way = (to.xz() - from.xz()).normalize();
@@ -911,7 +912,7 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         }
         let ground = world.height(pos.x, pos.y);
         let half = Vec3::new(0.06, 1.35, 0.06);
-        posts.push(Obstacle { look: Look::Signpost, centre: Vec3::new(pos.x, ground + half.y - 0.3, pos.y), half, yaw: 0.0, tint: signs.len() as u8 });
+        posts.push(Obstacle { building: None, look: Look::Signpost, centre: Vec3::new(pos.x, ground + half.y - 0.3, pos.y), half, yaw: 0.0, tint: signs.len() as u8 });
         signs.push(Sign { pos, fingers });
     }
     (signs, posts)

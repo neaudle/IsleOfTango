@@ -11,7 +11,7 @@
 #
 # The second puts them where TANGO_MODELS=target/preview looks, to try before keeping.
 # Run from Blender's own Text Editor instead and the scenes stay to look at and edit.
-import bpy, os, sys
+import bpy, os, subprocess, sys
 
 DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
 LIB = DIR + "houselib.py"
@@ -39,3 +39,7 @@ export("house-store", OUT + "house-store.glb")
 for name in props:
     export(name, OUT + name + ".glb")
 print("built", 4 + len(props), "models in", OUT)
+# Preview exports leave the game's layouts alone.
+if not args:
+    subprocess.run(["cargo", "run", "--locked", "-p", "house_import", "--", "update"],
+                   cwd=os.path.join(DIR, "../../.."), check=True)

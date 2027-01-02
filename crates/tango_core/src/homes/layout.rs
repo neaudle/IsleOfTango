@@ -2,9 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The houses that are modelled whole, inside and out, in Blender. One file
-//! says both what they look like and what is solid about them, so the two
-//! cannot disagree. See `docs/MODELS.md`, "Edit a house".
+//! Layouts imported from the same Blender exports the renderer draws.
+//! See docs/MODELS.md for the update and verification commands.
 //!
 //! Besides the meshes that are drawn, the file has:
 //! - `Solid.*` boxes, a wall or a piece of furniture, and `Vault.*` boxes,
@@ -31,19 +30,46 @@ use crate::world::Look;
 use glam::{Quat, Vec2, Vec3};
 use std::sync::OnceLock;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub enum Kind {
-    /// A steep board house with its door on the gable end, a sleeping loft under the roof.
-    Gable,
-    /// A garrison hut: half a corrugated barrel, made over into a home.
-    Quonset,
-    /// The village store: a shop downstairs with a back room, and a flat over it.
-    Store,
+#[path = "../../../house_markers.rs"]
+mod markers;
+use markers::Marker;
+use super::{Roof, HARBOUR_TIN, ROUND_TIN};
+
+pub struct Architecture {
+    pub roof: Roof,
+    pub rise: f32,
+    pub paint: Option<u32>,
+    pub tin: &'static [u32],
+    pub furnished: bool,
+    pub board: f32,
+    pub boardwalk: bool,
 }
 
-pub const KINDS: [Kind; 3] = [Kind::Gable, Kind::Quonset, Kind::Store];
-/// The kinds that are somebody's home, furnished to live in.
-pub const HOMES: [Kind; 2] = [Kind::Gable, Kind::Quonset];
+macro_rules! houses {
+    ($($kind:ident $stem:literal { $($fields:tt)* }),* $(,)?) => {
+        #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+        pub enum Kind { $($kind),* }
+        pub const KINDS: &[Kind] = &[$(Kind::$kind),*];
+
+        impl Kind {
+            pub fn file(self) -> &'static str {
+                match self { $(Self::$kind => concat!($stem, ".glb")),* }
+            }
+
+            pub fn architecture(self) -> &'static Architecture {
+                match self { $(Self::$kind => &Architecture { $($fields)* }),* }
+            }
+
+            pub fn layout(self) -> &'static Layout {
+                match self { $(Self::$kind => {
+                    static DATA: OnceLock<Layout> = OnceLock::new();
+                    DATA.get_or_init(|| Layout::read(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../tango_game/assets/models/", $stem, ".layout.ron"))))
+                }),* }
+            }
+        }
+    };
+}
+include!("../../../houses.rs");
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Pose {
@@ -97,29 +123,23 @@ pub struct Placed {
 
 macro_rules! props {
     ($($name:literal),* $(,)?) => {
-        /// Everything a house can be furnished with: what the house's `Prop.*` calls it, its file, the file.
-        pub const PROPS: &[(&str, &str, &[u8])] = &[$(($name, concat!("prop-", $name, ".glb"), include_bytes!(concat!("../../../tango_game/assets/models/prop-", $name, ".glb")))),*];
+        pub const PROPS: &[(&str, &str)] = &[$(($name, include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../tango_game/assets/models/prop-", $name, ".layout.ron")))),*];
     };
 }
-
-props!(
-    "armchair", "bed", "bench", "books", "braidedrug", "calendar", "clock", "dresser", "kettle", "lampstand", "longsofa", "lowbed", "lowtable", "nightstand", "photos", "plant", "potplant", "radio", "ragrug",
-    "roundlamp", "runner", "settle", "sewingbox", "sofa", "stool", "tallstool", "table", "trunk", "wool", "workbench",
-);
+include!("../../../tango_game/assets/models/props.rs");
 
 /// What is solid about a piece of furniture and where to sit or lie on it, in its own frame.
 pub fn prop(i: usize) -> &'static Layout {
     static ALL: [OnceLock<Layout>; PROPS.len()] = [const { OnceLock::new() }; PROPS.len()];
-    ALL[i].get_or_init(|| Layout::read(PROPS[i].2))
+    ALL[i].get_or_init(|| Layout::read(PROPS[i].1))
 }
 
 /// Which of `PROPS` a `Prop.*` means by this, or none.
 fn prop_called(name: &str) -> Option<usize> {
-    let lower = name.to_ascii_lowercase();
-    if lower == "none" {
+    if name == "none" {
         return None;
     }
-    Some(PROPS.iter().position(|p| p.0 == lower).unwrap_or_else(|| panic!("a house asks for a {name}, and there is no prop-{lower}.glb")))
+    Some(PROPS.binary_search_by_key(&name, |p| p.0).unwrap_or_else(|_| panic!("missing prop-{name}.glb")))
 }
 
 #[derive(Clone, Debug, Default)]
@@ -139,45 +159,17 @@ pub struct Layout {
 }
 
 impl Kind {
-    pub fn file(self) -> &'static str {
-        match self {
-            Kind::Gable => "house-gable.glb",
-            Kind::Quonset => "house-quonset.glb",
-            Kind::Store => "house-store.glb",
-        }
-    }
-
-    fn bytes(self) -> &'static [u8] {
-        match self {
-            Kind::Gable => include_bytes!("../../../tango_game/assets/models/house-gable.glb"),
-            Kind::Quonset => include_bytes!("../../../tango_game/assets/models/house-quonset.glb"),
-            Kind::Store => include_bytes!("../../../tango_game/assets/models/house-store.glb"),
-        }
-    }
-
-    /// The house as built, without its furniture.
-    pub fn layout(self) -> &'static Layout {
-        static ALL: [OnceLock<Layout>; KINDS.len()] = [const { OnceLock::new() }; KINDS.len()];
-        ALL[self as usize].get_or_init(|| Layout::read(self.bytes()))
-    }
-
     /// The furniture one house of this kind has, by its `pick`: something from each spot.
     pub fn furniture(self, pick: u32) -> Vec<Placed> {
+        if !self.architecture().furnished {
+            return Vec::new();
+        }
         self.layout().furniture(|slot, n| (mix(mix(pick).wrapping_add((slot as u32 + 1).wrapping_mul(0x9e37_79b9))) % n as u32) as usize)
     }
 
     /// The house with that furniture in it: what is solid and where to be.
     pub fn furnished(self, pick: u32) -> Layout {
         self.layout().with(&self.furniture(pick))
-    }
-
-    /// What it is written in the tint of its house as, and back.
-    pub(crate) fn code(self) -> u8 {
-        self as u8 + 1
-    }
-
-    pub(crate) fn from_code(code: u8) -> Option<Kind> {
-        KINDS.get((code as usize).checked_sub(1)?).copied()
     }
 }
 
@@ -260,48 +252,23 @@ impl Layout {
         self.floors.iter().any(|(lo, hi)| p.cmpge(*lo).all() && p.cmple(*hi).all())
     }
 
-    fn read(bytes: &[u8]) -> Layout {
-        let gltf = gltf::Gltf::from_slice(bytes).expect("a house model that reads as glTF");
+    fn read(text: &str) -> Layout {
         let mut layout = Layout::default();
-        let mut doors = Vec::new();
-        for node in gltf.nodes() {
-            let Some(name) = node.name() else { continue };
-            let (t, r, s) = node.transform().decomposed();
-            let (at, turn, size) = (Vec3::from(t), Quat::from_array(r), Vec3::from(s).abs());
-            let kind = name.split('.').next().unwrap_or("");
-            let rest = name.split('.').nth(1).unwrap_or("");
-            // Blender's +Y is the model's -z.
-            let ahead = turn * Vec3::NEG_Z;
-            match kind {
-                "Solid" | "Vault" => {
-                    let look = match (kind, rest) {
-                        ("Vault", _) => Look::Vault,
-                        (_, r) if ["Wall", "End", "Entry", "Knee"].iter().any(|w| r.starts_with(w)) => Look::Wall,
-                        _ => Look::Furniture,
-                    };
-                    // Anything solid that stands clear of the floor, over a door or up in the loft,
-                    // has a way under it: a wall or a chest goes down into the ground.
-                    let look = if at.y - size.y * 0.5 > 0.3 { Look::Vault } else { look };
-                    layout.pieces.push(Piece { look, centre: at, half: size * 0.5, entry: rest.starts_with("Entry") });
-                }
-                "Floor" => layout.floors.push(((at - size * 0.5).xz(), (at + size * 0.5).xz())),
-                "Door" => doors.push((rest != "Outer", at)),
-                "Stand" | "Sit" | "Lie" => {
-                    let pose = match kind {
-                        "Stand" => Pose::Stand,
-                        "Sit" => Pose::Sit,
-                        _ => Pose::Lie,
-                    };
-                    layout.places.push(Place { pose, at, face: ahead.xz().normalize_or_zero() });
-                }
-                "Pane" => layout.panes.push(Glass { centre: at, out: ahead, size: Vec2::new(size.x, size.y) * 2.0 }),
-                "Flue" => layout.flue = at,
-                "Prop" => layout.slots.push(Slot { at, turn, of: rest.split('|').map(prop_called).collect() }),
-                _ => {}
+        for marker in ron::from_str::<Vec<Marker>>(text).expect("generated house layout") {
+            match marker {
+                Marker::Wall(centre, half, entry) => layout.pieces.push(Piece { look: Look::Wall, centre, half, entry }),
+                Marker::Furniture(centre, half) => layout.pieces.push(Piece { look: Look::Furniture, centre, half, entry: false }),
+                Marker::Vault(centre, half, entry) => layout.pieces.push(Piece { look: Look::Vault, centre, half, entry }),
+                Marker::Floor(lo, hi) => layout.floors.push((lo, hi)),
+                Marker::Door(at) => layout.doors.push(at),
+                Marker::Stand(at, face) => layout.places.push(Place { pose: Pose::Stand, at, face }),
+                Marker::Sit(at, face) => layout.places.push(Place { pose: Pose::Sit, at, face }),
+                Marker::Lie(at, face) => layout.places.push(Place { pose: Pose::Lie, at, face }),
+                Marker::Pane(centre, out, size) => layout.panes.push(Glass { centre, out, size }),
+                Marker::Flue(at) => layout.flue = at,
+                Marker::Prop(at, turn, names) => layout.slots.push(Slot { at, turn, of: names.iter().map(|name| prop_called(name)).collect() }),
             }
         }
-        doors.sort_by_key(|d| d.0);
-        layout.doors = doors.into_iter().map(|d| d.1).collect();
         layout.lo = layout.floors.iter().fold(Vec2::MAX, |m, f| m.min(f.0));
         layout.hi = layout.floors.iter().fold(Vec2::MIN, |m, f| m.max(f.1));
         layout
@@ -322,6 +289,10 @@ impl Xz for Vec3 {
 mod tests {
     use super::*;
 
+    fn homes() -> impl Iterator<Item = Kind> {
+        KINDS.iter().copied().filter(|kind| kind.architecture().furnished)
+    }
+
     /// Every way a house of this kind can be furnished that matters on its own: each spot
     /// with each thing it can have, the rest as they first come; and a few whole houses.
     fn every_way(kind: Kind) -> Vec<(String, Layout)> {
@@ -338,8 +309,15 @@ mod tests {
     }
 
     #[test]
-    fn both_houses_read_with_a_floor_doors_and_places() {
-        for kind in HOMES {
+    fn catalog_matches_furnishing_slots() {
+        for &kind in KINDS {
+            assert_eq!(kind.architecture().furnished, !kind.layout().slots.is_empty(), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn homes_read_with_a_floor_doors_and_places() {
+        for kind in homes() {
             let l = kind.layout();
             assert!(l.floors.len() >= 2, "{kind:?} has its room and its entry");
             assert_eq!(l.doors.len(), 2, "{kind:?} has an outer and an inner door");
@@ -393,7 +371,7 @@ mod tests {
 
     #[test]
     fn houses_differ_in_their_furniture() {
-        for kind in HOMES {
+        for kind in homes() {
             let ways: std::collections::HashSet<Vec<usize>> = (0..40).map(|pick| kind.furniture(pick).iter().map(|f| f.prop).collect()).collect();
             assert!(ways.len() > 8, "{kind:?} is furnished only {} ways", ways.len());
         }
@@ -407,7 +385,7 @@ mod tests {
     #[test]
     fn furniture_stands_indoors_clear_of_the_walls_and_of_itself() {
         let mut bad = Vec::new();
-        for kind in HOMES {
+        for kind in homes() {
             let walls = kind.layout().pieces.len();
             for (what, l) in every_way(kind) {
                 let (built, added) = l.pieces.split_at(walls);
@@ -434,7 +412,7 @@ mod tests {
     #[test]
     fn whoever_is_at_home_stands_clear_of_the_furniture() {
         let mut bad = Vec::new();
-        for kind in HOMES {
+        for kind in homes() {
             for (what, l) in every_way(kind) {
                 for place in l.places.iter().filter(|p| p.pose == Pose::Stand) {
                     let at = place.at.xz();
@@ -454,7 +432,7 @@ mod tests {
     #[test]
     fn there_is_room_for_knees_in_front_of_every_seat() {
         let mut bad = Vec::new();
-        for kind in HOMES {
+        for kind in homes() {
             for (what, l) in every_way(kind) {
                 for place in l.places.iter().filter(|p| p.pose == Pose::Sit) {
                     let (seat, knees) = (place.at.xz(), place.at.xz() + place.face * 0.45);

@@ -1,0 +1,12 @@
+[package]
+name = "house_import"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[dependencies]
+gltf = { version = "1.4", default-features = false, features = ["names"] }
+glam = { version = "0.30", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+ron = "0.12"

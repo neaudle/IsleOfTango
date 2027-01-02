@@ -124,11 +124,11 @@ pub(super) fn built(world: &World) -> Vec<Obstacle> {
             let top = plan.place(world, top);
             // Down into the ground, whichever way that slopes.
             let deep = (top.y - world.height(top.x, top.z)) * 0.5 + 0.1;
-            all.push(Obstacle { look: Look::Making, centre: top - Vec3::Y * deep, half: half.with_y(deep), yaw: plan.yaw, tint: 0 });
+            all.push(Obstacle { building: None, look: Look::Making, centre: top - Vec3::Y * deep, half: half.with_y(deep), yaw: plan.yaw, tint: 0 });
         }
         for k in 0..plan.pieces.len() {
             let put = plan.put(world, k, 0.0);
-            all.push(Obstacle { look: Look::Making, centre: put.at, half: plan.wants.build().0, yaw: plan.yaw + FRAC_PI_2, tint: (bit(n) + k + 1) as u8 });
+            all.push(Obstacle { building: None, look: Look::Making, centre: put.at, half: plan.wants.build().0, yaw: plan.yaw + FRAC_PI_2, tint: (bit(n) + k + 1) as u8 });
         }
     }
     all

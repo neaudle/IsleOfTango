@@ -83,7 +83,7 @@ pub(super) fn built(world: &World) -> Vec<Obstacle> {
         .map(|(end, way)| {
             let (top, foot) = hung.spar(world, end, way);
             let middle = foot + (top - foot) * (LOW * 0.5 / (top.y - foot.y));
-            Obstacle { look: Look::Swing, centre: middle, half: Vec3::new(0.09, LOW * 0.5, 0.24), yaw: 0.0, tint: 0 }
+            Obstacle { building: None, look: Look::Swing, centre: middle, half: Vec3::new(0.09, LOW * 0.5, 0.24), yaw: 0.0, tint: 0 }
         })
         .collect()
 }
