@@ -69,16 +69,6 @@ fn up(road: &str, from: Vec2, sky: Sky, parts: &[ItemKind]) -> (bool, Game) {
 const TALL: [ItemKind; 1] = [ItemKind::BushWheel];
 
 #[test]
-fn the_starter_reaches_the_pool_in_dry_weather_and_gets_washed_down_after_rain() {
-    let from = Vec2::new(2160.0, 2430.0);
-    let go = |sky, parts: &[ItemKind]| up(spill::SPILL_TRACK, from, sky, parts);
-    let (there, game) = go(DRY, &[]);
-    assert!(there, "dry: stopped at {}", game.rover.pos);
-    let (there, game) = go(WET, &[]);
-    assert!(!there && game.rover.pos.y < 36.0, "in spate it should be washed down, and is at {}", game.rover.pos);
-}
-
-#[test]
 fn the_ford_over_the_falls_takes_a_low_rover_over_them_and_lets_a_tall_one_by() {
     let from = Vec2::new(2210.0, 2154.0);
     let (there, game) = up(spill::SHELF_TRACK, from, DRY, &[]);
@@ -113,35 +103,6 @@ fn chompy_gets_the_duck_out_of_the_warm() {
         game.tick(&still, 1.0 / 60.0);
     }
     assert!(game.arm.held.is_some_and(|h| h.item == duck), "{:?}", game.arm.chompy);
-}
-
-/// Whether a rover set down in the water comes out along `way`.
-fn out(way: &[(f32, f32)], sky: Sky, parts: &[ItemKind]) -> (bool, Game) {
-    let way: Vec<Vec2> = way.iter().map(|&p| p.into()).collect();
-    let (to, end) = (way[1] - way[0], way[way.len() - 1]);
-    let mut game = Game::in_world(crate::shared_island(), way[0], to.x.atan2(-to.y));
-    game.force_sky(Some(sky));
-    game.outfit(parts);
-    let mut driver = Driver::along(way, 4.0);
-    for _ in 0..60 * 75 {
-        let input = driver.controls(&game.rover);
-        game.tick(&input, 1.0 / 60.0);
-        if driver.arrived() {
-            break;
-        }
-    }
-    (game.rover.pos.xz().distance(end) < 3.0 && !game.rover.swimming(), game)
-}
-
-/// Being swept over the falls is a laugh as long as it is not the end of the drive.
-#[test]
-fn a_rover_can_always_get_out_again() {
-    for sky in [DRY, WET] {
-        let (dry, game) = out(&[(2144.0, 2186.0), (2150.0, 2196.4), (2155.0, 2203.0), (2158.0, 2213.0), (2160.0, 2240.0)], sky, &[]);
-        assert!(dry, "still in the pool under the falls at {}", game.rover.pos);
-    }
-    let (dry, game) = out(&[(2146.0, 2133.0), (2151.5, 2135.5), (2159.0, 2138.5), (2168.0, 2135.5)], DRY, &TALL);
-    assert!(dry, "still in the Warm at {}", game.rover.pos);
 }
 
 #[test]

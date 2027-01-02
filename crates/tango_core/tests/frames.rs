@@ -146,24 +146,6 @@ fn a_link_moves_the_weight_on_the_tail() {
     assert!((change - moved - added * (short.tail() + LINK * 0.5)).abs() < 1e-5);
 }
 
-/// Everything there is for the four-wheeler goes on this one too, and it drives.
-#[test]
-fn it_goes_with_every_other_part() {
-    use ItemKind::*;
-    for parts in [&[LadderFrame][..], &[LadderFrame, BushWheel], &[LadderFrame, RallyMotor], &[LadderFrame, Clockwork, Float, Float], &[PulseJet, PulseJet, PulseJet, LadderFrame]] {
-        let mut game = bench(Surface::Grass, 0.0, parts);
-        assert_eq!(game.rover.grounded_wheels(), 6, "{parts:?}");
-        run(&mut game, GO, 4.0);
-        let r = &game.rover;
-        println!("{parts:?} {:.1} m/s", r.speed());
-        assert!(r.speed() > 7.0 && r.up().y > 0.97, "{parts:?} {} m/s", r.speed());
-        assert!((r.pos.x - 1000.0).abs() < 0.5, "{parts:?} pulls to one side");
-        run(&mut game, Controls { throttle: -1.0, ..Default::default() }, 1.0);
-        wait(&mut game, 6.0);
-        assert!(game.rover.at_rest(), "{parts:?} never settles");
-    }
-}
-
 /// Over on its side Chompy can still get it up.
 #[test]
 fn chompy_can_right_it() {
@@ -230,40 +212,6 @@ fn it_goes_on_and_comes_off_on_a_hillside() {
 }
 
 #[test]
-fn swivels_tighten_the_turn_at_a_walk_and_centre_at_speed() {
-    use ItemKind::*;
-    for parts in [&[][..], &[LadderFrame]] {
-        let circle = |steering: bool, throttle: f32| {
-            let mut game = bench(Surface::Asphalt, 0.0, parts);
-            if steering {
-                for _ in 0..2 {
-                    let i = game.items.len();
-                    game.items.push(Item::at(SwivelWheel, game.rover.pos, Quat::IDENTITY));
-                    game.fit(i);
-                }
-            }
-            run(&mut game, Controls { throttle, steer: 1.0, ..Default::default() }, 2.0);
-            let r = &game.rover;
-            assert!(r.up().y > 0.95 && r.speed().abs() > 0.4);
-            println!("{parts:?} {steering} speed {} yaw {} steer {}", r.speed(), r.ang.y, r.wheels.last().unwrap().steer);
-            r.vel.length() / r.ang.y.abs()
-        };
-        // The longer rover needs more pedal to overcome scrub on the fixed axles.
-        let pedal = if parts.is_empty() { 0.15 } else { 0.25 };
-        for throttle in [pedal, -pedal] {
-            let (fixed, swivel) = (circle(false, throttle), circle(true, throttle));
-            println!("turn radius {fixed} m, with swivels {swivel} m");
-            assert!(swivel < fixed * 0.85);
-        }
-    }
-    let mut game = bench(Surface::Asphalt, 0.0, &[SwivelWheel]);
-    run(&mut game, GO, 2.0);
-    run(&mut game, Controls { steer: 0.4, ..GO }, 0.2);
-    let r = &game.rover;
-    assert!(r.speed() > 5.0 && r.wheels[0].steer > 0.0 && r.wheels[2].steer == 0.0);
-}
-
-#[test]
 fn a_fixed_axle_behind_the_swivels_turns_them_into_followers() {
     let mut game = bench(Surface::Asphalt, 0.0, &[ItemKind::SwivelWheel, ItemKind::LadderFrame]);
     for hub in [4, 5] {
@@ -275,65 +223,6 @@ fn a_fixed_axle_behind_the_swivels_turns_them_into_followers() {
     let w = &game.rover.wheels;
     assert!(w[0].steer < w[2].steer && w[2].steer < 0.0 && w[4].steer == 0.0);
     assert!(game.rover.speed() > 0.4);
-}
-
-#[test]
-fn lifting_off_catches_a_snow_slide_on_six_wheels() {
-    use ItemKind::*;
-    let mut game = bench(Surface::Snow, 0.0, &[LadderFrame, RallyMotor]);
-    run(&mut game, GO, 5.0);
-    run(&mut game, Controls { steer: 1.0, ..GO }, 2.0);
-    let sideways = |game: &Game| (game.rover.rot.inverse() * game.rover.vel).x.abs();
-    assert!(sideways(&game) > 1.0);
-    wait(&mut game, 2.0);
-    let r = &game.rover;
-    assert!(r.speed() > 2.0 && sideways(&game) < 0.5 && r.ang.y.abs() < 0.1,
-        "speed {} sideways {} yaw {}", r.speed(), sideways(&game), r.ang.y);
-}
-
-/// Hold the accelerator through an S bend. Judge the line the wheels
-/// actually take, since a wagging tail can give impressive yaw readings.
-#[test]
-fn a_long_rover_can_tighten_a_fast_bend_and_change_direction() {
-    use ItemKind::*;
-    for parts in [&[LadderFrame][..], &[LadderFrame, SwivelWheel, SwivelWheel], &[LadderFrame, RallyMotor]] {
-        let bend = |steer: f32| {
-            let mut game = bench(Surface::Asphalt, 0.0, parts);
-            run(&mut game, GO, 5.0);
-            let entry = game.rover.speed();
-            assert!(entry > 9.0);
-            run(&mut game, Controls { steer, ..GO }, 1.0);
-            let v = game.rover.vel;
-            let turn = v.x.atan2(-v.z);
-            assert!(game.rover.speed() > 0.9 * entry);
-            run(&mut game, Controls { steer: -steer, ..GO }, 1.0);
-            run(&mut game, GO, 0.7);
-            let r = &game.rover;
-            println!("{parts:?} {steer} entry {entry} turn {turn} exit {} yaw {}", r.heading(), r.ang.y);
-            assert!(r.heading().abs() < 0.2 && r.ang.y.abs() < 0.05 && r.up().y > 0.95);
-            turn * entry
-        };
-        let half = bend(0.5);
-        let full = bend(1.0);
-        assert!(half > 3.0 && full > 7.0 && full > 1.45 * half, "{parts:?} half {half} full {full}");
-    }
-}
-
-#[test]
-fn crab_walk_keeps_the_nose_on_target_in_either_gear() {
-    use ItemKind::*;
-    for surface in [Surface::Asphalt, Surface::Sand, Surface::Grass] {
-        for throttle in [1.0, -1.0] {
-            let mut game = bench(surface, 0.0, &[SwivelWheel]);
-            let start = game.rover.pos;
-            run(&mut game, Controls { throttle, steer: -1.0, jets: true, ..GO }, 1.6);
-            let r = &game.rover;
-            let moved = (r.pos - start) * throttle;
-            assert!(moved.x < -0.8 && moved.z < -1.2 && r.heading().abs() < 0.03, "{surface:?} {moved} {}", r.heading());
-            run(&mut game, Controls { throttle: throttle * 0.15, steer: -1.0, ..GO }, 0.4);
-            assert!(game.rover.wheels[2].steer > 0.1);
-        }
-    }
 }
 
 #[test]

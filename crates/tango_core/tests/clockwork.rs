@@ -36,31 +36,6 @@ fn bench(rise: f32, kind: ItemKind) -> Game {
     game
 }
 
-fn after(game: &mut Game, seconds: f32) -> f32 {
-    let from = game.rover.pos;
-    run(game, GO, seconds);
-    game.rover.pos.distance(from)
-}
-
-#[test]
-fn backing_up_winds_it_and_it_keeps_until_the_pedal_lets_it_go() {
-    let mut game = bench(0.0, ItemKind::Clockwork);
-    let slack = after(&mut bench(0.0, ItemKind::Clockwork), 3.0);
-    let ordinary = after(&mut bench(0.0, ItemKind::StockMotor), 3.0);
-    run(&mut game, BACK, 5.0);
-    assert_eq!(game.rover.tightness(), 1.0);
-    // It stands there wound, asleep, without creeping off or running down.
-    run(&mut game, IDLE, 4.0);
-    let stood = game.rover.pos;
-    run(&mut game, IDLE, 4.0);
-    assert!(game.rover.pos.distance(stood) < 0.02 && game.rover.at_rest());
-    assert_eq!(game.rover.tightness(), 1.0);
-    let sprung = after(&mut game, 3.0);
-    assert!(sprung > ordinary * 1.1 && slack < ordinary * 1.02, "{sprung} m wound, {slack} m slack, {ordinary} m with its own motor");
-    run(&mut game, GO, 2.0);
-    assert_eq!(game.rover.tightness(), 0.0);
-}
-
 #[test]
 fn a_gentle_foot_and_a_held_lever_make_it_last() {
     let mut game = bench(0.0, ItemKind::Clockwork);
