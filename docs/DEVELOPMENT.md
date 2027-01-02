@@ -67,8 +67,10 @@ push, or the ground or water under it changes. Anything else that alters it, suc
 calls `stir`.
 
 A part for it is an item like any other (`cargo/kinds/`), found, carried and dropped as one.
-`rover/parts.rs` says which `Slot` a kind goes in. `rover/assembly.rs` builds the wheel layout and
-drive from those choices, then weighs each part at its mount on the finished frame.
+`ItemKind::slots` in `rover/parts.rs` lists compatible slots in preference order, including optional frames.
+`MountLayout` in `rover/layout.rs` describes the installed axles, mount geometry and slot relationships.
+`Build::mounts` offers supported workshop targets. Chompy also needs clearance to exchange one piece at a time.
+`rover/assembly.rs` builds the drive and weighs each part at its mount on the finished frame.
 `game/fitting.rs` swaps it, wherever the rover stands still. What is on the rover stays in
 `Game::items` with `fitted` set, so the spec follows from the items.
 Part registration is in `rover/parts.rs`, their shapes in `parts/rover_view/fittings.rs`, and their locations in `FINDS` in `island.rs`.
@@ -81,11 +83,11 @@ A saved setup is one `rover::build::Build`, in the list `Game::builds`. Whatever
 `#[serde(default)]`. `nickname` is what its card calls it. Check with `cargo test -p tango_core builds::`.
 The workshop (`parts/workshop/`) is one scene and one hand. Dragging a part, moving Chompy and choosing a saved setup each make a `Build`
 (`put`, `take` and `shift` keep it one that holds together), `Game::fit_build` fits or refuses it, and the `Exchange` it returns is the undo. A new part
-needs its `slots` and a pose in `View::mount`, and nothing in the workshop. `lens.rs` does all the sums between picture and rover, so the tests press real places on
+uses the same core poses through `RoverSpec::preview_place`. `lens.rs` does all the sums between picture and rover, so the tests press real places on
 the glass without a window. Check with `cargo test -p tango_game workshop::`. Make a folder `target/sketch` first and they leave pictures in it, drawn by the processor:
 right about places, sizes and words, not about light.
 A part has no turning of its own. The mount decides how it sits.
-All that is always there is one ladder frame with its hubs, the nose and Chompy. Each wheel (`Slot::Wheel`, by hub, `HUBS`), the motor and the bed is
+All that is always there is one ladder frame with its hubs, the nose and Chompy. Each wheel (`Slot::Wheel`, by hub, `MountLayout::hubs`), the motor and the bed is
 an item in a slot, `STOCK` is what a new rover has, and any of them may be missing: a bare hub stands on `HUB`, no motor has no pull and no bed no rails.
 Tyres differ from wheel to wheel, so ask `Rover::tread(i)` and `foot(i)` and not the spec for one tyre. A wheel put on a bare hub starts tucked up and
 lets the corner up gently (`TUCKS`). `Game::recover` puts back whatever is missing (`make_whole`): the yard is paved, and Chompy cannot drag it off that.
@@ -93,19 +95,18 @@ These are nearly always in the picture, so they have to be looked at more closel
 `cargo test -p tango_core --test all parts::`.
 Other parts are single pieces that bolt on at the
 left, the right or the tail (`BOLTS`), and what a piece does comes from where it is, not from a number for having it.
-`place` in `rover/parts.rs` says where that is, for the physics, the drawing and the ghost of the piece alike.
+`place` in `rover/layout.rs` says where that is, for the physics, the drawing and the ghost of the piece alike.
 Its weight moves the balance point and it knocks against hard ground. To add one, write its kind, let `slots` accept it and give it
 a shape in `fittings.rs` (all of them touch as one size, `ENDS` and `BOLTED` in `rover/body.rs`), then have it push, lift or drag from its `place`.
 The tail holds a piece or the trailer's bar, never both (`slots_for`, `hitch`).
 The rover is a line of ladder frames, and `RoverSpec::wheels` a list, two for each axle: never count on four. A LADDER FRAME links on
-behind (`Slot::Frame`, `RoverSpec::link`) with its own bed and two bare hubs, `LINK` long. The rover's origin, front wheels and Chompy's foot stay
+behind (`Slot::Frame`, `RoverSpec::links`) with its own bed and two bare hubs, `LINK` long. The rover's origin, front wheels and Chompy's foot stay
 where they were, so the body reaches further back than forward: the back end is `spec.tail()`, not `body_half.z`, and the bed is `spec.rack()`.
 Whatever changes the spec goes through `Rover::rebuild`, which makes the wheels to match. The motor and brakes are shared out among
 the axles, so a longer rover has more grip and no more power. It turns in 1.5 m where the short one takes 0.9. Chompy handles a whole frame
 over the bed (`Task::Fit(Slot::Frame)` and `Task::Strip`), near the limit of what he can hold at full reach: at 5 kg instead of 4 it slid
 out of his mouth with the nose uphill. There is one frame and one place for it so far. `links`, `tail_of` and the drawing go by number, but
-a third would want `place` and `Slot` to say which, and more reach than he has. Nothing can be mounted on a frame of its own yet, and he
-always stands on the first. Check with `cargo test -p tango_core --test all frames::`.
+a third would want `place` and `Slot` to say which, and more reach than he has. The extension supports its wheels and raised jets. Chompy stays on the first frame. Check with `cargo test -p tango_core --test all frames::`.
 A float lifts and drags where it sits (`bob` in `rover/body.rs`), so one alone lists the rover, and each clears the wheels to paddle
 a little better (`CLEARS` in `rover/drive.rs`). Check with `cargo test -p tango_core --test all parts::`.
 A pulsejet (`rover/jets.rs`) pushes from its own mount, level with the balance point so that it does not pitch the rover over in the air. One on a side

@@ -275,7 +275,7 @@ impl Workshop {
             From::Load(_) => None,
             // By key it goes straight to the first mount with nothing on it.
             From::Shelf if dragging => None,
-            From::Shelf => targets.iter().find(|(to, _)| matches!(to, To::Mount(s) if base.at(*s).is_none() && !matches!(s, Slot::Twin(_)))).or(targets.first()).map(|(to, _)| *to),
+            From::Shelf => targets.iter().find(|(to, _)| matches!(to, To::Mount(s) if base.at(*s).is_none() && s.primary())).or(targets.first()).map(|(to, _)| *to),
         };
         self.hand = Some(Hand { kind, from, to: None, targets, pose, since: 0., refused: None, dragging });
         self.aim(game, to);

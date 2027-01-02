@@ -21,27 +21,6 @@ pub struct Build {
     pub ride: Ride,
 }
 
-impl Slot {
-    /// Removing the support also removes this mount.
-    pub(crate) fn support(self) -> Option<Slot> {
-        match self {
-            Slot::Twin(i) => Some(Slot::Wheel(i)),
-            _ if self.on_extension() => Some(Slot::Frame),
-            _ => None,
-        }
-    }
-
-    fn conflicts_with(self) -> Option<Slot> {
-        match self {
-            Slot::Left => Some(Slot::Twin(2)),
-            Slot::Right => Some(Slot::Twin(3)),
-            Slot::Twin(2) => Some(Slot::Left),
-            Slot::Twin(3) => Some(Slot::Right),
-            _ => None,
-        }
-    }
-}
-
 impl Build {
     pub fn of(rover: &Rover, items: &[Item]) -> Build {
         Build {
@@ -62,11 +41,15 @@ impl Build {
         }
         for i in (0..build.parts.len()).rev() {
             let (slot, kind) = build.parts[i];
-            if !build.supported(slot, kind) || !build.clear(slot) {
+            if !build.fits(slot, kind) {
                 build.parts.remove(i);
             }
         }
         build
+    }
+
+    pub fn layout(&self) -> super::MountLayout {
+        super::MountLayout::from_parts(|slot| self.at(slot))
     }
 
     pub fn at(&self, slot: Slot) -> Option<ItemKind> {
@@ -74,23 +57,26 @@ impl Build {
     }
 
     pub(super) fn supported(&self, slot: Slot, kind: ItemKind) -> bool {
-        slot.support().is_none_or(|parent| {
-            self.at(parent).is_some_and(|on| !matches!(slot, Slot::Twin(_)) || on == kind)
-        })
+        match slot.support() {
+            Some(Slot::Frame) => self.layout().contains(slot),
+            Some(parent) => self.at(parent) == Some(kind),
+            None => true,
+        }
     }
 
-    fn clear(&self, slot: Slot) -> bool {
-        slot.conflicts_with().is_none_or(|other| self.at(other).is_none())
+    /// A complete installation, without displacing anything on other mounts.
+    fn fits(&self, slot: Slot, kind: ItemKind) -> bool {
+        self.supported(slot, kind) && slot.conflicts_with().is_none_or(|other| self.at(other).is_none())
     }
 
     /// A claw can only take one tyre at a time. Frame fittings can fall free.
     pub(crate) fn accessible(&self, slot: Slot) -> bool {
-        !self.parts.iter().any(|&(s, _)| matches!(s, Slot::Twin(_)) && s.support() == Some(slot))
+        !self.parts.iter().any(|&(s, _)| matches!(s, Slot::Twin(_)) && s.depends_on(slot))
     }
 
     pub(crate) fn single_fit(&self, from: Option<Slot>, slot: Slot, kind: ItemKind) -> bool {
-        if from.is_some_and(|s| !self.accessible(s) || slot.support() == Some(s)) { return false; }
-        kind.slots().contains(&slot) && self.supported(slot, kind) && self.clear(slot) && self.accessible(slot)
+        if from.is_some_and(|s| !self.accessible(s) || slot.depends_on(s)) { return false; }
+        kind.slots().contains(&slot) && self.fits(slot, kind) && self.accessible(slot)
     }
 
     /// Check the finished layout, independent of the order its parts were saved in.
@@ -100,7 +86,7 @@ impl Build {
                 || self.parts[..n].iter().any(|&(s, _)| s == slot) {
                 return Err("These parts no longer fit here.");
             }
-            if !self.clear(slot) || !self.supported(slot, kind) {
+            if !self.fits(slot, kind) {
                 return Err(if slot.on_extension() { "Fit the frame first." }
                     else { "Outer tyres need matching wheels and clear sides." });
             }
@@ -116,7 +102,7 @@ impl Build {
 
     pub fn take(&mut self, slot: Slot) -> Option<ItemKind> {
         let was = self.at(slot);
-        self.parts.retain(|&(s, _)| s != slot && s.support() != Some(slot));
+        self.parts.retain(|&(s, _)| s != slot && !s.depends_on(slot));
         was
     }
 
@@ -131,7 +117,7 @@ impl Build {
     /// Move a part to another mount. What it finds there takes its old place if it can.
     pub fn shift(&mut self, from: Slot, to: Slot) -> bool {
         let Some(kind) = self.at(from) else { return false };
-        if to.support() == Some(from) || !self.mounts(kind).any(|s| s == to) { return false; }
+        if to.depends_on(from) || !self.mounts(kind).any(|s| s == to) { return false; }
         self.take(from);
         let old = self.at(to);
         self.put(to, kind);
@@ -163,8 +149,9 @@ impl Build {
             use ItemKind::*;
             if let Some(wheel) = [RoadWheel, SwivelWheel, BushWheel, PaddleWheel]
                 .into_iter().find(|&k| spares(k) > 1) {
-                self.put(Slot::Wheel(4), wheel);
-                self.put(Slot::Wheel(5), wheel);
+                for hub in self.layout().hubs_on(slot) {
+                    self.put(hub, wheel);
+                }
             }
         }
     }
