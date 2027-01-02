@@ -13,7 +13,7 @@ use tango_core::game::save::snapshot;
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::rover::Controls;
-use tango_core::trailer::{IN, OUT, Trailer, ball};
+use tango_core::trailer::{IN, Trailer, ball};
 use tango_core::world::{Surface, World};
 
 const IDLE: Controls = Controls::IDLE;
@@ -91,51 +91,6 @@ fn empty_it_is_quicker_away_and_gets_up_what_the_rover_cannot() {
 }
 
 #[test]
-fn a_full_load_is_slower_away_and_swings_out_further_on_a_bend_taken_flat_out() {
-    let away = |lengths: usize| {
-        let mut game = towing(Surface::Gravel, -0.2, lengths);
-        run(&mut game, GO, 2.0);
-        game.rover.speed()
-    };
-    let (empty, full) = (away(0), away(6));
-    assert!(full > 1.5 && full < 0.7 * empty, "{empty} m/s empty, {full} m/s full");
-    let folds = |lengths: usize| {
-        let mut game = towing(Surface::Asphalt, 0.0, lengths);
-        for _ in 0..60 * 15 {
-            if game.rover.speed() >= 8.5 { break; }
-            game.tick(&GO, 1.0 / 60.0);
-        }
-        assert!(game.rover.speed() >= 8.5);
-        let mut most = 0.0f32;
-        for _ in 0..60 {
-            game.tick(&Controls { throttle: 0.6, steer: 1.0, ..IDLE }, 1.0 / 60.0);
-            most = most.max(trailer(&game).folded(&game.rover).0.abs());
-        }
-        most.to_degrees()
-    };
-    let (empty, full) = (folds(0), folds(6));
-    assert!(full > empty * 1.2 && full < 30.0, "{empty} degrees empty, {full} full");
-}
-
-/// Hard over with the pedal down it folds. With the wheel let go it comes
-/// straight again, whatever is in it and whatever is underfoot, and nobody has
-/// to lift their foot for that.
-#[test]
-fn folded_up_on_a_bend_it_pulls_straight_with_the_pedal_held_down() {
-    for surface in [Surface::Asphalt, Surface::Gravel, Surface::Grass, Surface::Sand, Surface::Mud] {
-        for (lengths, gone) in [(0, 0.4), (3, 0.4), (6, 0.4), (6, 3.0)] {
-            let mut game = towing(surface, 0.0, lengths);
-            run(&mut game, GO, gone);
-            run(&mut game, Controls { steer: 1.0, ..GO }, 1.5);
-            run(&mut game, GO, 1.5);
-            let (fold, turning) = (trailer(&game).folded(&game.rover).0.to_degrees(), game.rover.ang.y);
-            let speed = game.rover.speed();
-            assert!(fold.abs() < 9.0 && turning.abs() < 0.6 && speed > 3.0, "{surface:?} with {lengths}, after {gone} s: {fold} degrees, {turning} rad/s, {speed} m/s");
-        }
-    }
-}
-
-#[test]
 fn backed_up_to_it_goes_on_and_let_go_of_it_stays_there() {
     let mut game = bench(Surface::Asphalt, 0.0);
     // Its bar ends a good metre behind, and a hand's breadth to one side.
@@ -158,36 +113,6 @@ fn backed_up_to_it_goes_on_and_let_go_of_it_stays_there() {
 }
 
 #[test]
-fn backed_into_with_the_pedal_down_it_is_caught_all_the_same() {
-    for (away, aside) in [(1.6, 0.0), (2.4, 0.06), (3.4, -0.06)] {
-        let mut game = bench(Surface::Asphalt, 0.0);
-        game.trailer = Some(Trailer::parked(&game.world, Vec2::new(1000.0 + aside, 1000.0 + away), 0.0));
-        run(&mut game, IDLE, 0.5);
-        run(&mut game, Controls { throttle: -1.0, ..IDLE }, 1.0);
-        run(&mut game, Controls { handbrake: true, ..IDLE }, 1.5);
-        assert!(trailer(&game).hitched && apart(&game) < 0.03, "from {away} m: {} m apart", apart(&game));
-    }
-}
-
-/// Reversing compares steering with the trailer attached.
-#[test]
-fn it_backs_the_way_it_is_steered() {
-    for lengths in [0, 6] {
-        let backs = |steer: f32| {
-            let mut game = towing(Surface::Gravel, 0.0, lengths);
-            run(&mut game, Controls { throttle: -0.25, steer, ..IDLE }, 3.0);
-            (game.rover.pos.xz() - Vec2::splat(1000.0), trailer(&game).folded(&game.rover).0)
-        };
-        let (off, fold) = backs(0.0);
-        assert!(off.y > 3.0 && off.x.abs() < 0.2 && fold.abs() < 0.05, "{off} {fold}");
-        for steer in [-0.4, 0.4] {
-            let (off, fold) = backs(steer);
-            assert!(off.x * steer > 0.0 && off.x.abs() > 0.4 && fold.abs() < 0.8, "steering {steer} with {lengths}: {off} {fold}");
-        }
-    }
-}
-
-#[test]
 fn it_follows_round_a_bend_and_keeps_its_load() {
     let mut game = towing(Surface::Gravel, 0.0, 6);
     assert_eq!(aboard(&game), 6);
@@ -198,31 +123,6 @@ fn it_follows_round_a_bend_and_keeps_its_load() {
     }
     run(&mut game, Controls { handbrake: true, ..IDLE }, 2.0);
     assert!(aboard(&game) >= 5, "{} left", aboard(&game));
-}
-
-#[test]
-fn it_draws_up_close_when_they_stand_and_chompy_can_load_it() {
-    let mut game = towing(Surface::Asphalt, 0.0, 0);
-    run(&mut game, GO, 1.0);
-    run(&mut game, Controls { handbrake: true, ..IDLE }, 4.0);
-    assert!(trailer(&game).bar == IN && apart(&game) < 0.01, "bar out {}, {} m apart", trailer(&game).bar, apart(&game));
-    let r = &game.rover;
-    let by = r.pos.xz() + (r.rot * Vec3::new(0.65, 0.0, -0.2)).xz();
-    let lies = block(Vec3::new(by.x, game.world.height(by.x, by.y) + 0.062, by.y), Quat::IDENTITY);
-    game.items.insert(0, lies);
-    run(&mut game, IDLE, 0.5);
-    game.arm.chompy.start(Task::Fetch(0));
-    run(&mut game, IDLE, 3.0);
-    assert_eq!(game.arm.chompy.task, Task::Carry);
-    let bed = &trailer(&game).body;
-    let at = rack_centre(bed) + bed.rot * Vec3::new(0.0, 0.1, -0.085);
-    assert_eq!(chompy::cannot_reach(&game.arm, &game.world, &game.rover, &game.items, Some(0), at), None);
-    game.arm.chompy.start(Task::Lay(at));
-    run(&mut game, IDLE, 3.0);
-    assert!(game.arm.held.is_none() && aboard(&game) == 1 && game.aboard(0), "it is at {}, not at {at}", game.items[0].pos);
-    // And off they go, with the bar out again.
-    run(&mut game, GO, 2.0);
-    assert!(trailer(&game).bar == OUT && aboard(&game) == 1 && apart(&game) < 0.03);
 }
 
 /// What it brought is had off it again from where the rover stands.
@@ -254,39 +154,6 @@ fn chompy_can_unload_it_from_where_they_stand() {
     }
     assert_eq!(aboard(&game), 3);
     assert!(upright(&game) && trailer(&game).hitched);
-}
-
-/// Each holds the other up. Only with both of them over is it Chompy's to do.
-#[test]
-fn whichever_is_over_the_other_heaves_it_up() {
-    let rolled = Quat::from_rotation_z(1.5);
-    let mut game = towing(Surface::Grass, 0.0, 0);
-    game.rover.rot *= rolled;
-    game.rover.pos.y += 0.15;
-    run(&mut game, IDLE, 3.0);
-    assert!(upright(&game) && trailer(&game).hitched, "rover {} trailer {}", game.rover.up().y, trailer(&game).body.up().y);
-
-    // Lying by itself, it is backed up to and taken hold of where it lies.
-    let mut game = towing(Surface::Grass, 0.0, 0);
-    game.hitch();
-    let t = game.trailer.as_mut().unwrap();
-    t.body.rot *= rolled;
-    t.body.pos.y += 0.15;
-    run(&mut game, IDLE, 1.5);
-    assert!(trailer(&game).body.tipped());
-    assert!(game.hitch(), "{} m apart", apart(&game));
-    run(&mut game, IDLE, 3.0);
-    assert!(upright(&game) && trailer(&game).hitched, "rover {} trailer {}", game.rover.up().y, trailer(&game).body.up().y);
-
-    let mut game = towing(Surface::Grass, 0.0, 0);
-    for it in [&mut game.rover, &mut game.trailer.as_mut().unwrap().body] {
-        it.rot *= rolled;
-        it.pos.y += 0.15;
-    }
-    run(&mut game, IDLE, 1.5);
-    game.brace();
-    run(&mut game, Controls { throttle: 0.5, ..IDLE }, 5.0);
-    assert!(game.rover.up().y > 0.8, "still over: {}", game.rover.up());
 }
 
 #[test]

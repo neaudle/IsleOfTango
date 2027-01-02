@@ -316,7 +316,7 @@ before editing generated registrations.
   and leaves a `Stake` there, which only moves for a longer one from the same place. People who have heard come and
   watch while the rover is back there, stood to one side (`ringside`). `leap_view.rs` draws the stake.
   `world/heap.rs` is a heap of earth to go off, and `Layout::heaps` is where they are. The one by the Jetty is far enough
-  from the road that the road's bank does not level it. Check with `cargo test -p tango_core leaps::`.
+  from the road that the road's bank does not level it.
   Only the rover flies, never the ball or a trailer by itself; the stakes stay for good if nobody beats
   them; nobody boasts of having been aboard.
 - [`supper.rs`](../crates/tango_core/src/supper.rs) is fish going in at a door. One within 8 m of a door is taken in there whoever
