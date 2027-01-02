@@ -84,7 +84,8 @@ fn a_new_island_has_a_little_to_mend() {
     let game = new_game();
     let houses: std::collections::BTreeSet<usize> = game.siding.bays.iter().map(|b| b.house).collect();
     let all = game.world.plots.all.len();
-    assert!(houses.len() * 4 > all * 3, "only {} houses of {all} with a board to lose", houses.len());
+    // A house stood up on a hillside has its walls out of anybody's reach.
+    assert!(houses.len() * 3 > all * 2, "only {} houses of {all} with a board to lose", houses.len());
     assert_eq!(off(&game), 3);
 }
 
@@ -113,6 +114,8 @@ fn a_nudge_holds_and_a_run_at_it_does_not() {
 #[test]
 fn putting_the_wall_back_themselves_does_not_earn_the_driver_thanks() {
     let mut game = morning();
+    // Whoever was on their way out has gone.
+    wait(&mut game, 2.0);
     let k = targets(&game)[0];
     let house = game.siding.bays[k].house;
     ram(&mut game, k, 9.0);

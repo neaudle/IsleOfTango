@@ -553,7 +553,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     // What is built on round a house: a lean-to, the oil tank and the
     // woodpile. Each stands close in against its own walls, clear of the
     // door, the roads and the neighbours. Loose items are in `stock`.
-    for House { centre, half, yaw, .. } in houses.into_iter().filter(|h| h.yard) {
+    for House { centre, half, yaw, kind, .. } in houses.into_iter().filter(|h| h.yard) {
         let pick = |salt: u32| world.scatter(centre.x as i32, centre.y as i32, 300 + salt);
         let (s, c) = yaw.sin_cos();
         let at = |lx: f32, lz: f32| centre + Vec2::new(c * lx + s * lz, -s * lx + c * lz);
@@ -567,8 +567,19 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         let side = if pick(1) < 0.5 { -1.0 } else { 1.0 };
         let (hx, hz) = (half.x, half.y);
         // Look, spot in the house's own frame, half size, chance.
+        // A house modelled inside and out has its lean-to where it shuts out no window,
+        // on whichever side has room for one.
+        let leanto = match kind {
+            None => Some((Vec2::new(side * (hx + 1.15), -hz * 0.25), hz * 0.62)),
+            Some(kind) => {
+                let layout = kind.layout();
+                [side, -side].into_iter().find_map(|s| layout.lean_to(s, 1.15)).map(|(at, deep)| (at - layout.middle(), deep))
+            }
+        };
+        let (lean, deep) = leanto.unwrap_or((Vec2::new(side * (hx + 1.15), -hz * 0.25), hz * 0.62));
+        let side = lean.x.signum();
         let yard = [
-            (Look::Leanto, side * (hx + 1.15), -hz * 0.25, Vec3::new(1.15, 1.0, hz * 0.62), 0.5),
+            (Look::Leanto, lean.x, lean.y, Vec3::new(1.15, 1.0, deep), if leanto.is_some() { 0.5 } else { -1.0 }),
             (Look::Tank, -hx * 0.42, -(hz + 0.6), Vec3::new(0.85, 0.62, 0.42), 0.62),
             (Look::Woodpile, -side * (hx + 0.42), -hz * 0.2, Vec3::new(0.32, 0.5, 1.2), 0.5),
         ];

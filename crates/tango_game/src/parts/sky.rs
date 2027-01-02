@@ -209,7 +209,7 @@ fn rain(play: Res<crate::Play>, seen: Res<Seen>, air: Res<Air>, paint: Res<Rain>
     let lean = Quat::from_rotation_arc(Vec3::NEG_Y, fall.normalize());
     // By the clock on the wall: rain falls no faster when the day does.
     let t = air.drift.z;
-    let indoors = play.game.world.hall_at(eye.xz()).is_some();
+    let indoors = play.game.world.indoors(eye.xz());
     let shown = if indoors { 0 } else { (smoothstep(0.0, 0.9, sky.rain) * STREAKS as f32) as u32 };
     let size = Vec3::new(26.0, 15.0, 26.0);
     for (streak, mut at, mut visible) in &mut streaks {

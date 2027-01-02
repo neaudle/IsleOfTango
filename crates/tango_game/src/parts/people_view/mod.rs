@@ -1074,7 +1074,8 @@ pub fn sync(
             seen.set_if_neq(Visibility::Hidden);
             continue;
         };
-        let shown = p.outdoors();
+        // Indoors they can still be seen, in a house with a room to see into.
+        let shown = p.outdoors() || p.house.is_some_and(|h| play.game.world.obstacles.get(h).is_some_and(|ob| tango_core::homes::kind(ob).is_some()));
         seen.set_if_neq(if shown { Visibility::Visible } else { Visibility::Hidden });
         if !shown {
             puppet.momentum.forget();

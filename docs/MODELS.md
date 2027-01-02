@@ -39,6 +39,29 @@ Open [chompy.glb](../crates/tango_game/assets/models/chompy.glb). He is posed lo
 
 Export with normals. Only the base colour of each material is used. In the [playtester](PLAYTEST.md#typed-commands), try `fit sombrero` and `watch rover 2.2 60`.
 
+## Edit a house
+
+Saltgrass's board gables and garrison huts are [house-gable.glb](../crates/tango_game/assets/models/house-gable.glb) and [house-quonset.glb](../crates/tango_game/assets/models/house-quonset.glb), each a whole house inside and out. Import one into an empty scene. The floor is at Z 0 and the front door faces Blender −Y. The footprint can sit anywhere about the origin: Tango centres it on the lot. Built for villagers, the doors are 1.1 × 2.4 m and the rooms 3 m high.
+
+The same file says what is solid, so what you move is where the rover stops. [layout.rs](../crates/tango_core/src/homes/layout.rs) reads these from it and none of them are drawn:
+
+- Boxes named `Solid.*` are walls where the name starts with `Wall`, `End`, `Entry` or `Knee`, and furniture otherwise. One that starts more than 0.3 m up, or a box named `Vault.*`, is overhead (the loft, the roof, a lintel) and can be gone under. Keep each an unrotated box.
+- `Floor.*` boxes are the floor, with their tops at Z 0. The room's is `Floor.Main` and the entry's `Floor.Entry`.
+- `Door.Outer` and `Door.Inner` are empties on the hinges. [house-door.glb](../crates/tango_game/assets/models/house-door.glb) hangs there, along +X from its hinge, and swings in for whoever comes up to it.
+- `Stand.*` empties are where somebody at home can stand and work, facing along the empty's +Y.
+- `Pane.*` empties, scaled to the glass, are the windows. `Flue` is the top of the stovepipe, where the smoke comes out.
+- `Prop.*` empties are where furniture goes, turned the way it stands. `Prop.Sofa|Settle` is a sofa in some houses and a settle in others. `none` among the names leaves the spot empty in some houses. Each house picks its own, the same every time.
+
+What is built in stays in the house: walls, roof, loft and stair, stove, counter and sink, shelves, curtains and the entry's coats and boots. Anything that can differ between houses is its own file, `prop-NAME.glb` in [models](../crates/tango_game/assets/models/), for `Prop.Name`. A prop stands on the floor under its middle at the origin, or hangs on its wall there. Its back is towards Blender +Y and you use it from −Y. It has its own `Solid.*` boxes. `Sit.*` and `Lie.*` empties on it face the way the sitter looks, and a `Sit.*` is on the seat at its height. Anything raised, such as the loft's bed, can be gone under.
+
+Housemates take a seat, then somewhere to stand, then another seat, and so on. Nobody lies down yet. For every way a house can be furnished, the tests check that furniture stands on the floor clear of the walls and of each other, that a stand is clear of the furniture, and that every seat has room for knees.
+
+Each house paints its own `Paint`, `Trim`, `Tin`, `Door`, `Stencil` and `Skirting` materials, and the `Sofa` and `Quilt` fabrics of its furniture. `Glass` and `Lamp` light up in the evening while somebody is in. Blender's `.001` suffixes are fine.
+
+The houses and props are built by the scripts in [tools/blender/houses](../tools/blender/houses/): `gable.py`, `quonset.py` and `props.py`, with the helpers in `houselib.py`. A new prop is a function in `props.py` and a name in `props!` in [layout.rs](../crates/tango_core/src/homes/layout.rs). Rebuild everything with `blender --background --python tools/blender/houses/build.py`, or add `-- target/preview` to try the result first. Open `build.py` in Blender's Text Editor and run it there to keep the scenes, with the first of each spot's furniture shown in the houses.
+
+`TANGO_MODELS` previews only the look. The walls and floors are built into the simulation, so rebuild to walk and drive into an edited house, then run `cargo test -p tango_core homes`. Try `at 2585.6 2492 0`, `cam chase` and `keys W 3.5` in the [playtester](PLAYTEST.md#typed-commands) to drive into Line House, and `watch NAME` for whoever is at home.
+
 ## Edit a head
 
 Each kind of resident has `head-KIND.glb` and `head-KIND-young.glb` in [models](../crates/tango_game/assets/models/), for `dragon`, `canine`, `bear`, `hare` and `fish`. Blender +Y faces the nose, +Z points up and one unit is half a head width. Keep the five object names.
