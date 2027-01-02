@@ -5,7 +5,7 @@
 //! A house modelled inside and out in Blender (`house-gable.glb`,
 //! `house-quonset.glb`), painted in its own colours. The boxes that
 //! `tango_core::homes::layout` reads for walls, floors and furniture are in
-//! the same file and are not drawn. Its furniture comes from files of its own
+//! the same export, imported into its companion layout. Its furniture comes from files of its own
 //! (`prop-*.glb`), the pieces this house has, put where the house says. The
 //! doors are hung on their own, and swing open for whoever comes up to them.
 
@@ -16,7 +16,7 @@ use crate::scene::srgb;
 use bevy::gltf::GltfMaterialName;
 use bevy::prelude::*;
 use bevy::scene::SceneInstanceReady;
-use tango_core::homes::{self, Home, Kind, TALL, layout::PROPS};
+use tango_core::homes::{self, Home, Kind, TALL};
 use tango_core::world::{Obstacle, World};
 
 /// The colour of each house's doors.
@@ -30,13 +30,29 @@ const NEAR: f32 = 1.7;
 /// How far the model's own skirt comes down below the floor, m.
 const SKIRTED: f32 = 1.75;
 
-fn file(kind: Kind) -> Model {
-    match kind {
-        Kind::Gable => model!("house-gable.glb"),
-        Kind::Quonset => model!("house-quonset.glb"),
-        Kind::Store => model!("house-store.glb"),
-    }
+macro_rules! houses {
+    ($($kind:ident $stem:literal $style:tt),* $(,)?) => {
+        fn file(kind: Kind) -> Model {
+            match kind {
+                $(Kind::$kind => Model {
+                    name: kind.file(),
+                    bytes: include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/models/", $stem, ".glb")),
+                }),*
+            }
+        }
+    };
 }
+include!("../../../../houses.rs");
+
+macro_rules! props {
+    ($($name:literal),* $(,)?) => {
+        const PROPS: &[Model] = &[$(Model {
+            name: concat!("prop-", $name, ".glb"),
+            bytes: include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/models/prop-", $name, ".glb")),
+        }),*];
+    };
+}
+include!("../../../assets/models/props.rs");
 
 /// A door on its hinge, in the house's frame: which way it hangs and how far open it is.
 #[derive(Component)]
@@ -93,9 +109,8 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle,
     shop.commands.spawn((file(kind), at, dress.clone(), ChildOf(root)));
     // Its furniture, each piece from its own file.
     for piece in kind.furniture(homes::furnishing(ob)) {
-        let (_, name, bytes) = PROPS[piece.prop];
         let put = Transform::from_xyz(piece.at.x - middle.x, floor + piece.at.y, piece.at.z - middle.y).with_rotation(piece.turn);
-        shop.commands.spawn((Model { name, bytes }, put, dress.clone(), ChildOf(root)));
+        shop.commands.spawn((PROPS[piece.prop], put, dress.clone(), ChildOf(root)));
     }
     // The doors, each hung on its hinge and shut.
     for hinge in &layout.doors {
@@ -121,7 +136,7 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle,
     skirt(shop, &mut bag, world, ob, kind, floor);
     if let Some(plot) = world.plot_of(ob) {
         // The store's board is up over its awning, where the upstairs begins.
-        let board = if kind == Kind::Store { 2.81 } else { 2.62 };
+        let board = kind.architecture().board;
         if !plot.name.is_empty() {
             name_board(shop, root, plot.name, v(0.0, floor + board, h.z + 0.08));
         }

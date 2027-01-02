@@ -16,7 +16,6 @@ serde={version="1",features=["derive"]}
 ron="0.12"
 crc32fast="1"
 base64="0.22"
-gltf={version="1.4",default-features=false,features=["names"]}
 
 [dev-dependencies]
 test_modules = { path = "../test_modules" }

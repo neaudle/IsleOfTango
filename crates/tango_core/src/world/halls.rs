@@ -111,7 +111,7 @@ impl Hall {
         // From the hall's own floor: the middle, and half the size.
         let put = |look, at: Vec3, half: Vec3, tint| {
             let p = self.out(at.xz());
-            Obstacle { look, centre: Vec3::new(p.x, self.floor + at.y, p.y), half, yaw: self.yaw, tint }
+            Obstacle { building: None, look, centre: Vec3::new(p.x, self.floor + at.y, p.y), half, yaw: self.yaw, tint }
         };
         let wall = |x: f32, z: f32, hx: f32, hz: f32, top: f32| put(Look::Wall, Vec3::new(x, (top - 1.2) * 0.5, z), Vec3::new(hx, (top + 1.2) * 0.5, hz), 0);
         let t = THICK * 0.5;

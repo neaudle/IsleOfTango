@@ -53,10 +53,10 @@ pub fn wild(world: &World) -> Vec<Obstacle> {
             // Mostly stones a wheel can find; now and then a real boulder.
             let s = (0.16 + 1.5 * r(88).powi(4)) * (1.0 + 0.5 * smoothstep(0.5, 0.9, slope));
             let half = Vec3::new(s * (0.8 + 0.5 * r(89)), s * (0.5 + 0.4 * r(90)), s * (0.8 + 0.5 * r(91)));
-            out.push(Obstacle { look: Look::Rock, centre: Vec3::new(x, height + half.y * 0.45, z), half, yaw, tint });
+            out.push(Obstacle { building: None, look: Look::Rock, centre: Vec3::new(x, height + half.y * 0.45, z), half, yaw, tint });
         } else if matches!(surface, Surface::Grass | Surface::Mud) {
             let half = Vec3::new(0.8 + 0.7 * r(89), 0.55 + 0.45 * r(90), 0.8 + 0.7 * r(91));
-            out.push(Obstacle { look: Look::Willow, centre: Vec3::new(x, height + half.y * 0.8, z), half, yaw, tint });
+            out.push(Obstacle { building: None, look: Look::Willow, centre: Vec3::new(x, height + half.y * 0.8, z), half, yaw, tint });
         }
     });
     all.extend(strew(world, 6.5, 300, |x, z, r, out| {
@@ -77,7 +77,7 @@ pub fn wild(world: &World) -> Vec<Obstacle> {
         let (look, tall) = if alder { (Look::Alder, 5.5 * grown) } else { (Look::Spruce, 13.0 * grown) };
         let trunk = tall * if alder { 0.017 } else { 0.0135 };
         let half = Vec3::new(trunk, tall * 0.5, trunk);
-        out.push(Obstacle { look, centre: Vec3::new(x, height + half.y - 0.1, z), half, yaw: r(92) * TAU, tint: (r(93) * 255.0) as u8 });
+        out.push(Obstacle { building: None, look, centre: Vec3::new(x, height + half.y - 0.1, z), half, yaw: r(92) * TAU, tint: (r(93) * 255.0) as u8 });
     }));
     all
 }

@@ -93,6 +93,7 @@ pub(super) fn built(world: &World) -> Vec<Obstacle> {
             let uneven = 0.06 * (world.scatter(at.x as i32, at.y as i32, 412) - 0.5);
             let top = high + HIGH + uneven;
             out.push(Obstacle {
+                building: None,
                 look: Look::Drystone,
                 centre: Vec3::new(at.x, (top + low) * 0.5, at.y),
                 half: Vec3::new(THICK, (top - low) * 0.5, half),

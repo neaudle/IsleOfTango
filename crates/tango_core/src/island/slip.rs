@@ -71,7 +71,7 @@ pub(super) fn built(world: &World) -> Vec<Obstacle> {
     }
     let hull = |pad: Vec2, out: Vec2, tint: u8| {
         let floor = world.height(pad.x, pad.y);
-        Obstacle { look: Look::Hull, centre: pad.extend(floor + 0.35).xzy(), half: Vec3::new(BEAM - 0.08, 0.45, LONG - 0.1), yaw: -heading_to(-out), tint }
+        Obstacle { building: None, look: Look::Hull, centre: pad.extend(floor + 0.35).xzy(), half: Vec3::new(BEAM - 0.08, 0.45, LONG - 0.1), yaw: -heading_to(-out), tint }
     };
     let here = BERTHS.iter().zip(0..).map(|(b, k)| hull(b.pad, b.out, k));
     let there = BERTHS.iter().zip(ABROAD..).filter_map(|(b, k)| b.over.as_ref().map(|o| hull(o.pad, o.out, k)));

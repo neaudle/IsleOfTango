@@ -105,6 +105,7 @@ fn the_runabout_crosses_a_sill_off_centre_in_a_ninety_cm_door() {
     let floor = world.height(1000., 999.);
     for (x, width, height) in [(-0.55, 0.1, 1.), (0.55, 0.1, 1.), (0., 0.45, 0.018)] {
         world.add_obstacle(Obstacle {
+            building: None,
             look: Look::FieldBench, centre: Vec3::new(1000. + x, floor + height * 0.5, 999.),
             half: Vec3::new(width, height * 0.5, 0.08), yaw: 0., tint: 0,
         });
@@ -215,6 +216,7 @@ fn steering_off_the_edge_of_a_span_is_the_same_on_either_side() {
         let mut world = World::bench(Surface::Grass, 0.0, 0.0);
         // One track on the boards, the other just off them.
         world.add_obstacle(Obstacle {
+            building: None,
             look: Look::Span,
             centre: Vec3::new(1000.0 + 0.9 * side, 49.91, 995.0),
             half: Vec3::new(1.0, 0.1, 10.0),

@@ -436,6 +436,7 @@ pub struct Tuft {
 /// A solid box standing on the ground: a house, a shed, a bench.
 #[derive(Clone, Copy, Debug)]
 pub struct Obstacle {
+    pub building: Option<crate::homes::Kind>,
     pub look: Look,
     pub centre: Vec3,
     pub half: Vec3,
@@ -448,7 +449,7 @@ impl Obstacle {
     /// The whole of a building that can be driven into: its walls are what
     /// is solid.
     pub fn hollow(&self) -> bool {
-        self.look == Look::Depot || self.look == Look::House && self.tint >> 4 != 0
+        self.look == Look::Depot || self.building.is_some()
     }
     pub fn to_local(&self, p: Vec3) -> Vec3 {
         let d = p - self.centre;

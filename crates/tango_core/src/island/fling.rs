@@ -103,5 +103,5 @@ impl Rig {
 pub(super) fn built(world: &World) -> Vec<Obstacle> {
     let Some(rig) = Rig::of(world) else { return Vec::new() };
     let half = Vec3::new(0.07, 0.17, 0.07);
-    vec![Obstacle { look: Look::Fling, centre: rig.post() + Vec3::Y * half.y, half, yaw: -FACES, tint: 0 }]
+    vec![Obstacle { building: None, look: Look::Fling, centre: rig.post() + Vec3::Y * half.y, half, yaw: -FACES, tint: 0 }]
 }

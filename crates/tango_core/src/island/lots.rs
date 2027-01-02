@@ -48,15 +48,16 @@ impl House {
             .fold(plot.floor, f32::min);
         let (top, bottom) = (plot.floor + TALL, low - 0.6);
         let house = Obstacle {
+            building: self.kind,
             look: Look::House,
             centre: Vec3::new(self.centre.x, (top + bottom) * 0.5, self.centre.y),
             half: Vec3::new(self.half.x, (top - bottom) * 0.5, self.half.y),
             yaw: self.yaw,
-            tint: homes::tint(self.kind, self.tint),
+            tint: self.tint,
         };
         // A modelled house is hollow: what is solid is its walls, its furniture and what is overhead.
         let inside = homes::furnished(&house).map(|(kind, layout)| layout.pieces.into_iter().map(move |piece| (kind, piece))).into_iter().flatten();
-        let pieces: Vec<_> = inside.map(|(kind, piece)| Obstacle { look: piece.look, centre: homes::from_model(&house, kind, piece.centre), half: piece.half, yaw: self.yaw, tint: 0 }).collect();
+        let pieces: Vec<_> = inside.map(|(kind, piece)| Obstacle { building: None, look: piece.look, centre: homes::from_model(&house, kind, piece.centre), half: piece.half, yaw: self.yaw, tint: 0 }).collect();
         std::iter::once(house).chain(pieces).chain(plot.boxes()).collect()
     }
 }

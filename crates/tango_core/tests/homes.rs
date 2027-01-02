@@ -29,7 +29,7 @@ fn first(game: &Game, kind: Kind) -> (usize, Obstacle) {
 #[test]
 fn saltgrass_has_both_kinds_and_they_are_hollow() {
     let game = crate::new_game();
-    for kind in tango_core::homes::layout::KINDS {
+    for &kind in tango_core::homes::layout::KINDS {
         let (_, ob) = first(&game, kind);
         assert!(ob.hollow());
         let plot = game.world.plot_of(&ob).expect("its plot");
@@ -44,7 +44,7 @@ fn saltgrass_has_both_kinds_and_they_are_hollow() {
 
 #[test]
 fn the_rover_drives_in_at_the_door_and_stops_at_the_back_wall() {
-    for kind in tango_core::homes::layout::KINDS {
+    for &kind in tango_core::homes::layout::KINDS {
         let mut game = crate::new_game();
         let (_, ob) = first(&game, kind);
         let l = kind.layout();
@@ -106,7 +106,7 @@ fn furniture_and_walls_stand_inside_their_house() {
 #[test]
 fn no_two_houses_of_a_kind_are_furnished_quite_alike() {
     let game = crate::new_game();
-    for kind in tango_core::homes::layout::KINDS {
+    for &kind in tango_core::homes::layout::KINDS {
         let houses: Vec<&Obstacle> = game.world.obstacles.iter().filter(|o| homes::kind(o) == Some(kind)).collect();
         let ways: Vec<Vec<usize>> = houses.iter().map(|o| kind.furniture(homes::furnishing(o)).iter().map(|f| f.prop).collect()).collect();
         let mut alike = ways.clone();
