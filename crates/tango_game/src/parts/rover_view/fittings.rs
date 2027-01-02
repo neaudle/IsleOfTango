@@ -111,7 +111,6 @@ pub(super) fn attachment(kind: ItemKind) -> Option<Casting> {
     Some(match kind {
         ItemKind::Float => FLOAT.clone(),
         ItemKind::PulseJet => super::jets::lying(),
-        ItemKind::GullWing => super::wings::folded(),
         ItemKind::SpringLeg => super::legs::lying(),
         _ => return None,
     })
@@ -143,22 +142,6 @@ pub(super) fn stays(spec: &RoverSpec) -> Casting {
     for (slot, kind) in spec.bolts() {
         let (at, turn) = spec.place(slot, kind);
         let at = at * 1000.0;
-        if kind == ItemKind::GullWing {
-            // A short ladder on each side of the bed. The slides rest on
-            // the crossbars, leaving room to withdraw the lower fittings.
-            let side = at.x.signum();
-            for z in [at.z - 105., at.z + 105.] {
-                let foot = Vec3::new(side * w, h * 0.6, z);
-                let knee = Vec3::new(side * (w + 54.), at.y - 74., z);
-                let end = Vec3::new(at.x, knee.y, z);
-                for (a, b) in [(foot, knee), (knee, end)] {
-                    c.boss(STEEL, ((a+b)*0.5).to_array(), (b-a).normalize(), 11., a.distance(b));
-                }
-                c.boss(IRON, foot.to_array(), Vec3::X, 21., 16.);
-                c.boss(IRON, knee.to_array(), Vec3::Z, 15., 28.);
-            }
-            continue;
-        }
         if kind == ItemKind::SpringLeg {
             // A pair of clamps round the barrel, one over the other, off whichever side it is on.
             let out = if slot == Slot::Tail { Vec3::Z } else { Vec3::X * at.x.signum() };

@@ -216,33 +216,6 @@ fn a_dunking_puts_out_only_the_wet_pipe() {
 }
 
 #[test]
-fn a_grass_takeoff_and_a_second_burst_before_touchdown() {
-    let mut game = bolted(&[Slot::Tail]);
-    for slot in tango_core::rover::parts::WINGS {
-        game.items.push(Item::on_ground(ItemKind::GullWing, &game.world, 900., 900., 0.));
-        game.fit_at(game.items.len() - 1, slot);
-    }
-    let ground = game.rover.pos.y;
-    let drive = Controls { throttle: 1., ..IDLE };
-    let power = Controls { jets: true, ..drive };
-    let glide = Controls { jets: true, ..IDLE };
-    run(&mut game, drive, 3.);
-    run(&mut game, power, 2.5);
-    let hot = game.rover.heat();
-    assert!(game.rover.pos.y > ground + 1. && hot < 0.8);
-
-    run(&mut game, glide, 1.5);
-    assert!(game.rover.heat() < hot && game.rover.vel.y < 0.);
-    run(&mut game, power, 2.);
-    assert!(game.rover.vel.y > 1. && !game.rover.choked());
-    run(&mut game, glide, 3.);
-    run(&mut game, Controls { throttle: -1., ..glide }, 1.);
-    run(&mut game, IDLE, 1.);
-    assert!(game.rover.grounded_wheels() >= 2 && game.rover.up().y > 0.95);
-    assert_eq!(game.rover.alight(), 0.);
-}
-
-#[test]
 fn split_throttle_catches_a_turn_in_free_fall() {
     for steer in [-1., 1.] {
         let mut game = bench();

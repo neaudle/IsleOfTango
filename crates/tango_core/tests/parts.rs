@@ -352,7 +352,7 @@ fn every_find_can_be_had_where_it_lies() {
     for tag in [
         "hard-hat", "bush-wheel-a", "bush-wheel-b", "bush-wheel-c", "bush-wheel-d",
         "frame-wheel-a", "frame-wheel-b", "float-a", "float-b", "paddle-a", "paddle-b",
-        "wing-a", "wing-b", "swivel-a", "swivel-b", "rally-motor", "wind-up-motor",
+        "swivel-a", "swivel-b", "rally-motor", "wind-up-motor",
         "sombrero", "captains-cap", "jet-a", "jet-b", "leg-a", "leg-b", "leg-c", "ladder-frame",
     ] {
         let i = tagged(&game.items, tag).unwrap();

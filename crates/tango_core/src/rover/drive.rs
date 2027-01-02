@@ -15,7 +15,6 @@
 
 use super::body::{Bump, Forces};
 use super::{Controls, GRAVITY, Rover, Skid, Tyre};
-use crate::weather::Sky;
 use crate::world::{Look, Obstacle, Surface, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
@@ -113,11 +112,7 @@ fn towards(from: f32, to: f32, most: f32) -> f32 {
 impl Rover {
     /// Advance one physics step of `dt` seconds on ground this wet, 0..1.
     pub fn step(&mut self, world: &World, input: &Controls, dt: f32, wet: f32) {
-        self.step_in_weather(world, input, dt, Sky { wet, wind: Vec2::ZERO, ..Sky::FAIR });
-    }
-
-    pub(crate) fn step_in_weather(&mut self, world: &World, input: &Controls, dt: f32, sky: Sky) {
-        if self.gather(world, input, dt, sky) {
+        if self.gather(world, input, dt, wet) {
             self.drift(dt);
         }
     }
@@ -125,13 +120,11 @@ impl Rover {
     /// The first half of a step: how fast it is going by the end of it, but
     /// not yet anywhere else. What it is coupled to has its say in between.
     /// False if it is at rest, and is to be left there.
-    pub(crate) fn gather(&mut self, world: &World, input: &Controls, dt: f32, sky: Sky) -> bool {
-        let wet = sky.wet;
+    pub(crate) fn gather(&mut self, world: &World, input: &Controls, dt: f32, wet: f32) -> bool {
         self.throttle = towards(self.throttle, input.throttle.clamp(-1.0, 1.0), PEDAL * dt);
         self.turn_rack(input, dt);
         self.burn(world, input, wet, dt);
         self.spring(world, input, dt);
-        self.glide(world, input, dt, sky.wind);
         if self.rests(world, input, dt) {
             return false;
         }
@@ -389,7 +382,7 @@ impl Rover {
         // Keep a steady pedal through a jump without suddenly spinning
         // up all the unloaded wheels. Lift and squeeze again to pitch up.
         let pedal = input.throttle.clamp(-1.0, 1.0);
-        if feet.iter().any(Option::is_some) || self.afloat > 0.2 || self.spread > 0.0 {
+        if feet.iter().any(Option::is_some) || self.afloat > 0.2 {
             self.launch_pedal = pedal;
         } else if input.handbrake || self.launch_pedal * pedal <= 0.0 {
             self.launch_pedal = 0.0;
@@ -452,8 +445,6 @@ impl Rover {
                         let free = if spec.pull > 0.0 { self.throttle * top / tyre.radius } else { 0.0 };
                         w.spin = if lever { 0.0 } else { towards(old, free, 120.0 * dt) };
                     } else {
-                        // With the wings out the pedals operate the jets and
-                        // elevator. In neutral let the wheels carry their spin.
                         if lever {
                             w.spin = towards(old, 0.0, spec.brakes * 0.5 / trailing * dt / (rim * tyre.radius));
                         } else {

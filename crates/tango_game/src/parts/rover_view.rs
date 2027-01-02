@@ -27,8 +27,6 @@ pub mod fittings;
 mod jets;
 #[path = "rover_view/legs.rs"]
 mod legs;
-#[path = "rover_view/wings.rs"]
-mod wings;
 #[path = "rover_view/trailer.rs"]
 mod trailer;
 
@@ -49,7 +47,7 @@ struct Bodywork;
 pub fn plugin(app: &mut App) {
     coat::plugin(app);
     app.add_systems(Startup, (build, trailer::build))
-        .add_systems(Update, ((refit, sync, body::sync, legs::sync, wings::sync).chain(), body::shine, jets::swing, jets::burn, offer, trailer::sync).in_set(crate::Stage::Show));
+        .add_systems(Update, ((refit, sync, body::sync, legs::sync).chain(), body::shine, jets::swing, jets::burn, offer, trailer::sync).in_set(crate::Stage::Show));
 }
 
 fn build(

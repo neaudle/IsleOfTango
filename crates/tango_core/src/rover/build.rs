@@ -98,20 +98,15 @@ impl Build {
         } else if tyres < spec.wheels.len() {
             return "Wobbler";
         }
-        match (count(GullWing), jets, legs, floats) {
-            (2, 1.., _, 2..) => "Floatplane",
-            (2, _, 2.., _) => "Grasshopper",
-            (2, 2.., _, _) => "Rocket plane",
-            (2, 1, _, _) => "Jet glider",
-            (2, ..) => "Glider",
-            (_, 1.., _, 2..) => "Speedboat",
+        match (jets, legs, floats) {
+            (1.., _, 2..) => "Speedboat",
             (.., 2..) if count(PaddleWheel) >= 2 => "Paddle boat",
             (.., 2..) => "Raft",
-            (_, 1.., 2.., _) => "Firecracker",
-            (_, _, 3.., _) => "Flip machine",
-            (_, _, 2, _) => "Springer",
-            (_, 2.., ..) => "Twin rocket",
-            (_, 1, ..) => "Hot rod",
+            (1.., 2.., _) => "Firecracker",
+            (_, 3.., _) => "Flip machine",
+            (_, 2, _) => "Springer",
+            (2.., ..) => "Twin rocket",
+            (1, ..) => "Hot rod",
             _ if spec.can_crab() => "Crab",
             _ if count(BushWheel) >= spec.wheels.len() => if long { "Bog hauler" } else { "Mudlark" },
             _ if long => "Long hauler",

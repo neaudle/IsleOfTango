@@ -186,7 +186,6 @@ commands below are shown in individual code spans.
   `strip rover 18 2.6 250 keys CLICK 0.2` twice over is Chompy picking it up and linking it on.
   `float-a`, `float-b`, `jet-a` and `jet-b` bolt on: `fit jet-a tail` says where (`left`, `right` or `tail`), and
   without a place each goes in the next free one. For the jets, `cam chase`, then `keys W SHIFT 3`. The `jets` report has `heat` and `fire`, 0 to 1, and `choked`.
-  Try `fit wing-a left`, `fit wing-b right`, `at 2745 2060 180`, `cam chase` and `keys W 3.5 W SHIFT 4` to glide past the falls.
   `leg-a`, `leg-b` and `leg-c` are the spring legs: `fit leg-a left`, `fit leg-b right`, `cam chase`, then `keys SHIFT 1` squashes them and lets go.
   The `legs` report has how `tight` they are, 0 to 1, and whether one `kicks`.
   The `parts` report lists what is on it and where, `would_fit` under `chompy` is the place a click would use, and `lamps_burning` is how many street lamps are lit.

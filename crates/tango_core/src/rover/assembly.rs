@@ -151,14 +151,13 @@ impl RoverSpec {
             lock: if (0..2).all(|i| at(Slot::Wheel(i)) == Some(ItemKind::RoadWheel)) { 0.82 } else { 0.62 },
             bolted: BOLTS.map(at),
             pylons: super::parts::PYLONS.map(|s| links > 0 && at(s) == Some(ItemKind::PulseJet)),
-            wings: super::parts::WINGS.map(|s| at(s).is_some()),
             // Without its own there is still the bed on a frame behind it.
             bed_front: if bed { RACK_FRONT } else { FRAME * 2.0 },
             rails: if bed || links > 0 { RAIL_H } else { 0.0 },
         };
         let mut moment = FRAME_MOMENT;
-        // Legs and wings along the flanks last: where they are clamped on goes by how the rest of it balances.
-        let flanks = |slot, kind| matches!(kind, ItemKind::SpringLeg | ItemKind::GullWing) && slot != Slot::Tail;
+        // Legs along the flanks last: where they are clamped on goes by how the rest of it balances.
+        let flanks = |slot, kind| kind == ItemKind::SpringLeg && slot != Slot::Tail;
         for legs in [false, true] {
             for &(slot, kind) in on.iter().filter(|&&(slot, kind)| !matches!(slot, Slot::Hat | Slot::Bed) && flanks(slot, kind) == legs) {
                 let kg = kind.facts().kg;

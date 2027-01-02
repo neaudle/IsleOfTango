@@ -76,18 +76,3 @@ pub(crate) fn follow_rover(app: &mut App) {
     });
 }
 
-fn ready_at_the_mantel() -> App {
-    use tango_core::cargo::ItemKind;
-    let mut app = desk();
-    let game = &mut app.world_mut().resource_mut::<Play>().game;
-    let frame = game.items[game.item_of(ItemKind::LadderFrame).unwrap()].pos.xz();
-    game.place_rover(frame - Vec2::Y * 1.9, 0.0);
-    for tag in ["wing-a", "wing-b"] {
-        let i = tango_core::island::tagged(&game.items, tag).unwrap();
-        assert!(game.fit(i).is_none());
-    }
-    assert!(game.rover.paired_wings());
-    app.world_mut().resource_mut::<Play>().game.place_rover(Vec2::new(2745., 2060.), std::f32::consts::PI);
-    app
-}
-
