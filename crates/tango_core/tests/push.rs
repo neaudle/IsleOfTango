@@ -5,6 +5,7 @@
 //! A rover spinning its wheels and getting nowhere, with somebody near
 //! enough to see it: they come round behind and push while it tries.
 
+use crate::run;
 use std::sync::Arc;
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
@@ -39,12 +40,6 @@ fn bank_facing(offset: Vec2, heading: f32) -> Game {
     game.people.push(p);
     run(&mut game, IDLE, 3.0);
     game
-}
-
-fn run(game: &mut Game, input: Controls, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&input, 1.0 / 60.0);
-    }
 }
 
 #[test]

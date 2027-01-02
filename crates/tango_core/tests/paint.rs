@@ -4,25 +4,19 @@
 
 //! Tins of paint, and where it all goes.
 
+use crate::{drive, wait};
 use tango_core::game::{Game, save};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::paint::{POTS, inside};
 use tango_core::people::Doing;
-use tango_core::rover::Controls;
 use tango_core::weather::Sky;
-
-fn go(game: &mut Game, seconds: f32, throttle: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&Controls { throttle, ..Default::default() }, 1.0 / 60.0);
-    }
-}
 
 fn start() -> (Game, usize) {
     let mut game = crate::new_game();
     game.force_sky(Some(Sky::FAIR));
     let i = island::tagged(&game.items, POTS[0].tag).unwrap();
-    go(&mut game, 0.5, 0.0);
+    wait(&mut game, 0.5);
     (game, i)
 }
 
@@ -37,7 +31,7 @@ fn a_rover_takes_it_down_the_road_and_the_water_has_it_off() {
     let at = ahead(&game, 3.0);
     game.splash(2, 1.0, at + Vec3::Y * 0.1, Vec3::ZERO);
     let from = game.rover.pos.xz();
-    go(&mut game, 2.2, 1.0);
+    drive(&mut game, 1.0, 2.2);
     let way = (game.rover.pos.xz() - from).normalize();
     let far = game.rover.pos.xz().distance(from);
     assert!(far > 6.5, "{far}");
@@ -53,7 +47,7 @@ fn a_rover_takes_it_down_the_road_and_the_water_has_it_off() {
     let deep = |p: &Vec2| game.world.water_level(p.x, p.y) - game.world.height(p.x, p.y) > 0.6;
     let sea = (0..400).map(|k| Vec2::new(2620.0, 2500.0 + k as f32)).find(deep).unwrap();
     game.place_rover(sea, 0.0);
-    go(&mut game, 12.0, 0.0);
+    wait(&mut game, 12.0);
     assert!(game.paint.blots[0].is_empty());
 }
 
@@ -83,7 +77,7 @@ fn whoever_is_stood_by_it_wears_it_until_they_are_home() {
     assert_eq!(game.paint.worn[&who].hue, 3);
     assert!(game.people[who].laughs().is_some());
     game.people[who].doing = Doing::Indoors;
-    go(&mut game, 0.5, 0.0);
+    wait(&mut game, 0.5);
     assert!(game.paint.worn.is_empty());
 }
 
@@ -93,7 +87,7 @@ fn an_empty_tin_is_full_again_where_it_came_from() {
     let home = POTS[0].at;
     game.items[i].mass = 0.5;
     game.place_rover(home + Vec2::new(0.0, -200.0), 0.0);
-    go(&mut game, 1.0, 0.0);
+    wait(&mut game, 1.0);
     assert_eq!(inside(&game.items[i]), 1.0);
     assert!(game.items[i].pos.xz().distance(home) < 0.2);
 }
@@ -101,7 +95,7 @@ fn an_empty_tin_is_full_again_where_it_came_from() {
 #[test]
 fn weather_wears_it_off_the_ground() {
     let (mut game, _) = start();
-    go(&mut game, 1.5, 0.0);
+    wait(&mut game, 1.5);
     let (world, at) = (&game.world, ahead(&game, 4.0).xz());
     world.marks.daub(at, 0.3, 4, |_| 1.0);
     let after = |hours: f64, wet: f32| {

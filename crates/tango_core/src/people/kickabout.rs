@@ -285,11 +285,6 @@ impl Match {
         (self.restart, self.fuss, self.last) = (false, 0.0, None);
     }
 
-    /// The first of a side to have turned up.
-    pub fn captain(&self, side: usize) -> Option<usize> {
-        self.sides.iter().find(|(_, s)| *s == side).map(|(i, _)| *i)
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn follow(&mut self, b: usize, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, had: bool, clock: f64, dt: f32) {
         self.fuss = (self.fuss - dt).max(0.0);

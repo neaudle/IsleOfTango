@@ -4,8 +4,8 @@
 
 //! What people say to the rover (`talk.rs`), and what ends up in its driver's notebook.
 
-use crate::asking::{call_by, short, until, wait};
-use crate::new_game;
+use crate::{new_game, wait};
+use crate::asking::{call_by, short, until};
 use glam::Vec3Swizzles;
 use tango_core::cargo::on_rack;
 use tango_core::game::save::snapshot;

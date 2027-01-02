@@ -7,13 +7,14 @@
 //! its nose is: the rover slides, spins and bounces in the picture, and the
 //! picture stays quiet. The `view` example measures how quiet.
 
+pub use crate::wrap_angle as wrap;
 use crate::game::Game;
 use crate::homes::Home;
 use crate::people::Doing;
 use crate::rover::Rover;
 use crate::world::{Look, Obstacle, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::PI;
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -71,10 +72,6 @@ const OVER: f32 = 0.75;
 const PERCH: (f32, f32) = (1.3, 1.2);
 /// How far over the ground it likes to be, and the least, m.
 const CLEAR: (f32, f32) = (0.4, 0.12);
-
-pub fn wrap(a: f32) -> f32 {
-    (a + PI).rem_euclid(TAU) - PI
-}
 
 fn smooth(range: (f32, f32), x: f32) -> f32 {
     let t = ((x - range.0) / (range.1 - range.0)).clamp(0.0, 1.0);

@@ -5,6 +5,7 @@
 //! The residents, lived alongside as a rover would: what
 //! happens when the rover gets in their way or ends up on its side.
 
+use crate::run;
 use crate::shared_island as island;
 use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -20,12 +21,6 @@ fn game_at(at: Vec2, heading: f32) -> Game {
     game.people[maro].drawn = Some(Spot { at: Vec2::new(2589.3, 2377.4), face: 0.0, act: Act::Stand });
     people::settle(&mut game.people, &game.world);
     game
-}
-
-fn run(game: &mut Game, input: Controls, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&input, 1.0 / 60.0);
-    }
 }
 
 fn who(game: &Game, name: &str) -> usize {

@@ -4,6 +4,7 @@
 
 //! Loose cargo: riding, shoved, stacked and lost.
 
+use crate::run;
 use crate::shared_island as island;
 use std::sync::Arc;
 use super::save::resume;
@@ -21,12 +22,6 @@ fn bench(surface: Surface, grade_x: f32, grade_z: f32) -> Game {
 
 fn idle() -> Controls {
     Controls::default()
-}
-
-fn run(game: &mut Game, input: Controls, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&input, 1.0 / 60.0);
-    }
 }
 
 /// A parcel with ten kilos in it.

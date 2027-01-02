@@ -27,7 +27,7 @@ use crate::people::{Act, Doing, Put, Seat, Spot, Thwart, heading_to};
 use crate::rover::STEP;
 use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::PI;
 use std::ops::Range;
 
 /// Half as long and half as wide as it is, m. The bow is towards -z, and 0 is the
@@ -223,11 +223,6 @@ fn ease(k: f32) -> f32 {
     k * k * (3.0 - 2.0 * k)
 }
 
-/// The shortest way round to this heading.
-fn off(to: f32, from: f32) -> f32 {
-    (to - from + PI).rem_euclid(TAU) - PI
-}
-
 /// Each oar, handle and blade, in the boat's own frame, its left one first. `stroke` is how
 /// far through one they are, and `out` how far from lying in the boat to being rowed with.
 pub fn oars(stroke: f32, out: f32) -> [(Vec3, Vec3); 2] {
@@ -379,7 +374,7 @@ impl Boat {
     /// One step of rowing towards there. True once it is that near.
     fn row(&mut self, to: Vec2, near: f32, dt: f32) -> bool {
         let gap = to - self.pos.xz();
-        let round = off(heading_to(gap), self.heading);
+        let round = crate::wrap_angle(heading_to(gap) - self.heading);
         // Hard round to begin with, and easy when nearly there.
         let effort = round.cos().max(0.0) * (gap.length() / 9.0).clamp(0.25, 1.0);
         self.yaw += ((round * 0.8).clamp(-0.42, 0.42) - self.yaw) * (1.0 - (-1.6 * dt).exp());
@@ -397,7 +392,7 @@ impl Boat {
     /// The same with the engine, which does not stop for breath.
     fn motor(&mut self, to: Vec2, near: f32, dt: f32) -> bool {
         let gap = to - self.pos.xz();
-        let round = off(heading_to(gap), self.heading);
+        let round = crate::wrap_angle(heading_to(gap) - self.heading);
         self.oars = (self.oars - dt * 0.8).max(0.0);
         self.dipped = (self.dipped + dt * 0.8).min(1.0);
         // Round first and then away. It carries a good deal of way on it, so ease off in time.
@@ -824,7 +819,7 @@ impl Game {
                 b.down = down_to(b);
                 b.slide(&world);
                 let k = 1.0 - (-3.0 * dt).exp();
-                (b.pos, b.heading) = (at.lerp(b.pos, k), heading + off(b.heading, heading) * k);
+                (b.pos, b.heading) = (at.lerp(b.pos, k), heading + crate::wrap_angle(b.heading - heading) * k);
                 (b.roll, b.pace, b.yaw, b.oars) = (b.roll * (1.0 - k), 0.0, 0.0, (b.oars - dt).max(0.0));
                 b.dipped = (b.dipped - dt * 0.9).max(0.0);
                 p.hauls(b.foot(&world), seaward, 0.0, None, 0.0);

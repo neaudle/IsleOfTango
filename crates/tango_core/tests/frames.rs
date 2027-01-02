@@ -5,7 +5,7 @@
 //! A rover with a second frame linked on behind (`rover/parts.rs`): one
 //! machine on six wheels, and what that is and is not good for.
 
-use crate::new_game;
+use crate::{new_game, run, wait};
 use std::sync::Arc;
 use tango_core::cargo::{Item, ItemKind, rack_centre};
 use tango_core::chompy::Task;
@@ -17,16 +17,6 @@ use tango_core::rover::{Controls, RoverSpec};
 use tango_core::world::{Surface, World};
 
 const GO: Controls = Controls { throttle: 1.0, ..Controls::IDLE };
-
-fn run(game: &mut Game, input: Controls, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&input, 1.0 / 60.0);
-    }
-}
-
-fn wait(game: &mut Game, seconds: f32) {
-    run(game, Controls::default(), seconds);
-}
 
 /// One surface for ever, on a rover with these on.
 fn bench(surface: Surface, grade: f32, parts: &[ItemKind]) -> Game {
@@ -82,7 +72,7 @@ fn it_wants_room_behind() {
     game.hitch();
     game.trailer = None;
     // Backed up to the front of somebody's house.
-    let house = game.world.obstacles.iter().find(|o| o.look == tango_core::world::Look::House).unwrap().clone();
+    let house = *game.world.obstacles.iter().find(|o| o.look == tango_core::world::Look::House).unwrap();
     let out = Quat::from_rotation_y(house.yaw) * Vec3::X;
     let at = house.centre + out * (house.half.x + 0.55);
     game.place_rover(at.xz(), out.x.atan2(-out.z));

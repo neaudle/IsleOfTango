@@ -3766,7 +3766,6 @@ name = "tango_game"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "bevy_input",
  "crc32fast",
  "gltf",
  "image",

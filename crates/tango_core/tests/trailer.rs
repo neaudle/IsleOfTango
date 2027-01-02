@@ -5,6 +5,8 @@
 //! The trailer, through the driver's own controls: what it does for the rover,
 //! what it costs, and what becomes of what is in it.
 
+use std::f32::consts::{FRAC_PI_2, PI};
+use crate::run;
 use std::sync::Arc;
 use super::save::resume;
 use tango_core::cargo::{Item, ItemKind, rack_centre};
@@ -18,12 +20,6 @@ use tango_core::world::{Surface, World};
 
 const IDLE: Controls = Controls::IDLE;
 const GO: Controls = Controls { throttle: 1.0, ..IDLE };
-
-fn run(game: &mut Game, input: Controls, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&input, 1.0 / 60.0);
-    }
-}
 
 fn bench(surface: Surface, grade: f32) -> Game {
     Game::in_world(Arc::new(World::bench(surface, 0.0, grade)), Vec2::splat(1000.0), 0.0)
@@ -250,7 +246,7 @@ fn neighbours_empty_it_without_waiting_for_the_rover_to_let_go() {
         (aboard(&game), trailer(&game).body.pos.distance(from))
     };
     std::thread::scope(|s| {
-        let all = [0.0, 1.57, 3.14, 4.71].map(|heading| (heading, s.spawn(move || unloaded(heading))));
+        let all = [0.0, FRAC_PI_2, PI, PI + FRAC_PI_2].map(|heading| (heading, s.spawn(move || unloaded(heading))));
         for (heading, it) in all {
             let (left, moved) = it.join().unwrap();
             assert!(left == 0 && moved < 0.3, "heading {heading}: {left} left in it, pushed {moved} m");

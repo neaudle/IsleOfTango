@@ -5,6 +5,7 @@
 //! The Saltgrass houses that are modelled inside and out: in at the door, a floor to
 //! drive on, walls to stop at, and whoever is home somewhere in there.
 
+use crate::run;
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::homes::{self, Kind};
@@ -13,12 +14,6 @@ use tango_core::rover::Controls;
 use tango_core::world::{Look, Obstacle};
 
 const IDLE: Controls = Controls::IDLE;
-
-fn run(game: &mut Game, input: Controls, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&input, 1.0 / 60.0);
-    }
-}
 
 /// The first house of this kind, and its index.
 fn first(game: &Game, kind: Kind) -> (usize, Obstacle) {

@@ -4,7 +4,7 @@
 
 //! Holding things up to people (`showing.rs`): what they make of them.
 
-use crate::new_game;
+use crate::{new_game, wait};
 use tango_core::chompy::Task;
 use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec2, Vec3Swizzles};
@@ -12,14 +12,7 @@ use tango_core::island::tagged;
 use tango_core::people::ask::{Beat, Sense};
 use tango_core::people::brolly::Keeping;
 use tango_core::people::{Doing, heading_to};
-use tango_core::rover::Controls;
 use tango_core::weather::Sky;
-
-fn wait(game: &mut Game, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&Controls::default(), 1.0 / 60.0);
-    }
-}
 
 /// A fine morning with every wall sound, and the rover nose on to somebody's door with this in Chompy's mouth.
 fn holding(tag: &str, name: &str) -> (Game, usize) {

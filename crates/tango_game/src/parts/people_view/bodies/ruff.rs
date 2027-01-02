@@ -11,7 +11,7 @@ use super::shape::Form;
 use super::{Follows, dress};
 use crate::faces::sculpt::{LOCK, Rgb, Skin, ease, hex, lock};
 use bevy::prelude::*;
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 use tango_core::noise::rand01;
 use tango_core::people::{Build, Extra, Hair, Kind};
 
@@ -80,7 +80,7 @@ pub fn sculpt(form: &Form, first: usize) -> (Skin, Vec<Follows>) {
             }
             // Pale at the throat, the coat's own colour round the back; a dragon's is hair there.
             let nape = if b.kind == Kind::Dragon { hair } else { fur };
-            let round = ((a + PI).rem_euclid(TAU) - PI).abs();
+            let round = tango_core::wrap_angle(a).abs();
             let colour: Rgb = pale.lerp(nape, ease(0.85, 1.25, round + 0.25 * odd(86)));
             let broad = 0.35 * thick * (0.75 + 0.35 * long.min(1.0)) * (1.0 + 0.3 * odd(87));
             // Darker where it goes in under the next, so that each lock shows.

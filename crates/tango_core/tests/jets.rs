@@ -4,7 +4,7 @@
 
 //! Pulsejets (`rover/jets.rs`).
 
-use crate::new_game;
+use crate::{new_game, run};
 use std::sync::Arc;
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::Game;
@@ -17,12 +17,6 @@ use tango_core::world::{Surface, World};
 
 const IDLE: Controls = Controls::IDLE;
 const BURN: Controls = Controls { jets: true, ..IDLE };
-
-fn run(game: &mut Game, input: Controls, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&input, 1.0 / 60.0);
-    }
-}
 
 fn put_on(game: &mut Game, slots: &[Slot]) {
     for &slot in slots {

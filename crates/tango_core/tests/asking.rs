@@ -4,7 +4,7 @@
 
 //! Asking the rover for something (`asking.rs`): who does, what they show it and what comes of it.
 
-use crate::new_game;
+use crate::{new_game, wait};
 use tango_core::asking::Help;
 use tango_core::cargo::{ItemKind, on_rack};
 use tango_core::game::Game;
@@ -12,14 +12,7 @@ use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::people::ask::Beat;
 use tango_core::people::{Doing, heading_to};
-use tango_core::rover::Controls;
 use tango_core::weather::Sky;
-
-pub(super) fn wait(game: &mut Game, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&Controls::default(), 1.0 / 60.0);
-    }
-}
 
 pub(super) fn until(game: &mut Game, seconds: f32, done: impl Fn(&Game) -> bool) -> bool {
     (0..(seconds * 10.0) as usize).any(|_| {

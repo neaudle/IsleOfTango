@@ -6,6 +6,7 @@
 //! is one surface on one slope for ever; the island tests make real trips.
 //! `examples/feel.rs` prints the numbers behind these.
 
+use crate::run;
 use crate::shared_island as island;
 use std::sync::Arc;
 use tango_core::game::{Driver, Game, sun_height};
@@ -30,12 +31,6 @@ fn at_the_depot() -> Game {
     let mut game = Game::in_world(island(), island::START, island::START_HEADING);
     run(&mut game, IDLE, 1.0);
     game
-}
-
-fn run(game: &mut Game, input: Controls, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&input, 1.0 / 60.0);
-    }
 }
 
 /// Foot down until it is going this fast.

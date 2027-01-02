@@ -10,6 +10,7 @@
 //! Nothing here knows about the player. A resident with a use for a thing
 //! takes it when it comes within reach, however it got there.
 
+use crate::wrap_angle as wrap;
 use crate::arm::Arm;
 use crate::cargo::Item;
 use crate::gesture::Gesture;
@@ -310,10 +311,6 @@ fn dir(heading: f32) -> Vec2 {
 
 pub fn heading_to(d: Vec2) -> f32 {
     d.x.atan2(-d.y)
-}
-
-fn wrap(a: f32) -> f32 {
-    (a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
 }
 
 impl Resident {

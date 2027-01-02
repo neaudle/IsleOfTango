@@ -4,7 +4,7 @@
 
 //! Fish, and who takes them in (`supper.rs`). Catching them is with the boat (`boats.rs`).
 
-use crate::new_game;
+use crate::at_hour;
 use tango_core::cargo::{Item, ItemKind, on_rack};
 use tango_core::fishing::sized;
 use tango_core::game::Game;
@@ -12,17 +12,6 @@ use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::pasts::Event;
 use tango_core::people::news::Deed;
 use tango_core::rover::Controls;
-
-/// Everybody at home, and the weather holding.
-fn at_hour(hour: f64) -> Game {
-    let mut game = new_game();
-    game.place_rover(Vec2::new(2300.0, 2300.0), 0.0);
-    game.force_sky(Some(tango_core::weather::Sky::FAIR));
-    game.clock = (3.0 * 24.0 + hour) * 3600.0;
-    game.gather();
-    game.look_up();
-    game
-}
 
 fn kitchen_of(game: &Game, name: &str) -> usize {
     let house = game.people.iter().find(|p| p.name == name).unwrap().house;
@@ -35,13 +24,8 @@ fn took_in(game: &Game, house: usize) -> bool {
 }
 
 fn until(game: &mut Game, most: f32, what: &str, so: impl Fn(&Game) -> bool) {
-    for _ in 0..(most * 2.0) as usize {
-        if so(game) {
-            return;
-        }
-        for _ in 0..10 {
-            game.tick(&Controls::default(), 0.05);
-        }
+    if crate::poll_20hz(game, most, 2.0, so) {
+        return;
     }
     let busy: Vec<_> = game.people.iter().filter(|p| p.outdoors()).map(|p| (p.name, p.doing, p.at())).collect();
     panic!("not {what} after {most} s: {busy:?}");

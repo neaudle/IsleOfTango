@@ -10,6 +10,7 @@
 //! segment of the boom can bend, enough to get round a post. The whole
 //! boom is solid to the island, not just the claw.
 
+use crate::wrap_angle as wrap;
 use crate::arm::{Arm, ELEV_MAX, FLEX};
 use crate::cargo::{self, Item, RAIL_H, Solid};
 use crate::hold;
@@ -162,10 +163,6 @@ pub enum Balk {
     Blocked,
     Wide,
     Heavy,
-}
-
-fn wrap(a: f32) -> f32 {
-    (a + PI).rem_euclid(TAU) - PI
 }
 
 /// Turn of the claw against the boom that best closes on this, once the boom

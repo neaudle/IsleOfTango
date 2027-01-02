@@ -4,6 +4,7 @@
 
 //! Buildings to drive into (`world/halls.rs`), and the depot, which is one.
 
+use crate::run;
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
@@ -14,12 +15,6 @@ use tango_core::world::halls::{DOOR, SILL};
 use tango_core::world::Look;
 
 const IDLE: Controls = Controls::IDLE;
-
-fn run(game: &mut Game, input: Controls, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&input, 1.0 / 60.0);
-    }
-}
 
 /// The rover on the depot's floor, or outside it: across, and towards the
 /// door from the middle.

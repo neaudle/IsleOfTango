@@ -5,7 +5,7 @@
 //! A boat that has been ashore too long, and what it takes to get it out again
 //! (`boats.rs`, `island/slip.rs`).
 
-use crate::new_game;
+use crate::at_hour;
 use super::save::resume;
 use tango_core::boats::{Boat, HOLES, Leg};
 use tango_core::cargo::ItemKind;
@@ -18,33 +18,17 @@ use tango_core::people::{Act, Doing};
 use tango_core::rover::Controls;
 use tango_core::world::Look;
 
-/// The rover well out of it, and the weather holding.
-fn at_hour(hour: f64) -> Game {
-    let mut game = new_game();
-    game.place_rover(Vec2::new(2300.0, 2300.0), 0.0);
-    game.force_sky(Some(tango_core::weather::Sky::FAIR));
-    game.clock = (3.0 * 24.0 + hour) * 3600.0;
-    game.gather();
-    game.look_up();
-    game
-}
-
-fn boat(game: &Game) -> &Boat {
+pub(super) fn boat(game: &Game) -> &Boat {
     &game.boats.all[0]
 }
 
-fn leg(game: &Game) -> Option<Leg> {
+pub(super) fn leg(game: &Game) -> Option<Leg> {
     boat(game).crew.map(|c| c.leg)
 }
 
 fn until(game: &mut Game, most: f32, what: &str, so: impl Fn(&Game) -> bool) {
-    for _ in 0..(most * 10.0) as usize {
-        if so(game) {
-            return;
-        }
-        for _ in 0..2 {
-            game.tick(&Controls::default(), 0.05);
-        }
+    if crate::poll_20hz(game, most, 10.0, so) {
+        return;
     }
     let b = boat(game);
     let p = &game.people[game.skipper(0).unwrap()];

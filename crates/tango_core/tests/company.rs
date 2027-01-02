@@ -4,42 +4,26 @@
 
 //! Neighbours round for supper (`supper.rs`), and what they go home knowing.
 
-use crate::new_game;
+use crate::wait_20hz as run;
 use tango_core::game::Game;
 use tango_core::game::save::{resume, snapshot};
-use tango_core::glam::Vec2;
 use tango_core::pasts::Event;
 use tango_core::people::Doing;
 use tango_core::people::news::{Deed, News};
-use tango_core::rover::Controls;
 use tango_core::supper::Pot;
 use tango_core::weather::Sky;
 
 /// Just before supper on a dry day, everybody at home, and this much fish in at Orla's.
 fn dusk(kg: f32) -> (Game, usize) {
-    let mut game = new_game();
-    game.place_rover(Vec2::new(2300.0, 2300.0), 0.0);
-    game.force_sky(Some(Sky::FAIR));
-    game.clock = (3.0 * 24.0 + 16.95) * 3600.0;
-    game.gather();
-    game.look_up();
+    let mut game = crate::at_hour(16.95);
     let house = game.people.iter().find(|p| p.name == "Orla").unwrap().house.unwrap();
     game.supper.pots.insert(house, Pot::of(kg));
     (game, house)
 }
 
-fn run(game: &mut Game, seconds: f32) {
-    for _ in 0..(seconds * 20.0) as usize {
-        game.tick(&Controls::default(), 0.05);
-    }
-}
-
 fn until(game: &mut Game, most: f32, what: &str, so: impl Fn(&Game) -> bool) {
-    for _ in 0..(most * 2.0) as usize {
-        if so(game) {
-            return;
-        }
-        run(game, 0.5);
+    if crate::poll_20hz(game, most, 2.0, so) {
+        return;
     }
     let out: Vec<_> = (0..game.people.len()).filter(|&i| game.round(i)).map(|i| (game.people[i].name, game.people[i].doing)).collect();
     panic!("not {what} after {most} s: {out:?}, {:?}", game.supper.pots);

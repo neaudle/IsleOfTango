@@ -197,7 +197,7 @@ impl Otters {
 
 impl Otter {
     fn turn(&mut self, to: f32, dt: f32) {
-        let off = (to - self.heading + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        let off = crate::wrap_angle(to - self.heading);
         self.heading += off.clamp(-3.0 * dt, 3.0 * dt);
     }
 
