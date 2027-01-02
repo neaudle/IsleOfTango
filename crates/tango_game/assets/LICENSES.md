@@ -32,3 +32,4 @@
 - Interface fonts bundled with the `egui` library (`epaint_default_fonts`): Hack (MIT), Ubuntu Light (Ubuntu Font Licence 1.0), Noto Emoji (SIL Open Font License 1.1) and emoji-icon-font (MIT).
 
 Add an entry here for every asset file that enters this folder: what it is, who made it, where it came from and its license.
+- [house-gable.glb](models/house-gable.glb), [house-quonset.glb](models/house-quonset.glb) and [house-door.glb](models/house-door.glb) are the Saltgrass cannery gable and garrison Quonset homes, inside and out, and their door, and the `prop-*.glb` files are the furniture and things in them, made for Isle of Tango 2 in Blender by Claude. Original artwork, all rights reserved as described in [Licensing](../../../LICENSING.md).

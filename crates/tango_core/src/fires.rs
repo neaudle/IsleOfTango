@@ -16,6 +16,9 @@ const DUSK: std::ops::Range<f32> = 960.0..1410.0;
 /// The top of a house's flue, where the smoke comes out.
 pub fn flue(world: &World, house: usize) -> Vec3 {
     let ob = &world.obstacles[house];
+    if let Some(kind) = homes::kind(ob) {
+        return homes::from_model(ob, kind, kind.layout().flue) + Vec3::Y * 0.1;
+    }
     let at = homes::stove(ob);
     let over = homes::Home::of(world, ob).over(Vec2::new(ob.half.x, ob.half.z), at);
     ob.centre + ob.dir_to_world(Vec3::new(at.x, ob.half.y + over + 1.2, at.y))

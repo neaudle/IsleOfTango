@@ -19,10 +19,10 @@ use tango_core::world::{Obstacle, World};
 const DOORS: [u32; 5] = [0xe9e4d6, 0x243b53, 0xa63b30, 0x2c5a48, 0xdba628];
 /// How far each sort of cladding runs before it repeats, along and down, m.
 const LAID: Vec2 = Vec2::new(2.56, 1.28);
-const UPRIGHT: Vec2 = Vec2::new(1.28, 2.56);
+pub(super) const UPRIGHT: Vec2 = Vec2::new(1.28, 2.56);
 const STONES: Vec2 = Vec2::splat(1.7);
 
-type Paint = Handle<StandardMaterial>;
+pub(super) type Paint = Handle<StandardMaterial>;
 
 /// Everything needed to put paint on something.
 pub(super) struct Shop<'a, 'w, 's> {
@@ -34,16 +34,19 @@ pub(super) struct Shop<'a, 'w, 's> {
 }
 
 impl Shop<'_, '_, '_> {
-    fn flat(&mut self, hex: u32) -> Paint {
+    pub(super) fn flat(&mut self, hex: u32) -> Paint {
         self.kit.flat(self.materials, hex)
     }
 
-    fn skin(&mut self, skin: Skin, hex: u32, wear: u8) -> Paint {
+    pub(super) fn skin(&mut self, skin: Skin, hex: u32, wear: u8) -> Paint {
         self.kit.skin(self.materials, self.images, skin, hex, wear)
     }
 }
 
 pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle) {
+    if let Some(kind) = homes::kind(ob) {
+        return super::modelled::build(shop, world, root, ob, kind);
+    }
     let h = ob.half;
     let v = Vec3::new;
     let r = |salt: u32| world.scatter(ob.centre.x as i32, ob.centre.z as i32, 500 + salt);
@@ -60,7 +63,7 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle)
     let trim = shop.flat(home.trim);
     let glass = shop.materials.add(super::pane(false));
     if let Some(house) = homes::house_at(world, step) {
-        shop.commands.entity(root).insert(Lived { house, glass: glass.clone(), lit: false });
+        shop.commands.entity(root).insert(Lived { house, glass: glass.clone(), lit: false, inside: None });
     }
     let mut bag = Bag::default();
 
@@ -129,7 +132,7 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle)
 }
 
 /// What the house is called, over the door: the name that is on its parcels.
-fn name_board(shop: &mut Shop, root: Entity, name: &str, at: Vec3) {
+pub(super) fn name_board(shop: &mut Shop, root: Entity, name: &str, at: Vec3) {
     const DOT: f32 = 0.0155;
     let text = name.to_uppercase();
     let (wide, tall) = (board_width(&text) as f32 * DOT, 13.0 * DOT);
@@ -407,7 +410,7 @@ fn skirt(shop: &mut Shop, bag: &mut Bag, world: &World, ob: &Obstacle, home: &Ho
 
 /// The landing at the front door and the steps down from it: slabs where it
 /// is only a doorstep, a boarded deck with rails where it is any height.
-fn porch(shop: &mut Shop, bag: &mut Bag, plot: &Plot, home: &Home, hz: f32, floor: f32) {
+pub(super) fn porch(shop: &mut Shop, bag: &mut Bag, plot: &Plot, home: &Home, hz: f32, floor: f32) {
     let v = Vec3::new;
     let (rise, run, wide) = (plot.rise(), plot.run, plot.wide);
     let foot = floor - rise;

@@ -11,6 +11,7 @@
 //! Landings and steps are floor, for feet and for wheels; `Look::Porch` boxes under them are what a wheel meets from the side.
 
 use super::halls::Hall;
+use crate::homes::Kind;
 use super::near::Near;
 use super::{Look, Obstacle, Surface, World};
 use crate::noise::smoothstep;
@@ -20,6 +21,8 @@ use glam::{Vec2, Vec3, Vec3Swizzles};
 const LIP: f32 = 0.2;
 /// The furthest a front door is put above the foot of its steps, m.
 pub const CLIMB: f32 = 1.15;
+/// The same for a house a rover can drive into, m: a doorstep, low enough to go without rails.
+const DRIVEN: f32 = 0.4;
 /// How far out from the front wall the landing comes, m.
 pub const LANDING: f32 = 1.5;
 /// Half the width of a flight of steps, m.
@@ -61,19 +64,24 @@ pub struct Plot {
     pub run: f32,
     /// Half the width of the landing.
     pub wide: f32,
+    /// Which modelled house stands on it, if it is one that can be gone into.
+    pub kind: Option<Kind>,
 }
 
 impl Plot {
     /// Find the floor's height for a house here. The door is on local +z.
-    pub fn new(world: &World, centre: Vec2, half: Vec2, yaw: f32) -> Plot {
-        let mut plot = Plot { name: "", centre, half, yaw, floor: 0.0, foot: 0.0, run: 0.5, wide: STEPS };
+    /// One that can be gone into is dug in lower, with a long easy flight,
+    /// so that a rover can get up to its door as well as anybody on foot.
+    pub fn new(world: &World, centre: Vec2, half: Vec2, yaw: f32, kind: Option<Kind>) -> Plot {
+        let mut plot = Plot { name: "", centre, half, yaw, floor: 0.0, foot: 0.0, run: 0.5, wide: STEPS, kind };
+        let (climb, goings) = if kind.is_some() { (DRIVEN, [3.4, 2.8, GOING]) } else { (CLIMB, [GOING, 1.7, 1.5]) };
         let at = |p: Vec2| world.untrodden(p.x, p.y);
         let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(x, z)| at(plot.out(Vec2::new(x, z) * half)));
         let middling = corners.iter().sum::<f32>() / 4.0;
         // The lower the ground at the foot, the further out the foot is.
         for _ in 0..4 {
             plot.foot = at(plot.out(Vec2::new(0.0, half.y + LANDING + plot.run)));
-            plot.floor = middling.clamp(plot.foot + LIP, plot.foot + CLIMB);
+            plot.floor = middling.clamp(plot.foot + LIP, plot.foot + climb);
             // Gentle, unless that would have the foot of it out in the road.
             let foot = |run: f32| plot.out(Vec2::new(0.0, half.y + LANDING + run + 0.3));
             let clear = |run: &f32| {
@@ -81,7 +89,7 @@ impl Plot {
                 world.roads.iter().all(|r| r.pts.windows(2).all(|l| to_leg(p, l[0].xz(), l[1].xz()).0 > r.half_width))
             };
             let rise = plot.rise();
-            plot.run = [GOING, 1.7, 1.5].map(|g| rise * g).into_iter().find(clear).unwrap_or(rise * STEEP);
+            plot.run = goings.map(|g| rise * g).into_iter().find(clear).unwrap_or(rise * STEEP);
         }
         if plot.railed() {
             plot.wide = 1.3;
@@ -126,8 +134,18 @@ impl Plot {
         (self.rise() / 0.18).ceil().max(1.0) as usize
     }
 
-    /// The landing or the steps here, if they are here.
+    /// Whether this is on the floor inside the house.
+    pub fn inside(&self, p: Vec2) -> bool {
+        let Some(kind) = self.kind else { return false };
+        let q = self.local(p);
+        q.abs().cmple(self.half).all() && kind.layout().on_floor(q + kind.layout().middle())
+    }
+
+    /// The landing or the steps here, if they are here, or the floor inside.
     fn deck(&self, p: Vec2) -> Option<f32> {
+        if self.inside(p) {
+            return Some(self.floor);
+        }
         let q = self.local(p);
         let (x, z) = (q.x.abs(), q.y - self.half.y);
         if z < 0.0 || z > LANDING + self.run || x > self.wide {
@@ -376,6 +394,16 @@ impl World {
     /// The landing or doorstep over the land here, if it stands clear of it.
     pub(super) fn doorstep(&self, x: f32, z: f32) -> Option<f32> {
         self.plots.deck(Vec2::new(x, z))
+    }
+
+    /// The house somebody is in here, if this is inside one that can be gone into.
+    pub fn home_at(&self, p: Vec2) -> Option<&Plot> {
+        self.plots.near.at(p).iter().map(|&k| &self.plots.all[k as usize]).find(|plot| plot.inside(p))
+    }
+
+    /// Under a roof: in a hall or in a house.
+    pub fn indoors(&self, p: Vec2) -> bool {
+        self.hall_at(p).is_some() || self.home_at(p).is_some()
     }
 
     /// The ground of the house that is called this.

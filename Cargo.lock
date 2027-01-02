@@ -3745,6 +3745,7 @@ dependencies = [
  "base64",
  "crc32fast",
  "glam",
+ "gltf",
  "ron",
  "serde",
  "test_modules",

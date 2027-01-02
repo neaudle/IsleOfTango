@@ -311,7 +311,7 @@ impl Game {
             let p = &self.people[i];
             let at = if p.outdoors() { p.at() } else { p.door };
             // It rains on nobody who is under the depot's roof.
-            let rain = if self.world.hall_at(at).is_some() { 0.0 } else { self.sky_at(at).rain };
+            let rain = if self.world.indoors(at) { 0.0 } else { self.sky_at(at).rain };
             let p = &mut self.people[i];
             // In at a real shower, out again when it has all but stopped.
             // Anybody with an umbrella can stand a good deal more of it.
