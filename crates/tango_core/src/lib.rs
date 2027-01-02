@@ -61,3 +61,9 @@ pub mod world;
 pub mod wrack;
 
 pub use glam;
+
+/// Signed angle in radians, in the range [-π, π).
+pub fn wrap_angle(a: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    (a + PI).rem_euclid(TAU) - PI
+}

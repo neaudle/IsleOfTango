@@ -4,12 +4,12 @@
 
 //! Chompy fetching, setting down, throwing, and what stops it.
 
+use crate::{drive, wait};
 use std::sync::Arc;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::chompy::{Balk, ROCK, Task, would_balk};
 use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
-use tango_core::rover::Controls;
 use tango_core::world::{Look, Obstacle, Surface, World};
 
 const HERE: Vec2 = Vec2::new(1000.0, 1000.0);
@@ -23,14 +23,8 @@ fn yard(posts: &[Vec2]) -> Game {
         world.add_obstacle(Obstacle { building: None, look: Look::Post, centre: Vec3::new(at.x, floor + 0.5, at.y), half: Vec3::new(0.04, 0.5, 0.04), yaw: 0.0, tint: 0 });
     }
     let mut game = Game::in_world(Arc::new(world), HERE, 0.0);
-    run(&mut game, 0.0, 1.0);
+    wait(&mut game, 1.0);
     game
-}
-
-fn run(game: &mut Game, throttle: f32, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&Controls { throttle, ..Default::default() }, 1.0 / 60.0);
-    }
 }
 
 fn shoulder(game: &Game) -> Vec3 {
@@ -49,7 +43,7 @@ fn put(game: &mut Game, kind: ItemKind, right: f32, ahead: f32, yaw: f32) -> usi
 fn fetch(game: &mut Game, i: usize) -> Option<f32> {
     game.arm.chompy.start(Task::Fetch(i));
     (1..420).find_map(|k| {
-        run(game, 0.0, 1.01 / 60.0);
+        wait(game, 1.01 / 60.0);
         (game.arm.held.is_some_and(|h| h.item == i) && game.arm.chompy.task == Task::Carry).then_some(k as f32 / 60.0)
     })
 }
@@ -70,7 +64,7 @@ fn a_parcel_anywhere_in_reach_comes_back_in_one_quick_motion() {
             assert!(game.aboard(i) && game.rover.up().y > 0.98);
             let at = cargo::on_rack(&game.rover, game.items[i].half) + Vec3::Y * 0.02;
             game.arm.chompy.start(Task::Lay(at));
-            run(&mut game, 0.0, 1.5);
+            wait(&mut game, 1.5);
             assert!(game.arm.held.is_none() && game.aboard(i), "{right} {ahead} {yaw}: {:?}", game.arm.chompy);
         }
     }
@@ -84,7 +78,7 @@ fn it_puts_each_sort_of_thing_on_the_rack_and_leaves_what_is_too_heavy() {
         assert!(fetch(&mut game, i).is_some(), "{kind:?}: {:?}", game.arm.chompy);
         let at = cargo::on_rack(&game.rover, game.items[i].half) + Vec3::Y * 0.02;
         game.arm.chompy.start(Task::Lay(at));
-        run(&mut game, 0.0, 2.5);
+        wait(&mut game, 2.5);
         assert!(game.arm.held.is_none() && game.aboard(i), "{kind:?} did not stay on the rack");
     }
     let mut game = yard(&[]);
@@ -104,7 +98,7 @@ fn it_bends_round_a_post_but_not_through_a_fence_or_past_its_reach() {
     post.arm.chompy.start(Task::Fetch(i));
     let mut bent = 0.0_f32;
     for _ in 0..120 {
-        run(&mut post, 0.0, 1.01 / 60.0);
+        wait(&mut post, 1.01 / 60.0);
         bent = bent.max(post.arm.bow[0].abs());
     }
     assert!(bent > 0.04 && post.arm.held.is_some_and(|h| h.item == i), "bent {bent} {:?}", post.arm.chompy);
@@ -133,13 +127,13 @@ fn when_a_swung_ball_is_let_go_decides_where_it_lands() {
         assert!(fetch(&mut game, i).is_some());
         game.arm.chompy.start(Task::Swing(std::f32::consts::FRAC_PI_2));
         // Part-way up the second rock, once it has turned that way.
-        run(&mut game, 0.0, ROCK * 1.5 + late);
+        wait(&mut game, ROCK * 1.5 + late);
         assert_eq!(game.claw_open(), Some(i));
         let from = game.items[i].pos;
         let speed = game.items[i].vel.length();
         let mut top = from.y;
         for _ in 0..60 {
-            run(&mut game, 0.0, 1.01 / 60.0);
+            wait(&mut game, 1.01 / 60.0);
             top = top.max(game.items[i].pos.y);
         }
         landed.push(((game.items[i].pos - game.rover.pos).x, top - from.y, speed));
@@ -159,10 +153,10 @@ fn it_takes_one_thing_out_of_a_load_while_the_rover_rolls() {
         game.items.push(Item::at(ItemKind::Ball, deck + Vec3::new(0.0, 0.12, z), Quat::IDENTITY));
     }
     let (a, b) = (game.items.len() - 2, game.items.len() - 1);
-    run(&mut game, 0.2, 1.0);
+    drive(&mut game, 0.2, 1.0);
     assert!(game.aboard(a) && game.aboard(b), "they rolled off by themselves");
     game.arm.chompy.start(Task::Fetch(b));
-    run(&mut game, 0.2, 1.6);
+    drive(&mut game, 0.2, 1.6);
     assert_eq!(game.arm.held.map(|h| h.item), Some(b), "{:?}", game.arm.chompy);
     assert!(game.aboard(a));
 }
@@ -170,7 +164,7 @@ fn it_takes_one_thing_out_of_a_load_while_the_rover_rolls() {
 #[test]
 fn it_leans_toward_something_nearby() {
     let mut game = yard(&[]);
-    run(&mut game, 0.0, 0.6);
+    wait(&mut game, 0.6);
     let arm = &game.arm;
     let pose = (arm.swing, arm.elev, arm.len);
     let elbow = arm.along(pose, arm.bow, 0.5) - arm.spec.base;
@@ -182,7 +176,7 @@ fn it_leans_toward_something_nearby() {
     };
     let to = |game: &Game, right: f32, ahead: f32| game.rover.pos + game.rover.rot * Vec3::new(right, 0.3, -ahead);
     game.arm.chompy.notice = Some(to(&game, -2.0, 1.0));
-    run(&mut game, 0.0, 1.0);
+    wait(&mut game, 1.0);
     assert!(facing(&game) < -0.8 && game.arm.swing < -0.5, "{} {}", facing(&game), game.arm.swing);
 }
 
@@ -200,10 +194,10 @@ fn it_brings_a_long_board_round_whichever_way_it_lay_with_a_trailer_on() {
                 for (right, ahead) in spots {
                     let mut game = Game::in_world(world.clone(), HERE, 0.0);
                     game.trailer = trailer.then(|| tango_core::trailer::Trailer::behind(&game.world, &game.rover));
-                    run(&mut game, 0.0, 1.0);
+                    wait(&mut game, 1.0);
                     let at = game.rover.pos + Vec3::new(right, 0.0, -ahead);
                     game.items.insert(0, Item::on_ground(kind, &game.world, at.x, at.z, yaw));
-                    run(&mut game, 0.0, 0.3);
+                    wait(&mut game, 0.3);
                     let (it, body) = (&game.items[0], game.rover.spec.body_half);
                     let under = (-20..=20).any(|k| {
                         let p = game.rover.rot.inverse() * (it.pos + it.rot * Vec3::Z * it.half.z * k as f32 / 20.0 - game.rover.pos);

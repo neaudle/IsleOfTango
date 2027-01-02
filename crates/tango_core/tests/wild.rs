@@ -6,6 +6,7 @@
 //! only where there is shelter, signposts that tell the truth, and a hut
 //! halfway up the hill that is worth stopping at.
 
+use crate::run;
 use crate::shared_island as world;
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
@@ -13,12 +14,6 @@ use tango_core::island::cover_in;
 use tango_core::people::heading_to;
 use tango_core::rover::Controls;
 use tango_core::world::{Growth, Look, Surface};
-
-fn run(game: &mut Game, input: Controls, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&input, 1.0 / 60.0);
-    }
-}
 
 const GO: Controls = Controls { throttle: 1.0, ..Controls::IDLE };
 const IDLE: Controls = Controls::IDLE;

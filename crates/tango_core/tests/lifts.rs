@@ -5,6 +5,7 @@
 //! Getting a lift on the trailer, out on the island: who gets on, what they
 //! weigh, where they get down and what throws them off.
 
+use crate::run;
 use crate::shared_island;
 use super::save::resume;
 use tango_core::cargo::{Item, ItemKind};
@@ -18,12 +19,6 @@ use tango_core::rover::Controls;
 use tango_core::trailer::Trailer;
 
 const IDLE: Controls = Controls::IDLE;
-
-fn run(game: &mut Game, input: Controls, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&input, 1.0 / 60.0);
-    }
-}
 
 /// Somebody a good way down the road from their door, and the rover pulled up
 /// beside them with an empty trailer on. Everybody else is at home.

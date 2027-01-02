@@ -327,7 +327,7 @@ fn turf(shop: &mut Shop, bag: &mut Bag, root: Entity, home: &Home, h: Vec3, seed
             p = along + (rim[(k * 7 + 1) % rim.len()] - along).normalize_or_zero() * 0.05;
         }
         let foot = top(p) - Vec3::Y * 0.02;
-        let turn = draw(k, 4.0) * 6.283;
+        let turn = draw(k, 4.0) * std::f32::consts::TAU;
         let away = if edge { p.normalize_or_zero() * 0.14 } else { Vec2::from_angle(turn) * 0.09 };
         let tall = (0.13 + 0.17 * draw(k, 5.0)) * if edge { 0.6 } else { 1.0 };
         let wide = Vec3::new(turn.cos(), 0.0, turn.sin()) * 0.022;

@@ -4,7 +4,7 @@
 
 //! The boards on the houses (`siding.rs`): what has one off, and who puts one back.
 
-use crate::new_game;
+use crate::{new_game, wait};
 use super::save::resume;
 use tango_core::cargo::{ItemKind, on_rack};
 use tango_core::game::Game;
@@ -13,12 +13,6 @@ use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::people::news::Deed;
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
-
-fn wait(game: &mut Game, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&Controls::default(), 1.0 / 60.0);
-    }
-}
 
 /// Mid morning on a dry day, with every wall sound.
 fn morning() -> Game {

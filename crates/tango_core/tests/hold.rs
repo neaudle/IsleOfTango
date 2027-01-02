@@ -4,25 +4,19 @@
 
 //! Chompy with a hold on the island: up off its back and its sides, and along by his teeth.
 
+use crate::{drive, wait};
 use std::sync::Arc;
 use tango_core::chompy::Task;
 use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec2, Vec3};
-use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
 const HERE: Vec2 = Vec2::new(1000.0, 1000.0);
 
 fn on(world: World) -> Game {
     let mut game = Game::in_world(Arc::new(world), HERE, 0.0);
-    run(&mut game, 0.0, 1.0);
+    wait(&mut game, 1.0);
     game
-}
-
-fn run(game: &mut Game, throttle: f32, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&Controls { throttle, ..Default::default() }, 1.0 / 60.0);
-    }
 }
 
 #[test]
@@ -35,11 +29,11 @@ fn it_rights_itself_on_any_ground_and_any_way_over() {
                     let mut game = on(World::bench(surface, 0.0, grade));
                     game.rover.rot = Quat::from_rotation_y(heading) * Quat::from_rotation_z(over);
                     game.rover.pos.y += 0.25;
-                    run(&mut game, 0.0, 2.0);
+                    wait(&mut game, 2.0);
                     let mut goes = 0;
                     while game.rover.toppled() && goes < 2 {
                         game.brace();
-                        run(&mut game, 0.0, 3.5);
+                        wait(&mut game, 3.5);
                         goes += 1;
                     }
                     if game.rover.up().y < 0.85 {
@@ -59,12 +53,12 @@ fn it_is_quick_about_it() {
         let mut game = on(World::bench(Surface::Asphalt, 0.0, 0.0));
         game.rover.rot = Quat::from_rotation_z(over);
         game.rover.pos.y += 0.25;
-        run(&mut game, 0.0, 2.0);
+        wait(&mut game, 2.0);
         assert!(game.rover.toppled());
         game.brace();
         let mut trace = Vec::new();
         let took = (0..60 * 6).find(|k| {
-            run(&mut game, 0.0, 1.01 / 60.0);
+            wait(&mut game, 1.01 / 60.0);
             if k % 6 == 0 {
                 trace.push(format!("{:.1}s up {:.2} turning {:.1} strain {:.2} {:?}", *k as f32 / 60.0, game.rover.up().y, game.rover.ang.length(), game.arm.strain, game.arm.plant.map(|p| p.firm)));
             }
@@ -90,14 +84,14 @@ fn it_rights_itself_nearly_anywhere_in_the_village() {
         game.arm = tango_core::arm::Arm::stock(&game.rover);
         game.rover.rot = Quat::from_axis_angle(game.rover.forward(), [1.6, -1.6, 3.1][k % 3]) * game.rover.rot;
         game.rover.pos.y += 0.25;
-        run(&mut game, 0.0, 1.2);
+        wait(&mut game, 1.2);
         if !game.rover.toppled() {
             continue;
         }
         down += 1;
         for _ in 0..3 {
             game.brace();
-            run(&mut game, 0.0, 1.5);
+            wait(&mut game, 1.5);
         }
         if game.rover.toppled() {
             stuck.push((at, game.rover.up().y));
@@ -112,7 +106,7 @@ const NORTH: Vec3 = Vec3::NEG_Z;
 fn hauled(game: &mut Game, way: Vec3, throttle: f32, seconds: f32) -> f32 {
     let from = game.rover.pos;
     game.haul(way, true);
-    run(game, throttle, seconds);
+    drive(game, throttle, seconds);
     (game.rover.pos - from).dot(way)
 }
 
@@ -121,7 +115,7 @@ fn it_hauls_the_rover_up_what_the_wheels_only_dig_at() {
     for (surface, grade) in [(Surface::Mud, 0.3), (Surface::Grass, 0.5), (Surface::Sand, 0.4), (Surface::Snow, 0.3)] {
         let mut game = on(World::bench(surface, 0.0, -grade));
         let from = game.rover.pos.z;
-        run(&mut game, 1.0, 5.0);
+        drive(&mut game, 1.0, 5.0);
         let alone = from - game.rover.pos.z;
         let with = hauled(&mut game, NORTH, 1.0, 8.0);
         println!("{surface:?} {grade}: {alone:.2} alone, {with:.2} hauled, {:?}", game.arm.chompy.task);
@@ -141,7 +135,7 @@ fn it_hauls_forwards_and_shoves_back_and_not_on_paving() {
     }
     let mut game = on(World::bench(Surface::Asphalt, 0.0, 0.0));
     game.haul(NORTH, true);
-    run(&mut game, 0.0, 0.1);
+    wait(&mut game, 0.1);
     assert!(game.arm.chompy.balked && matches!(game.arm.chompy.task, Task::Miss(_)));
 }
 
@@ -150,7 +144,7 @@ fn one_bite_and_then_he_folds_up() {
     let mut game = on(World::bench(Surface::Grass, 0.0, 0.0));
     let from = game.rover.pos;
     game.haul(NORTH, false);
-    run(&mut game, 0.0, 4.0);
+    wait(&mut game, 4.0);
     let went = from.z - game.rover.pos.z;
     assert!((0.3..1.1).contains(&went), "{went}");
     assert!(game.arm.chompy.task == Task::Rest && game.arm.plant.is_none());

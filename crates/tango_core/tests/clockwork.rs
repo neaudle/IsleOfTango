@@ -4,6 +4,7 @@
 
 //! A motor with a spring in it (`rover/clockwork.rs`).
 
+use crate::run;
 use std::sync::Arc;
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::Game;
@@ -14,12 +15,6 @@ use tango_core::world::{Surface, World};
 const GO: Controls = Controls { throttle: 1.0, ..Controls::IDLE };
 const BACK: Controls = Controls { throttle: -1.0, ..GO };
 const IDLE: Controls = Controls { throttle: 0.0, ..GO };
-
-fn run(game: &mut Game, input: Controls, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&input, 1.0 / 60.0);
-    }
-}
 
 fn put_on(game: &mut Game, kind: ItemKind) {
     game.items.push(Item::on_ground(kind, &game.world, 900.0, 900.0, 0.0));

@@ -4,19 +4,12 @@
 
 //! Boards, for whatever wants them (`works.rs`): picked up, stacked and driven home.
 
-use crate::new_game;
+use crate::{new_game, wait};
 use tango_core::cargo::{Item, ItemKind, on_rack};
 use tango_core::chompy::Task;
-use tango_core::game::{Driver, Game};
+use tango_core::game::Driver;
 use tango_core::glam::{Quat, Vec2, Vec3Swizzles};
 use tango_core::island::tagged;
-use tango_core::rover::Controls;
-
-fn wait(game: &mut Game, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&Controls::default(), 1.0 / 60.0);
-    }
-}
 
 #[test]
 fn chompy_can_lift_one_and_a_stack_of_three_rides_home() {

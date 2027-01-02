@@ -5,6 +5,7 @@
 //! Football on the green: a ball that is round, a game that gets played with
 //! it, and a rover that can score, get in the way or make off with it.
 
+use crate::wait as run;
 use super::save::reopen;
 use tango_core::cargo::ItemKind;
 use tango_core::cinema::{Director, Subject};
@@ -23,12 +24,6 @@ fn green(hour: f64) -> (Game, usize) {
     game.gather();
     let ball = island::tagged(&game.items, "saltgrass-ball").expect("a ball on the green");
     (game, ball)
-}
-
-fn run(game: &mut Game, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&IDLE, 1.0 / 60.0);
-    }
 }
 
 /// Everybody on this side of the sound: there is another game over there.

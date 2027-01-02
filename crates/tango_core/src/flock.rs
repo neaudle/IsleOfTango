@@ -433,7 +433,7 @@ impl Flock {
                 _ => Vec2::ZERO,
             };
             if faces != Vec2::ZERO {
-                let off = (heading_to(faces) - s.heading + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+                let off = crate::wrap_angle(heading_to(faces) - s.heading);
                 let most = (2.5 + 2.0 * s.vel.length()) * dt;
                 s.heading += off.clamp(-most, most);
             }

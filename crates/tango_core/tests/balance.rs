@@ -5,6 +5,7 @@
 //! Islanders keep their feet when they can, land on something when they
 //! cannot, and always get up again.
 
+use std::f32::consts::{FRAC_PI_2, PI};
 use std::sync::{Arc, OnceLock};
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::Game;
@@ -26,9 +27,9 @@ fn everybody() -> &'static [Resident] {
 /// them, coming from `from` (radians round from in front of them) at `pace`.
 fn run_at(name: &str, surface: Surface, grade: f32, from: f32, pace: f32) -> Game {
     let world = Arc::new(World::bench(surface, grade, 0.0));
-    let mut p = everybody().iter().cloned().find(|p| p.name == name).unwrap();
+    let mut p = everybody().iter().find(|p| p.name == name).unwrap().clone();
     let way = Vec2::new(from.sin(), -from.cos());
-    let mut game = Game::in_world(world, HERE + way * 1.2, from + std::f32::consts::PI);
+    let mut game = Game::in_world(world, HERE + way * 1.2, from + PI);
     p.door = HERE + Vec2::new(40.0, 0.0);
     p.drawn = Some(Spot { at: HERE, face: 0.0, act: Act::Stand });
     p.pos = Vec3::new(HERE.x, game.world.height(HERE.x, HERE.y), HERE.y);
@@ -93,7 +94,7 @@ fn watch(game: &mut Game) -> Tale {
     tale
 }
 
-const ALL_ROUND: [f32; 3] = [0.0, 1.57, 3.14];
+const ALL_ROUND: [f32; 3] = [0.0, FRAC_PI_2, PI];
 
 #[test]
 fn a_tap_costs_a_step_and_nobody_falls_for_it() {
@@ -132,7 +133,7 @@ fn a_child_is_bowled_over_by_less() {
 #[test]
 fn they_get_up_from_a_fall_on_a_steep_wet_bank_too() {
     for grade in [0.25, 0.5] {
-        let tale = watch(&mut run_at("Maro", Surface::Mud, grade, 1.57, 8.0));
+        let tale = watch(&mut run_at("Maro", Surface::Mud, grade, FRAC_PI_2, 8.0));
         // On the steeper one the rover slews off him, and he may well save it.
         assert!((tale.fell || grade > 0.4) && tale.furthest < 25.0, "{grade}: {tale:?}");
     }
@@ -192,7 +193,7 @@ fn whoever_lands_on_a_rover_settles_and_gets_off_it_once() {
         for name in ["Kaede", "Tove", "Yrsa"] {
             for surface in [Surface::Asphalt, Surface::Grass] {
                 all.spawn(move || {
-                    for from in [0.0, 0.8, 1.57, 2.4, 3.14, 4.7] {
+                    for from in [0.0, 0.8, FRAC_PI_2, 2.4, PI, 4.7] {
                         for pace in [5.5, 6.9, 9.4] {
                             check(name, surface, from, pace);
                         }

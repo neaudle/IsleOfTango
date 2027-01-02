@@ -5,8 +5,8 @@
 //! Sitting down together out of doors (`sitting.rs`): round the hot bath, at the long table and
 //! on a bench by the road.
 
+use crate::{at_hour, wait_20hz as wait};
 use super::save::resume;
-use crate::new_game;
 use tango_core::game::Game;
 use tango_core::game::save::snapshot;
 use tango_core::glam::{Vec2, Vec3Swizzles};
@@ -17,29 +17,9 @@ use tango_core::rover::Controls;
 use tango_core::sitting::{Kind, Place, seated};
 use tango_core::weather::Sky;
 
-/// The rover well out of it, and the weather holding.
-fn at_hour(hour: f64) -> Game {
-    let mut game = new_game();
-    game.place_rover(Vec2::new(2300.0, 2300.0), 0.0);
-    game.force_sky(Some(Sky::FAIR));
-    game.clock = (3.0 * 24.0 + hour) * 3600.0;
-    game.gather();
-    game.look_up();
-    game
-}
-
-fn wait(game: &mut Game, seconds: f32) {
-    for _ in 0..(seconds * 20.0) as usize {
-        game.tick(&Controls::default(), 0.05);
-    }
-}
-
 fn until(game: &mut Game, most: f32, what: &str, so: impl Fn(&Game) -> bool) {
-    for _ in 0..(most * 2.0) as usize {
-        if so(game) {
-            return;
-        }
-        wait(game, 0.5);
+    if crate::poll_20hz(game, most, 2.0, so) {
+        return;
     }
     let all = game.sitting.places.iter().flat_map(|p| p.sitters.iter().map(move |s| (p.kind, s)));
     let going: Vec<_> = all.map(|(kind, s)| (kind, game.people[s.who].name, game.people[s.who].doing, game.people[s.who].at(), s.since)).collect();

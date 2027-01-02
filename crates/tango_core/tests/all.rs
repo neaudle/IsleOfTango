@@ -8,6 +8,49 @@
 #[path = "../../test_island.rs"]
 mod test_island;
 use test_island::{new_game, shared_island};
+use tango_core::{game::Game, glam::Vec2, rover::Controls, weather::Sky};
+
+fn run(game: &mut Game, input: Controls, seconds: f32) {
+    for _ in 0..(seconds * 60.0) as usize {
+        game.tick(&input, 1.0 / 60.0);
+    }
+}
+
+fn drive(game: &mut Game, throttle: f32, seconds: f32) {
+    run(game, Controls { throttle, ..Default::default() }, seconds);
+}
+
+fn wait(game: &mut Game, seconds: f32) {
+    run(game, Controls::default(), seconds);
+}
+
+fn wait_20hz(game: &mut Game, seconds: f32) {
+    for _ in 0..(seconds * 20.0) as usize {
+        game.tick(&Controls::default(), 0.05);
+    }
+}
+
+/// Check before each group of ticks, excluding the timeout itself.
+fn poll_20hz(game: &mut Game, seconds: f32, checks_per_second: f32, mut done: impl FnMut(&Game) -> bool) -> bool {
+    for _ in 0..(seconds * checks_per_second) as usize {
+        if done(game) {
+            return true;
+        }
+        wait_20hz(game, 1.0 / checks_per_second);
+    }
+    false
+}
+
+/// Fair weather on day four, with the rover out of the way.
+fn at_hour(hour: f64) -> Game {
+    let mut game = new_game();
+    game.place_rover(Vec2::new(2300.0, 2300.0), 0.0);
+    game.force_sky(Some(Sky::FAIR));
+    game.clock = (3.0 * 24.0 + hour) * 3600.0;
+    game.gather();
+    game.look_up();
+    game
+}
 
 test_modules::discover!();
 
@@ -26,7 +69,6 @@ fn islands() -> impl Iterator<Item = tango_core::world::World> {
 
 #[test]
 fn a_second_game_shares_the_land_but_has_its_own_water_and_tracks() {
-    use tango_core::glam::Vec2;
     let first = test_island::new_world();
     let view = first.clone();
     let at = Vec2::new(2585.0, 2275.0);

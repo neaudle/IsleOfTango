@@ -4,6 +4,7 @@
 
 //! Chompy at the lever, and where things come down (`fling.rs`, `island/fling.rs`).
 
+use crate::wait;
 use super::save::resume;
 use super::shared_island;
 use tango_core::fling::{NOTCHES, Stage};
@@ -13,12 +14,6 @@ use tango_core::glam::{Quat, Vec3, Vec3Swizzles};
 use tango_core::island::fling::{FACES, MIDDLE, TURNS};
 use tango_core::island::tagged;
 use tango_core::rover::Controls;
-
-fn wait(game: &mut Game, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&Controls::default(), 1.0 / 60.0);
-    }
-}
 
 fn ahead(bearing: f32) -> Vec3 {
     Vec3::new(bearing.sin(), 0.0, -bearing.cos())

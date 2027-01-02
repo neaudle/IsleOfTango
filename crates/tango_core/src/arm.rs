@@ -316,7 +316,7 @@ impl Arm {
 
     /// Aim for joint settings, taking the short way round.
     pub fn aim(&mut self, swing: f32, elev: f32) {
-        let turn = (swing - self.want_swing + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        let turn = crate::wrap_angle(swing - self.want_swing);
         self.want_swing += turn;
         self.want_elev = elev.clamp(ELEV_MIN, ELEV_MAX);
     }
@@ -330,7 +330,7 @@ impl Arm {
     /// A clear final pose alone can leave the jaws caught against a stem.
     pub fn clear_sweep(&self, world: &World, rover: &Rover, target: Vec3) -> bool {
         let Some((swing, elev, len)) = self.solve(rover, target) else { return false };
-        let turn = (swing - self.swing + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        let turn = crate::wrap_angle(swing - self.swing);
         let solids = rover_solids(rover);
         (1..=8).all(|k| {
             let t = k as f32 / 8.0;

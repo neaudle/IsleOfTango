@@ -4,7 +4,7 @@
 
 //! Salmonberries, and the open baskets they go home in (`berries.rs`).
 
-use crate::new_game;
+use crate::{new_game, wait_20hz as wait};
 use super::save::resume;
 use tango_core::berries::{Basket, EMPTY, HEAPED, Leg, STOWED, Thicket, inside};
 use tango_core::cargo::ItemKind;
@@ -47,18 +47,9 @@ fn took_in(game: &Game, house: usize) -> bool {
     game.pasts.of_house(house).iter().any(|p| p.event == Event::TakenIn { kind: ItemKind::Basket })
 }
 
-fn wait(game: &mut Game, seconds: f32) {
-    for _ in 0..(seconds * 20.0) as usize {
-        game.tick(&Controls::default(), 0.05);
-    }
-}
-
 fn until(game: &mut Game, most: f32, what: &str, so: impl Fn(&Game) -> bool) {
-    for _ in 0..(most * 2.0) as usize {
-        if so(game) {
-            return;
-        }
-        wait(game, 0.5);
+    if crate::poll_20hz(game, most, 2.0, so) {
+        return;
     }
     let busy: Vec<_> = game.people.iter().filter(|p| p.outdoors()).map(|p| (p.name, p.doing, p.at(), p.carrying)).collect();
     panic!("not {what} after {most} s: {:?} {busy:?}", game.berries.trips);

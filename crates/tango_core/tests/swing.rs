@@ -5,12 +5,12 @@
 //! A seat on two ropes, who comes for a go on it, and what a push does
 //! (`swing.rs`, `island/swing.rs`).
 
+use crate::wait;
 use super::save::resume;
-use crate::new_game;
 use tango_core::chompy::Task;
 use tango_core::game::Game;
 use tango_core::game::save::snapshot;
-use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
+use tango_core::glam::{Vec3, Vec3Swizzles};
 use tango_core::island::swing::{Hung, OUT, UNDER};
 use tango_core::people::news::Deed;
 use tango_core::people::{Doing, heading_to};
@@ -19,27 +19,12 @@ use tango_core::swing::{LOSES, Leg};
 
 /// A dry morning, with the rover well out of it.
 fn morning() -> Game {
-    let mut game = new_game();
-    game.place_rover(Vec2::new(2300.0, 2300.0), 0.0);
-    game.force_sky(Some(tango_core::weather::Sky::FAIR));
-    game.clock = (3.0 * 24.0 + 10.0) * 3600.0;
-    game.gather();
-    game.look_up();
-    game
+    crate::at_hour(10.0)
 }
 
-fn wait(game: &mut Game, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&Controls::default(), 1.0 / 60.0);
-    }
-}
-
-fn until(game: &mut Game, most: f32, what: &str, mut so: impl FnMut(&Game) -> bool) {
-    for _ in 0..(most * 20.0) as usize {
-        if so(game) {
-            return;
-        }
-        game.tick(&Controls::default(), 0.05);
+fn until(game: &mut Game, most: f32, what: &str, so: impl FnMut(&Game) -> bool) {
+    if crate::poll_20hz(game, most, 20.0, so) {
+        return;
     }
     let going: Vec<_> = game.swing.goers.iter().map(|g| (game.people[g.who].name, game.people[g.who].doing, game.people[g.who].at() - UNDER, g.leg)).collect();
     panic!("not {what} after {most} s: {} {} {going:?}", game.swing.angle, game.swing.rate);

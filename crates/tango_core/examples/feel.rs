@@ -101,7 +101,7 @@ fn surface_row(surface: Surface) -> String {
     for _ in 0..90 {
         let before = game.rover.heading();
         game.tick(&Controls { throttle: 0.6, steer: 1.0, ..Default::default() }, FRAME);
-        turned += (game.rover.heading() - before + 9.42477).rem_euclid(6.28319) - std::f32::consts::PI;
+        turned += tango_core::wrap_angle(game.rover.heading() - before);
         worst = worst.max(slide(&game).abs());
         lean = lean.min(game.rover.up().y);
     }
@@ -199,7 +199,7 @@ fn bend(surface: Surface) -> String {
 fn turn(game: &mut Game, throttle: f32, steer: f32) -> f32 {
     let before = game.rover.heading();
     game.tick(&Controls { throttle, steer, ..Default::default() }, FRAME);
-    ((game.rover.heading() - before + 9.42477).rem_euclid(6.28319) - std::f32::consts::PI) / FRAME
+    tango_core::wrap_angle(game.rover.heading() - before) / FRAME
 }
 
 /// One way through these points. It gives up after 15 s without getting anywhere.

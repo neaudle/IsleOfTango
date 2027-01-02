@@ -5,6 +5,7 @@
 //! The weather, and what it does to the road, the rover's lens and the
 //! people who would rather not stand out in it.
 
+use crate::run;
 use crate::shared_island as island;
 use std::sync::Arc;
 use tango_core::game::{DUSK, Game};
@@ -19,12 +20,6 @@ fn bench(surface: Surface, sky: Sky) -> Game {
     let mut game = Game::in_world(Arc::new(World::bench(surface, 0.0, 0.0)), Vec2::new(1000.0, 1000.0), 0.0);
     game.force_sky(Some(sky));
     game
-}
-
-fn run(game: &mut Game, input: Controls, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&input, 1.0 / 60.0);
-    }
 }
 
 const GO: Controls = Controls { throttle: 1.0, ..Controls::IDLE };

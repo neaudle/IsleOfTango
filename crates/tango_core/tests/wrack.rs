@@ -5,7 +5,7 @@
 //! Gales: that they are seen coming, what they do to a rover, and what comes of
 //! the glass floats they leave.
 
-use crate::new_game;
+use crate::{new_game, wait as run};
 use tango_core::cargo::{ADRIFT, Item, ItemKind};
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3Swizzles};
@@ -16,12 +16,6 @@ use tango_core::rover::Controls;
 use tango_core::weather::{Gale, Sky};
 
 const IDLE: Controls = Controls::IDLE;
-
-fn run(game: &mut Game, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&IDLE, 1.0 / 60.0);
-    }
-}
 
 fn first(game: &Game) -> Gale {
     game.weather.gale_next(game.clock).expect("there is always another")

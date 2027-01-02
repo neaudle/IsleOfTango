@@ -5,8 +5,8 @@
 //! Getting over the sound and what it takes (`crossing.rs`, `people/guest.rs`).
 
 use super::save::resume;
-use crate::new_game;
-use tango_core::boats::{Boat, Leg};
+use crate::boats::{boat, leg};
+use tango_core::boats::Leg;
 use tango_core::cargo::ItemKind;
 use tango_core::game::Game;
 use tango_core::game::save::snapshot;
@@ -19,33 +19,15 @@ use tango_core::world::Look;
 
 /// The boat sound and out once, with or without its engine, and whose it is.
 fn at_hour(hour: f64, engine: bool) -> (Game, usize) {
-    let mut game = new_game();
-    game.place_rover(Vec2::new(2300.0, 2300.0), 0.0);
-    game.force_sky(Some(Sky::FAIR));
-    game.clock = (3.0 * 24.0 + hour) * 3600.0;
-    game.gather();
-    game.look_up();
+    let mut game = crate::at_hour(hour);
     game.engine_the_boat(0, engine);
     let who = game.skipper(0).unwrap();
     (game, who)
 }
 
-fn boat(game: &Game) -> &Boat {
-    &game.boats.all[0]
-}
-
-fn leg(game: &Game) -> Option<Leg> {
-    boat(game).crew.map(|c| c.leg)
-}
-
 fn until(game: &mut Game, most: f32, what: &str, so: impl Fn(&Game) -> bool) {
-    for _ in 0..(most * 10.0) as usize {
-        if so(game) {
-            return;
-        }
-        for _ in 0..2 {
-            game.tick(&Controls::default(), 0.05);
-        }
+    if crate::poll_20hz(game, most, 10.0, so) {
+        return;
     }
     let b = boat(game);
     panic!("not {what} after {most} s: {:?} with {:?} at {}, abroad {}", b.crew, b.mate.map(|m| m.who), b.pos, b.abroad);

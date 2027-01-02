@@ -5,19 +5,13 @@
 //! The sheep at Woolgather, driven and led with nothing but a rover's pedals and wheel, and the lamb
 //! that Chompy has to go and get.
 
+use crate::wait;
 use crate::test_island::{game_at, new_world};
 use tango_core::cargo::on_rack;
 use tango_core::flock::{KEEPER, LAMB, STRAYS, Sort};
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::woolgather::{GRASS, mouth};
-use tango_core::rover::Controls;
-
-fn wait(game: &mut Game, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&Controls::default(), 1.0 / 60.0);
-    }
-}
 
 /// On the gas towards a spot, at no more than this, round anything that stands in the way.
 fn steer(game: &mut Game, to: Vec2, cruise: f32) {

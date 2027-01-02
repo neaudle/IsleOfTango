@@ -4,7 +4,7 @@
 
 //! Parts found, fitted and swapped back (`rover/parts.rs`).
 
-use crate::new_game;
+use crate::{new_game, run, wait};
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::chompy::{Task, would_balk};
 use tango_core::game::Game;
@@ -13,16 +13,6 @@ use tango_core::island::tagged;
 use tango_core::rover::Controls;
 use tango_core::rover::parts::{Slot, fitted, in_slot};
 use tango_core::world::{Look, Surface, World};
-
-fn run(game: &mut Game, input: Controls, seconds: f32) {
-    for _ in 0..(seconds * 60.0) as usize {
-        game.tick(&input, 1.0 / 60.0);
-    }
-}
-
-fn wait(game: &mut Game, seconds: f32) {
-    run(game, Controls::default(), seconds);
-}
 
 /// Lay it by the nose and have Chompy pick it up.
 fn hand_it(game: &mut Game, i: usize) {

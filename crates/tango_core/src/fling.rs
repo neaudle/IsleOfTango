@@ -13,6 +13,7 @@
 //! Nobody asks for anything to be thrown and nothing counts it. Fish that come down by a door are
 //! supper, a ball that comes down on the green is a game, and a tin of paint is a mistake.
 
+use crate::wrap_angle as wrap;
 use crate::cargo::{Solid, Point, rover_contact, rover_points};
 use crate::chompy::Task;
 use crate::game::Game;
@@ -20,7 +21,7 @@ use crate::island::fling::{ARM, CHOCK, DECK, FACES, KERB, LETS_GO, Rig, TURNS};
 use crate::rover::{GRAVITY, Rover, STEP};
 use crate::world::World;
 use glam::{Quat, Vec3};
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 
 /// How many notches there are, and seconds to each stroke of the lever.
 pub const NOTCHES: u32 = 8;
@@ -108,10 +109,6 @@ pub struct Fling {
     pub watched: Option<Watched>,
     #[serde(skip)]
     pub rig: Option<Rig>,
-}
-
-fn wrap(a: f32) -> f32 {
-    (a + PI).rem_euclid(TAU) - PI
 }
 
 impl Fling {

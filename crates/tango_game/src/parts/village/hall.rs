@@ -390,7 +390,9 @@ fn cupola(bag: &mut Bag, hall: &Hall, siding: &Handle<StandardMaterial>, tin: &H
         let yaw = Quat::from_rotation_y(side as f32 * FRAC_PI_2);
         let wall = |x, drop, depth| Transform::from_translation(at(drop) + yaw * v(x, 0.0, w + depth)).with_rotation(yaw);
         bag.add(sign, face(0.13 - w, w - 0.13, 1.13, 0.0, false), wall(0.0, 2.0, 0.045));
-        bag.turned(iron, v(2.0 * w - 0.28, 0.84, 0.06), wall(0.0, 3.14, 0.01));
+        #[expect(clippy::approx_constant, reason = "Vertical distance in metres, not an angle")]
+        let drop = 3.14;
+        bag.turned(iron, v(2.0 * w - 0.28, 0.84, 0.06), wall(0.0, drop, 0.01));
         for row in 0..4 {
             bag.turned(siding, v(2.0 * w - 0.28, 0.06, 0.22), wall(0.0, 2.82 + row as f32 * 0.2, 0.08) * Transform::from_rotation(Quat::from_rotation_x(0.55)));
         }
