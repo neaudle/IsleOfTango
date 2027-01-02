@@ -74,7 +74,7 @@ impl Game {
         let mut different = None;
         for slot in self.slots_for(item) {
             let on = there(&slot);
-            if on.is_none() && !matches!(slot, Slot::Twin(_)) { return Some(slot); }
+            if on.is_none() && slot.primary() { return Some(slot); }
             first.get_or_insert(slot);
             if on != Some(kind) { different.get_or_insert(slot); }
         }
@@ -84,7 +84,7 @@ impl Game {
     /// An optional twin mount must not turn a wheel just removed by
     /// Chompy into a suggestion to immediately bolt it on again.
     pub(super) fn room_for(&self, item: usize) -> bool {
-        self.items[item].kind.comes_off() && self.slots_for(item).any(|slot| !matches!(slot, Slot::Twin(_)) && parts::in_slot(&self.items, slot).is_none())
+        self.items[item].kind.comes_off() && self.slots_for(item).any(|slot| slot.primary() && parts::in_slot(&self.items, slot).is_none())
     }
 
     /// What could be taken off here and now, and where each is in the world.
@@ -140,9 +140,9 @@ impl Game {
     }
 
     fn take_off(&mut self, item: usize) {
-        if self.items[item].fitted == Some(Slot::Frame) {
+        if let Some(removed) = self.items[item].fitted {
             // Whatever is on its hubs or pylons drops off them.
-            for (i, slot, kind) in parts::fitted(&self.items).filter(|(_, slot, _)| slot.support() == Some(Slot::Frame)).collect::<Vec<_>>() {
+            for (i, slot, kind) in parts::fitted(&self.items).filter(|(_, slot, _)| slot.depends_on(removed)).collect::<Vec<_>>() {
                 let (at, turn) = self.bolted_at(slot, kind);
                 self.items[i].acquired = true;
                 (self.items[i].fitted, self.items[i].carried) = (None, false);

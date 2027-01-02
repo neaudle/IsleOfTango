@@ -216,7 +216,7 @@ pub fn would(play: &Play) -> Vec<(bool, String)> {
         (Some(Slot::Hat), _) => Some("put it on".to_owned()),
         (Some(slot), _) if game.items[held.item].kind.has_a_choice() => {
             let where_to = match slot {
-                Slot::Wheel(2 | 3) if game.rover.spec.links > 0 => slot.name().replace("rear-", "middle "),
+                Slot::Wheel(_) if game.rover.spec.layout().is_middle(slot) => slot.name().replace("rear-", "middle "),
                 _ => slot.name().replace('-', " "),
             };
             Some(format!("fit {what}, {where_to}"))

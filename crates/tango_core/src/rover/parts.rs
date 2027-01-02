@@ -23,10 +23,9 @@
 //! goes in `slots` and `RoverSpec::place`, and models in
 //! `tango_game/src/parts/rover_view/fittings.rs`.
 
-use super::RoverSpec;
-use crate::cargo::{Item, ItemKind, RACK_FRONT};
+use super::{RoverSpec, layout};
+use crate::cargo::{Item, ItemKind};
 use glam::{Quat, Vec3};
-use std::f32::consts::FRAC_PI_2;
 
 /// Where on the rover a part goes. There is room for one in each.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -57,40 +56,11 @@ pub enum Slot {
 pub const PYLONS: [Slot; 2] = [Slot::HighLeft, Slot::HighRight];
 pub const BOLTS: [Slot; 3] = [Slot::Left, Slot::Right, Slot::Tail];
 
-/// Every hub there can be, on however many frames.
-const HUBS: [Slot; 8] = [Slot::Wheel(0), Slot::Wheel(1), Slot::Wheel(2), Slot::Wheel(3), Slot::Wheel(4), Slot::Wheel(5), Slot::Twin(2), Slot::Twin(3)];
-
-/// How far out along the flanks things are, m.
-const OUT: f32 = 0.425;
-/// How far down behind a pipe along a flank points, and how far up behind one
-/// on the tail does, radians. Either way its push goes by the balance point,
-/// so that off the ground the nose stays where it was pointed.
-const TILT: f32 = 0.12;
-const COCKED: f32 = 0.413;
-/// How high the middle of a leg is, m.
-const LEGGY: f32 = 0.1;
 /// How much longer a second frame makes it, m: as far as its wheels need to
 /// stand clear of the pair in front, on any tyres.
 pub const LINK: f32 = 0.46;
 
 impl Slot {
-    pub fn on_extension(self) -> bool {
-        matches!(self, Self::Wheel(4..) | Self::HighLeft | Self::HighRight)
-    }
-
-    /// The mount on the other side that makes a pair with it.
-    pub fn across(self) -> Option<Slot> {
-        Some(match self {
-            Self::Wheel(i) => Self::Wheel(i ^ 1),
-            Self::Twin(i) => Self::Twin(i ^ 1),
-            Self::Left => Self::Right,
-            Self::Right => Self::Left,
-            Self::HighLeft => Self::HighRight,
-            Self::HighRight => Self::HighLeft,
-            Self::Motor | Self::Bed | Self::Tail | Self::Frame | Self::Hat => return None,
-        })
-    }
-
     /// For whoever reads it.
     pub fn name(self) -> &'static str {
         match self {
@@ -119,11 +89,11 @@ impl ItemKind {
     /// Where this may go on a rover: nowhere, if it is no part of one.
     pub fn slots(self) -> &'static [Slot] {
         match self {
-            ItemKind::RoadWheel | ItemKind::BushWheel => &HUBS,
+            ItemKind::RoadWheel | ItemKind::BushWheel => layout::WHEELS,
             // The split drive runs on fixed rear hubs.
-            ItemKind::PaddleWheel => &[Slot::Wheel(2), Slot::Wheel(3), Slot::Wheel(4), Slot::Wheel(5)],
+            ItemKind::PaddleWheel => layout::FIXED,
             // The nose already has a steering rack. Prefer the longest lever.
-            ItemKind::SwivelWheel => &[Slot::Wheel(4), Slot::Wheel(5), Slot::Wheel(2), Slot::Wheel(3)],
+            ItemKind::SwivelWheel => layout::LONGEST_FIRST,
             ItemKind::Flatbed => &[Slot::Bed],
             ItemKind::StockMotor | ItemKind::RallyMotor | ItemKind::Clockwork => &[Slot::Motor],
             ItemKind::Float | ItemKind::SpringLeg => &BOLTS,
@@ -210,39 +180,6 @@ impl RoverSpec {
     /// How many floats are on it.
     pub(super) fn floats(&self) -> f32 {
         self.bolts().filter(|(_, kind)| *kind == ItemKind::Float).count() as f32
-    }
-
-    /// Where the middle of this is when it is bolted on there, in the rover's own
-    /// frame, and how it is turned: everything goes by this, and the eye as well.
-    pub fn place(&self, slot: Slot, kind: ItemKind) -> (Vec3, Quat) {
-        let end = self.tail();
-        let side = if matches!(slot, Slot::Left | Slot::HighLeft) { -1.0 } else { 1.0 };
-        match (slot, kind) {
-            // About where its hub is with the rover standing on it, face outwards.
-            (Slot::Wheel(i) | Slot::Twin(i), _) => {
-                let at = self.wheels.get(i as usize).map_or(Vec3::ZERO, |w| {
-                    w.attach + Vec3::X * w.casing_offset(matches!(slot, Slot::Twin(_)))
-                });
-                (at - Vec3::Y * (self.ride.strut() - 0.04), Quat::from_rotation_z(-FRAC_PI_2 * at.x.signum()))
-            }
-            (Slot::Bed, _) => (Vec3::new(0.0, self.body_half.y + 0.015, RACK_FRONT * 0.5), Quat::IDENTITY),
-            // Between the original axles, even with the ladder extension fitted.
-            (Slot::Motor, _) => (Vec3::new(0.0, -0.01, 0.0), Quat::IDENTITY),
-            // The one that is there, or else where it would go.
-            (Slot::Frame, _) => (Vec3::new(0.0, 0.03, end + LINK * if self.links > 0 { -0.5 } else { 0.5 }), Quat::IDENTITY),
-            // The raised pipes are canted down
-            // towards the centre of mass so thrust doesn't bury the bow.
-            (Slot::HighLeft | Slot::HighRight, _) =>
-                (Vec3::new(side * OUT, 0.205, end - 0.025), Quat::from_rotation_x(-0.32)),
-            (Slot::Tail, ItemKind::PulseJet) => (Vec3::new(0.0, 0.27, end + 0.38), Quat::from_rotation_x(-COCKED)),
-            // On end, with its foot down and clear of the road. Along a flank it is clamped on
-            // where the rest of the rover balances, or even a pair would stand it on its tail.
-            (Slot::Tail, ItemKind::SpringLeg) => (Vec3::new(0.0, LEGGY, end + 0.13), Quat::from_rotation_x(FRAC_PI_2)),
-            (_, ItemKind::SpringLeg) => (Vec3::new(side * (OUT + 0.015), LEGGY, self.balance.z), Quat::from_rotation_x(FRAC_PI_2)),
-            (Slot::Tail, _) => (Vec3::new(0.0, 0.17, end + 0.1), Quat::from_rotation_y(FRAC_PI_2)),
-            (_, ItemKind::PulseJet) => (Vec3::new(side * OUT, -0.057, 0.07), Quat::from_rotation_x(TILT)),
-            _ => (Vec3::new(side * OUT, -0.02, 0.0), Quat::IDENTITY),
-        }
     }
 }
 
