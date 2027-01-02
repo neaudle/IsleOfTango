@@ -13,36 +13,19 @@ use tango_core::people::heading_to;
 use tango_core::talk::About;
 
 #[test]
-fn a_new_driver_is_told_what_somebody_needs_without_looking_for_it() {
+fn a_new_driver_can_watch_without_being_asked_for_help() {
     let mut game = new_game();
-    wait(&mut game, 20.0);
-    assert!(game.talk.now.is_none(), "talking to an empty seat");
     game.talk.attended = true;
-    let mut said: Vec<String> = Vec::new();
-    for _ in 0..900 {
-        wait(&mut game, 0.1);
-        if let Some(s) = &game.talk.now
-            && said.last() != Some(&s.text)
-        {
-            said.push(s.text.clone());
-        }
-    }
-    // Two households have picked up their own siding. Only one needs
-    // a haul, and the board they point to must still be there.
+    assert!(!until(&mut game, 90.0, |g| g.asking.now.is_some()));
     assert_eq!(game.siding.open().count(), 1);
-    assert_eq!(game.talk.notes.len(), 1, "{:?}", game.notebook());
-    let note = &game.talk.notes[0];
-    assert!(game.notebook()[0].1.contains("depot yard"), "{:?}", game.notebook());
-    let About::Want { goes, .. } = note.about else { panic!("unearned lead") };
-    assert!(game.items.iter().filter(|it| it.kind == tango_core::cargo::ItemKind::Plank && !it.carried)
-        .all(|it| it.pos.distance(goes) > 25.0));
-    assert!(said.len() >= 4, "{said:?}");
+    assert!(game.talk.notes.is_empty());
 }
 
 #[test]
 fn a_mended_wall_is_worth_thanks_and_something_to_go_and_find() {
     let (mut game, who, board, hole) = short("Greta");
     call_by(&mut game, who);
+    crate::asking::ask(&mut game, who);
     assert!(until(&mut game, 30.0, |g| !g.talk.notes.is_empty()), "nothing written down");
     assert!(matches!(&game.talk.notes[0].about, About::Want { goes, .. } if goes.distance(hole) < 0.1));
     until(&mut game, 16.0, |g| g.asking.now.is_none());
@@ -78,8 +61,12 @@ fn pulling_away_does_not_restart_the_directions_mid_sentence() {
     use tango_core::people::ask::Beat;
     use tango_core::rover::Controls;
 
-    let mut game = new_game();
+    let (mut game, who, ..) = short("Greta");
     game.talk.attended = true;
+    // Use the open road at the depot so the rover can actually pull away.
+    let beside = game.rover.pos.xz() + game.rover.forward().xz().perp() * 4.0;
+    game.people[who].stand_at(&game.world, beside);
+    game.ask_to_help(who);
     assert!(until(&mut game, 60.0, |g| g.asking.now.is_some_and(|a| {
         matches!(g.people[a.who].beat(), Some(Beat::Shape(progress)) if progress > 0.58)
     })));
@@ -97,5 +84,6 @@ fn pulling_away_does_not_restart_the_directions_mid_sentence() {
             assert_eq!(&line.text, directions.get_or_insert_with(|| line.text.clone()));
         }
     }
-    assert!(directions.is_some() && start.distance(game.rover.pos) > 15.0);
+    assert!(directions.is_some(), "no directions");
+    assert!(start.distance(game.rover.pos) > 15.0, "only {} m", start.distance(game.rover.pos));
 }

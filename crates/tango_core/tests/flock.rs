@@ -215,6 +215,7 @@ fn hedda_asks_for_her_lamb_and_has_a_word_to_say_when_it_is_home() {
     assert!(until(&mut game, 1200.0, |g| !g.people[who].outdoors()), "{:?} at {}", game.people[who].doing, game.people[who].at());
     println!("home at minute {}", game.minute_of_day());
     call_by(&mut game, who);
+    crate::asking::ask(&mut game, who);
     let listed = |g: &Game| g.notebook().into_iter().find(|n| format!("{n:?}").contains("Biscuit"));
     assert!(until(&mut game, 60.0, |g| listed(g).is_some()), "{:?}, {:?}", game.asking.now, game.notebook());
     println!("{:?}", listed(&game));

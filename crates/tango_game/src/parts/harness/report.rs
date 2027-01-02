@@ -88,9 +88,9 @@ fn talk(play: &Play) -> Value {
 /// What the glass says about whatever is being looked at.
 fn look(play: &Play) -> Value {
     let Some(on) = play.look.on else { return Value::Null };
-    let card = crate::look::words::card(&play.game, on);
+    let card = crate::look::inspection_card(play, on);
     let lines: Vec<_> = card.lines.iter().map(|l| format!("{} ({})", l.text, l.when)).collect();
-    json!({ "on": format!("{on:?}"), "title": card.title, "under": card.under, "now": card.now, "lines": lines, "foot": card.foot })
+    json!({ "on": format!("{on:?}"), "title": card.title, "under": card.under, "now": card.now, "lines": lines, "foot": card.foot, "action": card.action })
 }
 
 fn map(play: &Play) -> Value {

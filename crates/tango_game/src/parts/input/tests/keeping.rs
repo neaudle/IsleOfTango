@@ -441,7 +441,7 @@ fn close_and_resume_a_drive() {
     let window = protected_window(&mut app);
     crate::save::install(&mut app, path.to_str().unwrap().to_owned(), false);
     hold(&mut app, "C", 0.1);
-    hold(&mut app, "F", 0.1);
+    hold(&mut app, "H", 0.1);
     hold(&mut app, "W", 1.0);
     close_window(&mut app, window);
     assert_eq!(app.should_exit(), Some(AppExit::Success));

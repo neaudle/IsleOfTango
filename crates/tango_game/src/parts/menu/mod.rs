@@ -647,8 +647,8 @@ mod tests {
         // Even a key the menu itself goes by is only written down.
         choose(&mut play, "HANDBRAKE");
         let at = play.menu.at;
-        tap(&mut play, KeyCode::KeyF);
-        assert_eq!([Act::Handbrake, Act::Lamps].map(|act| shown(&play, act)), ["F", "SPACE"]);
+        tap(&mut play, KeyCode::KeyH);
+        assert_eq!([Act::Handbrake, Act::Lamps].map(|act| shown(&play, act)), ["H", "SPACE"]);
         assert!(play.menu.at == at && play.menu.note.contains("HEADLAMPS"), "{}", play.menu.note);
         assert_eq!(shelf.controls(), play.menu.binds);
 

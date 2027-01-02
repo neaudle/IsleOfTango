@@ -112,22 +112,24 @@ in the same way as the ring. The sticks, the wheel and the menu's own keys stay 
 | | Keyboard and mouse | Controller |
 |---|---|---|
 | Drive | W A S D or arrows | RT and LT, left stick |
-| Handbrake | Space | A |
+| Handbrake | Space | B |
 | Pulsejets or crab steering | Hold Shift | Hold left stick click |
-| Wind spring legs, release to leap | Hold E or right Ctrl | Hold RB |
+| Wind spring legs, release to leap | Unbound | Unbound |
 | Look round, zoom | Mouse, wheel | Right stick |
-| Look closer at somebody, something or a house | Hold right click or I | Hold LB |
-| Chompy fetches, sets down or fits a part | Left click | X |
-| Chompy hauls the rover along | Hold left click with nothing in his mouth | Hold X |
-| Swing a load, then release to throw | Hold left click | Hold X |
-| Back on its wheels | Left click | X |
-| Headlamps | F | Up |
-| Offer a lift, hitch or release the trailer, or open a workshop | H | B |
+| Look closer at somebody, something or a house | Hold right click or F | Hold LB |
+| Chompy fetches, sets down or fits a part | Left click | RB |
+| Chompy hauls the rover along | Hold left click with nothing in his mouth | Hold RB |
+| Swing a load, then release to throw | Hold left click | Hold RB |
+| Back on its wheels | Left click | RB |
+| Headlamps | H | Up |
+| Offer a lift or open a workshop | G | X |
+| While inspecting a resident, ask “Need a hand?” | Left click | X |
+| While inspecting a trailer, hitch or unhitch | Space | B |
 | Chase or driver's view | C | Right stick click |
 | Free camera, and back | V | Left |
 | Open or close the map | M | Right |
 | Keep the map in the corner, or not | Tab | Hold Right |
-| Tow home when stuck | Hold R | Hold Down |
+| Tow home when stuck | Hold J | Hold Down |
 | Let time go by | Hold T | Hold View |
 | The time, and the sun, tide and rain to come | Tap T | Tap View |
 | Pause and the main menu, or resume | Escape | Menu |
@@ -140,7 +142,7 @@ or someone comes to help. Release early to slow back down. Let the forecast fade
 to clear your choice.
 
 In Cinema Tango, A and D (LB and RB) change subject and W (A) leaves the choice to
-the director. Holding right click, I or B looks closer at whoever the picture is of.
+the director. Holding right click, F or B looks closer at whoever the picture is of.
 The free camera flies with W A S D, E up, Q down and Shift to hurry (left stick, RT,
 LT and RB).
 
@@ -164,7 +166,7 @@ To put it on the rack, tilt the view right down onto the rover and click. Boards
 pile stays put until you drive like you want it off.
 
 When a neighbour invites you for salmonberries, stop beside them with an empty bed
-and press H (B) to offer a lift. Wait for them to sit, then drive to the orange X
+and press G (X) to offer a lift. Wait for them to sit, then drive to the orange X
 on the map. Take the bends gently. Stop within ten metres and leave room behind
 the rover for them to climb down. Stay nearby and they can load the full basket.
 
@@ -190,7 +192,7 @@ to help him. In reverse he shoves it off backwards. Turf holds best. Mud, snow a
 gives him nothing. It works in water too, wherever he can touch the bottom.
 
 Stop inside the depot with the claw empty and the trailer unhitched.
-Press H (B) and the rover goes up on the lift, with the shelf of spares in front of it. Loose parts
+Press G (X) and the rover goes up on the lift, with the shelf of spares in front of it. Loose parts
 within five metres go on the shelf by themselves. All the workshops share it.
 
 Drag the background upwards to look underneath. The powertrain sits between the axles. Swap it from below with the bed on, or lift the bed off and swap it from above.
@@ -244,7 +246,7 @@ and click (Enter or A) to fit it. Beside it you can pack its parts on the bed or
 presses and loses no parts.
 
 Try saving a build with two floats, undoing the refit and packing that build. Slow down early and stop by the water.
-On solid ground there, with Chompy empty and the trailer unhitched, press H (B) again. Save the rover as it
+On solid ground there, with Chompy empty and the trailer unhitched, press G (X) again. Save the rover as it
 is for the trip back, then choose the raft. On the far bank, switch back to put the floats on the rack again.
 Leave room for them!
 
@@ -256,9 +258,9 @@ bobs with it, click to fit it. If something has to come off for it, that is in C
 To pack one for later instead, look down at the rack or the trailer and click.
 
 With a part ready to fit, the little picture beside the buttons shows the rover from above, nose up.
-Amber marks where the part will go. Tap the handbrake (Space or A) while stopped to cycle through the
+Amber marks where the part will go. Tap the handbrake (Space or B) while stopped to cycle through the
 mounts for a wheel, float, leg or jet. Turn the view to aim by hand again. If Chompy is holding the part
-he just took off, tap the handbrake to preview another swap. Click or press X to fit it.
+he just took off, tap the handbrake to preview another swap. Click or press RB to fit it.
 
 The rover itself is a bare ladder frame with things on it: a wheel on each hub, a powertrain between the rails and a flatbed on top. Stop,
 turn the view and tilt it down until one of them is in the middle, and click: Chompy takes it off. Click again and it goes back on, or turn
@@ -306,7 +308,7 @@ under power and coast between bursts to cool them. Removing the frame at a
 workshop stores its wheels and high jets with it.
 
 For a **jet turn**, fit a pulsejet on each side, low or high. Try it on
-open water. Light both jets, hold the handbrake (Space or A) and steer
+open water. Light both jets, hold the handbrake (Space or B) and steer
 for about half a second. Straighten the stick or release the steering key
 while holding both thrust and brake. The other pipe catches the spin.
 Let go of the brake to drive out. Your nose comes round before your
@@ -317,33 +319,32 @@ sides, HL and HR the high mounts and T the tail. Watch the outside pipe
 in a long turn. If it overheats or dips underwater, the other jet can
 swing you around. Release thrust to coast and cool down.
 
-Two spring legs lie in the grass behind the Fling, and a third by the near end of the broken bridge at the Gut. Hold E (RB) and
+Two spring legs lie in the grass behind the Fling, and a third by the near end of the broken bridge at the Gut. Assign a spring legs control in the menu. Hold it and
 they squash, with a red rod rising out of the cap as they tighten. Let go and they kick. One on each side makes the rover leap, and at speed it
 leaps a long way: let go just before the edge. A tap is a hop. One leg by itself rolls you over, one on the tail throws the tail over the nose,
 and all three squashed tight turn a whole front flip. The feet need something solid to push against.
 
 To **bounce**, start with a pair on level grass. Wind them tight, release to jump,
-then hold E (RB) again on the way up. When the spring gauge flashes **BOUNCE**,
+then hold that control again on the way up. When the spring gauge flashes **BOUNCE**,
 let go. The feet reach down for about a third of a second. Catch the ground
 before the tyres do and the landing winds the springs even tighter. Try
 stringing three jumps together, then take a running start. Watch where
 you’re coming down. If one foot finds a bank first it can tip you sideways.
 
 The spring gauge fills as you wind and turns green at full compression.
-Shift (left stick click) also winds the legs when no jets or crab
-steering use that control. With swivel wheels you can line up sideways
+With swivel wheels you can line up sideways
 while winding the springs independently.
 
 To **trim a jump**, keep the pedal steady over the edge, then lift off.
 Tap forward (W or RT) to spin the wheels up and
 raise the nose, or reverse (S or LT) to dip it. The rover keeps turning
 when you let go. Tap the other pedal to catch it. At full wheel speed
-there's little lift left. Try tapping the handbrake (Space or A) over
+there's little lift left. Try tapping the handbrake (Space or B) over
 the heap by the jetty to bring the nose down, then get back on the gas.
 With three legs, try a standing flip where somebody can see you.
 
 An empty trailer stands in the depot yard. Back up to its bar and it is on, and
-H (B) lets it go or takes hold of it again. Its four wheels are driven off the rover's pedal and
+While inspecting the trailer, Space (B) lets it go or takes hold of it again. Its four wheels are driven off the rover's pedal and
 braked by its handbrake, so with it on you get away quicker and climb what you could not alone.
 Backing up, steer as you would without it. Loaded, it is slower away and swings wide
 if you take a bend flat out. Let the wheel go and it pulls straight. Stand still in line and it draws up close enough for Chompy to
@@ -361,7 +362,7 @@ If a gust snatches a neighbour’s umbrella, try parking across its path. If nob
 
 Above Loft Row, follow the steam to the Simmer, where neighbours stop to soak their feet.
 There are benches about the village too. Whoever is on their way home with tired legs may stop at one, and move along for a friend.
-To say hello, park nearby and swing the steering left, right, left. Or face someone and flick the headlamps twice (F or D-pad Up).
+To say hello, park nearby and swing the steering left, right, left. Or face someone and flick the headlamps twice (H or D-pad Up).
 Try rocking forward and back for a nod. Even with their feet in the water, neighbours can answer from their seats.
 
 Just below the Bay Road a swing hangs off a yellow mast. Park uphill of it and click, and Chompy gives whoever is on it
@@ -380,7 +381,7 @@ A mismatched patch keeps its colour.
 When a red lantern goes up the white mast by the depot, a gale is a few hours off. It is on the almanac too (T), so you
 can wait it out. It shoves the rover about, less behind a house or a bank, and everybody goes in. When it is over,
 look along the beaches for glass floats. Leave one by somebody's door, or keep it.
-Hold I or LB over a float to see where it washed up. Try it on a fish to see who caught it,
+Hold F or LB over a float to see where it washed up. Try it on a fish to see who caught it,
 or on cargo to see who carried it and where they started.
 
 Tins of paint stand about with the lids off. There is one in the depot yard. Clip a fresh spill
@@ -388,8 +389,9 @@ with one side and the rover pulls that way under power. Ease off and steer into 
 The tyres grip again while they are still leaving coloured tracks.
 If you would rather have the rover its old colour, find some deep water.
 
-Somebody waving at you from their step may be short of something. Stop beside them and they tell you, in words and
-with their hands, what it is, where it goes and where they last saw one. On a new island a neighbour comes over to you first.
+Stop nearby and hold Inspect on a neighbour. Left-click (X) to ask “Need a hand?”
+The prompt is bright when they need something. You can still ask when it’s dim.
+If they’re busy, give them a moment. They can show you what they need, where it goes and where they last saw one.
 What people have asked for or told you of is in your notebook, on the map (M). Bring it or don't. Somebody whose wall or boat
 you have helped put right may know where a part for the rover was left.
 

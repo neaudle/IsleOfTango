@@ -36,6 +36,7 @@ const HURRY: f32 = 6.0;
 pub struct Habit {
     /// How long the tow button has been down.
     tow: f32,
+    captured: Vec<binds::Press>,
     was_paused: bool,
     /// How long the controller's map button has been down.
     map: Option<f32>,
@@ -178,7 +179,11 @@ pub fn hands(
     } else if motion.delta != Vec2::ZERO || keys.get_just_pressed().next().is_some() || mouse.get_just_pressed().next().is_some() {
         play.by_pad = false;
     }
-    let binds = play.menu.binds;
+    let inspect = Held { binds: &play.menu.binds, keys: &keys, mouse: &mouse, pad: &pad, place: binds::INSPECT };
+    let inspecting = play.at_the_wheel() && inspect.down(Act::Closer);
+    let ask = inspecting && inspect.tapped(Act::Help);
+    let couple = inspecting && inspect.tapped(Act::Couple);
+    let binds = inspect.inspection(inspecting, &mut habit.captured);
     let held = |play: &Play| {
         let place = match play.cam {
             _ if play.workshop.is_some() => binds::BENCH,
@@ -317,7 +322,7 @@ pub fn hands(
                 steer: (on.axis(Act::Right, Act::Left) + pad.steer()).clamp(-1.0, 1.0),
                 handbrake: on.down(Act::Handbrake),
                 jets: on.down(Act::Jets),
-                legs: on.down(Act::Legs) || (on.down(Act::Jets) && play.game.rover.spec.legs_on_lever()),
+                legs: on.down(Act::Legs),
             };
             // Seen enough of whatever was thrown. Chompy does nothing about that press: nobody could
             // see what he would do it to.
@@ -332,8 +337,13 @@ pub fn hands(
             if on.tapped(Act::Lamps) {
                 play.game.toggle_lights();
             }
-            if on.tapped(Act::Hitch) && !play.game.take_picker() {
-                play.game.hitch();
+            if on.tapped(Act::Hitch) {
+                play.game.take_picker();
+            }
+            match play.look.on {
+                Some(look::Seen::Person(who)) if ask => play.game.ask_to_help(who),
+                Some(look::Seen::Trailer) if couple => { play.game.hitch(); }
+                _ => {}
             }
             let was = habit.tow;
             habit.tow = if on.down(Act::Tow) { was + dt } else { 0.0 };

@@ -66,6 +66,7 @@ fn an_engine_that_is_brought_is_hung_on_the_boat() {
     let (door, by) = (game.people[who].door, game.waits_at(game.people[who].house.unwrap()));
     let at = by + (by - door).normalize() * 3.0;
     game.place_rover(at, heading_to(door - at));
+    crate::asking::ask(&mut game, who);
     until(&mut game, 90.0, "asked for", |g| g.people.iter().any(|p| p.plea.is_some_and(|a| a.what == ItemKind::Engine)));
     until(&mut game, 60.0, "done asking", |g| g.asking.now.is_none());
     game.place_rover(pad + Vec2::new(-5.0, -0.5), 0.0);

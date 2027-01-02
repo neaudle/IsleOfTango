@@ -66,6 +66,7 @@ fn she_nails_on_what_she_has_and_asks_a_rover_for_the_rest() {
     game.place_rover(at, heading_to(door - at));
     // There may be a board off her house as well, and that is nothing to do with this.
     game.siding.gaps.clear();
+    crate::asking::ask(&mut game, who);
     until(&mut game, 60.0, "asking", |g| g.people.iter().any(|p| matches!(p.doing, Doing::Asking(_))));
     let plea = game.people[game.asking.now.unwrap().who].plea.unwrap();
     assert_eq!(plea.what, ItemKind::Timber);

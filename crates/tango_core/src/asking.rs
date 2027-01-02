@@ -2,10 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Asking the rover. Somebody who lacks a thing they cannot lay hands on, and sees or
-//! hears a rover go by, comes out and waves to it. If it stops they show it and tell it what
-//! they are after, where that goes and where they last saw one (`people::ask`, `talk.rs`).
-//!
+//! Residents explain their needs when the driver asks. Showing an object can also
+//! start an exchange. Both use the same gestures and notebook.
 //! What anybody lacks is only what the island is short of (`Game::lacks`): a board for a hole in
 //! a wall or in a boat, a ball for the green. What happens when the thing turns up is up to
 //! whatever wanted it, and is the same whoever brings it.
@@ -26,8 +24,7 @@ use crate::showing::HeldUp;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::ops::Range;
 
-/// How far off a rover is worth coming out to, m, and how far off it has gone by.
-const PASSING: f32 = 24.0;
+/// How far away the rover has gone, m.
 const GONE: f32 = 34.0;
 /// It has stopped for them this near, m, and going no faster than this, m/s.
 const STOPS: f32 = 9.0;
@@ -49,7 +46,6 @@ const WAVES: f32 = 26.0;
 const TOLD: f64 = 6.0 * 3600.0;
 const MISSED: f64 = 1200.0;
 /// Seconds between looks round.
-const LOOK: f32 = 0.4;
 const NOTES: f32 = 1.0;
 /// Minutes of the day when anybody asks, and the rain they do it in.
 pub(crate) const HOURS: Range<f32> = 420.0..1230.0;
@@ -110,7 +106,6 @@ pub struct Asking {
     sights: Vec<Sight>,
     /// What everybody knew to begin with is in there.
     begun: bool,
-    look: f32,
     note: f32,
     #[serde(default)]
     pub(crate) up: HeldUp,
@@ -152,6 +147,13 @@ impl Asking {
     pub fn busy(&self, who: usize) -> bool {
         self.now.is_some_and(|a| a.who == who)
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Help {
+    Busy,
+    AllGood,
+    Needed,
 }
 
 /// Who a lack is felt by.
@@ -221,19 +223,12 @@ impl Game {
                 let p = &mut self.people[ask.who];
                 p.drawn = p.drawn.filter(|s| s.act != Act::Ask);
                 p.plea = None;
-                self.asking.look = LOOK;
             }
             return;
         }
         // A deliberate question from the driver gets first refusal, even after a conversation.
         self.somebody_is_shown();
-        self.asking.look -= dt;
-        if self.asking.look <= 0.0 {
-            self.asking.look = LOOK;
-            if self.open_to_invitation() {
-                self.somebody_asks();
-            }
-        }
+        self.asking.asked.retain(|a| a.until > self.clock);
     }
 
     /// How it is going. False when it is over.
@@ -333,44 +328,46 @@ impl Game {
         self.asking.asked.push(Asked { goes, brought, sent, until: self.clock + rest });
     }
 
-    /// Whoever has noticed the rover go by, and could do with it.
-    fn somebody_asks(&mut self) {
-        let clock = self.clock;
-        self.asking.asked.retain(|a| a.until > clock);
-        if self.rover.tipped() || self.rover.swimming() {
+    // Use the same answer for the inspection card and the actual press. Looking
+    // never reserves a job or changes what a resident is doing.
+    fn answer(&self, who: usize) -> (Help, Option<Lack>) {
+        let Some(p) = self.people.get(who) else { return (Help::Busy, None) };
+        if !p.outdoors() || self.asking.now.is_some() || self.talk.now.is_some()
+            || self.rover.tipped() || self.rover.swimming() || self.rover.vel.length() >= STANDS
+            || p.pos.distance(self.rover.pos) >= STOPS || !p.could_ask() || p.news.rover() == Some(false)
+            || !(matches!(p.doing, Doing::At(Act::Football | Act::Paint))
+                || p.doing == Doing::Walking && p.drawn.is_none() && !self.engaged(who))
+        {
+            return (Help::Busy, None);
+        }
+        let lack = self.lacks().into_iter().find(|l| {
+            p.at().distance(l.goes.xz()) < LOCAL && match l.by {
+                By::House(house) => !p.young && p.house == Some(house),
+                By::Children(green) => p.young && p.door.distance(green) < LOCAL && same_shore(p.door, green),
+            }
+        });
+        (if lack.is_some() { Help::Needed } else { Help::AllGood }, lack)
+    }
+
+    pub fn help(&self, who: usize) -> Help {
+        self.answer(who).0
+    }
+
+    pub fn ask_to_help(&mut self, who: usize) {
+        let (state, lack) = self.answer(who);
+        let Some(lack) = lack else {
+            if state == Help::AllGood {
+                self.talk.line(who, "I'm all good, thanks!".into());
+            }
             return;
-        }
-        let passing = if self.talk.stranger() { WELCOME } else { PASSING };
-        // If a neighbour already asked for siding, let that delivery play out.
-        // A board on the returning rover is no reason to call it over again.
-        let wall = |at: Vec3| self.siding.open().any(|g| self.siding.bays[g.bay].put.at.distance(at) < 0.1);
-        let waiting = |at: Vec3| self.asking.asked.iter().any(|a| a.goes.distance(at) < 2.0 * PASSING && wall(a.goes));
-        let mut best: Option<(f32, usize, Lack, bool)> = None;
-        for lack in self.lacks() {
-            if lack.what == ItemKind::Plank && wall(lack.goes) && waiting(lack.goes) {
-                continue;
-            }
-            let brought = self.has_one(&lack);
-            // Turning up with one is worth a word whatever has been said.
-            if self.asking.asked.iter().any(|a| a.goes.distance(lack.goes) < 0.1 && (a.brought || !brought)) {
-                continue;
-            }
-            for (who, p) in self.people.iter().enumerate() {
-                let theirs = match lack.by {
-                    By::House(house) => !p.young && p.house == Some(house),
-                    By::Children(green) => p.young && p.door.distance(green) < LOCAL && same_shore(p.door, green),
-                };
-                let far = p.pos.distance(self.rover.pos);
-                // A long way from home they have other things on their mind.
-                let theirs = theirs && p.at().distance(lack.goes.xz()) < LOCAL;
-                if theirs && far < passing && best.is_none_or(|b| far < b.0) && self.minds_the_rover(who, far) {
-                    best = Some((far, who, lack, brought));
-                }
-            }
-        }
-        let Some((_, who, lack, brought)) = best else { return };
+        };
+        let brought = self.has_one(&lack);
         let seen = self.recalls(who, &lack);
-        self.goes_over(who, Plea { what: lack.what, goes: lack.goes, seen, brought, shown: None }, None);
+        let p = &mut self.people[who];
+        p.plea = Some(Plea { what: lack.what, goes: lack.goes, seen, brought, shown: None });
+        p.plead();
+        self.asking.now = Some(Ask { who, goes: lack.goes, telling: true, t: 0.0, stood: 0.0, shown: None });
+        self.has_asked(lack.goes, brought, TOLD);
     }
 
     /// Down on the steps of this house or the path at the foot of them, where there is room to stand.

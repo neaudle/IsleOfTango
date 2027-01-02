@@ -20,7 +20,8 @@ pub const FREE: u8 = 2;
 pub const CINEMA: u8 = 4;
 pub const MAP: u8 = 8;
 pub const BENCH: u8 = 16;
-const OUT: u8 = WHEEL | FREE | CINEMA;
+pub const INSPECT: u8 = 32;
+const OUT: u8 = WHEEL | FREE | CINEMA | INSPECT;
 
 macro_rules! acts {
     ($($act:ident $what:literal,)*) => {
@@ -49,7 +50,9 @@ acts! {
     Chompy "CHOMPY FETCHES OR HAULS",
     Closer "LOOK CLOSER",
     Lamps "HEADLAMPS",
-    Hitch "TRAILER OR WORKSHOP",
+    Hitch "WORKSHOP OR OFFER RIDE",
+    Help "INSPECT: NEED A HAND?",
+    Couple "INSPECT: TRAILER",
     Tow "HOLD TO TOW HOME",
     Time "TIME. HOLD TO SKIP",
     Watch "WATCH OR DRIVE",
@@ -69,8 +72,8 @@ acts! {
     Nearer "MAP: ZOOM IN",
     Further "MAP: ZOOM OUT",
     North "MAP: NORTH UP",
-    Fit "WORKSHOP: SELECT, MOVE OR FIT",
-    SwitchSide "WORKSHOP: STORAGE OR ROVER",
+    Fit "WORKSHOP: SELECT OR FIT",
+    SwitchSide "WORKSHOP: SWITCH SIDES",
     Stow "WORKSHOP: PUT AWAY",
     Undo "WORKSHOP: UNDO",
     TurnLeft "WORKSHOP: TURN LEFT",
@@ -183,9 +186,11 @@ impl Act {
     fn places(self, device: usize) -> u8 {
         use Act::*;
         match self {
-            Ahead | Back | Left | Right if device == KEYS => WHEEL | FREE | MAP | BENCH,
-            Ahead | Back | Left | Right | Handbrake | Jets | Legs | Chompy | Lamps | Hitch | Tow => WHEEL,
-            Closer => WHEEL | FREE,
+            Ahead | Back | Left | Right if device == KEYS => WHEEL | FREE | MAP | BENCH | INSPECT,
+            Ahead | Back | Left | Right => WHEEL | INSPECT,
+            Help | Couple => INSPECT,
+            Handbrake | Jets | Legs | Chompy | Lamps | Hitch | Tow => WHEEL,
+            Closer => WHEEL | FREE | INSPECT,
             Time | Watch | Seat | Fly | DebugMenu => OUT,
             Chart | Corner => OUT | MAP,
             Next | Last | Any | Study => CINEMA,
@@ -201,20 +206,22 @@ impl Act {
         let key = |a| [Some(Press::Key(a)), None];
         let pad = |a| [Some(Press::Pad(a)), None];
         let none = [None; 2];
-        let look = [Some(Press::Mouse(MouseButton::Right)), Some(Press::Key(KeyI))];
+        let look = [Some(Press::Mouse(MouseButton::Right)), Some(Press::Key(KeyF))];
         match self {
             Act::Ahead => [keys(KeyW, ArrowUp), pad(Btn::Rt)],
             Act::Back => [keys(KeyS, ArrowDown), pad(Btn::Lt)],
             Act::Left => [keys(KeyA, ArrowLeft), none],
             Act::Right => [keys(KeyD, ArrowRight), none],
-            Act::Handbrake => [key(Space), pad(Btn::A)],
+            Act::Handbrake => [key(Space), pad(Btn::B)],
             Act::Jets => [keys(ShiftLeft, ShiftRight), pad(Btn::L3)],
-            Act::Chompy => [[Some(Press::Mouse(MouseButton::Left)), None], pad(Btn::X)],
-            Act::Legs => [keys(KeyE, ControlRight), pad(Btn::Rb)],
+            Act::Chompy => [[Some(Press::Mouse(MouseButton::Left)), None], pad(Btn::Rb)],
+            Act::Help => [[Some(Press::Mouse(MouseButton::Left)), None], pad(Btn::X)],
+            Act::Couple => [key(Space), pad(Btn::B)],
+            Act::Legs => [none, none],
             Act::Closer => [look, pad(Btn::Lb)],
-            Act::Lamps => [key(KeyF), pad(Btn::Up)],
-            Act::Hitch => [key(KeyH), pad(Btn::B)],
-            Act::Tow => [key(KeyR), pad(Btn::Down)],
+            Act::Lamps => [key(KeyH), pad(Btn::Up)],
+            Act::Hitch => [key(KeyG), pad(Btn::X)],
+            Act::Tow => [key(KeyJ), pad(Btn::Down)],
             Act::Time => [key(KeyT), pad(Btn::View)],
             Act::Watch => [key(KeyN), pad(Btn::Y)],
             Act::Seat => [key(KeyC), pad(Btn::R3)],
@@ -401,7 +408,7 @@ pub struct Held<'a> {
     pub keys: &'a ButtonInput<KeyCode>,
     pub mouse: &'a ButtonInput<MouseButton>,
     pub pad: &'a Pad,
-    /// Where the hands are: `WHEEL`, `FREE`, `CINEMA`, `MAP` or `BENCH`.
+    /// Where the hands are: `WHEEL`, `FREE`, `CINEMA`, `MAP`, `BENCH` or `INSPECT`.
     pub place: u8,
 }
 
@@ -409,6 +416,38 @@ impl Held<'_> {
     fn on(&self, act: Act, device: usize) -> impl Iterator<Item = Press> {
         let here = act.places(device) & self.place != 0;
         self.binds.0[act as usize][device].into_iter().flatten().filter(move |_| here)
+    }
+
+    /// Consume a contextual press until release, even if Inspect is released first.
+    pub fn inspection(&self, active: bool, captured: &mut Vec<Press>) -> Binds {
+        captured.retain(|p| match *p {
+            Press::Key(k) => self.keys.pressed(k),
+            Press::Mouse(m) => self.mouse.pressed(m),
+            Press::Pad(b) => self.pad.down(b),
+        });
+        if active {
+            for act in [Act::Help, Act::Couple] {
+                for press in self.on(act, KEYS).chain(self.on(act, PAD)) {
+                    let tapped = match press {
+                        Press::Key(k) => self.keys.just_pressed(k),
+                        Press::Mouse(m) => self.mouse.just_pressed(m),
+                        Press::Pad(b) => self.pad.tapped(b),
+                    };
+                    if tapped && !captured.contains(&press) {
+                        captured.push(press);
+                    }
+                }
+            }
+        }
+        let mut result = *self.binds;
+        for &press in captured.iter() {
+            for act in Act::ALL {
+                if act.places(press.device()) & WHEEL != 0 {
+                    result.take(*act, press);
+                }
+            }
+        }
+        result
     }
 
     /// How far it is pressed, 0 to 1. Only a trigger is ever in between.
@@ -492,11 +531,24 @@ mod tests {
     }
 
     #[test]
+    fn inspection_bindings_are_independent_of_existing_custom_controls() {
+        let mut b = Binds::read("Hitch keys K -\nLamps keys L -\nLegs keys E -");
+        assert_eq!(b.give(Act::Help, Press::Key(KeyK)), Given::Done);
+        assert_eq!(b.give(Act::Couple, Press::Pad(Btn::Rb)), Given::Done);
+        let kept = Binds::read(&b.written());
+        assert_eq!(kept, b);
+        for (act, key) in [(Act::Hitch, "K"), (Act::Help, "K"), (Act::Lamps, "L"), (Act::Legs, "E")] {
+            assert_eq!(kept.first(act, false, Family::Letters), key);
+        }
+        assert_eq!(kept.first(Act::Chompy, true, Family::Letters), "RB");
+    }
+
+    #[test]
     fn a_key_in_use_is_swapped() {
         let mut binds = Binds::default();
         let name = |binds: &Binds, act| binds.both(act, false, Family::Letters);
-        assert_eq!(binds.give(Act::Handbrake, Press::Key(KeyF)), Given::Swapped(Act::Lamps));
-        assert_eq!([Act::Handbrake, Act::Lamps].map(|act| name(&binds, act)), ["F", "SPACE"]);
+        assert_eq!(binds.give(Act::Handbrake, Press::Key(KeyH)), Given::Swapped(Act::Lamps));
+        assert_eq!([Act::Handbrake, Act::Lamps].map(|act| name(&binds, act)), ["H", "SPACE"]);
         // The arrows still drive after moving off W, and other places keep theirs.
         assert_eq!(binds.give(Act::Ahead, Press::Key(KeyO)), Given::Done);
         assert_eq!([Act::Ahead, Act::Any].map(|act| name(&binds, act)), ["O OR UP", "W OR UP"]);
@@ -504,7 +556,7 @@ mod tests {
         assert_eq!(binds.give(Act::Chart, Press::Mouse(MouseButton::Left)), Given::Fixed);
         assert_eq!(binds.give(Act::Tow, Press::Key(Escape)), Given::Fixed);
         // B closes the map, so the map cannot have it in exchange.
-        assert_eq!(binds.give(Act::Hitch, Press::Pad(Btn::Right)), Given::Without(Act::Chart));
+        assert_eq!(binds.give(Act::Handbrake, Press::Pad(Btn::Right)), Given::Without(Act::Chart));
         sound(&binds);
         let read = Binds::read("Handbrake keys\nJump keys F -\nTow keys ESC FROG\nLamps keys G -");
         assert_eq!([Act::Handbrake, Act::Lamps].map(|act| name(&read, act)), ["SPACE", "G"]);
