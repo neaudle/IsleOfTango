@@ -53,7 +53,7 @@ pub(super) fn hugged(heading: f32, it: &Item) -> Quat {
 }
 
 /// Where a thing belongs in the hands of somebody bent this far.
-fn rides(p: &Resident, it: &Item) -> (Vec3, Quat) {
+pub(super) fn rides(p: &Resident, it: &Item) -> (Vec3, Quat) {
     let (h, wide, c) = (p.build.height, p.build.bulk * p.build.height, p.crouch);
     // 0 with it still out in front of them, 1 with it where they carry it.
     let k = ((0.5 - c) / 0.45).clamp(0.0, 1.0);

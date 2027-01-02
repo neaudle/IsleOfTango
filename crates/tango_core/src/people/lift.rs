@@ -17,6 +17,8 @@
 
 use super::balance::{Body, Culprit, mass};
 use super::*;
+use crate::arm::Arm;
+use crate::cargo::ItemKind;
 use crate::trailer::{self, Trailer};
 
 /// A walk this long is worth being spared, m along the way there.
@@ -116,6 +118,29 @@ impl Ride {
     /// Whether they have an arm out to show the way.
     pub fn pointing(&self) -> bool {
         self.down.is_none() && self.points < POINTING && self.strain() < 0.25
+            && (!self.rack || self.seated() && self.left >= self.drop_off_distance() && self.stop_hand == 0.0)
+    }
+
+    /// How much of the rider's pose and weight is on the flatbed.
+    pub fn flatbed_pose(&self) -> Option<f32> {
+        self.rack.then(|| {
+            let on = self.down.map_or(self.t / CLIMBS, |d| 1.0 - d / CLIMBS).clamp(0.0, 1.0);
+            on * on * (3.0 - 2.0 * on)
+        })
+    }
+
+    /// The hand leaving Chompy, and how far it has opened into the gesture.
+    pub fn flatbed_gesture(&self, front: Vec3, hips: Vec3) -> Option<(usize, f32)> {
+        if !self.rack || !self.seated() {
+            return None;
+        }
+        if self.stop_hand > 0.0 {
+            return Some((0, self.stop_hand()));
+        }
+        let right = front.cross(Vec3::Y);
+        let hand = usize::from((self.to - hips.xz()).dot(right.xz()) > 0.0);
+        let up = self.pointing().then(|| (self.points / 0.35).min((POINTING - self.points) / 0.35).clamp(0.0, 1.0))?;
+        Some((hand, up * up * (3.0 - 2.0 * up)))
     }
 
     pub fn pace(&self) -> f32 {
@@ -301,13 +326,28 @@ pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) {
         // Taken from under them: they are where it left them.
         walk_on(p, a.clock);
     } else if !sit(p, r, b, attached, a, dt) {
-        come_off(p, r, b, a.items, a.clock);
+        come_off(p, r, b, a.arm, a.items, a.clock);
         return;
     }
-    carry_along(p, a.items, dt);
+    if r.rack {
+        if let Some(it) = p.carrying.and_then(|i| a.items.get_mut(i)) {
+            let on = p.ride.and_then(|r| r.flatbed_pose()).unwrap_or(0.0);
+            if on == 0.0 {
+                load::along(p, it, dt);
+            } else {
+                let (at, rot) = load::rides(p, it);
+                let basket = b.pos + b.rot * basket_on_bed(b, it.half);
+                it.pos = at.lerp(basket, on);
+                it.rot = rot.slerp(b.rot, on);
+                it.vel = b.point_vel(it.pos);
+            }
+        }
+    } else {
+        carry_along(p, a.items, dt);
+    }
 }
 
-/// Over to the tail of it, about turn, and on to it backwards.
+/// Approach the tail and turn to face the way they will sit.
 fn come_over(p: &mut Resident, mut r: Ride, b: &Rover, attached: bool, a: &Around, dt: f32) {
     let there = behind(b, p);
     p.gaze = Some(b.pos);
@@ -325,9 +365,10 @@ fn come_over(p: &mut Resident, mut r: Ride, b: &Rover, attached: bool, a: &Aroun
     if !p.walk(a.world, next, if last { 0.15 } else { p.corner(a.world) }, dt) {
         return;
     }
+    let facing = if r.rack { b.forward() } else { -b.forward() };
     if !last {
         p.path.remove(0);
-    } else if p.turn(heading_to(-b.forward().xz()), dt).abs() < 0.2 {
+    } else if p.turn(heading_to(facing.xz()), dt).abs() < 0.2 {
         p.speed = 0.0;
         p.path.clear();
         r.set_out = balance::stood(p, a.world);
@@ -369,9 +410,8 @@ fn sit(p: &mut Resident, mut r: Ride, b: &Rover, attached: bool, a: &Around, dt:
         // With the way behind them they are more pressing about it.
         r.points = if r.left > r.from + 15.0 { POINTS * 0.6 } else { POINTS };
     }
-    let sat = seated(p, &r, b).map(|v| b.pos + b.rot * v);
+    let sat = ride_pose(p, &r, b, a.arm).map(|v| b.pos + b.rot * v);
     let vel = b.point_vel(sat[0]);
-    let front = b.rot * (Vec3::Z + Vec3::Y * 0.08).normalize();
     let (to, k) = match r.down {
         Some(d) if d > CLIMBS => {
             // Down, and off with whatever it is.
@@ -392,6 +432,12 @@ fn sit(p: &mut Resident, mut r: Ride, b: &Rover, attached: bool, a: &Around, dt:
     let k = k * k * (3.0 - 2.0 * k);
     let hop = Vec3::Y * ((k * std::f32::consts::PI).sin().max(0.0) * 0.05 * p.build.height);
     let at: [Vec3; 7] = std::array::from_fn(|i| r.set_out[i].lerp(to[i], k) + hop);
+    let front = if r.rack {
+        let turn = r.down.map_or(0.0, |_| 1.0 - r.flatbed_pose().unwrap_or(0.0));
+        b.rot * (Quat::from_rotation_y(std::f32::consts::PI * turn) * Vec3::NEG_Z)
+    } else {
+        b.rot * (Vec3::Z + Vec3::Y * 0.08).normalize()
+    };
     p.body = Some(Body::posed(at, vel, front, Culprit::Nobody));
     p.pos = Vec3::new(at[0].x, a.world.height(at[0].x, at[0].z), at[0].z);
     p.heading = heading_to(front.xz());
@@ -414,7 +460,7 @@ fn stand_behind(p: &mut Resident, b: &Rover, world: &World) {
 }
 
 /// What they have in their arms stays there.
-pub(super) fn carry_along(p: &Resident, items: &mut [Item], dt: f32) {
+fn carry_along(p: &Resident, items: &mut [Item], dt: f32) {
     let Some(it) = p.carrying.and_then(|i| items.get_mut(i)) else { return };
     let (to, vel) = match &p.body {
         Some(b) => (b.chest() + (b.front * 0.2 - Vec3::Y * 0.12) * p.build.height, b.pace()),
@@ -456,7 +502,8 @@ impl Pull {
 
 /// What the trailer does to somebody holding on to it.
 fn feel(p: &Resident, r: &mut Ride, b: &Rover, dt: f32) {
-    let vel = b.point_vel(b.pos + b.rot * seated(p, r, b)[0]);
+    let hips = if r.rack { flatbed_body(p, b, r.sway)[0] } else { seated(p, r, b)[0] };
+    let vel = b.point_vel(b.pos + b.rot * hips);
     let mut pull = Pull { vel: r.vel, felt: r.felt, sway: r.sway, swing: r.swing };
     let all = pull.feel(vel, b.rot, dt);
     (r.vel, r.felt, r.sway, r.swing) = (pull.vel, pull.felt, pull.sway, pull.swing);
@@ -468,15 +515,75 @@ fn feel(p: &Resident, r: &mut Ride, b: &Rover, dt: f32) {
     r.slip = (r.slip + ((along - hold).max(-2.5) + lifted) * dt).max(0.0);
 }
 
-/// How they sit, in the trailer's own frame and facing its tail: hips, chest,
-/// head, hands and feet. Their left is its right.
+fn basket_on_bed(b: &Rover, half: Vec3) -> Vec3 {
+    let (o, hull) = b.spec.hull();
+    let (front, back) = b.spec.rack();
+    Vec3::new(o.x, o.y + hull.y + half.y + 0.006, (front + half.z + 0.012).min((front + back) * 0.5))
+}
+
+/// Sat on the deck with knees up, feet planted either side of the basket.
+/// Back from the paw to the hock, in the seat's own frame (forward is -Z):
+/// the sole flat on the deck with the heel just off it.
+pub const FLATBED_SOLE: Vec3 = Vec3::new(0.0, 0.2, 1.0);
+
+/// Which way each knee rises, in the seat's own frame: up, a little out
+/// round the basket and a little forward.
+pub fn flatbed_knee(side: f32) -> Vec3 {
+    Vec3::new(side * 0.45, 1.0, -0.3).normalize()
+}
+
+/// Hips a little back from the basket, a slight lean into the brace, and paws
+/// flat on the deck either side of the basket.
+fn flatbed_body(p: &Resident, b: &Rover, sway: Vec3) -> [Vec3; 5] {
+    let (o, half) = b.spec.hull();
+    let h = p.build.height;
+    let crossing = (b.socket.x() * 0.24).clamp(-0.035, 0.035);
+    let bk = ItemKind::Basket.facts().half;
+    let basket = basket_on_bed(b, bk);
+    let floor = o.y + half.y;
+    let hips = Vec3::new(o.x + crossing, floor + 0.11 * h, (basket.z + bk.z + 0.07 * h).min(b.spec.tail() - 0.1 * h));
+    let up = (Vec3::new(crossing * 2.0, 1.0, -0.3) + sway * 0.4).normalize();
+    let chest = hips + up * balance::SPINE * h;
+    let head = chest + (up + Vec3::Y * 1.6).normalize() * balance::NECK * h;
+    let wide = (bk.x + 0.02 * h).min(half.x - 0.03 * h);
+    let foot = |side: f32| Vec3::new(o.x + side * wide, floor + 0.008 * h, (hips.z - 0.34 * h).max(o.z - half.z + 0.02));
+    [hips, chest, head, foot(-1.0), foot(1.0)]
+}
+
+fn ride_pose(p: &Resident, r: &Ride, b: &Rover, arm: &Arm) -> [Vec3; 7] {
+    if !r.rack {
+        return seated(p, r, b);
+    }
+    let [hips, chest, head, left, right] = flatbed_body(p, b, r.sway);
+    let h = p.build.height;
+    // Grip either side of the folded upper link where it meets the shoulder.
+    // Use the same moving centreline as the model.
+    let brace = arm.along((arm.swing, arm.elev, arm.len), arm.bow, 0.38);
+    let side = Quat::from_rotation_y(-arm.swing) * Vec3::X * 0.029;
+    let mut hands = [brace - side, brace + side];
+    let world_hips = b.pos + b.rot * hips;
+    if let Some((hand, amount)) = r.flatbed_gesture(b.forward(), world_hips) {
+        let reach = if r.stop_hand > 0.0 {
+            chest + Vec3::new(-0.24, 0.27, -0.08) * h
+        } else {
+            let to = r.to - world_hips.xz();
+            let way = b.rot.inverse() * Vec3::new(to.x, 0.0, to.y).normalize_or(Vec3::NEG_Z);
+            let shoulder = chest + Vec3::X * (if hand == 0 { -0.11 } else { 0.11 }) * h * p.build.bulk;
+            shoulder + (way * 0.29 + Vec3::Y * 0.12) * h
+        };
+        hands[hand] = hands[hand].lerp(reach, amount);
+    }
+    [hips, chest, head, hands[0], hands[1], left, right]
+}
+
+/// The trailer pose, in its own frame and facing its tail.
 fn seated(p: &Resident, r: &Ride, b: &Rover) -> [Vec3; 7] {
     let (h, k) = (p.build.height, p.build.bulk);
     let (o, half) = b.spec.hull();
     let bed = o.y + half.y;
     // Children are up on the side rails, one to each, or they would be in each
     // other's laps.
-    let (across, up) = if p.young && !r.rack { (half.x * if r.seat == 0 { -0.95 } else { 0.95 }, b.spec.rails * 0.6) } else { (0.0, 0.0) };
+    let (across, up) = if p.young { (half.x * if r.seat == 0 { -0.95 } else { 0.95 }, b.spec.rails * 0.6) } else { (0.0, 0.0) };
     let hips = Vec3::new(across, bed + 0.085 * h + up, b.spec.tail() - 0.14 * h);
     let up = (Vec3::Y + r.sway * 1.6 - Vec3::Z * 0.1).normalize_or(Vec3::Y);
     let chest = hips + up * balance::SPINE * h;
@@ -492,8 +599,6 @@ fn seated(p: &Resident, r: &Ride, b: &Rover) -> [Vec3; 7] {
         for (hand, side) in hands.iter_mut().zip([1.0, -1.0]) {
             *hand = chest + Vec3::new(side * 0.14, -0.09 * h, 0.19 * h);
         }
-        let high = chest + Vec3::new(0.27 * k, 0.31, 0.09) * h;
-        hands[0] = hands[0].lerp(high, r.stop_hand());
     } else if r.pointing() {
         // The arm on that side, straight out at it, up off the rail and back down.
         let way = Vec3::new(r.to.x - b.pos.x, 0.0, r.to.y - b.pos.z).normalize_or(Vec3::Z);
@@ -511,11 +616,11 @@ fn seated(p: &Resident, r: &Ride, b: &Rover) -> [Vec3; 7] {
 }
 
 /// Off it, at whatever it was doing.
-fn come_off(p: &mut Resident, r: Ride, b: &Rover, items: &mut [Item], clock: f64) {
-    let at = seated(p, &r, b).map(|v| b.pos + b.rot * v);
+fn come_off(p: &mut Resident, r: Ride, b: &Rover, arm: &Arm, items: &mut [Item], clock: f64) {
+    let at = ride_pose(p, &r, b, arm).map(|v| b.pos + b.rot * v);
     let out = b.rot * (Vec3::Z * 0.8 + r.sway.normalize_or_zero() * 1.4);
     let vel = b.point_vel(at[0]) + out + Vec3::Y * 1.4;
-    let front = b.rot * Vec3::Z;
+    let front = if r.rack { b.forward() } else { b.rot * Vec3::Z };
     walk_on(p, clock);
     // Whatever was in their hands goes its own way.
     if let Some(it) = p.carrying.take().and_then(|i| items.get_mut(i)) {
@@ -533,7 +638,7 @@ fn come_off(p: &mut Resident, r: Ride, b: &Rover, items: &mut [Item], clock: f64
 pub(super) fn weigh(people: &[Resident], t: &mut Trailer) {
     let plain = trailer::spec();
     let (mut kg, mut middle) = (plain.mass, plain.balance * plain.mass);
-    add_riders(people, &t.body, false, &mut kg, &mut middle);
+    add_trailer_riders(people, &t.body, &mut kg, &mut middle);
     if (kg - t.body.spec.mass).abs() > 1e-3 {
         (t.body.spec.mass, t.body.spec.balance) = (kg, middle / kg);
         t.body.stir();
@@ -541,18 +646,29 @@ pub(super) fn weigh(people: &[Resident], t: &mut Trailer) {
 }
 
 /// Apply the load for the physics step only. The workshop and save always see the bare build.
-pub(crate) fn load_rack(people: &[Resident], body: &mut Rover) {
+pub(crate) fn load_rack(people: &[Resident], items: &[Item], body: &mut Rover) {
     let mut kg = body.spec.mass;
-    let mut middle = body.spec.balance * kg;
-    add_riders(people, body, true, &mut kg, &mut middle);
+    let mut moment = body.spec.balance * kg;
+    for p in people.iter().filter(|p| p.doing == Doing::Riding) {
+        let Some(on) = p.lift().and_then(Ride::flatbed_pose) else { continue };
+        let [hips, chest, ..] = flatbed_body(p, body, Vec3::ZERO);
+        let rider = mass(&p.build) * on;
+        kg += rider;
+        moment += hips.lerp(chest, 0.4) * rider;
+        if let Some(basket) = p.carrying.and_then(|i| items.get(i)).filter(|it| it.carried && it.kind == ItemKind::Basket) {
+            let load = basket.mass * on;
+            kg += load;
+            moment += basket_on_bed(body, basket.half) * load;
+        }
+    }
     if kg > body.spec.mass {
-        (body.spec.mass, body.spec.balance) = (kg, middle / kg);
+        (body.spec.mass, body.spec.balance) = (kg, moment / kg);
         body.stir();
     }
 }
 
-fn add_riders(people: &[Resident], body: &Rover, rack: bool, kg: &mut f32, middle: &mut Vec3) {
-    for p in people.iter().filter(|p| p.doing == Doing::Riding && on_rack(p) == rack) {
+fn add_trailer_riders(people: &[Resident], body: &Rover, kg: &mut f32, middle: &mut Vec3) {
+    for p in people.iter().filter(|p| p.doing == Doing::Riding && !on_rack(p)) {
         let Some(r) = p.ride else { continue };
         // Climbing on or down, their weight comes on to it or off it bit by bit.
         let on = (r.t / CLIMBS).min(1.0) * r.down.map_or(1.0, |d| 1.0 - (d / CLIMBS).min(1.0));
@@ -566,30 +682,92 @@ fn add_riders(people: &[Resident], body: &Rover, rack: bool, kg: &mut f32, middl
 }
 
 #[test]
-fn child_on_the_bed_adds_their_weight_and_signals_on_each_pass() {
+fn flatbed_pose_braces_through_pointing_and_stop_signals() {
     let mut game = crate::test_island::new_game();
-    let p = game.people.iter_mut().find(|p| p.young).unwrap();
+    let p = game.people.iter_mut().find(|p| p.name == "Yrsa").unwrap();
+    let basket = game.berries.baskets[0].item;
     board_rack(p, &game.world, &game.rover, p.at());
     p.doing = Doing::Riding;
-    p.carrying = Some(game.berries.baskets[0].item);
-    p.ride.as_mut().unwrap().t = CLIMBS;
-    let bare = game.rover.spec.mass;
-    load_rack(std::slice::from_ref(p), &mut game.rover);
-    assert!((game.rover.spec.mass - bare - mass(&p.build)).abs() < 0.001);
-
+    p.carrying = Some(basket);
     let mut ride = p.ride.unwrap();
-    let lap = seated(p, &ride, &game.rover);
-    for distance in [16.1, 15.9, 9.0, 16.1, 15.9] {
-        ride.left = distance;
-        for _ in 0..20 {
-            ride.signal_stop(1.0 / 60.0);
+    ride.t = CLIMBS;
+    ride.left = 40.0;
+
+
+    for socket in [crate::arm::Socket::Centre, crate::arm::Socket::Left, crate::arm::Socket::Right] {
+        let rover = &mut game.rover;
+        rover.socket = socket;
+        let arm = Arm::stock(rover);
+        ride.points = POINTING + 1.0;
+        let braced = ride_pose(p, &ride, rover, &arm);
+        let deck = basket_on_bed(rover, game.items[basket].half);
+        assert!(braced[1].z < braced[0].z, "torso leans forward");
+        let (o, half) = rover.spec.hull();
+        for foot in [braced[5], braced[6]] {
+            // Planted on the deck, beside the basket and within the body, ahead of the hips.
+            assert!((foot.y - (o.y + half.y)).abs() < 0.02);
+            assert!(foot.x.abs() > game.items[basket].half.x && foot.x.abs() < half.x);
+            assert!(foot.z < braced[0].z && foot.z > o.z - half.z);
         }
-        let pose = seated(p, &ride, &game.rover);
-        assert_eq!(pose[4], lap[4]);
-        if distance < 16.0 {
-            assert!(pose[3].y > pose[2].y);
-        } else {
-            assert_eq!(pose[3], lap[3]);
+        assert!(deck.z < braced[0].z);
+        assert!(braced[3].distance(braced[4]) < 0.065);
+        assert!((braced[3].lerp(braced[4], 0.5).x - arm.spec.base.x).abs() < 0.025);
+
+        let hips = rover.pos + rover.rot * braced[0];
+        ride.to = hips.xz() + (rover.forward() + rover.rot * Vec3::X).xz() * 40.0;
+        ride.points = POINTING * 0.5;
+        assert_eq!(ride.flatbed_gesture(rover.forward(), hips), Some((1, 1.0)));
+        let point = ride_pose(p, &ride, rover, &arm);
+        assert_eq!(point[3], braced[3]);
+        assert!(point[4].x > braced[4].x);
+        ride.slip = LOSES * 0.3;
+        assert_eq!(ride_pose(p, &ride, rover, &arm), braced);
+        ride.slip = 0.0;
+
+        for distance in [15.9, 9.0, 16.1, 15.9] {
+            ride.left = distance;
+            for _ in 0..20 {
+                ride.signal_stop(1.0 / 60.0);
+            }
+            let pose = ride_pose(p, &ride, rover, &arm);
+            if distance < 16.0 {
+                assert!(!ride.pointing());
+                assert_eq!(pose[4], braced[4]);
+                assert!(pose[3].y > pose[2].y);
+            } else {
+                assert_eq!(pose, point);
+            }
         }
+        ride.stop_hand = 0.0;
+        ride.left = 40.0;
     }
 }
+
+#[test]
+fn flatbed_load_uses_the_rider_and_basket_positions() {
+    let mut game = crate::test_island::new_game();
+    let p = game.people.iter_mut().find(|p| p.name == "Yrsa").unwrap();
+    let basket = game.berries.baskets[0].item;
+    game.items[basket].carried = true;
+    game.items[basket].mass = 3.0;
+    board_rack(p, &game.world, &game.rover, p.at());
+    p.doing = Doing::Riding;
+    p.carrying = Some(basket);
+    p.ride.as_mut().unwrap().t = CLIMBS;
+    let rover = &mut game.rover;
+    let (bare, balance) = (rover.spec.mass, rover.spec.balance);
+    let [hips, chest, ..] = flatbed_body(p, rover, Vec3::ZERO);
+    let rider = mass(&p.build);
+    let load = game.items[basket].mass;
+    let deck = basket_on_bed(rover, game.items[basket].half);
+    let moment = hips.lerp(chest, 0.4) * rider + deck * load;
+    for (down, fraction) in [(None, 1.0), (Some(CLIMBS * 0.5), 0.5), (Some(CLIMBS), 0.0)] {
+        p.ride.as_mut().unwrap().down = down;
+        (rover.spec.mass, rover.spec.balance) = (bare, balance);
+        load_rack(std::slice::from_ref(p), &game.items, rover);
+        let kg = bare + (rider + load) * fraction;
+        assert!((rover.spec.mass - kg).abs() < 0.001);
+        assert!(rover.spec.balance.distance((balance * bare + moment * fraction) / kg) < 0.001);
+    }
+}
+
