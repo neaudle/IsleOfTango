@@ -81,7 +81,7 @@ pub struct Says {
 }
 
 impl Says {
-    pub fn follow(&mut self, p: &Resident, dt: f32) {
+    pub fn follow(&mut self, p: &Resident, tempo: f32, dt: f32) {
         let mut mood = mood(p);
         self.sore = if mood == Mood::Cross { SORE } else { (self.sore - dt).max(0.0) };
         if self.sore > 0.0 && matches!(mood, Mood::Rest | Mood::Curious) {
@@ -92,10 +92,10 @@ impl Says {
         if bad && mood == Mood::Telling && p.build.kind != Kind::Dragon {
             mood = Mood::Doubtful;
         }
-        self.towards(carriage(p.build.kind, mood), &p.build, dt);
+        self.towards(carriage(p.build.kind, mood), &p.build, tempo, dt);
     }
 
-    fn towards(&mut self, to: Carriage, b: &Build, dt: f32) {
+    fn towards(&mut self, to: Carriage, b: &Build, tempo: f32, dt: f32) {
         // Quick to start, and slow to get over it.
         let ease = |from: f32, to: f32| from + (to - from) * (1.0 - (-dt * if to.abs() > from.abs() { 11.0 } else { 3.5 }).exp());
         let was = self.now;
@@ -109,7 +109,7 @@ impl Says {
         };
         // Little ones have less of it to move.
         let quick = (1.9 / b.height).sqrt().clamp(0.85, 1.3);
-        self.at = (self.at + self.now.rate * quick * dt).rem_euclid(1.0);
+        self.at = (self.at + self.now.rate * quick * tempo * dt).rem_euclid(1.0);
     }
 
     /// Up at `f` of the way down it, radians.
@@ -164,7 +164,7 @@ mod tests {
             let mut says = Says::default();
             let mut seen = Vec::new();
             for _ in 0..360 {
-                says.towards(carriage(kind, mood), &b, 1.0 / 60.0);
+                says.towards(carriage(kind, mood), &b, 1.0, 1.0 / 60.0);
                 seen.push((says.yaw(0.0), says.pitch(1.0)));
             }
             let turns = seen.windows(2).filter(|w| w[0].0 * w[1].0 < 0.0).count();

@@ -99,6 +99,8 @@ pub struct Momentum {
     heading: f32,
     /// How far through a stride they are, in turns.
     pub phase: f32,
+    /// Where the tail is in its own slower stride cycle, in turns.
+    pub tail_phase: f32,
     /// 0 walking .. 1 flat out.
     pub run: f32,
     /// How fast they are turning, rad/s to the right.
@@ -155,7 +157,8 @@ impl Momentum {
         let (h, gait) = (p.build.height, Gait::of(p));
         let run = ((p.speed / (0.66 * h) - 1.6) / 1.2).clamp(0.0, 1.0);
         if !self.known || self.pos.distance(now.pos) > ELSEWHERE {
-            *self = Momentum { known: true, pos: now.pos, stride: now.stride, speed: p.speed, heading: now.heading, phase: now.stride / gait.cycle(h, run), run, slope, ..default() };
+            let phase = now.stride / gait.cycle(h, run);
+            *self = Momentum { known: true, pos: now.pos, stride: now.stride, speed: p.speed, heading: now.heading, phase, tail_phase: phase, run, slope, ..default() };
         }
         let by = now.pos - self.pos;
         self.facing = now.heading;
@@ -181,7 +184,9 @@ impl Momentum {
         self.run += (run - self.run) * (1.0 - (-10.0 * dt).exp());
         // Somebody turning on the spot has to pick their feet up to do it.
         let shuffle = 0.3 * self.shuffle(p.speed) * self.turning.abs() * dt;
-        self.phase = (self.phase + gone.clamp(-0.5, 0.5) / gait.cycle(h, self.run) + shuffle).rem_euclid(1.0);
+        let stride = gone.clamp(-0.5, 0.5) / gait.cycle(h, self.run) + shuffle;
+        self.phase = (self.phase + stride).rem_euclid(1.0);
+        self.tail_phase = (self.tail_phase + stride * self.tail_tempo(p)).rem_euclid(1.0);
 
         // How hard they are speeding up and turning, from how far behind a
         // slow follower of each has been left.
@@ -194,6 +199,13 @@ impl Momentum {
         let over = (0.11 * p.speed * self.turning).clamp(-0.38, 0.38);
         let on = (0.085 * faster).clamp(-0.36, 0.42);
         self.tilt.pull(Vec3::new(over, on, 0.0), (11.0, 0.42), dt);
+    }
+
+    /// At a walk the tail takes several steps to sweep back and forth.
+    pub fn tail_tempo(&self, p: &Resident) -> f32 {
+        let walking = (p.speed / 0.5).clamp(0.0, 1.0) * (1.0 - self.run);
+        let rate = if p.young { 1.0 / 3.0 } else { 0.5 };
+        1.0 + (rate - 1.0) * walking
     }
 
     /// How much of a shuffle they are in, 0 .. 1.
@@ -307,6 +319,41 @@ mod tests {
     use super::*;
 
     const DT: f32 = 1.0 / 60.0;
+
+    #[test]
+    fn the_tail_takes_longer_to_sweep_at_a_walk_and_speeds_up_without_resetting() {
+        let game = crate::test_island::new_game();
+        for (name, walking_rate) in [("Odde", 0.5), ("Pia", 1.0 / 3.0)] {
+            let mut p = game.people.iter().find(|p| p.name == name).unwrap().clone();
+            let running = 2.1 * p.build.height;
+            p.speed = 0.0;
+            let mut m = Momentum::default();
+            m.follow(&p, &p.now(0.0), Vec2::ZERO, DT);
+            let mut step = |speed| {
+                p.speed = speed;
+                p.stride += speed * DT;
+                p.pos += p.forward() * speed * DT;
+                let (old_stride, old_tail) = (m.phase, m.tail_phase);
+                m.follow(&p, &p.now(0.0), Vec2::ZERO, DT);
+                let stride = (m.phase - old_stride).rem_euclid(1.0);
+                let tail = (m.tail_phase - old_tail).rem_euclid(1.0);
+                (stride, tail, m.tail_tempo(&p))
+            };
+            for _ in 0..120 {
+                let (stride, tail, tempo) = step(0.7);
+                assert!((tempo - walking_rate).abs() < 1e-6);
+                assert!((tail - stride * walking_rate).abs() < 1e-6);
+            }
+            for _ in 0..120 {
+                let (stride, tail, tempo) = step(running);
+                assert!((tail - stride * tempo).abs() < 1e-6);
+            }
+            let (_, _, tempo) = step(running);
+            assert!((tempo - 1.0).abs() < 1e-6);
+            let (_, tail, tempo) = step(0.0);
+            assert_eq!((tail, tempo), (0.0, 1.0));
+        }
+    }
 
     #[test]
     fn a_hand_sent_somewhere_new_sets_off_from_where_it_was_goes_past_and_stops_there() {
