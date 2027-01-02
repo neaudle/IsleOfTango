@@ -55,6 +55,7 @@ pub struct Card {
     /// What has happened, the latest first.
     pub lines: Vec<Line>,
     pub foot: String,
+    pub action: Option<(String, &'static str, bool)>,
 }
 
 /// The card for this, as things stand.
@@ -82,7 +83,7 @@ fn person(game: &Game, who: usize) -> Card {
     };
     let friend = p.news.closest().map(|k| format!("Always has something to tell {}.", game.people[k].name));
     let foot = [foot, friend.as_deref().unwrap_or("")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    Card { title: p.name.into(), under, now: about(game, who), lines: lines(game, game.pasts.of_person(who), "them"), foot }
+    Card { title: p.name.into(), under, now: about(game, who), lines: lines(game, game.pasts.of_person(who), "them"), foot, action: None }
 }
 
 fn thing(game: &Game, i: usize) -> Card {
@@ -125,7 +126,7 @@ fn home(game: &Game, house: usize) -> Card {
         (n, _) => now.push(format!("There are {n} boards off the walls.")),
     }
     let title = or(game.house_name(house), "A house");
-    Card { title: title.into(), under: list(&family), now: now.join(" "), lines: lines(game, game.pasts.of_house(house), HOME), foot: String::new() }
+    Card { title: title.into(), under: list(&family), now: now.join(" "), lines: lines(game, game.pasts.of_house(house), HOME), ..Card::default() }
 }
 
 /// Wheels that all match are said once.
@@ -169,7 +170,7 @@ fn rover(game: &Game) -> Card {
     if !gone.is_empty() {
         now += &format!(" Wants {}.", list(&gone));
     }
-    Card { title: "Your rover".into(), under: format!("{} on the clock", far(game.rover.odometer as f32)), now, lines: all, foot: String::new() }
+    Card { title: "Your rover".into(), under: format!("{} on the clock", far(game.rover.odometer as f32)), now, lines: all, ..Card::default() }
 }
 
 fn trailer(game: &Game) -> Card {

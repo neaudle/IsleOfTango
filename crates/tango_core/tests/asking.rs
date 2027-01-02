@@ -5,6 +5,7 @@
 //! Asking the rover for something (`asking.rs`): who does, what they show it and what comes of it.
 
 use crate::new_game;
+use tango_core::asking::Help;
 use tango_core::cargo::{ItemKind, on_rack};
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
@@ -63,12 +64,21 @@ pub(super) fn call_by(game: &mut Game, who: usize) {
     game.place_rover(at, heading_to(door - at));
 }
 
+pub(super) fn ask(game: &mut Game, who: usize) {
+    let by = game.waits_at(game.people[who].house.unwrap());
+    game.people[who].stand_at(&game.world, by);
+    assert_eq!(game.help(who), Help::Needed);
+    game.ask_to_help(who);
+    assert_eq!(game.help(who), Help::Busy);
+}
+
 #[test]
-fn somebody_short_of_a_board_comes_out_and_shows_what_they_want() {
+fn somebody_short_of_a_board_shows_what_they_want_only_when_asked() {
     let (mut game, who, _, hole) = short("Greta");
     wait(&mut game, 20.0);
     assert!(game.asking.now.is_none(), "asking nobody");
     call_by(&mut game, who);
+    ask(&mut game, who);
     assert!(until(&mut game, 25.0, |g| g.people.iter().any(|p| matches!(p.doing, Doing::Asking(_)))), "nobody came out: {:?}", game.asking.now);
     let asks = game.asking.now.unwrap().who;
     assert_eq!(game.people[asks].house, game.people[who].house);
@@ -81,6 +91,7 @@ fn somebody_short_of_a_board_comes_out_and_shows_what_they_want() {
 
     let (mut game, who, _, _) = short("Greta");
     call_by(&mut game, who);
+    ask(&mut game, who);
     for _ in 0..400 {
         wait(&mut game, 0.1);
         for p in &game.people {
@@ -95,24 +106,25 @@ fn somebody_short_of_a_board_comes_out_and_shows_what_they_want() {
 }
 
 #[test]
-fn they_show_it_in_front_of_the_driver() {
-    // Parked along the road, with the door off to one side, and then nose to the wall.
-    for turn in [0.0, 1.4, -1.4] {
-        let (mut game, who, ..) = short("Greta");
-        call_by(&mut game, who);
-        let (at, heading) = (game.rover.pos.xz(), game.rover.heading());
-        game.place_rover(at, heading + turn);
-        assert!(until(&mut game, 30.0, |g| g.asking.now.is_some_and(|a| a.telling)), "never got to it, turned {turn}");
-        let off = game.people[game.asking.now.unwrap().who].at() - game.rover.pos.xz();
-        let way = game.rover.forward().xz().normalize();
-        assert!(off.dot(way) > 2.0 && way.angle_to(off).abs() < 0.6, "turned {turn}: {off} with the rover facing {way}");
-    }
+fn asking_someone_with_no_request_is_optional_and_busy_people_are_left_alone() {
+    let (mut game, who, ..) = short("Greta");
+    game.siding.gaps.clear();
+    call_by(&mut game, who);
+    let by = game.waits_at(game.people[who].house.unwrap());
+    game.people[who].stand_at(&game.world, by);
+    assert_eq!(game.help(who), Help::AllGood);
+    game.ask_to_help(who);
+    assert_eq!(game.talk.now.as_ref().unwrap().who, who);
+    assert_eq!(game.help(who), Help::Busy);
+    game.ask_to_help(who);
+    assert!(game.asking.now.is_none() && game.talk.notes.is_empty());
 }
 
 #[test]
 fn bringing_one_gets_the_wall_mended() {
     let (mut game, who, board, _) = short("Greta");
     call_by(&mut game, who);
+    ask(&mut game, who);
     until(&mut game, 30.0, |g| g.asking.now.is_some_and(|a| a.telling));
     until(&mut game, 14.0, |g| g.asking.now.is_none());
     // Off to get it, and back.
@@ -132,6 +144,7 @@ fn they_only_know_of_what_they_have_seen() {
     let house = game.people[who].house.unwrap();
     let by = game.waits_at(house);
     call_by(&mut game, who);
+    ask(&mut game, who);
     assert!(until(&mut game, 30.0, |g| g.asking.now.is_some_and(|a| a.telling)));
     let asks = game.asking.now.unwrap().who;
     assert_eq!(game.people[asks].plea.unwrap().seen, None);
@@ -141,6 +154,7 @@ fn they_only_know_of_what_they_have_seen() {
     let at = next_street(&mut game, board, by);
     wait(&mut game, 2.0);
     call_by(&mut game, who);
+    ask(&mut game, who);
     assert!(until(&mut game, 30.0, |g| g.asking.now.is_some_and(|a| a.telling)));
     let asks = game.asking.now.unwrap().who;
     let seen = game.people[asks].plea.unwrap().seen.expect("they walk past it every day");
@@ -172,6 +186,7 @@ fn updated(game: &Game) -> Game {
 fn the_household_remembers_sending_us_for_a_board_after_an_update() {
     let (mut game, who, board, hole) = short("Greta");
     call_by(&mut game, who);
+    ask(&mut game, who);
     assert!(until(&mut game, 30.0, |g| g.asking.now.is_some_and(|a| a.telling)));
     assert!(until(&mut game, 14.0, |g| g.asking.now.is_none()));
     let mut game = updated(&game);
@@ -194,6 +209,7 @@ fn after_an_update_they_still_point_where_the_board_used_to_be() {
     game.items[board].stand(away, Default::default());
     let mut game = updated(&game);
     call_by(&mut game, who);
+    ask(&mut game, who);
     assert!(until(&mut game, 40.0, |g| g.people.iter().any(|p| {
         p.beat() == Some(Beat::Seen) && p.points().is_some_and(|seen| seen.xz().distance(at) < 2.0)
     })));
@@ -221,6 +237,7 @@ fn nobody_comes_out_for_a_rover_that_has_done_them_harm() {
     }
     let minds: Vec<usize> = (0..game.people.len()).filter(|&i| game.people[i].house == Some(house) && game.people[i].news.rover() == Some(false)).collect();
     call_by(&mut game, who);
+    for person in &minds { game.ask_to_help(*person); }
     for _ in 0..200 {
         wait(&mut game, 0.1);
         assert!(game.asking.now.is_none_or(|a| !minds.contains(&a.who)));
@@ -251,7 +268,14 @@ fn children_want_their_ball_back() {
     assert!(game.items[ball].pos.xz().distance(green) > 80.0);
     let at = green + Vec2::new(4.0, 3.0);
     game.place_rover(at, heading_to(green - at));
-    assert!(until(&mut game, 30.0, |g| g.asking.now.is_some_and(|a| a.telling)), "nobody said anything");
+    assert!(until(&mut game, 30.0, |g| g.kickabouts.all[0].lost()));
+    let child = (0..game.people.len()).find(|&i| {
+        if !game.people[i].young || game.people[i].door.distance(green) >= 320.0 { return false; }
+        game.people[i].stand_at(&game.world, green);
+        game.help(i) == Help::Needed
+    }).unwrap();
+    game.ask_to_help(child);
+    assert!(game.asking.now.is_some_and(|a| a.telling));
     let asks = &game.people[game.asking.now.unwrap().who];
     assert!(asks.young && asks.plea.unwrap().what == ItemKind::Ball);
 }

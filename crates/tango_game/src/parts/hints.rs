@@ -81,7 +81,7 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
     if play.cam == CamMode::Cinema {
         return watching(play);
     }
-    if play.menu.no_hints || !play.at_the_wheel() || play.hurry.asked() {
+    if play.look.on.is_some() || play.menu.no_hints || !play.at_the_wheel() || play.hurry.asked() {
         return Vec::new();
     }
     let game = &play.game;
@@ -136,7 +136,7 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
         return actions;
     }
     let crab = || hint(format!("HOLD {}", key(Act::Jets)), "crab walk - steer and drive");
-    let legs = r.spec.bolts().any(|(_, k)| k == ItemKind::SpringLeg);
+    let legs = play.menu.binds.has(Act::Legs, play.by_pad) && r.spec.bolts().any(|(_, k)| k == ItemKind::SpringLeg);
     let leap = || {
         let paired = r.spec.bolted[..2] == [Some(ItemKind::SpringLeg); 2] && r.spec.bolted[2] != Some(ItemKind::SpringLeg);
         hint(format!("HOLD {}", key(Act::Legs)), if paired { "release to leap, again on BOUNCE" } else { "release to leap" })
@@ -192,7 +192,7 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
         return vec![hint(format!("{} {}", key(Act::Ahead), key(Act::Back)), "drive"), hint(steer, "steer"), hint(look.into(), "look round")];
     }
     if game.trailer.as_ref().is_some_and(|t| t.could_hitch(r)) {
-        all.push(hint(key(Act::Hitch), "hitch the trailer"));
+        all.push(hint(key(Act::Closer), "inspect the trailer to hitch"));
     }
     if all.is_empty() && r.heat() == 0.0 && r.vel.length() < 0.5 {
         if fitted(&game.items).any(|(_, _, kind)| kind == ItemKind::PulseJet) {
@@ -363,7 +363,7 @@ fn show(
         up.off = 0.0;
     } else {
         up.off += dt;
-        let gone = !play.at_the_wheel() || play.menu.no_hints || up.cinema;
+        let gone = !play.at_the_wheel() || play.look.on.is_some() || play.menu.no_hints || up.cinema;
         if gone || plan.is_some() || up.plan.is_some() || up.off > if now.is_empty() { LAG } else { SETTLES } {
             if !now.is_empty() {
                 redraw = Some(if cinema { draw_all(&now) } else { draw(&now, plan.as_ref()) });
@@ -423,7 +423,7 @@ mod tests {
         play.game.arm.chompy.balked = false;
         chomp::look(&mut play);
         play.by_pad = true;
-        assert_eq!(said(&play), ["X: pick up the board"]);
+        assert_eq!(said(&play), ["RB: pick up the board"]);
         play.menu.no_hints = true;
         assert!(said(&play).is_empty());
         play.menu.no_hints = false;
@@ -435,6 +435,8 @@ mod tests {
     fn jump_advice_is_there_before_takeoff() {
         let mut play = Play::fresh();
         play.game.outfit(&[ItemKind::SpringLeg; 2]);
+        assert!(!said(&play).iter().any(|h| h.contains("leap") || h.contains("NOTHING")));
+        play.menu.binds.give(Act::Legs, crate::binds::Press::Key(KeyCode::KeyE));
         let tips = wanted(&play, false);
         assert!(tips.iter().any(|h| h.does.contains("nose up")), "{tips:?}");
         assert!(draw(&tips, None).wide > draw(&tips[..1], None).wide);
@@ -448,6 +450,7 @@ mod tests {
         use tango_core::cargo::ItemKind::*;
         let mut play = Play::fresh();
         play.game.outfit(&[SpringLeg, SpringLeg, PulseJet]);
+        play.menu.binds.give(Act::Legs, crate::binds::Press::Key(KeyCode::KeyE));
         let hints = said(&play);
         assert!(hints.iter().any(|h| h.starts_with("HOLD E:")), "{hints:?}");
         assert!(!Instrument::visible(&play));

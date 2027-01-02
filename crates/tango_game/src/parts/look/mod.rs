@@ -145,6 +145,13 @@ fn pick(game: &Game, view: (Vec3, Vec3), was: Option<Seen>) -> Option<Seen> {
             offer(Seen::Thing(i), if part { 6.0 } else { THINGS }, if part { 0.09 } else { 0.02 });
         }
     }
+    // The chase view aims past the rover. From behind the trailer the centre ray
+    // often skims over its bed, so allow the same margin as for loose cargo.
+    if let Some(t) = &game.trailer
+        && t.body.pos.distance_squared(eye) < game.rover.pos.distance_squared(eye)
+    {
+        offer(Seen::Trailer, THINGS, 0.04);
+    }
     all.sort_by(|a, b| a.0.total_cmp(&b.0));
     let clear = |on: Seen| {
         let (middle, _, half) = bounds(game, on);
@@ -213,6 +220,30 @@ fn wrap(text: &str, room: usize) -> Vec<String> {
     all
 }
 
+pub fn inspection_card(play: &Play, on: Seen) -> Card {
+    use crate::binds::Act;
+    use tango_core::asking::Help;
+    let mut card = words::card(&play.game, on);
+    if !play.at_the_wheel() { return card; }
+    let (act, label, bright) = match on {
+        Seen::Person(who) => {
+            let state = play.game.help(who);
+            let label = if state == Help::Busy { "Busy right now" } else { "Need a hand?" };
+            (Act::Help, label, state == Help::Needed)
+        }
+        Seen::Trailer => {
+            let Some(t) = &play.game.trailer else { return card };
+            let ready = !play.game.bed_passenger() && (t.hitched || t.could_hitch(&play.game.rover));
+            (Act::Couple, if t.hitched { "Unhitch" } else { "Hitch" }, ready)
+        }
+        _ => return card,
+    };
+    if play.menu.binds.has(act, play.by_pad) {
+        card.action = Some((play.key(act), label, bright));
+    }
+    card
+}
+
 fn draw(card: &Card) -> Sheet {
     let (whole, beside) = ((WIDE - IN * 2) / 6, (WIDE - IN * 2 - STEP) / 6);
     // Title, then who that is, then how they are, then what has been.
@@ -244,7 +275,13 @@ fn draw(card: &Card) -> Sheet {
         y += 3;
         put(&mut y, &card.foot, IN, whole, AMBER);
     }
-    let mut sheet = Sheet::new(WIDE, y + IN - 3);
+    let mut sheet = Sheet::new(WIDE, y + IN - 3 + if card.action.is_some() { 18 } else { 0 });
+    if let Some((key, label, bright)) = &card.action {
+        let end = IN + key.len() * 6 + 5;
+        sheet.fill(IN..end, y + 4..y + 15, if *bright { AMBER } else { DIM });
+        sheet.write(key, IN + 3, y + 6, 1, DARK);
+        sheet.write(label, end + 6, y + 6, 1, if *bright { PAPER } else { DIM });
+    }
     let big = if card.title.chars().count() * 12 <= WIDE - IN * 2 { 2 } else { 1 };
     sheet.write(&card.title, IN, IN + if big == 1 { 4 } else { 0 }, big, AMBER);
     for (text, at, ink) in rows {
@@ -330,7 +367,7 @@ fn show(
         return;
     };
     overlay.inspecting = true;
-    let card = words::card(&play.game, on);
+    let card = inspection_card(&play, on);
     let (mut at, material) = pane.into_inner();
     let tall = match &*drawn {
         Some((was, tall)) if *was == card => *tall,
@@ -372,8 +409,9 @@ fn show(
     let y = (round.center().y - size.y * 0.35).min(window.max.y - size.y).max(window.min.y);
     // It keeps up with them, and does not shake with every step.
     let dt = play.fixed_dt.unwrap_or(play.frame_dt).min(0.1);
+    // A change of side must not slide the action across the resident.
     let corner = match *stood {
-        Some((was, p)) if was == on => p.lerp(Vec2::new(x, y), 1.0 - (-9.0 * dt).exp()),
+        Some((was, p)) if was == on && (p.x - x).abs() < size.x => p.lerp(Vec2::new(x, y), 1.0 - (-9.0 * dt).exp()),
         _ => Vec2::new(x, y),
     };
     *stood = Some((on, corner));

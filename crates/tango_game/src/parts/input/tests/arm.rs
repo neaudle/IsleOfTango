@@ -66,17 +66,17 @@ fn choose_a_hub_and_swap_again_without_putting_the_wheel_down() {
     let check = |app: &App, hub| {
         let p = play(app);
         let hints = crate::hints::wanted(p, false);
-        assert_eq!(hints[1].key, if p.by_pad { "A" } else { "SPACE" });
+        assert_eq!(hints[1].key, if p.by_pad { "B" } else { "SPACE" });
         assert_eq!(hints[1].does, "next mount");
         assert_eq!(p.chomp.slot, Some(Slot::Wheel(hub)));
     };
     check(&app, 0);
     hold(&mut app, "SPACE", 0.1);
     check(&app, 1);
-    pad_with(&mut app, |raw| raw.set(Btn::A, true), 6);
+    pad_with(&mut app, |raw| raw.set(Btn::B, true), 6);
     frames(&mut app, 20);
     check(&app, 2);
-    pad_with(&mut app, |raw| raw.set(Btn::X, true), 6);
+    pad_with(&mut app, |raw| raw.set(Btn::Rb, true), 6);
     frames(&mut app, 150);
     assert_eq!(play(&app).game.items[i].fitted, Some(Slot::Wheel(2)));
     assert!(play(&app).chomp.slot.is_none());

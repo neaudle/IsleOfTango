@@ -239,7 +239,7 @@ impl Talk {
         self.attended && self.notes.is_empty()
     }
 
-    fn line(&mut self, who: usize, text: String) {
+    pub(crate) fn line(&mut self, who: usize, text: String) {
         let left = NOTICE + text.chars().count() as f32 * LETTER;
         self.now = Some(Said { who, text, left, gesture: None });
     }
@@ -471,10 +471,6 @@ impl Game {
         if !p.outdoors() || p.pos.distance(self.rover.pos) >= CALLS {
             return None;
         }
-        if self.asking.busy(who) {
-            let words = if self.talk.stranger() { "Oh! There's somebody in there. Hold on, I'm coming over!" } else if p.young { "Hey! Rover! Over here!" } else { "Hello, rover! Have you got a minute?" };
-            return Some(words.into());
-        }
         let out = self.outings.now?;
         let view = self.view_at(out.to)?;
         Some(format!("Is that seat free? I've always wanted to see {}.", spoken(view.name)))
@@ -515,7 +511,7 @@ impl Game {
         if self.say_gesture() {
             return;
         }
-        let caller = self.asking.now.filter(|a| !a.telling && a.shown.is_none()).map(|a| a.who).or_else(|| self.hailing());
+        let caller = self.hailing();
         self.talk.called = self.talk.called.filter(|&who| Some(who) == caller);
         if let Some(said) = &mut self.talk.now {
             said.left -= dt;

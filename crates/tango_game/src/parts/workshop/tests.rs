@@ -50,7 +50,7 @@ fn press(app: &mut App, btn: Btn) {
 }
 
 fn open(app: &mut App) {
-    tap(app, "H");
+    tap(app, "G");
     frames(app, 50);
     assert!(play(app).workshop.is_some() && play(app).lift == 1.);
 }
@@ -305,12 +305,12 @@ fn it_answers_to_the_players_own_keys() {
     use crate::binds::{Act, Given, Press};
     let mut app = by_the_wheels();
     let binds = &mut app.world_mut().resource_mut::<Play>().menu.binds;
-    assert_eq!(binds.give(Act::Mirror, Press::Key(KeyCode::KeyH)), Given::Done);
+    assert_eq!(binds.give(Act::Mirror, Press::Key(KeyCode::KeyG)), Given::Done);
     open(&mut app);
     tap(&mut app, "M");
     assert!(play(&app).workshop.as_ref().unwrap().mirror, "M has been given up");
-    // It opened the workshop, but in here the player has given H other work.
-    tap(&mut app, "H");
+    // It opened the workshop, but in here the player has given G other work.
+    tap(&mut app, "G");
     assert!(!play(&app).workshop.as_ref().unwrap().mirror);
     let before = play(&app).workshop.as_ref().unwrap().spot;
     tap(&mut app, "D");
@@ -516,7 +516,7 @@ fn the_camera_goes_round_and_what_is_held_keeps_to_the_pointer() {
     app.init_resource::<crate::focus::Focus>().add_systems(Update, crate::camera::place.after(crate::play::simulate));
     let camera = app.world_mut().spawn((crate::MainCam, Transform::default(), Projection::default())).id();
     frames(&mut app, 2);
-    tap(&mut app, "H");
+    tap(&mut app, "G");
     assert!((0.0..0.5).contains(&play(&app).hoist().y));
     frames(&mut app, 50);
     let eye = |app: &App| *app.world().get::<Transform>(camera).unwrap();

@@ -682,7 +682,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             thanks::wave(p);
         }
         // Flag it down.
-        let hails = p.plea.is_some() || p.drawn.is_some_and(|s| s.act == Act::Ask);
+        let hails = p.drawn.is_some_and(|s| s.act == Act::Ask);
         if (coming || hails) && p.noticed() && p.free() {
             p.gaze = Some(face);
             p.beckon -= dt;

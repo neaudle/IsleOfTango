@@ -207,12 +207,6 @@ impl RoverSpec {
             && self.bolts().all(|(_, kind)| matches!(kind, ItemKind::Float | ItemKind::SpringLeg))
     }
 
-    /// Keep the original single lever shortcut when nothing else uses it.
-    pub fn legs_on_lever(&self) -> bool {
-        self.bolted.contains(&Some(ItemKind::SpringLeg)) && !self.can_crab()
-            && self.bolts().all(|(_, k)| matches!(k, ItemKind::Float | ItemKind::SpringLeg))
-    }
-
     /// How many floats are on it.
     pub(super) fn floats(&self) -> f32 {
         self.bolts().filter(|(_, kind)| *kind == ItemKind::Float).count() as f32

@@ -152,11 +152,11 @@ commands below are shown in individual code spans.
   in all and 12 s for any one hold: `keys W 2 W D 1.5 SPACE 1`. Keys go by their names
   on the menu (`NAMES` in `binds.rs`), and `ESC`. A number is always seconds. `CLICK` is the left button, `LOOK300x-40` the mouse moving
   that many pixels a second. A `watch` shot stays up while driving.
-  `AT50x40` puts the pointer that far across and down the picture, in percent. At a workshop `keys H 0.1` goes in, and the `workshop`
+  `AT50x40` puts the pointer that far across and down the picture, in percent. At a workshop `keys G 0.1` goes in, and the `workshop`
   report says where every part and mount is. Drag with `keys AT40x85 CLICK 0.2 AT58x52 CLICK 0.5 AT58x52 0.1`.
   `keys T 8` lets nearly seven island hours go by, unless something wakes the driver first.
 - `look NAME` holds the look closer button on a resident, a house by its name, a tagged item, `rover` or `trailer`,
-  wherever the view points, so point it there first (`watch NAME`). `look off` lets go. `keys I 1` is the button itself, and
+  wherever the view points, so point it there first (`watch NAME`). `look off` lets go. `keys F 1` is the button itself, and
   picks what is in the middle of the view. The `look` report has the words on the glass.
 - `cinema` enters Cinema Tango. `cinema NAME`,
   `cinema otters`, `cinema sheep` and
@@ -186,11 +186,11 @@ commands below are shown in individual code spans.
   `strip rover 18 2.6 250 keys CLICK 0.2` twice over is Chompy picking it up and linking it on.
   `float-a`, `float-b`, `jet-a` and `jet-b` bolt on: `fit jet-a tail` says where (`left`, `right` or `tail`), and
   without a place each goes in the next free one. For the jets, `cam chase`, then `keys W SHIFT 3`. The `jets` report has `heat` and `fire`, 0 to 1, and `choked`.
-  `leg-a`, `leg-b` and `leg-c` are the spring legs: `fit leg-a left`, `fit leg-b right`, `cam chase`, then `keys SHIFT 1` squashes them and lets go.
+  `leg-a`, `leg-b` and `leg-c` are the spring legs: `fit leg-a left`, `fit leg-b right`, `cam chase`, then hold and release a custom Spring Legs binding (unbound by default).
   The `legs` report has how `tight` they are, 0 to 1, and whether one `kicks`.
   The `parts` report lists what is on it and where, `would_fit` under `chompy` is the place a click would use, and `lamps_burning` is how many street lamps are lit.
 - `trailer` hitches the trailer on behind the rover with what is on it, and `trailer X Z [HEADING]`
-  stands it somewhere by itself. `keys H 0.1` lets it go. The `trailer` report has what is on it,
+  stands it somewhere by itself. Inspect the trailer with `keys F SPACE 0.2` to let it go. The `trailer` report has what is on it,
   how far the pair is folded and how far out the bar is. `trailer empty` leaves its load behind, which
   makes room for a passenger.
 - `stroll NAME [METRES]` puts somebody on foot beside the rover, on their way home. After
@@ -247,14 +247,14 @@ commands below are shown in individual code spans.
   park at `at 2796 2465 90` before she finishes picking and use `cinema off`.
   Leave the rack clear. The `berries` report shows the crop, basket and spills.
 - `outside NAME` parks the rover in front of the house somebody lives in. `fish here 2` after it is a delivery.
-- `short NAME` takes a board off the house somebody lives in and parks outside. After
-  `weather fair`, by day, somebody comes out and asks for one: `short Greta`, `cam chase`, `strip Greta 30 3.2 20`. The
+- `short NAME` takes a board off the house somebody lives in and parks outside. They may repair it themselves.
+  For a request on a fresh island, try `weather fair`, `cam chase`, `outside Hedda`, `stroll Hedda -4`, `look Hedda`,
+  then `keys F CLICK 1` while she’s free. Use `look off` to release the target. The
   `asking` report has who, what they want, where it goes, where they saw one and what they are showing.
-  The `talk` report has what is being said, the notebook as it reads and the hints that are up. For the thanks and what she
-  passes on, let Greta finish, `load board-a` close to the wall and observe for 6 s at `MAX`.
-- Showing somebody a thing: `weather fair`, `outside Orla`, `cam chase`, `bring saltgrass-ball`, then `keys CLICK 0.2 F 11.8` has Chompy
+  The `talk` report has what is being said, the notebook as it reads and the hints that are up. For a wall repair, bring `board-a` close to a missing board and observe for 6 s at `MAX`.
+- Showing somebody a thing: `weather fair`, `outside Orla`, `cam chase`, `bring saltgrass-ball`, then `keys CLICK 0.2 SPACE 11.8` has Chompy
   pick it up and Orla out in front and pointing by the end of it. `bring sombrero` gets a laugh, and parts for the rover get nothing. `makes_of_it` in the `asking` report is what
-  they think. Greta wants a board of her own on a new island and asks for that first. `keys` takes 12 s at most.
+  they think. `keys` takes 12 s at most.
 - `outing NAME` parks outside with the empty trailer on, and they come out to be taken to a view. `outing NAME there` starts at
   the far end, with both already by the bench: after `weather fair`, observe for 10 s, then `watch NAME 3.5 40` is the sitting. They put
   their stone down about 15 s after that (`strip NAME 40 5 60`). `outing stones N` puts N people's stones by the nearest bench.

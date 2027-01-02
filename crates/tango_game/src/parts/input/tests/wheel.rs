@@ -29,7 +29,7 @@ fn a_controller_does_the_same() {
     frames(&mut app, 1);
     let c = play(&app).controls;
     assert!(c.throttle == 1.0 && c.steer == -1.0 && !c.handbrake);
-    raw.set(Btn::A, true);
+    raw.set(Btn::B, true);
     raw.set(Btn::Up, true);
     let lit = play(&app).game.lights_asked();
     app.world_mut().resource_mut::<Pad>().turn(Some(raw));
@@ -131,8 +131,8 @@ fn offer_the_picker_a_lift_from_the_drivers_seat() {
     follow_rover(&mut app);
     frames(&mut app, 60);
     let hints = crate::hints::wanted(play(&app), false);
-    assert!(hints.iter().any(|h| h.key == "H" && h.does.contains("salmonberries")), "{hints:?}");
-    hold(&mut app, "H", 0.1);
+    assert!(hints.iter().any(|h| h.key == "G" && h.does.contains("salmonberries")), "{hints:?}");
+    hold(&mut app, "G", 0.1);
     assert!(play(&app).game.berry_ride().is_some());
     frames(&mut app, 480);
     let hints = crate::hints::wanted(play(&app), false);
@@ -186,7 +186,7 @@ fn pick_salmonberries_from_the_drivers_seat() {
     let g = &play(&app).game;
     assert!(g.on_rover(basket) && g.berries.ripe[0] < ripe);
     assert!((0.4..0.46).contains(&inside(&g.items[basket])));
-    pad_with(&mut app, |raw| raw.set(Btn::X, true), 900);
+    pad_with(&mut app, |raw| raw.set(Btn::Rb, true), 900);
     // Releasing the button stops repeats. Let the last reach and pour
     // finish before weighing the basket, even on a longer reach uphill.
     for _ in 0..180 {
@@ -342,6 +342,59 @@ fn a_controller_reads_the_map_too() {
 }
 
 #[test]
+fn inspecting_a_neighbour_uses_a_fresh_press_and_leaves_chompy_alone() {
+    for pad in [false, true] {
+        let mut app = desk();
+        let p = &mut *app.world_mut().resource_mut::<Play>();
+        let game = &mut p.game;
+        let who = game.people.iter().position(|p| p.name == "Toma").unwrap();
+        let eye = game.rover.pos + Vec3::Y;
+        let at = eye + game.rover.forward() * 4.0;
+        game.people[who].stand_at(&game.world, at.xz());
+        p.view = (eye, (game.people[who].pos + Vec3::Y - eye).normalize());
+        let mut raw = Raw::default();
+        for press in [false, true] {
+            if pad {
+                raw.set(Btn::Lb, true);
+                raw.set(Btn::X, press);
+                app.world_mut().resource_mut::<Pad>().turn(Some(raw));
+            } else {
+                app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::KeyF);
+                if press {
+                    app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+                }
+            }
+            frames(&mut app, 1);
+            let p = play(&app);
+            assert_eq!(p.look.on, Some(look::Seen::Person(who)));
+            assert_eq!(p.game.talk.now.as_ref().map(|s| s.who), press.then_some(who));
+            assert!(p.workshop.is_none());
+            assert_eq!(p.game.arm.chompy.task, tango_core::chompy::Task::Rest);
+        }
+    }
+}
+
+#[test]
+fn inspection_captures_only_fresh_presses_until_release() {
+    let mut app = desk();
+    let mut raw = Raw::default();
+    let mut step = |lb, b| {
+        raw.set(Btn::Lb, lb);
+        raw.set(Btn::B, b);
+        app.world_mut().resource_mut::<Pad>().turn(Some(raw));
+        frames(&mut app, 1);
+        play(&app).controls.handbrake
+    };
+    assert!(step(false, true));
+    assert!(step(true, true), "holding the brake into inspection keeps braking");
+    assert!(!step(true, false));
+    assert!(!step(true, true), "a fresh press belongs to inspection");
+    assert!(!step(false, true), "releasing inspect first does not apply the brake");
+    assert!(!step(false, false));
+    assert!(step(false, true));
+}
+
+#[test]
 fn the_trailer_is_backed_up_to_and_let_go_of_by_hand() {
     let mut app = desk();
     {
@@ -353,15 +406,23 @@ fn the_trailer_is_backed_up_to_and_let_go_of_by_hand() {
     hold(&mut app, "S", 1.2);
     hold(&mut app, "SPACE", 0.8);
     assert!(trailer(&app).hitched, "S does not get it on the ball");
+    app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(1.0 / 60.0));
+    follow_rover(&mut app);
+    frames(&mut app, 60);
+    hold(&mut app, "F", 0.3);
+    assert_eq!(play(&app).look.on, Some(look::Seen::Trailer));
+    pad_with(&mut app, |raw| {
+        raw.set(Btn::Lb, true);
+        raw.set(Btn::B, true);
+    }, 6);
+    assert!(!trailer(&app).hitched);
+    frames(&mut app, 2);
+    hold(&mut app, "F SPACE", 0.1);
+    assert!(trailer(&app).hitched, "and on again, where it stands");
     let from = trailer(&app).body.pos;
     hold(&mut app, "W", 1.5);
     assert!(trailer(&app).body.pos.distance(from) > 2.0);
     hold(&mut app, "SPACE", 1.5);
-    hold(&mut app, "H", 0.1);
-    assert!(!trailer(&app).hitched);
-    frames(&mut app, 2);
-    hold(&mut app, "H", 0.1);
-    assert!(trailer(&app).hitched, "and on again, where it stands");
 }
 
 #[test]
@@ -369,10 +430,10 @@ fn a_tow_has_to_be_meant() {
     let mut app = desk();
     hold(&mut app, "W", 2.0);
     let out = play(&app).game.rover.pos;
-    hold(&mut app, "R", 0.3);
+    hold(&mut app, "J", 0.3);
     assert!(play(&app).game.rover.pos.distance(out) < 8.0);
     let clock = play(&app).game.clock;
-    hold(&mut app, "R", 1.0);
+    hold(&mut app, "J", 1.0);
     assert!(play(&app).game.clock > clock + 1500.0);
 }
 
