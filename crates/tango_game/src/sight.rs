@@ -35,13 +35,13 @@ struct Deck {
 
 impl Deck {
     /// The bed of the rover, or of what it has behind it.
-    fn of(r: &Rover) -> Deck {
-        let (front, back) = r.spec.rack();
+    fn of(r: &Rover, surface: tango_core::rover::Deck) -> Deck {
+        let (front, back) = (surface.front, surface.back);
         Deck {
-            centre: cargo::rack_centre(r),
+            centre: r.pos + r.rot * Vec3::new(r.spec.body_offset.x, surface.floor, (front + back) * 0.5),
             rot: r.rot,
             floor: Vec2::new(r.spec.body_half.x, (back - front) * 0.5),
-            rim: Vec2::new(cargo::RAIL_T, r.spec.rails),
+            rim: Vec2::new(if surface.rail > 0.0 { cargo::RAIL_T } else { 0.0 }, surface.rail),
             behind: false,
         }
     }
@@ -85,6 +85,9 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Opti
         // Even if the case is in the way, stay between the rails.
         let limit = (inside.y - span.z).max(0.0);
         at.y = at.y.clamp(-limit, limit);
+        // Only the far end can overhang. Recompute the wrist angle as the
+        // load shifts back so the stacking test sees its final footprint.
+        if rim.y == 0.0 { at.y = at.y.max(span.z - floor.y + 0.005); }
         grip = grip.lerp(Vec3::new(at.x, span.y + 0.035, at.y) + offset, 0.55);
     }
     let (rot, span, offset) = pose(grip);
@@ -105,6 +108,9 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Opti
     let bottom = centre + frame * Vec3::new(at.x, height, at.y);
     let point = bottom + frame * (offset + Vec3::Y * (span.y + 0.035));
     // Boards span the rails. Other loads must clear them or rest on cargo.
+    if rim.y == 0.0 {
+        return (at.y < floor.y - 0.04 && at.y - span.z >= -floor.y).then_some(point);
+    }
     (!over || stacked || board).then_some(point)
 }
 
@@ -125,13 +131,12 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Vec3> {
     };
     let mut best = 5.0;
     let mut deck = None;
-    let body = cargo::rover_solids(r)[0];
-    if let Some(t) = hit(body.centre, body.rot, body.half) {
-        best = t;
-        let local = body.rot.inverse() * (eye + dir * t - r.pos);
-        let (front, back) = r.spec.rack();
-        if local.y >= r.spec.body_offset.y + body.half.y - 0.002 && (front..=back).contains(&local.z) {
-            deck = Some(Deck::of(r));
+    for body in cargo::rover_solids(r).iter().filter(|s| s.rail.is_none()) {
+        if let Some(t) = hit(body.centre, body.rot, body.half) && t < best {
+            best = t;
+            let local = body.rot.inverse() * (eye + dir * t - r.pos);
+            deck = r.spec.decks().find(|d| (local.y - d.floor).abs() < 0.002
+                && (d.front..=d.back).contains(&local.z)).map(|d| Deck::of(r, d));
         }
     }
     // Any side of the trailer will do, up to the top of its rails: there is
@@ -145,7 +150,7 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Vec3> {
     {
         best = t;
         behind = true;
-        deck = Some(Deck { behind, ..Deck::of(bed) });
+        deck = Some(Deck { behind, ..Deck::of(bed, bed.spec.decks().next()?) });
     }
     // An existing load can be aimed through to the bed it lies on.
     let there = |i: usize| if behind { game.on_trailer(i) } else { game.on_rover(i) };

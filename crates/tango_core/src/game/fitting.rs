@@ -14,7 +14,7 @@ impl Game {
     /// Whether this part could go on the rover here and now: anywhere it
     /// stands still on its wheels, however steep.
     pub fn could_fit(&self, item: usize) -> bool {
-        self.stands_for_it() && self.next_slot(item).is_some_and(|slot| slot != Slot::Bed || self.clear_to_swap_bed(item))
+        self.stands_for_it() && self.next_slot(item).is_some_and(|slot| self.clear_to_change(slot, item))
     }
 
     /// Standing still, on its wheels or on whatever it has instead. Chompy bobbing with a bed
@@ -25,12 +25,19 @@ impl Game {
         !r.tipped() && !r.swimming() && borne && r.vel.length() < 0.5 && !self.bed_passenger()
     }
 
-    /// Nothing lies on the bed, or where it goes, but for this.
-    pub(super) fn clear_to_swap_bed(&self, item: usize) -> bool {
-        let (middle, half) = (self.rover.spec.place(Slot::Bed, ItemKind::Flatbed).0, ItemKind::Flatbed.facts().half);
-        self.items.iter().enumerate().filter(|(i, it)| *i != item && !it.carried).all(|(_, it)| {
-            let off = (self.rover.rot.inverse() * (it.pos - self.rover.pos) - middle).abs();
-            off.x > half.x + 0.05 || off.z > half.z + 0.05 || off.y > 0.5
+    /// Test the swept volume of a deck, including cargo overhanging from next door.
+    pub(super) fn clear_to_change(&self, slot: Slot, item: usize) -> bool {
+        let spec = &self.rover.spec;
+        let (front, back) = match slot {
+            Slot::Bed => (spec.tail_of(0) - 2.0 * ItemKind::Flatbed.facts().half.z, spec.tail_of(0)),
+            Slot::RearBed | Slot::Frame if spec.links > 0 => (spec.tail_of(0), spec.tail()),
+            _ => return true,
+        };
+        self.items.iter().enumerate().all(|(i, it)| {
+            if i == item || it.carried || it.pos.distance_squared(self.rover.pos) > 9.0 { return true; }
+            let (p, half) = self.rack_bounds(i);
+            p.x.abs() > spec.body_half.x + half.x || p.z + half.z < front
+                || p.z - half.z > back || p.y + half.y < 0.06 || p.y - half.y > 0.6
         })
     }
 
@@ -94,8 +101,8 @@ impl Game {
         let build = self.current_build();
         let off = move |&(i, slot, kind): &(usize, Slot, ItemKind)| {
             let free = match slot {
-                Slot::Frame => !trailer,
-                Slot::Bed => self.clear_to_swap_bed(i),
+                Slot::Frame => !trailer && self.clear_to_change(slot, i),
+                Slot::Bed | Slot::RearBed => self.clear_to_change(slot, i),
                 _ => true,
             };
             stands && kind.comes_off() && free && build.accessible(slot)
@@ -171,7 +178,7 @@ impl Game {
     pub fn fit_at(&mut self, item: usize, slot: Slot) -> Option<usize> {
         let build = self.current_build();
         let part = &self.items[item];
-        if !build.single_fit(part.fitted, slot, part.kind) { return None; }
+        if !build.single_fit(part.fitted, slot, part.kind) || !self.clear_to_change(slot, item) { return None; }
         let old = parts::in_slot(&self.items, slot).filter(|&old| old != item);
         if let Some(old) = old {
             self.take_off(old);
@@ -183,7 +190,7 @@ impl Game {
 
     /// Take this off, wherever it is, and lay it beside the rover. False if it was not on.
     pub fn remove(&mut self, item: usize) -> bool {
-        if !self.items[item].fitted.is_some_and(|slot| self.current_build().accessible(slot)) {
+        if !self.items[item].fitted.is_some_and(|slot| self.current_build().accessible(slot) && self.clear_to_change(slot, item)) {
             return false;
         }
         self.take_off(item);

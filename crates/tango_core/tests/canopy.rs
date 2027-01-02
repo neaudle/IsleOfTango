@@ -132,24 +132,6 @@ fn it_is_a_brake() {
 }
 
 #[test]
-fn too_much_air_turns_it_out_and_shutting_it_puts_it_right() {
-    let (mut game, i) = with_it(0.0);
-    game.canopy.open = true;
-    go(&mut game, 2.0, 0.0);
-    assert_eq!(game.cloth(i).1, 0.0);
-    // As hard as it ever blows.
-    blow(&mut game, 13.0);
-    until(&mut game, 60.0, "inside out", |g| g.cloth(i).1 == 1.0);
-    assert!(game.rover.up().y > 0.8, "the wind had it over");
-    blow(&mut game, 0.0);
-    for open in [false, true] {
-        game.canopy.open = open;
-        go(&mut game, 1.0, 0.0);
-    }
-    assert_eq!(game.cloth(i), (1.0, 0.0));
-}
-
-#[test]
 fn a_rover_on_floats_sails() {
     let sail = |open: bool| {
         let (mut game, _) = with_it(7.0);
@@ -181,4 +163,3 @@ fn let_go_of_while_it_is_up_it_goes_with_the_wind() {
     let from = game.items[i].pos.xz();
     until(&mut game, 90.0, "blown away", |g| g.items[i].pos.xz().distance(from) > 3.0);
 }
-

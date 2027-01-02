@@ -7,7 +7,7 @@
 use crate::new_game;
 use super::save::resume;
 use tango_core::berries::{Basket, EMPTY, HEAPED, Leg, STOWED, Thicket, inside};
-use tango_core::cargo::{ItemKind, on_rack};
+use tango_core::cargo::ItemKind;
 use tango_core::game::Game;
 use tango_core::game::save::snapshot;
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -156,33 +156,6 @@ fn berries_brought_to_a_door_are_taken_in() {
     assert!(took_in(&game, other));
     let pot = game.supper.pots[&other];
     assert!(pot.fruit > 2.5 && pot.seats() >= 2);
-}
-
-/// Six seconds of driving with a heaped basket on the rack: what is left in it, and what is on the ground.
-fn after(throttle: f32, steer: f32) -> (f32, f32) {
-    let mut game = content();
-    game.place_rover(Vec2::new(2585.0, 2275.0), 0.0);
-    wait(&mut game, 1.0);
-    let basket = game.berries.baskets[0].item;
-    let (at, rot) = (on_rack(&game.rover, game.items[basket].half), game.rover.rot);
-    let it = &mut game.items[basket];
-    (it.carried, it.mass) = (false, EMPTY + HEAPED);
-    it.stand(at, rot);
-    wait(&mut game, 2.0);
-    assert!(inside(&game.items[basket]) > HEAPED * 0.98, "it spills stood still");
-    for k in 0..120 {
-        let way = if k / 20 % 2 == 0 { steer } else { -steer };
-        game.tick(&Controls { throttle, steer: if k > 40 { way } else { 0.0 }, ..Controls::default() }, 0.05);
-    }
-    (inside(&game.items[basket]), game.berries.spilt.iter().map(|s| s.kg).sum())
-}
-
-#[test]
-fn a_heaped_basket_wants_a_gentle_foot() {
-    let (gentle, rough) = (after(0.25, 0.1), after(1.0, 1.0));
-    assert!(gentle.0 > HEAPED * 0.85, "{gentle:?} left after going gently");
-    assert!(rough.0 < gentle.0 - 0.6, "{rough:?} after going hard, {gentle:?} after going gently");
-    assert!((rough.0 + rough.1 - HEAPED).abs() < 0.02, "some went nowhere: {rough:?}");
 }
 
 #[test]

@@ -10,6 +10,7 @@ autotests=false
 name="all"
 
 [dependencies]
+smallvec="1"
 glam={version="0.30",features=["serde"]}
 serde={version="1",features=["derive"]}
 ron="0.12"

@@ -86,7 +86,9 @@ impl Plan {
             SpringLeg if self.mount == Tail => "Kicks the tail up over the nose. Takes the trailer's place.",
             SpringLeg if opposite == Some(SpringLeg) => "A pair leaps level. Squash them, then let go at the edge!",
             SpringLeg => "One side leg rolls you over. A pair leaps level.",
-            LadderFrame => "Extra bed, two hubs and high mounts for twin jets.",
+            LadderFrame => "Two hubs, high jet mounts and a place for a rear deck.",
+            RearDeck => "Rails keep small cargo in. Joins the front bed.",
+            OpenPlatform => "Low and open for bulky cargo. Take bends gently!",
             Flatbed => "Carries cargo between low rails. Take bends gently.",
             RallyMotor => "Strong pull and high top speed. Brake early.",
             Clockwork => "Back up to wind the spring, then floor it!",
@@ -119,7 +121,12 @@ impl Plan {
         for x in [24, 27] {
             sheet.fill(x..x + 1, y - 1..y + 1, DARK);
         }
-        for (s, start, end) in [(Bed, y + 4, y + 7), (Frame, y + 18, bottom - 1), (Motor, y + 8, y + 13)] {
+        if long {
+            for x in [20, 31] {
+                sheet.fill(x..x + 1, y + 18..bottom - 1, ink(Frame));
+            }
+        }
+        for (s, start, end) in [(Bed, y + 4, y + 7), (RearBed, y + 18, bottom - 1), (Motor, y + 8, y + 13)] {
             if at(s).is_some() {
                 sheet.fill(21..31, start..end, ink(s));
                 for row in (start + 1..end).step_by(2) {

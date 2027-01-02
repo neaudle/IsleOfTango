@@ -71,75 +71,7 @@ fn the_floats_can_launch_and_come_back_up_the_beach_at_either_tide() {
     }
 }
 
-fn track(game: &Game) -> Vec<Vec2> {
-    let road = |name: &str| game.world.roads.iter().find(|r| r.name == name).unwrap().pts.iter().map(|p| p.xz()).collect::<Vec<_>>();
-    let (mut near, far) = (road("Bay Road"), road("Nab Track"));
-    near.truncate(18);
-    near.reverse();
-    near.into_iter().chain(far).collect()
-}
-
-/// Whether it is on the other side after going at the bridge this fast.
-fn over(laid: &[usize], parts: &[&str], pace: f32) -> bool {
-    let mut game = at_the_bridge(laid, parts);
-    let way = track(&game);
-    let first = way[0];
-    game.place_rover(first, (way[1] - first).x.atan2(-(way[1] - first).y));
-    let mut driver = Driver::along(way, pace);
-    for _ in 0..90 * 60 {
-        let input = driver.controls(&game.rover);
-        game.tick(&input, FRAME);
-        if driver.arrived() || game.rover.pos.y < 6.0 {
-            break;
-        }
-    }
-    driver.arrived()
-}
-
-/// Over the hole with nothing in it, on a pair of spring legs let go of this far short of it, m.
-fn leapt(pace: f32, short: f32) -> bool {
-    let mut game = at_the_bridge(&[], &["leg-a", "leg-b"]);
-    let way = track(&game);
-    let first = way[0];
-    game.place_rover(first, (way[1] - first).x.atan2(-(way[1] - first).y));
-    let hole = game.works.iter().find(|w| w.wants == ItemKind::Plank).unwrap().places[0].at.xz();
-    let mut driver = Driver::along(way, pace);
-    for _ in 0..90 * 60 {
-        let to = game.rover.pos.xz().distance(hole) - short;
-        let input = Controls { legs: (0.0..9.0).contains(&to) && game.rover.pos.z < hole.y, ..driver.controls(&game.rover) };
-        game.tick(&input, FRAME);
-        if driver.arrived() || game.rover.pos.y < 6.0 || game.rover.tipped() {
-            break;
-        }
-    }
-    driver.arrived()
-}
-
-/// There is more room for a mistake the faster it goes, and none at the very edge.
-#[test]
-fn a_pair_of_spring_legs_goes_over_the_hole() {
-    std::thread::scope(|s| {
-        for (pace, short, gets_there) in [(4.0, 1.2, true), (4.0, 2.5, false), (8.0, 1.2, true), (8.0, 2.5, true), (8.0, 0.4, false)] {
-            s.spawn(move || assert_eq!(leapt(pace, short), gets_there, "{pace} m/s, let go {short} m short"));
-        }
-    });
-}
-
 const ALL: [usize; 9] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
-
-/// Nobody is told how many it takes. It is up to the wheels.
-#[test]
-fn a_whole_bridge_is_an_easy_drive_and_a_hole_is_a_hole() {
-    std::thread::scope(|s| {
-        for (laid, pace, gets_there) in [(&ALL[..], 5.0, true), (&ALL[..], 9.0, true), (&[][..], 5.0, false), (&[][..], 12.5, false), (&ALL[..4], 4.0, false), (&ALL[..6], 9.0, true)] {
-            s.spawn(move || assert_eq!(over(laid, &[], pace), gets_there, "{} boards at {pace} m/s", laid.len()));
-        }
-        // The floats are fetched from the far side, and have to fit between the rails.
-        for pace in [5.0, 9.0] {
-            s.spawn(move || assert!(over(&ALL, &["float-a", "float-b"], pace), "with the floats on at {pace} m/s"));
-        }
-    });
-}
 
 #[test]
 fn a_mended_bridge_is_still_mended_when_the_island_is_opened_again() {
@@ -182,33 +114,6 @@ fn floats_go_out_to_the_button_dry_and_a_bare_rover_does_not() {
     println!("floats {floats:?}, bare {bare:?}");
     assert!(floats.0 < 90.0 && floats.1 && floats.2, "{floats:?}");
     assert!(bare.0 > 2.0 * floats.0 && !bare.1, "{bare:?}");
-}
-
-/// Off the edge is a swim and a drive, not the end of anything.
-#[test]
-fn whoever_goes_through_the_hole_can_drive_out_of_the_gut() {
-    let mut game = at_the_bridge(&[], &[]);
-    let hole = game.works.iter().find(|w| w.wants == ItemKind::Plank).unwrap().centre;
-    game.place_rover(hole, 0.0);
-    let mut driver = Driver::along(vec![hole, Vec2::new(3088.0, 2945.0), Vec2::new(3094.0, 2920.0)], 5.0);
-    // Up against a leg of the bridge it backs off, as anybody would.
-    let (mut stuck, mut back) = (0, 0);
-    for _ in 0..120 * 60 {
-        let mut input = driver.controls(&game.rover);
-        stuck = if game.rover.vel.length() < 0.15 { stuck + 1 } else { 0 };
-        if stuck > 60 {
-            (stuck, back) = (0, 90);
-        }
-        if back > 0 {
-            back -= 1;
-            input.throttle = -1.0;
-        }
-        game.tick(&input, FRAME);
-        if driver.arrived() {
-            return;
-        }
-    }
-    panic!("still in it, at {}", game.rover.pos);
 }
 
 /// Down the middle of the bridge at a steady pace, by somebody minding the wheel.

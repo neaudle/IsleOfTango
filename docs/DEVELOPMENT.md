@@ -100,13 +100,13 @@ Its weight moves the balance point and it knocks against hard ground. To add one
 a shape in `fittings.rs` (all of them touch as one size, `ENDS` and `BOLTED` in `rover/body.rs`), then have it push, lift or drag from its `place`.
 The tail holds a piece or the trailer's bar, never both (`slots_for`, `hitch`).
 The rover is a line of ladder frames, and `RoverSpec::wheels` a list, two for each axle: never count on four. A LADDER FRAME links on
-behind (`Slot::Frame`, `RoverSpec::links`) with its own bed and two bare hubs, `LINK` long. The rover's origin, front wheels and Chompy's foot stay
-where they were, so the body reaches further back than forward: the back end is `spec.tail()`, not `body_half.z`, and the bed is `spec.rack()`.
+behind (`Slot::Frame`, `RoverSpec::links`) with a deck mount and two bare hubs, `LINK` long. The rover's origin, front wheels and Chompy's foot stay
+where they were, so the body reaches further back than forward: the back end is `spec.tail()`, not `body_half.z`, and `spec.decks()` gives each continuous loading surface.
 Whatever changes the spec goes through `Rover::rebuild`, which makes the wheels to match. The motor and brakes are shared out among
 the axles, so a longer rover has more grip and no more power. It turns in 1.5 m where the short one takes 0.9. Chompy handles a whole frame
 over the bed (`Task::Fit(Slot::Frame)` and `Task::Strip`), near the limit of what he can hold at full reach: at 5 kg instead of 4 it slid
 out of his mouth with the nose uphill. There is one frame and one place for it so far. `links`, `tail_of` and the drawing go by number, but
-a third would want `place` and `Slot` to say which, and more reach than he has. The extension supports its wheels and raised jets. Chompy stays on the first frame. Check with `cargo test -p tango_core --test all frames::`.
+a third would want `place` and `Slot` to say which, and more reach than he has. The extension supports its wheels, raised jets and optional `Slot::RearBed`. Chompy stays on the first frame. Check with `cargo test -p tango_core --test all frames::`.
 A float lifts and drags where it sits (`bob` in `rover/body.rs`), so one alone lists the rover, and each clears the wheels to paddle
 a little better (`CLEARS` in `rover/drive.rs`). Check with `cargo test -p tango_core --test all parts::`.
 A pulsejet (`rover/jets.rs`) pushes from its own mount, level with the balance point so that it does not pitch the rover over in the air. One on a side
@@ -317,7 +317,7 @@ before editing generated registrations.
   and leaves a `Stake` there, which only moves for a longer one from the same place. People who have heard come and
   watch while the rover is back there, stood to one side (`ringside`). `leap_view.rs` draws the stake.
   `world/heap.rs` is a heap of earth to go off, and `Layout::heaps` is where they are. The one by the Jetty is far enough
-  from the road that the road's bank does not level it. Check with `cargo test -p tango_core leaps::`.
+  from the road that the road's bank does not level it.
   Only the rover flies, never the ball or a trailer by itself; the stakes stay for good if nobody beats
   them; nobody boasts of having been aboard.
 - [`supper.rs`](../crates/tango_core/src/supper.rs) is fish going in at a door. One within 8 m of a door is taken in there whoever

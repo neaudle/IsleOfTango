@@ -182,6 +182,19 @@ pub struct RoverSpec {
     /// it if that leaves room for one, and how high the bed's rails are, m.
     pub bed_front: f32,
     pub rails: f32,
+    /// The extension has its own replaceable cargo surface.
+    pub rear_bed: Option<ItemKind>,
+}
+
+/// Top of the open platform, metres above the chassis origin.
+pub const OPEN_TOP: f32 = 0.092;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Deck {
+    pub front: f32,
+    pub back: f32,
+    pub floor: f32,
+    pub rail: f32,
 }
 
 fn is_none(it: &f32) -> bool {
@@ -217,15 +230,24 @@ impl RoverSpec {
         self.body_offset.length() + self.body_half.length()
     }
 
-    /// Where the bed starts and stops along the rover, in its own frame: all
-    /// of it behind the arm.
-    pub fn rack(&self) -> (f32, f32) {
-        (self.body_offset.z - self.body_half.z + self.bed_front, self.tail())
+    /// Adjacent railed beds share a floor. The lower open platform stays separate.
+    pub fn decks(&self) -> impl Iterator<Item = Deck> {
+        let front = self.body_offset.z - self.body_half.z + self.bed_front;
+        let joint = self.tail_of(0);
+        let back = if self.rear_bed == Some(ItemKind::RearDeck) { self.tail() } else { joint };
+        let raised = Deck { front, back, floor: self.body_offset.y + self.body_half.y, rail: self.rails };
+        let low = Deck { front: joint, back: self.tail(), floor: OPEN_TOP, rail: 0.0 };
+        [(back > front + 0.01).then_some(raised),
+         (self.rear_bed == Some(ItemKind::OpenPlatform)).then_some(low)].into_iter().flatten()
     }
 
-    /// Whether the first frame has a bed on it.
+    /// Primary loading area, empty when no deck is installed.
+    pub fn rack(&self) -> (f32, f32) {
+        self.decks().next().map_or((self.tail_of(0), self.tail_of(0)), |d| (d.front, d.back))
+    }
+
     pub fn has_bed(&self) -> bool {
-        self.rack().0 < self.tail_of(0) - 0.01
+        self.body_offset.z - self.body_half.z + self.bed_front < self.tail_of(0) - 0.01
     }
 
     /// How far behind the chassis origin the body ends, m.
@@ -247,7 +269,9 @@ impl RoverSpec {
     /// stack a load makes on it.
     pub fn over_lid(&self, p: Vec3) -> bool {
         let (o, h) = self.hull();
-        (p.x - o.x).abs() < h.x + 0.05 && (p.z - o.z).abs() < h.z + 0.05 && p.y > 0.0 && p.y < h.y + 0.5
+        let end = if self.rear_bed.is_some() { self.tail() } else { self.tail_of(0) };
+        (p.x - o.x).abs() < h.x + 0.05 && p.z > o.z - h.z - 0.05 && p.z < end + 0.05
+            && p.y > 0.0 && p.y < h.y + 0.5
     }
 
     /// Reference load per wheel for ground deformation, N.

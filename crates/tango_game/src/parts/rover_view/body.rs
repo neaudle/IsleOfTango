@@ -69,6 +69,10 @@ fn chassis(spec: &RoverSpec) -> Casting {
         }
     }
 
+    if let Some(kind) = spec.rear_bed {
+        let (at, turn) = spec.place(Slot::RearBed, kind);
+        c.set(fittings::deck(kind, Some(spec)), turn, at * 1000.0);
+    }
     c
 }
 

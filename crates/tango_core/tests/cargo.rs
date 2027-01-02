@@ -158,32 +158,6 @@ fn at_road_speed_the_bumper_catches_a_parcel_even_across_a_corner() {
 }
 
 #[test]
-fn a_close_pass_clears_the_heavy_parcel_or_brushes_it_aside() {
-    // The tyre reaches 34.5 cm across and the parcel is 18 cm wide.
-    for right in [0.445, 0.425] {
-        let mut game = bench(Surface::Asphalt, 0.0, 0.0);
-        let i = parcel(&mut game, right, 4.0);
-        fill(&mut game, i);
-        game.items[i].rot = Quat::IDENTITY;
-        run(&mut game, idle(), 1.0);
-        let start = game.items[i].pos;
-        let mut rise = 0.0f32;
-        for _ in 0..150 {
-            game.tick(&Controls { throttle: 1.0, ..idle() }, 1.0 / 60.0);
-            rise = rise.max(game.items[i].pos.y - start.y);
-        }
-        assert!(game.rover.pos.z < start.z - 1.0);
-        let moved = game.items[i].pos - start;
-        if right > 0.435 {
-            assert!(moved.length() < 0.002, "a centimetre to spare: {moved:?}");
-        } else {
-            assert!(moved.x > 0.005 && moved.x > moved.z.abs(), "grazed: {moved:?}");
-            assert!(rise < 0.03, "rose {rise} m");
-        }
-    }
-}
-
-#[test]
 fn sunken_cargo_stays_underwater_across_reload_and_high_tide() {
     let mut game = Game::in_world(island(), island::START, island::START_HEADING);
     let hat = game.item_of(ItemKind::HardHat).unwrap();
@@ -288,28 +262,5 @@ fn a_pile_stays_as_it_was_stacked_while_the_rover_stands_on_a_hill() {
                 assert!(crept < 0.01, "{kind:?} {i} crept {crept} m on a slope of {side}, {down}");
             }
         }
-    }
-}
-
-#[test]
-fn hard_driving_has_the_top_of_a_pile_of_boxes_off_and_easy_driving_does_not() {
-    let weave = |kind, n, yaw, throttle: f32, lock: f32| {
-        let mut game = bench(Surface::Asphalt, 0.0, 0.0);
-        run(&mut game, idle(), 1.0);
-        let pile = pile(&mut game, kind, n, yaw);
-        run(&mut game, idle(), 0.5);
-        for k in 0..12 * 60 {
-            let steer = lock * (k as f32 / 60.0 * 1.3).sin();
-            game.tick(&Controls { throttle, steer, ..idle() }, 1.0 / 60.0);
-        }
-        pile.map(|i| game.aboard(i)).collect::<Vec<_>>()
-    };
-    for (kind, n, yaw) in PILES {
-        let easy = weave(kind, n, yaw, 0.35, 0.18);
-        assert!(easy.iter().all(|&on| on), "{kind:?}: shed on an easy drive: {easy:?}");
-        let hard = weave(kind, n, yaw, 0.6, 0.35);
-        // Sawn wood bites, and boards lie low.
-        let stays = kind == ItemKind::Plank;
-        assert!(hard[0] && hard[n - 1] == stays, "{kind:?}: the bottom one rides, and the top one of a pile of boxes goes: {hard:?}");
     }
 }

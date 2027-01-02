@@ -178,16 +178,17 @@ Try `watch paint-pink 0.5 15` in the [playtester](PLAYTEST.md#typed-commands). F
 
 ## Edit the rover's cargo bed
 
-Import [flatbed.glb](../crates/tango_game/assets/models/flatbed.glb) or [ladder-frame.glb](../crates/tango_game/assets/models/ladder-frame.glb). Work in Edit Mode with +Y towards the nose. Keep all object origins at zero and export normals and material base colours.
+Import [flatbed.glb](../crates/tango_game/assets/models/flatbed.glb), [rear-deck.glb](../crates/tango_game/assets/models/rear-deck.glb), [open-platform.glb](../crates/tango_game/assets/models/open-platform.glb) or [ladder-frame.glb](../crates/tango_game/assets/models/ladder-frame.glb). Work in Edit Mode with +Y towards the nose. Keep all object origins at zero and export normals and material base colours.
 
 | Model | Length | Board surface (Blender Z) | Rail top |
 |---|---|---|---|
 | Flatbed | 590 mm | −15 mm | 45 mm |
-| Ladder frame | 460 mm | 80 mm | 140 mm |
+| Rear deck | 460 mm | −15 mm | 45 mm |
+| Open platform | 460 mm | 10 mm | None |
 
-Keep the side rails on `Deck`. The rails are 16 mm thick across a 400 mm wide bed. `Front` and `Rear` stand across the ends. Tango leaves them off where two beds meet. Only the loose frame shows `Stubs`.
+Keep the side rails on `Deck`. The rails are 16 mm thick across a 400 mm wide bed. `Front` and `Rear` stand across the ends. Tango leaves them off where two beds meet. The 460 mm ladder frame has a `Frame` mesh and shows `Stubs` only when loose. The open platform is one mesh.
 
-In the [playtester](PLAYTEST.md#typed-commands), try `watch rover 2 55`, then `fit ladder-frame` to check the join and `unfit flatbed` to see the front rail on the extension.
+In the [playtester](PLAYTEST.md#typed-commands), try `watch rover 2 55`, then `fit ladder-frame` and `fit rear-deck` to check the join and `unfit flatbed` to see the front rail on the extension.
 
 ## Edit a wheel
 

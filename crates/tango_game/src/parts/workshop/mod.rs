@@ -251,7 +251,7 @@ impl Workshop {
                 targets.extend(base.mounts(kind).map(|slot| (To::Mount(slot), self.view.mount(slot, kind))));
                 let item = match from {
                     From::Load(i) => Some(i),
-                    From::Mount(slot) => in_slot(&game.items, slot).filter(|_| !matches!(slot, Slot::Bed | Slot::Frame)),
+                    From::Mount(slot) => in_slot(&game.items, slot).filter(|_| !matches!(slot, Slot::Bed | Slot::RearBed | Slot::Frame)),
                     _ => game.stored_parts().find(|&i| game.items[i].kind == kind),
                 };
                 if let Some(i) = item.filter(|_| !self.roadside) {

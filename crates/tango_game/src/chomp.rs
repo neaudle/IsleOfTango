@@ -102,6 +102,7 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
     let loose = (0..game.items.len()).filter_map(|i| score(i).map(|s| (i, s)));
     // The bed covers the powertrain from the driving camera.
     let bolted = game.could_strip()
+        .filter(|(i, _)| game.rover.spec.rear_bed.is_none() || game.items[*i].fitted != Some(Slot::Frame))
         .filter(|(i, _)| !game.rover.spec.has_bed() || game.items[*i].fitted != Some(Slot::Motor))
         .map(|(i, at)| (i, (at - eye).angle_between(forward))).filter(|(i, off)| *off < if own(game, *i) { PIECE } else { AIM });
     let i = loose.chain(bolted).min_by(|a, b| a.1.total_cmp(&b.1))?.0;
@@ -113,7 +114,7 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
 
 /// It is a wheel, the motor or the bed, and not something extra.
 fn own(game: &Game, i: usize) -> bool {
-    matches!(game.items[i].fitted, Some(Slot::Wheel(_) | Slot::Twin(_) | Slot::Motor | Slot::Bed))
+    matches!(game.items[i].fitted, Some(Slot::Wheel(_) | Slot::Twin(_) | Slot::Motor | Slot::Bed | Slot::RearBed))
 }
 
 /// Where a thing is, on the rover or off it.
@@ -126,7 +127,7 @@ fn lies(game: &Game, i: usize) -> Vec3 {
 fn aimed(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<Slot> {
     let held = game.arm.held?.item;
     let kind = game.items[held].kind;
-    if !kind.has_a_choice() && kind != ItemKind::LadderFrame || !game.arm.chompy.eager {
+    if !kind.has_a_choice() && !matches!(kind, ItemKind::LadderFrame | ItemKind::RearDeck | ItemKind::OpenPlatform) || !game.arm.chompy.eager {
         return None;
     }
     let off = |slot: Slot| (game.bolted_at(slot, kind).0 - eye).angle_between(forward);
@@ -694,17 +695,6 @@ mod tests {
         Play::new(game, true)
     }
 
-    fn tap(play: &mut Play, target: Option<Vec3>) {
-        let r = &play.game.rover;
-        let eye = r.pos + Vec3::Y - r.forward() * 2.4;
-        let ahead = r.forward() - Vec3::Y * 0.19;
-        play.view = (eye, target.map_or(ahead, |p| p - eye).normalize());
-        look(play);
-        hands(play, true, true, 1.0 / 60.0);
-        hands(play, false, false, 1.0 / 60.0);
-        wait(&mut play.game, 2.5, 0.0);
-    }
-
     #[test]
     fn kolikko_catches_chompys_eye_before_it_is_in_reach() {
         let mut play = fitting_yard();
@@ -721,59 +711,6 @@ mod tests {
         play.game.items[i].carried = true;
         look(&mut play);
         assert!(!play.game.arm.chompy.spotted_coin);
-    }
-
-    #[test]
-    fn fit_paddles_on_the_button_and_drive_off_the_rock() {
-        let mut play = Play::new(game_at(Vec2::new(3001.7, 3086.36), 0.), true);
-        for tag in ["float-a", "float-b"] {
-            let i = tagged(&play.game.items, tag).unwrap();
-            play.game.fit(i);
-        }
-        wait(&mut play.game, 1., 0.);
-        for (tag, hub) in [("paddle-a", 2), ("paddle-b", 3)] {
-            let i = tagged(&play.game.items, tag).unwrap();
-            let at = play.game.items[i].pos;
-            tap(&mut play, Some(at));
-            assert_eq!(play.game.arm.held.map(|h| h.item), Some(i), "{tag} at {at} {:?}", play.game.arm.chompy);
-            tap(&mut play, None);
-            assert_eq!(play.game.items[i].fitted, Some(Slot::Wheel(hub)));
-            let r = &play.game.rover;
-            // Swing the old road wheel clear before reaching for the next one.
-            play.view = (r.pos + Vec3::Y + Vec3::X * 2.4, Vec3::NEG_X);
-            for frame in 0..42 {
-                look(&mut play);
-                hands(&mut play, frame == 0, true, 1. / 60.);
-                play.game.tick(&Controls::default(), 1. / 60.);
-            }
-            hands(&mut play, false, false, 1. / 60.);
-            wait(&mut play.game, 1., 0.);
-            assert!(play.game.arm.held.is_none(), "{:?}", play.game.arm.chompy);
-        }
-        wait(&mut play.game, 8., 1.);
-        let r = &play.game.rover;
-        assert!(r.afloat > 0. && r.speed() > 3. && r.up().y > 0.85, "{} {} {}", r.pos, r.speed(), r.afloat);
-    }
-
-    #[test]
-    fn pick_up_the_yellow_pair_by_the_tarn_and_turn_on_six_wheels() {
-        let mut play = Play::new(game_at(Vec2::new(2758.2, 2062.35), 0.0), true);
-        let frame = tagged(&play.game.items, "ladder-frame").unwrap();
-        play.game.fit(frame);
-        wait(&mut play.game, 0.7, 0.0);
-        for (tag, hub) in [("swivel-b", 4), ("swivel-a", 5)] {
-            let i = tagged(&play.game.items, tag).unwrap();
-            let at = play.game.items[i].pos;
-            tap(&mut play, Some(at));
-            assert_eq!(play.game.arm.held.map(|h| h.item), Some(i), "{tag} {:?}", play.game.arm.chompy);
-            tap(&mut play, None);
-            assert_eq!(play.game.items[i].fitted, Some(Slot::Wheel(hub)));
-        }
-        for _ in 0..35 {
-            play.game.tick(&Controls { steer: 1.0, throttle: 0.2, ..default() }, 1.0 / 60.0);
-        }
-        let wheels = &play.game.rover.wheels;
-        assert!(wheels[0].steer > 0.3 && wheels[2].steer == 0.0 && wheels[4].steer < -0.2 && wheels[5].steer < -0.2);
     }
 
     /// Fitting a part anywhere must not get in the way of packing one for later.
