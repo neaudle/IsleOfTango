@@ -22,13 +22,11 @@ fn a_build_is_called_after_the_oddest_thing_about_it() {
     };
     let rear = |kind| [(Wheel(2), kind), (Wheel(3), kind)];
     let floats = [(Left, Float), (Right, Float)];
-    let wings = [(WingLeft, GullWing), (WingRight, GullWing)];
     assert_eq!(with(&[(Motor, Clockwork)]), "Wind-up toy");
     assert_eq!(with(&rear(SwivelWheel)), "Crab");
     assert_eq!(with(&floats), "Raft");
     assert_eq!(with(&[&floats[..], &rear(PaddleWheel)].concat()), "Paddle boat");
     assert_eq!(with(&[&floats[..], &[(Tail, PulseJet)]].concat()), "Speedboat");
-    assert_eq!(with(&[&floats[..], &wings, &[(Tail, PulseJet)]].concat()), "Floatplane");
     assert_eq!(with(&[(Left, SpringLeg), (Right, SpringLeg)]), "Springer");
     assert_eq!(with(&[(Frame, LadderFrame)]), "Wobbler", "the new hubs are bare");
     assert_eq!(with(&[(Frame, LadderFrame), (Wheel(4), RoadWheel), (Wheel(5), RoadWheel)]), "Long hauler");
@@ -62,7 +60,7 @@ fn changing_a_build_by_hand_keeps_it_one_that_holds_together() {
     b.put(HighRight, PulseJet);
     assert_eq!(b.take(Frame), Some(LadderFrame));
     assert!(b.parts.iter().all(|(s, _)| !s.on_extension()), "nothing is left in the air");
-    for slot in [Wheel(3), Left, WingRight, HighLeft, Twin(2)] {
+    for slot in [Wheel(3), Left, Right, HighLeft, Twin(2)] {
         assert_eq!(slot.across().unwrap().across(), Some(slot));
     }
 }
@@ -85,9 +83,7 @@ fn builds_from_when_there_was_room_for_four_all_come_along() {
     let old = format!("{before}builds:(Some({parts}),None,Some({winged}),None),build_sockets:(Centre,Centre,Left,Centre),build_rides:(Stock,Stock,High,Stock),tracks:{after}");
     let (moved, exact) = reopen(&sealed(&old)).unwrap();
     assert!(!exact);
-    let mut flier = sporty.clone();
-    flier.parts.insert(0, (Slot::WingLeft, GullWing));
-    assert_eq!(moved.builds, [stock, flier]);
+    assert_eq!(moved.builds, [stock, sporty.clone()]);
 
     // One that calls for something nobody makes any more costs only itself.
     let odd = body(&saved).replacen("StockMotor)", "SteamMotor)", 1);

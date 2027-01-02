@@ -300,7 +300,7 @@ pub struct Place {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Equipment {
-    Jack, Ramp, Timbers, Sledge, Cans, TestRig, Cradle, LifeRing, Springs, Winch,
+    Jack, Timbers, Sledge, Cans, TestRig, Cradle, LifeRing, Springs, Winch,
 }
 
 impl Equipment {
@@ -308,7 +308,6 @@ impl Equipment {
     pub fn size(self) -> Vec3 {
         match self {
             Self::Jack => Vec3::new(0.68, 0.83, 0.54),
-            Self::Ramp => Vec3::new(1.35, 0.95, 2.7),
             Self::Timbers => Vec3::new(1.53, 0.75, 0.76),
             Self::Sledge => Vec3::new(1.14, 0.54, 2.4),
             Self::Cans => Vec3::new(0.82, 0.62, 0.36),

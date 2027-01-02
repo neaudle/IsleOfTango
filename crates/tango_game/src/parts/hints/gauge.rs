@@ -2,20 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Nose up, like the fitting diagram. The arrow follows the wind across
-//! the ground. Rising air and actual climb are different with a heavy load.
 use super::*;
-use tango_core::rover::wings::airflow;
-
-#[derive(PartialEq)]
-pub(super) struct Flight {
-    direction: i32,
-    wind: i32,
-    lift: i32,
-    climb: i32,
-    speed: i32,
-    jet: Option<JetGauge>,
-}
 
 #[derive(PartialEq)]
 pub(super) struct JetGauge {
@@ -35,14 +22,13 @@ struct Pipe {
 #[derive(PartialEq)]
 pub(super) enum Instrument {
     Spring { charge: usize, speed: i32, bounce: bool },
-    Air(Flight),
     Jets(JetGauge),
 }
 
 impl Instrument {
     pub(super) fn visible(play: &Play) -> bool {
         let r = &play.game.rover;
-        (r.spread >= 0.5 || r.coiled() > 0. || r.heat() > 0. || r.alight() > 0.)
+        (r.coiled() > 0. || r.heat() > 0. || r.alight() > 0.)
             && play.at_the_wheel() && !play.menu.no_hints && !play.hurry.asked()
     }
 
@@ -56,26 +42,11 @@ impl Instrument {
                 bounce: r.bounce_in_reach(&game.world),
             };
         }
-        let flying = r.spread >= 0.5;
-        let jets = || JetGauge::read(play, flying);
-        if !flying {
-            return Self::Jets(jets());
-        }
-        let air = airflow(&game.world, r.pos, game.sky.wind);
-        let angle = air.x.atan2(-air.z) - r.heading();
-        Self::Air(Flight {
-            speed: (r.vel - air).dot(r.forward()).max(0.).round() as i32,
-            jet: (r.paired_wings() && r.spec.bolts().any(|(_, k)| k == ItemKind::PulseJet)).then(jets),
-            direction: ((angle / std::f32::consts::TAU * 32.).round() as i32).rem_euclid(32),
-            wind: air.xz().length().round() as i32,
-            lift: (air.y * 10.).round() as i32,
-            climb: (r.vel.y * 10.).round() as i32,
-        })
+        Self::Jets(JetGauge::read(play))
     }
 
     pub(super) fn draw(&self) -> Sheet {
         match self {
-            Self::Air(f) => f.draw(),
             Self::Jets(g) => {
                 let mut s = Sheet::new(g.width() + 10, TALL);
                 g.draw(&mut s, 7);
@@ -106,12 +77,10 @@ impl Instrument {
 }
 
 impl JetGauge {
-    fn read(play: &Play, flying: bool) -> Self {
+    fn read(play: &Play) -> Self {
         use tango_core::rover::parts::Slot::*;
         let r = &play.game.rover;
-        let label = if flying {
-            format!("{} JET", play.key(Act::Ahead))
-        } else if r.spec.twin_jets() {
+        let label = if r.spec.twin_jets() {
             if r.alight() == 0. {
                 format!("{} JETS", play.key(Act::Jets))
             } else if play.controls.handbrake {
@@ -134,7 +103,7 @@ impl JetGauge {
                 });
             }
         }
-        let label_width = if !flying && r.spec.twin_jets() { label.len().max(15) } else { label.len() };
+        let label_width = if r.spec.twin_jets() { label.len().max(15) } else { label.len() };
         Self { label, pipes, label_width }
     }
 
@@ -161,37 +130,6 @@ impl JetGauge {
             }
             x += 60;
         }
-    }
-}
-
-impl Flight {
-    fn draw(&self) -> Sheet {
-        let mut s = Sheet::new(258 + self.jet.as_ref().map_or(0, JetGauge::width), TALL);
-        s.write(&format!("AIR {:2}", self.speed), 212, 7, 1, PAPER);
-        if let Some(g) = &self.jet {
-            g.draw(&mut s, 258);
-        }
-        s.write(&format!("WIND {:2}", self.wind), 7, 7, 1, PAPER);
-        if self.wind > 0 {
-            let (x, y) = (self.direction as f32 * std::f32::consts::TAU / 32.).sin_cos();
-            let d = Vec2::new(x, -y);
-            let mut dot = |p: Vec2| {
-                let at = (Vec2::new(59., 10.) + p).round().as_uvec2();
-                let (x, y) = (at.x as usize, at.y as usize);
-                s.fill(x..x + 2, y..y + 2, AMBER);
-            };
-            for i in -6..=6 { dot(d * i as f32); }
-            for i in 1..=3 {
-                let p = d * (6 - i) as f32;
-                dot(p + d.perp() * i as f32);
-                dot(p - d.perp() * i as f32);
-            }
-        }
-        for (x, label, rate) in [(74, "LIFT", self.lift), (139, "CLIMB", self.climb)] {
-            let ink = if rate > 0 { [120, 239, 203, 255] } else { PAPER };
-            s.write(&format!("{label} {:5.1}", rate as f32 / 10.), x, 7, 1, ink);
-        }
-        s
     }
 }
 

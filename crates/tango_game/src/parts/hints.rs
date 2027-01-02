@@ -6,8 +6,8 @@
 //! up what is in reach, getting back on four wheels, putting the trailer on. Only what is there just
 //! then, by the keys or buttons as the player has them. The menu can turn them off.
 
-#[path = "hints/flight.rs"]
-mod flight;
+#[path = "hints/gauge.rs"]
+mod gauge;
 #[path = "hints/fitting.rs"]
 mod fitting;
 use fitting::Plan;
@@ -152,36 +152,20 @@ pub fn wanted(play: &Play, noted: bool) -> Vec<Hint> {
     if r.spec.can_crab() && all.is_empty() && (r.vel.length() < 0.5 || play.controls.jets) {
         return if legs { vec![crab(), leap()] } else { vec![crab()] };
     }
-    if r.odometer < LEARNING && r.heat() == 0. && !legs && !r.paired_wings() && all.is_empty() && game.arm.held.is_none() {
+    if r.odometer < LEARNING && r.heat() == 0. && !legs && all.is_empty() && game.arm.held.is_none() {
         let (steer, look) = if play.by_pad { ("L STICK".into(), "R STICK") } else { (format!("{} {}", key(Act::Left), key(Act::Right)), "MOUSE") };
         return vec![hint(format!("{} {}", key(Act::Ahead), key(Act::Back)), "drive"), hint(steer, "steer"), hint(look.into(), "look round")];
     }
     if game.trailer.as_ref().is_some_and(|t| t.could_hitch(r)) {
         all.push(hint(key(Act::Hitch), "hitch the trailer"));
     }
-    let on = |part| fitted(&game.items).any(|(_, _, kind)| kind == part);
-    if all.is_empty() && r.spread == 0.0 && r.heat() == 0.0 && r.vel.length() < 0.5 {
-        let jets = on(ItemKind::PulseJet);
-        if r.paired_wings() {
-            let mut action = if jets {
-                format!("wings - add {} for jet", key(Act::Ahead))
-            } else { "spread wings at speed".to_owned() };
-            let wind = game.sky.wind;
-            if wind.length() >= 2. {
-                let from = (-wind.x).atan2(wind.y);
-                let sector = ((from / std::f32::consts::FRAC_PI_4).round() as i32).rem_euclid(8);
-                let compass = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][sector as usize];
-                action.push_str(&format!(" - wind from {compass}"));
-            }
-            all.push(hint(format!("HOLD {}", key(Act::Jets)), &action));
-        } else if jets {
+    if all.is_empty() && r.heat() == 0.0 && r.vel.length() < 0.5 {
+        if fitted(&game.items).any(|(_, _, kind)| kind == ItemKind::PulseJet) {
             all.push(hint(format!("HOLD {}", key(Act::Jets)), "light the pulsejets"));
-        } else if on(ItemKind::GullWing) {
-            all.push(hint(format!("HOLD {}", key(Act::Jets)), "lift one side - fit a pair to glide"));
         }
         if legs {
             all.push(leap());
-            if !r.paired_wings() && r.spec.pull > 0.0 && r.spec.tyres().next().is_some() {
+            if r.spec.pull > 0.0 && r.spec.tyres().next().is_some() {
                 all.push(hint(format!("{} {}", key(Act::Ahead), key(Act::Back)), "tap in air - nose up / down"));
             }
         }
@@ -233,7 +217,7 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
 
 #[derive(Default)]
 struct Up {
-    flight: Option<flight::Instrument>,
+    gauge: Option<gauge::Instrument>,
     sample_in: f32,
     shown: Vec<Hint>,
     plan: Option<Plan>,
@@ -278,13 +262,13 @@ fn show(
     if play.workshop.is_some() {
         // It has a glass of its own.
         *up = Up { notes: up.notes, ..default() };
-    } else if now.is_empty() && quiet && flight::Instrument::visible(&play) {
+    } else if now.is_empty() && quiet && gauge::Instrument::visible(&play) {
         up.sample_in -= dt;
-        if winding || matches!(up.flight, None | Some(flight::Instrument::Spring { .. })) || up.sample_in <= 0. {
-            let flight = flight::Instrument::reading(&play);
-            if up.flight.as_ref() != Some(&flight) {
-                redraw = Some(flight.draw());
-                up.flight = Some(flight);
+        if winding || matches!(up.gauge, None | Some(gauge::Instrument::Spring { .. })) || up.sample_in <= 0. {
+            let gauge = gauge::Instrument::reading(&play);
+            if up.gauge.as_ref() != Some(&gauge) {
+                redraw = Some(gauge.draw());
+                up.gauge = Some(gauge);
             }
             up.sample_in = if play.game.rover.alight() > 0. { 0.05 } else { 0.12 };
         }
@@ -292,7 +276,7 @@ fn show(
         up.plan = None;
         up.off = 0.;
     } else if now == up.shown && plan == up.plan {
-        up.flight = None;
+        up.gauge = None;
         up.off = 0.0;
     } else {
         up.off += dt;
@@ -301,7 +285,7 @@ fn show(
             if !now.is_empty() {
                 redraw = Some(draw(&now, plan.as_ref()));
             }
-            up.flight = None;
+            up.gauge = None;
             (up.shown, up.plan, up.off) = (now, plan, 0.0);
         }
     }
@@ -311,7 +295,7 @@ fn show(
             material.base_color_texture = Some(images.add(sheet.image()));
         }
     }
-    let on = up.flight.is_some() || !up.shown.is_empty();
+    let on = up.gauge.is_some() || !up.shown.is_empty();
     if overlay.hinting != on {
         overlay.hinting = on;
     }
@@ -375,11 +359,11 @@ mod tests {
     }
 
     #[test]
-    fn launch_instruments_follow_the_legs_and_wings() {
-        use flight::Instrument;
+    fn launch_instruments_follow_the_legs_and_jet() {
+        use gauge::Instrument;
         use tango_core::cargo::ItemKind::*;
         let mut play = Play::fresh();
-        play.game.outfit(&[SpringLeg, SpringLeg, GullWing, GullWing, PulseJet]);
+        play.game.outfit(&[SpringLeg, SpringLeg, PulseJet]);
         let hints = said(&play);
         assert!(hints.iter().any(|h| h.starts_with("HOLD E:")), "{hints:?}");
         assert!(!Instrument::visible(&play));
@@ -390,14 +374,14 @@ mod tests {
         assert!(matches!(full, Instrument::Spring { charge: 24, .. }));
         assert!(full.draw().dots.contains(&[120, 239, 203, 255]));
         play.game.tick(&tango_core::rover::Controls { legs: false, ..charge }, 1./60.);
-        assert!(matches!(Instrument::reading(&play), Instrument::Air(_)));
+        assert!(matches!(Instrument::reading(&play), Instrument::Jets(_)));
         play.menu.no_hints = true;
         assert!(!Instrument::visible(&play));
     }
 
     #[test]
     fn spring_gauge_marks_the_release_window_before_touchdown() {
-        use flight::Instrument;
+        use gauge::Instrument;
         use tango_core::{game::Game, rover::Controls, world::{Surface, World}};
         let mut game = Game::in_world(World::bench(Surface::Grass, 0., 0.).into(), Vec2::splat(1000.), 0.);
         game.outfit(&[ItemKind::SpringLeg; 2]);
